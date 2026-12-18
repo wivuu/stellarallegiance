@@ -173,13 +173,13 @@ Check(
     $"fighter vision wrong (cone {fighterVis.VisionConeLength}/{fighterVis.VisionConeAngleDeg}, sphere {fighterVis.VisionSphereRadius}, sig {fighterVis.RadarSignature})"
 );
 
-// Fighter: three armed Gat guns (HP_Weapon_0/1 nose pair + an authored front-center barrel, IGC
-// fwepemt) plus an EMPTY belly missile mount (HP_Weapon_2, no weapon-id), two boosters, the authored
-// cockpit, then appended Thruster_0 + Light_0..4. So 4 weapon mounts, 3 of them armed. hardpoint[0]
-// inherits the GLB HP_Weapon_0 pos × (5.5/LongestAxis).
+// Enh Fighter binds the two cannons and center gun before the empty belly rack.
 Check(
     fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 4
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 3
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Cockpit) == 1
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.MainEngine) == 2
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Thruster) == 1
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Booster) == 2
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Light) == 5
         && fighterVis.Hardpoints[0].Kind == HardpointKind.Weapon

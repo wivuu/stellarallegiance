@@ -11,7 +11,7 @@
 #   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
 #   Ship GLBs (fig13/wc_ic*) DO carry HP_ nodes, so weapon/booster/light geometry comes from the
-#   mesh via HardpointGeometryMerge — YAML binds weapon-ids + authors the cockpit (no HP_Cockpit node)
+#   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
 #   and any mounts beyond the mesh's HP_Weapon inventory. Miner/constructor/pod are unchanged.
 #
 #   payload-capacity = the hull's payload budget (mounted weapon mass + cargo hold). Every armed
@@ -71,7 +71,7 @@ hulls:
     glyph: "▲"
     role: RECON
     description: "Fastest hull in the fleet. Finds the fight, paints targets, and outruns what it can't kill."
-    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light baked in)
+    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
@@ -102,11 +102,11 @@ hulls:
     # fig13 carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
-    # Thruster_0, Light_0..2. Cockpit has no mesh node — fully authored here.
+    # Thruster_0, Light_0..2.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
-      - { kind: cockpit, off-y: 0.35, off-z: 0.8, dir-z: 1 }
+      - { kind: cockpit }
     default-cargo:
       - { item: prox-mine-1, count: 3 }
       - { item: counter-1, count: 1 }
@@ -119,7 +119,7 @@ hulls:
     role: INTERCEPT
     description: "Nimble booster hull with twin mini-guns. Runs down anything and dumps its whole tank to do it."
     model-name: wc_icint
-    model-length: 5.5   # 5.5 × 14.8/14.9
+    model-length: 5.5
     class-id: 3
     mass: 24
     speed: 75
@@ -146,13 +146,10 @@ hulls:
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # wc_icint carries HP_Weapon_0 (center) + HP_Weapon_1/2 (symmetric wing tips). Mount the two wing
-    # guns as the twin Mini-Gun pair; the center mount stays empty. Booster_0/1, Thruster_0, Light_0..4
-    # append. Cockpit authored (no mesh node).
+    # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions.
     hardpoints:
-      - { kind: weapon, index: 1, weapon-id: 9 }   # binds mesh HP_Weapon_1 (right wing PW Mini-Gun 1)
-      - { kind: weapon, index: 2, weapon-id: 9 }   # binds mesh HP_Weapon_2 (left wing PW Mini-Gun 1)
-      - { kind: cockpit, off-y: 0.4, off-z: 1.2, dir-z: 1 }
+      - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
+      - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 2 } # two auto-load refills out of the box (dock-only recharge hull)
@@ -194,19 +191,14 @@ hulls:
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
-    # wc_icfig carries HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Enh Fighter (ac_20.igc)
-    # authors THREE gun mounts fwepemt/lwepemt/rwepemt = front-center/left/right — the third gun is a
-    # nose-CENTER barrel, not the belly. So the two nose nodes take the left/right guns, the belly
-    # (HP_Weapon_2) becomes an EMPTY missile mount, and the front-center gun (no mesh node) is authored
-    # on the centerline between the nose pair (coplanar, world-scaled units). Guns stay the first three
-    # entries so the barrel spread-seed slots (0,1,2) are unchanged. Booster/Thruster/Light append.
+    required-techs: []   # Temporary local playtest: bypass supremacy-1 for the Enh Fighter.
+    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from wc_icfig.glb.
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (right nose PW Gat Gun 1 — IGC rwepemt)
-      - { kind: weapon, index: 1, weapon-id: 0 }   # binds mesh HP_Weapon_1 (left nose PW Gat Gun 1 — IGC lwepemt)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 0, off-y: -0.65, off-z: 2.9, dir-z: 1 } # front-center PW Gat Gun 1 (IGC fwepemt; no mesh node)
-      - { kind: weapon, index: 2, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_2)
-      - { kind: cockpit, off-y: 0.55, off-z: 1.4, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 0 }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
@@ -250,7 +242,7 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
-    # wc_icadv mirrors wc_icfig: HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Adv Fighter
+    # wc_icadv carries HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Adv Fighter
     # (ac_20.igc) authors THREE gun mounts fwepemt/lwepemt/rwepemt = front-center/left/right (fwepemt is
     # pm 0x5). Nose nodes take the left/right guns, the belly becomes an EMPTY missile mount, and the
     # front-center gun (no mesh node) is authored on the centerline between the nose pair. Guns stay the
