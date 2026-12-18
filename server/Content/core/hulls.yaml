@@ -119,7 +119,7 @@ hulls:
     role: INTERCEPT
     description: "Nimble booster hull with twin mini-guns. Runs down anything and dumps its whole tank to do it."
     model-name: wc_icint
-    model-length: 5.5   # 5.5 × 14.8/14.9
+    model-length: 5.5
     class-id: 3
     mass: 24
     speed: 75
@@ -146,13 +146,10 @@ hulls:
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # wc_icint carries HP_Weapon_0 (center) + HP_Weapon_1/2 (symmetric wing tips). Mount the two wing
-    # guns as the twin Mini-Gun pair; the center mount stays empty. Booster_0/1, Thruster_0, Light_0..4
-    # append. Cockpit authored (no mesh node).
+    # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions.
     hardpoints:
-      - { kind: weapon, index: 1, weapon-id: 9 }   # binds mesh HP_Weapon_1 (right wing PW Mini-Gun 1)
-      - { kind: weapon, index: 2, weapon-id: 9 }   # binds mesh HP_Weapon_2 (left wing PW Mini-Gun 1)
-      - { kind: cockpit, off-y: 0.4, off-z: 1.2, dir-z: 1 }
+      - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
+      - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 2 } # two auto-load refills out of the box (dock-only recharge hull)
