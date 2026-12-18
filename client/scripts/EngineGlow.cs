@@ -66,18 +66,18 @@ public partial class EngineGlow : Node3D
     // booster plume (MissileView tunes them from the WeaponDef) while ship engines keep the
     // defaults below unchanged — set before AddChild, read in _Ready/ApplyVisual.
     public int SmokeAmount = 180; // mote count — density/fill of the trail
-    public float SmokeLifetime = 1.5f; // mote lifespan (sec); also how long smoke lingers after boost
-    public float SmokeSize = 2.5f; // base mote DIAMETER, in NozzleRadius units  ← overall bigness
-    private const float SmokeSizeVar = 0.6f; // ± random per-mote size variation (0 = all identical, 0.6 = 40%-160%)
+    public float SmokeLifetime = 0.72f; // mote lifespan (sec); also how long smoke lingers after boost
+    public float SmokeSize = 3.4f; // base mote DIAMETER, in NozzleRadius units  ← overall bigness
+    private const float SmokeSizeVar = 0.25f; // ± random per-mote size variation (0 = all identical, 0.25 = 75%-125%)
     private const float SmokeSpeed = 4f; // backward drift speed; with Lifetime sets plume LENGTH
     private const float SmokeSpeedVar = 0.5f; // ± random drift spread
     private const float SmokeBell = 2f; // lateral fan-out radius, in NozzleRadius units  ← how wide the bell
     private const float SmokeBellAt = 0.4f; // where the bell is widest along the life (0..1)
     private const float SmokeBoostSpeedUp = 1.05f; // particle SpeedScale at full boost (keep ~1 so the shape holds)
     private const float SmokeGrow = 2.2f; // life-curve PEAK: a mote swells to this × its base size  ← billow amount
-    private const float SmokeGrowAt = 0.1f; // where the size peak sits along the life (0..1)
-    private const float SmokeTip = 0.4f; // size at birth & death (curve ends)  ← how small it starts/ends
-    private const float SmokeOpacity = 0.75f; // peak per-mote alpha (mix-blended coverage)
+    private const float SmokeGrowAt = 0.22f; // where the size peak sits along the life (0..1)
+    private const float SmokeTip = 0.85f; // size at birth & death (curve ends)  ← how small it starts/ends
+    private const float SmokeOpacity = 0.14f; // peak per-mote alpha (mix-blended coverage)
 
     // Per-nozzle visuals we modulate every frame. Materials/particles are unique
     // per EngineGlow instance so one ship's throttle never bleeds into another's.
@@ -158,15 +158,11 @@ public partial class EngineGlow : Node3D
         // Soft radial mote for the hot cores: an 8-bit shape only — the HDR brightness
         // that drives bloom comes from emission energy.
         var dot = VfxTextures.RadialDot();
-        // Soft-edged mote for the exhaust: a dense pile of these, mix-blended, builds one
-        // continuous smoke volume; the particle shader moves/sizes each mote into the plume.
-        var smoke = SmokeMote();
-
         var avg = Vector3.Zero;
         for (int i = 0; i < Nozzles.Length; i++)
         {
             avg += Nozzles[i];
-            BuildNozzle(Nozzles[i], NozzleScale(i), dot, smoke);
+            BuildNozzle(Nozzles[i], NozzleScale(i), dot);
         }
         avg /= Nozzles.Length;
 
@@ -252,7 +248,7 @@ public partial class EngineGlow : Node3D
 
     private float NozzleScale(int i) => NozzleScales != null && i < NozzleScales.Length ? NozzleScales[i] : 1f;
 
-    private void BuildNozzle(Vector3 pos, float scale, Texture2D dot, Texture2D smoke)
+    private void BuildNozzle(Vector3 pos, float scale, Texture2D dot)
     {
         // This nozzle's built size: the shared per-ship base × its own multiplier (a
         // Booster burns smaller than the main engine). ApplyVisual's per-frame holder
@@ -396,7 +392,8 @@ public partial class EngineGlow : Node3D
             LocalCoords = false, // world-anchored: motes keep their own path once emitted
             ProcessMaterial = procMat,
             DrawPass1 = new QuadMesh { Size = new Vector2(1f, 1f) }, // shader sets the real size
-            MaterialOverride = ExhaustDrawMaterial(smoke),
+            MaterialOverride = ExhaustMaterial,
+            FixedFps = 0, // Sample the moving nozzle every frame to reduce gaps at speed.
             Position = pos,
             Emitting = false, // lit only while the afterburner is firing (see ApplyVisual)
         };
@@ -572,7 +569,7 @@ public partial class EngineGlow : Node3D
     //
     //   • At birth (start): bake the nozzle's world-space backward axis into VELOCITY (so the
     //     mote drifts straight back in WORLD space and keeps that path as the ship flies on),
-    //     and stash that axis + the birth TIME in CUSTOM. Per-mote randomness (angle, size,
+    //     and stash that axis + the elapsed time in CUSTOM. Per-mote randomness (angle, size,
     //     speed) is hashed from the stable particle NUMBER, so it can be recomputed each frame
     //     without storing it.
     //   • Each frame (process): bump(t, *_At) is a smooth 0→1→0 hump peaking at *_At.
@@ -629,16 +626,22 @@ void start() {
 	float spv = (hash11(n * 5.1) * 2.0 - 1.0) * speed_var;
 
 	TRANSFORM[3].xyz = EMISSION_TRANSFORM[3].xyz + lateral_dir(backward, n) * spawn_radius * hash11(n * 7.3);
+	// Fill the distance travelled between frames. Ignore jumps from respawns or corrections.
+	vec3 travel = EMITTER_VELOCITY * DELTA;
+	if (length(travel) < 12.0) {
+		TRANSFORM[3].xyz -= travel * fract(n * 0.618034);
+	}
 	VELOCITY = backward * (speed + spv);
 
-	CUSTOM = vec4(backward, TIME);
-	COLOR = smoke_color;
+	CUSTOM = vec4(backward, 0.0);
+	COLOR = vec4(smoke_color.rgb, 0.0);
 }
 
 void process() {
 	vec3 backward = CUSTOM.xyz;
 	float n = float(NUMBER);
-	float age = TIME - CUSTOM.w;
+	CUSTOM.w += DELTA;
+	float age = CUSTOM.w;
 	float t = clamp(age / life_s, 0.0, 1.0);
 	float tp = clamp((age - DELTA) / life_s, 0.0, 1.0);
 
@@ -653,54 +656,37 @@ void process() {
 	TRANSFORM[1].xyz = vec3(0.0, s, 0.0);
 	TRANSFORM[2].xyz = vec3(0.0, 0.0, s);
 
-	float fade = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.55, 1.0, t));
-	COLOR = vec4(smoke_color.rgb, opacity * fade);
+	float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.08, 0.95, t));
+	vec3 cool = mix(smoke_color.rgb, vec3(0.12, 0.15, 0.19), 0.85);
+	COLOR = vec4(mix(smoke_color.rgb, cool, smoothstep(0.0, 0.32, t)), opacity * fade);
 }
 ";
 
-    // Exhaust mote shape: a fuller soft-edged puff (vs. the cores' tighter VfxTextures.RadialDot). The
-    // solid-ish core gives each mote enough presence that the dense pile resolves a defined
-    // plume silhouette, while the feathered rim still blends the seams into continuous smoke.
-    private static GradientTexture2D SmokeMote()
+    // Project the birth axis onto the screen. Side views get overlapping wisps while
+    // a pilot looking straight down the exhaust sees a round, soft cross-section.
+    private static ShaderMaterial? _exhaustMaterial;
+    private static ShaderMaterial ExhaustMaterial => _exhaustMaterial ??= new ShaderMaterial
     {
-        var gradient = new Gradient
+        Shader = new Shader
         {
-            Offsets = [0f, 0.45f, 1f],
-            Colors =
-            [
-                new Color(1f, 1f, 1f, 1f),
-                new Color(1f, 1f, 1f, 0.8f), // fuller core so the mote reads as a defined puff...
-                new Color(1f, 1f, 1f, 0f), // ...then feathers to nothing for a soft but real edge
-            ],
-        };
+            Code = @"
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform;
 
-        return new GradientTexture2D
-        {
-            Gradient = gradient,
-            Width = 128,
-            Height = 128,
-            Fill = GradientTexture2D.FillEnum.Radial,
-            FillFrom = new Vector2(0.5f, 0.5f),
-            FillTo = new Vector2(0.5f, 0f),
-        };
-    }
+void vertex() {
+	vec2 axis = (mat3(VIEW_MATRIX) * INSTANCE_CUSTOM.xyz).xy; // projected exhaust direction
+	vec2 p = VERTEX.xy;
+	p += axis * dot(p, axis) * 5.5;
+	VERTEX = MODELVIEW_MATRIX[3].xyz + vec3(p * length(MODEL_MATRIX[0].xyz), 0.0);
+}
 
-    // MIX (alpha) blend, NOT additive: additive sums to a featureless bright blob (reads as
-    // fire/energy), whereas alpha-over lets overlapping translucent puffs build a real
-    // COVERAGE silhouette — the only way the spindle shape (and "smoke" at all) reads. No
-    // emission: smoke is lit translucent matter, the hot glow is the separate flame/core.
-    private static StandardMaterial3D ExhaustDrawMaterial(Texture2D smoke) =>
-        new()
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            AlbedoTexture = smoke,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-            // CRITICAL: particle billboards normalise away the per-mote transform SCALE unless this
-            // is set — without it every mote renders at the draw quad's base size and the shader's
-            // grow/shrink (and SmokeSize itself) has no visible effect at all.
-            BillboardKeepScale = true,
-            VertexColorUseAsAlbedo = true, // honour the shader's per-mote COLOR (tint + fade alpha)
-        };
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float density = max(0.0, 1.0 - dot(p, p));
+	ALBEDO = COLOR.rgb;
+	ALPHA = COLOR.a * density * density;
+}
+",
+        },
+    };
 }
