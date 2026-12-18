@@ -1,0 +1,5 @@
+{
+  "defaultProvider": "openai",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultTools": ["+grep", "+find", "+ls"]
+}
