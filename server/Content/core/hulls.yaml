@@ -71,7 +71,7 @@ hulls:
     glyph: "▲"
     role: RECON
     description: "Fastest hull in the fleet. Finds the fight, paints targets, and outruns what it can't kill."
-    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light baked in)
+    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
@@ -102,11 +102,11 @@ hulls:
     # fig13 carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
-    # Thruster_0, Light_0..2. Cockpit has no mesh node — fully authored here.
+    # Thruster_0, Light_0..2.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
-      - { kind: cockpit, off-y: 0.35, off-z: 0.8, dir-z: 1 }
+      - { kind: cockpit }
     default-cargo:
       - { item: prox-mine-1, count: 3 }
       - { item: counter-1, count: 1 }
