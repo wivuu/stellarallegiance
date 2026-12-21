@@ -9,8 +9,8 @@
 # authored: every mesh node appends (by kind byte, then index).
 #
 # Phase 3 (Iron Coalition roster): the full base roster lands here — Outpost (Hvy) on ss90, plus the
-# constructor-buildable Supremacy (ss21a) and Shipyard (acs05) forward bases. Garrison stays ss27
-# (garrison.glb is byte-pristine ss27 — never touched). Stats translated from PCore014.igc via the
+# constructor-buildable Supremacy (ss21a) and Shipyard (acs05) forward bases. Garrison is
+# the Garrison V2 mesh (garrison.glb): green mouths dock, red mouths launch. Stats translated from PCore014.igc via the
 # igc-format skill (--iron-slice): max-armor kept-magnitude (station armor x0.1 of IGC), radius from
 # the mesh's IGC radius, price x0.06. Per-type max-health + research-slots are now resolved from the
 # base's OWN type def in the sim (World.BaseMaxHealthOf / Simulation.Research.SlotsFor).
@@ -33,7 +33,7 @@ stations:
   # Garrison (Str) — the UPGRADED garrison tier (Phase 4). base-type-id 4 makes it a runtime base
   # with its own def, but it is NOT constructor-buildable (no build-on-rock-class): a team reaches it
   # ONLY by researching dev-upgrade-garrison at its garrison (upgrade-scope: single), which swaps the
-  # hosting garrison's type in place. Same ss27 mesh/radius as the garrison (never re-baked) and it
+  # hosting garrison's type in place. Same mesh/radius as the garrison and it
   # KEEPS the win-condition abilities (start/restart) so it remains the headquarters the match ends on.
   # required-techs is the tier gate the dev grants (garrison-str); it grants nothing new of its own —
   # dev-minigun-3 keys off the garrison-str tech directly.
@@ -41,7 +41,7 @@ stations:
     name: Garrison (Str)
     base-type-id: 4
     class: garrison
-    model-name: garrison   # SAME mesh/collision as the garrison (ss27) — no re-bake
+    model-name: garrison   # SAME mesh/collision as the garrison
     description: "Structurally reinforced home garrison — tougher armor, same headquarters role."
     radius: 90
     max-armor: 2500        # IGC Garrison (Str) 25000 x0.1 kept-magnitude

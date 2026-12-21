@@ -209,12 +209,11 @@ resolved args yields a **byte-identical GLB** (identical SHA — verified across
 no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the committed bytes
 **byte-for-byte**:
 
-- `client/assets/bases/garrison.glb` (the shipping garrison base, pristine ss27 art + authored
-  docking markers) — sha256
-  `9eaac7233fcf1502cfa9377a7b0622414cce122ac32617c216900aa189d54191`, 18 parts.
-  (Byte-identical to the last carve-era bake: its "passage" tubes only carved open space outside
-  the visually-closed apertures, so removing the carve changed nothing — the runtime face window
-  was already doing all the docking work.)
+- `client/assets/bases/garrison.glb` (the shipping garrison base, Garrison V2;
+  `MODEL_PRESETS["garrison"]`) — sha256
+  `cfa0cc9f26bf13092a7a0d69ff4b1f4927531359078fa4c30fcae094abe5eb59`, 16 parts.
+  Its `dock_fill=27.8` fills each door's rectangle from the face plane inward: the two flight
+  galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
 - `client/assets/bases/acs05.glb` (Shipyard drydock cage; `MODEL_PRESETS["acs05"]`) — sha256
   `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
 - `client/assets/bases/ss21a.glb` (Supremacy) — sha256
@@ -224,7 +223,7 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
 - `client/assets/bases/Outpost.glb` (retained, unused determinism fixture) — sha256
   `f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts
 
-keeping `tests/CollisionTest` (garrison: LongestAxis 59.849224 / BoundingRadius 30.681801 / 56
+keeping `tests/CollisionTest` (garrison: LongestAxis 121.558006 / BoundingRadius 61.72901 / 188
 merged planes / 8..512 sub-hulls) and `server --selftest` green. Any knob override breaks
 byte-identity — verify with `git status` on the GLB. `--dump PATH` records the resolved-arg
 provenance (never consumed; the bake regenerates from the mesh each run).

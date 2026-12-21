@@ -681,7 +681,8 @@ def dock_doors(hps):
     ONE marker of each group is the face (found by _face_marker, NOT assumed first) — its position
     is the face centre and its forward (local +Z) is the INWARD normal (the direction a ship
     travels entering); the OTHER FOUR mark the rectangle boundary. Returns
-    [(face_pos, inward_normal, half_diagonal)] per full group (authored mesh units). Mirrors
+    [(face_pos, inward_normal, half_diagonal, (u, v, eu, ev))] per full group (authored mesh units,
+    u/v/eu/ev = the in-plane axes and half-extents). Mirrors
     shared/Collision/DockFace.cs DockFaceParser — KEEP IN SYNC: the dock-approach validator probes
     the same door geometry the sim/client dock against. Leftover (<5) markers are ignored here
     (the sim treats them as legacy discs; validating them isn't worth the risk)."""
@@ -711,7 +712,7 @@ def dock_doors(hps):
         v = v / (np.linalg.norm(v) or 1.0)
         eu = max(abs(float(pr @ u)) for pr in proj) if proj else 0.0
         ev = max(abs(float(pr @ v)) for pr in proj) if proj else 0.0
-        doors.append((pos, n, float(np.hypot(eu, ev))))  # half-diagonal covers the corners
+        doors.append((pos, n, float(np.hypot(eu, ev)), (u, v, eu, ev)))  # half-diagonal covers the corners
     return doors
 
 
@@ -773,6 +774,10 @@ MODEL_PRESETS = {
     # spanning between roof beams (no visual geometry there — verified), which blocks the top door's
     # approach lane; the finer tolerance makes parts follow the beams and reopens the aperture.
     "acs05": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
+    # garrison: each flight gallery is modelled as an open through-passage, 27.8 units mouth to
+    # mouth. Docking happens at the green mouth and launching at the red one, so the passage itself
+    # is filled solid (see dock_fill in generate_coacd_parts).
+    "garrison": dict(dock_fill=27.8),
 }
 
 
@@ -804,6 +809,7 @@ def resolve_cfg(args, kind: str, ws: float) -> dict:
         max_ch_vertex=int(pick("max_ch_vertex", p.get("max_ch_vertex", 64))),
         seed=int(pick("seed", p.get("seed", 0))),
         mc_smooth=float(pick("mc_smooth", p.get("mc_smooth", 1.0))),
+        dock_fill=float(p.get("dock_fill", 0.0)),
         min_coverage=float(pick("min_coverage", p["min_coverage"])),
         max_surface_unbacked=float(pick("max_surface_unbacked", p["max_surface_unbacked"])),
     )
@@ -885,6 +891,18 @@ def generate_coacd_parts(verts, V, F, hps, eqs, cfg):
     interior_hollow = sealed_fine & ((_edt(~Sfine) * gfine.res) > ship_r)
 
     solid = solid_fine
+    # Open THROUGH-bays (dock_fill): the exterior flood reaches a bay that is open at both ends, so
+    # classify_solid leaves it empty and CoACD half-bridges it. Fill each door's rectangle from its
+    # face plane inward by dock_fill authored units, so the bay is solid like every other base's and
+    # a ship docks at the mouth instead of flying through.
+    if cfg["dock_fill"] > 0.0:
+        centers = gfine.centers_flat()
+        for pos, n, _, (u, v, eu, ev) in dock_doors(hps):
+            rel = centers - pos
+            along = rel @ n
+            fill = ((along >= 0.0) & (along <= cfg["dock_fill"])
+                    & (np.abs(rel @ u) <= eu) & (np.abs(rel @ v) <= ev))
+            solid = solid | fill.reshape(gfine.dims)
     if not solid.any():
         sys.exit("ERROR: voxel solid is empty — nothing to decompose")
 
@@ -1191,7 +1209,7 @@ def main(argv=None):
         win = (WORLD_DOCK_FACE_DEPTH - WORLD_SHIP_RADIUS) / ws  # window edge, authored units
         print(f"\ndock doors parsed: {len(doors)}; approach lanes must stay OUTSIDE all parts "
               f"beyond {win:.2f} authored units of each face (the dock trigger's skip window)")
-        for di, (pos, n, hd) in enumerate(doors):
+        for di, (pos, n, hd, _) in enumerate(doors):
             for t in np.arange(win, lane, cfg["voxel_res"] * 0.5):
                 s = pos - n * t  # window edge -> outside, sampled at half-voxel steps
                 for name, peq in zip(part_names, part_eqs):

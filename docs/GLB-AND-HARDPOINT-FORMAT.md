@@ -115,7 +115,7 @@ author **any number of doors** (the current `base.glb` has exactly one, indices 
 - **ONE** marker of the group is the **face marker**: its position is the face reference point and
   its forward (local +Z node axis = the parsed `Dir`) is the **INWARD normal** — the direction a ship
   travels when entering. A ship docks when it intersects this bounded virtual plane. The face marker
-  is detected by **ORIENTATION**, not by its slot in the group: source art (ss27/garrison) authors it
+  is detected by **ORIENTATION**, not by its slot in the group: source art may author it
   at an arbitrary position among the five, with the four rim markers' forwards pointing **outward in
   the face plane** (at/away from their opposite sibling) and only the face marker's forward
   perpendicular to the spread. `DockFaceParser.FaceMarker` scores each marker by its worst |cos|
@@ -140,8 +140,8 @@ HP_DockingEntrance_0..4   door A (1 face marker + 4 boundary side-midpoints,
 HP_DockingEntrance_5..9   door B  in ANY order within the group — orientation decides)
 ```
 
-In the shipping `garrison.glb` (pristine ss27 art) door A's face marker is `Entrance_4` and door
-B's is `Entrance_6` — the face marker's slot within its five is arbitrary.
+The shipping `garrison.glb` has two one-way galleries running in opposite directions. Each has a door
+at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth.
 
 Indices need not restart at multiples of five — they are sorted then chunked. If the total entrance
 count is **not** a multiple of five, the leftover markers fall back to legacy single-point discs
@@ -193,7 +193,7 @@ unclaimed GLB nodes appended by kind byte, then index**. For the stock content:
 | **Fighter** (class 1) | **Weapon_0**/**Weapon_1** (id 1), **Weapon_2** (id 3 seeker) (all YAML-bound to mesh); Booster_0/1 (YAML); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..4 → 12 total |
 | **Bomber** (class 2) | **Weapon_0** (id 2, mesh right barrel); **Weapon_1** (id 5 torpedo, YAML-**overridden** to the belly (0,−0.8,2)); Cockpit_0 (YAML); *appended:* Weapon_2 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Turret_0, Light_0..4 → 13 total |
 | **Pod** (class 255) | MainEngine_0 (YAML, fully authored — no mesh node); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..5 → 9 total (unarmed) |
-| **Garrison base** (type 0) | *no YAML entries;* base.glb supplies all: Light_0..11, DockingEntrance_0..4, DockingExit_0 → 18 total |
+| **Garrison base** (type 0) | *no YAML entries;* garrison.glb supplies all: Turret_0..3, Light_0..43, DockingEntrance_0..9, DockingExit_0..1 → 60 total |
 
 Geometry is world-scaled at merge time by `ws = ModelLength / LongestAxis` (ships) or
 `Radius*2 / LongestAxis` (stations) — the same scale `World.LoadShipHull` / `World.LoadBase`

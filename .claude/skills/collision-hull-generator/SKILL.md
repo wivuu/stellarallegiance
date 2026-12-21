@@ -127,8 +127,8 @@ provenance only, never consumed. The server `.simmodel` sidecar cache self-heals
 - **Pick `--voxel-res` per model scale.** Authored units vary per GLB; read the printed
   `longestAxis` / `worldScale` / `shipRadius(authored)` before overriding.
 - **Byte-identity contract:** a no-override `--kind base` bake reproduces the committed base GLBs
-  byte-for-byte via each model's resolved preset (`acs05.glb` sha256 `7b4e37aa…` resolves through
-  `MODEL_PRESETS`; `garrison.glb` `9eaac723…`, `ss90`, `ss21a`, and the unused `Outpost.glb`
+  byte-for-byte via each model's resolved preset (`acs05.glb` sha256 `7b4e37aa…` and
+  `garrison.glb` `cfa0cc9f…` resolve through `MODEL_PRESETS`; `ss90`, `ss21a`, and the unused `Outpost.glb`
   fixture `f3332b2f…` use the plain base preset — full hashes in `tools/collision-hull/README.md`).
   Any *CLI* knob override breaks it — verify with `git status`.
 - **Per-model knobs live in `MODEL_PRESETS` (bake.py), not the CLI.** When a mesh needs off-preset

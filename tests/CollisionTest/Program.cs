@@ -369,16 +369,16 @@ else
         baseModel.Hulls.Count is >= 8 and <= 512
     );
     Check(
-        $"baked base: merged LongestAxis unchanged (~59.8492, got {baseModel.LongestAxis:0.######})",
-        Near(baseModel.LongestAxis, 59.849224f, 1e-2f)
+        $"baked base: merged LongestAxis unchanged (~121.558, got {baseModel.LongestAxis:0.######})",
+        Near(baseModel.LongestAxis, 121.558006f, 1e-2f)
     );
     Check(
-        $"baked base: merged BoundingRadius unchanged (~30.6818, got {baseModel.BoundingRadius:0.######})",
-        Near(baseModel.BoundingRadius, 30.681801f, 1e-2f)
+        $"baked base: merged BoundingRadius unchanged (~61.7290, got {baseModel.BoundingRadius:0.######})",
+        Near(baseModel.BoundingRadius, 61.72901f, 1e-2f)
     );
     Check(
-        $"baked base: merged Hull plane count unchanged (got {baseModel.Hull.Planes.Length}, expect 56)",
-        baseModel.Hull.Planes.Length == 56
+        $"baked base: merged Hull plane count unchanged (got {baseModel.Hull.Planes.Length}, expect 188)",
+        baseModel.Hull.Planes.Length == 188
     );
     bool allNonDegenerate = true;
     bool allBounded = true;
@@ -400,7 +400,7 @@ else
     // regression stays covered generically: no HP_DockingExit point may trigger a dock, while every
     // door centre must.
     // ---------------------------------------------------------------------------------------------
-    float ws = CollisionConfig.BaseRadius * 2f / MathF.Max(1e-3f, baseModel.LongestAxis); // ≈ 3.008
+    float ws = CollisionConfig.BaseRadius * 2f / MathF.Max(1e-3f, baseModel.LongestAxis); // ≈ 1.481
     DockFace[] baseFaces = DockFaceParser.Build(baseModel.Hardpoints, ws);
     Check($"garrison.glb: exactly two docking doors parsed (got {baseFaces.Length})", baseFaces.Length == 2);
     if (baseFaces.Length == 2)
@@ -445,19 +445,18 @@ else
         }
         Check($"garrison.glb: two exit hardpoints present (got {exits})", exits == 2);
 
-        // Sanity on the derived rectangles: ss27 authors two big side-wall bays (~20.7 x 6.9
-        // local), so the parsed half-diagonals land near 11.4 / 11.6 (measured from the authored
-        // centre marker, which sits slightly off the exact rectangle centre). Matches bake.py's
-        // dock_doors parse of the SAME pristine markers.
+        // Sanity on the derived rectangles: one door per flight gallery, spanning the clear opening
+        // of its green mouth (32.8 x 9.5 local), so both half-diagonals are 17.07. Matches bake.py's
+        // dock_doors parse of the SAME markers.
         float HalfDiag(DockFace f) => MathF.Sqrt(f.Eu * f.Eu + f.Ev * f.Ev) / ws;
         float dLo = MathF.Min(HalfDiag(baseFaces[0]), HalfDiag(baseFaces[1]));
         float dHi = MathF.Max(HalfDiag(baseFaces[0]), HalfDiag(baseFaces[1]));
         Check(
-            $"garrison.glb doors: half-diagonals ≈ {{11.43, 11.61}} local (got {{{dLo:0.##}, {dHi:0.##}}})",
-            Near(dLo, 11.43f, 0.25f) && Near(dHi, 11.61f, 0.25f)
+            $"garrison.glb doors: half-diagonals ≈ {{17.07, 17.07}} local (got {{{dLo:0.##}, {dHi:0.##}}})",
+            Near(dLo, 17.07f, 0.25f) && Near(dHi, 17.07f, 0.25f)
         );
-        // Door inward normals in the authored (z-up) frame: the bays are carved into opposite
-        // side walls of the two arms — door 0 enters along −Y, door 1 along +Y.
+        // Door inward normals in the authored (z-up) frame: each gallery is one-way and the two run in
+        // opposite directions — door 0 enters along +Y, door 1 along −Y.
         bool opposedY =
             baseFaces.Count(f => Near(f.Normal.Y, -1f, 1e-2f)) == 1
             && baseFaces.Count(f => Near(f.Normal.Y, 1f, 1e-2f)) == 1;

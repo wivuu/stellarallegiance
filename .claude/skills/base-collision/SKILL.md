@@ -23,7 +23,7 @@ pipeline, knob table, and visualizer reference is the **`collision-hull-generato
 ```sh
 cd tools/collision-hull
 uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb --check  # validate only (all four validations)
-uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison, ss27)
+uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison V2)
 uv run bake.py --kind base --glb ../../client/assets/bases/ss90.glb              # runtime Outpost / Outpost (Hvy)
 uv run bake.py --kind base --glb ../../client/assets/bases/ss21a.glb             # runtime Supremacy / Adv Supremacy
 uv run bake.py --kind base --glb ../../client/assets/bases/acs05.glb             # runtime Shipyard / Shipyard (Dry)
@@ -47,11 +47,10 @@ entry: `acs05.glb` (Shipyard / Shipyard Dry, sha256
 `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, **59 parts**,
 `voxel_res=0.30, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose 1-voxel beams the
 default res/smooth would blur away, and whose open top-bay aperture the base 0.1 threshold would
-bridge with a part spanning between roof beams). The others use the plain base preset: home
-`garrison.glb` (ss27, SHIPPING, sha256
-`9eaac7233fcf1502cfa9377a7b0622414cce122ac32617c216900aa189d54191`, **18 parts** — byte-identical
-to the last carve-era bake; its "passage" tubes only carved open space outside the visually-closed
-apertures), `ss90.glb` (Outpost / Outpost Hvy, 8 parts), `ss21a.glb` (Supremacy / Adv Supremacy,
+bridge with a part spanning between roof beams). Home `garrison.glb` (Garrison V2, SHIPPING, sha256
+`cfa0cc9f26bf13092a7a0d69ff4b1f4927531359078fa4c30fcae094abe5eb59`, **16 parts**) also has an entry:
+`dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
+at the mouth instead of flying through. The others use the plain base preset: `ss90.glb` (Outpost / Outpost Hvy, 8 parts), `ss21a.glb` (Supremacy / Adv Supremacy,
 17 parts), and `Outpost.glb` (retained, bound by NO station, sha256
 `f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts) as the labeled
 unused byte-identity fixture. The server's `.simmodel` sidecar cache self-heals on SHA change.
@@ -60,8 +59,8 @@ unused byte-identity fixture. The server's `.simmodel` sidecar cache self-heals 
 
 Voxelize the visual triangles → seal the hollow interior → gaussian-smooth + marching-cubes the
 sealed solid → CoACD convex decomposition → hull-containment clamp. No corridor carve of any kind.
-Current garrison output: **18 convex parts** (1086 total planes), ~92 % solid-voxel coverage, 0
-reachable hollow voxels, mean visual sink ~0.25 world units. The bake-time dock-approach validator
+Current garrison output: **16 convex parts** (1017 total planes), ~99 % solid-voxel coverage, 0
+reachable hollow voxels, mean visual sink ~0.03 world units. The bake-time dock-approach validator
 walks each door's FULL approach lane (the server's BaseRadius*2-world probe) starting at the
 runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step-by-step in the
 `collision-hull-generator` skill.
@@ -69,8 +68,8 @@ runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step
 ## The four hard validations (bake fails loudly)
 
 1. **Hull containment** — every COL vertex ≥ `margin` inside the visual convex hull. This is what
-   keeps the merged hull **bit-unchanged**: `LongestAxis` **59.849224**, `BoundingRadius`
-   **30.681801**, **56 planes** for the current garrison.glb — asserted in
+   keeps the merged hull **bit-unchanged**: `LongestAxis` **121.558006**, `BoundingRadius`
+   **61.72901**, **188 planes** for the current garrison.glb — asserted in
    `tests/CollisionTest/Program.cs` and `server/Assets/SelfTest.cs`. A strictly-interior point can
    never be a directional extreme, so world-scale (`ws = BaseRadius*2/LongestAxis`) never drifts.
 2. **Dock approach** — each door's straight-in lane must be clear of COL parts beyond the runtime
