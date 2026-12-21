@@ -22,6 +22,7 @@ public static class UserPrefs
     private const string VsyncKey = "vsync";
     private const string MaxFpsKey = "max_fps";
     private const string RenderScaleKey = "render_scale";
+    private const string AntiAliasingKey = "anti_aliasing";
     private const string UiScaleKey = "ui_scale";
     private const string BindingsSection = "bindings";
 
@@ -210,7 +211,7 @@ public static class UserPrefs
     }
 
     // ---- Display -------------------------------------------------------------
-    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale and UI scale. Every setter
+    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing and UI scale. Every setter
     // writes through and applies live; ApplyDisplayPrefs restores them at boot. Godot never changes the
     // display's video mode (both fullscreen modes run at desktop resolution), so the GPU-cost lever is
     // render scale — the root viewport's Scaling3DScale — not a resolution list.
@@ -229,11 +230,20 @@ public static class UserPrefs
         Adaptive,
     }
 
+    // MSAA on the main 3D view: smooths geometry edges, not shader/specular shimmer.
+    public enum AntiAliasingMode
+    {
+        Off,
+        Msaa2x,
+        Msaa4x,
+    }
+
     public const DisplayMode DefaultDisplayMode = DisplayMode.Windowed;
     public const VsyncMode DefaultVsync = VsyncMode.On; // the project default
     public const int DefaultMaxFps = 0; // 0 = uncapped
     public const float DefaultRenderScale = 1f;
     public const float MinRenderScale = 0.5f;
+    public const AntiAliasingMode DefaultAntiAliasing = AntiAliasingMode.Msaa2x;
     public const float UiScaleAuto = 0f;
     public const float DefaultUiScale = UiScaleAuto;
 
@@ -372,6 +382,28 @@ public static class UserPrefs
         root.Scaling3DScale = s;
     }
 
+    public static AntiAliasingMode AntiAliasing => GetEnum(AntiAliasingKey, DefaultAntiAliasing);
+
+    public static void SetAntiAliasing(AntiAliasingMode m)
+    {
+        SetEnum(AntiAliasingKey, m);
+        Save();
+        ApplyAntiAliasing(m);
+        Changed?.Invoke();
+    }
+
+    private static void ApplyAntiAliasing(AntiAliasingMode m)
+    {
+        if (!CanDriveWindow || Root is not { } root)
+            return;
+        root.Msaa3D = m switch
+        {
+            AntiAliasingMode.Msaa2x => Viewport.Msaa.Msaa2X,
+            AntiAliasingMode.Msaa4x => Viewport.Msaa.Msaa4X,
+            _ => Viewport.Msaa.Disabled,
+        };
+    }
+
     // The chosen UI scale (1 = 100%), or UiScaleAuto.
     public static float UiScale
     {
@@ -451,10 +483,11 @@ public static class UserPrefs
         ApplyVsync(Vsync);
         Engine.MaxFps = MaxFps;
         ApplyRenderScale(RenderScale);
+        ApplyAntiAliasing(AntiAliasing);
         TrackUiScale();
         Log.Print(
             $"[display] {DisplayModePref} vsync={Vsync} max-fps={MaxFps} render={RenderScale:0.00} "
-                + $"ui={(UiScale <= 0f ? "auto" : UiScale.ToString("0.00"))}→{AppliedUiScale:0.00} window={Root?.Size}"
+                + $"aa={AntiAliasing} ui={(UiScale <= 0f ? "auto" : UiScale.ToString("0.00"))}→{AppliedUiScale:0.00} window={Root?.Size}"
         );
     }
 
