@@ -100,6 +100,7 @@ public partial class ZoomView : Control
         // eases the first zoom-in from 1x→5x with the same glide as a step (image, FOV, and
         // mouse-look sensitivity all ramp up together) instead of snapping.
         _targetMag = Steps[_step];
+        _viewport.Msaa3D = GetViewport().Msaa3D; // match the main view's anti-aliasing pref
         _viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
         QueueRedraw();
