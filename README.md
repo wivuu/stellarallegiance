@@ -14,7 +14,7 @@ lobby. Clients connect directly to a server by `ip:port` and download everything
 (world, content defs, live state) from it — there is no database to stand up.
 
 ```
-client/        Godot 4.7 (C#/.NET 11) — rendering, input, client-side prediction
+client/        Godot 4.8 (C#/.NET 11) — rendering, input, client-side prediction
 server/        .NET 11 console — authoritative 20 Hz sim + lobby host (the only gameplay authority)
 public-lobby/  .NET 11 web — PUBLIC LOBBY: player accounts + game-server registry + WebRTC signaling + match ladder (Postgres/Orleans)
 shared/        deterministic FlightModel + content defs, compiled into BOTH client and server
@@ -33,7 +33,7 @@ by both sides so their physics and content stay bit-identical.
   `dotnet tool install -g Aspire.Cli`); `aspire update --self` upgrades it. Orchestrates the local
   stack (`aspire run`), and a C# AppHost on Aspire 17 needs the CLI's bundle to build and run.
 - **Docker** — runs the local Postgres container the public lobby needs.
-- **Godot 4.7.2 — Mono/.NET build**, to run the client. Auto-detected from the `GODOT` env var, the
+- **Godot 4.8 — Mono/.NET build**, to run the client. Auto-detected from the `GODOT` env var, the
   `godot.executablePath` user secret, PATH, or standard install locations; the Aspire dashboard
   prompts for the path (and offers to save it to user secrets) if none of those resolve.
 - **PowerShell 7+ (`pwsh`)** — only needed now for `scripts/export-clients.ps1` and the `tools/*.ps1`
