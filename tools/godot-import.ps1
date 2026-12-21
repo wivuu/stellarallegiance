@@ -8,7 +8,7 @@
 # and regenerated here, so a fresh clone (or a newly-added `.glb`) needs an import before
 # `res://...glb` resolves — otherwise meshes silently fall back to procedural placeholders.
 #
-#   tools/godot-import.ps1           # import only if something is missing (fresh clone / new asset)
+#   tools/godot-import.ps1           # import only if something is missing or outdated (fresh clone / new asset)
 #   tools/godot-import.ps1 -Force    # always reimport (after editing an existing asset)
 #
 # The Godot (.NET/"mono") executable is resolved by scripts/godot-bin.ps1 — $env:GODOT, then the
@@ -30,7 +30,16 @@ function Test-NeedsImport {
     $missing = Get-ChildItem -Path "$Client/assets" -Recurse -Filter *.glb -ErrorAction SilentlyContinue |
         Where-Object { -not (Test-Path -LiteralPath "$($_.FullName).import") } |
         Select-Object -First 1
-    return [bool]$missing
+    if ($missing) { return $true }
+    # ...or if a checkout imported before client/addons/glb_textures existed still has lossless GLB textures
+    # (generator_parameters marks a texture Godot extracted from a .glb; mode 2 is VRAM Compressed).
+    $lossless = Get-ChildItem -Path "$Client/assets" -Recurse -Filter *.png.import -ErrorAction SilentlyContinue |
+        Where-Object {
+            $sidecar = Get-Content -LiteralPath $_.FullName -Raw
+            $sidecar -match 'generator_parameters' -and $sidecar -notmatch '(?m)^compress/mode=2\r?$'
+        } |
+        Select-Object -First 1
+    return [bool]$lossless
 }
 
 if (-not (Test-NeedsImport)) {

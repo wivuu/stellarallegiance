@@ -43,6 +43,11 @@ movie_writer/fps=30
 
 buses/default_bus_layout="res://default_bus_layout.tres"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/glb_textures/plugin.cfg")
+
 [rendering]
 
+textures/vram_compression/import_s3tc_bptc=true
 textures/vram_compression/import_etc2_astc=true

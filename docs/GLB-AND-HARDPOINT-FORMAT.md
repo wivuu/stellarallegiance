@@ -311,6 +311,13 @@ nodes/offsets by the `HP_` contract, so the merge needs no client change to the 
 > import first** or it silently falls back to the procedural placeholder
 > (`ResourceLoader.Exists` is false until then). The editor imports on open; for headless /
 > CI / export builds run `godot --headless --import --path client` before exporting.
+>
+> **Embedded textures import VRAM-compressed.** The `client/addons/glb_textures` editor plugin picks each
+> texture's settings from the material slot that uses it, during the import itself (editor or headless), so
+> there is no sidecar to commit. Base colour and ORM become BC7 / ASTC, normal maps BC5 / EAC RG11, emission
+> BC1 / ETC2, all with mipmaps. To change the policy edit `texture_policy.gd` and run `tools/godot-import.ps1 -Force`:
+> it redoes the textures affected. Don't edit a `.png.import` by hand, the plugin puts it back. Textures outside a `.glb`
+> (UI, cursors, icons) are not touched.
 
 ---
 

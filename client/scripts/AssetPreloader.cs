@@ -38,6 +38,13 @@ using StellarAllegiance.Shared;
 // =====================================================================
 public partial class AssetPreloader : Node
 {
+    // Godot 4.8 can deadlock its rendering device when many threaded loads upload textures at once: every
+    // loader thread and the main thread end up waiting for an upload slot, and the client freezes at boot.
+    // VRAM-compressed textures make that likely, because nothing is decoded between uploads. Two at a time
+    // has not reproduced it, and the warm-up is still quicker than it was with lossless textures.
+    private const int MaxLoadsInFlight = 2;
+
+    private readonly Queue<string> _unrequestedScenes = new(); // waiting for a threaded-load slot
     private readonly List<string> _pendingScenes = new(); // threaded-load requests in flight
     private readonly Queue<string> _finishQueue = new(); // loaded scenes awaiting main-thread finishing
     private bool _done;
@@ -80,8 +87,9 @@ public partial class AssetPreloader : Node
         }
 
         foreach (string path in paths)
-            if (ResourceLoader.Exists(path) && ResourceLoader.LoadThreadedRequest(path) == Error.Ok)
-                _pendingScenes.Add(path);
+            if (ResourceLoader.Exists(path))
+                _unrequestedScenes.Enqueue(path);
+        RequestScenes();
 
         // Phase B: collision SimModels from the raw GLB bytes on a worker (FileAccess and the
         // shared GlbReader/QuickHull are engine-free C#, safe off the main thread). Bases carry
@@ -113,6 +121,14 @@ public partial class AssetPreloader : Node
         ShieldFlash.WarmShaders();
         AlephView.WarmShaders();
         CloakFx.WarmShaders();
+    }
+
+    // Top the threaded loads up to MaxLoadsInFlight.
+    private void RequestScenes()
+    {
+        while (_pendingScenes.Count < MaxLoadsInFlight && _unrequestedScenes.TryDequeue(out string? path))
+            if (ResourceLoader.LoadThreadedRequest(path) == Error.Ok)
+                _pendingScenes.Add(path);
     }
 
     // Every .glb under a res:// folder. Export builds list imported files as "<name>.glb.remap"
@@ -182,6 +198,7 @@ public partial class AssetPreloader : Node
             else
                 Log.Warn($"[AssetPreloader] threaded load failed: {path}");
         }
+        RequestScenes();
 
         // Main-thread finishing, ONE item per frame: vertex readbacks / BVH bakes cost tens of
         // ms each, so they're sliced to keep even the warm-up screens hitch-free.
