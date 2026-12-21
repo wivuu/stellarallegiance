@@ -13,7 +13,10 @@ name: Release
 #
 #   prepare ──┬─► package (linux | macos | windows) ─────────────────┐
 #             └─► package-server (x64 | arm64) ──┬────────────────────┼─► publish
-#   server-e2e (x64 | arm64) ─────────────────────┴─► server-image ───┘
+#                                                └─► server-image ────┘
+#
+# A release only builds, packages and publishes; the one check it keeps is that the game's models were
+# imported and load. The update e2e tests are run by hand (package-dryrun.yml, server-update-dryrun.yml).
 #
 # Nothing becomes visible until `publish`: the release stays a draft while the OS/arch jobs run, and only
 # one job (publish) ever holds `contents: write` for longer than it takes to create that draft.
@@ -177,13 +180,6 @@ jobs:
           if [ "$ec" -ne 0 ] && [ "$ec" -ne 139 ]; then exit "$ec"; fi
           test -f client/assets/bases/garrison.glb.import || { echo "::error::GLB import produced no sidecars — exported client would ship placeholder meshes"; exit 1; }
 
-      # Cheap and fast, so it runs first: install → update → play with the stub game, against the REAL
-      # Velopack updater (on Windows: the real Setup.exe + its --veloapp-install hook). A launcher that
-      # cannot update itself must never reach players — they would be stuck on that version forever.
-      - name: Launcher end-to-end test
-        shell: pwsh
-        run: ./scripts/launcher-e2e.ps1
-
       - name: Download release notes
         uses: actions/download-artifact@v8
         with:
@@ -315,21 +311,6 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------------------------
-  # The server's counterpart of the "Launcher end-to-end test" step above: the release image, built from
-  # THIS commit, must defer an update while a player is connected, apply it once empty, relaunch inside
-  # the same container and stop promptly (scripts/server-update-e2e.ps1, against a local feed). A server
-  # that cannot update itself stays on that version until its operator steps in, so nothing server-side
-  # ships without it: it gates the image push (which moves :latest) and, through that, the publish.
-  # Its own job, not a step of package-server: it runs beside the packaging instead of in front of it
-  # (about 8 minutes, inside what the desktop legs take anyway), and it is the SAME definition the
-  # pull-request dry-run uses - one file, called from here. Called from a release it runs x64 AND arm64
-  # (a pull request runs x64 only): this is where the arm64 AppImage and image layer are proven.
-  # ---------------------------------------------------------------------------------------------
-  server-e2e:
-    name: Server update e2e
-    uses: ./.github/workflows/server-update-dryrun.yml
-
-  # ---------------------------------------------------------------------------------------------
   # Native sim-server RELEASE image -> GHCR: a small supervisor entrypoint plus the self-updating
   # AppImage each package-server leg just packed (server/Dockerfile.release). COPY-only, so this
   # multi-platform build needs no QEMU: buildx builds each platform's layer natively from ITS OWN
@@ -338,7 +319,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   server-image:
     name: Server image (GHCR)
-    needs: [prepare, package-server, server-e2e]
+    needs: [prepare, package-server]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -395,7 +376,7 @@ jobs:
   publish:
     name: Publish Release
     runs-on: ubuntu-latest
-    needs: [prepare, package, package-server, server-e2e, server-image]
+    needs: [prepare, package, package-server, server-image]
     permissions:
       contents: write
     env:

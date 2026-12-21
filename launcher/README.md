@@ -94,6 +94,6 @@ scripts/run-tests.ps1 -Filter Launcher   # tests/LauncherTest — flow, invarian
 scripts/launcher-e2e.ps1                 # REAL install → update → restart → play on this machine (~1 min)
 ```
 
-`launcher-e2e.ps1` is also what `.github/workflows/package-dryrun.yml` runs on all three OSes — on
+`launcher-e2e.ps1` is also what `.github/workflows/package-dryrun.yml` (run by hand) runs on all three OSes — on
 Windows through the real `Setup.exe --silent`, which is how the install hooks are verified there.
 Releasing: [`docs/RELEASING.md`](../docs/RELEASING.md).
