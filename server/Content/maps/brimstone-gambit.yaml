@@ -26,7 +26,8 @@
 #                 the rock the Supremacy Center builds on).
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
-#                 a sector can read brighter or murkier overall; omit → the client default.
+#                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
+#                 (optional) multiplies the sector's glow strength; omit → 1 (the client default).
 #
 # `links` lists the gate (aleph) edges as sector-id pairs; omitted → the sim rings the sectors by id.
 name: Brimstone Gambit
@@ -53,6 +54,7 @@ sectors:
         color: [1.0, 0.86, 0.62]
         energy: 4.35
         ambient: 0.6               # soft fill so the big home arena reads open and lit
+        bloom: 0.8                # glow strength × the client default (20% softer)
         size: 2100                # visible sun-disc width in world units; omit → default 900
         god-rays: 1
       nebula:

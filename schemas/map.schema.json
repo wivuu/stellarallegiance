@@ -252,6 +252,13 @@
                     ],
                     "description": "Ambient/fill light energy for the sector; omitted uses the client default."
                   },
+                  "bloom": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Multiplier on the client\u0027s bloom (glow) strength in this sector; omitted defaults to 1."
+                  },
                   "size": {
                     "type": [
                       "number",

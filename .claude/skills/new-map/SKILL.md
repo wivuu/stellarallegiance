@@ -94,7 +94,7 @@ brimstone header for exact fallbacks). `environment:` carries the look:
 
 - **`sun`**: `azimuth`/`elevation` (deg), `color` `[r,g,b]`, `energy`, `ambient` (flat fill —
   raise for open/lit sectors, drop for murky ones), `size` (disc width, default 900),
-  `god-rays`.
+  `god-rays`, `bloom` (multiplier on the client's glow strength, default 1).
 - **`nebula`**: `color-a`/`color-b` gradient, `intensity`, optional `seed`.
 - **`dust`**: `amount` (0..1 VISUAL density) and `opacity` (0..1 how hard it cuts radar/vision,
   default 1) are **decoupled** — a big fluffy cloud can be radar-thin, a light haze radar-opaque.

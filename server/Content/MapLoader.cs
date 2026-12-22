@@ -121,6 +121,9 @@ public sealed class SunDef
     /// <summary>Ambient/fill light energy for the sector; omitted uses the client default.</summary>
     public double? Ambient { get; set; }
 
+    /// <summary>Multiplier on the client's bloom (glow) strength in this sector; omitted defaults to 1.</summary>
+    public double? Bloom { get; set; }
+
     /// <summary>Visible sun-disc width in world units; omitted defaults to 900.</summary>
     public double? Size { get; set; }
 
@@ -321,6 +324,7 @@ public static class MapLoader
                     Color = ToVec3(e.Sun.Color),
                     Energy = F(e.Sun.Energy),
                     Ambient = F(e.Sun.Ambient),
+                    Bloom = MathF.Max(0f, F(e.Sun.Bloom) ?? 1f),
                     Size = F(e.Sun.Size),
                     GodRays = F(e.Sun.GodRays) ?? 0f,
                 },

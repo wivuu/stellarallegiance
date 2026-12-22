@@ -204,6 +204,7 @@ public static class Frames
                 Energy = sun.Energy ?? -1f,
                 Ambient = sun.Ambient ?? -1f,
                 DiscSize = sun.Size ?? -1f,
+                Bloom = sun.Bloom,
             };
         var neb = env?.Nebula;
         if (neb != null && neb.HasOverride)

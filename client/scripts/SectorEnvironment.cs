@@ -36,6 +36,8 @@ public partial class SectorEnvironment : Node3D
     private float _defaultLightEnergy;
     private float _defaultAmbientEnergy; // WorldEnvironment ambient-light energy at boot (sun.ambient restores to this)
 
+    private float _defaultGlowIntensity; // WorldEnvironment glow intensity at boot (sun.bloom multiplies this)
+
     private int _currentSector = -1;
     private bool _appliedEnv; // did the last apply for _currentSector carry a real (non-null) env?
     private SectorEnv? _currentEnv; // env last applied for _currentSector; SyncShafts reads its sun each pass
@@ -132,6 +134,7 @@ public partial class SectorEnvironment : Node3D
         {
             e.VolumetricFogEnabled = false;
             _defaultAmbientEnergy = e.AmbientLightEnergy; // restore point for a sector with no ambient override
+            _defaultGlowIntensity = e.GlowIntensity;
         }
 
         _puffMesh = new QuadMesh { Size = new Vector2(1f, 1f) };
@@ -302,6 +305,7 @@ public partial class SectorEnvironment : Node3D
                 : _defaultLightColor;
             _light.LightEnergy = env.SunEnergy >= 0f ? env.SunEnergy : _defaultLightEnergy;
             ApplyAmbient(env.SunAmbient >= 0f ? env.SunAmbient : _defaultAmbientEnergy);
+            ApplyBloom(env.Bloom);
             _sun?.SetDiscSize(env.SunSize >= 0f ? env.SunSize : Sun.DefaultSize);
         }
         else
@@ -310,6 +314,7 @@ public partial class SectorEnvironment : Node3D
             _light.LightColor = _defaultLightColor;
             _light.LightEnergy = _defaultLightEnergy;
             ApplyAmbient(_defaultAmbientEnergy);
+            ApplyBloom(1f);
             _sun?.SetDiscSize(Sun.DefaultSize);
         }
 
@@ -327,6 +332,14 @@ public partial class SectorEnvironment : Node3D
         var e = _worldEnv.Environment;
         if (e != null)
             e.AmbientLightEnergy = energy;
+    }
+
+    // Scale the sector's bloom relative to the authored Main.tscn glow intensity (1 = unchanged).
+    private void ApplyBloom(float scale)
+    {
+        var e = _worldEnv.Environment;
+        if (e != null)
+            e.GlowIntensity = _defaultGlowIntensity * scale;
     }
 
     // ---- Dust clouds: built once per sector, cached hidden, toggled on sector swap -----------------
