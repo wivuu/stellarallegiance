@@ -555,9 +555,9 @@ Check(
     $"unexpected LaunchClassMask on [{string.Join(",", stock.Ships.Where(s => s.ClassId != 7 && s.LaunchClassMask != 0).Select(s => s.Name))}]"
 );
 
-// Bomber (wc_icbmb): 5 armed weapon mounts — Gat 1 (mesh HP_Weapon_0), two AutoCan 1 (mesh
-// HP_Weapon_1/2 nose pair), a second Gat 1 (authored index 3, mirror of node 0), and the anti-base
-// torpedo rack (authored index 4, weapon-id 5). Guns at the low indices, rack last. wc_icbmb's
+// Bomber (wc_icbmb): 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
+// pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
+// weapon-id 5). Guns at the low indices, rack last. wc_icbmb's
 // 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations (PW Gat Gun 1 apiece).
 Check(
     bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 5

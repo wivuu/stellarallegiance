@@ -961,7 +961,7 @@ Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, doc
   - `docs/GLB-AND-HARDPOINT-FORMAT.md` — the full contract
   - `.claude/skills/hardpoints/` — inspection tool (dumps a GLB's HP_ nodes, authored + world units)
 - **Related:** [[Hull]], [[Weapon]], [[Def (Definition)]], [[Docking]]
-- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit` exists in no mesh — always YAML-authored
+- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit_0` comes from the mesh on newer hulls (scout, interceptor, bomber, pod) and from YAML on the rest
 
 ### Weapon
 Armament with barrel, fire-rate, projectile type, and damage tuning.

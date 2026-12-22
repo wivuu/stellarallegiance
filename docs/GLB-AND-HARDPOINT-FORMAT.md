@@ -191,8 +191,8 @@ unclaimed GLB nodes appended by kind byte, then index**. For the stock content:
 |-------------|-----------|
 | **Scout** (class 0) | **Weapon_0** (id 0, YAML-bound to mesh); Cockpit_0 (YAML); *appended:* Weapon_1 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Light_0..2 → 9 total |
 | **Fighter** (class 1) | **Weapon_0**/**Weapon_1** (id 1), **Weapon_2** (id 3 seeker) (all YAML-bound to mesh); Booster_0/1 (YAML); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..4 → 12 total |
-| **Bomber** (class 2) | **Weapon_0** (id 2, mesh right barrel); **Weapon_1** (id 5 torpedo, YAML-**overridden** to the belly (0,−0.8,2)); Cockpit_0 (YAML); *appended:* Weapon_2 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Turret_0, Light_0..4 → 13 total |
-| **Pod** (class 255) | MainEngine_0 (YAML, fully authored — no mesh node); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..5 → 9 total (unarmed) |
+| **Bomber** (class 2) | **Weapon_0**/**Weapon_3** (id 0), **Weapon_1**/**Weapon_2** (id 12), **Weapon_4** (id 5 anti-base rack), **Turret_0/1** (id 0) (all YAML-bound to mesh); *appended:* MainEngine_0/1, Booster_0/1, Light_0..4, Cockpit_0 → 17 total |
+| **Pod** (class 255) | *no YAML entries;* pod.glb supplies all: MainEngine_0, Light_0..3, Cockpit_0 → 6 total (unarmed) |
 | **Garrison base** (type 0) | *no YAML entries;* garrison.glb supplies all: Turret_0..3, Light_0..43, DockingEntrance_0..9, DockingExit_0..1 → 60 total |
 
 Geometry is world-scaled at merge time by `ws = ModelLength / LongestAxis` (ships) or
@@ -282,7 +282,7 @@ position by `ws` (see above), then:
    position/direction; unauthored geometry falls back to the matching mesh node. A YAML entry
    with **neither** authored geometry **nor** a matching mesh node is a **boot error** (naming
    id + kind + index). Fully-authored YAML entries may add mounts the mesh lacks (the cockpit
-   — no GLB carries `HP_Cockpit` — and the pod's `HP_MainEngine`).
+   on hulls whose GLB has no `HP_Cockpit_0`).
 2. **Every mesh node not claimed by a YAML entry is appended**, in deterministic order (kind
    byte, then index). An appended `Weapon` node becomes an **empty mount** (`WeaponId =
    NoWeapon`); every other kind gets `0`. Appended empty weapon mounts land at the end and are

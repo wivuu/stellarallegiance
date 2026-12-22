@@ -293,20 +293,16 @@ hulls:
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [bomber]
-    # wc_icbmb carries HP_Weapon_0 (top-left) + HP_Weapon_1/2 (symmetric nose tips). The nose pair take
-    # the two heavy PW AutoCans; the top-left mount + an authored symmetric top-right mount take the two
-    # PW Gat Guns; index 4 (authored belly rack, no mesh node) carries the SRM Anti-Base rack. Guns stay
-    # at the low indices, rack last. The two turret entries BIND mesh HP_Turret_0/1 as crew-served gun
-    # stations (see the header note). Booster_0/1, Thruster_0, Light_0..4 append.
+    # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
+    # low indices, rack last. The two turret entries are crew-served gun stations (see the header note).
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
-      - { kind: weapon, index: 1, weapon-id: 12 }  # binds mesh HP_Weapon_1 (right nose PW AutoCan 1)
-      - { kind: weapon, index: 2, weapon-id: 12 }  # binds mesh HP_Weapon_2 (left nose PW AutoCan 1)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 2.25, off-y: 0.92, off-z: 1.36, dir-z: 1 } # PW Gat Gun 1 (top-right, mirror of HP_Weapon_0)
-      - { kind: weapon, index: 4, weapon-id: 5, off-y: -0.5, off-z: 1.5, dir-z: 1 } # SRM Anti-Base rack (belly)
-      - { kind: turret, index: 0, weapon-id: 0 }   # binds mesh HP_Turret_0 — crew station T1 (PW Gat Gun 1)
-      - { kind: turret, index: 1, weapon-id: 0 }   # binds mesh HP_Turret_1 — crew station T2 (PW Gat Gun 1)
-      - { kind: cockpit, off-y: 0.7, off-z: 1.8, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }   # starboard cheek PW Gat Gun 1
+      - { kind: weapon, index: 1, weapon-id: 12 }  # port chin PW AutoCan 1
+      - { kind: weapon, index: 2, weapon-id: 12 }  # starboard chin PW AutoCan 1
+      - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
+      - { kind: weapon, index: 4, weapon-id: 5 }   # SRM Anti-Base rack (port missile rack)
+      - { kind: turret, index: 0, weapon-id: 0 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
+      - { kind: turret, index: 1, weapon-id: 0 }   # crew station T2, tail box (PW Gat Gun 1)
     default-cargo:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
@@ -480,8 +476,4 @@ hulls:
     radar-signature: 0.35     # tiny lifeboat — hard to spot fleeing a wreck
     abilities: [is-lifepod, no-ripcord]
     required-capabilities: [base]
-    hardpoints:
-      - { kind: main-engine, off-z: -2.25, dir-z: -1 }
-      # Cockpit eye point for the first-person camera (client-only). The pod is a tiny lifeboat, so
-      # the eye sits close to the origin.
-      - { kind: cockpit, off-y: 0.2, off-z: 0.3, dir-z: 1 }
+    # The mesh supplies the cockpit eye, the stern trail anchor (HP_MainEngine_0) and nav lights.
