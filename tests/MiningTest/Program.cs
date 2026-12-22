@@ -1374,8 +1374,9 @@ void StepAndCollect(Simulation sim)
     var sim = new Simulation(w, content);
     sim.StartMatch();
 
-    // No eligible rock (sector 2 unauthorized) ⇒ the miner reports idle and stays docked.
-    for (int i = 0; i < 20; i++)
+    // No eligible rock (sector 2 unauthorized) ⇒ the miner reports idle and stays docked. 30 ticks: past
+    // the match-start launch hold (2 vision passes + 1 tick) and the next 5 Hz brain tick.
+    for (int i = 0; i < 30; i++)
         StepAndCollect(sim);
     var row = sim.MinerSlotsView()[0];
     Check(

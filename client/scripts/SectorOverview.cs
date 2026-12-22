@@ -63,6 +63,8 @@ public partial class SectorOverview : Node3D
     private const float PitchMax = 85f;
     private const float OrbitPerPixel = 0.35f; // mouse-drag orbit sensitivity (deg/px)
     private const float KeyOrbitPerSec = 90f; // arrow-key orbit speed (deg/s)
+    private const float GesturePanScale = 1f; // trackpad shift + two-finger pan (screen px per gesture unit)
+    private const float GestureOrbitScale = 0.4f; // trackpad two-finger orbit (drag px per gesture unit)
 
     private const float GridCell = 200f; // grid line spacing (world units)
     private const float MinDist = 40f; // closest dolly (fully zoomed in)
@@ -202,7 +204,7 @@ public partial class SectorOverview : Node3D
             OffsetTop = -46f,
             OffsetBottom = -14f,
             Text =
-                "SECTOR MAP — drag box-select · shift-click add · right-drag / arrows orbit · shift-drag / mid-drag pan · wheel zoom · click select · right-click command / engage · F3 to exit",
+                "SECTOR MAP — drag box-select · shift-click add · right-drag / arrows orbit · shift-drag / mid-drag pan · trackpad two-finger orbit, shift pans · wheel zoom · click select · right-click command / engage · F3 to exit",
         };
         _hint.AddThemeFontSizeOverride("font_size", 18);
         _hint.AddThemeColorOverride("font_color", new Color(0.6f, 0.85f, 1f));
@@ -848,12 +850,13 @@ public partial class SectorOverview : Node3D
                 ZoomAt(1f / mag.Factor, mag.Position);
                 break;
 
-            // Apple trackpad: two-finger drag orbits (shift to pan).
+            // Apple trackpad: two-finger drag orbits (shift to pan). The gesture carries no finger
+            // count and macOS keeps three-finger swipes for itself, so a modifier tells the two apart.
             case InputEventPanGesture pan:
                 if (Input.IsKeyPressed(Key.Shift))
-                    Pan(-pan.Delta * 12f);
+                    Pan(-pan.Delta * GesturePanScale);
                 else
-                    Orbit(pan.Delta * 6f);
+                    Orbit(pan.Delta * GestureOrbitScale);
                 break;
         }
     }
