@@ -385,8 +385,8 @@ hulls:
     glyph: "⬟"
     role: MINING
     description: "Slow, unarmed ore hauler. Strips helium-3 from asteroids and offloads it at base for credits. Defenseless — keep it escorted."
-    model-name: utl19   # res://assets/ships/utl19.glb (industrial utility hull; bbox 1.91×1.41×4.71, length-dominant)
-    model-length: 6.5   # loader normalizes the longest mesh axis (4.71) to this length
+    model-name: utl19   # res://assets/ships/utl19.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
+    model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
     speed: 50
@@ -415,10 +415,9 @@ hulls:
     required-capabilities: [base]
     # No weapon hardpoints (unarmed) — utl19's GLB carries HP_Weapon_0, but no YAML loadout binds it,
     # so it merges as an APPENDED EMPTY mount that armed-weapon consumers skip (HardpointGeometryMerge
-    # .cs:30-32), leaving the hull unarmed. The GLB's thruster/booster/light HP nodes merge in and
-    # anchor the client engine glow / team trail / nav beacons (stern HP_Thruster_0 = the main nozzle).
-    # No cockpit authored: an unspecified cockpit defaults client-side to the mesh origin (0,0,0)
-    # (CameraRig.CockpitFallback).
+    # .cs:30-32), leaving the hull unarmed. HP_Weapon_0 sits at the laser lens and is where the client's
+    # mining beam starts. The mesh also supplies the cockpit eye, the twin nozzles (HP_MainEngine_0/1:
+    # engine glow and team trail) and the nav lights.
 
   # Constructor (class-id 5): a slow, unarmed AI utility drone that builds forward bases. Bought from
   # the docked Build tab bound to a station type, launches from a garrison, and — F3-ordered to a
