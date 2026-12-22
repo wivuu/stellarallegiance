@@ -5,10 +5,10 @@ detailed asteroid: a low-poly mesh **plus a full PBR texture set**, packaged as 
 Godot-ready `.glb`. Pure Python (numpy + Pillow + pygltflib), no system dependencies.
 
 ```
-seed ─► shape field (numpy) ─┬─► mesh tessellation ─┐
-                             ├─► normal bake ───────┤
-                             ├─► albedo / ORM bake ──┼─► GLB  (mesh + UVs/normals/tangents + normal/albedo/ORM)
-                             └─► height bake ────────┘   + _height.png sidecar
+seed ─► shape field (numpy) ─┬─► cube-sphere mesh ────┐
+                             ├─► normal bake ─────────┤
+                             ├─► albedo / ORM bake ───┼─► GLB  (mesh + UVs/normals/tangents + normal/albedo/ORM)
+                             └─► height bake ─────────┘   + _height.png sidecar
 ```
 
 Same seed ⇒ the **same asteroid**, every run. File bytes are reproducible within a fixed
@@ -16,35 +16,36 @@ build environment (the pinned Docker image); across CPU architectures the
 *shape* is identical but raw bytes may differ by a last-ULP rounding (`sin`/`cos`/`exp` aren't
 bit-identical across arches). Treat the Docker image as the canonical producer.
 
-## Types (carbonaceous / stony / metallic)
+## Kinds
 
-Each spectral type has a characteristic silhouette **and** PBR material:
+| kind | body | look |
+|------|------|------|
+| `carbonaceous` | rubble | dark blue-grey, dusty |
+| `regolith` | rubble | dull grey-brown dust, muted hue variation per seed |
+| `stony` (Silicon) | fractured | green-white silicate with patches of rock layers |
+| `uranium` | fractured | orange-red ore, brighter on fresh faces and edges |
+| `metallic` | fractured | steely fresh metal under dull dust (not used by the game) |
+| `helium3` | crystal | cyan crystals growing out of blue-grey rock |
 
-| type | shape | material |
-|------|-------|----------|
-| `carbonaceous` (C) | rounded rubble (lobed) | very dark charcoal, rough, non-metallic |
-| `stony` (S) | fractured rock (faceted + gouges) | tan/grey, semi-rough, trace metal |
-| `metallic` (M) | faceted nickel-iron (crystalline) | steely, shiny (low roughness, metallic) |
+- **Rubble** is uneven and heavily cratered, sometimes with two lobes.
+- **Fractured** is cut by break planes and concave bites.
+- **Crystal** is a rounded host rock with pairs of short hexagonal crystals.
 
-## Why it's consistent (one field, no drift)
+## How it works
 
-A texture only aligns with a mesh if both come from the *same* shape definition.
-**All randomness lives in `shapefield.py`** (`numpy.random.default_rng(seed)`), which turns a
-seed into an explicit, closed-form *star-shaped* radial field `r(direction)` (radius as a
-function of direction — no overhangs/caves) in layers:
+All randomness lives in `shapefield.py`, which turns a seed into a *star-shaped* radial field
+`r(direction)` (no overhangs or caves). The mesh and every texture sample that one field, so they always
+line up. Layers, in order: body, craters (many small, few large, with rims), chipped rock, cracks and
+rock layers, dust, loose boulders.
 
-```
-r(u) = base(u)            # type silhouette (lobes / facets) + medium relief (boulders/erosion) — MESH
-     + detail(u)          # fine relief: pebbles -> grit -> craters — TEXTURES only
-colour(u)                 # per-type tones + low-freq mottling — albedo / ORM
-```
-
-The mesh is tessellated from `base` (which includes boulder/erosion relief so the silhouette
-and faces break up into rock rather than staying flat); the bakers evaluate `base + detail`
-(and `colour`) analytically for the textures — all from the same field, so the mesh and every
-map are guaranteed to align. Fine detail/colour are texture-only. Because the field is
-closed-form the surface normal is analytic (no separate high-poly mesh, no ray-casting),
-capturing full-resolution detail at any mesh density.
+- **Keep fine relief subtle.** Relief shrinks with scale. If the grain is as steep as the large forms, it
+  hides them and every rock turns into the same noise pattern.
+- **Colour follows shape.** Dust settles on gentle slopes, in hollows and on crater floors. Mineral shows on
+  worn edges, fresh craters, veins and crystals. `_MATERIAL` holds the tones, in linear colour.
+- **No poles.** `cubesphere.py` maps six faces into a 3x2 atlas with a padded edge around each face.
+- **Normal maps are encoded against the mesh's own normals and tangents,** so use both from the GLB.
+- **Collision is a convex hull** of the mesh. Deep necks, big bites and long crystals leave empty space
+  that ships still bump into, so keep them shallow.
 
 ## Usage
 
@@ -69,7 +70,7 @@ uv run generate.py one --seed 1234 --kind stony --radius 20 --grid 192 --map-siz
 - **`all`** parallelizes *across asteroids* (one process each). If the catalog has fewer
   asteroids than cores, the leftover cores are handed to each asteroid's bake as threads
   (e.g. 3 asteroids on 12 cores → 3 procs × 4 bake threads).
-- **`one`** parallelizes *within* the asteroid, across normal-map row-bands (threads).
+- **`one`** parallelizes *within* the asteroid, across blocks of texture rows (threads).
 
 BLAS is pinned to one thread per process so the two levels never oversubscribe. Scaling is
 ultimately memory-bandwidth bound (~4–6× on a typical desktop), and output is byte-identical
@@ -108,7 +109,7 @@ A small committed list; only `name`, `seed`, `kind` are needed, the rest default
 ```json
 [
   { "name": "asteroid-flint",  "seed": 1001, "kind": "carbonaceous" },
-  { "name": "asteroid-gem",    "seed": 3003, "kind": "metallic", "radius": 30, "facets": 18, "tint": [0.04, 0.02, -0.03] },
+  { "name": "asteroid-gem",    "seed": 3003, "kind": "metallic", "radius": 30, "facets": 14, "tint": [0.04, 0.02, -0.03] },
   { "name": "asteroid-quartz", "seed": 1003, "kind": "stony", "facets": 8, "value": 1.7, "tint": [0.06, 0.06, 0.07] }
 ]
 ```
@@ -122,20 +123,19 @@ lean a metallic warm — without adding a fourth material. Keep them subtle.
 |-------|---------|---------|
 | `kind`      | `carbonaceous` | `carbonaceous` / `stony` / `metallic` |
 | `radius`    | 20    | overall size (world units) |
-| `lobes`     | 7     | carbonaceous: number of low-frequency lumps |
-| `lumpiness` | 0.35  | carbonaceous: lobe amplitude (silhouette irregularity) |
-| `facets`    | 24    | stony/metallic: random facet planes (+6 axis planes); more = smaller faces |
-| `gouges`    | 5     | stony: concave gouges carved into the faceted base |
-| `boulders`  | 48    | boulder/cobble count baked into the **mesh** geometry |
-| `relief`    | 0.17  | amplitude of the mesh boulder/erosion relief (silhouette lumpiness) |
-| `roughness` | 0.05  | fine grit amplitude (textures only) |
-| `rocks` / `craters` | 240 / 16 | fine pebble / crater counts (textures only) |
-| `rock_amp`  | 0.05  | fine pebble bump amplitude (textures only) |
+| `lobes`     | 7     | rubble: number of broad lumps |
+| `lumpiness` | 0.35  | rubble: how uneven the body is |
+| `facets`    | 14    | fractured: number of break planes; crystal: number of crystal pairs |
+| `gouges`    | 5     | fractured: number of concave bites |
+| `craters`   | 150 / 26 | crater count (rubble / other bodies) |
+| `rocks`     | 240   | loose boulder cover (240 = normal) |
+| `rock_amp`  | 0.05  | loose boulder height (0.05 = normal) |
+| `roughness` | 0.05  | fine grain strength (0.05 = normal) |
 | `value`     | 1.0   | per-entry brightness multiplier (e.g. `1.7` to pale-out a stony "quartz") |
 | `tint`      | `[0,0,0]` | per-entry additive RGB nudge (keep small, ~±0.05) for a deliberate warm/cool/coloured lean |
-| `grid`      | 256   | mesh longitude segments (latitude = grid/2); ~33k verts |
-| `map_size`  | 4096  | normal-map width (height = width/2) — "high res" |
-| `tex_size`  | 2048  | albedo / ORM / height width (height = width/2) — "mid res" |
+| `grid`      | 256   | mesh segments around the equator (a quarter per cube face); 49k triangles |
+| `map_size`  | 4096  | normal-map texels around the equator (3072x2048 atlas); a multiple of 256 and of `tex_size` |
+| `tex_size`  | 2048  | albedo / ORM / height texels around the equator (1536x1024 atlas) |
 
 ## Godot integration
 
@@ -152,14 +152,16 @@ Notes:
 - **Normal convention** is OpenGL-style (green = +Y), Godot's default `NormalMap` — no flip.
 - **Height map** is a *sidecar* PNG (glTF has no standard displacement slot). Wire it manually
   in Godot for height/parallax (`StandardMaterial3D` → Height) if desired; otherwise ignore it.
-- **Lat/long UVs** have minor texel stretching + a pole pinch (fine for rock).
+- **New meshes change collision.** Update client and server together, and rerun
+  `tools/collision-sidecars` before packaging a client.
 
 ## Files
 
 | file | role |
 |------|------|
-| `shapefield.py`   | seed → params, the closed-form field (base/detail/colour), analytic normals, tessellation |
-| `bake.py`         | normal-map bake + albedo/ORM/height bake (chunked, latitude-band culled) |
+| `shapefield.py`   | seed → params, the shape field and its surface signals |
+| `cubesphere.py`   | cube-sphere directions, mesh, atlas layout |
+| `bake.py`         | mesh, normal map, albedo/ORM/height |
 | `glb.py`          | GLB assembler (pygltflib) |
 | `generate.py`     | CLI orchestrator (`one` / `all`, parallel) |
 | `Dockerfile`, `build.ps1` | headless containerized build |
