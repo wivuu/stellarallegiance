@@ -36,8 +36,8 @@ Drawn only when the item floats loose in space.
 
 ## Named in content, never imported
 
-`server/Content/core/equipment.yaml` names models that are not in the repo. Dropped
-equipment is drawn as a plain puff until a mesh exists at `parts/<name>.glb`.
+`server/Content/core/equipment.yaml` names models that are not in the repo. Nothing draws
+them yet: equipment doesn't drop as salvage, and the hangar shows no part models.
 
 | Equipment | Model name | Original name |
 | --- | --- | --- |
