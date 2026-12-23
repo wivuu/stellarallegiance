@@ -10,7 +10,7 @@ description: Inspect the HP_<Kind>_<Index> hardpoint nodes baked into GLB meshes
 what a model actually carries, dump its `HP_` nodes:
 
 ```sh
-python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/enh-fighter.glb --length 5.5
+python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/ic_fighter.glb --length 5.5
 python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/ --length 5.5   # whole dir
 python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/bases/base.glb --length 180
 ```

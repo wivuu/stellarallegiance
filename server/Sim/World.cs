@@ -652,7 +652,7 @@ public sealed class World
 
     // Load the per-type GLB collision/hardpoint models (best-effort; falls back to spheres). Type 0
     // (garrison) is always loaded — from the content garrison def if present, else the legacy
-    // "garrison"/BaseRadius fallback so a minimal caller (map preview) stays byte-identical. Returns
+    // "ic_garrison"/BaseRadius fallback so a minimal caller (map preview) stays byte-identical. Returns
     // the ship-hull tables so the ctor can assign them (_shipHulls/_podHull are readonly fields).
     private (Dictionary<byte, ShipBody>, ShipBody?) LoadModels(IReadOnlyList<ShipClassDef> ships)
     {
@@ -1121,7 +1121,7 @@ public sealed class World
 
     // Populate _baseModels, one BaseModelData per runtime base type. Type 0 (garrison) is always
     // loaded. From the content base defs when supplied (per-type ModelName + Radius); else the legacy
-    // single "garrison"/BaseRadius model so a minimal caller stays byte-identical. A type whose GLB is
+    // single "ic_garrison"/BaseRadius model so a minimal caller stays byte-identical. A type whose GLB is
     // missing keeps a sphere-collision entry (Hull null) at its def radius.
     private void LoadBaseModels()
     {
@@ -1129,7 +1129,7 @@ public sealed class World
         {
             foreach (var def in _baseDefs)
             {
-                string model = string.IsNullOrEmpty(def.ModelName) ? "garrison" : def.ModelName;
+                string model = string.IsNullOrEmpty(def.ModelName) ? "ic_garrison" : def.ModelName;
                 var data = LoadBaseModel(model, def.Radius > 0f ? def.Radius : BaseRadius);
                 data.MaxHealth = def.MaxHealth; // per-type hull; BaseMaxHealthOf falls back to BaseMaxHealth if 0
                 _baseModels[def.BaseTypeId] = data;
@@ -1137,7 +1137,7 @@ public sealed class World
         }
         // Guarantee a garrison (type 0) entry regardless (legacy/minimal callers).
         if (!_baseModels.ContainsKey(0))
-            _baseModels[0] = LoadBaseModel("garrison", BaseRadius);
+            _baseModels[0] = LoadBaseModel("ic_garrison", BaseRadius);
     }
 
     // One base type's sim-model → world hull + bay frame. The base mesh is authored +90° off about X,

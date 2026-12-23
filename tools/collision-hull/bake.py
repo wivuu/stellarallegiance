@@ -773,14 +773,14 @@ MODEL_PRESETS = {
     # 0.05 (ship-grade): at the base 0.1 CoACD bridges the open top-bay aperture with a convex part
     # spanning between roof beams (no visual geometry there — verified), which blocks the top door's
     # approach lane; the finer tolerance makes parts follow the beams and reopens the aperture.
-    "shipyard": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
+    "ic_shipyard": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
     # garrison: each flight gallery is modelled as an open through-passage, 27.8 units mouth to
     # mouth. Docking happens at the green mouth and launching at the red one, so the passage itself
     # is filled solid (see dock_fill in generate_coacd_parts).
-    "garrison": dict(dock_fill=27.8),
+    "ic_garrison": dict(dock_fill=27.8),
     # Outpost: one open gallery like the garrison's at 0.8 scale, 29.74 units from the green mouth's
     # face plane to the matching plane at the red mouth.
-    "outpost": dict(dock_fill=29.74),
+    "ic_outpost": dict(dock_fill=29.74),
 }
 
 

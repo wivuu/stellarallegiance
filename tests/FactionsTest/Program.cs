@@ -426,12 +426,12 @@ Check(
 // Devastator (Phase 4 capital hull, class-id 7): four heavy PW AutoCan mounts (weapon-id 12),
 // tech-gated on shipyard-1 (the authored placeholder — heavy-class/shipyard-dry later, see hulls.yaml)
 // and base-gated on launch-station-classes: [shipyard] (2026-07-21 — launches from / docks at
-// shipyard-class stations only). devastator.glb exposes exactly four HP_Weapon nodes.
+// shipyard-class stations only). ic_devastator.glb exposes exactly four HP_Weapon nodes.
 var devastator = stock.Hulls.Single(h => h.Id == "devastator");
 int devAutoCans = devastator.Hardpoints.Count(hp => hp.Kind == RuntimeHardpointKind.Weapon && hp.WeaponId == 12);
 Check(
     devastator.ClassId == 7
-        && devastator.ModelName == "devastator"
+        && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 1200
         && devAutoCans == 4
         && devastator.RequiredTechs.Contains("shipyard-1")
@@ -465,12 +465,12 @@ Check(
 
 var garrison = stock.Stations.Single(s => s.Id == "garrison");
 Check(
-    // RAW (pre-merge): the garrison authors NO hardpoints — garrison.glb supplies them all (docking
+    // RAW (pre-merge): the garrison authors NO hardpoints — ic_garrison.glb supplies them all (docking
     // entrances/exits + nav lights + turrets) via the server-side merge. It binds the GLB by model-name.
     garrison.BaseTypeId == 0
         && garrison.Radius == 90
         && garrison.MaxArmor == 2000
-        && garrison.ModelName == "garrison"
+        && garrison.ModelName == "ic_garrison"
         && garrison.Hardpoints.Count == 0,
     "stock garrison carries base-type-id + radius/armor + model-name (hardpoints come from the GLB)",
     $"stock garrison wrong (id {garrison.BaseTypeId}, r {garrison.Radius}, hp {garrison.MaxArmor}, model {garrison.ModelName}, hardpoints {garrison.Hardpoints.Count})"

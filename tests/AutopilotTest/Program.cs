@@ -17,7 +17,7 @@
 // machine in Simulation.DockApproach): decelerate to a standoff point outside the door, turn+roll onto
 // the door, then creep down the corridor until the collision-pass dock trigger fires — routing AROUND
 // the base sphere when the door is occluded. Scenarios 5/5b/5c guard that behaviour, and they first
-// assert BaseDockFaces.Length >= 1 as a loud proof the real garrison.glb loaded (CI without
+// assert BaseDockFaces.Length >= 1 as a loud proof the real ic_garrison.glb loaded (CI without
 // client/assets must fail here, not silently take the modelless full-thrust fallback). The stock
 // garrison authors TWO quad-face doors on OPPOSING faces, so the occluded-start scenarios have to be
 // broadside to both, and the door geometry they assert against is the one the maneuver itself pinned.
@@ -316,14 +316,14 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
     var homeBase = sim.World.Bases.First(b => b.Team == 0);
     ulong shipId = ship.ShipId;
 
-    // Loud guard: the real garrison.glb must have parsed at least one docking door. Without one (CI
+    // Loud guard: the real ic_garrison.glb must have parsed at least one docking door. Without one (CI
     // missing client/assets) the friendly branch silently takes the modelless full-thrust fallback and
     // the maneuver assertions below become meaningless — so fail HERE, loudly, first. Deliberately
     // NOT an exact count: doors are now quad-face (parsed in fives of HP_DockingEntrance markers) and
     // the stock garrison authors TWO of them — the count is content, the "assets loaded" proof is not.
     Check(
         sim.World.BaseDockFaces.Length >= 1,
-        $"friendly base: garrison.glb loaded with parsed docking doors (BaseDockFaces.Length {sim.World.BaseDockFaces.Length})",
+        $"friendly base: ic_garrison.glb loaded with parsed docking doors (BaseDockFaces.Length {sim.World.BaseDockFaces.Length})",
         $"friendly base: no docking door parsed (BaseDockFaces.Length {sim.World.BaseDockFaces.Length} — assets not loaded?)"
     );
 

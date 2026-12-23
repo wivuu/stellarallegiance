@@ -29,12 +29,16 @@ The single rule that ties them together:
 
 A `.glb` is named after what it is in the game, so the name can be read without a lookup table:
 
-- **Lowercase kebab-case**, letters, digits and hyphens only: `enh-fighter.glb`, never `EnhFighter.glb` or
-  `enh_fighter.glb`. Exported builds and Linux servers are case-sensitive.
+- **Lowercase kebab-case**, letters, digits and hyphens only: `gat-gun.glb`, never `GatGun.glb` or
+  `gat_gun.glb`. Exported builds and Linux servers are case-sensitive.
+- **A faction's own art starts with its acronym and an underscore**: `ic_` is the Iron Coalition, as in
+  `ships/ic_scout.glb`, `bases/ic_garrison.glb` and `ships/paint/ic_adv-fighter.png`. That is the only
+  underscore. Art any faction can use (guns, missiles, turrets, packs, asteroids) has no prefix.
 - **The content id, without the tier**: `gat-gun-1/2/3` share `parts/gat-gun.glb`; `supremacy` and
-  `supremacy-adv` share `bases/supremacy.glb`.
+  `supremacy-adv` share `bases/ic_supremacy.glb`. The `enh-` and `lt-` of a hull id are tiers too:
+  `enh-fighter` is `ic_fighter.glb`, `lt-interceptor` is `ic_interceptor.glb`.
 - **A mesh shared by different items takes the id of the lowest tier that uses it**: the Adv Fighter
-  flies `ships/enh-fighter.glb` under its own paint. An item that gets its own mesh gets its own name.
+  flies `ships/ic_fighter.glb` under its own paint. An item that gets its own mesh gets its own name.
 - **The folder is the kind**, so the name does not repeat it: `missiles/mrm-seeker.glb`. Asteroids are the
   exception: `asteroids/asteroid-<class>-<shape>.glb`.
 - **No source codes, versions or dates** (`wc_icfig`, `p1_fig`, `scout-v2`). A replacement keeps the name.
@@ -158,8 +162,8 @@ HP_DockingEntrance_0..4   door A (1 face marker + 4 boundary side-midpoints,
 HP_DockingEntrance_5..9   door B  in ANY order within the group — orientation decides)
 ```
 
-The shipping `garrison.glb` has two one-way galleries running in opposite directions. Each has a door
-at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `outpost.glb` has one
+The shipping `ic_garrison.glb` has two one-way galleries running in opposite directions. Each has a door
+at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `ic_outpost.glb` has one
 such gallery (face marker `Entrance_0`).
 
 Indices need not restart at multiples of five — they are sorted then chunked. If the total entrance
@@ -211,8 +215,8 @@ unclaimed GLB nodes appended by kind byte, then index**. For the stock content:
 | **Scout** (class 0) | **Weapon_0** (id 0, YAML-bound to mesh); Cockpit_0 (YAML); *appended:* Weapon_1 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Light_0..2 → 9 total |
 | **Fighter** (class 1) | **Weapon_0**/**Weapon_1** (id 1), **Weapon_2** (id 3 seeker) (all YAML-bound to mesh); Booster_0/1 (YAML); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..4 → 12 total |
 | **Bomber** (class 2) | **Weapon_0**/**Weapon_3** (id 0), **Weapon_1**/**Weapon_2** (id 12), **Weapon_4** (id 5 anti-base rack), **Turret_0/1** (id 0) (all YAML-bound to mesh); *appended:* MainEngine_0/1, Booster_0/1, Light_0..4, Cockpit_0 → 17 total |
-| **Pod** (class 255) | *no YAML entries;* pod.glb supplies all: MainEngine_0, Light_0..3, Cockpit_0 → 6 total (unarmed) |
-| **Garrison base** (type 0) | *no YAML entries;* garrison.glb supplies all: Turret_0..3, Light_0..43, DockingEntrance_0..9, DockingExit_0..1 → 60 total |
+| **Pod** (class 255) | *no YAML entries;* ic_pod.glb supplies all: MainEngine_0, Light_0..3, Cockpit_0 → 6 total (unarmed) |
+| **Garrison base** (type 0) | *no YAML entries;* ic_garrison.glb supplies all: Turret_0..3, Light_0..43, DockingEntrance_0..9, DockingExit_0..1 → 60 total |
 
 Geometry is world-scaled at merge time by `ws = ModelLength / LongestAxis` (ships) or
 `Radius*2 / LongestAxis` (stations) — the same scale `World.LoadShipHull` / `World.LoadBase`

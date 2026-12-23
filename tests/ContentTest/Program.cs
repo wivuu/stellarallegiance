@@ -85,7 +85,7 @@ Check(
 
 // The GLB is authoritative for geometry: the bound scout cannon inherits its mesh node's position
 // (world-scaled by ModelLength/LongestAxis) rather than the old hand-authored (0,0,3).
-var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/scout.glb");
+var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/ic_scout.glb");
 Check(
     scoutModel is not null,
     "scout GLB resolves for the geometry-merge assertions",
@@ -120,7 +120,7 @@ Check(
 );
 
 // Mining hull (class-id 4): the projection carries Hull.OreCapacity onto ShipClassDef.OreCapacity;
-// a non-mining hull projects 0. The miner's GLB (miner.glb) carries an HP_Weapon_0 node with no
+// a non-mining hull projects 0. The miner's GLB (ic_miner.glb) carries an HP_Weapon_0 node with no
 // YAML weapon binding, so it merges as ONE appended EMPTY mount (WeaponId == NoWeapon) alongside
 // the mesh's engine/light/cockpit nodes — the hull stays deliberately unarmed. The miner authors NO
 // YAML hardpoints at all.
@@ -187,7 +187,7 @@ Check(
     "merged Enh Fighter hardpoints (3 armed Gat guns + empty belly missile mount, 2 boosters, appended thruster + 5 lights)",
     $"fighter merged hardpoints wrong (count {fighterVis.Hardpoints.Count}, weapons {fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon)})"
 );
-var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/enh-fighter.glb");
+var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/ic_fighter.glb");
 Check(
     fighterModel is not null,
     "fighter GLB resolves for the geometry-merge assertion",
@@ -210,7 +210,7 @@ if (fighterModel is not null)
 // The Adv Fighter flies the Enh Fighter's mesh under a paint layer, so the two must agree on every mount.
 var advVis = stock.Ships.First(s => s.Name == "Adv Fighter");
 Check(
-    advVis.ModelName == fighterVis.ModelName && advVis.Paint == "adv-fighter" && fighterVis.Paint == "",
+    advVis.ModelName == fighterVis.ModelName && advVis.Paint == "ic_adv-fighter" && fighterVis.Paint == "",
     "Adv Fighter = the Enh Fighter mesh + its own paint",
     $"Adv Fighter model/paint wrong (model '{advVis.ModelName}', paint '{advVis.Paint}', Enh paint '{fighterVis.Paint}')"
 );
@@ -763,7 +763,7 @@ Check(
     $"base wrong (hp {garrison.MaxHealth}, r {garrison.Radius})"
 );
 
-// Garrison hardpoints are entirely GLB-sourced (no YAML entries): garrison.glb (pristine ss27
+// Garrison hardpoints are entirely GLB-sourced (no YAML entries): ic_garrison.glb (pristine ss27
 // art) supplies 4 turrets, 44 lights, 10 docking entrances (2 doors of 5), 2 docking exits = 60,
 // appended by kind byte, then index.
 Check(
@@ -776,7 +776,7 @@ Check(
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.Light) == 44
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.DockingEntrance) == 10
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 2,
-    "merged garrison hardpoints (60: 4 turrets + 44 lights + 10 docking entrances + 2 docking exits, all from garrison.glb)",
+    "merged garrison hardpoints (60: 4 turrets + 44 lights + 10 docking entrances + 2 docking exits, all from ic_garrison.glb)",
     $"garrison merged hardpoints wrong (count {garrison.Hardpoints.Count}, kinds {string.Join(",", garrison.Hardpoints.Select(h => h.Kind))})"
 );
 Check(
@@ -2097,7 +2097,7 @@ Check(
     string tmp = Path.Combine(Path.GetTempPath(), "simmodel-stamp-" + Guid.NewGuid().ToString("n"));
     string cache = Path.Combine(tmp, "cache");
     string glb = Path.Combine(tmp, "model.glb");
-    string scoutGlb = Path.Combine(assets, "ships", "scout.glb");
+    string scoutGlb = Path.Combine(assets, "ships", "ic_scout.glb");
     string otherGlb = Directory
         .GetFiles(Path.Combine(assets, "ships"), "*.glb")
         .First(f => new FileInfo(f).Length != new FileInfo(scoutGlb).Length);

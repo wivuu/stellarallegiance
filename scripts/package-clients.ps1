@@ -174,7 +174,7 @@ function Export-Game {
     # chatty in here may write to the pipeline: the import script goes to the host, Godot runs through
     # Invoke-Program.
     & (Join-Path $RepoRoot 'tools/godot-import.ps1') | Out-Host
-    if (-not (Test-Path -LiteralPath (Join-Path $Client 'assets/bases/garrison.glb.import'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Client 'assets/bases/ic_garrison.glb.import'))) {
         Fail 'GLB import sidecars missing — an export now would ship placeholder meshes'
     }
 

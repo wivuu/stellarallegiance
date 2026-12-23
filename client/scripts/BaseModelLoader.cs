@@ -132,7 +132,7 @@ public static class BaseModelLoader
     // per-base-type (mirrors ShipModelLoader), not hardcoded to the garrison.
     private static Node3D? LoadHull(float radius, string? modelName)
     {
-        string name = string.IsNullOrEmpty(modelName) ? "garrison" : modelName;
+        string name = string.IsNullOrEmpty(modelName) ? "ic_garrison" : modelName;
         Node3D? hull = GlbLoader.Load($"res://assets/bases/{name}.glb");
         if (hull == null)
             return null;

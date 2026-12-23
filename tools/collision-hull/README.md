@@ -36,13 +36,13 @@ Dependencies are managed with [uv](https://docs.astral.sh/uv/) (see `pyproject.t
 
 ```bash
 cd tools/collision-hull
-uv run bake.py --kind base --glb ../../client/assets/bases/outpost.glb --check   # validate only
-uv run bake.py --kind base --glb ../../client/assets/bases/outpost.glb          # validate + bake in place
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb --check   # validate only
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb          # validate + bake in place
 uv run bake.py --kind base --glb PATH --preview /tmp/col.png   # + ONE combined reviewer figure
 uv run bake.py --kind base --glb PATH --dump /tmp/snap.txt     # + a provenance snapshot of resolved args
 
 # Any ship mesh — --model-length is REQUIRED (ws = model_length / LongestAxis); --check only
-uv run bake.py --kind ship --glb ../../client/assets/ships/enh-fighter.glb --model-length 5.5 --check
+uv run bake.py --kind ship --glb ../../client/assets/ships/ic_fighter.glb --model-length 5.5 --check
 ```
 
 `bake.py` prints the mesh AABB / longest axis / world-scale, a per-part summary (vertex count,
@@ -209,16 +209,16 @@ resolved args yields a **byte-identical GLB** (identical SHA — verified across
 no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the committed bytes
 **byte-for-byte**:
 
-- `client/assets/bases/garrison.glb` (the shipping garrison base, Garrison V2;
-  `MODEL_PRESETS["garrison"]`) — sha256
+- `client/assets/bases/ic_garrison.glb` (the shipping garrison base, Garrison V2;
+  `MODEL_PRESETS["ic_garrison"]`) — sha256
   `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, 16 parts.
   Its `dock_fill=27.8` fills each door's rectangle from the face plane inward: the two flight
   galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
-- `client/assets/bases/shipyard.glb` (Shipyard drydock cage; `MODEL_PRESETS["shipyard"]`) — sha256
+- `client/assets/bases/ic_shipyard.glb` (Shipyard drydock cage; `MODEL_PRESETS["ic_shipyard"]`) — sha256
   `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
-- `client/assets/bases/supremacy.glb` (Supremacy) — sha256
+- `client/assets/bases/ic_supremacy.glb` (Supremacy) — sha256
   `62ca5640b068e8a4bac2bac03dab58b5dc403b08648559ed69502932a2c9114d`, 17 parts
-- `client/assets/bases/outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["outpost"]`,
+- `client/assets/bases/ic_outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["ic_outpost"]`,
   `dock_fill=29.74` for its one open gallery) — sha256
   `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts
 

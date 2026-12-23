@@ -33,12 +33,12 @@ ship GLBs.** An `asteroid` kind is an explicit non-goal for now.
 
 ```sh
 cd tools/collision-hull
-uv run bake.py --kind base --glb ../../client/assets/bases/outpost.glb --check   # validate only
-uv run bake.py --kind base --glb ../../client/assets/bases/outpost.glb          # bake COL_ parts in place
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb --check   # validate only
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb          # bake COL_ parts in place
 tools/godot-import.ps1 -Force                       # ALWAYS after a REAL bake (client res:// reimport)
 
 # Any ship mesh — --model-length is REQUIRED (ws = model_length / LongestAxis); --check only, never commit
-uv run bake.py --kind ship --glb ../../client/assets/ships/enh-fighter.glb --model-length 5.5 --check
+uv run bake.py --kind ship --glb ../../client/assets/ships/ic_fighter.glb --model-length 5.5 --check
 ```
 
 `--model-length` values live in `server/Content/core/hulls.yaml` (`model-length:`): scout 4.0,
@@ -127,8 +127,8 @@ provenance only, never consumed. The server `.simmodel` sidecar cache self-heals
 - **Pick `--voxel-res` per model scale.** Authored units vary per GLB; read the printed
   `longestAxis` / `worldScale` / `shipRadius(authored)` before overriding.
 - **Byte-identity contract:** a no-override `--kind base` bake reproduces the committed base GLBs
-  byte-for-byte via each model's resolved preset (`shipyard.glb` sha256 `7b4e37aa…` and
-  `garrison.glb` `371e2283…` and `outpost.glb` `666f298e…` resolve through `MODEL_PRESETS`; `supremacy`
+  byte-for-byte via each model's resolved preset (`ic_shipyard.glb` sha256 `7b4e37aa…` and
+  `ic_garrison.glb` `371e2283…` and `ic_outpost.glb` `666f298e…` resolve through `MODEL_PRESETS`; `supremacy`
   uses the plain base preset — full hashes in `tools/collision-hull/README.md`).
   Any *CLI* knob override breaks it — verify with `git status`.
 - **Per-model knobs live in `MODEL_PRESETS` (bake.py), not the CLI.** When a mesh needs off-preset

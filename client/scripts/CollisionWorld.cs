@@ -226,7 +226,7 @@ public sealed class CollisionWorld
         // v37: per-base-type mesh + radius (mirrors the server's World.LoadBaseModel), so an outpost
         // predicts its own hull, not the garrison's. Falls back to the garrison model/radius.
         BaseDef? def = defs.GetBaseDef(row.BaseTypeId);
-        string modelName = string.IsNullOrEmpty(def?.ModelName) ? "garrison" : def!.ModelName;
+        string modelName = string.IsNullOrEmpty(def?.ModelName) ? "ic_garrison" : def!.ModelName;
         float radius = def is { Radius: > 0f } ? def.Radius : CollisionConfig.BaseRadius;
         SimModel? model = BaseModel(modelName);
         if (model is null || model.LongestAxis <= 1e-3f)

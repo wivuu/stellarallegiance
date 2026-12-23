@@ -19,7 +19,7 @@ using Godot;
 //   --fx-seed=1          engine RNG seed, so a run can be repeated
 //   --fx-count=1         number of simultaneous blasts, for cost measurement
 //   --fx-speed=0         how fast the ship was flying to the right, in units per second
-//   --fx-model=garrison    which station model dies in --fx=base
+//   --fx-model=ic_garrison which station model dies in --fx=base
 //   --fx-paint=NAME        paint the station wears (assets/bases/paint)
 //   --fx-place=0           how far back it stands; the torn-off parts depend on the place
 //   --fx-yaw=0           camera angle around the blast in degrees (0 = sun behind the camera's left)
@@ -69,9 +69,9 @@ public partial class FxShowcase : Node3D
         cam.Current = true;
 
         // The ship that dies, and a bystander close enough to catch the blast's light.
-        _victim = AddShip("enh-fighter", 5.5f, Vector3.Zero, 35f);
-        AddShip("bomber", 9.6f, new Vector3(-19f, -7f, -6f), -50f);
-        AddShip("scout", 4f, new Vector3(13f, 6f, 5f), 120f);
+        _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
+        AddShip("ic_bomber", 9.6f, new Vector3(-19f, -7f, -6f), -50f);
+        AddShip("ic_scout", 4f, new Vector3(13f, 6f, 5f), 120f);
         if (_kind == "base")
             AddStation();
 
@@ -164,7 +164,7 @@ public partial class FxShowcase : Node3D
         _victim.QueueFree();
         _victim = new Node3D { Position = new Vector3(0f, 0f, -Number("--fx-place", 0f)) };
         AddChild(_victim);
-        if (GlbLoader.Load($"res://assets/bases/{_args.GetValueOrDefault("--fx-model", "garrison")}.glb") is not { } hull)
+        if (GlbLoader.Load($"res://assets/bases/{_args.GetValueOrDefault("--fx-model", "ic_garrison")}.glb") is not { } hull)
             return;
         GlbLoader.NormalizeLongestAxis(hull, 2f * StationRadius);
         ModelPaint.Apply(hull, ModelPaint.Bases, _args.GetValueOrDefault("--fx-paint", ""));

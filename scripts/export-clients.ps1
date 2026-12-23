@@ -51,8 +51,8 @@ New-Item -ItemType Directory -Force -Path "$Out/mac", "$Out/win", "$Out/linux" |
 # Make sure GLB import sidecars exist before exporting — un-imported assets export "successfully"
 # but silently fall back to procedural placeholders at runtime. No-op when already imported.
 & "$RepoRoot/tools/godot-import.ps1"
-# (garrison.glb is the assets-dir sentinel — the same file release.yml and package-clients.ps1 check.)
-if (-not (Test-Path -LiteralPath "$Client/assets/bases/garrison.glb.import")) {
+# (ic_garrison.glb is the assets-dir sentinel — the same file release.yml and package-clients.ps1 check.)
+if (-not (Test-Path -LiteralPath "$Client/assets/bases/ic_garrison.glb.import")) {
     [Console]::Error.WriteLine("[export] ERROR: GLB import sidecars missing — export would ship placeholder meshes")
     exit 1
 }

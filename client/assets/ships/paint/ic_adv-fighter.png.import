@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6uh3t2y44p52"
-path.bptc="res://.godot/imported/adv-fighter.png-4f2f82c9df21fc1c04c43f5453dc373c.bptc.ctex"
-path.astc="res://.godot/imported/adv-fighter.png-4f2f82c9df21fc1c04c43f5453dc373c.astc.ctex"
+path.bptc="res://.godot/imported/ic_adv-fighter.png-814ab9c7b749e6f61b611a407deed20a.bptc.ctex"
+path.astc="res://.godot/imported/ic_adv-fighter.png-814ab9c7b749e6f61b611a407deed20a.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/ships/paint/adv-fighter.png"
-dest_files=["res://.godot/imported/adv-fighter.png-4f2f82c9df21fc1c04c43f5453dc373c.bptc.ctex", "res://.godot/imported/adv-fighter.png-4f2f82c9df21fc1c04c43f5453dc373c.astc.ctex"]
+source_file="res://assets/ships/paint/ic_adv-fighter.png"
+dest_files=["res://.godot/imported/ic_adv-fighter.png-814ab9c7b749e6f61b611a407deed20a.bptc.ctex", "res://.godot/imported/ic_adv-fighter.png-814ab9c7b749e6f61b611a407deed20a.astc.ctex"]
 
 [params]
 

@@ -74,7 +74,7 @@ hulls:
     glyph: "▲"
     role: RECON
     description: "Fastest hull in the fleet. Finds the fight, paints targets, and outruns what it can't kill."
-    model-name: scout   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
+    model-name: ic_scout   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
@@ -121,7 +121,7 @@ hulls:
     glyph: "◇"
     role: INTERCEPT
     description: "Nimble booster hull with twin mini-guns. Runs down anything and dumps its whole tank to do it."
-    model-name: lt-interceptor
+    model-name: ic_interceptor
     model-length: 5.5
     class-id: 3
     mass: 24
@@ -167,7 +167,7 @@ hulls:
     glyph: "◆"
     role: INTERCEPT
     description: "The all-rounder — three cannons and enough armor to hold the line. Backbone of any squad."
-    model-name: enh-fighter
+    model-name: ic_fighter
     model-length: 5.5
     class-id: 1
     mass: 36
@@ -197,7 +197,7 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: []   # Temporary local playtest: bypass supremacy-1 for the Enh Fighter.
-    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from enh-fighter.glb.
+    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -216,8 +216,8 @@ hulls:
     glyph: "◈"
     role: INTERCEPT
     description: "Up-armored successor to the Enh Fighter. Same three guns, a tougher frame, tighter handling."
-    model-name: enh-fighter
-    paint: adv-fighter    # client/assets/ships/paint/adv-fighter.png
+    model-name: ic_fighter
+    paint: ic_adv-fighter    # client/assets/ships/paint/ic_adv-fighter.png
     model-length: 5.5
     class-id: 6
     mass: 36
@@ -250,7 +250,7 @@ hulls:
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
-    # enh-fighter.glb.
+    # ic_fighter.glb.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -269,7 +269,7 @@ hulls:
     glyph: "⬢"
     role: ASSAULT
     description: "Slow and loud, but its guns and torpedo crack bases open. Bring an escort."
-    model-name: bomber
+    model-name: ic_bomber
     turret-model: small-turret   # client/assets/parts/small-turret.glb, drawn at a manned station
     model-length: 9.6   # 5.5 × 25.9/14.9
     class-id: 2
@@ -314,7 +314,7 @@ hulls:
       - { item: counter-1, count: 1 }
 
   # Devastator (class-id 7): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
-  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (devastator.glb exposes exactly four HP_Weapon nodes,
+  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (ic_devastator.glb exposes exactly four HP_Weapon nodes,
   # all bound to AutoCan 1). Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
   # speed 62.5, armor 1200, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
@@ -334,7 +334,7 @@ hulls:
     glyph: "✦"
     role: ASSAULT
     description: "The Iron capital hull — four heavy auto-cannons and a frame that shrugs off a squadron. The fleet's hammer."
-    model-name: devastator   # res://assets/ships/devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    model-name: ic_devastator   # res://assets/ships/ic_devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
     turret-model: large-turret   # client/assets/parts/large-turret.glb, drawn at a manned station
     model-length: 75    # full capital scale (≈ IGC length 225 at our ratio); base collision = ShipRadius sphere, ship-vs-ship = full model hull
     class-id: 7
@@ -396,7 +396,7 @@ hulls:
     glyph: "⬟"
     role: MINING
     description: "Slow, unarmed ore hauler. Strips helium-3 from asteroids and offloads it at base for credits. Defenseless — keep it escorted."
-    model-name: miner   # res://assets/ships/miner.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
+    model-name: ic_miner   # res://assets/ships/ic_miner.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
     model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
@@ -440,7 +440,7 @@ hulls:
     glyph: "⊞"
     role: CONSTRUCTION
     description: "Slow, unarmed construction drone. Sinks into an asteroid and raises a forward base from it. Defenseless — escort it."
-    model-name: constructor   # res://assets/ships/constructor.glb (bbox 11.36×8.27×45.00, length-dominant)
+    model-name: ic_constructor   # res://assets/ships/ic_constructor.glb (bbox 11.36×8.27×45.00, length-dominant)
     model-length: 7.0   # loader normalizes the longest mesh axis (45.00) to this length
     class-id: 5
     mass: 70
@@ -469,7 +469,7 @@ hulls:
   # Escape pod (class-id 255): slow, unarmed lifeboat (no weapon hardpoint). The faction's lifepod.
   - id: pod
     name: Pod
-    model-name: pod
+    model-name: ic_pod
     model-length: 2.8
     class-id: 255
     mass: 10

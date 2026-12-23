@@ -17,8 +17,8 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 
 | In game | File | Original name | Triangles | Notes |
 | --- | --- | --- | --- | --- |
-| Supremacy Center, Adv Supremacy Center | `bases/supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
-| Shipyard, Shipyard (Dry) | `bases/shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
+| Supremacy Center, Adv Supremacy Center | `bases/ic_supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
+| Shipyard, Shipyard (Dry) | `bases/ic_shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
 ## Replaced
 
@@ -28,17 +28,17 @@ salvage, and the hangar shows no part models.
 
 | In game | File | Original name |
 | --- | --- | --- |
-| Garrison, Garrison (Str) | `bases/garrison.glb` | |
-| Outpost, Outpost (Hvy) | `bases/outpost.glb` | |
-| Scout | `ships/scout.glb` | `fig13` |
-| Lt Interceptor | `ships/lt-interceptor.glb` | `wc_icint` |
-| Enh Fighter | `ships/enh-fighter.glb` | `wc_icfig` |
-| Adv Fighter | `ships/enh-fighter.glb` painted with `ships/paint/adv-fighter.png` | |
-| Bomber | `ships/bomber.glb` | `wc_icbmb` |
-| Devastator | `ships/devastator.glb` | `cap09` |
-| Miner | `ships/miner.glb` | `utl19` |
-| Constructor | `ships/constructor.glb` | `utl11` |
-| Escape pod | `ships/pod.glb` | |
+| Garrison, Garrison (Str) | `bases/ic_garrison.glb` | |
+| Outpost, Outpost (Hvy) | `bases/ic_outpost.glb` | |
+| Scout | `ships/ic_scout.glb` | `fig13` |
+| Lt Interceptor | `ships/ic_interceptor.glb` | `wc_icint` |
+| Enh Fighter | `ships/ic_fighter.glb` | `wc_icfig` |
+| Adv Fighter | `ships/ic_fighter.glb` painted with `ships/paint/ic_adv-fighter.png` | |
+| Bomber | `ships/ic_bomber.glb` | `wc_icbmb` |
+| Devastator | `ships/ic_devastator.glb` | `cap09` |
+| Miner | `ships/ic_miner.glb` | `utl19` |
+| Constructor | `ships/ic_constructor.glb` | `utl11` |
+| Escape pod | `ships/ic_pod.glb` | |
 | Prox Mine | `mines/prox-mine.glb` | `dn_ptminprx` |
 | MRM Seeker | `missiles/mrm-seeker.glb` | `mis06` |
 | MRM Quickfire | `missiles/mrm-quickfire.glb` | `mis08` |
