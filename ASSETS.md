@@ -31,7 +31,6 @@ One mesh covers all three tiers of each.
 | MRM Quickfire | `missiles/mrm-quickfire.glb` | `mis08` | 78 |
 | SRM Dumbfire | `missiles/srm-dumbfire.glb` | `mis05` | 78 |
 | SRM Anti-Base | `missiles/srm-anti-base.glb` | `mis11` | 78 |
-| Prox Mine | `mines/prox-mine.glb` | `dn_ptminprx` | 80 |
 | Counter (chaff) | `chaff/counter.glb` | `acs40` | 64 |
 | EWS Probe | `probes/ews-probe.glb` | `utl23` | 214 |
 
@@ -76,6 +75,7 @@ These are ours now. The original name is what each file was called before the re
 | Miner | `ships/miner.glb` | `utl19` |
 | Constructor | `ships/constructor.glb` | `utl11` |
 | Escape pod | `ships/pod.glb` | |
+| Prox Mine | `mines/prox-mine.glb` | `dn_ptminprx` |
 | Asteroids (13) | `asteroids/*.glb` | |
 | Explosions and wreckage | `fx/` | |
 
