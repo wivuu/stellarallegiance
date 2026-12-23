@@ -69,9 +69,9 @@ public partial class FxShowcase : Node3D
         cam.Current = true;
 
         // The ship that dies, and a bystander close enough to catch the blast's light.
-        _victim = AddShip("wc_icfig", 5.5f, Vector3.Zero, 35f);
-        AddShip("wc_icbmb", 9.6f, new Vector3(-19f, -7f, -6f), -50f);
-        AddShip("fig13", 4f, new Vector3(13f, 6f, 5f), 120f);
+        _victim = AddShip("enh-fighter", 5.5f, Vector3.Zero, 35f);
+        AddShip("bomber", 9.6f, new Vector3(-19f, -7f, -6f), -50f);
+        AddShip("scout", 4f, new Vector3(13f, 6f, 5f), 120f);
         if (_kind == "base")
             AddStation();
 

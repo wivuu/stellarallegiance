@@ -19,8 +19,8 @@
 #
 # Iron Coalition gun line (Phase 2, PCore014.igc). Three tiered lines share the gun weapon-id space
 # with the launchers (launchers.yaml claims 3–8):
-#   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1, wep09)  — the all-round gun
-#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8, wep16)  — rapid-fire, homed at the Garrison
+#   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
+#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, homed at the Garrison
 #   PW AutoCan 1/2/3   = weapon-ids 12/13/14 (partMask 0x4000)     — heavy assault gun (Bomber)
 # The partMasks are provenance only: nothing enforces them yet, so any gun fits any gun-typed mount
 # on any hull. Per-ship restrictions are planned — .PLAN/README.md → *Per-ship part restrictions*.
@@ -29,8 +29,8 @@
 # OFF for every gun — the bomber's anti-base torpedo (weapon-id 5, launchers.yaml) is the match-ender.
 #
 # model-name is the Allegiance part model each gun is drawn as when it is loose in space as dropped
-# salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): Gat wep09, Mini-Gun
-# wep16, AutoCan wep02, Nanite wep18. A tier shares its line's model — the tiers are the same part.
+# salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): gat-gun,
+# mini-gun, autocan, nanite. A tier shares its line's model — the tiers are the same part.
 #
 # Tier succession: each non-top tier carries obsoleted-by-techs (the NEXT tier's tech — once owned the
 # hangar hides this tier) + successor-part-id (the next-tier weapon a saved loadout migrates to). So a
@@ -47,7 +47,7 @@ weapons:
     fire-interval-ticks: 4
     projectile-life-ticks: 20
     projectile-id: gat-bolt-1
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     obsoleted-by-techs: [gat-2]
     successor-part-id: gat-gun-2
@@ -60,7 +60,7 @@ weapons:
     fire-interval-ticks: 4
     projectile-life-ticks: 20
     projectile-id: gat-bolt-2
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     required-techs: [gat-2]
     obsoleted-by-techs: [gat-3]
@@ -74,7 +74,7 @@ weapons:
     fire-interval-ticks: 4
     projectile-life-ticks: 20
     projectile-id: gat-bolt-3
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     required-techs: [gat-3]
 
@@ -88,7 +88,7 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 16
     projectile-id: minigun-bolt-1
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     obsoleted-by-techs: [minigun-2]
     successor-part-id: mini-gun-2
@@ -101,7 +101,7 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 16
     projectile-id: minigun-bolt-2
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     required-techs: [minigun-2]
     obsoleted-by-techs: [minigun-3]
@@ -115,7 +115,7 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 16
     projectile-id: minigun-bolt-3
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     required-techs: [minigun-3]
 
@@ -129,7 +129,7 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 20
     projectile-id: autocan-bolt-1
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     obsoleted-by-techs: [autocan-2]
@@ -143,7 +143,7 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 20
     projectile-id: autocan-bolt-2
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-2]
@@ -158,12 +158,12 @@ weapons:
     fire-interval-ticks: 3
     projectile-life-ticks: 20
     projectile-id: autocan-bolt-3
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-3]
 
-  # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2, wep18) ----
+  # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2) ----
   # is-healing: a bolt striking a SAME-team ship restores hull only (clamp to max, shields untouched);
   # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 10. IGC fits it only
   # on scout mounts (0x3); here ANY gun-typed mount takes it until per-ship restrictions land (the
@@ -177,7 +177,7 @@ weapons:
     fire-interval-ticks: 10
     projectile-life-ticks: 20
     projectile-id: nanite-bolt-1
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     obsoleted-by-techs: [nanite-2]
@@ -191,7 +191,7 @@ weapons:
     fire-interval-ticks: 10
     projectile-life-ticks: 20
     projectile-id: nanite-bolt-2
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-2]
@@ -206,7 +206,7 @@ weapons:
     fire-interval-ticks: 10
     projectile-life-ticks: 20
     projectile-id: nanite-bolt-3
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-3]

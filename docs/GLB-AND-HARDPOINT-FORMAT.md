@@ -25,6 +25,24 @@ The single rule that ties them together:
 > hardpoint's forward.** The GLB nodes, the streamed `HardpointDef`s, and the client markers
 > all obey this, so the mesh geometry, the sim muzzles, and the client FX share one frame.
 
+### File names
+
+A `.glb` is named after what it is in the game, so the name can be read without a lookup table:
+
+- **Lowercase kebab-case**, letters, digits and hyphens only: `enh-fighter.glb`, never `EnhFighter.glb` or
+  `enh_fighter.glb`. Exported builds and Linux servers are case-sensitive.
+- **The content id, without the tier**: `gat-gun-1/2/3` share `parts/gat-gun.glb`; `supremacy` and
+  `supremacy-adv` share `bases/supremacy.glb`.
+- **A mesh shared by different items takes the id of the lowest tier that uses it**: the Adv Fighter
+  flies `ships/enh-fighter.glb` under its own paint. An item that gets its own mesh gets its own name.
+- **The folder is the kind**, so the name does not repeat it: `missiles/mrm-seeker.glb`. Asteroids are the
+  exception: `asteroids/asteroid-<class>-<shape>.glb`.
+- **No source codes, versions or dates** (`wc_icfig`, `p1_fig`, `scout-v2`). A replacement keeps the name.
+  Original Allegiance names are recorded in [ASSETS.md](../ASSETS.md).
+
+`model-name` in the content YAML is the file name without `.glb`. The server streams it to clients, so
+renaming a shipped mesh needs a `Wire.ProtocolVersion` bump if the last release has the same version.
+
 ---
 
 ## 1. Coordinate & axis conventions
@@ -141,7 +159,7 @@ HP_DockingEntrance_5..9   door B  in ANY order within the group — orientation 
 ```
 
 The shipping `garrison.glb` has two one-way galleries running in opposite directions. Each has a door
-at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `Outpost.glb` has one
+at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `outpost.glb` has one
 such gallery (face marker `Entrance_0`).
 
 Indices need not restart at multiples of five — they are sorted then chunked. If the total entrance
@@ -331,9 +349,8 @@ same Docker-as-canonical-producer rule applies (same input ⇒ same bytes within
 build image).
 
 > The Python sources (`parts.py`, `glb.py`, `bake.py`) build the GLB from the YAML below;
-> outputs land in `tools/ship-gen/build/` (gitignored, like `asteroid-gen`). The committed
-> canonical hulls are `scout.glb` / `fighter.glb` / `bomber.glb` / `pod.glb`; `ship-1-0N`
-> are generated examples. `build/manifest.json` records each output's bytes / sha256 /
+> outputs land in `tools/ship-gen/build/` (gitignored, like `asteroid-gen`). None of the hulls
+> in `client/assets/ships/` is ship-gen output any more; `ship-1-0N` are generated examples. `build/manifest.json` records each output's bytes / sha256 /
 > part & hardpoint counts.
 
 ### YAML schema

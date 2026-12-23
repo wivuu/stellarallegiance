@@ -77,7 +77,7 @@ Check(
         && scout.DriftYawDeg == 5
         && scout.StrafeThrustMultiplier == 0.5
         && scout.ReverseThrustMultiplier == 0.25,
-    "stock scout carries derived + extend flight fields (Iron Coalition fig13)",
+    "stock scout carries derived + extend flight fields (Iron Coalition)",
     $"stock scout fields wrong (class {scout.ClassId}, mass {scout.Mass}, speed {scout.Speed}, drift {scout.DriftYawDeg})"
 );
 
@@ -205,10 +205,10 @@ Check(
     stock.Shields.Count == 9
         && stock.Afterburners.Count == 7
         && stock.Cloaks.Count == 1
-        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "acs30" }
+        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
-        && booster1 is { MaxThrust: 36.6667, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "acs48" }
+        && booster1 is { MaxThrust: 36.6667, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.625, OnRate: 0.25, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
     "stock equipment catalog: 9 shields, 7 afterburners, 1 cloak with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
@@ -219,7 +219,7 @@ Check(
 // in the expendables catalog.
 var ammoPack = stock.AmmoPacks.SingleOrDefault();
 Check(
-    ammoPack is { Id: "ammo-pack-1", CargoId: 6, AmmoPerCharge: 1000, Mass: 1, LoadTime: 2.0, ModelName: "acs29" }
+    ammoPack is { Id: "ammo-pack-1", CargoId: 6, AmmoPerCharge: 1000, Mass: 1, LoadTime: 2.0, ModelName: "ammo-pack" }
         && stock.AllExpendables().Last() == ammoPack,
     "stock ammo pack binds from ammo-packs: (cargo-id 6, ammo-per-charge 1000, mass 1, load 2 s) and ends the expendables catalog",
     $"stock ammo pack wrong ({ammoPack?.Id}, cargo {ammoPack?.CargoId}, ammo {ammoPack?.AmmoPerCharge})"
@@ -290,7 +290,7 @@ Check(
     $"stock seeker guidance wrong (speed {seeker.InitialSpeed}/{seeker.MaxSpeed}, accel {seeker.Acceleration}, turn {seeker.TurnRate}, lock {seeker.LockTime}/{seeker.LockAngle}/{seeker.MaxLock}, power {seeker.Power})"
 );
 Check(
-    seeker.ModelName == "mis06"
+    seeker.ModelName == "mrm-seeker"
         && seeker.TrailLifetime == 0.7
         && seeker.TrailScale == 0.45
         && seeker.TrailColor == "ffc890ff",
@@ -347,7 +347,7 @@ Check(
         && quickfire.TurnRate == 120
         && quickfire.LockTime == 0.25
         && quickfire.Power == 30
-        && quickfire.ModelName == "mis08",
+        && quickfire.ModelName == "mrm-quickfire",
     "stock mrm-quickfire-1 carries its fast/weak/barely-tracking harasser stats",
     $"mrm-quickfire-1 wrong (mass {quickfire.Mass}, speed {quickfire.InitialSpeed}, turn {quickfire.TurnRate}, lock {quickfire.LockTime}, power {quickfire.Power}, model {quickfire.ModelName})"
 );
@@ -372,7 +372,7 @@ Check(
         && mine.CloudCount == 64
         && mine.ArmDelay == 1
         && mine.Lifespan == 60
-        && mine.ModelName == "dn_ptminprx",
+        && mine.ModelName == "prox-mine",
     "stock prox-mine-1 carries field/blast/arming stats",
     $"prox-mine-1 wrong (cargo {mine.CargoId}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
 );
@@ -383,7 +383,7 @@ Check(
         && decoy.ChaffStrength == 1.0
         && decoy.DecoyRadius == 60
         && decoy.Lifespan == 3
-        && decoy.ModelName == "acs40",
+        && decoy.ModelName == "counter",
     "stock counter-1 carries chaff-strength + decoy-radius",
     $"counter-1 wrong (cargo {decoy.CargoId}, strength {decoy.ChaffStrength}, decoy {decoy.DecoyRadius})"
 );
@@ -423,20 +423,20 @@ Check(
     $"stock bomber hardpoint wrong ({(bomberHull.Hardpoints.Count > 4 ? bomberHull.Hardpoints[4].WeaponId.ToString() : "missing")})"
 );
 
-// Devastator (Phase 4 capital hull, class-id 7, cap09): four heavy PW AutoCan mounts (weapon-id 12),
+// Devastator (Phase 4 capital hull, class-id 7): four heavy PW AutoCan mounts (weapon-id 12),
 // tech-gated on shipyard-1 (the authored placeholder — heavy-class/shipyard-dry later, see hulls.yaml)
 // and base-gated on launch-station-classes: [shipyard] (2026-07-21 — launches from / docks at
-// shipyard-class stations only). cap09.glb exposes exactly four HP_Weapon nodes.
+// shipyard-class stations only). devastator.glb exposes exactly four HP_Weapon nodes.
 var devastator = stock.Hulls.Single(h => h.Id == "devastator");
 int devAutoCans = devastator.Hardpoints.Count(hp => hp.Kind == RuntimeHardpointKind.Weapon && hp.WeaponId == 12);
 Check(
     devastator.ClassId == 7
-        && devastator.ModelName == "cap09"
+        && devastator.ModelName == "devastator"
         && devastator.ArmorHitPoints == 1200
         && devAutoCans == 4
         && devastator.RequiredTechs.Contains("shipyard-1")
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7 (cap09), 4x PW AutoCan, gated on shipyard-1 + launch-station-classes [shipyard]",
+    "stock Devastator is class-id 7, 4x PW AutoCan, gated on shipyard-1 + launch-station-classes [shipyard]",
     $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, autocans {devAutoCans}, hp {devastator.ArmorHitPoints}, launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(

@@ -10,7 +10,7 @@ using StellarAllegiance.Shared;
 //  decodes MsgMinefields/MsgMineGone and WorldRenderer.NetUpsertMinefield/NetMineGone forward here.
 //
 //  A field is a single MultiMeshInstance3D of the mine model (assets/mines/<ModelName>.glb, e.g.
-//  acs41) — one draw call for up to 64 mine meshes. The mesh instances are COSMETIC only: the
+//  prox-mine) — one draw call for up to 64 mine meshes. The mesh instances are COSMETIC only: the
 //  server treats the whole field as one damage volume (see server StepMines / DamageFieldVolume),
 //  so nothing is ever hit-detected here and the meshes never individually pop. Each mesh's local
 //  offset is regenerated from the field Seed via the shared MinefieldLayout.Positions (the exact

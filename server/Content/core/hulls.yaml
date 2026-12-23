@@ -10,7 +10,7 @@
 #   and the booster drains are translated instead, see weapons.yaml / equipment.yaml). Fields the IGC
 #   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
-#   Ship GLBs (fig13/wc_ic*) DO carry HP_ nodes, so weapon/booster/light geometry comes from the
+#   Ship GLBs DO carry HP_ nodes, so weapon/booster/light geometry comes from the
 #   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
 #   and any mounts beyond the mesh's HP_Weapon inventory. Miner/constructor/pod are unchanged.
 #
@@ -65,13 +65,13 @@
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). An
 #   equipped part's own signature would add per ship; stock parts author none.
 hulls:
-  # Scout (class-id 0, fig13): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
+  # Scout (class-id 0): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
   - id: scout
     name: Scout
     glyph: "▲"
     role: RECON
     description: "Fastest hull in the fleet. Finds the fight, paints targets, and outruns what it can't kill."
-    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
+    model-name: scout   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
@@ -99,7 +99,7 @@ hulls:
     payload-capacity: 12 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 5 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # fig13 carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
+    # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
     # Thruster_0, Light_0..2.
@@ -112,13 +112,13 @@ hulls:
       - { item: counter-1, count: 1 }
       - { item: ews-probe-1, count: 1 }
 
-  # Lt Interceptor (class-id 3, wc_icint): agile dock-only booster hull, twin PW Mini-Gun. IGC 2×0x18.
+  # Lt Interceptor (class-id 3): agile dock-only booster hull, twin PW Mini-Gun. IGC 2×0x18.
   - id: lt-interceptor
     name: Lt Interceptor
     glyph: "◇"
     role: INTERCEPT
     description: "Nimble booster hull with twin mini-guns. Runs down anything and dumps its whole tank to do it."
-    model-name: wc_icint
+    model-name: lt-interceptor
     model-length: 5.5
     class-id: 3
     mass: 24
@@ -154,7 +154,7 @@ hulls:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 2 } # two auto-load refills out of the box (dock-only recharge hull)
 
-  # Enh Fighter (class-id 1, wc_icfig): the all-rounder — three PW Gat Guns. IGC 3×0x1. The anchor
+  # Enh Fighter (class-id 1): the all-rounder — three PW Gat Guns. IGC 3×0x1. The anchor
   # hull for the whole stat translation. Gated behind supremacy-1 (Phase 4): buildable once the team
   # raises a Supremacy base. Scout + Lt Interceptor + (researched) Bomber remain flyable from start.
   - id: enh-fighter
@@ -162,7 +162,7 @@ hulls:
     glyph: "◆"
     role: INTERCEPT
     description: "The all-rounder — three cannons and enough armor to hold the line. Backbone of any squad."
-    model-name: wc_icfig
+    model-name: enh-fighter
     model-length: 5.5
     class-id: 1
     mass: 36
@@ -192,7 +192,7 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: []   # Temporary local playtest: bypass supremacy-1 for the Enh Fighter.
-    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from wc_icfig.glb.
+    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from enh-fighter.glb.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -211,7 +211,7 @@ hulls:
     glyph: "◈"
     role: INTERCEPT
     description: "Up-armored successor to the Enh Fighter. Same three guns, a tougher frame, tighter handling."
-    model-name: wc_icfig
+    model-name: enh-fighter
     paint: adv-fighter    # client/assets/ships/paint/adv-fighter.png
     model-length: 5.5
     class-id: 6
@@ -245,7 +245,7 @@ hulls:
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
-    # wc_icfig.glb.
+    # enh-fighter.glb.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -256,7 +256,7 @@ hulls:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
-  # Bomber (class-id 2, wc_icbmb): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
+  # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
   # SRM Anti-Base rack (the ONLY can-damage-base weapon, so the bomber is the match-ender). IGC
   # 2×0x1 + 2×0x4000. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
   - id: bomber
@@ -264,7 +264,7 @@ hulls:
     glyph: "⬢"
     role: ASSAULT
     description: "Slow and loud, but its guns and torpedo crack bases open. Bring an escort."
-    model-name: wc_icbmb
+    model-name: bomber
     model-length: 9.6   # 5.5 × 25.9/14.9
     class-id: 2
     mass: 60
@@ -306,8 +306,8 @@ hulls:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
 
-  # Devastator (class-id 7, cap09): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
-  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (cap09.glb exposes exactly four HP_Weapon nodes,
+  # Devastator (class-id 7): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
+  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (devastator.glb exposes exactly four HP_Weapon nodes,
   # all bound to AutoCan 1). Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
   # speed 62.5, armor 1200, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
@@ -327,7 +327,7 @@ hulls:
     glyph: "✦"
     role: ASSAULT
     description: "The Iron capital hull — four heavy auto-cannons and a frame that shrugs off a squadron. The fleet's hammer."
-    model-name: cap09   # res://assets/ships/cap09.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    model-name: devastator   # res://assets/ships/devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
     model-length: 75    # full capital scale (≈ IGC length 225 at our ratio); base collision = ShipRadius sphere, ship-vs-ship = full model hull
     class-id: 7
     mass: 3000
@@ -356,7 +356,7 @@ hulls:
     required-capabilities: [base]
     required-techs: [shipyard-1]   # both granted by shipyard-1 for now (should be heavy-class, shipyard-dry later)
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only
-    # cap09 carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
+    # The mesh carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
     # HP_Turret_0..3, bound below as the capital's four crew-served gun stations (see the header
     # note). Thruster_0, Light_0..8 append. Cockpit authored (no mesh node). The stern HP_Thruster_0 (world
     # z ≈ -35 at model-length 75) is the capital's engine nozzle — the client glows Thruster hardpoints
@@ -384,7 +384,7 @@ hulls:
     glyph: "⬟"
     role: MINING
     description: "Slow, unarmed ore hauler. Strips helium-3 from asteroids and offloads it at base for credits. Defenseless — keep it escorted."
-    model-name: utl19   # res://assets/ships/utl19.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
+    model-name: miner   # res://assets/ships/miner.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
     model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
@@ -412,7 +412,7 @@ hulls:
     order-time-seconds: 30 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
     ore-capacity: 2000     # helium-3 units the miner fills at a rock and offloads at base
     required-capabilities: [base]
-    # No weapon hardpoints (unarmed) — utl19's GLB carries HP_Weapon_0, but no YAML loadout binds it,
+    # No weapon hardpoints (unarmed) — the GLB carries HP_Weapon_0, but no YAML loadout binds it,
     # so it merges as an APPENDED EMPTY mount that armed-weapon consumers skip (HardpointGeometryMerge
     # .cs:30-32), leaving the hull unarmed. HP_Weapon_0 sits at the laser lens and is where the client's
     # mining beam starts. The mesh also supplies the cockpit eye, the twin nozzles (HP_MainEngine_0/1:
@@ -422,14 +422,14 @@ hulls:
   # the docked Build tab bound to a station type, launches from a garrison, and — F3-ordered to a
   # compatible asteroid — aligns, sinks in, and raises the base (Simulation.Constructors.cs). Marked a
   # builder by the `is-builder` ability (ConstructorClassId resolves it). Like the miner it is unarmed
-  # and tough; utl11 is a boxy industrial hull.
+  # and tough; the mesh is a tug with a dozer blade and two crane arms, pulling three armored cargo sections.
   - id: constructor
     name: Constructor
     glyph: "⊞"
     role: CONSTRUCTION
     description: "Slow, unarmed construction drone. Sinks into an asteroid and raises a forward base from it. Defenseless — escort it."
-    model-name: utl11   # res://assets/ships/utl11.glb
-    model-length: 7.0
+    model-name: constructor   # res://assets/ships/constructor.glb (bbox 11.36×8.27×45.00, length-dominant)
+    model-length: 7.0   # loader normalizes the longest mesh axis (45.00) to this length
     class-id: 5
     mass: 70
     speed: 45
@@ -451,8 +451,8 @@ hulls:
     price: 500
     abilities: [is-builder]   # marks this hull a constructor chassis (ShipClassDef.IsConstructor)
     required-capabilities: [base]
-    # Unarmed: utl11's HP_Weapon_* (if any) merges as an appended empty mount. The GLB's stern
-    # HP_Thruster_0 + HP_Booster_* anchor the client engine glow / team trail; only the cockpit
+    # Unarmed: the mesh carries no weapon mounts. It supplies the cockpit eye, the twin side nozzles
+    # (HP_MainEngine_0/1: engine glow and team trail) and the nav lights.
 
   # Escape pod (class-id 255): slow, unarmed lifeboat (no weapon hardpoint). The faction's lifepod.
   - id: pod

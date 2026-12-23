@@ -73,7 +73,7 @@ public static class ExplosionLayers
         // The small pieces come first and are the fast ones; the few big ones tumble slowly after them.
         static ArrayMesh BuildDebris()
         {
-            var scene = GD.Load<PackedScene>("res://assets/fx/explosion_wreckage.glb").Instantiate();
+            var scene = GD.Load<PackedScene>("res://assets/fx/explosion-wreckage.glb").Instantiate();
             var small = new List<Mesh>();
             var big = new List<Mesh>();
             foreach (var node in scene.FindChildren("*", nameof(MeshInstance3D), owned: false))

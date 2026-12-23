@@ -7,7 +7,7 @@ using StellarAllegiance.Shared;
 //
 //  One container node under WorldRenderer that owns the live chaff decoys. GameNetClient decodes
 //  MsgChaff and WorldRenderer.NetSpawnChaff forwards here. Each decoy is the authored chaff model
-//  (assets/chaff/<ModelName>.glb, e.g. acs40) — a physical canister that drifts with the wire
+//  (assets/chaff/<ModelName>.glb, e.g. counter) — a physical canister that drifts with the wire
 //  velocity, brakes with the same 0.95/tick drag the server applies, tumbles as it coasts, and
 //  shrinks away over the tail of the chaff WeaponDef's ProjectileLifeTicks (there is no gone-message
 //  — D2 — the decoy self-frees when its life elapses). A soft additive billboard puff is the

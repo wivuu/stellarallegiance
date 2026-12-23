@@ -224,7 +224,7 @@ public static class CollisionModels
         return $"{faults.Count} of {total} collision models could not be built ({string.Join(", ", names)}{more}).";
     }
 
-    // Test hook: SA_FAULT_COLLISION_MODELS=all, or a comma-list of path fragments ("garrison,fig13"),
+    // Test hook: SA_FAULT_COLLISION_MODELS=all, or a comma-list of path fragments ("garrison,scout"),
     // makes the matching loads fault exactly as an unreadable GLB does — the way to see the alerts (and
     // the reconcile storm they explain) from a dev run, where the raw files are always readable.
     // Test hook: SA_COLLISION_SIDECARS=only makes a run from source load models the way a PACKAGE does —

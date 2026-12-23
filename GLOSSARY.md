@@ -100,7 +100,7 @@ Every frame and record on the wire is a partial C# type in `shared/Net/` (`Messa
 - **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion`, re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
 
 ### Compound Base Hull (COL_ parts)
-Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (e.g. `garrison.glb`, `Outpost.glb`) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
+Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (e.g. `garrison.glb`, `outpost.glb`) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `tools/collision-hull/` — args-driven bake tool for any mesh GLB (per-kind presets, hull-containment / dock-approach / reachability / surface-backing validations; no dock carve — bases bake fully solid)
@@ -142,7 +142,7 @@ A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull cla
   - `server/Sim/Simulation.Mining.cs` — `HarvestStep`, `MinerSlot`/`MinerState`, brain + steering + offload + buy/order/status queues
   - `server/Sim/Simulation.cs` — `SeedMinerSlots` (StartMatch), `MinerBrainStep`/`MinerExecute`/`OffloadMiner`/`KillMiner` hook sites, `DrainMinerQueues`
   - `server/Net/ClientHub.cs` — `MsgBuyMiner`/`MsgOrder` handling (commander-gated; miners are bought from the Build tab and sector/rock-tasked via F3, not chat commands), `SystemToTeam` notice relay; `client/scripts/Chat.cs` — command relay + `/help`
-  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`); `client/assets/ships/utl19.glb`
+  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`); `client/assets/ships/miner.glb`
   - `tests/MiningTest` — full loop, claim rules, cross-sector return, authorization/discovery gating
 - **Related:** [[Rock Class / Ore (Mining)]], [[PigBrain]], [[Autopilot / AutoSteer]], [[Dock Refund]]
 - **Notes:** Enemy PIGs auto-hunt miners via the normal chase path (intended). Any teammate can buy/order v1 (Stage-2 bootstrap authority; commander tightens later). Miners scout as they fly (hull vision values) — a miner's own vision reveals new rocks.
@@ -182,7 +182,7 @@ win-condition bases die, so a destroyed outpost never ends the match.
   - `client/scripts/BuildSphere.cs` — the enveloping VFX; `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
   - `tests/ConstructorTest` — full loop, rock-class gate, win-condition, def flags
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
-- **Notes:** The outpost base type binds `Outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
+- **Notes:** The outpost base type binds `outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
 
 ### Rock-Discovery Construction Gate (DiscoveredRockClasses)
 A constructor station is only buyable once the team's fog of war has **revealed at least one asteroid
@@ -378,7 +378,7 @@ so nothing is kept across a dock.
   - `client/scripts/world/SalvageRenderer.cs` / `client/scripts/SalvageView.cs` — item views, dead-reckoned drift, pickup FX
   - `client/scripts/TargetMarkers.cs` — `DrawSalvagePass` crate glyph + labels + the `SALVAGED …` banner
   - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the inert cargo hold
-  - `client/assets/parts/` — IGC part meshes (`wep09`/`wep16`/`wep02`/`wep18` guns, `acs36` fuel pack)
+  - `client/assets/parts/` — IGC part meshes (`gat-gun`/`mini-gun`/`autocan`/`nanite` guns, `fuel-pod`, `ammo-pack`)
   - `server/Content/core/world.yaml` — the `salvage:` tuning block
   - `tests/SalvageTest` — drops, physics, pickup/reject, wire + hub streaming
 - **Related:** [[Cargo hold (cargo-capacity)]], [[Expendables]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Minefield]], [[Fog of War (Team Vision)]]
@@ -972,7 +972,7 @@ Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, doc
   - `docs/GLB-AND-HARDPOINT-FORMAT.md` — the full contract
   - `.claude/skills/hardpoints/` — inspection tool (dumps a GLB's HP_ nodes, authored + world units)
 - **Related:** [[Hull]], [[Weapon]], [[Def (Definition)]], [[Docking]]
-- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit_0` comes from the mesh on newer hulls (scout, interceptor, bomber, miner, pod) and from YAML on the rest
+- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit_0` comes from the mesh on newer hulls (scout, interceptor, bomber, miner, constructor, pod) and from YAML on the rest
 
 ### Weapon
 Armament with barrel, fire-rate, projectile type, and damage tuning.
@@ -1323,7 +1323,7 @@ How the client absorbs a heavy sector (dense belt + dust) without dropping frame
   - `shared/Collision/GlbReader.cs` — GLB parsing
   - `tools/ship-gen/` — hull GLB generation
 - **Related:** [[Hull]], [[Collision]], [[SimModel]]
-- **Notes:** Commit ONLY the .glb (embeds textures); .import sidecars are gitignored; run `godot --headless --import` for Godot import cache
+- **Notes:** Named in kebab-case after the content id without its tier (`gat-gun.glb`; rules in `docs/GLB-AND-HARDPOINT-FORMAT.md` "File names"). Commit ONLY the .glb (embeds textures); .import sidecars are gitignored; run `godot --headless --import` for Godot import cache
 
 ### SimModel
 The collision representation of one GLB on BOTH peers: merged convex hull, compound sub-hulls and docking hardpoints, in authored units. Built from the raw GLB bytes (`SimModel.FromGlb`) or decoded from its stored form (`.simmodel`).

@@ -9,7 +9,7 @@
 # authored: every mesh node appends (by kind byte, then index).
 #
 # Phase 3 (Iron Coalition roster): the full base roster lands here — Outpost + Outpost (Hvy), plus the
-# constructor-buildable Supremacy (ss21a) and Shipyard (acs05) forward bases. Garrison is
+# constructor-buildable Supremacy and Shipyard forward bases. Garrison is
 # the Garrison V2 mesh (garrison.glb): green mouths dock, red mouths launch. Stats translated from PCore014.igc via the
 # igc-format skill (--iron-slice): max-armor kept-magnitude (station armor x0.1 of IGC), radius from
 # the mesh's IGC radius, price x0.06. Per-type max-health + research-slots are now resolved from the
@@ -52,7 +52,7 @@ stations:
     required-techs: [garrison-str]
 
   # Outpost — the first constructor-built forward base (base tier). base-type-id makes it a RUNTIME
-  # base (projected to a BaseDef, streamed, spawnable); model-name binds Outpost.glb (server collision +
+  # base (projected to a BaseDef, streamed, spawnable); model-name binds outpost.glb (server collision +
   # client mesh). build-on-rock-class gates which asteroid a constructor may raise it on (Regolith =
   # the common class, so an outpost is always possible). NO `start` ability => not a win-condition
   # base (destroying it doesn't end the match). Reinforce it in place to Outpost (Hvy) by researching
@@ -61,7 +61,7 @@ stations:
     name: Outpost
     base-type-id: 1
     class: garrison
-    model-name: Outpost   # res://assets/bases/Outpost.glb (case matters): green mouth docks, red mouth launches
+    model-name: outpost   # res://assets/bases/outpost.glb: green mouth docks, red mouth launches
     description: "A forward garrison — eyes and a foothold in a contested sector."
     radius: 64            # IGC Outpost (Hvy) radius (302.5 IGC -> 64 kept-magnitude); close to the
                           # old outpost's 55. The gallery opening is about 36 x 10.5 units at this size.
@@ -86,7 +86,7 @@ stations:
     name: Outpost (Hvy)
     base-type-id: 7
     class: garrison
-    model-name: Outpost   # SAME mesh/collision as the Outpost — no re-bake
+    model-name: outpost   # SAME mesh/collision as the Outpost — no re-bake
     description: "A heavy forward garrison — the reinforced outpost tier: thicker armor, longer eyes."
     radius: 64
     max-armor: 1200       # reinforced tier (~1.8x the base outpost's 667)
@@ -106,7 +106,7 @@ stations:
     name: Supremacy Center
     base-type-id: 2
     class: ordnance   # IGC classes Supremacy as Ordinance(Sup)
-    model-name: ss21a   # res://assets/bases/ss21a.glb
+    model-name: supremacy   # res://assets/bases/supremacy.glb
     description: "Ordnance and research hub — unlocks the supremacy weapon and hull tier."
     radius: 64           # IGC Supremacy radius (302.5 IGC -> 64 kept-magnitude)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
@@ -123,7 +123,7 @@ stations:
     granted-techs: [supremacy-1]
     successor-station-id: supremacy-adv   # dev-upgrade-supremacy swaps this base to Adv Supremacy
 
-  # Adv Supremacy Center — the UPGRADED Supremacy tier (Phase 4, same ss21a mesh). Reached only by
+  # Adv Supremacy Center — the UPGRADED Supremacy tier (Phase 4, same mesh). Reached only by
   # researching dev-upgrade-supremacy at the Supremacy (upgrade-scope: single). required-techs is the
   # tier gate the dev grants (supremacy-adv); tier-3 gun research (dev-gat-3/dev-autocan-3) and the Adv
   # Fighter key off the supremacy-adv tech directly, so this tier grants nothing new of its own.
@@ -131,7 +131,7 @@ stations:
     name: Adv Supremacy Center
     base-type-id: 5
     class: ordnance
-    model-name: ss21a      # SAME mesh/collision as the Supremacy — no re-bake
+    model-name: supremacy      # SAME mesh/collision as the Supremacy — no re-bake
     description: "Advanced ordnance hub — the top weapon and hull tier."
     radius: 64
     max-armor: 2000        # IGC Supremacy (Adv) 20000 x0.1 kept-magnitude
@@ -147,7 +147,7 @@ stations:
     name: Shipyard
     base-type-id: 3
     class: shipyard
-    model-name: acs05   # res://assets/bases/acs05.glb
+    model-name: shipyard   # res://assets/bases/shipyard.glb
     description: "Builds and services ships away from the home garrison."
     radius: 115          # IGC Shipyard radius (540 IGC -> 115 kept-magnitude)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
@@ -164,7 +164,7 @@ stations:
     granted-techs: [shipyard-1]
     successor-station-id: shipyard-dry   # dev-upgrade-heavy-class swaps this base to Shipyard (Dry)
 
-  # Shipyard (Dry) — the UPGRADED Shipyard tier (Phase 4, same acs05 mesh). Reached only by researching
+  # Shipyard (Dry) — the UPGRADED Shipyard tier (Phase 4, same mesh). Reached only by researching
   # dev-upgrade-heavy-class at the Shipyard (upgrade-scope: single); that dev ALSO grants heavy-class,
   # and the pair (shipyard-dry + heavy-class) gates the Devastator. required-techs is the tier gate the
   # dev grants (shipyard-dry).
@@ -172,7 +172,7 @@ stations:
     name: Shipyard (Dry)
     base-type-id: 6
     class: shipyard
-    model-name: acs05      # SAME mesh/collision as the Shipyard — no re-bake
+    model-name: shipyard      # SAME mesh/collision as the Shipyard — no re-bake
     description: "Dry-dock shipyard — services the heavy capital hull."
     radius: 115
     max-armor: 2000        # IGC Shipyard (Dry) 20000 x0.1 kept-magnitude

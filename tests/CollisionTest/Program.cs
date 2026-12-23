@@ -665,39 +665,39 @@ else
         !Collide.IntersectsDockFace(new Vec3(-1f, 0, 0), twoDoors, CollisionConfig.DockFaceDepth, shipR, 0)
     );
 
-    // REAL acs05.glb (the shipyard model): two authored doors — the big +X capital entrance
+    // REAL shipyard.glb: two authored doors — the big +X capital entrance
     // (~97x91 at world scale) and the small top door (~46x37). LargestFaceIndex must pick the
     // capital entrance, and the restricted filter must reject a point in the top door.
-    string? acs05 = null;
+    string? shipyard = null;
     foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
     {
         var d = new DirectoryInfo(start);
         for (int up = 0; up < 8 && d is not null; up++, d = d.Parent)
         {
-            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "acs05.glb");
+            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "shipyard.glb");
             if (File.Exists(cand))
-                acs05 = cand;
+                shipyard = cand;
         }
     }
-    if (acs05 is null)
-        Console.WriteLine("  [SKIP] acs05.glb not found — skipping shipyard door-rule check");
+    if (shipyard is null)
+        Console.WriteLine("  [SKIP] shipyard.glb not found — skipping door-rule check");
     else
     {
-        var yard = SimModel.FromGlb(File.ReadAllBytes(acs05), acs05);
+        var yard = SimModel.FromGlb(File.ReadAllBytes(shipyard), shipyard);
         float yws = 115f * 2f / MathF.Max(1e-3f, yard.LongestAxis); // stations.yaml shipyard radius 115
         DockFace[] yardFaces = DockFaceParser.Build(yard.Hardpoints, yws);
-        Check($"acs05.glb: two docking doors parsed (got {yardFaces.Length})", yardFaces.Length == 2);
+        Check($"shipyard.glb: two docking doors parsed (got {yardFaces.Length})", yardFaces.Length == 2);
         if (yardFaces.Length == 2)
         {
             int yl = DockRules.LargestFaceIndex(yardFaces);
             int ysmall = 1 - yl;
             Check(
-                $"acs05.glb: largest door is the ~97x91 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
+                $"shipyard.glb: largest door is the ~97x91 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
                 yardFaces[yl].Eu * yardFaces[yl].Ev > yardFaces[ysmall].Eu * yardFaces[ysmall].Ev
                     && MathF.Min(yardFaces[yl].Eu, yardFaces[yl].Ev) * 2f > 80f
             );
             Check(
-                "acs05.glb: largest-only filter accepts the capital door centre",
+                "shipyard.glb: largest-only filter accepts the capital door centre",
                 Collide.IntersectsDockFace(
                     yardFaces[yl].Center,
                     yardFaces,
@@ -707,7 +707,7 @@ else
                 )
             );
             Check(
-                "acs05.glb: largest-only filter rejects the top-door centre",
+                "shipyard.glb: largest-only filter rejects the top-door centre",
                 !Collide.IntersectsDockFace(
                     yardFaces[ysmall].Center,
                     yardFaces,
@@ -717,7 +717,7 @@ else
                 )
             );
             Check(
-                $"acs05.glb: one authored launch exit",
+                $"shipyard.glb: one authored launch exit",
                 yard.Hardpoints.Count(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)) == 1
             );
         }

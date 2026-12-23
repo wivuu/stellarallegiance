@@ -5,7 +5,7 @@ using StellarAllegiance.Shared;
 //  ProbeView.cs — CLIENT DEPLOYED RECON-PROBE VISUAL
 //
 //  One node per live server probe (WorldRenderer._probes). Clones the MissileView loading recipe
-//  (assets/probes/<ModelName>.glb, e.g. acs64, via the launching probe-dispenser WeaponDef) but the
+//  (assets/probes/<ModelName>.glb, e.g. ews-probe, via the launching probe-dispenser WeaponDef) but the
 //  probe itself never moves once deployed — the server never sends a new position for it, so unlike
 //  MissileView there's no dead-reckoning/easing here. A soft additive billboard puff (ChaffFx's
 //  team-tinted fallback) covers the rare case the GLB fails to load. A slow self-rotation is purely

@@ -1,6 +1,6 @@
 ---
 name: base-collision
-description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (garrison.glb/Outpost.glb/ss21a.glb/acs05.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
+description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (garrison.glb/outpost.glb/supremacy.glb/shipyard.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
 ---
 
 # Base collision hulls (compound COL_ parts from the mesh)
@@ -24,9 +24,9 @@ pipeline, knob table, and visualizer reference is the **`collision-hull-generato
 cd tools/collision-hull
 uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb --check  # validate only (all four validations)
 uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison V2)
-uv run bake.py --kind base --glb ../../client/assets/bases/ss21a.glb             # runtime Supremacy / Adv Supremacy
-uv run bake.py --kind base --glb ../../client/assets/bases/acs05.glb             # runtime Shipyard / Shipyard (Dry)
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb           # runtime Outpost / Outpost (Hvy)
+uv run bake.py --kind base --glb ../../client/assets/bases/supremacy.glb             # runtime Supremacy / Adv Supremacy
+uv run bake.py --kind base --glb ../../client/assets/bases/shipyard.glb             # runtime Shipyard / Shipyard (Dry)
+uv run bake.py --kind base --glb ../../client/assets/bases/outpost.glb           # runtime Outpost / Outpost (Hvy)
 tools/godot-import.ps1 -Force                    # ALWAYS after a rebake (client res:// import)
 ```
 
@@ -42,14 +42,14 @@ dotnet run --project server -- --selftest       # sub-hulls, spawn clearance, do
 
 Determinism / byte-identity: a no-override `--kind base` bake reproduces each committed base GLB
 **byte-for-byte** (via its resolved preset). One base resolves through a per-model `MODEL_PRESETS`
-entry: `acs05.glb` (Shipyard / Shipyard Dry, sha256
+entry: `shipyard.glb` (Shipyard / Shipyard Dry, sha256
 `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, **59 parts**,
 `voxel_res=0.30, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose 1-voxel beams the
 default res/smooth would blur away, and whose open top-bay aperture the base 0.1 threshold would
 bridge with a part spanning between roof beams). Home `garrison.glb` (Garrison V2, SHIPPING, sha256
 `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, **16 parts**) also has an entry:
 `dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
-at the mouth instead of flying through. `Outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ss21a.glb` (Supremacy / Adv Supremacy,
+at the mouth instead of flying through. `outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `supremacy.glb` (Supremacy / Adv Supremacy,
 17 parts) uses the plain base
 preset.
 The server's `.simmodel` sidecar cache self-heals on SHA change.
@@ -82,7 +82,7 @@ runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step
    drops below `--min-coverage` (base 0.50) or the fraction of visible-surface voxels with no COL
    within a ship radius exceeds `--max-surface-unbacked` (base 0.60). Catches a shell/open-frame the
    reach-guard passes because its interior is (trivially) sealed while the visible skin is un-backed —
-   the acs05 shipyard's original fly-through (20% cover / 91% un-backed, yet reach-guard green).
+   the shipyard's original fly-through (20% cover / 91% un-backed, yet reach-guard green).
 
 ## Downstream assertion map (touch when part count/metrics change)
 

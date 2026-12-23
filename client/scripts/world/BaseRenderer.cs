@@ -148,7 +148,7 @@ public sealed class BaseRenderer
             // Known base. A mid-match station upgrade (v39) swaps its BaseTypeId (same id) and re-streams
             // the static. Refresh the type record so name/labels that read _type (Known -> the
             // CommandSidebar) reflect the new tier. The Iron slice's upgrade tiers reuse the same mesh
-            // (garrison/ss21a/acs05), so the visual node needs no rebuild — the new tier's paint goes on
+            // (garrison/supremacy/shipyard), so the visual node needs no rebuild — the new tier's paint goes on
             // in place, without a flicker. A future divergent-mesh upgrade would warn (live re-mesh
             // unsupported).
             if (_type.TryGetValue(row.BaseId, out byte prev) && prev != row.BaseTypeId)

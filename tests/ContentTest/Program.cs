@@ -49,7 +49,7 @@ Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle 
 var scout = stock.Ships.First(s => s.ClassId == FlightModel.ClassScout);
 Check(
     scout.MaxSpeed == 173.3f && scout.Mass == 48f && scout.MaxHull == 69f,
-    "loader parsed scout flight stats (Iron Coalition fig13)",
+    "loader parsed scout flight stats (Iron Coalition)",
     $"scout stats wrong (speed {scout.MaxSpeed}, mass {scout.Mass}, hull {scout.MaxHull})"
 );
 
@@ -85,10 +85,10 @@ Check(
 
 // The GLB is authoritative for geometry: the bound scout cannon inherits its mesh node's position
 // (world-scaled by ModelLength/LongestAxis) rather than the old hand-authored (0,0,3).
-var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/fig13.glb");
+var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/scout.glb");
 Check(
     scoutModel is not null,
-    "scout GLB (fig13) resolves for the geometry-merge assertions",
+    "scout GLB resolves for the geometry-merge assertions",
     "scout GLB not found — assets dir unresolved"
 );
 if (scoutModel is not null)
@@ -120,7 +120,7 @@ Check(
 );
 
 // Mining hull (class-id 4): the projection carries Hull.OreCapacity onto ShipClassDef.OreCapacity;
-// a non-mining hull projects 0. The miner's GLB (utl19.glb) carries an HP_Weapon_0 node with no
+// a non-mining hull projects 0. The miner's GLB (miner.glb) carries an HP_Weapon_0 node with no
 // YAML weapon binding, so it merges as ONE appended EMPTY mount (WeaponId == NoWeapon) alongside
 // the mesh's engine/light/cockpit nodes — the hull stays deliberately unarmed. The miner authors NO
 // YAML hardpoints at all.
@@ -187,7 +187,7 @@ Check(
     "merged Enh Fighter hardpoints (3 armed Gat guns + empty belly missile mount, 2 boosters, appended thruster + 5 lights)",
     $"fighter merged hardpoints wrong (count {fighterVis.Hardpoints.Count}, weapons {fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon)})"
 );
-var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/wc_icfig.glb");
+var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/enh-fighter.glb");
 Check(
     fighterModel is not null,
     "fighter GLB resolves for the geometry-merge assertion",
@@ -291,11 +291,11 @@ Check(
         && seekerW.BlastRadius == 25f
         && seekerW.DirectHitMult == 1.5f
         && seekerW.ChaffResistance == 1f
-        && seekerW.ModelName == "mis06"
+        && seekerW.ModelName == "mrm-seeker"
         && seekerW.TrailColor == 0xffc890ffu
         && !seekerW.CanDamageBase
         && System.MathF.Abs(seekerW.MissileTurnRateRad - (80f * System.MathF.PI / 180f)) < 0.0001f,
-    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat, only the model changed mis09->mis06)",
+    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat)",
     $"seeker weapon wrong (kind {seekerW.Kind}, dmg {seekerW.Damage}, spd {seekerW.ProjectileSpeed}, life {seekerW.ProjectileLifeTicks}, mag {seekerW.MagazineSize}, chaffRes {seekerW.ChaffResistance}, model {seekerW.ModelName}, color {seekerW.TrailColor:x})"
 );
 
@@ -318,7 +318,7 @@ Check(
         && chaffW.DecoyRadius == 60f
         && chaffW.ProjectileLifeTicks == 60
         && chaffW.CargoId == 3
-        && chaffW.ModelName == "acs40",
+        && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
     $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, decoy {chaffW.DecoyRadius}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
 );
@@ -333,7 +333,7 @@ Check(
         && mineW.BlastPower == 60f
         && mineW.ProjectileLifeTicks == 1200
         && mineW.CargoId == 2
-        && mineW.ModelName == "dn_ptminprx",
+        && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
     $"mine weapon wrong (kind {mineW.Kind}, cloudCount {mineW.MineCloudCount}, arm {mineW.MineArmTicks}, trigger {mineW.MineTriggerRadius}, cloudR {mineW.MineCloudRadius}, cargo {mineW.CargoId})"
 );
@@ -346,7 +346,7 @@ Check(
         && probeW.ProbeLifespanSec == 1200f
         && probeW.ProjectileLifeTicks == 24000
         && probeW.CargoId == 4
-        && probeW.ModelName == "utl23",
+        && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
     $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProjectileLifeTicks}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
@@ -411,12 +411,12 @@ Check(
 );
 
 // A gun's model-name is its SALVAGE part mesh (the GLB a dropped gun is drawn as) — the stock Gat
-// line authors wep09. Guns had no model-name before salvage, so this is the one weapon-mesh field a
+// line authors gat-gun. Guns had no model-name before salvage, so this is the one weapon-mesh field a
 // Bolt kind legitimately carries; the stray-field guard below no longer covers it.
 Check(
-    scoutW.ModelName == "wep09",
-    "bolt gun projects its salvage part model (Gat line = wep09)",
-    $"scout gun model-name wrong (got '{scoutW.ModelName}', expected 'wep09')"
+    scoutW.ModelName == "gat-gun",
+    "bolt gun projects its salvage part model (the Gat line shares gat-gun)",
+    $"scout gun model-name wrong (got '{scoutW.ModelName}', expected 'gat-gun')"
 );
 
 // A bolt gun leaves every missile field zero/empty (guards the projection's Bolt path).
@@ -484,9 +484,9 @@ Check(
         && ammoPack.ChargesPerPack == 1
         && ammoPack.ReloadTicks == 40
         && ammoPack.Glyph == "◓"
-        && ammoPack.ModelName == "acs29"
+        && ammoPack.ModelName == "ammo-pack"
         && stock.CargoItems.Where(c => c.CargoId != 6).All(c => c.AmmoPerCharge == 0),
-    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 40-tick load, acs29) and left the rest at 0",
+    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 40-tick load, ammo-pack) and left the rest at 0",
     $"ammo pack wrong (ammo {ammoPack.AmmoPerCharge}, fuel {ammoPack.FuelPerCharge}, mass {ammoPack.Mass}, load {ammoPack.ReloadTicks}, glyph '{ammoPack.Glyph}', model {ammoPack.ModelName})"
 );
 
@@ -570,9 +570,9 @@ Check(
     $"unexpected LaunchClassMask on [{string.Join(",", stock.Ships.Where(s => s.ClassId != 7 && s.LaunchClassMask != 0).Select(s => s.Name))}]"
 );
 
-// Bomber (wc_icbmb): 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
+// Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
 // pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
-// weapon-id 5). Guns at the low indices, rack last. wc_icbmb's
+// weapon-id 5). Guns at the low indices, rack last. bomber's
 // 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations (PW Gat Gun 1 apiece).
 Check(
     bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 5
@@ -970,7 +970,7 @@ Check(
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
         && sm1.RechargeDelaySec == 0f
         && sm1.Mass == 2f
-        && sm1.ModelName == "acs30"
+        && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbAccel == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
@@ -984,7 +984,7 @@ Check(
         && Near(booster1.FuelDrain, 0.001111 * 1100)
         && booster1.AbOnRate == 0.5f
         && booster1.AbOffRate == 2f
-        && booster1.ModelName == "acs48"
+        && booster1.ModelName == "booster"
         && Near(hvyBooster.AbAccel, 2000 / 30.0)
         && Near(hvyBooster.FuelDrain, 0.0014 * 2000)
         && hvyBooster.AbOnRate == 1f
@@ -1001,7 +1001,7 @@ Check(
         && sigCloak.OnRate == 0.25f
         && sigCloak.OffRate == 0.25f
         && sigCloak.Mass == 3f
-        && sigCloak.ModelName == "acs38"
+        && sigCloak.ModelName == "sig-cloak"
         && sigCloak.RequiredTechIdx.Length == 0
         && sigCloak.SucceededById == NoEq
         && sigCloak.MaxStrength == 0f
@@ -2075,7 +2075,7 @@ Check(
     string tmp = Path.Combine(Path.GetTempPath(), "simmodel-stamp-" + Guid.NewGuid().ToString("n"));
     string cache = Path.Combine(tmp, "cache");
     string glb = Path.Combine(tmp, "model.glb");
-    string scoutGlb = Path.Combine(assets, "ships", "fig13.glb");
+    string scoutGlb = Path.Combine(assets, "ships", "scout.glb");
     string otherGlb = Directory
         .GetFiles(Path.Combine(assets, "ships"), "*.glb")
         .First(f => new FileInfo(f).Length != new FileInfo(scoutGlb).Length);

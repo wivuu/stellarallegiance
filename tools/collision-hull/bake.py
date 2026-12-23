@@ -763,7 +763,7 @@ KIND_PRESETS = {
 # regenerates byte-stably instead of silently reverting to the broken preset result. Explicit CLI
 # args still win over both.
 MODEL_PRESETS = {
-    # acs05 (Shipyard) is an open drydock CAGE — thin square-section beams around deliberately open
+    # shipyard is an open drydock CAGE — thin square-section beams around deliberately open
     # docking bays, not a hollow-but-closed hull. voxel_res 0.30 + mc_smooth 0.0: the 0.5/sigma-1.0
     # preset BLURS the 1-voxel beams below the marching-cubes isosurface so they vanish (CoACD then
     # wraps only the dense pods: 20% cover, 91% surface un-backed — ships fly through the frame).
@@ -773,14 +773,14 @@ MODEL_PRESETS = {
     # 0.05 (ship-grade): at the base 0.1 CoACD bridges the open top-bay aperture with a convex part
     # spanning between roof beams (no visual geometry there — verified), which blocks the top door's
     # approach lane; the finer tolerance makes parts follow the beams and reopens the aperture.
-    "acs05": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
+    "shipyard": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
     # garrison: each flight gallery is modelled as an open through-passage, 27.8 units mouth to
     # mouth. Docking happens at the green mouth and launching at the red one, so the passage itself
     # is filled solid (see dock_fill in generate_coacd_parts).
     "garrison": dict(dock_fill=27.8),
     # Outpost: one open gallery like the garrison's at 0.8 scale, 29.74 units from the green mouth's
     # face plane to the matching plane at the red mouth.
-    "Outpost": dict(dock_fill=29.74),
+    "outpost": dict(dock_fill=29.74),
 }
 
 
@@ -1257,7 +1257,7 @@ def main(argv=None):
     # VISIBLE-SURFACE BACKING GUARD (auto-gated per kind, default on for base). The reach-guard only
     # proves the SEALED INTERIOR isn't fly-into-able; it says nothing about whether the visible skin
     # has any solid behind it. A shell / open-truss mesh can pass every guard above while leaving most
-    # of its surface un-backed, so a ship clips straight through the art — the acs05 Shipyard did
+    # of its surface un-backed, so a ship clips straight through the art — the Shipyard did
     # exactly this (20% solid, 91% of the surface un-backed, yet reach-guard green). Gate on the
     # coverage + sink stats already computed for the pipeline print, so this is free.
     if surface_check:

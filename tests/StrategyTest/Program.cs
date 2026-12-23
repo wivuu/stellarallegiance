@@ -783,7 +783,7 @@ Check(
     );
 
     // 4. Dock class gate on the REAL base models (SimAssets probes up to the repo GLBs from the
-    // test binary, so garrison=ss27 and shipyard=acs05 doors are live here). A restricted hull:
+    // test binary, so the garrison and shipyard doors are live here). A restricted hull:
     //   a) does NOT dock even dead-centre in a GARRISON door (wrong station class — solid),
     //   b) does NOT dock in the shipyard's SMALL top door (largest-door-only),
     //   c) DOES dock in the shipyard's LARGEST door (despawn + PaidCost refund).
