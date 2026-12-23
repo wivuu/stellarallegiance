@@ -342,6 +342,7 @@ public static class FactionsContentProjection
             ModelName = h.ModelName ?? "",
             ModelLength = (float)h.ModelLength,
             Paint = h.Paint ?? "",
+            TurretModel = h.TurretModel ?? "",
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -724,5 +725,6 @@ public static class FactionsContentProjection
                 h.Kind == Factions.RuntimeHardpointKind.Turret
                     ? (float)((h.SlewDeg ?? defaultSlewDeg) * Math.PI / 180.0)
                     : 0f,
+            TurretSize = h.Kind == Factions.RuntimeHardpointKind.Turret ? (float)(h.TurretSize ?? 1.0) : 0f,
         };
 }

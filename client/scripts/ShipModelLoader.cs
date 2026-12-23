@@ -168,7 +168,7 @@ public static class ShipModelLoader
 
         // Collect engine nozzle offsets from the engine-class hardpoints. Across the re-used
         // Allegiance art set every hull bakes ONE stern HP_Thruster_0 as its PRIMARY nozzle
-        // (devastator's only engine node) with HP_Booster_* as smaller secondary engines, so all
+        // with HP_Booster_* as smaller secondary engines (hulls.yaml can author more), so all
         // three engine kinds glow: MainEngine/Thruster at full size, Booster shrunk by
         // BoosterGlowScale (per-nozzle scale on the shared EngineGlow). Returns the nozzle
         // offsets so BuildTeamTrail can anchor off the same cluster.

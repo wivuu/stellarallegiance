@@ -86,8 +86,13 @@ namespace StellarAllegiance.Shared
         // gunner's look, and so the gun, may turn (rad/s). Authored per station in hulls.yaml
         // (`slew-deg`, default in TurretAim) and streamed because the CLIENT is the one that applies
         // it: turret aim is client-authoritative, the server only arc-clamps what it is sent.
-        // Streamed LAST in the hardpoint record.
         public float TurretSlewRad;
+
+        // Turret stations only (0 on every other kind): visual size multiplier on the gun the client
+        // draws here (`turret-size` in hulls.yaml, default 1). The barrel AND the visible start of its
+        // bolts scale with it (client TurretBarrelView.LengthFor); the sim never reads it.
+        // Streamed LAST in the hardpoint record.
+        public float TurretSize;
 
         // THE mount-compatibility rule, shared so the hangar UI (LoadoutState.Compatible) and the
         // server's ResolveLoadout accept exactly the same swaps: dispensers never mount on a
@@ -231,6 +236,10 @@ namespace StellarAllegiance.Shared
         // (res://assets/ships/paint/<Paint>.png, same UVs as the mesh), so two hulls can share one
         // ModelName. Empty = the mesh's own materials. Display only.
         public string Paint = "";
+
+        // The gun the client draws at a MANNED turret station (res://assets/parts/<TurretModel>.glb),
+        // sized per station by HardpointDef.TurretSize. Empty = a hull without stations. Display only.
+        public string TurretModel = "";
 
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>

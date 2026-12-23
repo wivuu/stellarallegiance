@@ -157,6 +157,10 @@ public static class CoreValidator
         {
             if (hull.ClassId is null)
                 continue;
+            if (string.IsNullOrEmpty(hull.TurretModel) && hull.Hardpoints.Any(hp => hp.Kind == RuntimeHardpointKind.Turret))
+                result.Error(
+                    $"hull '{hull.Id}' authors turret stations but no turret-model — name the GLB drawn at them (client/assets/parts/<turret-model>.glb)."
+                );
             double defaultPayload = 0;
             foreach (var hp in hull.Hardpoints)
             {
@@ -186,12 +190,20 @@ public static class CoreValidator
                         result.Error(
                             $"hull '{hull.Id}' turret index {hp.Index} authors slew-deg {slew} — must be >= 0 (degrees per second; 0 = unlimited)."
                         );
+                    if (hp.TurretSize is double size && !(size > 0 && double.IsFinite(size)))
+                        result.Error(
+                            $"hull '{hull.Id}' turret index {hp.Index} authors turret-size {size} — must be > 0 (1 = stock size)."
+                        );
                     continue;
                 }
-                // The slew key means nothing off a turret: refuse rather than silently ignore.
+                // The turret keys mean nothing off a turret: refuse rather than silently ignore.
                 if (hp.SlewDeg is not null)
                     result.Error(
                         $"hull '{hull.Id}' hardpoint kind={hp.Kind} index {hp.Index} authors slew-deg — that key belongs on `kind: turret` stations only."
+                    );
+                if (hp.TurretSize is not null)
+                    result.Error(
+                        $"hull '{hull.Id}' hardpoint kind={hp.Kind} index {hp.Index} authors turret-size — that key belongs on `kind: turret` stations only."
                     );
                 if (hp.Kind != RuntimeHardpointKind.Weapon)
                     continue;

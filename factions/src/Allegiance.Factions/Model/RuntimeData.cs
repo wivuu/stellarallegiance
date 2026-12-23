@@ -80,6 +80,13 @@ public record Hardpoint
     /// default (a nimble light mount); author lower on a heavy capital station.
     /// </summary>
     public double? SlewDeg { get; set; }
+
+    /// <summary>
+    /// <see cref="RuntimeHardpointKind.Turret"/> only: visual size multiplier on the gun the client
+    /// draws at this station (1 = the stock size for the hull's length). Bolts are drawn leaving the
+    /// barrel tip, so their visible start moves with it; the server's shot does not. Null = 1.
+    /// </summary>
+    public double? TurretSize { get; set; }
 }
 
 /// <summary>

@@ -30,7 +30,10 @@
 #   client holds their look, and so the gun, to; omitted = world.yaml `turret.default-slew-deg`
 #   (180, a light mount), 0 = unlimited. It never limits a small motion: anything under ~0.15 s of
 #   traverse passes 1:1 on every mount, only a held spin feels the weight. Author lower on a
-#   capital station so its guns come round like something heavy. Turret guns are EXEMPT from payload-capacity: a crew station is not
+#   capital station so its guns come round like something heavy. A hull with stations must author
+#   `turret-model`, the GLB drawn at a manned one; a station's optional `turret-size` scales
+#   the gun drawn there (1 = stock size for the hull's length; bolts still start at the
+#   barrel tip) and changes nothing in the sim. Turret guns are EXEMPT from payload-capacity: a crew station is not
 #   hold cargo. A mesh HP_Turret node with no YAML entry stays a marker (NoWeapon / non-mountable),
 #   never an armed station.
 #   Mount types: a Weapon hardpoint only accepts its own weapon CATEGORY in the hangar (and the
@@ -267,6 +270,7 @@ hulls:
     role: ASSAULT
     description: "Slow and loud, but its guns and torpedo crack bases open. Bring an escort."
     model-name: bomber
+    turret-model: small-turret   # client/assets/parts/small-turret.glb, drawn at a manned station
     model-length: 9.6   # 5.5 × 25.9/14.9
     class-id: 2
     mass: 60
@@ -302,8 +306,9 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 12 }  # starboard chin PW AutoCan 1
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
       - { kind: weapon, index: 4, weapon-id: 5 }   # SRM Anti-Base rack (port missile rack)
-      - { kind: turret, index: 0, weapon-id: 0 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
-      - { kind: turret, index: 1, weapon-id: 0 }   # crew station T2, tail box (PW Gat Gun 1)
+      # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
+      - { kind: turret, index: 0, weapon-id: 0, turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
+      - { kind: turret, index: 1, weapon-id: 0, turret-size: 1.0 }   # crew station T2, tail box (PW Gat Gun 1)
     default-cargo:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
@@ -330,6 +335,7 @@ hulls:
     role: ASSAULT
     description: "The Iron capital hull — four heavy auto-cannons and a frame that shrugs off a squadron. The fleet's hammer."
     model-name: devastator   # res://assets/ships/devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    turret-model: large-turret   # client/assets/parts/large-turret.glb, drawn at a manned station
     model-length: 75    # full capital scale (≈ IGC length 225 at our ratio); base collision = ShipRadius sphere, ship-vs-ship = full model hull
     class-id: 7
     mass: 3000
@@ -360,19 +366,23 @@ hulls:
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only
     # The mesh carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
     # HP_Turret_0..3, bound below as the capital's four crew-served gun stations (see the header
-    # note). Thruster_0, Light_0..8 append. Cockpit authored (no mesh node). The stern HP_Thruster_0 (world
-    # z ≈ -35 at model-length 75) is the capital's engine nozzle — the client glows Thruster hardpoints
-    # at full size (ShipModelLoader.BuildEngineGlow), so no authored main-engine is needed.
+    # note). Light_0..8 append. The mesh has no cockpit node, so the eye is authored: just ahead of the
+    # bridge windows. Its one HP_Thruster_0 sits in the gap between the four engines, so the entries below
+    # move it into the big port nozzle and add the other three (boosters glow smaller: the small pair).
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 12 }   # HP_Weapon_0 (PW AutoCan 1)
       - { kind: weapon, index: 1, weapon-id: 12 }   # HP_Weapon_1 (PW AutoCan 1)
       - { kind: weapon, index: 2, weapon-id: 12 }   # HP_Weapon_2 (PW AutoCan 1)
       - { kind: weapon, index: 3, weapon-id: 12 }   # HP_Weapon_3 (PW AutoCan 1)
-      - { kind: turret, index: 0, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_0 — crew station T1 (PW AutoCan 1); heavy capital mount
-      - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_1 — crew station T2 (PW AutoCan 1)
-      - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_2 — crew station T3 (PW AutoCan 1)
-      - { kind: turret, index: 3, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_3 — crew station T4 (PW AutoCan 1)
-      - { kind: cockpit, off-y: 0.9, off-z: 3.2, dir-z: 1 }
+      - { kind: turret, index: 0, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_0 — crew station T1, roof near the bow (PW AutoCan 1); heavy capital mount
+      - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_1 — crew station T2, belly (PW AutoCan 1)
+      - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_2 — crew station T3, port stern shoulder (PW AutoCan 1)
+      - { kind: turret, index: 3, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_3 — crew station T4, starboard stern shoulder (PW AutoCan 1)
+      - { kind: thruster, index: 0, off-x: 4, off-y: 4.4, off-z: -35.6, dir-z: -1 }     # big port engine
+      - { kind: thruster, index: 1, off-x: -4, off-y: 4.4, off-z: -35.6, dir-z: -1 }    # big starboard engine
+      - { kind: booster, index: 0, off-x: 2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 }  # small port engine
+      - { kind: booster, index: 1, off-x: -2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 } # small starboard engine
+      - { kind: cockpit, off-y: 8.6, off-z: -10, dir-z: 1 }
     default-cargo:
       - { item: prox-mine-1, count: 8 }
 

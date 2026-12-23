@@ -116,7 +116,7 @@ var sizePins = new (string, int, int)[]
     ("AlephStatic", AlephStatic.Size, 28),
     ("DustCloudWire", DustCloudWire.Size, 20),
     ("SunEnvWire", SunEnvWire.Size, 44),
-    ("HardpointDef", HardpointDef.Size, 35),
+    ("HardpointDef", HardpointDef.Size, 39),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
     ("WorldConfigWire", WorldConfigWire.Size, 12),
@@ -1177,6 +1177,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.AllowedEquipment.SequenceEqual(c.AllowedEquipment)
                 && a.DefaultEquipment.SequenceEqual(c.DefaultEquipment)
                 && a.Paint == c.Paint
+                && a.TurretModel == c.TurretModel
             )
         )
         {
@@ -2490,6 +2491,7 @@ var synthDefs = new DefsMessage
             AllowedEquipment = new ushort[] { 0, 1, 2 },
             DefaultEquipment = new ushort[] { 0, 1, EquipmentDef.NoEquipment },
             Paint = "stripes",
+            TurretModel = "small-turret",
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -3047,7 +3049,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "7D26BBFEB0DD94365E19398E7087E988BE3C4A27F29BE3EA6297D6A230AE7090",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
-        ["Defs.sha"] = "374328CB62941D0A03BDFA5AE494BD418CAD8A09A7A7DBAB436C9CFCA226D295",
+        ["Defs.sha"] = "2A2D9BBE439C6D985480D008EBA3EB183364424347614A9A77DA28FFD9308D5F",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

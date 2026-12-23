@@ -17,7 +17,6 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 
 | In game | File | Original name | Triangles | Notes |
 | --- | --- | --- | --- | --- |
-| Devastator | `ships/devastator.glb` | `cap09` | 538 | Capital hull, drawn 75 units long |
 | Supremacy Center, Adv Supremacy Center | `bases/supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
 | Shipyard, Shipyard (Dry) | `bases/shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
@@ -36,6 +35,7 @@ salvage, and the hangar shows no part models.
 | Enh Fighter | `ships/enh-fighter.glb` | `wc_icfig` |
 | Adv Fighter | `ships/enh-fighter.glb` painted with `ships/paint/adv-fighter.png` | |
 | Bomber | `ships/bomber.glb` | `wc_icbmb` |
+| Devastator | `ships/devastator.glb` | `cap09` |
 | Miner | `ships/miner.glb` | `utl19` |
 | Constructor | `ships/constructor.glb` | `utl11` |
 | Escape pod | `ships/pod.glb` | |
@@ -60,6 +60,8 @@ salvage, and the hangar shows no part models.
 | Cruise booster (not drawn yet) | `parts/crs-booster.glb` | `dn_ptaftcrs` |
 | Heavy booster (not drawn yet) | `parts/hvy-booster.glb` | `dn_ptafthvy` |
 | Signature cloak (not drawn yet) | `parts/sig-cloak.glb` | `acs38` |
+| Small turret, at a manned Bomber station | `parts/small-turret.glb` | |
+| Large turret, at a manned capital-ship station | `parts/large-turret.glb` | |
 | Asteroids (13) | `asteroids/*.glb` | |
 | Explosions and wreckage | `fx/` | |
 

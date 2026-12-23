@@ -128,9 +128,10 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   gunner-specific cue is the reticle's `Warn` tint while `TurretController.Clamped` (the mount is
   pinned against its firing arc). Do not add gunner-only chrome without a reason the pilot's
   equivalent cannot carry.
-- **TurretBarrelView** — the 3D gun at a MANNED turret station (`Node3D`, not a `Control`): a short
-  barrel on a low mount, sized off the hull's model length and tinted with the faction colour
-  (`DesignTokens.Faction`, never the cyan chrome accent), swung onto the gunner's live aim. An
+- **TurretBarrelView** — the 3D gun at a MANNED turret station (`Node3D`, not a `Control`): the
+  hull's common turret GLB (`turret-model`), sized off the hull's model length and the station's
+  `turret-size`, its `team` material tinted with the faction colour (`DesignTokens.Faction`, never
+  the cyan chrome accent), its house and barrels swung onto the gunner's live aim. An
   unmanned station shows nothing at all.
 - **Cloak shimmer** (`CloakFx`) — how a cloaking ship looks, to EVERY viewer that receives it (fog
   decides whether an enemy is streamed at all — this is only the look). The whole external model goes

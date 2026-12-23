@@ -200,7 +200,7 @@ public sealed class BoltRenderer
         // The tracer mesh is CENTRED on its position, so the spawn point is a further half bolt length
         // down the shot: the bolt's TAIL sits on the barrel tip and nothing trails back through the gun
         // (glaring from the gunner's over-the-turret camera, where the tail poked out toward the lens).
-        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId) + shotDir * BoltHalfLength(weapon.BoltLength);
+        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId, hp) + shotDir * BoltHalfLength(weapon.BoltLength);
         Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
 
         AddBolt(

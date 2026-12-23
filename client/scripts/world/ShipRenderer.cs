@@ -774,11 +774,11 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             EnsureBarrel(shipId, row, stations, slot)?.SetAim(aim);
     }
 
-    // Barrel length (pivot → muzzle) of the turret views this ship's stations get, 0 when the ship has
+    // Barrel length (pivot → muzzle) of the turret view this station of the ship gets, 0 when the ship has
     // no node yet. The bolt spawns push a turret tracer's start out by this much along the aim.
-    public float TurretBarrelLength(ulong shipId) =>
+    public float TurretBarrelLength(ulong shipId, HardpointDef station) =>
         _nodes.TryGetValue(shipId, out var node) && node.GetNodeOrNull<Node3D>("ShipModel") is { } model
-            ? TurretBarrelView.LengthFor(model.GetMeta("ModelLength", 0f).AsSingle())
+            ? TurretBarrelView.LengthFor(model.GetMeta("ModelLength", 0f).AsSingle(), station.TurretSize)
             : 0f;
 
     // Is this ship one the team crew roster (MsgCrew, per team) is authoritative for? Only our own
@@ -865,11 +865,16 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         if (!_nodes.TryGetValue(shipId, out var node) || node.GetNodeOrNull<Node3D>("ShipModel") is not { } model)
             return null;
 
+        if (!_defs.TryGetShipDef((byte)row.Class, out var def))
+            return null;
+
         var hp = stations[slot];
         var view = TurretBarrelView.Create(
+            def.TurretModel,
             new Vector3(hp.OffX, hp.OffY, hp.OffZ),
             new Vector3(hp.DirX, hp.DirY, hp.DirZ),
             model.GetMeta("ModelLength", 0f).AsSingle(),
+            hp.TurretSize,
             row.Team
         );
         model.AddChild(view);

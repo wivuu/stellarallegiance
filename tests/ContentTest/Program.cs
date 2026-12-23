@@ -644,6 +644,17 @@ Check(
     $"turret slew wrong (bomber {string.Join(",", bomberTurrets.Select(h => $"{h.TurretSlewRad:0.00}"))}; devastator {string.Join(",", devastatorTurrets.Select(h => $"{h.TurretSlewRad:0.00}"))})"
 );
 
+// The drawn gun: the hull names the GLB, each station authors its size, other kinds stream 0.
+Check(
+    bomber.TurretModel == "small-turret"
+        && devastatorDef.TurretModel == "large-turret"
+        && bomberTurrets.All(h => h.TurretSize == 1f)
+        && devastatorTurrets.All(h => Math.Abs(h.TurretSize - 0.47f) < 1e-4f)
+        && bomber.Hardpoints.Where(h => h.Kind != HardpointKind.Turret).All(h => h.TurretSize == 0f),
+    "turret model + size: Bomber small-turret at 1, Devastator large-turret at 0.47, other kinds stream 0",
+    $"turret size wrong (bomber {string.Join(",", bomberTurrets.Select(h => $"{h.TurretSize:0.00}"))}; devastator {string.Join(",", devastatorTurrets.Select(h => $"{h.TurretSize:0.00}"))})"
+);
+
 // The world default is CONFIGURABLE per server: a world authoring `turret.default-slew-deg: 90`
 // moves every station that authors no `slew-deg` (the bomber) and leaves an authored one (the
 // Devastator's 110) alone; a negative default refuses to boot.
@@ -685,10 +696,10 @@ Check(
     devastatorTurrets.Count == 4
         && Z(devastatorTurrets[0]).Y > 0.9f // T1 dorsal
         && Z(devastatorTurrets[1]).Y < -0.9f // T2 belly
-        && Z(devastatorTurrets[2]).X > 0.9f // T3 starboard
-        && Z(devastatorTurrets[3]).X < -0.9f // T4 port
+        && Z(devastatorTurrets[2]) is { X: > 0.4f, Y: > 0.8f } // T3 port shoulder: up and out
+        && Z(devastatorTurrets[3]) is { X: < -0.4f, Y: > 0.8f } // T4 starboard shoulder
         && devastatorTurrets.All(h => Math.Abs(Z(h).Len() - 1f) < 1e-3f),
-    "Devastator turret zeniths: dorsal +Y, belly −Y, starboard +X, port −X",
+    "Devastator turret zeniths: dorsal +Y, belly −Y, port shoulder +X/+Y, starboard shoulder −X/+Y",
     $"Devastator turret zeniths wrong ({string.Join(" ", devastatorTurrets.Select(DirOf))})"
 );
 

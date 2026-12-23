@@ -255,6 +255,13 @@
             ],
             "description": "Paint layer over the hull\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/ships/paint/\u003Cpaint\u003E.png, alpha = coverage). Lets two hulls share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto ShipClassDef.Paint."
           },
+          "turret-model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mesh drawn at each of the hull\u0027s MANNED turret stations: the basename of a common turret GLB (client/assets/parts/\u003Cturret-model\u003E.glb). Required on a hull that authors kind: turret stations. Projected onto ShipClassDef.TurretModel."
+          },
           "payload-capacity": {
             "type": "number",
             "description": "Total payload budget the hull can carry: the summed Mass of mounted weapons plus the cargo hold (expendable Mass \u00D7 count). 0 = no hold (e.g. the pod). Runtime hulls with weapon hardpoints must author enough capacity for their default loadout \u2014 CoreValidator enforces this at load."
@@ -389,6 +396,13 @@
                     "null"
                   ],
                   "description": "Turret only: the station\u0027s slew speed in degrees per second \u2014 the cap the gunner\u0027s client puts on how fast its look, and so the gun, may turn (turret aim is client-authoritative; the server only arc-clamps it). Null = the runtime default (a nimble light mount); author lower on a heavy capital station."
+                },
+                "turret-size": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Turret only: visual size multiplier on the gun the client draws at this station (1 = the stock size for the hull\u0027s length). Bolts are drawn leaving the barrel tip, so their visible start moves with it; the server\u0027s shot does not. Null = 1."
                 }
               },
               "description": "A mount point on a hull/station, in LOCAL space \u2014 mirrors the game\u0027s HardpointDef. Carries what a loader needs to attach a weapon muzzle, engine nozzle, light or docking marker without any hard-coded offset. Declaration order of RuntimeHardpointKind fixes the wire byte, so it is APPEND-ONLY.",
