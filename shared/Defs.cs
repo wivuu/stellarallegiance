@@ -227,6 +227,11 @@ namespace StellarAllegiance.Shared
         // research tier succession upgrades it at runtime.
         public ushort[] DefaultEquipment = System.Array.Empty<ushort>();
 
+        // Paint layer the client blends over the hull GLB's base color
+        // (res://assets/ships/paint/<Paint>.png, same UVs as the mesh), so two hulls can share one
+        // ModelName. Empty = the mesh's own materials. Display only.
+        public string Paint = "";
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -519,8 +524,13 @@ namespace StellarAllegiance.Shared
         // The base type this base UPGRADES INTO (its successor tier); -1 = no successor. Resolved at
         // projection from the station's `successor-station-id`. A station-upgrade development whose
         // granted tech unlocks the successor tier swaps a hosting base's type to this id (in place).
-        // Streamed LAST in the BaseDef block (append-only).
+        // Streamed after BuildRockClass (append-only).
         public short SuccessorBaseTypeId = -1;
+
+        // Paint layer over the base GLB (res://assets/bases/paint/<Paint>.png) — mirrors
+        // ShipClassDef.Paint, so upgrade tiers can share a mesh and still look different. Empty = the
+        // mesh's own materials. Display only.
+        public string Paint = "";
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----

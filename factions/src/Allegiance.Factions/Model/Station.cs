@@ -38,6 +38,14 @@ public record Station : Buildable
     public TechSet LocalTechs { get; set; } = new();
 #pragma warning restore YDNG001
 
+    /// <summary>
+    /// Paint layer over the station's GLB: the basename of an RGBA texture in the mesh's own UV layout
+    /// (<c>client/assets/bases/paint/&lt;paint&gt;.png</c>, or <c>&lt;paint&gt;.&lt;material&gt;.png</c>
+    /// per material; alpha = coverage). Lets upgrade tiers share one model-name and still look different.
+    /// Null = the mesh's own materials. Projected onto <c>BaseDef.Paint</c>.
+    /// </summary>
+    public string? Paint { get; set; }
+
     /// <summary>Station upgrade target; references another station <c>id</c>.</summary>
     public string? SuccessorStationId { get; set; }
 

@@ -59,9 +59,10 @@ public partial class AssetPreloader : Node
     {
         _startMs = Time.GetTicksMsec();
 
-        // Before any threaded load is in flight: this one loads its own textures on the main thread (see
+        // Before any threaded load is in flight: these load their own textures on the main thread (see
         // MaxLoadsInFlight for why the two must not overlap).
         ExplosionEffect.WarmShaders();
+        ModelPaint.Warm();
 
         // Phase A: imported scenes on Godot's threaded loader (texture decode included). The
         // variant catalog is wire-significant and client-known (AsteroidShapes); base/ship GLBs

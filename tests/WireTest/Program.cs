@@ -1176,6 +1176,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.MaxAmmo == c.MaxAmmo
                 && a.AllowedEquipment.SequenceEqual(c.AllowedEquipment)
                 && a.DefaultEquipment.SequenceEqual(c.DefaultEquipment)
+                && a.Paint == c.Paint
             )
         )
         {
@@ -1293,6 +1294,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.Hardpoints.Count == p.Second.Hardpoints.Count
             && p.First.ModelName == p.Second.ModelName
             && p.First.WinCondition == p.Second.WinCondition
+            && p.First.Paint == p.Second.Paint
             && p.First.SuccessorBaseTypeId == p.Second.SuccessorBaseTypeId
         );
     Check(
@@ -2487,6 +2489,7 @@ var synthDefs = new DefsMessage
             MaxAmmo = 960,
             AllowedEquipment = new ushort[] { 0, 1, 2 },
             DefaultEquipment = new ushort[] { 0, 1, EquipmentDef.NoEquipment },
+            Paint = "stripes",
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2604,6 +2607,7 @@ var synthDefs = new DefsMessage
             WinCondition = true,
             BuildRockClass = 255,
             SuccessorBaseTypeId = -1,
+            Paint = "stripes",
         },
     },
     World = new WorldConfigWire
@@ -3043,7 +3047,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "7D26BBFEB0DD94365E19398E7087E988BE3C4A27F29BE3EA6297D6A230AE7090",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
-        ["Defs.sha"] = "892EF9A20BAAEC43656EAE947EB16C47A7554EDDA958F9E5D3BE3799CD5FE7E6",
+        ["Defs.sha"] = "374328CB62941D0A03BDFA5AE494BD418CAD8A09A7A7DBAB436C9CFCA226D295",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

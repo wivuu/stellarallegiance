@@ -203,14 +203,16 @@ hulls:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
-  # Adv Fighter (class-id 6, wc_icadv): the Enh Fighter's successor — three PW Gat Guns, more armor.
+  # Adv Fighter (class-id 6): the Enh Fighter's successor — three PW Gat Guns, more armor. Same mesh as
+  # the Enh Fighter under its own paint.
   # Gated behind supremacy-adv (unbuildable until Phase 3/4 delivers the Supremacy (Adv) base).
   - id: adv-fighter
     name: Adv Fighter
     glyph: "◈"
     role: INTERCEPT
     description: "Up-armored successor to the Enh Fighter. Same three guns, a tougher frame, tighter handling."
-    model-name: wc_icadv
+    model-name: wc_icfig
+    paint: adv-fighter    # client/assets/ships/paint/adv-fighter.png
     model-length: 5.5
     class-id: 6
     mass: 36
@@ -242,17 +244,14 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
-    # wc_icadv carries HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Adv Fighter
-    # (ac_20.igc) authors THREE gun mounts fwepemt/lwepemt/rwepemt = front-center/left/right (fwepemt is
-    # pm 0x5). Nose nodes take the left/right guns, the belly becomes an EMPTY missile mount, and the
-    # front-center gun (no mesh node) is authored on the centerline between the nose pair. Guns stay the
-    # first three entries so barrel spread-seed slots (0,1,2) are unchanged.
+    # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
+    # wc_icfig.glb.
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (right nose PW Gat Gun 1 — IGC rwepemt)
-      - { kind: weapon, index: 1, weapon-id: 0 }   # binds mesh HP_Weapon_1 (left nose PW Gat Gun 1 — IGC lwepemt)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 0, off-y: -0.65, off-z: 2.9, dir-z: 1 } # front-center PW Gat Gun 1 (IGC fwepemt; no mesh node)
-      - { kind: weapon, index: 2, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_2)
-      - { kind: cockpit, off-y: 0.55, off-z: 1.4, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 0 }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity

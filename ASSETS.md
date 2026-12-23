@@ -13,7 +13,6 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 
 | In game | File | Triangles | Notes |
 | --- | --- | --- | --- |
-| Adv Fighter | `ships/wc_icadv.glb` | 560 | |
 | Devastator | `ships/cap09.glb` | 538 | Capital hull, drawn 75 units long |
 | Constructor | `ships/utl11.glb` | 640 | Replacement started in the art repo (`alleg-art`) |
 | Supremacy Center, Adv Supremacy Center | `bases/ss21a.glb` | 313 | One mesh for both tiers |
@@ -53,6 +52,7 @@ Nothing in the game content uses these. They can be deleted instead of replaced.
 | File | Was |
 | --- | --- |
 | `ships/fighter.glb`, `ships/scout.glb`, `ships/bomber.glb`, `ships/miner.glb` | Early ship models. `fighter.glb` is still the example in `tools/collision-hull/README.md` |
+| `ships/wc_icadv.glb` | Adv Fighter, before it shared the Enh Fighter mesh |
 | `missiles/mis01.glb`, `missiles/mis09.glb` | Early missiles |
 | `mines/acs41.glb` | Early mine |
 | `probes/acs64.glb` | Early probe |
@@ -80,6 +80,7 @@ These are ours now. Some files keep their original Allegiance name.
 | Scout | `ships/fig13.glb` |
 | Lt Interceptor | `ships/wc_icint.glb` |
 | Enh Fighter | `ships/wc_icfig.glb` |
+| Adv Fighter | `ships/wc_icfig.glb` painted with `ships/paint/adv-fighter.png` |
 | Bomber | `ships/wc_icbmb.glb` |
 | Miner | `ships/utl19.glb` |
 | Escape pod | `ships/pod.glb` |

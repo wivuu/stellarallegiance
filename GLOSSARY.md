@@ -949,7 +949,18 @@ Playable ship chassis with base stats (armor, speed, turn-rate) and hardpoints f
   - `client/scripts/ShipController.cs` — hull selection UI
   - `tools/ship-gen/` — modular hull generation from YAML parts
 - **Related:** [[Weapon]], [[Payload]], [[Docking]], [[Hardpoint]]
-- **Notes:** Immutable after game start; each hull has unique GLB 3D model and collision shape
+- **Notes:** Immutable after game start; hulls can share a GLB (and so its hardpoints and collision shape) and differ by [[Model Paint]]
+
+### Model Paint
+An RGBA texture blended over a ship or base GLB's base color, so two hulls, or two tiers of a base, can share one mesh and look different. A hull or station opts in with `paint: <name>` in YAML (`ShipClassDef.Paint` / `BaseDef.Paint`, streamed). The client loads `assets/ships/paint/<name>.png` or `assets/bases/paint/<name>.png`; a mesh with several textured materials takes one file each, `<name>.<material>.png` (the garrison: `.garrison-structure` and `.garrison-flight`). The PNG uses the mesh's own UVs and its alpha is the coverage. The Adv Fighter is the Enh Fighter mesh plus paint; no base wears one yet.
+- **Frequency:** Domain-specific (ship and base art)
+- **Key Files:**
+  - `client/scripts/ModelPaint.cs` — applies or swaps the layer, using shared material copies
+  - `client/scripts/world/BaseRenderer.cs` — repaints a base in place when it upgrades
+  - `client/scripts/BaseDestruction.cs` — `BaseWreck` carries the paint into the wreck
+  - `client/assets/ships/paint/` — the paint PNGs, committed with their `.import` settings
+- **Related:** [[Hull]], [[Hardpoint]]
+- **Notes:** Untextured surfaces (glass, engine glow, trim) are never painted; roughness, metal and normals stay the mesh's own. Preview a base's paint with `FxShowcase --fx=base --fx-model=… --fx-paint=…`
 
 ### Hardpoint
 Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — the hangar and `ResolveLoadout` both reject a weapon of the wrong category via `HardpointDef.MountAccepts`.

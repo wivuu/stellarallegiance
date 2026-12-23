@@ -110,6 +110,7 @@ public static class ShipModelLoader
         if (hull == null)
             return null;
         GlbLoader.NormalizeLongestAxis(hull, TargetLength(defs, cls, isPod));
+        ModelPaint.Apply(hull, ModelPaint.Ships, def.Paint);
         return hull;
     }
 

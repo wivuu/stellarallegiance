@@ -237,6 +237,8 @@ public sealed class BaseWreck
         void Set(string name, Variant value) => copy.SetShaderParameter(name, value);
         Set("albedo", look.AlbedoColor);
         Set("albedo_tex", look.AlbedoTexture);
+        if (look.DetailEnabled)
+            Set("paint_tex", look.DetailAlbedo); // ModelPaint
         Set("metallic", look.Metallic);
         Set("metallic_tex", look.MetallicTexture);
         Set("metallic_channel", Channel(look.MetallicTextureChannel));
@@ -287,6 +289,7 @@ public sealed class BaseWreck
         // The original look (CopyOf).
         uniform vec4 albedo : source_color = vec4(1.0);
         uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+        uniform sampler2D paint_tex : source_color, hint_default_transparent, filter_linear_mipmap, repeat_enable;
         uniform float metallic = 0.0;
         uniform sampler2D metallic_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
         uniform vec4 metallic_channel = vec4(1.0, 0.0, 0.0, 0.0);
@@ -364,6 +367,8 @@ public sealed class BaseWreck
             float blotch = smoothstep(0.3, 0.7, value_noise(at * 0.06 + 11.0));
             float shade = mix(mix(0.36, 0.15, blotch), 0.035, max(soot, scorch * 0.75 * (1.0 - burnt)));
             vec3 base = texture(albedo_tex, UV).rgb * albedo.rgb;
+            vec4 paint = texture(paint_tex, UV);
+            base = mix(base, paint.rgb, paint.a);
             // Seen through a hole, the inside is darker still.
             ALBEDO = mix(base, base * shade * (FRONT_FACING ? 1.0 : 0.35), charred);
             METALLIC = mix(dot(texture(metallic_tex, UV), metallic_channel) * metallic, 0.3, charred);

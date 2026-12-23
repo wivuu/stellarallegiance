@@ -341,6 +341,7 @@ public static class FactionsContentProjection
             Description = h.Description ?? "",
             ModelName = h.ModelName ?? "",
             ModelLength = (float)h.ModelLength,
+            Paint = h.Paint ?? "",
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -663,6 +664,7 @@ public static class FactionsContentProjection
             WinCondition = s.Abilities.Contains(Factions.StationAbility.Start),
             BuildRockClass = ParseRockClass(s.BuildOnRockClass),
             SuccessorBaseTypeId = successorBaseTypeId, // v39: the base-type this base upgrades into (-1 = none)
+            Paint = s.Paint ?? "",
         };
 
     // Parse a kebab-case RockClass name ("regolith") to its byte; 255 (unset) for null/empty/unknown.

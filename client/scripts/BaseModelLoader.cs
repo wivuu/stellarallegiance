@@ -74,6 +74,8 @@ public static class BaseModelLoader
 
         var root = new Node3D { Name = "BaseModel" };
         glbHull = LoadHull(radius, def?.ModelName);
+        if (glbHull != null)
+            ModelPaint.Apply(glbHull, ModelPaint.Bases, def?.Paint ?? "");
         Node3D hull = glbHull ?? BuildPlaceholderSphere(radius, mat);
         root.AddChild(hull);
 

@@ -207,6 +207,21 @@ if (fighterModel is not null)
     );
 }
 
+// The Adv Fighter flies the Enh Fighter's mesh under a paint layer, so the two must agree on every mount.
+var advVis = stock.Ships.First(s => s.Name == "Adv Fighter");
+Check(
+    advVis.ModelName == fighterVis.ModelName && advVis.Paint == "adv-fighter" && fighterVis.Paint == "",
+    "Adv Fighter = the Enh Fighter mesh + its own paint",
+    $"Adv Fighter model/paint wrong (model '{advVis.ModelName}', paint '{advVis.Paint}', Enh paint '{fighterVis.Paint}')"
+);
+Check(
+    advVis
+        .Hardpoints.Select(h => (h.Kind, h.Index, h.WeaponId, h.OffX, h.OffY, h.OffZ))
+        .SequenceEqual(fighterVis.Hardpoints.Select(h => (h.Kind, h.Index, h.WeaponId, h.OffX, h.OffY, h.OffZ))),
+    "Adv Fighter hardpoints match the Enh Fighter's",
+    "Adv Fighter hardpoints differ from the Enh Fighter's on the same mesh"
+);
+
 // A hull/base that OMITS radar-signature (0 authored) must resolve to 1.0 at projection — never
 // streamed as 0 (which would make it undetectable at any range). Built as a synthetic minimal
 // bundle since every real stock hull/base authors an explicit signature.

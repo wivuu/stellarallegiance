@@ -20,6 +20,7 @@ using Godot;
 //   --fx-count=1         number of simultaneous blasts, for cost measurement
 //   --fx-speed=0         how fast the ship was flying to the right, in units per second
 //   --fx-model=garrison    which station model dies in --fx=base
+//   --fx-paint=NAME        paint the station wears (assets/bases/paint)
 //   --fx-place=0           how far back it stands; the torn-off parts depend on the place
 //   --fx-yaw=0           camera angle around the blast in degrees (0 = sun behind the camera's left)
 //   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s, quit
@@ -166,6 +167,7 @@ public partial class FxShowcase : Node3D
         if (GlbLoader.Load($"res://assets/bases/{_args.GetValueOrDefault("--fx-model", "garrison")}.glb") is not { } hull)
             return;
         GlbLoader.NormalizeLongestAxis(hull, 2f * StationRadius);
+        ModelPaint.Apply(hull, ModelPaint.Bases, _args.GetValueOrDefault("--fx-paint", ""));
         _victim.AddChild(hull);
         _station = hull;
     }

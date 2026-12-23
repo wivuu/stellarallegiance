@@ -145,6 +145,14 @@ public record Hull : Buildable
     public double ModelLength { get; set; }
 
     /// <summary>
+    /// Paint layer over the hull's GLB: the basename of an RGBA texture in the mesh's own UV layout
+    /// (<c>client/assets/ships/paint/&lt;paint&gt;.png</c>, alpha = coverage). Lets two hulls share one
+    /// model-name and still look different. Null = the mesh's own materials. Projected onto
+    /// <c>ShipClassDef.Paint</c>.
+    /// </summary>
+    public string? Paint { get; set; }
+
+    /// <summary>
     /// Total payload budget the hull can carry: the summed <see cref="Part.Mass"/> of mounted
     /// weapons plus the cargo hold (expendable <see cref="Expendable.Mass"/> × count). 0 = no hold
     /// (e.g. the pod). Runtime hulls with weapon hardpoints must author enough capacity for their

@@ -248,6 +248,13 @@
             "type": "number",
             "description": "Longest local axis (world units) the client uniform-scales the loaded hull GLB to (its silhouette length). Also sizes the engine glow and the loadout preview camera. Projected onto ShipClassDef.ModelLength."
           },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the hull\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/ships/paint/\u003Cpaint\u003E.png, alpha = coverage). Lets two hulls share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto ShipClassDef.Paint."
+          },
           "payload-capacity": {
             "type": "number",
             "description": "Total payload budget the hull can carry: the summed Mass of mounted weapons plus the cargo hold (expendable Mass \u00D7 count). 0 = no hold (e.g. the pod). Runtime hulls with weapon hardpoints must author enough capacity for their default loadout \u2014 CoreValidator enforces this at load."
@@ -1538,6 +1545,13 @@
               ]
             },
             "description": "Techs granted only locally (while/where this station exists), distinct from the global GrantedTechs. Mirrors the C\u002B\u002B ttbmLocal."
+          },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the station\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/bases/paint/\u003Cpaint\u003E.png, or \u003Cpaint\u003E.\u003Cmaterial\u003E.png per material; alpha = coverage). Lets upgrade tiers share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto BaseDef.Paint."
           },
           "successor-station-id": {
             "type": [

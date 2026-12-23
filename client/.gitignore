@@ -515,3 +515,10 @@ $RECYCLE.BIN/
 !assets/fx/explosion_six_a.png.import
 !assets/fx/explosion_six_b.png.import
 !assets/fx/explosion_mv.png.import
+
+# Paint layers are source art, not textures Godot extracted from a GLB. Their import settings are kept too,
+# so they stay VRAM-compressed with mipmaps.
+!assets/ships/paint/*.png
+!assets/ships/paint/*.png.import
+!assets/bases/paint/*.png
+!assets/bases/paint/*.png.import
