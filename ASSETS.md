@@ -21,15 +21,6 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 | Supremacy Center, Adv Supremacy Center | `bases/supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
 | Shipyard, Shipyard (Dry) | `bases/shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
-### Chaff and probes
-
-One mesh covers all three tiers of each.
-
-| In game | File | Original name | Triangles |
-| --- | --- | --- | --- |
-| Counter (chaff) | `chaff/counter.glb` | `acs40` | 64 |
-| EWS Probe | `probes/ews-probe.glb` | `utl23` | 214 |
-
 ### Salvage pickups
 
 Drawn only when the item floats loose in space.
@@ -76,6 +67,8 @@ These are ours now. The original name is what each file was called before the re
 | MRM Quickfire | `missiles/mrm-quickfire.glb` | `mis08` |
 | SRM Dumbfire | `missiles/srm-dumbfire.glb` | `mis05` |
 | SRM Anti-Base | `missiles/srm-anti-base.glb` | `mis11` |
+| Counter (chaff) | `chaff/counter.glb` | `acs40` |
+| EWS Probe | `probes/ews-probe.glb` | `utl23` |
 | Asteroids (13) | `asteroids/*.glb` | |
 | Explosions and wreckage | `fx/` | |
 
