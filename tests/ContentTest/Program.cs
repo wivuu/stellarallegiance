@@ -556,6 +556,17 @@ Check(
     $"interceptor default-cargo wrong ([{string.Join(",", interceptor.DefaultCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
+// The mesh's chin mount (HP_Weapon_0) is reserved for a heavier hull on the same GLB. No YAML entry binds
+// it here, so on the Lt Interceptor it must stay out of the loadout, behind the two armed mounts.
+var interceptorGuns = interceptor.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).ToArray();
+Check(
+    interceptorGuns.Length == 3
+        && interceptorGuns.Take(2).All(h => h.WeaponId == 9)
+        && interceptorGuns[2] is { Index: 0, WeaponId: HardpointDef.NoWeapon, Mount: WeaponMountKind.NonMountable },
+    "interceptor flies two Mini-Guns; the mesh's chin mount is not a loadout slot",
+    $"interceptor weapon mounts wrong ([{string.Join(",", interceptorGuns.Select(h => $"({h.Index},{h.WeaponId},{h.Mount})"))}])"
+);
+
 // launch-station-classes (2026-07-21): the Devastator's authored [shipyard] list projects to
 // LaunchClassMask 1 << StationClassId.Shipyard(2); every other stock hull stays 0 (unrestricted).
 var devastatorDef = stock.Ships.First(s => s.ClassId == 7);

@@ -146,7 +146,9 @@ hulls:
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions.
+    # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
+    # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
+    # this mesh arms it with { kind: weapon, index: 0, weapon-id: N }, listed after 1 and 2.
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
       - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
