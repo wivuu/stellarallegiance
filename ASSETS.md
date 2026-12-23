@@ -21,20 +21,11 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 | Supremacy Center, Adv Supremacy Center | `bases/supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
 | Shipyard, Shipyard (Dry) | `bases/shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
-## Named in content, never imported
-
-`server/Content/core/equipment.yaml` names models that are not in the repo. Nothing draws
-them yet: equipment doesn't drop as salvage, and the hangar shows no part models.
-
-| Equipment | Model name | Original name |
-| --- | --- | --- |
-| Booster | `booster` | `acs48` |
-| Light, cruise, heavy booster | `lt-booster`, `crs-booster`, `hvy-booster` | `dn_ptaftlgt`, `dn_ptaftcrs`, `dn_ptafthvy` |
-| Signature cloak | `sig-cloak` | `acs38` |
-
 ## Replaced
 
 These are ours now. The original name is what each file was called before the rename.
+"Not drawn yet" means the game has no place that shows the model: equipment doesn't drop as
+salvage, and the hangar shows no part models.
 
 | In game | File | Original name |
 | --- | --- | --- |
@@ -64,6 +55,11 @@ These are ours now. The original name is what each file was called before the re
 | Small shield (not drawn yet) | `parts/sm-shield.glb` | `acs30` |
 | Medium shield (not drawn yet) | `parts/med-shield.glb` | `acs39` |
 | Large shield (not drawn yet) | `parts/lrg-shield.glb` | `acs34` |
+| Booster (not drawn yet) | `parts/booster.glb` | `acs48` |
+| Light booster (not drawn yet) | `parts/lt-booster.glb` | `dn_ptaftlgt` |
+| Cruise booster (not drawn yet) | `parts/crs-booster.glb` | `dn_ptaftcrs` |
+| Heavy booster (not drawn yet) | `parts/hvy-booster.glb` | `dn_ptafthvy` |
+| Signature cloak (not drawn yet) | `parts/sig-cloak.glb` | `acs38` |
 | Asteroids (13) | `asteroids/*.glb` | |
 | Explosions and wreckage | `fx/` | |
 
