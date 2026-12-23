@@ -550,11 +550,36 @@ public partial class WorldRenderer
             Crew.Clear();
         }
         if (newPhase == MatchPhase.Ended)
+        {
             MatchOver = true;
+            if (Phase == MatchPhase.Active && winner <= 1)
+                StartFinale(loser: (byte)(1 - winner));
+        }
         else if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
             MatchOver = false; // a NEW match — not a stale Active snapshot behind an early latch
         _clock.Phase = newPhase;
         _clock.Winner = winner == 255 ? (byte?)null : winner;
+    }
+
+    // The camera's last shot of the match (MatchFinale); CameraRig poses from it while it is Active.
+    public MatchFinale Finale { get; } = new();
+
+    private void StartFinale(byte loser)
+    {
+        if (_base.DestroyLastGarrison(loser) is not { } garrison)
+            return; // never discovered: there is nothing to show, so the board opens at once
+        AbandonWarp(); // the finale owns the view now
+        Finale.Start(garrison.Pos, garrison.Radius, garrison.Sector, sameSector: garrison.Sector == _localSector);
+        SetViewSector(garrison.Sector);
+    }
+
+    private void TickFinale(double delta)
+    {
+        if (!MatchFinale.Active)
+            return;
+        Finale.Tick(delta);
+        // Asserted every frame: the F3 map resets the view as it closes.
+        SetViewSector(MatchFinale.Active ? Finale.Sector : null);
     }
 
     // The scoreboard ledger from MsgMatchStats (reliable, on change). A full reconcile — the frame
@@ -569,7 +594,7 @@ public partial class WorldRenderer
     private float SimSeconds => ServerTick * FlightModel.Dt;
 
     // The quick discover/warp dissolve for static geometry (asteroids + bases) — the same-sector fog-reveal
-    // fade-in and the stale-base ghost dim. Pure dissolve mechanics live in FadeController; the sector-aware
+    // fade-in. Pure dissolve mechanics live in FadeController; the sector-aware
     // per-node routing (SetNodeSector / SetNodeSectorFading / ShowNodeInstant) lives in SectorView, called
     // directly by the subsystems that need it (BaseRenderer/AsteroidRenderer insert paths, etc.).
     private readonly FadeController _fade = new();
@@ -620,6 +645,7 @@ public partial class WorldRenderer
         _localSector = HomeSector;
         _sectorView.SetViewOverride(null);
         _clock.Reset();
+        Finale.Stop();
         MatchOver = false; // the rebuilt world starts over at the lobby baseline, like the clock
         AbandonWarp(); // a world rebuild (reconnect / phase change) abandons any deferred warp
         ApplySectorEnv(HomeSector);
@@ -655,7 +681,7 @@ public partial class WorldRenderer
     // now a hard cut — the old sector's field is gone and the new one is present at once, with nothing to
     // dissolve across sectors (a warp is covered by the flash; F3/death/respawn keep their pre-existing
     // hitch, just without the cross-sector crossfade leak). FadeNode survives only for SAME-sector fog
-    // reveals (SetNodeSectorFading) and stale-base ghost dimming — those aren't sector transitions.
+    // reveals (SetNodeSectorFading) — those aren't sector transitions.
     private void RefreshSectorVisibility()
     {
         foreach (var group in _staticGroups)
@@ -854,7 +880,8 @@ public partial class WorldRenderer
         // Death-cam expiry: once the ship renderer's brief hold on the death point is over, pull the world
         // back to the home-battlefield overview (deferred from DeleteShip so the death sector stayed visible
         // through the hold). Skipped if the player already respawned (NeedsHomeReset checks LocalShip).
-        if (_shipRenderer.NeedsHomeReset)
+        TickFinale(delta);
+        if (_shipRenderer.NeedsHomeReset && !MatchFinale.Active)
         {
             AbandonWarp(); // a death mid-warp abandons the deferred swap; home reset wins
             _localSector = HomeSector;

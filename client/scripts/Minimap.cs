@@ -75,7 +75,11 @@ public partial class Minimap : Control
         UiFonts.EnsureLoaded(); // custom-draw node reads the mono font directly, not via a Theme
     }
 
-    public override void _Process(double delta) => QueueRedraw();
+    public override void _Process(double delta)
+    {
+        Visible = !MatchFinale.Active;
+        QueueRedraw();
+    }
 
     public override void _Draw()
     {

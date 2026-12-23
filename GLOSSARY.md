@@ -1339,7 +1339,10 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ExplosionEffect.cs` — explosion particles
+  - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
+  - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
+  - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
+  - `client/scripts/FxShowcase.cs` — explosion test bench (`scenes/FxShowcase.tscn`)
   - `client/scripts/EngineGlow.cs` — engine thrust glow
   - `client/scripts/HitFlash.cs` — hull damage flash
   - `client/scripts/LensFlare.cs` — optical effects
@@ -1427,6 +1430,14 @@ The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship cha
   - `server/Content/core/hulls.yaml` — the `kind: cockpit` hardpoint (eye point) on each hull
 - **Related:** [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
 - **Notes:** `Cockpit` = `HardpointKind` byte 8 (append-only, client-only — no wire/sim change); marker `HP_Cockpit_0` resolved to ship-local space, fallback `(0, 0.5, 1)`; F3 sector overview un-hides the own ship
+
+### Match Finale
+The shot that ends a match: every client's camera goes to the losing team's last garrison and holds on it blowing up for 4.6 s before the post-match board opens (F5 skips to the board). Client only. Skipped when our team never discovered that garrison.
+- **Key Files:**
+  - `client/scripts/world/MatchFinale.cs` — the hold and the camera pose
+  - `client/scripts/world/BaseRenderer.cs` — `DestroyLastGarrison`
+- **Related:** [[Scoreboard]], [[VFX (Visual Effects)]]
+- **Notes:** Must stay shorter than `ended-to-lobby-seconds` (world.yaml, stock 6), or the lobby cuts it off.
 
 ### Scoreboard
 The match scoreboard overlay, one class in two modes over one ledger (`WorldRenderer.MatchStats`). **LIVE** (F5 in flight) is a centred bracket panel over the running sector showing both teams side by side, read-only, with a fog-gated SHIP/STATUS column — an enemy your team can't see reads `· · ·`, while K/D/EJ/PTS are match RECORD and always shown. **POST-MATCH** is a full-screen result screen the Hud auto-opens on the Active→Ended edge, with a sortable roster, a team filter, the team-summary comparison and the Top Gun callout (no SHIP column — a pilot flies many hulls per match). Created once by the Hud as its last child and visibility-toggled, so sort/filter survive a toggle.

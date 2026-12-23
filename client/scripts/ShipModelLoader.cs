@@ -123,7 +123,7 @@ public static class ShipModelLoader
     // def (ShipClassDef.ModelLength), so the fixed def muzzle (+Z≈3) and engine nozzles (−Z≈2.25-3.4)
     // keep landing on the hull's nose/tail whatever scale the art was authored at. Also sizes the
     // engine glow and the loadout preview camera (LoadoutPreview reads the same field).
-    private static float TargetLength(DefRegistry defs, ShipClass cls, bool isPod) =>
+    internal static float TargetLength(DefRegistry defs, ShipClass cls, bool isPod) =>
         defs.TryGetShipDef(DefId(cls, isPod), out ShipClassDef def) && def.ModelLength > 0f
             ? def.ModelLength
             : DefaultModelLength;

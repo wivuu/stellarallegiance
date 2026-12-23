@@ -319,7 +319,12 @@ public partial class SectorOverview : Node3D
 
         // F3 edge-detect (polled; F3 isn't used by flight input so no conflict).
         bool f3 = Input.IsPhysicalKeyPressed(Key.F3);
-        if (f3 && !_f3Held)
+        if (MatchFinale.Active)
+        {
+            if (Active)
+                Close(); // the last garrison is blowing up on the main camera
+        }
+        else if (f3 && !_f3Held)
             Toggle();
         _f3Held = f3;
 

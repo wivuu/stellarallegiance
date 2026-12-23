@@ -150,7 +150,7 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
             // If the rock still exists, the build CANCELLED (a completion would have consumed it via
             // MsgRockGone) — un-dim the rock we were fading so it returns to its normal opaque look.
             if (_rocks.Nodes.TryGetValue(id, out var rockNode))
-                NodeFx.DimNode(rockNode, FadeController.RestTransparencyFor(rockNode));
+                NodeFx.DimNode(rockNode, 0f);
         }
         // A build that dropped out while still sinking (cancelled) leaves an orphaned debris spray — stop it.
         _constructorDebrisPrune.Clear();
@@ -265,7 +265,7 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
     // the first third of BUILDING (so the drone-hide above is covered), then dissolves gradually across the
     // back two-thirds, fully gone by ~build-95% (the server then sends MsgRockGone and the already-
     // transparent node slips away under the sphere). Only its own node, only while a build row is live;
-    // RestTransparencyFor restores it if it cancels.
+    // a cancelled build makes it opaque again.
     private void DissolveBuildRock(ConstructorBuild b, Node3D? node)
     {
         if (node is not null)

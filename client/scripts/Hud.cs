@@ -68,6 +68,7 @@ public partial class Hud : CanvasLayer
     // The match scoreboard overlay (F5, and auto-opened post-match). Persistent, not instantiated on
     // demand like the two above — see Scoreboard's header.
     private Scoreboard? _scoreboard;
+    private bool _boardDue; // the match ended and its post-match board has not opened yet
 
     // Previous-frame match phase, so the Active→Ended edge can auto-open the post-match board. The
     // Hud owns that edge because it owns the board; the Lobby comes up underneath at the same edge
@@ -635,7 +636,8 @@ public partial class Hud : CanvasLayer
             _hangar = null;
         }
 
-        // Match scoreboard lifecycle. The Active→Ended edge auto-opens the post-match board. The cursor
+        // Match scoreboard lifecycle. The Active→Ended edge auto-opens the post-match board, once the
+        // MatchFinale shot of the last garrison is over (F5 skips ahead to the board). The cursor
         // is usually still captured at that moment (the pilot was flying a beat ago, and the server only
         // sweeps the ships out on the step after the win); the board frees it itself. From the same edge
         // the finished match is out of play
@@ -650,7 +652,14 @@ public partial class Hud : CanvasLayer
             bool matchStarting = _world.Phase == MatchPhase.Active && _prevPhase != MatchPhase.Active;
             bool liveLostSubject = _scoreboard.CurrentMode == Scoreboard.Mode.Live && !inMatch;
             if (_world.Phase == MatchPhase.Ended && _prevPhase == MatchPhase.Active)
+                _boardDue = true;
+            if (matchStarting || Scoreboard.Active && _scoreboard.CurrentMode == Scoreboard.Mode.PostMatch)
+                _boardDue = false; // too late for it, or F5 already brought it up
+            if (_boardDue && !MatchFinale.Active)
+            {
+                _boardDue = false;
                 _scoreboard.Open(Scoreboard.Mode.PostMatch);
+            }
             else if (Scoreboard.Active && (spawnHangar || matchStarting || liveLostSubject))
                 _scoreboard.Close();
         }

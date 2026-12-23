@@ -957,6 +957,7 @@ public partial class Lobby : Control
             _cm.State == ConnectionManager.ConnState.Connected
             && (_world.Ships.LocalShip == null || WorldRenderer.MatchOver)
             && !committed
+            && !MatchFinale.Active // the last garrison is still blowing up
             && !SectorOverview.Active;
         if (!show)
         {

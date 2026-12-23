@@ -4,15 +4,11 @@ using Godot;
 // The quick discover/warp dissolve for static geometry (asteroids + bases). Instead of popping a node in/
 // out the instant its sector becomes the view sector — a fog reveal or an aleph warp used to blink the
 // whole rock field / stations into existence — each node's per-instance transparency ramps over FadeDur so
-// it dissolves in (and out). Curr is a 0..1 "shown" factor; applied transparency lerps from 1 (invisible)
-// at Curr=0 to the node's RESTING transparency at Curr=1 (0 for a live rock/base, StaleBaseTransparency for
-// a dead-but-remembered station — so a fade-in never un-dims a wreck). Node.Visible stays true through the
-// fade and only drops to false once a fade-out completes, so the Visible-gated queries (Bases.Visible/
-// Alephs.Visible/collision) keep matching what's actually on screen. Sector transitions are hard cuts
-// (ShowNodeInstant, no fade); this only covers same-sector fog reveals + the stale-base ghost dim.
-//
-// The resting transparency is carried on the node itself via the "restTransparency" meta (stamped by the
-// base renderer when a station goes stale-dead), so this controller depends on no other subsystem.
+// it dissolves in (and out). Curr is a 0..1 "shown" factor; applied transparency runs from 1 (invisible) at
+// Curr=0 to 0 (opaque) at Curr=1. Node.Visible stays true through the fade and only drops to false once a
+// fade-out completes, so the Visible-gated queries (Bases.Visible/Alephs.Visible/collision) keep matching
+// what's actually on screen. Sector transitions are hard cuts (ShowNodeInstant, no fade); this only covers
+// same-sector fog reveals.
 public sealed class FadeController
 {
     public const float FadeDur = 0.55f; // seconds for a full in/out ramp
@@ -25,12 +21,6 @@ public sealed class FadeController
 
     private readonly Dictionary<Node3D, Fade> _fades = new();
     private readonly List<Node3D> _fadeScratch = new();
-
-    // Resting (fully-shown) transparency for a world node: 0 opaque, or the node's stamped
-    // "restTransparency" meta (StaleBaseTransparency for a destroyed-but-remembered base, so a re-scout
-    // fade settles at the ghostly dim rather than solid).
-    public static float RestTransparencyFor(Node3D node) =>
-        node.HasMeta("restTransparency") ? (float)node.GetMeta("restTransparency") : 0f;
 
     // Begin (or reverse) a fade toward shown/hidden for one static node. A node not yet mid-fade only
     // starts one if it actually needs to change — an already-shown node staying shown is a no-op, so
@@ -81,7 +71,7 @@ public sealed class FadeController
             f.Curr = Mathf.MoveToward(f.Curr, f.Target, step);
             // f.Curr is the LINEAR progress (drives MoveToward + the retire check below unchanged); only
             // the applied transparency is smoothstep-eased so the dissolve has no hard start/stop.
-            NodeFx.DimNode(n, Mathf.Lerp(1f, RestTransparencyFor(n), Ease(f.Curr)));
+            NodeFx.DimNode(n, 1f - Ease(f.Curr));
             if (Mathf.IsEqualApprox(f.Curr, f.Target))
             {
                 if (f.Target <= 0f)

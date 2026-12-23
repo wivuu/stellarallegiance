@@ -51,13 +51,13 @@ public sealed class MissileRenderer
     {
         if (!_missiles.Remove(id, out var view))
             return;
-        // reason 1 = impact: a small blast + boom at the detonation point (tinted to the missile's
-        // team). reason 0 = expired/coasted out: just vanish. The view's own team drives the tint.
+        // reason 1 = impact: a small blast + boom at the detonation point.
+        // reason 0 = expired/coasted out: just vanish.
         if (reason == 1)
         {
             Vector3 p = new(pos.X, pos.Y, pos.Z);
-            // Blast scaled to the warhead (Track A); the Track-0 stub keeps today's Scout-scale look.
-            var boom = ExplosionEffect.CreateBlast(view.BlastRadius, view.Team);
+            // Blast scaled to the warhead.
+            var boom = ExplosionEffect.CreateBlast(view.BlastRadius);
             _fx.SpawnEffect(boom, p, sector);
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, p, pitch: 1.25f);
         }

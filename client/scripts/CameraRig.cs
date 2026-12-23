@@ -1,4 +1,5 @@
 using Godot;
+using StellarAllegiance.Net;
 using StellarAllegiance.Ui;
 
 // Chase / cockpit camera. A Camera3D rigidly attached to the local ship each frame (ships fly
@@ -235,6 +236,18 @@ public partial class CameraRig : Camera3D
 
     public override void _Process(double delta)
     {
+        // The match just ended: every view gives way to the last garrison blowing up. In the frame or two
+        // when our hull is already swept but the Ended snapshot is not here yet, hold still for it.
+        bool endInbound = WorldRenderer.MatchOver && _world.Phase == MatchPhase.Active;
+        if (MatchFinale.Active || endInbound)
+        {
+            FirstPersonActive = false;
+            TurretFirstPerson = false;
+            if (MatchFinale.Active)
+                GlobalTransform = _world.Finale.CameraPose(GlobalTransform);
+            return;
+        }
+
         var ship = _world.Ships.LocalShip;
         if (ship != null || !_world.Ships.Riding)
             TurretFirstPerson = false; // the seat is gone (own launch / ride ended): back to a normal view

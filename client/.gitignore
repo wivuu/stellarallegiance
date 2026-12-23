@@ -506,3 +506,12 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Keep the explosion's baked data maps, WITH their import settings: they are imported as texture arrays
+# (3 slices), which Godot would not choose by itself.
+!assets/fx/explosion_six_a.png
+!assets/fx/explosion_six_b.png
+!assets/fx/explosion_mv.png
+!assets/fx/explosion_six_a.png.import
+!assets/fx/explosion_six_b.png.import
+!assets/fx/explosion_mv.png.import

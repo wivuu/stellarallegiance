@@ -1099,7 +1099,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             // the player was watching (not the lagging authoritative row coords) so the blast — and the
             // death-cam framed on it below — line up. Remote ships have no prediction; use row coords.
             Vector3 deathPos = local ? node.GlobalPosition : new Vector3(row.PosX, row.PosY, row.PosZ);
-            var boom = ExplosionEffect.Create(row.Class, row.Team);
+            var boom = ExplosionEffect.CreateShipDeath(
+                ShipModelLoader.TargetLength(_defs, row.Class, row.IsPod),
+                new Vector3(row.VelX, row.VelY, row.VelZ)
+            );
             _effects.SpawnEffect(boom, deathPos, row.SectorId);
             // Bigger hulls boom lower/longer; nudge pitch down for Fighters/Bombers.
             float boomPitch =

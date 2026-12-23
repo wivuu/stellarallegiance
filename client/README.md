@@ -19,6 +19,7 @@ scenes/Main.tscn         the single root scene; everything is spawned/driven fro
 scripts/                 all gameplay C# (see below)
 scripts/ui/              shared UI component library (the "Stellar Allegiance" design system)
 scenes/UiShowcase.tscn   design-system gallery (every component on one page)
+scenes/FxShowcase.tscn   explosion test bench, no server needed (options: top of scripts/FxShowcase.cs)
 assets/                  ships/, asteroids/, bases/, audio/, fonts/ — GLBs, sound, typefaces
 ```
 
