@@ -196,7 +196,7 @@ hulls:
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    required-techs: []   # Temporary local playtest: bypass supremacy-1 for the Enh Fighter.
+    required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
