@@ -926,9 +926,10 @@ public partial class Lobby : Control
         // hangar — not just the one who clicked LAUNCH (that pilot already carried deploy intent
         // through OnLaunch). Match-start is now triggered by the FIRST ready pilot, so teammates
         // who never clicked still need to be pulled into the hangar. Edge-triggered only, so a
-        // mid-match joiner (already Active) presses LAUNCH themselves. Spectators/NOAT skip it.
+        // mid-match joiner (already Active) presses LAUNCH themselves. Spectators/NOAT skip it, and so
+        // does a match that rolled straight on from the last one: that lands in the lobby.
         var phaseNow = _world.Phase;
-        if (phaseNow == MatchPhase.Active && _prevPhase != MatchPhase.Active && !IsNoat(MyTeamNow()))
+        if (phaseNow == MatchPhase.Active && _prevPhase != MatchPhase.Active && !_world.RolledOver && !IsNoat(MyTeamNow()))
             GetParent<Hud>()?.RequestDeploy();
         _prevPhase = phaseNow;
 

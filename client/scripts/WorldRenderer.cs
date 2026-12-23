@@ -549,8 +549,11 @@ public partial class WorldRenderer
             // so drop the mirror now rather than showing a stale CREWED SHIPS list in the next hangar.
             Crew.Clear();
         }
+        if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
+            RolledOver = _lastEndedTick is { } ended && tick - ended <= RollOverTicks;
         if (newPhase == MatchPhase.Ended)
         {
+            _lastEndedTick = tick;
             MatchOver = true;
             if (Phase == MatchPhase.Active && winner <= 1)
                 StartFinale(loser: (byte)(1 - winner));
@@ -560,6 +563,14 @@ public partial class WorldRenderer
         _clock.Phase = newPhase;
         _clock.Winner = winner == 255 ? (byte?)null : winner;
     }
+
+    // True when the running match began right on the heels of the last one: a perpetual server
+    // (SIM_AUTOSTART) never waits in the lobby. Nobody readied up for it, so it must not pull a pilot
+    // out of the last match's results into the hangar.
+    public bool RolledOver { get; private set; }
+
+    private const uint RollOverTicks = 40; // 2 s; nobody readies up that fast, and snapshots can go missing
+    private uint? _lastEndedTick; // survives the world rebuild between the two matches
 
     // The camera's last shot of the match (MatchFinale); CameraRig poses from it while it is Active.
     public MatchFinale Finale { get; } = new();

@@ -437,7 +437,9 @@ public partial class Hud : CanvasLayer
         )
         {
             bool live = _world.Phase == MatchPhase.Active;
-            if (live || _world.MatchStats.Pilots.Count > 0)
+            if (Scoreboard.PostMatchActive)
+                _scoreboard.Close(); // whatever is running by now
+            else if (live || _world.MatchStats.Pilots.Count > 0)
                 _scoreboard.Toggle(live ? Scoreboard.Mode.Live : Scoreboard.Mode.PostMatch);
             GetViewport().SetInputAsHandled();
         }
@@ -643,9 +645,10 @@ public partial class Hud : CanvasLayer
         // the finished match is out of play
         // (WorldRenderer.MatchOver): flight input is gated off and the Lobby comes up under the board,
         // which STAYS up until Esc / BACK TO LOBBY dismisses it — into the lobby, never back into
-        // flight. The live board is dismissed whenever it loses its subject (the match stops being live)
-        // or the mandatory spawn hangar takes the screen, and any board closes when a new match
-        // starts. Read after the hangar block so the hangar state is current.
+        // flight. The live board is dismissed whenever it loses its subject (the match stops being live).
+        // Any board gives way to the mandatory spawn hangar, which is how a new match takes the screen;
+        // one that rolled straight on from the last (WorldRenderer.RolledOver) opens no hangar and so
+        // leaves the results up. Read after the hangar block so the hangar state is current.
         if (_scoreboard != null)
         {
             bool spawnHangar = _hangar != null && IsInstanceValid(_hangar) && _hangar.OpenedForSpawn;
@@ -655,12 +658,13 @@ public partial class Hud : CanvasLayer
                 _boardDue = true;
             if (matchStarting || Scoreboard.Active && _scoreboard.CurrentMode == Scoreboard.Mode.PostMatch)
                 _boardDue = false; // too late for it, or F5 already brought it up
+            bool backInFlight = _scoreboard.CurrentMode == Scoreboard.Mode.PostMatch && inMatch && flying;
             if (_boardDue && !MatchFinale.Active)
             {
                 _boardDue = false;
                 _scoreboard.Open(Scoreboard.Mode.PostMatch);
             }
-            else if (Scoreboard.Active && (spawnHangar || matchStarting || liveLostSubject))
+            else if (Scoreboard.Active && (spawnHangar || liveLostSubject || backInFlight))
                 _scoreboard.Close();
         }
         _prevPhase = _world.Phase;

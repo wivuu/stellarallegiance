@@ -73,6 +73,9 @@ public sealed class MatchStatsStore
         Version++;
     }
 
+    // Take over another ledger's rows and tallies, so they outlive it (the post-match board's result).
+    public void CopyFrom(MatchStatsStore other) => Apply([.. other._pilots], [.. other._tallies.Values]);
+
     // Drop the whole ledger. Only the world rebuild (a fresh Welcome / leaving the server) does this —
     // the ledger deliberately SURVIVES a match ending so the post-match board and the lobby's roster
     // cells keep reading it until the next StartMatch zeroes it server-side.
