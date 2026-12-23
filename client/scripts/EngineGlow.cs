@@ -665,11 +665,13 @@ void process() {
     // Project the birth axis onto the screen. Side views get overlapping wisps while
     // a pilot looking straight down the exhaust sees a round, soft cross-section.
     private static ShaderMaterial? _exhaustMaterial;
-    private static ShaderMaterial ExhaustMaterial => _exhaustMaterial ??= new ShaderMaterial
-    {
-        Shader = new Shader
+    private static ShaderMaterial ExhaustMaterial =>
+        _exhaustMaterial ??= new ShaderMaterial
         {
-            Code = @"
+            Shader = new Shader
+            {
+                Code =
+                    @"
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform;
 
@@ -687,6 +689,6 @@ void fragment() {
 	ALPHA = COLOR.a * density * density;
 }
 ",
-        },
-    };
+            },
+        };
 }

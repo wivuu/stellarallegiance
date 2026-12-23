@@ -82,7 +82,8 @@ static class OrleansHealth
                                 status = h.Value.ToString(),
                             }),
                             crossSiloOk = stats.Length == active.Length,
-                            stats = active.Zip(stats, (silo, s) => new
+                            stats = active.Zip(stats, (silo, s) =>
+                                new
                                 {
                                     silo = silo.ToParsableString(),
                                     activations = s.ActivationCount,
@@ -93,7 +94,8 @@ static class OrleansHealth
                                         1
                                     ),
                                     overloaded = s.IsOverloaded,
-                                }),
+                                }
+                            ),
                         },
                         JsonOpts
                     );

@@ -76,8 +76,6 @@
                                 SCTP cookie, rooted in TrimmerRoots.xml; the rest is signaling-helper
                                 JSON the server never calls (it builds its own SDP, see
                                 shared/Net/WebRtcSdp.cs).
-            Common.Logging(*) - Makaretu mDNS logging: reflection only for a CONFIGURED log adapter;
-                                with no config it falls back to the no-op adapter.
           A NEW warning from any other assembly still breaks the publish.
 
        Hook point: .NET 11's NativeAOT targets no longer run PrepareForILLink (the ILLink extension
@@ -87,11 +85,11 @@
        (copied into _IlcManagedInputAssemblies right after). So both settings must exist BEFORE
        _PrepareTrimConfiguration; it only fills TrimmerSingleWarn where it is still empty. If an SDK
        moves the hook again, this target stops firing and the publish fails on the IL2026/IL3050 in
-       Program.cs and IL2072 in Common.Logging - loud, never a silently weaker binary. -->
+       Program.cs - loud, never a silently weaker binary. -->
   <Target Name="ConfigureNativeLink" BeforeTargets="_PrepareTrimConfiguration">
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="SimServer.SchemaTooling.IsSupported" Value="false" Trim="true" />
-      <ResolvedFileToPublish Condition="'%(Filename)' == 'SIPSorcery' Or '%(Filename)' == 'Common.Logging' Or '%(Filename)' == 'Common.Logging.Core'">
+      <ResolvedFileToPublish Condition="'%(Filename)' == 'SIPSorcery'">
         <TrimmerSingleWarn>true</TrimmerSingleWarn>
       </ResolvedFileToPublish>
     </ItemGroup>

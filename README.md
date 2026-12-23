@@ -28,7 +28,7 @@ by both sides so their physics and content stay bit-identical.
 
 ## Prerequisites
 
-- **.NET 11 SDK** (`dotnet --version` ≥ 11.0.100) — newer SDKs work too.
+- **.NET 11 SDK** (`dotnet --version` ≥ 11.0.101) — newer SDKs work too.
 - **Aspire CLI 17+** — `curl -sSL https://aspire.dev/install.sh | bash` (or
   `dotnet tool install -g Aspire.Cli`); `aspire update --self` upgrades it. Orchestrates the local
   stack (`aspire run`), and a C# AppHost on Aspire 17 needs the CLI's bundle to build and run.

@@ -35,7 +35,7 @@ multipliers after these developments?". StellarAllegiance owns everything else.
 ```
 factions/                                       # vendored in-repo at the monorepo root
   src/Allegiance.Factions/                      # <-- the library you depend on
-    Allegiance.Factions.csproj                  #     net11.0, RootNamespace "Allegiance.Factions", refs YamlDotNet 18.1.0
+    Allegiance.Factions.csproj                  #     net11.0, RootNamespace "Allegiance.Factions", refs YamlDotNet 18.1.2
   src/Allegiance.Factions.Cli/                  # validate/roundtrip/schema CLI (optional tooling, do not ship)
   tests/Allegiance.Factions.Tests/              # xUnit tests (reference for usage patterns)
   sample-data/                                  # a runnable 3-faction bundle (manifest + catalog + factions/)
@@ -69,7 +69,7 @@ targets a later TFM that's fine, net11.0 libs load into later runtimes.)
 
 If the repos are decoupled, `dotnet pack src/Allegiance.Factions/Allegiance.Factions.csproj -c Release`
 and consume the `.nupkg` (add `<PackageReference>`). You'll need to add package metadata
-(`<PackageId>`, `<Version>`) to the csproj first. Remember it pulls in `YamlDotNet 18.1.0`
+(`<PackageId>`, `<Version>`) to the csproj first. Remember it pulls in `YamlDotNet 18.1.2`
 transitively.
 
 ### Option C — Source include / submodule
