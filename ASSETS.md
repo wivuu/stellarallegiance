@@ -21,19 +21,6 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 | Supremacy Center, Adv Supremacy Center | `bases/supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
 | Shipyard, Shipyard (Dry) | `bases/shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
-### Salvage pickups
-
-Drawn only when the item floats loose in space.
-
-| In game | File | Original name | Triangles |
-| --- | --- | --- | --- |
-| Gat Gun | `parts/gat-gun.glb` | `wep09` | 130 |
-| Mini-Gun | `parts/mini-gun.glb` | `wep16` | 146 |
-| AutoCan | `parts/autocan.glb` | `wep02` | 62 |
-| ER Nanite | `parts/nanite.glb` | `wep18` | 62 |
-| Fuel pod | `parts/fuel-pod.glb` | `acs36` | 176 |
-| Ammo pack | `parts/ammo-pack.glb` | `acs29` | 56 |
-
 ## Named in content, never imported
 
 `server/Content/core/equipment.yaml` names models that are not in the repo. Nothing draws
@@ -41,7 +28,6 @@ them yet: equipment doesn't drop as salvage, and the hangar shows no part models
 
 | Equipment | Model name | Original name |
 | --- | --- | --- |
-| Small, medium, large shield | `sm-shield`, `med-shield`, `lrg-shield` | `acs30`, `acs39`, `acs34` |
 | Booster | `booster` | `acs48` |
 | Light, cruise, heavy booster | `lt-booster`, `crs-booster`, `hvy-booster` | `dn_ptaftlgt`, `dn_ptaftcrs`, `dn_ptafthvy` |
 | Signature cloak | `sig-cloak` | `acs38` |
@@ -69,6 +55,15 @@ These are ours now. The original name is what each file was called before the re
 | SRM Anti-Base | `missiles/srm-anti-base.glb` | `mis11` |
 | Counter (chaff) | `chaff/counter.glb` | `acs40` |
 | EWS Probe | `probes/ews-probe.glb` | `utl23` |
+| Gat Gun | `parts/gat-gun.glb` | `wep09` |
+| Mini-Gun | `parts/mini-gun.glb` | `wep16` |
+| AutoCan | `parts/autocan.glb` | `wep02` |
+| ER Nanite | `parts/nanite.glb` | `wep18` |
+| Fuel pod | `parts/fuel-pod.glb` | `acs36` |
+| Ammo pack | `parts/ammo-pack.glb` | `acs29` |
+| Small shield (not drawn yet) | `parts/sm-shield.glb` | `acs30` |
+| Medium shield (not drawn yet) | `parts/med-shield.glb` | `acs39` |
+| Large shield (not drawn yet) | `parts/lrg-shield.glb` | `acs34` |
 | Asteroids (13) | `asteroids/*.glb` | |
 | Explosions and wreckage | `fx/` | |
 
