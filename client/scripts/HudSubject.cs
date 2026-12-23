@@ -28,8 +28,8 @@ public readonly record struct HudSubject
     public Node3D Node { get; init; }
     public Transform3D Pose { get; init; }
 
-    // Hull centre: what ranges are measured from and where the aim reticle is anchored (the muzzle is
-    // where the shot actually leaves, which is a metre or two off it).
+    // Hull centre: what ranges are measured from. The muzzle is where the shot leaves, and where the aim
+    // reticle's line starts.
     public Vector3 Origin { get; init; }
     public Vector3 Muzzle { get; init; }
 
@@ -111,7 +111,8 @@ public readonly record struct HudSubject
 
     // The world point the aim reticle sits on. ONE expression, so the reticle, the system ring and the
     // Tab-target ranking can never drift onto three slightly different centres.
-    public Vector3 AimPoint => Origin + Fwd * AimRange;
+    // It runs from the MUZZLE, not the hull centre: a capital's turret sits tens of metres off centre.
+    public Vector3 AimPoint => Muzzle + Fwd * AimRange;
 
     // The hull we are flying or riding, or null when this client is neither (pre-launch, spectating,
     // an unseated rider) — in which case the whole flight HUD stands down.
