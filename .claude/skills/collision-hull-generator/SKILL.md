@@ -128,8 +128,8 @@ provenance only, never consumed. The server `.simmodel` sidecar cache self-heals
   `longestAxis` / `worldScale` / `shipRadius(authored)` before overriding.
 - **Byte-identity contract:** a no-override `--kind base` bake reproduces the committed base GLBs
   byte-for-byte via each model's resolved preset (`acs05.glb` sha256 `7b4e37aa…` and
-  `garrison.glb` `cfa0cc9f…` resolve through `MODEL_PRESETS`; `ss90`, `ss21a`, and the unused `Outpost.glb`
-  fixture `f3332b2f…` use the plain base preset — full hashes in `tools/collision-hull/README.md`).
+  `garrison.glb` `371e2283…` and `Outpost.glb` `666f298e…` resolve through `MODEL_PRESETS`; `ss21a`
+  uses the plain base preset — full hashes in `tools/collision-hull/README.md`).
   Any *CLI* knob override breaks it — verify with `git status`.
 - **Per-model knobs live in `MODEL_PRESETS` (bake.py), not the CLI.** When a mesh needs off-preset
   knobs, add a stem-keyed entry there so a plain `--kind base --glb <stem>.glb` resolves through it

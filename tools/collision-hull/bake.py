@@ -778,6 +778,9 @@ MODEL_PRESETS = {
     # mouth. Docking happens at the green mouth and launching at the red one, so the passage itself
     # is filled solid (see dock_fill in generate_coacd_parts).
     "garrison": dict(dock_fill=27.8),
+    # Outpost: one open gallery like the garrison's at 0.8 scale, 29.74 units from the green mouth's
+    # face plane to the matching plane at the red mouth.
+    "Outpost": dict(dock_fill=29.74),
 }
 
 

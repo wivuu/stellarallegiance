@@ -335,7 +335,7 @@ Check(
 );
 
 // ---------------------------------------------------------------------------------------------
-// REAL BAKED garrison.glb (the shipping garrison base — Outpost.glb is retained but unused):
+// REAL BAKED garrison.glb (the shipping garrison base):
 // SimModel.FromGlb must expose the generated sub-hulls (tools/collision-hull --kind base: a voxel
 // solid-fill decomposed by CoACD into convex parts) with the merged metrics UNCHANGED — the parts
 // are each strictly interior to the visual convex hull, so they never enlarge the merged hull.

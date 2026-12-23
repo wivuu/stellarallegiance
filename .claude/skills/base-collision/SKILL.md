@@ -1,6 +1,6 @@
 ---
 name: base-collision
-description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (garrison.glb/ss90.glb/ss21a.glb/acs05.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
+description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (garrison.glb/Outpost.glb/ss21a.glb/acs05.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
 ---
 
 # Base collision hulls (compound COL_ parts from the mesh)
@@ -24,10 +24,9 @@ pipeline, knob table, and visualizer reference is the **`collision-hull-generato
 cd tools/collision-hull
 uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb --check  # validate only (all four validations)
 uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison V2)
-uv run bake.py --kind base --glb ../../client/assets/bases/ss90.glb              # runtime Outpost / Outpost (Hvy)
 uv run bake.py --kind base --glb ../../client/assets/bases/ss21a.glb             # runtime Supremacy / Adv Supremacy
 uv run bake.py --kind base --glb ../../client/assets/bases/acs05.glb             # runtime Shipyard / Shipyard (Dry)
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb           # retained-but-unused byte-identity fixture (bound by NO station; runtime 'Outpost' is ss90.glb)
+uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb           # runtime Outpost / Outpost (Hvy)
 tools/godot-import.ps1 -Force                    # ALWAYS after a rebake (client res:// import)
 ```
 
@@ -48,12 +47,12 @@ entry: `acs05.glb` (Shipyard / Shipyard Dry, sha256
 `voxel_res=0.30, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose 1-voxel beams the
 default res/smooth would blur away, and whose open top-bay aperture the base 0.1 threshold would
 bridge with a part spanning between roof beams). Home `garrison.glb` (Garrison V2, SHIPPING, sha256
-`cfa0cc9f26bf13092a7a0d69ff4b1f4927531359078fa4c30fcae094abe5eb59`, **16 parts**) also has an entry:
+`371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, **16 parts**) also has an entry:
 `dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
-at the mouth instead of flying through. The others use the plain base preset: `ss90.glb` (Outpost / Outpost Hvy, 8 parts), `ss21a.glb` (Supremacy / Adv Supremacy,
-17 parts), and `Outpost.glb` (retained, bound by NO station, sha256
-`f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts) as the labeled
-unused byte-identity fixture. The server's `.simmodel` sidecar cache self-heals on SHA change.
+at the mouth instead of flying through. `Outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ss21a.glb` (Supremacy / Adv Supremacy,
+17 parts) uses the plain base
+preset.
+The server's `.simmodel` sidecar cache self-heals on SHA change.
 
 ## What the base bake produces
 

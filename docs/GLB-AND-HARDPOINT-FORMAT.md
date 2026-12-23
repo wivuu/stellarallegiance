@@ -141,7 +141,8 @@ HP_DockingEntrance_5..9   door B  in ANY order within the group — orientation 
 ```
 
 The shipping `garrison.glb` has two one-way galleries running in opposite directions. Each has a door
-at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth.
+at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `Outpost.glb` has one
+such gallery (face marker `Entrance_0`).
 
 Indices need not restart at multiples of five — they are sorted then chunked. If the total entrance
 count is **not** a multiple of five, the leftover markers fall back to legacy single-point discs

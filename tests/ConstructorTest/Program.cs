@@ -40,7 +40,7 @@ Check(
     $"win flags wrong (garrison {garrisonDef.WinCondition}, outpost {outpostDef.WinCondition})"
 );
 Check(
-    outpostDef.BuildRockClass == (byte)RockClass.Regolith && outpostDef.ModelName == "ss90",
+    outpostDef.BuildRockClass == (byte)RockClass.Regolith && outpostDef.ModelName == "Outpost",
     "outpost builds on Regolith and carries its model name",
     $"outpost def wrong (rockClass {outpostDef.BuildRockClass}, model '{outpostDef.ModelName}')"
 );

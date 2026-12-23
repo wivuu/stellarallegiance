@@ -8,7 +8,7 @@
 # streamed client markers and the server dock discs come from one source. No YAML hardpoints
 # authored: every mesh node appends (by kind byte, then index).
 #
-# Phase 3 (Iron Coalition roster): the full base roster lands here — Outpost (Hvy) on ss90, plus the
+# Phase 3 (Iron Coalition roster): the full base roster lands here — Outpost + Outpost (Hvy), plus the
 # constructor-buildable Supremacy (ss21a) and Shipyard (acs05) forward bases. Garrison is
 # the Garrison V2 mesh (garrison.glb): green mouths dock, red mouths launch. Stats translated from PCore014.igc via the
 # igc-format skill (--iron-slice): max-armor kept-magnitude (station armor x0.1 of IGC), radius from
@@ -52,7 +52,7 @@ stations:
     required-techs: [garrison-str]
 
   # Outpost — the first constructor-built forward base (base tier). base-type-id makes it a RUNTIME
-  # base (projected to a BaseDef, streamed, spawnable); model-name binds ss90.glb (server collision +
+  # base (projected to a BaseDef, streamed, spawnable); model-name binds Outpost.glb (server collision +
   # client mesh). build-on-rock-class gates which asteroid a constructor may raise it on (Regolith =
   # the common class, so an outpost is always possible). NO `start` ability => not a win-condition
   # base (destroying it doesn't end the match). Reinforce it in place to Outpost (Hvy) by researching
@@ -61,10 +61,10 @@ stations:
     name: Outpost
     base-type-id: 1
     class: garrison
-    model-name: ss90   # res://assets/bases/ss90.glb (IGC Outpost Hvy)
+    model-name: Outpost   # res://assets/bases/Outpost.glb (case matters): green mouth docks, red mouth launches
     description: "A forward garrison — eyes and a foothold in a contested sector."
     radius: 64            # IGC Outpost (Hvy) radius (302.5 IGC -> 64 kept-magnitude); close to the
-                          # old outpost's 55, ss90 carries real docking doors so it isn't cramped.
+                          # old outpost's 55. The gallery opening is about 36 x 10.5 units at this size.
     max-armor: 667        # IGC 6666 x0.1 kept-magnitude
     vision-sphere-radius: 2400
     radar-signature: 1.8
@@ -77,7 +77,7 @@ stations:
     required-capabilities: [base]         # buildable from match start
     successor-station-id: outpost-hvy     # dev-upgrade-outpost swaps this base to Outpost (Hvy)
 
-  # Outpost (Hvy) — the UPGRADED outpost tier (same ss90 mesh, no re-bake). Reached only by researching
+  # Outpost (Hvy) — the UPGRADED outpost tier (same Outpost mesh, no re-bake). Reached only by researching
   # dev-upgrade-outpost at an Outpost (upgrade-scope: single), which swaps the hosting outpost's type in
   # place. base-type-id makes it a runtime base; NOT constructor-buildable (no build-on-rock-class) — an
   # upgrade tier, like garrison-str / supremacy-adv / shipyard-dry. required-techs is the tier gate the
@@ -86,7 +86,7 @@ stations:
     name: Outpost (Hvy)
     base-type-id: 7
     class: garrison
-    model-name: ss90      # SAME mesh/collision as the Outpost — no re-bake
+    model-name: Outpost   # SAME mesh/collision as the Outpost — no re-bake
     description: "A heavy forward garrison — the reinforced outpost tier: thicker armor, longer eyes."
     radius: 64
     max-armor: 1200       # reinforced tier (~1.8x the base outpost's 667)

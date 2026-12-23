@@ -211,17 +211,16 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
 
 - `client/assets/bases/garrison.glb` (the shipping garrison base, Garrison V2;
   `MODEL_PRESETS["garrison"]`) — sha256
-  `cfa0cc9f26bf13092a7a0d69ff4b1f4927531359078fa4c30fcae094abe5eb59`, 16 parts.
+  `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, 16 parts.
   Its `dock_fill=27.8` fills each door's rectangle from the face plane inward: the two flight
   galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
 - `client/assets/bases/acs05.glb` (Shipyard drydock cage; `MODEL_PRESETS["acs05"]`) — sha256
   `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
 - `client/assets/bases/ss21a.glb` (Supremacy) — sha256
   `62ca5640b068e8a4bac2bac03dab58b5dc403b08648559ed69502932a2c9114d`, 17 parts
-- `client/assets/bases/ss90.glb` (Outpost) — sha256
-  `076b9ec6f1bf9e7298305da217ecf1f9bbdf329e664e68225999dfaa547112bb`, 8 parts
-- `client/assets/bases/Outpost.glb` (retained, unused determinism fixture) — sha256
-  `f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts
+- `client/assets/bases/Outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["Outpost"]`,
+  `dock_fill=29.74` for its one open gallery) — sha256
+  `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts
 
 keeping `tests/CollisionTest` (garrison: LongestAxis 121.558006 / BoundingRadius 61.72901 / 188
 merged planes / 8..512 sub-hulls) and `server --selftest` green. Any knob override breaks
