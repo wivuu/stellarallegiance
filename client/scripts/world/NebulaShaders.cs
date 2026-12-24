@@ -242,10 +242,10 @@ public static class NebulaShaders
             uniform vec4 hero[6];              // stars that light the gas: xyz direction, w power
             uniform vec3 hero_col[6];
             uniform int hero_n = 0;
-            // Direction TO the sun and the colour of its glare. Near it the sky is so much brighter than the
-            // stars and the nebula that they wash out.
+            // Direction TO the sun and the colour of the haze it leaves in what hulls reflect.
             uniform vec3 sun_dir = vec3(0.0, 0.0, 1.0);
             uniform vec3 sun_glow_color : source_color = vec3(0.5, 0.4, 0.28);
+            global uniform float sun_dazzle;   // SunGlare: how far the sun in view has closed the exposure
 
             """
         + Noise
@@ -275,6 +275,9 @@ public static class NebulaShaders
             		// What ships and rocks reflect: no stars (they would only sparkle), and dimmer gas so a
             		// strong nebula does not tint every hull.
             		color += gas.rgb * nebula_intensity * 0.4;
+            		float facing = dot(dir, sun_dir);
+            		color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0));
+            		color += sun_glow_color * pow(max(facing, 0.0), 14.0) * 0.1;
             	} else {
             		vec3 through = pow(vec3(clamp(gas.a, 0.0, 1.0)), vec3(0.72, 1.0, 1.4)); // dust reddens what it hides
             		vec3 st = star_layer(dir, 70.0, 0.05, 0, 5.0, px) * 3.0
@@ -292,14 +295,11 @@ public static class NebulaShaders
             			float r = 1.1 * px * (0.7 + 0.6 * hero[i].w);
             			color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
             		}
+            		// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
+            		// picture, and most of all close to it.
+            		float close = smoothstep(0.55, 1.0, dot(dir, sun_dir));
+            		color *= 1.0 - sun_dazzle * mix(0.72, 0.97, close);
             	}
-
-            	// Sun glare. A wide fade replaces the dim sky with a faint haze over a large cone, and a tight
-            	// warm halo hugs the disc, kept small so the visible sun does not look bloated.
-            	float facing = dot(dir, sun_dir);
-            	float sd = max(facing, 0.0);
-            	color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0)); // squared: no visible edge where it starts
-            	color += sun_glow_color * pow(sd, 14.0) * 0.1;
             	COLOR = color;
             }
             """;

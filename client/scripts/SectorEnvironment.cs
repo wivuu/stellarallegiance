@@ -27,7 +27,7 @@ public partial class SectorEnvironment : Node3D
     private DirectionalLight3D _light = null!;
     private WorldEnvironment _worldEnv = null!;
     private Sun? _sun;
-    private Starscape? _starscape; // sky-shader sun glare must re-aim whenever ApplySun moves the light
+    private Starscape? _starscape; // the sky shader must re-aim whenever ApplySun moves the light
     private Node3D _dustRoot = null!; // parents one (cached, visibility-toggled) cloud root per sector
 
     // Captured from Main.tscn at boot so a sector with no sun override restores the authored look.
@@ -322,9 +322,8 @@ public partial class SectorEnvironment : Node3D
             _sun?.SetDiscSize(Sun.DefaultSize);
         }
 
-        // Keep the visible sun disc + lens flare (both read Sun.SkyDirection) aligned with the light,
-        // and re-aim the sky shader's sun-glare halo (a uniform, not geometry) at the same spot — a
-        // stale halo leaves a big glow in one part of the sky with the disc somewhere else entirely.
+        // Keep the visible disc and its glare aligned with the light, and re-aim the sky shader, which fades
+        // the stars most near the sun and leaves its haze in reflections, at the same spot.
         _sun?.RefreshFromLight();
         _starscape?.RefreshSun();
     }

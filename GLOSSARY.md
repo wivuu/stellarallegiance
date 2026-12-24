@@ -337,6 +337,18 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
 - **Related:** [[Fog of War (Team Vision)]], [[YAML Content Pipeline]], [[MsgWelcome]]
 - **Notes:** Belt tuning is server-only; only sun/nebula/dust-visual + the seeded cloud list ride the wire
 
+### Sun Glare
+What the sun does inside the camera: glare, aperture rays, lens reflections, and an exposure that closes down
+so stars and nebula fade while the sun is in view. One full-screen additive pass before tonemapping, under the
+HUD. It counts how much of the disc is uncovered in the depth buffer, so it follows the outline of whatever
+crosses the sun. Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/Sun.cs` — the disc; `client/scripts/SunGlare.cs` — the glare and the exposure
+  - `client/scripts/world/NebulaShaders.cs` — the sky dims by `sun_dazzle`
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]], [[Sector Sky (Nebula Styles)]]
+- **Notes:** `sun_dazzle` is a project-wide shader global on purpose: changing one of the sky's own uniforms every frame would rebuild its reflection map
+
 ### Sector Sky (Nebula Styles)
 The procedural nebula behind a sector, in one of three **styles** a map picks per sector: **emission**
 (glowing cloud, lit cavity, dark dust lanes; the default), **reflection** (combed strands lit by a few
@@ -1372,10 +1384,10 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
-  - `client/scripts/FxShowcase.cs` — explosion and booster trail test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`)
+  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun)
   - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
   - `client/scripts/HitFlash.cs` — hull damage flash
-  - `client/scripts/LensFlare.cs` — optical effects
+  - `client/scripts/Sun.cs` / `SunGlare.cs` — the sun's disc, and what it does in the camera (see [[Sun Glare]])
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]
 - **Notes:** Hooked into AddBolt/DeleteShip collision checks; spatial audio tied to world position
 

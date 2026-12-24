@@ -47,6 +47,13 @@ buses/default_bus_layout="res://default_bus_layout.tres"
 
 enabled=PackedStringArray("res://addons/glb_textures/plugin.cfg")
 
+[shader_globals]
+
+sun_dazzle={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 
 textures/vram_compression/import_s3tc_bptc=true

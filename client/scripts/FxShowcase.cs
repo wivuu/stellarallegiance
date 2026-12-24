@@ -31,6 +31,10 @@ using StellarAllegiance.Shared;
 //                        --fx-detail=low|medium|high
 //                        --fx-sun=azimuth,elevation --fx-sun-color=r,g,b --fx-view=main|left|right|back|up|down
 //                        With --fx-out it saves one still when the sky is finished and prints the bake time.
+//   --fx=sun             no blast: look at the sun, with the sky options above and a map's `sun:` keys as options:
+//                        --fx-sun-energy=1.3 --fx-sun-size=900 --fx-rays=0 --fx-ambient=0.25 --fx-bloom=1
+//                        --fx-specular=0.3 --fx-aim=x,y (degrees the view points away from the sun)
+//                        --fx-eclipse=x,y (put a rock in front, that many degrees off the sun)
 //   --fx=trail           no blast: a boosting ship (TrailFlight) flying past at game speed, with
 //                        --fx-model=ic_fighter (or any ship, or missile) --fx-length=5.5 --fx-team=0|1
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
@@ -97,6 +101,11 @@ public partial class FxShowcase : Node3D
         }
         if (_kind == "sky")
             FrameSky(cam);
+        if (_kind == "sun")
+        {
+            FrameSun(cam);
+            return;
+        }
 
         // The ship that dies, and a bystander close enough to catch the blast's light.
         _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
@@ -172,7 +181,7 @@ public partial class FxShowcase : Node3D
     private void BorrowStage()
     {
         var main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate();
-        foreach (string name in new[] { "WorldEnvironment", "DirectionalLight3D", "Starscape", "Sun" })
+        foreach (string name in new[] { "WorldEnvironment", "DirectionalLight3D", "Starscape", "Sun", "SectorEnvironment" })
         {
             var node = main.GetNode(name);
             main.RemoveChild(node);
@@ -181,7 +190,10 @@ public partial class FxShowcase : Node3D
         }
         main.Free();
         _sky = GetNode<Starscape>("Starscape");
-        _sky.SetSector((uint)Number("--fx-sector", 0), _kind == "sky" ? SkyEnv() : null);
+        var env = _kind is "sky" or "sun" ? SkyEnv() : null;
+        _sky.SetSector((uint)Number("--fx-sector", 0), env);
+        if (_kind == "sun")
+            GetNode<SectorEnvironment>("SectorEnvironment").Apply(0, env);
     }
 
     // The sector environment the --fx=sky options describe, exactly as the map loader would stream it.
@@ -214,6 +226,14 @@ public partial class FxShowcase : Node3D
         var light = GetNode<DirectionalLight3D>("DirectionalLight3D");
         if (Numbers("--fx-sun-color") is [var sr, var sg, var sb])
             light.LightColor = new Color(sr, sg, sb);
+        env.SunEnergy = Number("--fx-sun-energy", -1f);
+        env.SunSize = Number("--fx-sun-size", -1f);
+        env.SunAmbient = Number("--fx-ambient", -1f);
+        env.SunSpecular = Number("--fx-specular", -1f);
+        env.Bloom = Number("--fx-bloom", 1f);
+        env.GodRays = Number("--fx-rays", 0f);
+        env.HasSunColor = _args.ContainsKey("--fx-sun-color");
+        (env.SunColorR, env.SunColorG, env.SunColorB) = (light.LightColor.R, light.LightColor.G, light.LightColor.B);
         if (Numbers("--fx-sun") is [var az, var el])
         {
             var dir = SkyDir(az, el);
@@ -260,6 +280,31 @@ public partial class FxShowcase : Node3D
         cam.LookAtFromPosition(Vector3.Zero, dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
     }
 
+    // Look at the sun past a ship, optionally with a rock across it.
+    private void FrameSun(Camera3D cam)
+    {
+        cam.Fov = 75f;
+        cam.LookAtFromPosition(Vector3.Zero, Sun.SkyDirection);
+        var toSun = cam.GlobalBasis;
+        Vector3 Off(float x, float y) =>
+            toSun
+            * (new Basis(Vector3.Up, Mathf.DegToRad(-x)) * new Basis(Vector3.Right, Mathf.DegToRad(y)) * Vector3.Forward);
+        if (Numbers("--fx-aim") is [var ax, var ay])
+            cam.LookAtFromPosition(Vector3.Zero, Off(ax, ay));
+        AddShip("ic_fighter", 5.5f, cam.GlobalTransform * new Vector3(-5f, -3.4f, -13f), 35f);
+        AddShip("ic_bomber", 9.6f, cam.GlobalTransform * new Vector3(15f, -7f, -26f), -50f);
+        if (Numbers("--fx-eclipse") is [var ex, var ey])
+        {
+            var rock = System.Array.Find(DirAccess.GetFilesAt("res://assets/asteroids"), f => f.EndsWith(".glb"));
+            if (rock != null && GlbLoader.Load($"res://assets/asteroids/{rock}") is { } mesh)
+            {
+                GlbLoader.NormalizeLongestAxis(mesh, 160f);
+                AddChild(mesh);
+                mesh.Position = Off(ex, ey) * 420f;
+            }
+        }
+    }
+
     private void WatchSky(double delta)
     {
         if (_outDir == null || _nextShot > 0)
@@ -291,7 +336,7 @@ public partial class FxShowcase : Node3D
 
     public override void _Process(double delta)
     {
-        if (_kind == "sky")
+        if (_kind is "sky" or "sun")
         {
             WatchSky(delta);
             return;

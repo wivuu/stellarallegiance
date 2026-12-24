@@ -122,12 +122,6 @@ public partial class Hud : CanvasLayer
         _world.Warped += warpFlash.Play; // raise + hold on warp
         _world.WarpSettled += warpFlash.Release; // clear once the destination sector has loaded
 
-        // Sun lens flare (added first so it sits UNDER every HUD element while still drawing over
-        // the 3D viewport — it's a light effect on the sky, not a readout).
-        var flare = new LensFlare { Name = "LensFlare" };
-        AddChild(flare);
-        flare.Init(GetNode<Camera3D>("../Camera3D"), _world);
-
         // Enemy target markers (added first so the HUD text/menu draw on top of it).
         var markers = new TargetMarkers { Name = "TargetMarkers" };
         AddChild(markers);

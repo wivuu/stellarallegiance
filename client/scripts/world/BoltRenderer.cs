@@ -419,13 +419,11 @@ public sealed class BoltRenderer
         return t > 0f && t < ttl;
     }
 
-    // How much of the cosmetic Sun's line-of-sight is clear (1 = fully visible, 0 = fully blocked) from a
-    // camera at camPos looking along the unit sunDir. The sky Sun quad is a real depth-tested billboard, so
-    // it already hides behind rocks/bases; this exists purely so the LensFlare — a screen-space overlay with
-    // no depth of its own — can fade out when the disc it anchors to is occluded, instead of bleeding light
-    // through solid geometry. Analytic ray-vs-sphere over the same static caches the bolt clip uses, in the
-    // viewed sector only (that's what's actually drawn around the camera). A soft feather ring around each
-    // occluder keeps the flare from popping on/off at a hard silhouette edge.
+    // How much of the Sun's line-of-sight is clear (1 = fully visible, 0 = fully blocked) from a camera at
+    // camPos looking along the unit sunDir. The disc is depth-tested and its glare reads the depth buffer;
+    // this rough answer is for SunGlare's exposure, which the sky needs before the depth buffer exists, and
+    // for a sun just outside the picture. Analytic ray-vs-sphere over the static caches the bolt clip uses,
+    // in the viewed sector only. A soft feather ring around each occluder avoids popping at its edge.
     public float SunVisibility(Vector3 camPos, Vector3 sunDir)
     {
         float occ = 0f; // strongest single occluder wins

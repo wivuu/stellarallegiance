@@ -4,7 +4,7 @@ using StellarAllegiance.Shared;
 
 // Procedural deep-space backdrop: a star field and a nebula at infinity, so only the camera's ROTATION
 // moves it. The gas comes from NebulaBaker (a cubemap marched once per sector on the GPU); the sky shader
-// adds the stars, dimmed and reddened behind dust, and the sun's glare. A map picks each sector's style,
+// adds the stars, dimmed and reddened behind dust, and fades both while the sun is in view. A map picks each sector's style,
 // colours, strength and seed; what it leaves out is drawn from the sector id, so every player sees the
 // same sky. WorldRenderer calls SetSector whenever the viewed sector (or its streamed row) changes.
 public partial class Starscape : Node3D
@@ -138,14 +138,9 @@ public partial class Starscape : Node3D
         _mat.SetShaderParameter(parameter, Mathf.SmoothStep(0f, 1f, progress));
     }
 
-    // Re-aim the sky's sun glare (the wide wash-out cone + the tight halo hugging the disc) at the
-    // DirectionalLight3D and retint it to the light's colour. SectorEnvironment.ApplySun calls this
-    // after reorienting/recolouring the light — the glare is a SHADER uniform, not scene geometry, so
-    // without the re-feed it would keep pointing at the boot sun while the visible disc moved: a big
-    // glow in one part of the sky and the sun in another. The DirectionalLight3D emits along -Z, so
-    // the light SOURCE (the visible sun) lies along +Z of its basis — same vector Sun.cs uses. The
-    // glow tint derives from the same hue as the disc's emission (Sun.EmissionColorFor), at half
-    // strength to stay a haze (the old fixed (0.5, 0.4, 0.28) was the old fixed disc emission halved).
+    // Point the sky shader at the DirectionalLight3D's sun: it fades the stars most near there, and leaves a
+    // haze of the sun's colour in what hulls reflect. SectorEnvironment.ApplySun calls this after turning or
+    // recolouring the light, which shines along -Z, so the sun lies along +Z.
     public void RefreshSun()
     {
         var light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
