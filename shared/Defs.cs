@@ -838,6 +838,8 @@ namespace StellarAllegiance.Shared
         // scales the sightline shortening (0 = dust you can see straight through, 1 = full attenuation
         // for this Amount). Default 1 = the legacy behaviour where Amount alone drove radar impact.
         public float Opacity = 1f;
+        public float Density = 1f; // visual thickness multiplier; the sim and radar never read it
+        public float Brightness = 1f; // multiplier on how brightly the dust is lit; visual only
         public Vec3? Color; // dust albedo; null → client default
         public uint? Seed; // optional; null → derived from world seed ^ sector id
     }

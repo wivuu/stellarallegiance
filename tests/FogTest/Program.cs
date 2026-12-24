@@ -169,10 +169,10 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
         } // nebula: colorA+colorB+intensity (+seed)
         if (br.ReadByte() != 0)
         {
-            br.ReadBytes(16);
+            br.ReadBytes(24);
             int nc = br.ReadUInt16();
             br.ReadBytes(nc * 20);
-        } // dust: color(3) + opacity(1) + clouds
+        } // dust: color(3) + opacity + density + brightness + clouds
     }
     int nb = br.ReadUInt16();
     br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
@@ -2478,6 +2478,8 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        stars: 0.5\n"
             + "      dust:\n"
             + "        amount: 0.4\n"
+            + "        density: 1.5\n"
+            + "        brightness: 0.75\n"
             + "        color: [0.3, 0.2, 0.1]\n"
             + "  - id: 1\n"
             + "    radius: null\n"
@@ -2509,6 +2511,11 @@ Vec3 AtAngle(float dist, float angleDeg)
         s0.Env?.Dust is { } d && MathF.Abs(d.Amount - 0.4f) < 1e-4f,
         "map env: dust amount round-trips through ApplyTo",
         "dust amount did not round-trip"
+    );
+    Check(
+        s0.Env?.Dust is { Density: 1.5f, Brightness: 0.75f },
+        "map env: dust density and brightness round-trip through ApplyTo",
+        "dust density/brightness did not round-trip"
     );
     Check(
         s0.Asteroids == AsteroidKind.Belt && s1.Asteroids == AsteroidKind.Field,
@@ -2544,6 +2551,8 @@ Vec3 AtAngle(float dist, float angleDeg)
             "nebula: { stars: 50 }",
             "nebula: { elevation: 100 }",
             "sun: { specular: 2 }",
+            "dust: { density: 0 }",
+            "dust: { brightness: 9 }",
         }
     )
     {

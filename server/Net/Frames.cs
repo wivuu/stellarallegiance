@@ -241,6 +241,8 @@ public static class Frames
             {
                 Color = ColorOf(dust.Color),
                 Opacity = dust.Opacity,
+                Density = dust.Density,
+                Brightness = dust.Brightness,
                 Clouds = clouds,
             };
         }

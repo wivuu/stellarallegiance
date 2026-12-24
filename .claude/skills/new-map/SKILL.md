@@ -107,8 +107,11 @@ brimstone header for exact fallbacks). `environment:` carries the look:
   `godot-mono --path client res://scenes/FxShowcase.tscn -- --fx=sky --fx-style=emission --fx-nebula-seed=4 --fx-intensity=0.08 --fx-color-a=0.42,0.2,0.55 --fx-color-b=0.2,0.34,0.68 --fx-sun=40,22`
   (add `--fx-out=<dir>` to save a still and quit, `--fx-view=back` to look the other way).
   Strong red gas lowers the contrast of red target markers, so keep red `emission` skies a little dimmer.
-- **`dust`**: `amount` (0..1 VISUAL density) and `opacity` (0..1 how hard it cuts radar/vision,
-  default 1) are **decoupled** — a big fluffy cloud can be radar-thin, a light haze radar-opaque.
+- **`dust`**: `amount` (0..1 how dusty: cloud count, size and thickness) and `opacity` (0..1, default 1)
+  change both the look and how hard the dust cuts radar/vision. `density` (0.1 to 3, default 1) and
+  `brightness` (0 to 3, default 1) are **visual only**: how thick the dust is drawn and how brightly it is
+  lit. Set radar with the first two, then correct the look with these. Out of range refuses to load.
+  Preview: `--fx=dust --fx-map=verge --fx-density=1 --fx-brightness=1` in `FxShowcase`.
   Omit the whole `dust` block → no dust and no dust shadow-shafts.
 - `radius` (absolute world units; omit → map `sector-radius` × scale), `asteroid-density`
   (per-sector multiplier).

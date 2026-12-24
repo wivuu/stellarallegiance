@@ -237,7 +237,7 @@ namespace StellarAllegiance.Net
 
     // Client mirror of the server's streamed per-sector environment (Protocol.WriteSectorEnv). Raw
     // floats like the rest of these DTOs; the render driver (SectorEnvironment.cs) turns them into a
-    // sun light (+ screen-space god rays keyed off GodRays), 3D fractal dust-cloud billboards, and a
+    // sun light (+ screen-space god rays keyed off GodRays), ray-marched dust, and a
     // nebula override (owned by Starscape). Sentinels from the wire: a zero sun direction = "keep the
     // static sun"; any color component < 0 = "use the client default".
     public sealed class SectorEnv
@@ -285,9 +285,11 @@ namespace StellarAllegiance.Net
             DustColorG,
             DustColorB;
 
-        // 0..1 how opaque the dust renders (scales puff alpha); the server also uses it to scale radar
+        // 0..1 how opaque the dust renders (scales its extinction); the server also uses it to scale radar
         // attenuation. 1 = fully opaque for the authored amount (legacy look). Decoupled from cloud count.
         public float DustOpacity = 1f;
+        public float DustDensity = 1f; // multiplier on the drawn thickness; radar ignores it
+        public float DustBrightness = 1f; // multiplier on the light the dust throws back
         public DustCloud[] DustClouds = System.Array.Empty<DustCloud>();
     }
 

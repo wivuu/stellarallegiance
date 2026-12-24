@@ -35,6 +35,11 @@ using StellarAllegiance.Shared;
 //                        --fx-sun-energy=1.3 --fx-sun-size=900 --fx-rays=0 --fx-ambient=0.25 --fx-bloom=1
 //                        --fx-specular=0.3 --fx-aim=x,y (degrees the view points away from the sun)
 //                        --fx-eclipse=x,y (put a rock in front, that many degrees off the sun)
+//   --fx=dust            no blast: a stock dusty sector with its rocks, --fx-map=verge|aerie
+//                        --fx-view=sun|side|away|over|rim --fx-speed=0 (camera speed, forward)
+//                        --fx-aa=0|2|4 (MSAA, 2 by default as in the game) --fx-scale=1 (3D render scale)
+//                        --fx-density=1 --fx-brightness=1 (a map's `dust:` keys)
+//                        --fx-dust=0 (the same sector without dust, to see what the dust costs)
 //   --fx=trail           no blast: a boosting ship (TrailFlight) flying past at game speed, with
 //                        --fx-model=ic_fighter (or any ship, or missile) --fx-length=5.5 --fx-team=0|1
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
@@ -58,6 +63,7 @@ public partial class FxShowcase : Node3D
     private Node3D? _station;
     private const float StationRadius = 90f;
     private TrailFlight? _trail;
+    private DustStage? _dust;
     private Camera3D _cam = null!;
     private bool _bench;
     private double _benchGpu;
@@ -97,6 +103,11 @@ public partial class FxShowcase : Node3D
         if (_kind == "trail")
         {
             StartTrail();
+            return;
+        }
+        if (_kind == "dust")
+        {
+            DressDust();
             return;
         }
         if (_kind == "sky")
@@ -147,6 +158,67 @@ public partial class FxShowcase : Node3D
             Cloak = Number("--fx-cloak", 0f),
         };
         AddChild(_trail);
+    }
+
+    private void DressDust()
+    {
+        _cam.LookAtFromPosition(Vector3.Zero, Vector3.Forward);
+        var root = GetTree().Root;
+        root.Msaa3D = Number("--fx-aa", 2f) switch
+        {
+            0f => Viewport.Msaa.Disabled,
+            4f => Viewport.Msaa.Msaa4X,
+            _ => Viewport.Msaa.Msaa2X,
+        };
+        root.Scaling3DScale = Number("--fx-scale", 1f);
+        root.Scaling3DMode = root.Scaling3DScale < 1f ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
+        _dust = new DustStage();
+        AddChild(_dust);
+        _dust.Choose(_args.GetValueOrDefault("--fx-map", "verge"));
+        var env = _dust.Env();
+        env.HasDust = Number("--fx-dust", 1f) > 0f;
+        env.DustDensity = Number("--fx-density", 1f);
+        env.DustBrightness = Number("--fx-brightness", 1f);
+        _sky.SetSector(1, env);
+        GetNode<SectorEnvironment>("SectorEnvironment").Apply(1, env, _dust.AddRocks());
+        FrameDust();
+        foreach (
+            var (model, length, at) in new[]
+            {
+                ("ic_fighter", 5.5f, new Vector3(-5f, -3f, -15f)),
+                ("ic_bomber", 9.6f, new Vector3(24f, -4f, -60f)),
+                ("ic_scout", 4f, new Vector3(-40f, 12f, -140f)),
+            }
+        )
+            AddShip(model, length, _cam.GlobalTransform * at, 35f);
+    }
+
+    private void FrameDust() =>
+        _dust!.Frame(_cam, _args.GetValueOrDefault("--fx-view", "sun"), Number("--fx-speed", 0f) * (float)Math.Max(_age, 0));
+
+    private void WatchDust(double delta)
+    {
+        int drawn = Engine.GetFramesDrawn();
+        if (drawn == _drawn || _frame++ < SettleFrames || (!_sky.Settled && _age < 0))
+            return;
+        _drawn = drawn;
+        _age = Math.Max(_age, 0) + delta;
+        FrameDust();
+        if (_bench)
+        {
+            if (_benchFrames++ > 5)
+                _skyWorstFrame = Math.Max(_skyWorstFrame, delta);
+            _benchGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+            if (_age < 4.0)
+                return;
+            GD.Print(
+                $"FX_BENCH: {_age * 1000.0 / _benchFrames:0.00} ms per frame, slowest {_skyWorstFrame * 1000.0:0.0} ms, "
+                    + $"{_benchGpu / _benchFrames:0.00} ms GPU, over {_benchFrames} frames"
+            );
+            GetTree().Quit();
+        }
+        else if (_outDir != null && _nextShot < _times.Length && _age >= _times[_nextShot])
+            Capture(_times[_nextShot++]);
     }
 
     private void WatchTrail(double delta)
@@ -339,6 +411,11 @@ public partial class FxShowcase : Node3D
         if (_kind is "sky" or "sun")
         {
             WatchSky(delta);
+            return;
+        }
+        if (_dust != null)
+        {
+            WatchDust(delta);
             return;
         }
         if (_trail != null)

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
 
-// The per-sector shadow-occluder system: picks the bases + camera-near rocks that cast spin-tracking shadow
-// VOLUMES into the sector dust, caches their LOCAL-frame hull silhouettes, and drives the SectorEnvironment
+// The per-sector shadow-occluder system: picks the bases + camera-near rocks that cast shadows into the
+// sector dust, caches their LOCAL-frame outline points, and drives the SectorEnvironment
 // sun/dust/shadow renderer. The coordinator's ApplySectorEnv seeds a sector here (sun/dust + initial
 // occluders) and _Process re-gathers as the camera moves. A plain class (uses Godot math/mesh types, not a
 // Node). WarmAsteroidVariant is static so AssetPreloader can warm the mesh-hull cache during the splash.
@@ -22,23 +22,23 @@ public sealed class EnvironmentRenderer
     }
 
     // Shadow-casting occluders are chosen by CAMERA DISTANCE, not a flat count: every base in the sector
-    // plus the rocks near the camera cast a spin-tracking shadow volume into the dust. The set is
+    // plus the rocks near the camera cast a shadow into the dust (DustShadowMap). The set is
     // re-evaluated as the camera moves (throttled by OccluderRegatherStep). A big rock reaches from farther
     // (its shadow is larger); a generous nearest-N backstop keeps a dense belt from building a thicket.
     private const float ShadowOccluderRadius = 2500f; // base camera-distance cut for a rock to cast (world units)
     private const float OccluderRegatherStep = 150f; // re-select the occluder set only after the camera moves this far
-    private const int MaxShadowOccluders = 64; // safety backstop: keep at most the NEAREST this many in range
+    private const int MaxShadowOccluders = 256; // safety backstop: keep at most the NEAREST this many in range
     private readonly List<(Node3D Node, float D)> _occluderScratch = new(); // D = distance² to camera (bases sort first)
     private readonly List<(Node3D Node, Vector3[] LocalVerts)> _sectorEnvOccluders = new();
     private readonly Dictionary<Node3D, Vector3[]> _hullVertCache = new(); // per-node LOCAL hull verts (base hierarchies), built once
 
     private Vector3 _lastOccluderCamPos = new(float.MaxValue, float.MaxValue, float.MaxValue);
 
-    // Whether the current sector casts shadow volumes (has a sun + dust). The coordinator guards its
+    // Whether the current sector casts shadows (has a sun + dust). The coordinator guards its
     // per-frame re-gather on this so a sunless sector doesn't even compute a camera reference position.
     public bool CastsShadows => _sectorEnv is { CastsSectorShadows: true };
 
-    // Seed a sector: anchor the move-throttle at `refPos` and drive the sun + dust + initial shadow-volume
+    // Seed a sector: anchor the move-throttle at `refPos` and drive the sun + dust + initial occluder
     // set. Mirrors the coordinator's old ApplySectorEnv body (minus the Starscape backdrop, which stays).
     public void ApplySector(uint sector, SectorEnv? env, Vector3 refPos)
     {
@@ -46,13 +46,13 @@ public sealed class EnvironmentRenderer
         _sectorEnv?.Apply(sector, env, GatherShadowOccluders(sector, refPos));
     }
 
-    // A sector row just streamed in (Welcome / MsgReveal): queue its dust clouds for a hidden,
-    // one-per-frame prewarm build so the first warp there only toggles visibility.
+    // A sector row just streamed in (Welcome / MsgReveal): bake its dust in the background, a slice
+    // per frame, so the first warp there only switches to it.
     public void PrewarmSector(uint sector, SectorEnv? env) => _sectorEnv?.PrewarmDust(sector, env);
 
     // Camera-distance occluder re-scan, throttled to when the camera has actually moved a meaningful step.
-    // Sun + dust are static per sector, so this refreshes ONLY the shadow-volume set (SectorEnvironment
-    // builds/frees just the delta). Gated on the sector actually casting shadows so sunless sectors idle.
+    // Sun + dust are static per sector, so this refreshes ONLY the set that casts shadows. Gated on the sector
+    // actually casting them so sunless sectors idle.
     public void Tick(Vector3 refPos, uint viewSector)
     {
         if (_sectorEnv is not { CastsSectorShadows: true })
@@ -64,7 +64,7 @@ public sealed class EnvironmentRenderer
     }
 
     // World teardown (WorldRenderer.Reset): drop the sector-env cache so the fresh Welcome rebuilds the
-    // shadow volumes even for the same sector id (they parent to rock nodes Reset frees).
+    // dust even for the same sector id (Reset frees the rocks that shade it).
     public void Invalidate() => _sectorEnv?.Invalidate();
 
     // Force the next Tick to re-gather the occluder set regardless of camera movement. Called when the
@@ -82,7 +82,7 @@ public sealed class EnvironmentRenderer
     // The shadow-casting occluders for `sector` given a camera/reference position: every base in the sector
     // (few, always worth a shadow) plus the nearest rocks within ShadowOccluderRadius (extended by each
     // rock's own radius so large rocks reach farther). Each is (its node, its LOCAL-frame hull vertices) for
-    // SectorEnvironment to bake a spin-tracking shadow volume parented to the node. Nearest-first, backstopped.
+    // DustShadowMap to draw at its current pose. Nearest-first, backstopped.
     private List<(Node3D Node, Vector3[] LocalVerts)> GatherShadowOccluders(uint sector, Vector3 refPos)
     {
         _occluderScratch.Clear();
@@ -119,8 +119,7 @@ public sealed class EnvironmentRenderer
     // Cache the (static, LOCAL-frame) hull verts per node so the throttled re-gather doesn't re-walk a
     // rock's meshes every time it re-selects the set. A lone-mesh occluder (every rock) collapses to the
     // mesh's own extremes — identical for every instance sharing a variant Mesh, so those share the
-    // static per-mesh cache directly (one array per variant, which also lets SectorEnvironment share one
-    // baked shadow volume per variant). Hierarchies stay node-keyed; cleared on world teardown.
+    // static per-mesh cache directly. Hierarchies stay node-keyed; cleared on world teardown.
     private Vector3[] HullVertsFor(Node3D node)
     {
         if (node is MeshInstance3D { Mesh: Mesh mesh } && !HasMeshDescendant(node))
@@ -145,8 +144,8 @@ public sealed class EnvironmentRenderer
     private static bool InSector(Node3D n, uint sector) => SectorView.InSector(n, sector);
 
     // Collect an occluder's silhouette-relevant vertices in the occluder NODE's LOCAL frame, reduced to
-    // directional extremes. Local (not world) so the baked shadow volume can parent to the node and tumble
-    // with it — the shader re-derives the world silhouette each frame. Walks every MeshInstance3D under
+    // directional extremes. Local (not world) so that one set of points serves the rock however it has
+    // tumbled since. Walks every MeshInstance3D under
     // `node` (a rock IS one; a base is a small hierarchy) so both come from their actual meshes.
     private static readonly List<Vector3> _hullVertScratch = new();
 
@@ -155,7 +154,7 @@ public sealed class EnvironmentRenderer
         _hullVertScratch.Clear();
         Transform3D rootInv = node.GlobalTransform.AffineInverse();
         CollectMeshVerts(node, rootInv, _hullVertScratch);
-        return _hullVertScratch.Count >= 4 ? ShadowVolume.Extremes(_hullVertScratch, 48) : Array.Empty<Vector3>();
+        return _hullVertScratch.Count >= 4 ? ShadowOutline.Extremes(_hullVertScratch, 48) : Array.Empty<Vector3>();
     }
 
     // Per-mesh LOCAL 48-direction extreme vertices. The raw surface readback (SurfaceGetArrays over
@@ -171,7 +170,7 @@ public sealed class EnvironmentRenderer
             return cached;
         var pts = new List<Vector3>();
         CollectSurfaceVerts(mesh, Transform3D.Identity, pts);
-        var ext = pts.Count >= 4 ? ShadowVolume.Extremes(pts, 48) : Array.Empty<Vector3>();
+        var ext = pts.Count >= 4 ? ShadowOutline.Extremes(pts, 48) : Array.Empty<Vector3>();
         _meshExtremes[mesh] = ext;
         return ext;
     }
@@ -183,7 +182,7 @@ public sealed class EnvironmentRenderer
             // The mesh's cached extremes into the occluder-root's local frame: undo the root, apply the
             // sub-mesh's own world placement. For a lone-mesh rock (mi is the root) this collapses to the
             // mesh extremes themselves. Extremes-of-transformed-extremes is the same 48-direction
-            // approximation the shadow volumes already live with.
+            // approximation the dust shadows already live with.
             Transform3D x = rootInv * mi.GlobalTransform;
             foreach (var v in MeshExtremesOf(mesh))
                 outVerts.Add(x * v);

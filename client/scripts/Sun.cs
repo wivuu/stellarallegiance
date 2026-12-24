@@ -50,6 +50,16 @@ public partial class Sun : MeshInstance3D
         _glare.DiscRadius = disc * 0.5f / Distance;
     }
 
+    // The dust between the camera and the sky, null for none.
+    public void SetDust(DustVolumes.Sector? dust)
+    {
+        _glare.SetDust(dust);
+        if (dust != null)
+            dust.FeedTo(_mat);
+        else
+            _mat.SetShaderParameter("dust_extinction", 0f);
+    }
+
     // Re-read direction, colour and strength after SectorEnvironment turned the light for a sector.
     public void RefreshFromLight()
     {
@@ -78,19 +88,27 @@ public partial class Sun : MeshInstance3D
     }
 
     // Limb darkening: a real star is dimmer and redder toward its edge.
-    private const string DiscShader = """
-        shader_type spatial;
-        render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-        uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.7);
-        uniform float energy = 16.0;
-        void vertex() {
-        	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-        }
-        void fragment() {
-        	float r = length(UV * 2.0 - 1.0);
-        	float edge = 1.0 - smoothstep(1.0 - 2.0 * fwidth(r), 1.0, r);
-        	float mu = sqrt(max(1.0 - r * r, 0.0));
-        	ALBEDO = mix(tint, vec3(1.0), 0.35 + 0.5 * mu) * (0.35 + 0.65 * mu) * energy * edge;
-        }
-        """;
+    private const string DiscShader =
+        """
+            shader_type spatial;
+            render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+
+            """
+        + DustShaders.Extinction
+        + """
+
+            varying flat float v_clear;
+            uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.7);
+            uniform float energy = 16.0;
+            void vertex() {
+            	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+            	v_clear = through_dust(CAMERA_POSITION_WORLD, normalize(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD));
+            }
+            void fragment() {
+            	float r = length(UV * 2.0 - 1.0);
+            	float edge = 1.0 - smoothstep(1.0 - 2.0 * fwidth(r), 1.0, r);
+            	float mu = sqrt(max(1.0 - r * r, 0.0));
+            	ALBEDO = mix(tint, vec3(1.0), 0.35 + 0.5 * mu) * (0.35 + 0.65 * mu) * energy * edge * v_clear;
+            }
+            """;
 }

@@ -297,7 +297,7 @@ public partial class WorldRenderer
 
     private ShipController? _ship; // sibling; lazily resolved for the live latency readout
     private Starscape? _starscape; // sibling; repaints the backdrop as the local sector changes
-    private EnvironmentRenderer _environment = null!; // sun + 3D dust + shadow-volume occluders (owns the SectorEnvironment sibling)
+    private EnvironmentRenderer _environment = null!; // sun + 3D dust + shadow occluders (owns the SectorEnvironment sibling)
     private DefRegistry _defs = null!; // sibling; runtime ship/weapon/base defs the local ship predicts from
 
     // The authoritative match clock (server tick + phase/winner), mirrored from each MsgMatch snapshot.
@@ -617,7 +617,7 @@ public partial class WorldRenderer
     // match/sector/team bookkeeping to its pre-connection defaults.
     public void Reset()
     {
-        // Shadow volumes parent to the rock nodes freed just below; drop the sector-env cache so the fresh
+        // The rocks that shade the dust are freed just below; drop the sector-env cache so the fresh
         // Welcome rebuilds them (the same-sector dedup would otherwise skip the post-reconnect re-apply).
         _environment.Invalidate();
 

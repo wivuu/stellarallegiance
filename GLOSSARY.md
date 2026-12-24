@@ -310,14 +310,8 @@ palette, cloud direction/size and star brightness of the client's procedural sky
 client already receives concrete rocks), and `dust`. **Dust clouds** are procedurally *distributed*
 (YAML sets count/size/coverage/density/color + attenuation; the server seeds the actual clouds
 deterministically on a dedicated RNG so they never perturb asteroid/aleph placement). Sun/nebula/dust
-stream to the client per sector; the client renders each dust cloud as a **3D entity** — a `MultiMesh`
-of soft billboard "puffs" (one MultiMesh per cloud) whose puffs are placed along a **ridged fractal-noise
-(fbm) field ported from the original nebula sky shader**, so a cloud clumps into wispy filaments
-rather than a round ball. A custom billboard shader adds per-puff **fbm noise** (cloudy internal texture)
-and reads the per-instance colour; each puff gets a two-tone **colour variation** plus **sun shading
-baked in** (sun-facing side of the cloud bright, far side in shadow — the sector sun is static). It
-**never touches Godot's volumetric fog** (an earlier global-fog + `FogVolume` attempt tinted every
-ship/asteroid instead of drawing clouds and was removed). **God rays** are a **screen-space crepuscular
+stream to the client per sector, which draws the dust as a ray-marched volume (see [[Dust Volume]]).
+**God rays** are a **screen-space crepuscular
 pass** (`GodRayShaderCode`) on a CanvasLayer below the HUD: it smears the bright sun + sunlit dust into
 shafts and only amplifies already-bright pixels, so it never flat-tints geometry; driven by
 `sun.god-rays`.
@@ -332,10 +326,31 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
   - `server/Sim/World.cs` — `DustCloud`/`DustClouds`, `SeedDustClouds` (own RNG), belt overrides threaded into `SeedAsteroid*`
   - `server/Sim/Simulation.Vision.cs` — `DustVisionMult`/`SegmentSphereChord`, `_dustClouds`/`_dustFloor` cache
   - `server/Net/Protocol.cs` — `WriteSectorEnv` appended to `WriteSectorStatic` (Welcome + `MsgReveal`); proto v25
-  - `client/scripts/SectorEnvironment.cs` — sun + 3D dust (`MultiMesh` fractal billboard puffs, custom shader: noise + colour variation + baked sun shading) + screen-space god rays; `Starscape.cs` — the nebula
+  - `client/scripts/SectorEnvironment.cs` — sun, dust and screen-space god rays; `Starscape.cs` — the nebula
   - `client/scripts/WorldRenderer.cs` — `ApplySectorEnv` seam (routes every sector transition, AND `NetAddSector` when the viewed sector's own row lands after it was painted — so a client that never changes sector still gets the authored look)
 - **Related:** [[Fog of War (Team Vision)]], [[YAML Content Pipeline]], [[MsgWelcome]]
 - **Notes:** Belt tuning is server-only; only sun/nebula/dust-visual + the seeded cloud list ride the wire
+
+### Dust Volume
+A dusty sector on screen. The streamed clouds are warped and torn by fractal noise into one 3D texture per
+sector, together with how much sunlight and skylight reaches each point of it; every frame, half-resolution rays
+are marched through that and stop at the depth buffer, so ships and rocks sink into the dust instead of being
+covered by it. Rocks and stations shade it through a sun-space map of their outlines. It is drawn before anything
+transparent, so engine glows, bolts and gates shine through it undimmed; the sun disc and its glare dim
+themselves (`DustShaders.Extinction`). `dust.amount` and `dust.opacity` set how thick it is and how
+far radar reaches through it, `dust.density` the drawn thickness alone. `dust.color`, the sun's keys and
+`dust.brightness` set how bright it is. Needs the RenderingDevice, like the nebula: no dust when headless.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/world/DustShaders.cs` — all of its GLSL, step by step
+  - `client/scripts/world/DustVolumes.cs` — per-sector bake (a slice per frame as sector rows arrive)
+  - `client/scripts/world/DustEffect.cs` — the `CompositorEffect` that draws it into the main view and the scope
+  - `client/scripts/world/DustShadowMap.cs` — rock and station shadows, drawn on a worker thread
+  - `client/scripts/DustField.cs` — the motes sliding past the ship, denser and tinted inside a cloud
+  - `client/scripts/DustStage.cs` — `FxShowcase --fx=dust`: stills and GPU timings of stock dusty sectors
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]], [[Sun Glare]]
+- **Notes:** In a compositor callback under MSAA only the multisampled depth buffer is filled in, and
+  `GetCamProjection` already has reversed depth in it.
 
 ### Sun Glare
 What the sun does inside the camera: glare, aperture rays, lens reflections, and an exposure that closes down
@@ -1335,11 +1350,11 @@ Master 3D scene renderer: camera, world geometry, ships, projectiles, effects.
 - **Notes:** Uses Godot 4.6 .NET; GLB models imported per-hull
 
 ### Sector-Entrance Streaming (Time-Sliced Inserts & Prewarm)
-How the client absorbs a heavy sector (dense belt + dust) without dropping frames as things appear. Welcome/MsgReveal rock rows are QUEUED, not inserted — `AsteroidRenderer.DrainInserts` spends a per-frame time budget (bigger pre-spawn and under the warp flash, small in open flight; a ~200-rock belt used to stall one frame ~0.5s). Dust clouds build ONCE per sector into hidden per-sector roots (prewarmed one cloud/frame as sector rows stream; `SectorEnvironment.ShowDust` just toggles visibility on entry). Shadow-volume meshes and hull-vert extremes are cached per MESH (all rocks of a variant share one baked volume), and `AssetPreloader` warms base/ship GLBs + SimModels + BVHs at boot so first-sight inserts don't cold-load.
+How the client absorbs a heavy sector (dense belt + dust) without dropping frames as things appear. Welcome/MsgReveal rock rows are QUEUED, not inserted — `AsteroidRenderer.DrainInserts` spends a per-frame time budget (bigger pre-spawn and under the warp flash, small in open flight; a ~200-rock belt used to stall one frame ~0.5s). Dust is baked ONCE per sector, a slice per frame as sector rows stream, and `SectorEnvironment.ShowDust` just switches to it on entry. The outline points that cast shadows are cached per MESH, and `AssetPreloader` warms base/ship GLBs + SimModels + BVHs at boot so first-sight inserts don't cold-load.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/world/AsteroidRenderer.cs` — pending-row queue + `DrainInserts` budget drain
-  - `client/scripts/SectorEnvironment.cs` — per-sector dust roots, prewarm queue, shadow-volume cache
+  - `client/scripts/SectorEnvironment.cs` — switches the sector's dust ([[Dust Volume]])
   - `client/scripts/world/EnvironmentRenderer.cs` — per-mesh occluder extremes cache, `WarmModelScene`
   - `client/scripts/AssetPreloader.cs` — boot-time GLB/SimModel/BVH warming (asteroids + bases + ships)
 - **Related:** [[WorldRenderer]], [[Fog of War]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]

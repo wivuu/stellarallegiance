@@ -614,6 +614,8 @@ public sealed partial class DustEnvWire
 {
     public Vec3 Color;
     public float Opacity = 1f;
+    public float Density = 1f; // multiplier on the drawn thickness only; radar ignores it
+    public float Brightness = 1f; // multiplier on how brightly the dust is lit
 
     [WireCount(WireWidth.U16)]
     public DustCloudWire[] Clouds = Array.Empty<DustCloudWire>();

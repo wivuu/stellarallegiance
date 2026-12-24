@@ -882,6 +882,8 @@ public sealed class FrameApplier
             env.DustColorG = dust.Color.Y;
             env.DustColorB = dust.Color.Z;
             env.DustOpacity = dust.Opacity;
+            env.DustDensity = dust.Density;
+            env.DustBrightness = dust.Brightness;
             var clouds = new DustCloud[dust.Clouds.Length];
             for (int i = 0; i < clouds.Length; i++)
                 clouds[i] = new DustCloud

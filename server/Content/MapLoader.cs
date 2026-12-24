@@ -175,6 +175,12 @@ public sealed class DustDef
     /// <summary>0..1 how heavily the dust cuts radar/vision sightlines; omitted defaults to 1.</summary>
     public double? Opacity { get; set; }
 
+    /// <summary>How thick the dust is drawn, 0.1 to 3; omitted defaults to 1. Visual only: radar ignores it.</summary>
+    public double? Density { get; set; }
+
+    /// <summary>How brightly the dust is lit, 0 to 3; omitted defaults to 1. Visual only.</summary>
+    public double? Brightness { get; set; }
+
     /// <summary>Dust particle color as [r, g, b].</summary>
     public double[]? Color { get; set; }
 
@@ -367,6 +373,8 @@ public static class MapLoader
                 {
                     Amount = Math.Clamp(F(e.Dust.Amount) ?? 0.6f, 0f, 1f),
                     Opacity = Math.Clamp(F(e.Dust.Opacity) ?? 1f, 0f, 1f),
+                    Density = InRange(e.Dust.Density, 0.1, 3, "dust", "density", sectorId) ?? 1f,
+                    Brightness = InRange(e.Dust.Brightness, 0, 3, "dust", "brightness", sectorId) ?? 1f,
                     Color = ToVec3(e.Dust.Color),
                     Seed = e.Dust.Seed,
                 },

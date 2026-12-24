@@ -53,6 +53,14 @@ public partial class SunGlare : MeshInstance3D
         _mat.SetShaderParameter("tint", tint);
     }
 
+    public void SetDust(DustVolumes.Sector? dust)
+    {
+        if (dust != null)
+            dust.FeedTo(_mat);
+        else
+            _mat.SetShaderParameter("dust_extinction", 0f);
+    }
+
     public override void _ExitTree() => RenderingServer.GlobalShaderParameterSet(Dazzle, 0f);
 
     public void Track(Camera3D cam, float delta)
@@ -74,6 +82,7 @@ public partial class SunGlare : MeshInstance3D
             if (inView > 0f && _world != null)
                 clear = _world.Bolts.SunVisibility(cam.GlobalPosition, Sun.SkyDirection);
             _mat.SetShaderParameter("sun_at", at);
+            _mat.SetShaderParameter("to_sun", Sun.SkyDirection);
             _mat.SetShaderParameter("half_view", half);
             _mat.SetShaderParameter("disc", DiscRadius);
             _mat.SetShaderParameter("offscreen_clear", clear);
@@ -92,87 +101,94 @@ public partial class SunGlare : MeshInstance3D
         RenderingServer.GlobalShaderParameterSet(Dazzle, _dazzle);
     }
 
-    private const string GlareShader = """
-        shader_type spatial;
-        render_mode unshaded, blend_add, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+    private const string GlareShader =
+        """
+            shader_type spatial;
+            render_mode unshaded, blend_add, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
-        uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-        uniform vec3 tint : source_color = vec3(1.0, 0.8, 0.5);
-        // The picture as a plane one unit in front of the camera: positions on it are tangents of angles.
-        uniform vec2 sun_at;
-        uniform vec2 half_view = vec2(1.0);
-        uniform float disc = 0.01;            // angular radius of the sun
-        uniform float strength = 1.0;
-        uniform float offscreen_clear = 1.0;  // used when no part of the disc is in the picture
+            """
+        + DustShaders.Extinction
+        + """
 
-        varying flat float v_clear;
+            uniform vec3 to_sun = vec3(0.0, 1.0, 0.0);
+            uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+            uniform vec3 tint : source_color = vec3(1.0, 0.8, 0.5);
+            // The picture as a plane one unit in front of the camera: positions on it are tangents of angles.
+            uniform vec2 sun_at;
+            uniform vec2 half_view = vec2(1.0);
+            uniform float disc = 0.01;            // angular radius of the sun
+            uniform float strength = 1.0;
+            uniform float offscreen_clear = 1.0;  // used when no part of the disc is in the picture
 
-        void vertex() {
-        	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
-        	// Share of the disc that nothing covers: 48 points on a spiral, evenly spread over its area.
-        	float seen = 0.0, total = 0.0;
-        	for (int i = 0; i < 48; i++) {
-        		float a = float(i) * 2.39996;
-        		vec2 p = sun_at + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 48.0) * disc;
-        		vec2 uv = vec2(p.x, -p.y) / half_view * 0.5 + 0.5;
-        		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
-        		total += 1.0;
-        		seen += step(textureLod(depth_tex, uv, 0.0).r, 0.0); // reversed depth: 0 = nothing drawn
-        	}
-        	v_clear = total > 0.0 ? seen / total : offscreen_clear;
-        }
+            varying flat float v_clear;
 
-        // Light spread along one line through the sun: thin, brightest near the disc.
-        float ray(vec2 v, float angle, float width, float reach) {
-        	vec2 d = vec2(cos(angle), sin(angle));
-        	float along = abs(dot(v, d)), across = abs(d.x * v.y - d.y * v.x);
-        	return exp(-across / width) * exp(-along / reach);
-        }
+            void vertex() {
+            	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+            	// Share of the disc that nothing covers: 48 points on a spiral, evenly spread over its area.
+            	float seen = 0.0, total = 0.0;
+            	for (int i = 0; i < 48; i++) {
+            		float a = float(i) * 2.39996;
+            		vec2 p = sun_at + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 48.0) * disc;
+            		vec2 uv = vec2(p.x, -p.y) / half_view * 0.5 + 0.5;
+            		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
+            		total += 1.0;
+            		seen += step(textureLod(depth_tex, uv, 0.0).r, 0.0); // reversed depth: 0 = nothing drawn
+            	}
+            	v_clear = total > 0.0 ? seen / total : offscreen_clear;
+            	v_clear *= through_dust(CAMERA_POSITION_WORLD, to_sun);
+            }
 
-        // An image of the aperture: a soft six-sided disc, a little brighter at the rim.
-        float iris(vec2 v, float r) {
-        	vec2 a = abs(v);
-        	float d = mix(max(a.x * 0.866 + a.y * 0.5, a.y), length(v), 0.45) / r;
-        	return (1.0 - smoothstep(0.90, 1.04, d)) * (0.45 + 0.55 * d * d);
-        }
-        // The same, with the colours split the way a lens edge does.
-        vec3 ghost(vec2 p, float along, float r, vec3 colour) {
-        	vec2 v = p + sun_at * along;
-        	return colour * vec3(iris(v, r * 0.96), iris(v, r), iris(v, r * 1.05));
-        }
+            // Light spread along one line through the sun: thin, brightest near the disc.
+            float ray(vec2 v, float angle, float width, float reach) {
+            	vec2 d = vec2(cos(angle), sin(angle));
+            	float along = abs(dot(v, d)), across = abs(d.x * v.y - d.y * v.x);
+            	return exp(-across / width) * exp(-along / reach);
+            }
 
-        void fragment() {
-        	vec2 p = (SCREEN_UV * 2.0 - 1.0) * vec2(half_view.x, -half_view.y);
-        	vec2 v = p - sun_at;
-        	float t = length(v);
-        	float s2 = disc * disc;
+            // An image of the aperture: a soft six-sided disc, a little brighter at the rim.
+            float iris(vec2 v, float r) {
+            	vec2 a = abs(v);
+            	float d = mix(max(a.x * 0.866 + a.y * 0.5, a.y), length(v), 0.45) / r;
+            	return (1.0 - smoothstep(0.90, 1.04, d)) * (0.45 + 0.55 * d * d);
+            }
+            // The same, with the colours split the way a lens edge does.
+            vec3 ghost(vec2 p, float along, float r, vec3 colour) {
+            	vec2 v = p + sun_at * along;
+            	return colour * vec3(iris(v, r * 0.96), iris(v, r), iris(v, r * 1.05));
+            }
 
-        	// Glare: falls with the square of the distance, white-hot near the disc and its own colour beyond.
-        	float near = 1.6 * s2 / (t * t + s2 * 0.8);
-        	float wide = 0.020 * exp(-t * 2.2);
-        	vec3 c = mix(tint, vec3(1.0), clamp(near * 0.9 - 0.1, 0.0, 0.85)) * near + tint * wide;
+            void fragment() {
+            	vec2 p = (SCREEN_UV * 2.0 - 1.0) * vec2(half_view.x, -half_view.y);
+            	vec2 v = p - sun_at;
+            	float t = length(v);
+            	float s2 = disc * disc;
 
-        	// Aperture rays: six long ones, and a crown of fine ones that ends close to the disc.
-        	float rays = 0.0;
-        	for (int i = 0; i < 3; i++) // no two the same length: a real aperture is never quite even
-        		rays += ray(v, 0.26 + float(i) * 1.0472, 0.0014 + 0.07 * disc, disc * (3.6 + 1.1 * float(i)));
-        	float a = atan(v.y, v.x);
-        	float crown = pow(0.5 + 0.5 * sin(a * 23.0 + 1.7 * sin(a * 7.0)), 6.0) + 0.7 * pow(0.5 + 0.5 * sin(a * 41.0 + 2.3 * sin(a * 5.0)), 8.0);
-        	c += mix(tint, vec3(1.0), 0.25) * (rays * 0.42 + crown * 0.22 * exp(-t / (disc * 2.6)));
+            	// Glare: falls with the square of the distance, white-hot near the disc and its own colour beyond.
+            	float near = 1.6 * s2 / (t * t + s2 * 0.8);
+            	float wide = 0.020 * exp(-t * 2.2);
+            	vec3 c = mix(tint, vec3(1.0), clamp(near * 0.9 - 0.1, 0.0, 0.85)) * near + tint * wide;
 
-        	// Reflections between the lens elements, on the line from the sun through the middle.
-        	vec3 g = ghost(p, 0.35, 0.050, vec3(0.9, 0.55, 0.25)) * 0.9
-        		+ ghost(p, 0.62, 0.028, vec3(0.35, 0.8, 0.55)) * 1.3
-        		+ ghost(p, 1.05, 0.105, vec3(0.30, 0.42, 0.9)) * 0.55
-        		+ ghost(p, 1.45, 0.060, vec3(0.7, 0.35, 0.75)) * 0.7
-        		+ ghost(p, -0.45, 0.036, vec3(0.45, 0.65, 0.9)) * 0.8;
-        	// They crowd into the disc when it is centred, where a real lens shows none.
-        	c += g * mix(tint, vec3(1.0), 0.5) * 0.018 * smoothstep(0.04, 0.35, length(sun_at));
+            	// Aperture rays: six long ones, and a crown of fine ones that ends close to the disc.
+            	float rays = 0.0;
+            	for (int i = 0; i < 3; i++) // no two the same length: a real aperture is never quite even
+            		rays += ray(v, 0.26 + float(i) * 1.0472, 0.0014 + 0.07 * disc, disc * (3.6 + 1.1 * float(i)));
+            	float a = atan(v.y, v.x);
+            	float crown = pow(0.5 + 0.5 * sin(a * 23.0 + 1.7 * sin(a * 7.0)), 6.0) + 0.7 * pow(0.5 + 0.5 * sin(a * 41.0 + 2.3 * sin(a * 5.0)), 8.0);
+            	c += mix(tint, vec3(1.0), 0.25) * (rays * 0.42 + crown * 0.22 * exp(-t / (disc * 2.6)));
 
-        	// Less than one step of the final picture, so the slow falloff does not show bands.
-        	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-        	c *= strength * v_clear;
-        	ALBEDO = max(c + c * dither * 0.12, vec3(0.0));
-        }
-        """;
+            	// Reflections between the lens elements, on the line from the sun through the middle.
+            	vec3 g = ghost(p, 0.35, 0.050, vec3(0.9, 0.55, 0.25)) * 0.9
+            		+ ghost(p, 0.62, 0.028, vec3(0.35, 0.8, 0.55)) * 1.3
+            		+ ghost(p, 1.05, 0.105, vec3(0.30, 0.42, 0.9)) * 0.55
+            		+ ghost(p, 1.45, 0.060, vec3(0.7, 0.35, 0.75)) * 0.7
+            		+ ghost(p, -0.45, 0.036, vec3(0.45, 0.65, 0.9)) * 0.8;
+            	// They crowd into the disc when it is centred, where a real lens shows none.
+            	c += g * mix(tint, vec3(1.0), 0.5) * 0.018 * smoothstep(0.04, 0.35, length(sun_at));
+
+            	// Less than one step of the final picture, so the slow falloff does not show bands.
+            	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+            	c *= strength * v_clear;
+            	ALBEDO = max(c + c * dither * 0.12, vec3(0.0));
+            }
+            """;
 }

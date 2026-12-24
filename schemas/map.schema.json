@@ -383,6 +383,20 @@
                     ],
                     "description": "0..1 how heavily the dust cuts radar/vision sightlines; omitted defaults to 1."
                   },
+                  "density": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How thick the dust is drawn, 0.1 to 3; omitted defaults to 1. Visual only: radar ignores it."
+                  },
+                  "brightness": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How brightly the dust is lit, 0 to 3; omitted defaults to 1. Visual only."
+                  },
                   "color": {
                     "type": [
                       "array",
