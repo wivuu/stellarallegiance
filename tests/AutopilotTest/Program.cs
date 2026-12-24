@@ -38,6 +38,9 @@
 //      then aligns and creeps in slow rather than sliding through the door in Transit.
 //   5c. Friendly base override + re-engage: engage on an occluded start, a manual yaw disengages
 //      mid-dock, then a fresh engage resets the dock phase/door and the ship still docks.
+//   5d. Slow turners: a Bomber (garrison, shipyard) and a Devastator (shipyard) dock from every side, and
+//      with an asteroid on the way in. The scenarios above fly a Scout, which turns too fast to show an
+//      approach that thrusts before the nose is round.
 //   6. Aleph transit: waypoint in an adjacent sector → the ship warps (SectorId changes) then arrives.
 //   7. Avoidance: a rock planted on the line to the waypoint → the ship never intersects it and still arrives.
 //   8. Determinism: the same waypoint scenario twice → bit-identical final position.
@@ -659,6 +662,98 @@ foreach (
         "override+re-engage: the docked player was returned to the spawn menu",
         "override+re-engage: the player still owns a flying ship after docking"
     );
+}
+
+// ---- 5d. Slow-turning hulls dock from every side ---------------------------------------------------
+// Regression: Transit used to thrust while the nose was still far off its aim, so a 20 deg/s hull slid
+// sideways out of the door corridor, turned back and repeated — often forever.
+{
+    const byte GarrisonType = 0;
+    const byte ShipyardType = 3;
+    const int DockTickLimit = 90 * 30; // 90 s at 30 Hz; the slowest clean run takes about half of it
+    var starts = new (string Label, Vec3 Offset)[]
+    {
+        ("+X", new Vec3(500f, 3f, 0f)),
+        ("-X", new Vec3(-500f, 3f, 0f)),
+        ("+Z", new Vec3(0f, 0f, 500f)),
+        ("-Z", new Vec3(0f, -32f, -500f)),
+        ("above", new Vec3(0f, 500f, 0f)),
+        ("below", new Vec3(0f, -500f, 0f)),
+        ("oblique 1", new Vec3(-300f, 200f, 300f)),
+        ("oblique 2", new Vec3(300f, -200f, -300f)),
+        ("oblique 3", new Vec3(-250f, -250f, -250f)),
+        ("oblique 4", new Vec3(250f, 250f, 250f)),
+    };
+    (string Label, Vec3 Offset) insideBay = ("inside the bay", new Vec3(-10f, -8f, 0f));
+
+    // Ticks until the autopilot docks `hull` at a lone base of `baseType`, or -1 if it never does.
+    int TicksToDock(string hull, byte baseType, Vec3 offset, Vec3? rockAt = null)
+    {
+        var content = ContentLoader.Load(stockPath, worldPath);
+        byte cls = (byte)content.Ships.First(s => s.Name == hull).ClassId;
+        // Base defs are passed so every base type gets its own radius (BootSim only needs the garrison's).
+        var world = new World(77, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships, content.Bases);
+        var sim = new Simulation(world, content)
+        {
+            PigsEnabled = false,
+            MinersEnabled = false,
+            ShieldsEnabled = false,
+            FogEnabled = false,
+        };
+        sim.StartMatch();
+        sim.World.TeamStates[0].UnlockedClasses.Add(cls);
+        sim.World.TeamStates[0].Credits = 100000;
+        // Launch from a shipyard elsewhere: the Devastator cannot launch from a garrison.
+        ulong launchBase = sim.World.CreateBase(0, ShipyardType, EmptySector + 1, default);
+        sim.EnqueueJoin(1, 0, cls, Array.Empty<(uint, byte)>(), launchBase);
+        sim.Step();
+        var ship = sim.Ships.First(s => s.OwnerClientId == 1);
+        ulong shipId = ship.ShipId;
+
+        ulong target = sim.World.CreateBase(0, baseType, EmptySector, default);
+        if (rockAt is { } rockPos)
+            sim.World.AddRockForTest(EmptySector, rockPos, radius: 35f);
+        PlaceAt(ship, EmptySector, offset);
+        sim.EnqueueSetAutopilot(1, mode: 1, kind: 1, id: target, sector: 0, pos: default);
+        for (int t = 0; t < DockTickLimit; t++)
+        {
+            sim.Step();
+            if (!sim.Ships.Any(s => s.ShipId == shipId))
+                return t;
+        }
+        return -1;
+    }
+
+    foreach (
+        var (hull, baseType, baseName) in new[]
+        {
+            ("Bomber", GarrisonType, "garrison"),
+            ("Bomber", ShipyardType, "shipyard"),
+            ("Devastator", ShipyardType, "shipyard"),
+        }
+    )
+    {
+        var cases = baseType == ShipyardType ? starts.Append(insideBay).ToArray() : starts;
+        var runs = cases.Select(c => (c.Label, Ticks: TicksToDock(hull, baseType, c.Offset))).ToArray();
+        var stuck = runs.Where(r => r.Ticks < 0).Select(r => r.Label).ToArray();
+        Check(
+            stuck.Length == 0,
+            $"slow turner: the {hull} docked at the {baseName} from all {runs.Length} starts (slowest {runs.Max(r => r.Ticks) / 30} s)",
+            $"slow turner: the {hull} never docked at the {baseName} from: {string.Join(", ", stuck)}"
+        );
+    }
+
+    // A rock on the straight line to the shipyard's capital entrance: avoidance turns the nose away from
+    // the door, and the turn-before-thrust rule must not read that as "not facing yet" and stall.
+    foreach (string hull in new[] { "Bomber", "Devastator" })
+    {
+        int ticks = TicksToDock(hull, ShipyardType, new Vec3(500f, 3f, 0f), rockAt: new Vec3(330f, 11f, 0f));
+        Check(
+            ticks >= 0,
+            $"slow turner: the {hull} flew around a rock on its approach and docked ({ticks / 30} s)",
+            $"slow turner: the {hull} never docked with a rock on its approach"
+        );
+    }
 }
 
 // ---- 6. Aleph transit: waypoint in an adjacent sector → warp, then arrive --------------------------
