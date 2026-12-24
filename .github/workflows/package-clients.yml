@@ -1,0 +1,222 @@
+name: Package clients
+
+# Builds the three desktop packages (Game Launcher + Godot client). release.yml calls this for a tag;
+# package-dryrun.yml calls it with `release: false` to try the same path by hand without publishing.
+#
+#   import ──► package (linux | macos | windows)
+#
+# Godot's import of the models takes 9 minutes on Linux and 35 on the macOS runner (every texture is
+# compressed for both desktop and Apple GPUs), and the result is the same on every OS. So one Linux job does
+# it and the packaging jobs unpack its output.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to stamp, without a leading v
+        type: string
+        required: true
+      prerelease:
+        description: Look for the delta base among the pre-releases too
+        type: boolean
+        default: false
+      release:
+        description: A real release - uses the caller's release-notes artifact and uploads the packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.8.0
+  REPO_URL: https://github.com/${{ github.repository }}
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_CLI_USE_MSBUILD_SERVER: 0
+  MSBUILDDISABLENODEREUSE: 1
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  import:
+    name: Import assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          # Single source of truth for the SDK: root global.json (>= 11.0.101, which also clears the
+          # Roslyn 5.9.0 floor tools/wire-gen needs). Bump it there, not here.
+          global-json-file: global.json
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: true
+          cache: true
+
+      - name: Restore client dependencies
+        run: dotnet restore client/stellarallegiance.csproj
+
+      # .glb.import sidecars are gitignored, so a fresh checkout has NO imported assets. An export without
+      # them packs un-imported GLBs, and every model silently falls back to its procedural placeholder
+      # (spheres for bases) at runtime.
+      - name: Import assets
+        run: |
+          godot --headless --path client --build-solutions --quit
+          godot --headless --path client --import
+          test -f client/assets/bases/ic_garrison.glb.import || { echo "::error::GLB import produced no sidecars — exported client would ship placeholder meshes"; exit 1; }
+
+      # Everything the import generated: its output, plus the gitignored sidecars and extracted textures next
+      # to the models. Not .godot/mono (the C# build) or .godot/editor, which belong to this machine.
+      - name: Pack the imported assets
+        run: |
+          git ls-files -z --others --ignored --exclude-standard -- client/assets > generated-files
+          tar -cf imported-assets.tar --null -T generated-files client/.godot/imported client/.godot/uid_cache.bin
+          ls -lh imported-assets.tar
+
+      - name: Upload the imported assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: imported-assets
+          path: imported-assets.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------------------------
+  # One Velopack package per OS: Game Launcher + Godot client. Host-OS only by necessity (macOS
+  # packages need codesign/pkgbuild; the launcher is NativeAOT on Windows + macOS). ALL of the real
+  # work is scripts/package-clients.ps1 — the same script a developer runs locally.
+  # ---------------------------------------------------------------------------------------------
+  package:
+    name: Package (${{ matrix.name }})
+    needs: import
+    runs-on: ${{ matrix.os }}
+    # The slowest OS (macOS: universal export + two AOT publishes) needs about 10 minutes. A headless Godot
+    # that never exits must not be allowed to sit on a runner for GitHub's default six hours.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, channel: linux }
+          - { name: macOS, os: macos-latest, channel: osx }
+          - { name: Windows, os: windows-latest, channel: win }
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      # Signing is optional and switched on purely by adding these secrets (docs/RELEASING.md).
+      MAC_APP_IDENTITY: ${{ secrets.MAC_APP_IDENTITY }}
+      MAC_INSTALL_IDENTITY: ${{ secrets.MAC_INSTALL_IDENTITY }}
+      MAC_NOTARY_PROFILE: ${{ secrets.MAC_NOTARY_PROFILE }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          # Single source of truth for the SDK: root global.json (>= 11.0.101, which also clears the
+          # Roslyn 5.9.0 floor tools/wire-gen needs). Bump it there, not here.
+          global-json-file: global.json
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: true
+          include-templates: true
+          cache: true
+
+      # vpk needs a system zstd for delta packages — without it, it silently writes bsdiff deltas that the
+      # updater REJECTS (package-clients.ps1 refuses to run in that state) — and mksquashfs for the AppImage.
+      - name: Linux prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zstd squashfs-tools libfontconfig1
+
+      - name: macOS prerequisites
+        if: runner.os == 'macOS'
+        run: brew list zstd >/dev/null 2>&1 || brew install zstd
+
+      - name: Restore tools and client dependencies
+        run: |
+          dotnet tool restore
+          dotnet restore client/stellarallegiance.csproj
+
+      - name: Download the imported assets
+        uses: actions/download-artifact@v8
+        with:
+          name: imported-assets
+
+      - name: Unpack the imported assets
+        run: |
+          tar -xf imported-assets.tar
+          rm imported-assets.tar
+
+      # Headless Godot can SIGSEGV (exit 139) during SHUTDOWN on the Windows runner after a successful
+      # build/import. Tolerate only that code here; the package script checks the real artifacts.
+      - name: Build the C# solution and check the import
+        run: |
+          touch build-started
+          for args in "--build-solutions --quit" "--import"; do
+            ec=0
+            godot --headless --path client $args || ec=$?
+            echo "godot $args exit: $ec"
+            if [ "$ec" -ne 0 ] && [ "$ec" -ne 139 ]; then exit "$ec"; fi
+          done
+          # Godot must accept the shared import as it is. If it imports models or textures again, this job is
+          # back to the 35 minutes it took on macOS, so stop and say so.
+          reimported=$(find client/.godot/imported -newer build-started \( -name '*.scn' -o -name '*.ctex' \) | wc -l)
+          if [ "$reimported" -ne 0 ]; then
+            find client/.godot/imported -newer build-started \( -name '*.scn' -o -name '*.ctex' \) | head -20
+            echo "::error::Godot imported $reimported model/texture files again instead of using the shared import"
+            exit 1
+          fi
+
+      - name: Download release notes
+        if: inputs.release
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      # The previous full package is the base the DELTA is generated against. A first-ever Velopack
+      # release finds nothing (that is fine: it ships without a delta). Stable tags diff against the last
+      # stable release, pre-release tags against the last pre-release.
+      - name: Fetch the previous release (delta base)
+        run: |
+          mkdir -p "build/releases/${{ matrix.channel }}"
+          dotnet vpk download github --repoUrl "$REPO_URL" --channel "${{ matrix.channel }}" \
+            --outputDir "build/releases/${{ matrix.channel }}" --token "${{ secrets.GITHUB_TOKEN }}" \
+            ${{ inputs.prerelease && '--pre' || '' }} \
+            || echo "::notice::no previous Velopack release for '${{ matrix.channel }}' — shipping without a delta"
+
+      - name: Package ${{ matrix.name }}
+        shell: pwsh
+        run: ./scripts/package-clients.ps1 -Version $env:VERSION ${{ inputs.release && '-ReleaseNotes notes.md' || '' }} -OutputDir "build/releases/${{ matrix.channel }}" -Ci
+
+      # Only THIS version's files travel on: the delta base fetched above is already on the last release.
+      - name: Drop the delta base
+        shell: pwsh
+        run: |
+          Get-ChildItem "build/releases/${{ matrix.channel }}" -Filter '*.nupkg' |
+            Where-Object { $_.Name -notlike "*-$env:VERSION-*" -and $_.Name -notlike "*-$env:VERSION.nupkg" } |
+            Remove-Item -Force -Verbose
+          Get-ChildItem "build/releases/${{ matrix.channel }}" | Format-Table Name, Length
+
+      - name: Upload ${{ matrix.name }} package
+        if: inputs.release
+        uses: actions/upload-artifact@v7
+        with:
+          name: velopack-${{ matrix.channel }}
+          path: build/releases/${{ matrix.channel }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

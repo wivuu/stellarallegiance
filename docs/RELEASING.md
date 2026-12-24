@@ -8,7 +8,7 @@ rather than built from source. Installed clients and listed game servers then up
 "How game servers update" below for the server's half (`docs/adr/0005`).
 
 ```
-prepare ──┬─► package (linux | macos | windows) ─────────────────┐
+prepare ──┬─► import ─► package (linux | macos | windows) ───────┐
           └─► package-server (x64 | arm64) ──┬───────────────────┼─► publish
                                              └─► server-image ───┘
 ```
@@ -127,6 +127,11 @@ Host-OS only: macOS packages need `codesign`/`pkgbuild`, and the launcher is Nat
 (no cross-OS AOT). Before touching `launcher/`, the package script or the Velopack version, run the
 **Package dry-run** workflow by hand — it runs the e2e on all three OSes, publishes nothing, and is the only
 way Windows gets verified without a Windows machine. No pull request or release runs it for you.
+Tick its **game** box to also export and package the real game on all three OSes, exactly as a release does.
+
+**The model import is shared.** Godot's import compresses every texture and takes far longer than the rest
+of packaging, so `package-clients.yml` runs it once on Linux and the three OS jobs unpack the result. A job
+fails if Godot imports a model or texture again, because that would quietly bring the old build times back.
 
 The two server scripts run on **any** Docker host, macOS included — the actual `dotnet publish` happens
 inside the SDK image (`server/Dockerfile`'s `publish-output` stage), so the produced `.AppImage` always
@@ -138,9 +143,8 @@ x64 and arm64 runners. It also runs only by hand.
 
 ## Rehearsing the pipeline
 
-The dry-run packs a stub game and never talks to GitHub Releases, so it cannot prove the Godot export, the
-upload or a real update from GitHub. After changing `release.yml`, the package script's export path or the
-Velopack version, rehearse with throw-away **pre-release** tags. A tag runs the workflow file of the commit
+The dry-run never uploads to GitHub Releases, so it cannot prove the upload or a real update from GitHub.
+After changing `release.yml` or the Velopack version, rehearse with throw-away **pre-release** tags. A tag runs the workflow file of the commit
 it points at, so this works from a branch — nothing has to be merged first.
 
 ```sh
