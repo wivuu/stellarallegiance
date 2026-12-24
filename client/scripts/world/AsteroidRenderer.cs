@@ -349,7 +349,7 @@ public sealed class AsteroidRenderer
             return cached;
 
         (Mesh? Mesh, float AuthoredRadius, Material? BaseMat) result = (null, 0f, null);
-        var scene = GD.Load<PackedScene>($"res://assets/asteroids/{variant}.glb");
+        var scene = GlbLoader.LoadScene($"res://assets/asteroids/{variant}.glb");
         if (scene?.Instantiate() is Node root)
         {
             if (FindMeshInstance(root) is MeshInstance3D mi && mi.Mesh is Mesh mesh)

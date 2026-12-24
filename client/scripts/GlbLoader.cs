@@ -20,6 +20,25 @@ public static class GlbLoader
     // falls back silently (the procedural placeholder) instead of spamming per spawn.
     private static readonly HashSet<string> _missing = [];
 
+    // Every scene loaded here, held for the life of the process. Dropping a scene's C# wrapper while
+    // AssetPreloader still has the same path queued is not safe in Godot 4.8 (godotengine/godot#112067):
+    // once the GC clears the wrapper, and until its finalizer has run, the resource cache still hands out
+    // the native scene, whose binding is left with a dead GC handle. AssetPreloader's LoadThreadedGet then
+    // logs "Handle is not initialized". If the finalizer wins instead, the GLB is read from disk again.
+    private static readonly Dictionary<string, PackedScene> _scenes = [];
+
+    // GD.Load a GLB scene and keep it (see _scenes), or null if it can't be loaded. Main thread only.
+    // Load model scenes through this, never with a bare GD.Load whose result is dropped.
+    public static PackedScene? LoadScene(string resPath)
+    {
+        if (_scenes.TryGetValue(resPath, out var kept))
+            return kept;
+        if (GD.Load<PackedScene>(resPath) is not { } scene)
+            return null;
+        _scenes[resPath] = scene;
+        return scene;
+    }
+
     // Instantiate the GLB at `resPath` as a Node3D, or null if it's absent/failed (the caller
     // then builds the procedural placeholder). Each call yields a fresh instance, so per-team
     // MaterialOverride and per-instance scaling don't leak across ships.
@@ -27,11 +46,7 @@ public static class GlbLoader
     {
         if (_missing.Contains(resPath))
             return null;
-        if (
-            ResourceLoader.Exists(resPath)
-            && GD.Load<PackedScene>(resPath) is PackedScene scene
-            && scene.Instantiate() is Node3D root
-        )
+        if (ResourceLoader.Exists(resPath) && LoadScene(resPath) is { } scene && scene.Instantiate() is Node3D root)
         {
             HideCollisionProxies(root);
             return root;
