@@ -172,12 +172,14 @@ jobs:
             echo "godot $args exit: $ec"
             if [ "$ec" -ne 0 ] && [ "$ec" -ne 139 ]; then exit "$ec"; fi
           done
-          # Godot must accept the shared import as it is. If it imports models or textures again, this job is
-          # back to the 35 minutes it took on macOS, so stop and say so.
-          reimported=$(find client/.godot/imported -newer build-started \( -name '*.scn' -o -name '*.ctex' \) | wc -l)
-          if [ "$reimported" -ne 0 ]; then
-            find client/.godot/imported -newer build-started \( -name '*.scn' -o -name '*.ctex' \) | head -20
-            echo "::error::Godot imported $reimported model/texture files again instead of using the shared import"
+          # Godot must accept the shared import as it is. If it imports models or compressed textures again,
+          # this job is back to the 35 minutes it took on macOS, so stop and say so. (Windows does re-import
+          # the SVG icons, whose line endings differ there. That takes no time.)
+          reimported=$(find client/.godot/imported -newer build-started \( -name '*.scn' -o -name '*.bptc.ctex' \
+            -o -name '*.s3tc.ctex' -o -name '*.astc.ctex' -o -name '*.etc2.ctex' \))
+          if [ -n "$reimported" ]; then
+            echo "$reimported" | head -20
+            echo "::error::Godot imported the models or textures above again instead of using the shared import"
             exit 1
           fi
 
