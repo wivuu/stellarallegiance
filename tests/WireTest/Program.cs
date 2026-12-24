@@ -115,8 +115,8 @@ var sizePins = new (string, int, int)[]
     ("RockStatic", RockStatic.Size, 51),
     ("AlephStatic", AlephStatic.Size, 28),
     ("DustCloudWire", DustCloudWire.Size, 20),
-    ("SunEnvWire", SunEnvWire.Size, 40),
-    ("HardpointDef", HardpointDef.Size, 35),
+    ("SunEnvWire", SunEnvWire.Size, 48),
+    ("HardpointDef", HardpointDef.Size, 39),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
     ("WorldConfigWire", WorldConfigWire.Size, 12),
@@ -1093,7 +1093,7 @@ sim.Step();
         "ConstructorBuilds: idle inside the grace window → empty frame (not null)",
         "ConstructorBuilds grace"
     );
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
         sim.Step();
     Check(
         Protocol.BuildConstructorBuilds(sim) is null,
@@ -1176,6 +1176,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.MaxAmmo == c.MaxAmmo
                 && a.AllowedEquipment.SequenceEqual(c.AllowedEquipment)
                 && a.DefaultEquipment.SequenceEqual(c.DefaultEquipment)
+                && a.Paint == c.Paint
+                && a.TurretModel == c.TurretModel
             )
         )
         {
@@ -1293,6 +1295,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.Hardpoints.Count == p.Second.Hardpoints.Count
             && p.First.ModelName == p.Second.ModelName
             && p.First.WinCondition == p.Second.WinCondition
+            && p.First.Paint == p.Second.Paint
             && p.First.SuccessorBaseTypeId == p.Second.SuccessorBaseTypeId
         );
     Check(
@@ -1867,6 +1870,8 @@ var synthSector = new SectorStatic
             Energy = 2f,
             Ambient = 0.3f,
             DiscSize = 900f,
+            Bloom = 0.8f,
+            Specular = 0.6f,
         },
         Nebula = new NebulaEnvWire
         {
@@ -1874,11 +1879,17 @@ var synthSector = new SectorStatic
             ColorB = SectorEnvWire.NoColor,
             Intensity = -1f,
             Seed = 12345u,
+            Style = (byte)NebulaStyle.Reflection,
+            Dir = new Vec3(0f, 0.6f, 0.8f),
+            Size = 1.25f,
+            Stars = 0.5f,
         },
         Dust = new DustEnvWire
         {
             Color = SectorEnvWire.NoColor,
             Opacity = 0.5f,
+            Density = 1.5f,
+            Brightness = 0.75f,
             Clouds = new[]
             {
                 new DustCloudWire
@@ -1889,6 +1900,7 @@ var synthSector = new SectorStatic
                 },
             },
         },
+        Aleph = (byte)AlephStyle.Brown,
     },
 };
 var synthWelcome = new WelcomeMessage
@@ -1964,7 +1976,8 @@ RoundTrip(
     Check(
         v.Sectors[0].Name == longName
             && v.Sectors[0].Env.Nebula!.Seed == 12345u
-            && v.Sectors[0].Env.Dust!.Clouds.Length == 1
+            && v.Sectors[0].Env.Dust is { Density: 1.5f, Brightness: 0.75f, Clouds.Length: 1 }
+            && v.Sectors[0].Env.Aleph == (byte)AlephStyle.Brown
             && v.Sectors[1].MapPos is null
             && !v.Sectors[1].Env.Any,
         "Welcome (synthetic): nullable blocks + 7-bit name decode",
@@ -2486,6 +2499,8 @@ var synthDefs = new DefsMessage
             MaxAmmo = 960,
             AllowedEquipment = new ushort[] { 0, 1, 2 },
             DefaultEquipment = new ushort[] { 0, 1, EquipmentDef.NoEquipment },
+            Paint = "stripes",
+            TurretModel = "small-turret",
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2603,6 +2618,7 @@ var synthDefs = new DefsMessage
             WinCondition = true,
             BuildRockClass = 255,
             SuccessorBaseTypeId = -1,
+            Paint = "stripes",
         },
     },
     World = new WorldConfigWire
@@ -3040,9 +3056,9 @@ static class Goldens
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "7F14443FC9C31349AEB7EE1FAD7EC40374C31124D7580A03B1D32FC3A8F10C01",
+        ["Welcome.sha"] = "7824AFDF15732370B1C3F390E23434A0FD1A49FCC4EF87118ECAD86833146285",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
-        ["Defs.sha"] = "892EF9A20BAAEC43656EAE947EB16C47A7554EDDA958F9E5D3BE3799CD5FE7E6",
+        ["Defs.sha"] = "2A2D9BBE439C6D985480D008EBA3EB183364424347614A9A77DA28FFD9308D5F",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

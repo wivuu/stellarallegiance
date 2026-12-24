@@ -74,6 +74,8 @@ public static class BaseModelLoader
 
         var root = new Node3D { Name = "BaseModel" };
         glbHull = LoadHull(radius, def?.ModelName);
+        if (glbHull != null)
+            ModelPaint.Apply(glbHull, ModelPaint.Bases, def?.Paint ?? "");
         Node3D hull = glbHull ?? BuildPlaceholderSphere(radius, mat);
         root.AddChild(hull);
 
@@ -130,7 +132,7 @@ public static class BaseModelLoader
     // per-base-type (mirrors ShipModelLoader), not hardcoded to the garrison.
     private static Node3D? LoadHull(float radius, string? modelName)
     {
-        string name = string.IsNullOrEmpty(modelName) ? "garrison" : modelName;
+        string name = string.IsNullOrEmpty(modelName) ? "ic_garrison" : modelName;
         Node3D? hull = GlbLoader.Load($"res://assets/bases/{name}.glb");
         if (hull == null)
             return null;

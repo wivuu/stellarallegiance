@@ -252,6 +252,20 @@
                     ],
                     "description": "Ambient/fill light energy for the sector; omitted uses the client default."
                   },
+                  "bloom": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Multiplier on the client\u0027s bloom (glow) strength in this sector; omitted defaults to 1."
+                  },
+                  "specular": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Strength of the sun\u0027s highlights on hulls and rocks, 0 to 1; omitted uses the client default (0.3). High values make metal glare."
+                  },
                   "size": {
                     "type": [
                       "number",
@@ -296,19 +310,54 @@
                     },
                     "description": "Second nebula gradient color as [r, g, b]."
                   },
+                  "style": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Kind of sky: \u0022emission\u0022 (glowing cloud with dust lanes), \u0022reflection\u0022 (thin strands around bright stars) or \u0022dark-cloud\u0022 (black dust in front of dense starlight); omitted defaults to \u0022emission\u0022."
+                  },
                   "intensity": {
                     "type": [
                       "number",
                       "null"
                     ],
-                    "description": "Nebula backdrop brightness/intensity."
+                    "description": "Strength: how bright the gas is. Typical values are 0.04 to 0.10; 0 leaves only stars and dark dust."
                   },
                   "seed": {
                     "type": [
                       "integer",
                       "null"
                     ],
-                    "description": "Optional random seed for the nebula\u0027s procedural pattern."
+                    "description": "Optional random seed for the nebula\u0027s procedural pattern; omitted derives it from the sector id."
+                  },
+                  "azimuth": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Direction of the main cloud, degrees, same convention as the sun\u0027s azimuth; omit both angles to let the seed place it away from the sun."
+                  },
+                  "elevation": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Elevation of the main cloud above the sector plane, degrees (-90 to 90)."
+                  },
+                  "size": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Cloud size multiplier, 0.5 to 1.5; omitted defaults to 1. Has no effect on \u0022dark-cloud\u0022, which spans the sky."
+                  },
+                  "stars": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Star brightness multiplier, 0 to 3; omitted defaults to 1."
                   }
                 },
                 "description": "Background nebula backdrop settings for this sector.",
@@ -334,6 +383,20 @@
                     ],
                     "description": "0..1 how heavily the dust cuts radar/vision sightlines; omitted defaults to 1."
                   },
+                  "density": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How thick the dust is drawn, 0.1 to 3; omitted defaults to 1. Visual only: radar ignores it."
+                  },
+                  "brightness": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How brightly the dust is lit, 0 to 3; omitted defaults to 1. Visual only."
+                  },
                   "color": {
                     "type": [
                       "array",
@@ -354,9 +417,16 @@
                 },
                 "description": "Dust-cloud \u0022feel\u0022 settings for this sector.",
                 "additionalProperties": false
+              },
+              "aleph": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Colour of the warp gates (alephs) standing in this sector: \u0022blue\u0022 or \u0022brown\u0022; omitted defaults to \u0022blue\u0022. Visual only."
               }
             },
-            "description": "Optional per-sector environment (sun, nebula, dust); omitted keeps the sector\u0027s legacy default look.",
+            "description": "Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector\u0027s legacy default look.",
             "additionalProperties": false
           }
         },

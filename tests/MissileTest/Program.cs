@@ -25,7 +25,7 @@
 //   6. Blast splash: an enemy bystander inside BlastRadius takes exactly the inverse-square splash
 //      (BlastPower * (fuse/d)^2, d measured from the reported detonation point); a friendly at the
 //      same offset and an enemy parked outside BlastRadius take nothing.
-//   17. SRM Dumbfire (Iron ordnance import, weapon-id 24): quick-locks in LockTicks==10, then
+//   17. SRM Dumbfire (Iron ordnance import, weapon-id 24): quick-locks in LockTicks==15, then
 //       steers (low turn-rate) onto an off-boresight target and hits it.
 //   18. SRM Dumbfire is non-siege: never locks a base lock id, and an unlocked launch at a base
 //       detonates without damaging it (CanDamageBase is false for the whole line).
@@ -1397,7 +1397,7 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
     // so a genuinely GUIDED round must visibly steer (pick up lateral velocity) to connect.
     var (sim, attacker, target, dumbfire) = SetupDumbfireDuel(seed: 17, targetPos: new Vec3(80f, 0f, 300f));
     Check(
-        dumbfire.LockTicks == 10 && !dumbfire.CanDamageBase,
+        dumbfire.LockTicks == 15 && !dumbfire.CanDamageBase,
         $"dumbfire rack quick-locks in {dumbfire.LockTicks} ticks (0.5s) and is not a siege weapon",
         $"dumbfire content wrong (lockTicks {dumbfire.LockTicks}, canDamageBase {dumbfire.CanDamageBase})"
     );

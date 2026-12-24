@@ -86,8 +86,13 @@ namespace StellarAllegiance.Shared
         // gunner's look, and so the gun, may turn (rad/s). Authored per station in hulls.yaml
         // (`slew-deg`, default in TurretAim) and streamed because the CLIENT is the one that applies
         // it: turret aim is client-authoritative, the server only arc-clamps what it is sent.
-        // Streamed LAST in the hardpoint record.
         public float TurretSlewRad;
+
+        // Turret stations only (0 on every other kind): visual size multiplier on the gun the client
+        // draws here (`turret-size` in hulls.yaml, default 1). The barrel AND the visible start of its
+        // bolts scale with it (client TurretBarrelView.LengthFor); the sim never reads it.
+        // Streamed LAST in the hardpoint record.
+        public float TurretSize;
 
         // THE mount-compatibility rule, shared so the hangar UI (LoadoutState.Compatible) and the
         // server's ResolveLoadout accept exactly the same swaps: dispensers never mount on a
@@ -227,6 +232,15 @@ namespace StellarAllegiance.Shared
         // research tier succession upgrades it at runtime.
         public ushort[] DefaultEquipment = System.Array.Empty<ushort>();
 
+        // Paint layer the client blends over the hull GLB's base color
+        // (res://assets/ships/paint/<Paint>.png, same UVs as the mesh), so two hulls can share one
+        // ModelName. Empty = the mesh's own materials. Display only.
+        public string Paint = "";
+
+        // The gun the client draws at a MANNED turret station (res://assets/parts/<TurretModel>.glb),
+        // sized per station by HardpointDef.TurretSize. Empty = a hull without stations. Display only.
+        public string TurretModel = "";
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -269,7 +283,7 @@ namespace StellarAllegiance.Shared
         // Authored on the missile expendable + its launcher and projected here
         // (FactionsContentProjection.ProjectLauncher); the missile sim + client render read them.
         public byte MagazineSize; // rounds the launcher spawns with (Launcher.Amount)
-        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*20))
+        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*TickRate))
         public float LockAngleRad; // half-angle of the lock cone, radians
         public float LockRange; // max lock range, u (missile MaxLock)
         public float MissileAccel; // booster acceleration, u/s^2
@@ -291,7 +305,7 @@ namespace StellarAllegiance.Shared
         public float DecoyRadius; // chaff: u radius within which a missile can be decoyed onto this puff
         public float MineCloudRadius; // mine: u radius the field scatters its cloud of mines within
         public byte MineCloudCount; // mine: mines scattered per deploy (<= 64, seed-based aliveMask)
-        public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*20))
+        public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*TickRate))
         public float MineTriggerRadius; // mine: u proximity radius each armed mine triggers within
 
         // Radar signature of the deployed field (0 authored -> 1.0 at projection). SERVER-ONLY —
@@ -352,7 +366,7 @@ namespace StellarAllegiance.Shared
         public uint SucceededByWeaponId = uint.MaxValue;
 
         // Sim ticks to LOAD the next charge out of the hold after this launcher/dispenser is used
-        // (round(expendable load-time * 20)); 0 = instant (legacy). Cargo-fed kinds only — a Bolt gun
+        // (round(expendable load-time * TickRate)); 0 = instant (legacy). Cargo-fed kinds only — a Bolt gun
         // feeds from no hold and always projects 0. The usable-again gate is
         // FireCadence.LoadIntervalTicks(FireIntervalTicks, ReloadTicks) — ONE rule, read by the
         // server gates and the HUD's RELOADING readout. Streamed after SucceededByWeaponId so every
@@ -369,7 +383,7 @@ namespace StellarAllegiance.Shared
         // Per-shot resource costs (equipment PR), streamed after RoundMass. A shot fires only if the
         // ship's energy pool (ShipClassDef.MaxEnergy) and magazine (ShipClassDef.MaxAmmo) cover them.
         // Bolt guns only — every other kind projects 0. Authored so the drain per SECOND matches
-        // Allegiance at our cadence: IGC cost × FireIntervalTicks ÷ (20 × IGC dtimeBurst).
+        // Allegiance at our cadence: IGC cost × FireIntervalTicks ÷ (30 × IGC dtimeBurst).
         public float EnergyPerShot;
         public ushort AmmoPerShot;
     }
@@ -399,7 +413,7 @@ namespace StellarAllegiance.Shared
         public string Description = "";
         public float FuelPerCharge; // afterburner fuel restored per consumed charge; 0 = not a fuel item
 
-        // Sim ticks a charge takes to LOAD out of the hold (round(load-time * 20)); 0 = instant
+        // Sim ticks a charge takes to LOAD out of the hold (round(load-time * TickRate)); 0 = instant
         // (legacy). Only fuel items read it today — a dispenser's load time rides its WeaponDef
         // (WeaponDef.ReloadTicks), since that is where its cadence already lives. Streamed after
         // FuelPerCharge (v36).
@@ -519,8 +533,13 @@ namespace StellarAllegiance.Shared
         // The base type this base UPGRADES INTO (its successor tier); -1 = no successor. Resolved at
         // projection from the station's `successor-station-id`. A station-upgrade development whose
         // granted tech unlocks the successor tier swaps a hosting base's type to this id (in place).
-        // Streamed LAST in the BaseDef block (append-only).
+        // Streamed after BuildRockClass (append-only).
         public short SuccessorBaseTypeId = -1;
+
+        // Paint layer over the base GLB (res://assets/bases/paint/<Paint>.png) — mirrors
+        // ShipClassDef.Paint, so upgrade tiers can share a mesh and still look different. Empty = the
+        // mesh's own materials. Display only.
+        public string Paint = "";
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----
@@ -768,6 +787,14 @@ namespace StellarAllegiance.Shared
         public SectorSun? Sun;
         public SectorNebula? Nebula;
         public SectorDust? Dust;
+        public AlephStyle Aleph; // colour of the warp gates standing in this sector; visual only
+    }
+
+    // The looks a warp gate can have. Values are wire-significant: append only.
+    public enum AlephStyle : byte
+    {
+        Blue = 0, // the default
+        Brown = 1, // dull amber star, dark rust and umber dust
     }
 
     // Streamed. Drives the client's directional sun light + volumetric god-ray shafts.
@@ -778,6 +805,8 @@ namespace StellarAllegiance.Shared
         public Vec3? Color; // linear rgb; null → client default warm tint
         public float? Energy; // directional-light energy; null → client default
         public float? Ambient; // ambient (fill) light energy for the whole sector; null → client default
+        public float Bloom = 1f; // multiplier on the client's glow strength for the whole sector
+        public float? Specular; // 0..1 strength of the sun's highlights on hulls; null → client default
         public float? Size; // visible sun disc's world-space quad width; null → client default (900)
         public float GodRays; // 0..1 screen-space light-shaft strength (0 = no god rays)
     }
@@ -788,10 +817,20 @@ namespace StellarAllegiance.Shared
         public Vec3? ColorA;
         public Vec3? ColorB;
         public float? Intensity;
-        public uint? Seed; // null → client seeds nebula shape from the sector id (legacy look)
+        public uint? Seed; // null → client seeds nebula shape from the sector id
+        public NebulaStyle Style; // which kind of sky is generated
+        public float? Azimuth; // degrees; where the main cloud sits (same convention as the sun); null → seeded
+        public float? Elevation; // degrees above the sector plane
+        public float Size = 1f; // multiplier on the clouds' angular size (no effect on DarkCloud)
+        public float Stars = 1f; // multiplier on star brightness; 0 = no stars
+    }
 
-        // True when any field is authored — the client uses these values instead of its procedural seed.
-        public bool HasOverride => ColorA.HasValue || ColorB.HasValue || Intensity.HasValue || Seed.HasValue;
+    // The kinds of procedural sky a sector can have. Values are wire-significant: append only.
+    public enum NebulaStyle : byte
+    {
+        Emission = 0, // glowing cloud with a lit cavity and dark dust lanes; the default
+        Reflection = 1, // thin combed dust, bright only near a few stars
+        DarkCloud = 2, // black dust in front of a band of dense starlight
     }
 
     // Dust — a high-level "feel" block, not granular knobs. The server seeds the actual clouds
@@ -807,6 +846,8 @@ namespace StellarAllegiance.Shared
         // scales the sightline shortening (0 = dust you can see straight through, 1 = full attenuation
         // for this Amount). Default 1 = the legacy behaviour where Amount alone drove radar impact.
         public float Opacity = 1f;
+        public float Density = 1f; // visual thickness multiplier; the sim and radar never read it
+        public float Brightness = 1f; // multiplier on how brightly the dust is lit; visual only
         public Vec3? Color; // dust albedo; null → client default
         public uint? Seed; // optional; null → derived from world seed ^ sector id
     }
@@ -1021,7 +1062,7 @@ namespace StellarAllegiance.Shared
     // Server-side only; durations are seconds.
     public sealed class WorldMechanicsTuning
     {
-        public float AlephTriggerRadius = 18f; // distance from a gate mouth at which a ship warps
+        public float AlephTriggerRadius = 18f; // distance from a gate's middle at which a ship warps (a player also on touching the funnel: AlephShape)
 
         // (also the radius of the solid gate-mouth sphere that absorbs bolts/missiles — see FireBolt)
         public float WarpExitOffset = 60f; // how far beyond the destination mouth a ship exits

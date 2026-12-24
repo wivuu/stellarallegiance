@@ -341,6 +341,8 @@ public static class FactionsContentProjection
             Description = h.Description ?? "",
             ModelName = h.ModelName ?? "",
             ModelLength = (float)h.ModelLength,
+            Paint = h.Paint ?? "",
+            TurretModel = h.TurretModel ?? "",
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -517,12 +519,12 @@ public static class FactionsContentProjection
             // Ballistics reused from the referenced missile.
             def.Damage = (float)m.Power;
             def.ProjectileSpeed = (float)m.InitialSpeed;
-            def.ProjectileLifeTicks = (uint)Math.Round(m.Lifespan * 20.0);
+            def.ProjectileLifeTicks = (uint)Math.Round(m.Lifespan * FlightModel.TickRate);
             def.ProjectileRadius = (float)m.Width; // proximity-fuse swept-sphere margin
             def.SpreadRad = 0f;
             def.CanDamageBase = m.CanDamageBase;
             // Missile-kind extension fields.
-            def.LockTicks = (uint)Math.Round(m.LockTime * 20.0);
+            def.LockTicks = (uint)Math.Round(m.LockTime * FlightModel.TickRate);
             def.LockAngleRad = (float)m.LockAngle;
             def.LockRange = (float)m.MaxLock;
             def.MissileAccel = (float)m.Acceleration;
@@ -547,11 +549,11 @@ public static class FactionsContentProjection
             def.ReloadTicks = LoadTicks(mn.LoadTime);
             // Field/arming stats reused from the referenced mine. The field is one damage VOLUME
             // (cloud-radius sphere); there is no per-mine trigger/blast radius any more.
-            def.ProjectileLifeTicks = (uint)Math.Round(mn.Lifespan * 20.0); // field lifespan
+            def.ProjectileLifeTicks = (uint)Math.Round(mn.Lifespan * FlightModel.TickRate); // field lifespan
             def.BlastPower = (float)mn.Power; // damage-per-second at reference speed (speed-scaled)
             def.MineCloudRadius = (float)mn.CloudRadius; // scatter radius AND lethal sphere radius
             def.MineCloudCount = (byte)mn.CloudCount; // cosmetic mesh count
-            def.MineArmTicks = (uint)Math.Round(mn.ArmDelay * 20.0);
+            def.MineArmTicks = (uint)Math.Round(mn.ArmDelay * FlightModel.TickRate);
             // Radar signature of the deployed field; authored 0/omitted -> 1.0 (probe rule).
             def.MineSignature = Sig(mn.Signature);
             def.CargoId = mn.CargoId ?? 0;
@@ -565,7 +567,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Chaff;
             def.ReloadTicks = LoadTicks(ch.LoadTime);
-            def.ProjectileLifeTicks = (uint)Math.Round(ch.Lifespan * 20.0); // puff lifespan
+            def.ProjectileLifeTicks = (uint)Math.Round(ch.Lifespan * FlightModel.TickRate); // puff lifespan
             def.ChaffStrength = (float)ch.ChaffStrength;
             def.DecoyRadius = (float)ch.DecoyRadius;
             def.CargoId = ch.CargoId ?? 0;
@@ -578,7 +580,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
-            def.ProjectileLifeTicks = (uint)Math.Round(pr.Lifespan * 20.0); // deployed-probe lifespan
+            def.ProjectileLifeTicks = (uint)Math.Round(pr.Lifespan * FlightModel.TickRate); // deployed-probe lifespan
             def.ProbeSightRadius = (float)pr.SightRadius;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;
@@ -605,7 +607,7 @@ public static class FactionsContentProjection
     // Authored `load-time` (seconds, core Allegiance expendable data) -> the tick domain the sim
     // gates in. Converted ONCE here, like every other seconds->ticks stat (LockTime, Lifespan,
     // ArmDelay), so the runtime gate stays integer-deterministic for PIG replay.
-    private static uint LoadTicks(double seconds) => seconds <= 0 ? 0u : (uint)Math.Round(seconds * 20.0);
+    private static uint LoadTicks(double seconds) => seconds <= 0 ? 0u : (uint)Math.Round(seconds * FlightModel.TickRate);
 
     // Authored trail tint: 8-digit RRGGBBAA verbatim, or 6-digit RRGGBB promoted to opaque (…FF).
     // CoreValidator already proved the string is 6/8-digit hex when present.
@@ -663,6 +665,7 @@ public static class FactionsContentProjection
             WinCondition = s.Abilities.Contains(Factions.StationAbility.Start),
             BuildRockClass = ParseRockClass(s.BuildOnRockClass),
             SuccessorBaseTypeId = successorBaseTypeId, // v39: the base-type this base upgrades into (-1 = none)
+            Paint = s.Paint ?? "",
         };
 
     // Parse a kebab-case RockClass name ("regolith") to its byte; 255 (unset) for null/empty/unknown.
@@ -722,5 +725,6 @@ public static class FactionsContentProjection
                 h.Kind == Factions.RuntimeHardpointKind.Turret
                     ? (float)((h.SlewDeg ?? defaultSlewDeg) * Math.PI / 180.0)
                     : 0f,
+            TurretSize = h.Kind == Factions.RuntimeHardpointKind.Turret ? (float)(h.TurretSize ?? 1.0) : 0f,
         };
 }

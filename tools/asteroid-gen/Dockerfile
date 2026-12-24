@@ -11,7 +11,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
 # Source (rarely-changing layers last for cache friendliness).
-COPY shapefield.py bake.py glb.py generate.py asteroids.json ./
+COPY cubesphere.py shapefield.py bake.py glb.py generate.py asteroids.json ./
 
 ENV PATH="/app/.venv/bin:$PATH"
 

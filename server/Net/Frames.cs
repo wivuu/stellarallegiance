@@ -175,15 +175,15 @@ public static class Frames
     // rgb triple; a null color is the (-1,-1,-1) sentinel the client reads as "use my default".
     private static Vec3 ColorOf(Vec3? c) => c ?? SectorEnvWire.NoColor;
 
-    // Unit sky direction (origin → sun) from authored azimuth/elevation degrees. Zero vector when
-    // neither is set → the client keeps its existing static sun direction. Azimuth 0 points +Z,
+    // Unit sky direction (origin → sun or main nebula cloud) from authored azimuth/elevation degrees.
+    // Zero vector when neither is set → the client keeps its own default. Azimuth 0 points +Z,
     // increasing toward +X; elevation lifts toward +Y.
-    private static Vec3 SunSkyDir(SectorSun sun)
+    private static Vec3 SkyDir(float? azimuth, float? elevation)
     {
-        if (!sun.Azimuth.HasValue && !sun.Elevation.HasValue)
+        if (!azimuth.HasValue && !elevation.HasValue)
             return new Vec3(0f, 0f, 0f);
-        float az = (sun.Azimuth ?? 0f) * (MathF.PI / 180f);
-        float el = (sun.Elevation ?? 0f) * (MathF.PI / 180f);
+        float az = (azimuth ?? 0f) * (MathF.PI / 180f);
+        float el = (elevation ?? 0f) * (MathF.PI / 180f);
         float ce = MathF.Cos(el);
         return new Vec3(ce * MathF.Sin(az), MathF.Sin(el), ce * MathF.Cos(az));
     }
@@ -193,26 +193,32 @@ public static class Frames
     public static SectorEnvWire EnvOf(World world, in World.Sector s)
     {
         var env = s.Env;
-        var e = new SectorEnvWire();
+        var e = new SectorEnvWire { Aleph = (byte)(env?.Aleph ?? AlephStyle.Blue) };
         var sun = env?.Sun;
         if (sun != null)
             e.Sun = new SunEnvWire
             {
                 GodRays = sun.GodRays,
-                Dir = SunSkyDir(sun),
+                Dir = SkyDir(sun.Azimuth, sun.Elevation),
                 Color = ColorOf(sun.Color),
                 Energy = sun.Energy ?? -1f,
                 Ambient = sun.Ambient ?? -1f,
                 DiscSize = sun.Size ?? -1f,
+                Bloom = sun.Bloom,
+                Specular = sun.Specular ?? -1f,
             };
         var neb = env?.Nebula;
-        if (neb != null && neb.HasOverride)
+        if (neb != null)
             e.Nebula = new NebulaEnvWire
             {
                 ColorA = ColorOf(neb.ColorA),
                 ColorB = ColorOf(neb.ColorB),
                 Intensity = neb.Intensity ?? -1f,
                 Seed = neb.Seed,
+                Style = (byte)neb.Style,
+                Dir = SkyDir(neb.Azimuth, neb.Elevation),
+                Size = neb.Size,
+                Stars = neb.Stars,
             };
         var dust = env?.Dust;
         if (dust != null)
@@ -235,6 +241,8 @@ public static class Frames
             {
                 Color = ColorOf(dust.Color),
                 Opacity = dust.Opacity,
+                Density = dust.Density,
+                Brightness = dust.Brightness,
                 Clouds = clouds,
             };
         }
@@ -782,9 +790,9 @@ public static class Frames
         return rows?.ToArray() ?? System.Array.Empty<TurretRecord>();
     }
 
-    // ~1.5 s at 20 Hz: keep emitting 0-count frames this long after the last active build so a lossy
+    // ~1.5 s: keep emitting 0-count frames this long after the last active build so a lossy
     // client is guaranteed to see the drop and fade its build sphere out.
-    public const uint ConstructorBuildEmptyGraceTicks = 30;
+    public const uint ConstructorBuildEmptyGraceTicks = Simulation.TickHz * 3 / 2;
 
     // Each constructor drone actively aligning/sinking/building. Null when idle past the grace window.
     public static ConstructorBuildsMessage? ConstructorBuilds(Simulation sim)

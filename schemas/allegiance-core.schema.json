@@ -248,6 +248,20 @@
             "type": "number",
             "description": "Longest local axis (world units) the client uniform-scales the loaded hull GLB to (its silhouette length). Also sizes the engine glow and the loadout preview camera. Projected onto ShipClassDef.ModelLength."
           },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the hull\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/ships/paint/\u003Cpaint\u003E.png, alpha = coverage). Lets two hulls share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto ShipClassDef.Paint."
+          },
+          "turret-model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mesh drawn at each of the hull\u0027s MANNED turret stations: the basename of a common turret GLB (client/assets/parts/\u003Cturret-model\u003E.glb). Required on a hull that authors kind: turret stations. Projected onto ShipClassDef.TurretModel."
+          },
           "payload-capacity": {
             "type": "number",
             "description": "Total payload budget the hull can carry: the summed Mass of mounted weapons plus the cargo hold (expendable Mass \u00D7 count). 0 = no hold (e.g. the pod). Runtime hulls with weapon hardpoints must author enough capacity for their default loadout \u2014 CoreValidator enforces this at load."
@@ -382,6 +396,13 @@
                     "null"
                   ],
                   "description": "Turret only: the station\u0027s slew speed in degrees per second \u2014 the cap the gunner\u0027s client puts on how fast its look, and so the gun, may turn (turret aim is client-authoritative; the server only arc-clamps it). Null = the runtime default (a nimble light mount); author lower on a heavy capital station."
+                },
+                "turret-size": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Turret only: visual size multiplier on the gun the client draws at this station (1 = the stock size for the hull\u0027s length). Bolts are drawn leaving the barrel tip, so their visible start moves with it; the server\u0027s shot does not. Null = 1."
                 }
               },
               "description": "A mount point on a hull/station, in LOCAL space \u2014 mirrors the game\u0027s HardpointDef. Carries what a loader needs to attach a weapon muzzle, engine nozzle, light or docking marker without any hard-coded offset. Declaration order of RuntimeHardpointKind fixes the wire byte, so it is APPEND-ONLY.",
@@ -603,7 +624,7 @@
           },
           "energy-per-shot": {
             "type": "number",
-            "description": "Energy drawn from the ship\u0027s MaxEnergy pool per shot; a shot the pool can\u0027t cover doesn\u0027t fire. 0 = free. Our guns fire at their own cadence, so the stock value keeps Allegiance\u0027s drain per SECOND: IGC energyPerShot \u00D7 fire-interval-ticks \u00F7 (20 \u00D7 IGC dtimeBurst). Must be \u003E= 0 and fit the pool of every hull that mounts it."
+            "description": "Energy drawn from the ship\u0027s MaxEnergy pool per shot; a shot the pool can\u0027t cover doesn\u0027t fire. 0 = free. Our guns fire at their own cadence, so the stock value keeps Allegiance\u0027s drain per SECOND: IGC energyPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 IGC dtimeBurst). Must be \u003E= 0 and fit the pool of every hull that mounts it."
           },
           "dispersion": {
             "type": "number",
@@ -611,7 +632,7 @@
           },
           "ammo-per-shot": {
             "type": "integer",
-            "description": "Rounds drawn from the ship\u0027s MaxAmmo magazine per shot; a shot the magazine can\u0027t cover doesn\u0027t fire. 0 = no ammo. Same per-second rule as EnergyPerShot (IGC cAmmoPerShot \u00D7 fire-interval-ticks \u00F7 (20 \u00D7 dtimeBurst), rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that mounts it."
+            "description": "Rounds drawn from the ship\u0027s MaxAmmo magazine per shot; a shot the magazine can\u0027t cover doesn\u0027t fire. 0 = no ammo. Same per-second rule as EnergyPerShot (IGC cAmmoPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 dtimeBurst), rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that mounts it."
           },
           "projectile-id": {
             "type": [
@@ -1538,6 +1559,13 @@
               ]
             },
             "description": "Techs granted only locally (while/where this station exists), distinct from the global GrantedTechs. Mirrors the C\u002B\u002B ttbmLocal."
+          },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the station\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/bases/paint/\u003Cpaint\u003E.png, or \u003Cpaint\u003E.\u003Cmaterial\u003E.png per material; alpha = coverage). Lets upgrade tiers share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto BaseDef.Paint."
           },
           "successor-station-id": {
             "type": [

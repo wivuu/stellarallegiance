@@ -1,13 +1,13 @@
 # Deployment — production shape
 
-The backend is a **single standalone service**: the sim server (`server/`). It runs the 20 Hz
+The backend is a **single standalone service**: the sim server (`server/`). It runs the 30 Hz
 **authoritative match** simulation in process memory *and* hosts the lobby; clients connect
 directly and download all content (world, defs, lobby, snapshots) over one binary WebSocket.
 There is no database to deploy.
 
 | Service | Role | Port |
 |---|---|---|
-| **Sim server** (`server/`) | authoritative 20 Hz match + lobby host; binary WebSocket | 8090 |
+| **Sim server** (`server/`) | authoritative 30 Hz match + lobby host; binary WebSocket | 8090 |
 
 ## Local / single-box (docker compose)
 

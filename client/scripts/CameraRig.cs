@@ -1,4 +1,5 @@
 using Godot;
+using StellarAllegiance.Net;
 using StellarAllegiance.Ui;
 
 // Chase / cockpit camera. A Camera3D rigidly attached to the local ship each frame (ships fly
@@ -26,6 +27,11 @@ public partial class CameraRig : Camera3D
     // orientation (its up included) is the whole point: there is no world "up" in space, so
     // referencing one (as LookAt does) makes the view flip when you pitch toward vertical.
     private static readonly Basis FaceForward = new Basis(Vector3.Up, Mathf.Pi);
+
+    // ChaseOffset suits hulls up to this long. A longer own hull scales the offset up in proportion, or a
+    // capital ship's chase shot would start inside it.
+    private const float ChaseFitLength = 10f;
+    private float _chaseScale = 1f; // resolved per ship node; the death cam keeps the last one
 
     // Scroll-wheel zoom: multiply ChaseOffset to dolly the camera straight back along its current
     // framing. 1.0 is the tightest shot (the baseline offset above); the wheel only ever widens out
@@ -235,6 +241,18 @@ public partial class CameraRig : Camera3D
 
     public override void _Process(double delta)
     {
+        // The match just ended: every view gives way to the last garrison blowing up. In the frame or two
+        // when our hull is already swept but the Ended snapshot is not here yet, hold still for it.
+        bool endInbound = WorldRenderer.MatchOver && _world.Phase == MatchPhase.Active;
+        if (MatchFinale.Active || endInbound)
+        {
+            FirstPersonActive = false;
+            TurretFirstPerson = false;
+            if (MatchFinale.Active)
+                GlobalTransform = _world.Finale.CameraPose(GlobalTransform);
+            return;
+        }
+
         var ship = _world.Ships.LocalShip;
         if (ship != null || !_world.Ships.Riding)
             TurretFirstPerson = false; // the seat is gone (own launch / ride ended): back to a normal view
@@ -276,7 +294,10 @@ public partial class CameraRig : Camera3D
             if (_world.Ships.DeathCamActive)
             {
                 Transform3D d = _world.Ships.DeathCamShipTransform;
-                GlobalTransform = new Transform3D(d.Basis * FaceForward, d.Origin + d.Basis * (ChaseOffset * _zoom));
+                GlobalTransform = new Transform3D(
+                    d.Basis * FaceForward,
+                    d.Origin + d.Basis * (ChaseOffset * _chaseScale * _zoom)
+                );
                 return;
             }
             // A hull of ours is one snapshot away (a crew gunner promoted to captain of the hull they
@@ -298,6 +319,7 @@ public partial class CameraRig : Camera3D
         {
             _ship = ship;
             _cockpitOffset = ResolveCockpit(ship);
+            _chaseScale = Mathf.Max(1f, ResolveModelExtents(ship).Length / ChaseFitLength);
             _blend = _fpDesired ? 1f : 0f; // seeds the blend-out target = the player's chosen framing
             _launchBlendT = 0f;
             _launchFromPose = null;
@@ -331,7 +353,7 @@ public partial class CameraRig : Camera3D
         // time. CameraRig processes after the ship's node in tree order, so this reads the transform
         // the ship rendered this frame.
         float e = _blend * _blend * (3f - 2f * _blend); // smoothstep ease
-        Vector3 offset = (ChaseOffset * _zoom).Lerp(_cockpitOffset, e);
+        Vector3 offset = (ChaseOffset * _chaseScale * _zoom).Lerp(_cockpitOffset, e);
         Transform3D t = ship.GlobalTransform;
         Basis basis = t.Basis * FaceForward;
 
@@ -407,6 +429,7 @@ public partial class CameraRig : Camera3D
     // the gun and the framing never changes character as the gun sweeps.
     private const float GunCamUp = 0.6f;
     private const float GunCamBack = 2.5f;
+    private const float GunCamClear = 0.3f; // the eye's floor above the mount, along the zenith
 
     // Inside the turret: the eye sits just up the zenith from the mount point — enough to clear the
     // mount's own base ring, never so far the gun reads as "hovering".
@@ -427,25 +450,40 @@ public partial class CameraRig : Camera3D
         Vector3 zenith = (ship.Basis * TurretController.Zenith).Normalized();
         Vector3 mount = ship.Origin + ship.Basis * TurretController.Station;
 
-        // A Camera3D looks down its own −Z, so the basis is built with +Z opposite the aim — the same
+        // A Camera3D looks down its own −Z, so the basis is built with +Z opposite the look — the same
         // reason the chase shot multiplies the ship basis by FaceForward. X = Y × Z keeps it
         // right-handed (a mirrored basis would flip the whole view left-to-right).
-        Vector3 back = -aim;
-        var basis = new Basis(up.Cross(back), up, back);
+        // The eye sits off the firing line, so it toes in on the aim point: the reticle stays dead centre
+        // wherever the eye is.
+        Transform3D Framed(Vector3 eye)
+        {
+            Vector3 back = (eye - (mount + aim * TurretController.AimRange)).Normalized();
+            Vector3 right = up.Cross(back).Normalized();
+            return new Transform3D(new Basis(right, back.Cross(right), back), eye);
+        }
+
+        // Framed on the GUN, not the hull it is bolted to: a capital's turret is small against its hull.
+        scale *= TurretController.Seat?.Hp.TurretSize ?? 1f;
 
         if (TurretFirstPerson)
-            return new Transform3D(basis, mount + zenith * (GunInsideUp * scale));
+            return Framed(mount + zenith * (GunInsideUp * scale));
 
+        // Never BELOW the mount's own deck: looking up, the pull-back runs into the captain's hull. Move
+        // the eye IN toward the gun as the look climbs, so the shots still leave from right under it, and
+        // lift along the zenith only for what is left (past the pole). This is the ONE place the zenith
+        // still has a say — as a floor on the eye, not as the view's up.
         float dolly = scale * _zoom;
-        Vector3 eye = mount + up * (GunCamUp * dolly) - aim * (GunCamBack * dolly);
-        // …but never BELOW the mount's own deck. Looking steeply up or down puts the pull-back through
-        // the captain's hull (live-run finding: the first gun-cam shot sat inside the bomber's back),
-        // so the eye is lifted straight along the station's zenith until it clears the mount. This is
-        // the ONE place the zenith still has a say — as a floor on the eye, not as the view's up.
-        float lift = GunCamUp * scale - (eye - mount).Dot(zenith);
+        float clear = GunCamClear * scale;
+        float rise = GunCamUp * dolly * up.Dot(zenith);
+        float climb = aim.Dot(zenith);
+        float pull = GunCamBack * dolly;
+        if (rise - pull * climb < clear && climb > 0f)
+            pull = Mathf.Clamp((rise - clear) / climb, 0f, pull);
+        Vector3 eye = mount + up * (GunCamUp * dolly) - aim * pull;
+        float lift = clear - (eye - mount).Dot(zenith);
         if (lift > 0f)
             eye += zenith * lift;
-        return new Transform3D(basis, eye);
+        return Framed(eye);
     }
 
     // Model length/width for the launch-cam framing, off the "ShipModel" child's meta (stashed by

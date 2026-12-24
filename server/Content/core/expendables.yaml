@@ -8,7 +8,7 @@
 # CargoItemDef; the missile racks below carry their own magazine (launchers.yaml amount) instead.
 #
 # load-time (SECONDS, core Allegiance field) is how long a charge takes to come out of the hold once
-# the previous one is spent — the RELOAD. Projected to ticks (round(load-time*20)) onto the launcher's
+# the previous one is spent — the RELOAD. Projected to ticks (round(load-time*30)) onto the launcher's
 # WeaponDef, and for the pure-cargo packs (fuel pod, ammo pack — no launcher) onto their CargoItemDef.
 # The slot is usable again after max(fire-interval-ticks, load-time-in-ticks): one window, longest
 # wins, so 0/omitted keeps the legacy cadence-only behavior. EVERY TIER MUST AUTHOR IT —
@@ -72,7 +72,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 30     # splash at the detonation point
     blast-radius: 25    # splash cutoff, u
-    model-name: mis06
+    model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"  # warm booster plume
@@ -95,7 +95,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 30
     blast-radius: 25
-    model-name: mis06
+    model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
@@ -118,7 +118,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 37
     blast-radius: 25
-    model-name: mis06
+    model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
@@ -145,7 +145,7 @@ missiles:
     direct-hit-multiplier: 1.25
     blast-power: 17     # thin splash — a harasser, not a bomber
     blast-radius: 12
-    model-name: mis08
+    model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
     trail-color: "aaccffcc"  # cool, thin plume
@@ -168,7 +168,7 @@ missiles:
     direct-hit-multiplier: 1.25
     blast-power: 19
     blast-radius: 12
-    model-name: mis08
+    model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
     trail-color: "aaccffcc"
@@ -191,7 +191,7 @@ missiles:
     direct-hit-multiplier: 1.25
     blast-power: 21
     blast-radius: 12
-    model-name: mis08
+    model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
     trail-color: "aaccffcc"
@@ -218,7 +218,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 50
     blast-radius: 25
-    model-name: mis05
+    model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
@@ -241,7 +241,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 63
     blast-radius: 25
-    model-name: mis05
+    model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
@@ -264,7 +264,7 @@ missiles:
     direct-hit-multiplier: 1.5
     blast-power: 75
     blast-radius: 25
-    model-name: mis05
+    model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
@@ -292,7 +292,7 @@ missiles:
     blast-power: 60      # splashes defenders near the impact, never the base
     blast-radius: 30
     can-damage-base: true
-    model-name: mis11
+    model-name: srm-anti-base
     trail-lifetime: 1.0
     trail-scale: 0.6
     trail-color: "ff9060ff"
@@ -316,7 +316,7 @@ missiles:
     blast-power: 75
     blast-radius: 30
     can-damage-base: true
-    model-name: mis11
+    model-name: srm-anti-base
     trail-lifetime: 1.0
     trail-scale: 0.6
     trail-color: "ff9060ff"
@@ -340,7 +340,7 @@ missiles:
     blast-power: 75
     blast-radius: 30
     can-damage-base: true
-    model-name: mis11
+    model-name: srm-anti-base
     trail-lifetime: 1.0
     trail-scale: 0.6
     trail-color: "ff9060ff"
@@ -364,7 +364,7 @@ mines:
     load-time: 5.5      # seconds to load the next field out of the hold
     charges-per-pack: 1 # fields deployable from one loaded pack (one field per press)
     glyph: "◈"
-    model-name: dn_ptminprx  # GLB instanced per visual mine (assets/mines/dn_ptminprx.glb)
+    model-name: prox-mine  # GLB instanced per visual mine (assets/mines/prox-mine.glb)
     lifespan: 60         # field lifetime, s
     power: 60            # damage-PER-SECOND at reference speed, scaled by the victim's speed
     cloud-radius: 80     # radius the field scatters its mines within AND the lethal sphere radius, u (tight, dense cluster)
@@ -376,7 +376,7 @@ mines:
     description: Dropped behind the ship; arms after 1s.
     mass: 1
     load-time: 5.5
-    model-name: dn_ptminprx
+    model-name: prox-mine
     lifespan: 75
     power: 75
     cloud-radius: 80
@@ -388,7 +388,7 @@ mines:
     description: Dropped behind the ship; arms after 1s.
     mass: 1
     load-time: 5.5
-    model-name: dn_ptminprx
+    model-name: prox-mine
     lifespan: 90
     power: 90
     cloud-radius: 100
@@ -408,7 +408,7 @@ chaffs:
     load-time: 2.5      # seconds to load the next puff (fastest — it is a panic button)
     charges-per-pack: 8 # puffs dispensable from one loaded pack (one puff per press)
     glyph: "◇"
-    model-name: acs40    # GLB the client instances for the decoy (assets/chaff/acs40.glb)
+    model-name: counter    # GLB the client instances for the decoy (assets/chaff/counter.glb)
     lifespan: 3          # puff lifetime, s
     chaff-strength: 1.0  # decoy strength vs a missile's chaff-resistance
     decoy-radius: 60     # u within which a missile can be lured onto this puff
@@ -417,7 +417,7 @@ chaffs:
     description: Fakes the ship's signature for pursuers.
     mass: 1
     load-time: 2.5
-    model-name: acs40
+    model-name: counter
     lifespan: 3
     chaff-strength: 1.5
     decoy-radius: 60
@@ -426,7 +426,7 @@ chaffs:
     description: Fakes the ship's signature for pursuers.
     mass: 1
     load-time: 2.5
-    model-name: acs40
+    model-name: counter
     lifespan: 3
     chaff-strength: 2.25
     decoy-radius: 60
@@ -449,36 +449,36 @@ probes:
     load-time: 5.5      # seconds to load the next buoy out of the hold
     charges-per-pack: 2 # probes deployable from one loaded pack (one probe per press)
     glyph: "◉"
-    model-name: utl23    # GLB the client instances per deployed probe (assets/probes/utl23.glb)
-    model-size: 4.0      # u visual normalization length (was a hardcoded 1.2 client-side)
+    model-name: ews-probe    # GLB the client instances per deployed probe (assets/probes/ews-probe.glb)
+    model-size: 8.0      # u visual normalization length (twice a Scout's 4.0)
     lifespan: 1200        # seconds before the deployed probe expires
     sight-radius: 4800   # u radius of the team vision sphere the probe grants while alive
     hit-points: 25        # ~2 fighter twin-gun volleys or 2 bomber bolts; 0 = invulnerable
-    hit-radius: 12       # u server hit sphere for bolts/blasts (generous vs the visual, feels fair)
+    hit-radius: 4        # u solid + shootable sphere; keep at half of model-size so it just encloses the mesh
     signature: 1.0       # radar signature enemies detect the deployed probe at
   - id: ews-probe-2
     name: EWS Probe 2
     description: Deployable sensor buoy. Destructible; expires after 10 minutes.
     mass: 2
     load-time: 5.5
-    model-name: utl23
-    model-size: 4.0
+    model-name: ews-probe
+    model-size: 8.0
     lifespan: 1200
     sight-radius: 5760
     hit-points: 25
-    hit-radius: 12
+    hit-radius: 4
     signature: 0.83
   - id: ews-probe-3
     name: EWS Probe 3
     description: Deployable sensor buoy. Destructible; expires after 10 minutes.
     mass: 2
     load-time: 5.5
-    model-name: utl23
-    model-size: 4.0
+    model-name: ews-probe
+    model-size: 8.0
     lifespan: 1200
     sight-radius: 6720
     hit-points: 25
-    hit-radius: 12
+    hit-radius: 4
     signature: 0.67
 
 fuels:
@@ -495,7 +495,7 @@ fuels:
     charges-per-pack: 1   # one refill per pack
     glyph: "◒"            # geometric like the other cargo glyphs (◈ ◇ ◉) — HUD font has no emoji
     fuel-per-charge: 999  # >= every tank => full refill (clamped to max-fuel); lower for partials
-    model-name: acs36     # IGC "Fuel" pack — the GLB a dropped pod is drawn as (assets/parts/acs36.glb)
+    model-name: fuel-pod     # IGC "Fuel" pack — the GLB a dropped pod is drawn as (assets/parts/fuel-pod.glb)
 
 ammo-packs:
   # A spare gun magazine carried in the hold — the fuel pod's twin, and Allegiance's "Ammo" pack
@@ -513,4 +513,4 @@ ammo-packs:
     charges-per-pack: 1   # one refill per pack
     glyph: "◓"            # pairs with the fuel pod's ◒ (geometric like the other cargo glyphs)
     ammo-per-charge: 1000 # IGC amount 1000 — more than most magazines, so effectively a full reload
-    model-name: acs29     # IGC "Ammo" pack — the GLB a dropped pack is drawn as (assets/parts/acs29.glb)
+    model-name: ammo-pack     # IGC "Ammo" pack — the GLB a dropped pack is drawn as (assets/parts/ammo-pack.glb)

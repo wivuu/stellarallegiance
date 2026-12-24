@@ -73,15 +73,14 @@ Condensed outcomes. Each line names where the detail now lives.
   [`docs/RELEASING.md`](../docs/RELEASING.md) · deploy knobs: [`docs/DEPLOY.md`](../docs/DEPLOY.md) ·
   [`launcher/README.md`](../launcher/README.md) · terms:
   [`GLOSSARY.md` → *Distribution & Updates*](../GLOSSARY.md). What is actually proven, and by what:
-  - **All three desktop OSes, every time the launcher changes** — `Package dry-run (launcher e2e)`
+  - **All three desktop OSes, when run by hand** — `Package dry-run (launcher e2e)`
     packs three launcher versions around a stub game, installs the first the way a player would (on
     Windows the real `Setup.exe --silent` running the `--veloapp-install` hook), then drives two real
     updates, one of them triggered by the game's own exit code. Green on Linux, macOS and Windows.
     `scripts/launcher-e2e.ps1`, `tests/LauncherTest`.
   - **Every release** publishes five Velopack channels (`win osx linux server-linux-x64`,
     `server-linux-arm64`), a Setup + portable per desktop OS, `StellarAllegiance.AppImage`, and a
-    two-platform server image — gated on the server update e2e (`server-update-dryrun.yml`, a required
-    job since PR #90) and on `--verify-assets` against the staged, re-signed game.
+    two-platform server image — gated on `--verify-assets` against the staged, re-signed game.
   - **Server auto-update** — `tests/ServerUpdateTest` (259 checks, incl. a 400-timeline invariant fuzz
     and the parked-`Hello` drain race against the real `ClientHub`), the `tests/PublicLobbyTest`
     release section (73 checks against the real host), a Docker e2e that defers while a `simbot` is
@@ -130,7 +129,7 @@ signing.
   switch on with secrets ([`docs/RELEASING.md`](../docs/RELEASING.md)).
 - ☐ **REPAIR INSTALL** in the launcher — today it links to the releases page.
 - ☐ **`:latest` can outrun the release** — `server-image` (and so GHCR `:latest`) depends on
-  `package-server` + `server-e2e` but **not** on the three client `package` jobs, so a client
+  `package-server` but **not** on the three client `package` jobs, so a client
   packaging failure leaves `:latest` pointing at a version that has no published GitHub release.
   One `needs:` line, or push `:latest` only from `publish`.
 - ☐ **The post-publish lobby redeploy is de facto optional** — verified live after v0.0.15: the
@@ -448,23 +447,15 @@ In-game communication beyond free-text chat, which today is all or team only (`C
 
 ### Engineering safety net
 
-**There is no CI for ordinary work.** The three workflows are a tag-only release pipeline plus two
-path-filtered distribution dry-runs; a PR touching `server/Sim/**`, `shared/Net/**`, `client/**` or
-`server/Content/**` triggers *nothing* — not a build, not the 31 suites, not csharpier, not the Godot
-export. `build-godot-client.yml` was deleted as a stale hand-synced copy (`54069b0`) and nothing
+**CI is deliberately minimal** (decided 2026-12-21). The three workflows are a tag-only release pipeline
+plus two distribution dry-runs that are only run by hand; a pull request triggers *nothing* — not a build,
+not the suites, not csharpier, not the Godot export. Run `scripts/run-tests.ps1` before merging. `build-godot-client.yml` was deleted as a stale hand-synced copy (`54069b0`) and nothing
 replaced it. The first time such a change is compiled-as-exported, asset-verified and packaged is
 when someone pushes a version tag — which is also the moment the fleet begins auto-updating onto it.
-Everything is green right now (0 build warnings, 30 PASS / 0 FAIL / 1 Docker-skip in ~160 s), so this
-is the cheapest possible moment to lock the baseline in.
 
-- ☐ **[S] A pull-request CI workflow** — `dotnet build wivuullegiance.slnx`, `scripts/run-tests.ps1`
-  (PublicLobbyTest stays Docker-gated or gets its own job), `dotnet csharpier check .`, the Godot
-  client build/import, and a Linux export run through `--verify-assets`. Every piece already exists
-  as a script; nothing has to be designed. It is purely additive, starts green, and makes every other
-  item on this page cheaper to attempt.
 - ☐ **[XS] `tests/LauncherTest` is not in `wivuullegiance.slnx`** — 2,750 lines, the suite that proves
   the launcher can update itself, and a solution-wide build silently skips it. It only runs because
-  `run-tests.ps1` globs directories. Fix this *before* the CI job inherits the same blind spot.
+  `run-tests.ps1` globs directories. Add it to the solution.
 - ☐ **[XS] csharpier drift** — `dotnet csharpier check .` exits 1 on `server/SimServer.csproj` and
   `tests/CommanderTest/Program.cs`. Clear it in its own standalone commit (the rule is: format only
   touched files, never blanket-format inside a feature) so enforcement lands green.
@@ -477,10 +468,9 @@ is the cheapest possible moment to lock the baseline in.
   `Simulation.Warp.cs` has no dedicated suite. Both are precursors to named roadmap items above (the
   PIG bomber launch gate; Ripcord). Separately, ~48.5k lines of Godot client C# have no automated
   coverage of any kind — only 8 client files are linked into any suite.
-- ☐ **Known accepted risk, not a bug** — `server-update-dryrun.yml`'s PR path filter deliberately
-  excludes `server/Sim/**`, `server/Net/**` and `shared/**`, yet `release.yml` calls it as a required
-  gate. So the most likely way to break a release is ordinary gameplay work, and the feedback arrives
-  only after the tag is pushed. Recorded here so it is a choice rather than a surprise.
+- ☐ **Known accepted risk, not a bug** — a release does not run the launcher or server update e2e. If
+  either updater breaks, installed copies stay on that version until reinstalled by hand. Run
+  `scripts/launcher-e2e.ps1` / `scripts/server-update-e2e.ps1` before tagging a change to those paths.
 
 ### Cross-cutting / opportunistic
 

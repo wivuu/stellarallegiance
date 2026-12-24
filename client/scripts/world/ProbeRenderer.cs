@@ -13,9 +13,9 @@ public sealed class ProbeRenderer : IProbeQuery
     private const float ProbeBlastRadius = 8f;
 
     // How much of a probe's lifespan may already be gone and still count as "just deployed" for the
-    // drop cue — one second at 20 Hz, enough slack for the deploy frame's flight time (the stream
+    // drop cue — one second, enough slack for the deploy frame's flight time (the stream
     // sends on change, so a real drop arrives well inside this) without adopting an older buoy.
-    private const ushort FreshDeployTicks = 20;
+    private const ushort FreshDeployTicks = (ushort)FlightModel.TickRate;
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -80,7 +80,7 @@ public sealed class ProbeRenderer : IProbeQuery
         if (reason == 2 && had)
         {
             Vector3 p = new(pos.X, pos.Y, pos.Z);
-            _fx.SpawnEffect(ExplosionEffect.CreateBlast(ProbeBlastRadius, view!.Team), p, sector);
+            _fx.SpawnEffect(ExplosionEffect.CreateBlast(ProbeBlastRadius), p, sector);
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, p, pitch: 1.35f);
         }
         view?.QueueFree();

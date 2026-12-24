@@ -237,7 +237,7 @@ namespace StellarAllegiance.Net
 
     // Client mirror of the server's streamed per-sector environment (Protocol.WriteSectorEnv). Raw
     // floats like the rest of these DTOs; the render driver (SectorEnvironment.cs) turns them into a
-    // sun light (+ screen-space god rays keyed off GodRays), 3D fractal dust-cloud billboards, and a
+    // sun light (+ screen-space god rays keyed off GodRays), ray-marched dust, and a
     // nebula override (owned by Starscape). Sentinels from the wire: a zero sun direction = "keep the
     // static sun"; any color component < 0 = "use the client default".
     public sealed class SectorEnv
@@ -255,6 +255,8 @@ namespace StellarAllegiance.Net
         public float SunEnergy; // < 0 → default
         public float SunAmbient; // sector ambient/fill light energy; < 0 → client default
         public float SunSize; // visible disc world-space width; < 0 → client default (Sun.DefaultSize)
+        public float Bloom = 1f; // multiplier on the scene's authored glow intensity
+        public float SunSpecular = -1f; // strength of the sun's highlights; < 0 → client default
 
         // Nebula override
         public bool HasNebula;
@@ -269,6 +271,12 @@ namespace StellarAllegiance.Net
         public float NebulaIntensity; // < 0 → default
         public bool HasNebulaSeed;
         public uint NebulaSeed;
+        public NebulaStyle NebulaStyle;
+        public float NebulaDirX,
+            NebulaDirY,
+            NebulaDirZ; // main cloud direction; (0,0,0) → the seed decides
+        public float NebulaSize = 1f;
+        public float NebulaStars = 1f;
 
         // Dust
         public bool HasDust;
@@ -277,10 +285,14 @@ namespace StellarAllegiance.Net
             DustColorG,
             DustColorB;
 
-        // 0..1 how opaque the dust renders (scales puff alpha); the server also uses it to scale radar
+        // 0..1 how opaque the dust renders (scales its extinction); the server also uses it to scale radar
         // attenuation. 1 = fully opaque for the authored amount (legacy look). Decoupled from cloud count.
         public float DustOpacity = 1f;
+        public float DustDensity = 1f; // multiplier on the drawn thickness; radar ignores it
+        public float DustBrightness = 1f; // multiplier on the light the dust throws back
         public DustCloud[] DustClouds = System.Array.Empty<DustCloud>();
+
+        public AlephStyle Aleph; // look of the warp gates standing in this sector
     }
 
     // One seeded dust cloud (server-authoritative position; the sim attenuates radar/vision through it).

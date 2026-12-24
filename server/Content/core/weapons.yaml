@@ -8,10 +8,10 @@
 # pool (max-energy). A shot the pools can't cover doesn't fire; the magazine refills at dock and from
 # ammo packs in the hold (expendables.yaml), the energy pool recharges over time. Per-shot costs keep
 # Allegiance's drain PER SECOND at our cadence (our guns fire at half the IGC rate, see below):
-#   cost = IGC cost × fire-interval-ticks ÷ (20 × IGC dtimeBurst), rounded up to a whole round.
-#   Gat 1 × 4 ÷ (20 × 0.100) = 2 exactly; Mini-Gun 1 × 3 ÷ (20 × 0.080) = 1.875 → 2 (Mini-Gun 2's
-#   0.078 burst: 1.92 → 2); AutoCan 1 × 3 ÷ (20 × 0.083) = 1.81 → 2 — the rounding makes those two
-#   lines 7-11% hungrier than Allegiance. ER Nanite 30 energy × 10 ÷ (20 × 0.25) = 60.
+#   cost = IGC cost × fire-interval-ticks ÷ (30 × IGC dtimeBurst), rounded to a whole round.
+#   Gat 1 × 6 ÷ (30 × 0.100) = 2 exactly; Mini-Gun 1 × 5 ÷ (30 × 0.080) = 2.08 → 2 (Mini-Gun 2's
+#   0.078 burst: 2.14 → 2); AutoCan 1 × 5 ÷ (30 × 0.083) = 2.01 → 2 — the rounding makes the Mini-Gun
+#   4-6% thriftier than Allegiance. ER Nanite 30 energy × 15 ÷ (30 × 0.25) = 60.
 # The core `reload-time` field here is IGC dtimeReady and is NOT read at runtime (fire-interval-ticks
 # supersedes it), and the RELOAD mechanic — the time to pull a charge out of the hold — is authored as
 # `load-time` on the EXPENDABLES a launcher carries (expendables.yaml). ContentValidator refuses to
@@ -19,18 +19,19 @@
 #
 # Iron Coalition gun line (Phase 2, PCore014.igc). Three tiered lines share the gun weapon-id space
 # with the launchers (launchers.yaml claims 3–8):
-#   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1, wep09)  — the all-round gun
-#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8, wep16)  — rapid-fire, homed at the Garrison
+#   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
+#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, homed at the Garrison
 #   PW AutoCan 1/2/3   = weapon-ids 12/13/14 (partMask 0x4000)     — heavy assault gun (Bomber)
 # The partMasks are provenance only: nothing enforces them yet, so any gun fits any gun-typed mount
 # on any hull. Per-ship restrictions are planned — .PLAN/README.md → *Per-ship part restrictions*.
-# fire-interval-ticks = round(dtimeBurst × 40): Gat 0.100→4, Mini-Gun 0.080→3, AutoCan 0.083→3.
+# fire-interval-ticks = round(dtimeBurst × 60), i.e. half the IGC rate at our 30 Hz
+# tick: Gat 0.100→6, Mini-Gun 0.080→5, AutoCan 0.083→5.
 # All gun masses are 1.0 (IGC). Tier 2/3 gate on the same-named research tech. can-damage-base stays
 # OFF for every gun — the bomber's anti-base torpedo (weapon-id 5, launchers.yaml) is the match-ender.
 #
 # model-name is the Allegiance part model each gun is drawn as when it is loose in space as dropped
-# salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): Gat wep09, Mini-Gun
-# wep16, AutoCan wep02, Nanite wep18. A tier shares its line's model — the tiers are the same part.
+# salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): gat-gun,
+# mini-gun, autocan, nanite. A tier shares its line's model — the tiers are the same part.
 #
 # Tier succession: each non-top tier carries obsoleted-by-techs (the NEXT tier's tech — once owned the
 # hangar hides this tier) + successor-part-id (the next-tier weapon a saved loadout migrates to). So a
@@ -42,12 +43,12 @@ weapons:
     name: PW Gat Gun 1
     weapon-id: 0
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 4 ÷ (20 × 0.100) = 2 — 10 rounds/s
+    ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
-    fire-interval-ticks: 4
-    projectile-life-ticks: 20
+    fire-interval-ticks: 6
+    projectile-life-ticks: 30
     projectile-id: gat-bolt-1
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     obsoleted-by-techs: [gat-2]
     successor-part-id: gat-gun-2
@@ -55,12 +56,12 @@ weapons:
     name: PW Gat Gun 2
     weapon-id: 1
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 4 ÷ (20 × 0.100) = 2 — 10 rounds/s
+    ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
-    fire-interval-ticks: 4
-    projectile-life-ticks: 20
+    fire-interval-ticks: 6
+    projectile-life-ticks: 30
     projectile-id: gat-bolt-2
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     required-techs: [gat-2]
     obsoleted-by-techs: [gat-3]
@@ -69,12 +70,12 @@ weapons:
     name: PW Gat Gun 3
     weapon-id: 2
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 4 ÷ (20 × 0.100) = 2 — 10 rounds/s
+    ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
-    fire-interval-ticks: 4
-    projectile-life-ticks: 20
+    fire-interval-ticks: 6
+    projectile-life-ticks: 30
     projectile-id: gat-bolt-3
-    model-name: wep09
+    model-name: gat-gun
     required-capabilities: [base]
     required-techs: [gat-3]
 
@@ -83,12 +84,12 @@ weapons:
     name: PW Mini-Gun 1
     weapon-id: 9
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.080) = 1.875, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 16
+    fire-interval-ticks: 5
+    projectile-life-ticks: 24
     projectile-id: minigun-bolt-1
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     obsoleted-by-techs: [minigun-2]
     successor-part-id: mini-gun-2
@@ -96,12 +97,12 @@ weapons:
     name: PW Mini-Gun 2
     weapon-id: 10
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.078) = 1.92, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.078) = 2.14, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 16
+    fire-interval-ticks: 5
+    projectile-life-ticks: 24
     projectile-id: minigun-bolt-2
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     required-techs: [minigun-2]
     obsoleted-by-techs: [minigun-3]
@@ -110,12 +111,12 @@ weapons:
     name: PW Mini-Gun 3
     weapon-id: 11
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.080) = 1.875, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 16
+    fire-interval-ticks: 5
+    projectile-life-ticks: 24
     projectile-id: minigun-bolt-3
-    model-name: wep16
+    model-name: mini-gun
     required-capabilities: [base]
     required-techs: [minigun-3]
 
@@ -124,12 +125,12 @@ weapons:
     name: PW AutoCan 1
     weapon-id: 12
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.083) = 1.81, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 20
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
     projectile-id: autocan-bolt-1
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     obsoleted-by-techs: [autocan-2]
@@ -138,12 +139,12 @@ weapons:
     name: PW AutoCan 2
     weapon-id: 13
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.083) = 1.81, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 20
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
     projectile-id: autocan-bolt-2
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-2]
@@ -153,31 +154,31 @@ weapons:
     name: PW AutoCan 3
     weapon-id: 14
     mass: 1
-    ammo-per-shot: 2      # IGC 1 × 3 ÷ (20 × 0.083) = 1.81, rounded up
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
-    fire-interval-ticks: 3
-    projectile-life-ticks: 20
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
     projectile-id: autocan-bolt-3
-    model-name: wep02
+    model-name: autocan
     shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-3]
 
-  # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2, wep18) ----
+  # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2) ----
   # is-healing: a bolt striking a SAME-team ship restores hull only (clamp to max, shields untouched);
-  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 10. IGC fits it only
+  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 15. IGC fits it only
   # on scout mounts (0x3); here ANY gun-typed mount takes it until per-ship restrictions land (the
   # Scout's authored default keeps the Gat gun). Tier 2/3 gate on research.
   - id: nanite-1
     name: ER Nanite 1
     weapon-id: 15
     mass: 2
-    energy-per-shot: 60   # IGC 30 × 10 ÷ (20 × 0.25) — 120 energy/s
+    energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
-    fire-interval-ticks: 10
-    projectile-life-ticks: 20
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
     projectile-id: nanite-bolt-1
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     obsoleted-by-techs: [nanite-2]
@@ -186,12 +187,12 @@ weapons:
     name: ER Nanite 2
     weapon-id: 16
     mass: 2
-    energy-per-shot: 60   # IGC 30 × 10 ÷ (20 × 0.25) — 120 energy/s
+    energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
-    fire-interval-ticks: 10
-    projectile-life-ticks: 20
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
     projectile-id: nanite-bolt-2
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-2]
@@ -201,12 +202,12 @@ weapons:
     name: ER Nanite 3
     weapon-id: 17
     mass: 2
-    energy-per-shot: 60   # IGC 30 × 10 ÷ (20 × 0.25) — 120 energy/s
+    energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
-    fire-interval-ticks: 10
-    projectile-life-ticks: 20
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
     projectile-id: nanite-bolt-3
-    model-name: wep18
+    model-name: nanite
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-3]

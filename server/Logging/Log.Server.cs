@@ -53,7 +53,7 @@ internal static partial class Log
     [LoggerMessage(
         EventId = 1007,
         Level = LogLevel.Information,
-        Message = "ws://localhost:{Port}/game  seed={Seed}  asteroids={Asteroids}  20 Hz"
+        Message = "ws://localhost:{Port}/game  seed={Seed}  asteroids={Asteroids}  30 Hz"
     )]
     public static partial void ServerListening(ILogger logger, int port, ulong seed, int asteroids);
 

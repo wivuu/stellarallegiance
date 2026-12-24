@@ -95,9 +95,9 @@ public readonly record struct EquipmentSet(EquipmentDef? Shield, EquipmentDef? A
 
 public sealed class ResourceMirror
 {
-    // History depth in ticks (3.2 s at 20 Hz) — deeper than the flight buffer, so any ack the flight
+    // History depth in ticks (3.2 s at 30 Hz) — deeper than the flight buffer, so any ack the flight
     // reconcile can still use has its resource entry too.
-    public const int RingSize = 64;
+    public const int RingSize = 96;
 
     // One predicted tick. PreFire is what the server's record for this tick will carry (the pending
     // pack load included, as AmmoLoadLeft); Firing/Cloak the inputs the tick ran on; Fired whether a

@@ -25,6 +25,27 @@ The single rule that ties them together:
 > hardpoint's forward.** The GLB nodes, the streamed `HardpointDef`s, and the client markers
 > all obey this, so the mesh geometry, the sim muzzles, and the client FX share one frame.
 
+### File names
+
+A `.glb` is named after what it is in the game, so the name can be read without a lookup table:
+
+- **Lowercase kebab-case**, letters, digits and hyphens only: `gat-gun.glb`, never `GatGun.glb` or
+  `gat_gun.glb`. Exported builds and Linux servers are case-sensitive.
+- **A faction's own art starts with its acronym and an underscore**: `ic_` is the Iron Coalition, as in
+  `ships/ic_scout.glb`, `bases/ic_garrison.glb` and `ships/paint/ic_adv-fighter.png`. That is the only
+  underscore. Art any faction can use (guns, missiles, turrets, packs, asteroids) has no prefix.
+- **The content id, without the tier**: `gat-gun-1/2/3` share `parts/gat-gun.glb`; `supremacy` and
+  `supremacy-adv` share `bases/ic_supremacy.glb`. The `enh-` and `lt-` of a hull id are tiers too:
+  `enh-fighter` is `ic_fighter.glb`, `lt-interceptor` is `ic_interceptor.glb`.
+- **A mesh shared by different items takes the id of the lowest tier that uses it**: the Adv Fighter
+  flies `ships/ic_fighter.glb` under its own paint. An item that gets its own mesh gets its own name.
+- **The folder is the kind**, so the name does not repeat it: `missiles/mrm-seeker.glb`. Asteroids are the
+  exception: `asteroids/asteroid-<class>-<shape>.glb`.
+- **No source codes, versions or dates** (`wc_icfig`, `p1_fig`, `scout-v2`). A replacement keeps the name.
+
+`model-name` in the content YAML is the file name without `.glb`. The server streams it to clients, so
+renaming a shipped mesh needs a `Wire.ProtocolVersion` bump if the last release has the same version.
+
 ---
 
 ## 1. Coordinate & axis conventions
@@ -115,7 +136,7 @@ author **any number of doors** (the current `base.glb` has exactly one, indices 
 - **ONE** marker of the group is the **face marker**: its position is the face reference point and
   its forward (local +Z node axis = the parsed `Dir`) is the **INWARD normal** — the direction a ship
   travels when entering. A ship docks when it intersects this bounded virtual plane. The face marker
-  is detected by **ORIENTATION**, not by its slot in the group: source art (ss27/garrison) authors it
+  is detected by **ORIENTATION**, not by its slot in the group: source art may author it
   at an arbitrary position among the five, with the four rim markers' forwards pointing **outward in
   the face plane** (at/away from their opposite sibling) and only the face marker's forward
   perpendicular to the spread. `DockFaceParser.FaceMarker` scores each marker by its worst |cos|
@@ -140,8 +161,9 @@ HP_DockingEntrance_0..4   door A (1 face marker + 4 boundary side-midpoints,
 HP_DockingEntrance_5..9   door B  in ANY order within the group — orientation decides)
 ```
 
-In the shipping `garrison.glb` (pristine ss27 art) door A's face marker is `Entrance_4` and door
-B's is `Entrance_6` — the face marker's slot within its five is arbitrary.
+The shipping `ic_garrison.glb` has two one-way galleries running in opposite directions. Each has a door
+at its green mouth (face markers `Entrance_0` and `Entrance_5`) and a `DockingExit` at its red mouth. `ic_outpost.glb` has one
+such gallery (face marker `Entrance_0`), and so does `ic_supremacy.glb`.
 
 Indices need not restart at multiples of five — they are sorted then chunked. If the total entrance
 count is **not** a multiple of five, the leftover markers fall back to legacy single-point discs
@@ -191,9 +213,9 @@ unclaimed GLB nodes appended by kind byte, then index**. For the stock content:
 |-------------|-----------|
 | **Scout** (class 0) | **Weapon_0** (id 0, YAML-bound to mesh); Cockpit_0 (YAML); *appended:* Weapon_1 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Light_0..2 → 9 total |
 | **Fighter** (class 1) | **Weapon_0**/**Weapon_1** (id 1), **Weapon_2** (id 3 seeker) (all YAML-bound to mesh); Booster_0/1 (YAML); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..4 → 12 total |
-| **Bomber** (class 2) | **Weapon_0** (id 2, mesh right barrel); **Weapon_1** (id 5 torpedo, YAML-**overridden** to the belly (0,−0.8,2)); Cockpit_0 (YAML); *appended:* Weapon_2 (empty/`NoWeapon`), Booster_0/1, Thruster_0, Turret_0, Light_0..4 → 13 total |
-| **Pod** (class 255) | MainEngine_0 (YAML, fully authored — no mesh node); Cockpit_0 (YAML); *appended:* Thruster_0, Light_0..5 → 9 total (unarmed) |
-| **Garrison base** (type 0) | *no YAML entries;* base.glb supplies all: Light_0..11, DockingEntrance_0..4, DockingExit_0 → 18 total |
+| **Bomber** (class 2) | **Weapon_0**/**Weapon_3** (id 0), **Weapon_1**/**Weapon_2** (id 12), **Weapon_4** (id 5 anti-base rack), **Turret_0/1** (id 0) (all YAML-bound to mesh); *appended:* MainEngine_0/1, Booster_0/1, Light_0..4, Cockpit_0 → 17 total |
+| **Pod** (class 255) | *no YAML entries;* ic_pod.glb supplies all: MainEngine_0, Light_0..3, Cockpit_0 → 6 total (unarmed) |
+| **Garrison base** (type 0) | *no YAML entries;* ic_garrison.glb supplies all: Turret_0..3, Light_0..43, DockingEntrance_0..9, DockingExit_0..1 → 60 total |
 
 Geometry is world-scaled at merge time by `ws = ModelLength / LongestAxis` (ships) or
 `Radius*2 / LongestAxis` (stations) — the same scale `World.LoadShipHull` / `World.LoadBase`
@@ -282,7 +304,7 @@ position by `ws` (see above), then:
    position/direction; unauthored geometry falls back to the matching mesh node. A YAML entry
    with **neither** authored geometry **nor** a matching mesh node is a **boot error** (naming
    id + kind + index). Fully-authored YAML entries may add mounts the mesh lacks (the cockpit
-   — no GLB carries `HP_Cockpit` — and the pod's `HP_MainEngine`).
+   on hulls whose GLB has no `HP_Cockpit_0`).
 2. **Every mesh node not claimed by a YAML entry is appended**, in deterministic order (kind
    byte, then index). An appended `Weapon` node becomes an **empty mount** (`WeaponId =
    NoWeapon`); every other kind gets `0`. Appended empty weapon mounts land at the end and are
@@ -311,6 +333,13 @@ nodes/offsets by the `HP_` contract, so the merge needs no client change to the 
 > import first** or it silently falls back to the procedural placeholder
 > (`ResourceLoader.Exists` is false until then). The editor imports on open; for headless /
 > CI / export builds run `godot --headless --import --path client` before exporting.
+>
+> **Embedded textures import VRAM-compressed.** The `client/addons/glb_textures` editor plugin picks each
+> texture's settings from the material slot that uses it, during the import itself (editor or headless), so
+> there is no sidecar to commit. Base colour and ORM become BC7 / ASTC, normal maps BC5 / EAC RG11, emission
+> BC1 / ETC2, all with mipmaps. To change the policy edit `texture_policy.gd` and run `tools/godot-import.ps1 -Force`:
+> it redoes the textures affected. Don't edit a `.png.import` by hand, the plugin puts it back. Textures outside a `.glb`
+> (UI, cursors, icons) are not touched.
 
 ---
 
@@ -323,9 +352,8 @@ same Docker-as-canonical-producer rule applies (same input ⇒ same bytes within
 build image).
 
 > The Python sources (`parts.py`, `glb.py`, `bake.py`) build the GLB from the YAML below;
-> outputs land in `tools/ship-gen/build/` (gitignored, like `asteroid-gen`). The committed
-> canonical hulls are `scout.glb` / `fighter.glb` / `bomber.glb` / `pod.glb`; `ship-1-0N`
-> are generated examples. `build/manifest.json` records each output's bytes / sha256 /
+> outputs land in `tools/ship-gen/build/` (gitignored, like `asteroid-gen`). None of the hulls
+> in `client/assets/ships/` is ship-gen output any more; `ship-1-0N` are generated examples. `build/manifest.json` records each output's bytes / sha256 /
 > part & hardpoint counts.
 
 ### YAML schema

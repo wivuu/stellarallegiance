@@ -4,8 +4,7 @@
 //
 // Alephs (jump gates, code name Gate) are solid barriers to weapon fire: a stationary sphere of
 // radius `aleph-block-radius` centered on the gate mouth stops bolts (no damage) and missiles
-// (detonate on the barrier). Ships still warp through (the warp trigger fires first) — only
-// projectiles are blocked, so these tests never move a ship into a gate.
+// (detonate on the barrier). Ships warp through instead; what sets that off is tested at the end.
 //
 // Boots the real Simulation from the live content bundle (server/content/core, copied next to the
 // test binary — same seam as MissileTest) and drives it tick-by-tick with Step(), PIGs/shields/fog
@@ -19,6 +18,7 @@
 //   2. Bolt blocked: the same duel with a gate on the shot line — the enemy takes ZERO damage.
 //   3. Missile blocked: a dumbfired missile toward an enemy past a gate detonates ON the gate (gone
 //      reason 1 near the gate mouth, not the target) and the target beyond it takes no damage.
+//   10-11. Warp trigger: a player warps on touching the funnel's wall, and isn't sent back on arrival.
 //   4. Determinism: scenario 2's script on two fresh sims yields bit-identical target-health timelines.
 
 using System.Linq;
@@ -407,6 +407,101 @@ float ClosestSameSectorPair(World w)
         content.World.Seeding.AlephMinGap > 0f,
         $"spacing: stock world.yaml enables aleph spacing by default (aleph-min-gap = {content.World.Seeding.AlephMinGap:0})",
         "spacing: stock world.yaml ships aleph-min-gap = 0 — gate spacing is off by default"
+    );
+}
+
+// ---- 10. A player warps on touching the funnel anywhere; the open horn and the space outside don't ------
+{
+    // Places a ship `outward` from the first gate's axis and `height` along it (toward the sector centre),
+    // steps once, and reports whether it went through.
+    bool Warps(float outward, float height, bool computerFlown = false)
+    {
+        var sim = BootSim(seed: 5);
+        sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassScout);
+        sim.Step();
+        var ship = sim.Ships.First(s => s.OwnerClientId == 1);
+        var gate = sim.World.Alephs[0];
+        Vec3 axis = Vec3.Normalize(gate.Pos * -1f);
+        Vec3 side = Vec3.Normalize(Vec3.Cross(axis, MathF.Abs(axis.Y) < 0.9f ? new Vec3(0f, 1f, 0f) : new Vec3(1f, 0f, 0f)));
+        Park(ship, gate.Pos + axis * height + side * outward);
+        ship.SectorId = gate.SectorId;
+        if (computerFlown)
+            ship.OwnerClientId = -1;
+        sim.Step();
+        return ship.SectorId == gate.DestSectorId;
+    }
+
+    // The wall is about 31 out level with the gate's position, 45 out at 21 in front and 11 out at 59 behind.
+    Check(Warps(0f, 0f), "warp: the middle of the mouth still warps", "warp: the middle of the mouth no longer warps");
+    Check(Warps(34f, 0f), "warp: touching the funnel off to the side warps", "warp: touching the funnel's side did nothing");
+    Check(Warps(47f, 18f), "warp: touching the outer funnel warps", "warp: touching the outer funnel did nothing");
+    Check(
+        Warps(18f, -60f),
+        "warp: touching the throat from outside warps",
+        "warp: touching the throat from outside did nothing"
+    );
+    Check(!Warps(0f, 38f), "warp: the open horn in front does not", "warp: a ship warped before reaching the funnel");
+    Check(!Warps(60f, -30f), "warp: space beside the funnel does not", "warp: a ship warped without touching the funnel");
+    Check(
+        !Warps(47f, 18f, computerFlown: true),
+        "warp: a computer-flown ship ignores the wall",
+        "warp: a computer-flown ship warped at the wall"
+    );
+}
+
+// ---- 10b. Crossing the wall at speed never slips through between two ticks -------------------------------
+{
+    var sim = BootSim(seed: 5);
+    sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassScout);
+    sim.Step();
+    var ship = sim.Ships.First(s => s.OwnerClientId == 1);
+    var gate = sim.World.Alephs[0];
+    Vec3 axis = Vec3.Normalize(gate.Pos * -1f);
+    Vec3 side = Vec3.Normalize(Vec3.Cross(axis, MathF.Abs(axis.Y) < 0.9f ? new Vec3(0f, 1f, 0f) : new Vec3(1f, 0f, 0f)));
+    const float PerTick = 10f; // 300 u/s at 30 Hz
+    int missed = 0;
+    for (float start = 0f; start < PerTick; start += 1f)
+    {
+        bool warped = false;
+        // From well outside straight in toward the axis, stopping short of the middle's own trigger.
+        for (float outward = 90f - start; outward > 24f && !warped; outward -= PerTick)
+        {
+            Park(ship, gate.Pos + axis * 5f + side * outward);
+            ship.SectorId = gate.SectorId;
+            sim.Step();
+            warped = ship.SectorId == gate.DestSectorId;
+        }
+        if (!warped)
+            missed++;
+    }
+    Check(
+        missed == 0,
+        "warp: a ship at 300 u/s cannot cross the wall unnoticed",
+        $"warp: {missed} of 10 fast crossings slipped through"
+    );
+}
+
+// ---- 11. A player who comes through and drifts is not carried back by the arrival gate ------------------
+{
+    var sim = BootSim(seed: 5);
+    sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassScout);
+    sim.Step();
+    var ship = sim.Ships.First(s => s.OwnerClientId == 1);
+    bool stayed = true;
+    foreach (var gate in sim.World.Alephs.ToArray())
+    {
+        Park(ship, gate.Pos);
+        ship.SectorId = gate.SectorId;
+        for (int i = 0; i < 60; i++)
+        {
+            sim.Step();
+            stayed &= ship.SectorId == gate.DestSectorId;
+        }
+    }
+    Check(
+        stayed,
+        "warp: a ship left to drift where it came out stays there",
+        "warp: the arrival gate sent a drifting ship back"
     );
 }
 

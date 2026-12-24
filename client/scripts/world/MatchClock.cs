@@ -34,7 +34,7 @@ public sealed class MatchClock : ITickSource
     // smoothed for a given run is reported by `[interp-stats] delta_snap`; with raw deltas this clock
     // is exactly as jittery as the wall clock was (no worse, no better).
     //
-    // ServerNowMs maps RenderMs onto the server's tick timeline (tick × 50 ms — the axis every
+    // ServerNowMs maps RenderMs onto the server's tick timeline (tick × MsPerTick — the axis every
     // MotionInterpolator sample is stamped on) through ONE client-wide offset, observed once per
     // drained snapshot (OnSnapshot). Every record in a snapshot shares the snapshot's tick, so one
     // estimator serves all entities; the old per-entity EMA re-learned the same number for every

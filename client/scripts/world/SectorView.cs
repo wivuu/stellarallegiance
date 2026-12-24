@@ -97,18 +97,18 @@ public sealed class SectorView
         }
         else
         {
-            NodeFx.DimNode(n, FadeController.RestTransparencyFor(n));
+            NodeFx.DimNode(n, 0f);
             n.Visible = false;
         }
     }
 
-    // Hard show/hide a static node with no ramp: cancel any in-flight fade, snap to the resting
-    // transparency (opaque, or the ghost-dim for a dead base) when shown, and set Visible directly.
+    // Hard show/hide a static node with no ramp: cancel any in-flight fade, snap to
+    // opaque when shown, and set Visible directly.
     public void ShowNodeInstant(Node3D n, bool show)
     {
         _fade.Remove(n);
         if (show)
-            NodeFx.DimNode(n, FadeController.RestTransparencyFor(n));
+            NodeFx.DimNode(n, 0f);
         n.Visible = show;
     }
 }

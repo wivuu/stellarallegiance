@@ -247,6 +247,7 @@ public partial class MiningBeam : Node3D
             Explosiveness = 0.1f,
             OneShot = false,
             ProcessMaterial = proc,
+            DrawPasses = 2, // must precede DrawPass2, which is out of bounds otherwise
             DrawPass1 = chunk,
             DrawPass2 = dust,
             Emitting = false,

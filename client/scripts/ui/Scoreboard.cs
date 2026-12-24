@@ -139,6 +139,8 @@ public partial class Scoreboard : Control
     public void Open(Mode mode)
     {
         _mode = mode;
+        if (mode == Mode.PostMatch && _result.Pilots.Count == 0)
+            KeepResult(); // opened with no finished match to show (--ui-open)
         Active = true;
         PostMatchActive = mode == Mode.PostMatch;
         Visible = true;
@@ -176,7 +178,7 @@ public partial class Scoreboard : Control
     public void Toggle(Mode mode)
     {
         // Same key, two boards: pressing F5 while the OTHER mode is up switches to this one rather
-        // than closing (the post-match board auto-opens, so F5 there means "show me the live view").
+        // than closing.
         if (Active && _mode == mode)
             Close();
         else
@@ -202,6 +204,10 @@ public partial class Scoreboard : Control
         if (phase == MatchPhase.Ended && _prevPhase == MatchPhase.Active)
             _matchEndTick = _world.ServerTick;
         _prevPhase = phase;
+        // ServerTick is 0 while the world is being rebuilt, when the phase only reads Lobby by default.
+        bool finished = phase != MatchPhase.Active && _world.ServerTick > 0 && _world.MatchStats.Pilots.Count > 0;
+        if (finished && (_resultVersion != _world.MatchStats.Version || _resultWinner != _world.Winner))
+            KeepResult();
 
         if (!Visible)
             return;
@@ -244,7 +250,23 @@ public partial class Scoreboard : Control
 
     private static Color TeamColor(int team) => team is 0 or 1 ? DesignTokens.Faction(team) : DesignTokens.Text2;
 
-    private MatchStatsStore Stats => _world.MatchStats;
+    private MatchStatsStore Stats => _mode == Mode.PostMatch ? _result : _world.MatchStats;
+
+    // The post-match board's own copy of the finished match. A perpetual server starts the next match
+    // seconds after the win, which wipes the ledger and the winner while the pilot is still reading.
+    private readonly MatchStatsStore _result = new();
+    private int _resultVersion = -1; // of the ledger it was copied from
+    private byte? _resultWinner;
+    private string _resultDuration = "--:--";
+
+    private void KeepResult()
+    {
+        _resultVersion = _world.MatchStats.Version;
+        _result.CopyFrom(_world.MatchStats);
+        _resultWinner = _world.Winner;
+        _resultDuration = MatchDuration();
+        _dirty = true;
+    }
 
     // The local pilot's side, for the "me" row highlight and the fog gate. Falls back to the lobby
     // pick so the board reads correctly before/after a sortie too.
@@ -755,11 +777,11 @@ public partial class Scoreboard : Control
         var pill = new StatusPill { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         line1.AddChild(pill);
         pill.Configure("ENDED", StatusPill.Kind.Warn);
-        line1.AddChild(Num(MatchDuration(), DesignTokens.TextHi, DesignTokens.TitleSize));
+        line1.AddChild(Num(_resultDuration, DesignTokens.TextHi, DesignTokens.TitleSize));
         line1.AddChild(Caption("MATCH DURATION").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
         left.AddChild(line1);
 
-        int winner = _world.Winner ?? -1;
+        int winner = _resultWinner ?? -1;
         var line2 = new HBoxContainer();
         line2.AddThemeConstantOverride("separation", 14);
         if (winner is 0 or 1)
@@ -906,7 +928,7 @@ public partial class Scoreboard : Control
         // The team cards lead with their SCORE (what the match is decided on); the neutral card has
         // no score of its own, so it leads with the pilot count.
         top.AddChild(
-            Num(all ? Stats.PilotCount(team).ToString() : _world.TeamState.Score(team).ToString(), accent, TeamScoreSize)
+            Num(all ? Stats.PilotCount(team).ToString() : Stats.TeamPoints(team).ToString(), accent, TeamScoreSize)
         );
         col.AddChild(top);
 
@@ -950,14 +972,9 @@ public partial class Scoreboard : Control
         );
         headRow.AddChild(nameCol);
         headRow.AddChild(RosterCells.Spacer());
-        // TEAM PTS reads the authoritative team score (TeamState) for a side; the ALL card has no
-        // team score, so it sums the pilots' points instead.
+        // A side's score is the sum of its pilots' points.
         headRow.AddChild(
-            StatCol(
-                all ? "TOTAL PTS" : "TEAM PTS",
-                all ? Stats.TeamPoints(_filterTeam).ToString() : _world.TeamState.Score(_filterTeam).ToString(),
-                DesignTokens.Data
-            )
+            StatCol(all ? "TOTAL PTS" : "TEAM PTS", Stats.TeamPoints(_filterTeam).ToString(), DesignTokens.Data)
         );
         headRow.AddChild(StatCol("KILLS", Stats.TeamKills(_filterTeam).ToString(), DesignTokens.TextHi));
         headRow.AddChild(StatCol("LOSSES", Stats.TeamEjects(_filterTeam).ToString(), DesignTokens.TextHi));
@@ -1087,7 +1104,7 @@ public partial class Scoreboard : Control
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 13);
         summary.AddChild(rows);
-        rows.AddChild(CompareRow("SCORE", _world.TeamState.Score(0), _world.TeamState.Score(1)));
+        rows.AddChild(CompareRow("SCORE", Stats.TeamPoints(0), Stats.TeamPoints(1)));
         rows.AddChild(CompareRow("KILLS", Stats.TeamKills(0), Stats.TeamKills(1)));
         rows.AddChild(CompareRow("EJECTIONS", Stats.TeamEjects(0), Stats.TeamEjects(1)));
         rows.AddChild(CompareRow("GARRISONS", Stats.Garrisons(0), Stats.Garrisons(1)));

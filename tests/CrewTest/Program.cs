@@ -1823,7 +1823,7 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
         "premise: during the grace window the hull coasts on with its gunners aboard",
         "the detached crewed hull didn't survive its first tick"
     );
-    for (int i = 0; i < 200; i++) // well past GraceTicks (5 s @ 20 Hz)
+    for (int i = 0; i < 200; i++) // well past GraceTicks (5 s @ 30 Hz)
         orphan.Step();
     Check(
         orphan.Ships.Contains(held) && orphan.ShipIdOf(2) == heldId && orphan.RidingShipIdOf(2) == 0,

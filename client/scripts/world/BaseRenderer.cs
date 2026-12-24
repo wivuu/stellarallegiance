@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 // off-screen indicators / minimap / Tab-cycle read. Built from the Welcome frame (BaseModelLoader) and
 // updated from MsgBases. Owns its nodes under the coordinator's Bases container; sector visibility is
 // applied through SectorView, occlusion geometry pushed to ClipCache, collision hulls to CollisionWorld.
-// A destroyed-but-remembered station (fog) is dimmed via the "restTransparency" node meta.
+// A destroyed station blows up (BaseDestruction) and stays as a charred wreck (BaseWreck): its hull is still solid.
 public sealed class BaseRenderer
 {
     // Every base is this single base type this phase (mirror of the module's DefaultBaseTypeId); the
@@ -19,9 +19,8 @@ public sealed class BaseRenderer
     // PER TYPE by BaseMaxHealthOf (garrison 2000, outpost 667, supremacy/shipyard 1333, …).
     private const float BaseMaxHealthFallback = 2000f;
 
-    // Ghostly dim for a stale-dead base's mesh — a subtle per-instance transparency (independent of the
-    // GLB's baked PBR materials) so it reads as "remembered structure", not a live station.
-    private const float StaleBaseTransparency = 0.55f;
+    // At or below this health fraction a base is destroyed.
+    private const float DeadFrac = 0.001f;
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -58,6 +57,10 @@ public sealed class BaseRenderer
 
     private readonly Dictionary<ulong, Node3D> _nodes = new();
 
+    // Base id -> its authored hull and that hull's ray-caster, for the destruction. Absent for a base that
+    // fell back to the procedural sphere.
+    private readonly Dictionary<ulong, (Node3D Hull, MeshRaycaster Surface)> _hulls = new();
+
     // Parallel list of (base node, team, id, sector) for the HUD off-screen indicators — VisibleBases() —
     // also read by LockableEnemyBases() to offer a base as a Tab-cycle lock target.
     private readonly List<(Node3D Node, byte Team, ulong Id, uint Sector)> _list = new();
@@ -67,6 +70,9 @@ public sealed class BaseRenderer
 
     // Base id -> 0..1 health fraction (TargetMarkers' screen-space damage bar). Updated from MsgBases.
     private readonly Dictionary<ulong, float> _healthFrac = new();
+
+    // Base id -> when it blew up here (msec), for bases destroyed since the world was built.
+    private readonly Dictionary<ulong, ulong> _destroyedAt = new();
 
     // Sector -> team, for the Minimap tint + the pre-launch home sector.
     private readonly List<(uint Sector, byte Team)> _teams = new();
@@ -142,8 +148,9 @@ public sealed class BaseRenderer
             // Known base. A mid-match station upgrade (v39) swaps its BaseTypeId (same id) and re-streams
             // the static. Refresh the type record so name/labels that read _type (Known -> the
             // CommandSidebar) reflect the new tier. The Iron slice's upgrade tiers reuse the same mesh
-            // (garrison/ss21a/acs05), so the visual node needs no rebuild — updating the type is enough
-            // and avoids a flicker. A future divergent-mesh upgrade would warn (live re-mesh unsupported).
+            // (garrison/supremacy/shipyard), so the visual node needs no rebuild — the new tier's paint goes on
+            // in place, without a flicker. A future divergent-mesh upgrade would warn (live re-mesh
+            // unsupported).
             if (_type.TryGetValue(row.BaseId, out byte prev) && prev != row.BaseTypeId)
             {
                 _type[row.BaseId] = row.BaseTypeId;
@@ -153,6 +160,12 @@ public sealed class BaseRenderer
                     Log.Warn(
                         $"[WorldRenderer] Base {row.BaseId} upgraded to a DIFFERENT mesh ({oldModel} -> {newModel}); live re-mesh is not supported — mesh stays stale until reload."
                     );
+                // A dead base keeps its look: the wreck owns the hull's materials by then.
+                else if (
+                    _healthFrac.GetValueOrDefault(row.BaseId, 1f) > DeadFrac
+                    && _hulls.TryGetValue(row.BaseId, out var hull)
+                )
+                    ModelPaint.Apply(hull.Hull, ModelPaint.Bases, _defs.GetBaseDef(row.BaseTypeId)?.Paint ?? "");
             }
             return;
         }
@@ -171,14 +184,22 @@ public sealed class BaseRenderer
         node.Name = $"Base_{row.BaseId}";
         node.Position = new Vector3(row.PosX, row.PosY, row.PosZ);
         _container.AddChild(node);
-        _nodes[row.BaseId] = node;
         _list.Add((node, row.Team, row.BaseId, row.SectorId));
         _type[row.BaseId] = row.BaseTypeId;
+        // Before the node is registered: a base that streams in already dead is an old wreck, not a new blast.
         NetUpdateBaseHealth(row.BaseId, row.Health);
+        _nodes[row.BaseId] = node;
         // Bake a visible-mesh ray-caster from the authored GLB hull child (null when the base fell back to
         // the procedural sphere). node.Transform is already the base's world placement, so the raycaster
         // composes correct world transforms without waiting for the tree.
         MeshRaycaster? ray = glbHull != null ? new MeshRaycaster(glbHull, node.Transform) : null;
+        if (ray != null)
+            _hulls[row.BaseId] = (glbHull!, ray);
+        if (_healthFrac[row.BaseId] <= DeadFrac)
+        {
+            WreckOf(row.BaseId, node)?.Finish();
+            PutOutLights(node);
+        }
         _clip.AddBase(new Vector3(row.PosX, row.PosY, row.PosZ), row.SectorId, ray);
         _collisionWorld.AddBase(_defs, row);
         _teams.Add((row.SectorId, row.Team));
@@ -194,22 +215,68 @@ public sealed class BaseRenderer
     }
 
     // Streamed base health (MsgBases). Records the 0..1 fraction TargetMarkers reads for the damage bar,
-    // and — under fog only — dims a station's silhouette + stamps its "restTransparency" meta once, on the
-    // alive→destroyed edge (a base's last-known health only ever falls, so this never un-dims).
+    // and sets off the destruction once, when a base we knew alive drops to zero. Under fog that is when
+    // our team SEES it dead, so a station killed out of sight goes up when it is next scouted.
     public void NetUpdateBaseHealth(ulong baseId, float health)
     {
+        // A wreck stays one until the world is rebuilt. Late fog memory, or the refill on the way back to
+        // the lobby, must not revive it and set it off again.
+        if (_destroyedAt.ContainsKey(baseId))
+            return;
         float frac = Mathf.Clamp(health / BaseMaxHealthOf(baseId), 0f, 1f);
-        bool wasAlive = !_healthFrac.TryGetValue(baseId, out float prev) || prev > 0.001f;
+        bool wasAlive = _healthFrac.TryGetValue(baseId, out float prev) && prev > DeadFrac;
         _healthFrac[baseId] = frac;
-        // Fog stale memory only (F9): dim a destroyed-but-remembered station's silhouette. Gated on
-        // FogActive so fog-off never dims a base's mesh (pre-fog rendering). The node also carries the
-        // stale transparency as a "restTransparency" meta so a later fog-reveal fade settles at the
-        // ghostly dim instead of solid (FadeController.RestTransparencyFor reads it).
-        if (_defs.FogOfWar && wasAlive && frac <= 0.001f && _nodes.TryGetValue(baseId, out var node))
+        if (wasAlive && frac <= DeadFrac && _nodes.TryGetValue(baseId, out var node))
+            Destroy(baseId, node);
+    }
+
+    private void Destroy(ulong baseId, Node3D node)
+    {
+        _healthFrac[baseId] = 0f;
+        _destroyedAt[baseId] = Time.GetTicksMsec();
+        MeshRaycaster? surface = _hulls.TryGetValue(baseId, out var hull) ? hull.Surface : null;
+        node.AddChild(BaseDestruction.Create(RadiusOf(baseId), surface, WreckOf(baseId, node), () => PutOutLights(node)));
+    }
+
+    // The match just ended with `loser`'s last win-condition base destroyed: find it, and set it off if its
+    // health frame has not arrived (that stream is lossy, and under fog it can stay stale for good). Null
+    // when our team never discovered it.
+    public (Vector3 Pos, float Radius, uint Sector)? DestroyLastGarrison(byte loser)
+    {
+        const ulong JustNowMsec = 1500;
+        (Vector3, float, uint)? last = null;
+        foreach (var (node, team, id, sector) in _list)
         {
-            node.SetMeta("restTransparency", StaleBaseTransparency);
-            NodeFx.DimNode(node, StaleBaseTransparency);
+            if (team != loser || _defs.GetBaseDef(_type.GetValueOrDefault(id, DefaultBaseTypeId))?.WinCondition != true)
+                continue;
+            if (_destroyedAt.TryGetValue(id, out ulong at))
+            {
+                if (Time.GetTicksMsec() - at > JustNowMsec)
+                    continue; // an earlier loss
+            }
+            else if (_healthFrac.GetValueOrDefault(id, 1f) > DeadFrac)
+                Destroy(id, node);
+            else
+                continue; // streamed in as an old wreck
+            last = (node.GlobalPosition, RadiusOf(id), sector);
         }
+        return last;
+    }
+
+    private float RadiusOf(ulong baseId) =>
+        _defs.GetBaseDef(_type.GetValueOrDefault(baseId, DefaultBaseTypeId))?.Radius ?? BaseModelLoader.FallbackRadius;
+
+    // The base's hull, ready to burn down. Null for a base without an authored one.
+    private BaseWreck? WreckOf(ulong baseId, Node3D node) =>
+        _hulls.TryGetValue(baseId, out var hull)
+            ? new BaseWreck(hull.Hull, hull.Surface, node.Position, RadiusOf(baseId))
+            : null;
+
+    private static void PutOutLights(Node3D node)
+    {
+        foreach (var child in node.GetChildren())
+            if (child is BaseBeacon)
+                child.QueueFree();
     }
 
     // Bases in the currently-visible (local) sector (via Node.Visible), as (world pos, team, dead). Dead =
@@ -297,6 +364,8 @@ public sealed class BaseRenderer
     public void Reset()
     {
         _nodes.Clear();
+        _hulls.Clear();
+        _destroyedAt.Clear();
         _list.Clear();
         _type.Clear();
         _healthFrac.Clear();

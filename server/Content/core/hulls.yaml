@@ -10,8 +10,8 @@
 #   and the booster drains are translated instead, see weapons.yaml / equipment.yaml). Fields the IGC
 #   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
-#   Ship GLBs (fig13/wc_ic*) DO carry HP_ nodes, so weapon/booster/light geometry comes from the
-#   mesh via HardpointGeometryMerge — YAML binds weapon-ids + authors the cockpit (no HP_Cockpit node)
+#   Ship GLBs DO carry HP_ nodes, so weapon/booster/light geometry comes from the
+#   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
 #   and any mounts beyond the mesh's HP_Weapon inventory. Miner/constructor/pod are unchanged.
 #
 #   payload-capacity = the hull's payload budget (mounted weapon mass + cargo hold). Every armed
@@ -30,7 +30,10 @@
 #   client holds their look, and so the gun, to; omitted = world.yaml `turret.default-slew-deg`
 #   (180, a light mount), 0 = unlimited. It never limits a small motion: anything under ~0.15 s of
 #   traverse passes 1:1 on every mount, only a held spin feels the weight. Author lower on a
-#   capital station so its guns come round like something heavy. Turret guns are EXEMPT from payload-capacity: a crew station is not
+#   capital station so its guns come round like something heavy. A hull with stations must author
+#   `turret-model`, the GLB drawn at a manned one; a station's optional `turret-size` scales
+#   the gun drawn there (1 = stock size for the hull's length; bolts still start at the
+#   barrel tip) and changes nothing in the sim. Turret guns are EXEMPT from payload-capacity: a crew station is not
 #   hold cargo. A mesh HP_Turret node with no YAML entry stays a marker (NoWeapon / non-mountable),
 #   never an armed station.
 #   Mount types: a Weapon hardpoint only accepts its own weapon CATEGORY in the hangar (and the
@@ -65,13 +68,13 @@
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). An
 #   equipped part's own signature would add per ship; stock parts author none.
 hulls:
-  # Scout (class-id 0, fig13): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
+  # Scout (class-id 0): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
   - id: scout
     name: Scout
     glyph: "▲"
     role: RECON
     description: "Fastest hull in the fleet. Finds the fight, paints targets, and outruns what it can't kill."
-    model-name: fig13   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light baked in)
+    model-name: ic_scout   # res://assets/ships/<model-name>.glb (HP_Weapon/Booster/Thruster/Light/Cockpit baked in)
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
@@ -99,27 +102,27 @@ hulls:
     payload-capacity: 12 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 5 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # fig13 carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
+    # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
-    # Thruster_0, Light_0..2. Cockpit has no mesh node — fully authored here.
+    # Thruster_0, Light_0..2.
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
-      - { kind: cockpit, off-y: 0.35, off-z: 0.8, dir-z: 1 }
+      - { kind: cockpit }
     default-cargo:
       - { item: prox-mine-1, count: 3 }
       - { item: counter-1, count: 1 }
       - { item: ews-probe-1, count: 1 }
 
-  # Lt Interceptor (class-id 3, wc_icint): agile dock-only booster hull, twin PW Mini-Gun. IGC 2×0x18.
+  # Lt Interceptor (class-id 3): agile dock-only booster hull, twin PW Mini-Gun. IGC 2×0x18.
   - id: lt-interceptor
     name: Lt Interceptor
     glyph: "◇"
     role: INTERCEPT
     description: "Nimble booster hull with twin mini-guns. Runs down anything and dumps its whole tank to do it."
-    model-name: wc_icint
-    model-length: 5.5   # 5.5 × 14.8/14.9
+    model-name: ic_interceptor
+    model-length: 5.5
     class-id: 3
     mass: 24
     speed: 75
@@ -146,18 +149,17 @@ hulls:
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     required-capabilities: [base]
-    # wc_icint carries HP_Weapon_0 (center) + HP_Weapon_1/2 (symmetric wing tips). Mount the two wing
-    # guns as the twin Mini-Gun pair; the center mount stays empty. Booster_0/1, Thruster_0, Light_0..4
-    # append. Cockpit authored (no mesh node).
+    # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
+    # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
+    # this mesh arms it with { kind: weapon, index: 0, weapon-id: N }, listed after 1 and 2.
     hardpoints:
-      - { kind: weapon, index: 1, weapon-id: 9 }   # binds mesh HP_Weapon_1 (right wing PW Mini-Gun 1)
-      - { kind: weapon, index: 2, weapon-id: 9 }   # binds mesh HP_Weapon_2 (left wing PW Mini-Gun 1)
-      - { kind: cockpit, off-y: 0.4, off-z: 1.2, dir-z: 1 }
+      - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
+      - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 2 } # two auto-load refills out of the box (dock-only recharge hull)
 
-  # Enh Fighter (class-id 1, wc_icfig): the all-rounder — three PW Gat Guns. IGC 3×0x1. The anchor
+  # Enh Fighter (class-id 1): the all-rounder — three PW Gat Guns. IGC 3×0x1. The anchor
   # hull for the whole stat translation. Gated behind supremacy-1 (Phase 4): buildable once the team
   # raises a Supremacy base. Scout + Lt Interceptor + (researched) Bomber remain flyable from start.
   - id: enh-fighter
@@ -165,7 +167,7 @@ hulls:
     glyph: "◆"
     role: INTERCEPT
     description: "The all-rounder — three cannons and enough armor to hold the line. Backbone of any squad."
-    model-name: wc_icfig
+    model-name: ic_fighter
     model-length: 5.5
     class-id: 1
     mass: 36
@@ -195,30 +197,27 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
-    # wc_icfig carries HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Enh Fighter (ac_20.igc)
-    # authors THREE gun mounts fwepemt/lwepemt/rwepemt = front-center/left/right — the third gun is a
-    # nose-CENTER barrel, not the belly. So the two nose nodes take the left/right guns, the belly
-    # (HP_Weapon_2) becomes an EMPTY missile mount, and the front-center gun (no mesh node) is authored
-    # on the centerline between the nose pair (coplanar, world-scaled units). Guns stay the first three
-    # entries so the barrel spread-seed slots (0,1,2) are unchanged. Booster/Thruster/Light append.
+    # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (right nose PW Gat Gun 1 — IGC rwepemt)
-      - { kind: weapon, index: 1, weapon-id: 0 }   # binds mesh HP_Weapon_1 (left nose PW Gat Gun 1 — IGC lwepemt)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 0, off-y: -0.65, off-z: 2.9, dir-z: 1 } # front-center PW Gat Gun 1 (IGC fwepemt; no mesh node)
-      - { kind: weapon, index: 2, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_2)
-      - { kind: cockpit, off-y: 0.55, off-z: 1.4, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 0 }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
-  # Adv Fighter (class-id 6, wc_icadv): the Enh Fighter's successor — three PW Gat Guns, more armor.
+  # Adv Fighter (class-id 6): the Enh Fighter's successor — three PW Gat Guns, more armor. Same mesh as
+  # the Enh Fighter under its own paint.
   # Gated behind supremacy-adv (unbuildable until Phase 3/4 delivers the Supremacy (Adv) base).
   - id: adv-fighter
     name: Adv Fighter
     glyph: "◈"
     role: INTERCEPT
     description: "Up-armored successor to the Enh Fighter. Same three guns, a tougher frame, tighter handling."
-    model-name: wc_icadv
+    model-name: ic_fighter
+    paint: ic_adv-fighter    # client/assets/ships/paint/ic_adv-fighter.png
     model-length: 5.5
     class-id: 6
     mass: 36
@@ -250,22 +249,19 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
-    # wc_icadv mirrors wc_icfig: HP_Weapon_0/1 (nose pair) + HP_Weapon_2 (belly). The IGC Adv Fighter
-    # (ac_20.igc) authors THREE gun mounts fwepemt/lwepemt/rwepemt = front-center/left/right (fwepemt is
-    # pm 0x5). Nose nodes take the left/right guns, the belly becomes an EMPTY missile mount, and the
-    # front-center gun (no mesh node) is authored on the centerline between the nose pair. Guns stay the
-    # first three entries so barrel spread-seed slots (0,1,2) are unchanged.
+    # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
+    # ic_fighter.glb.
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (right nose PW Gat Gun 1 — IGC rwepemt)
-      - { kind: weapon, index: 1, weapon-id: 0 }   # binds mesh HP_Weapon_1 (left nose PW Gat Gun 1 — IGC lwepemt)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 0, off-y: -0.65, off-z: 2.9, dir-z: 1 } # front-center PW Gat Gun 1 (IGC fwepemt; no mesh node)
-      - { kind: weapon, index: 2, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_2)
-      - { kind: cockpit, off-y: 0.55, off-z: 1.4, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 0 }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
-  # Bomber (class-id 2, wc_icbmb): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
+  # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
   # SRM Anti-Base rack (the ONLY can-damage-base weapon, so the bomber is the match-ender). IGC
   # 2×0x1 + 2×0x4000. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
   - id: bomber
@@ -273,7 +269,8 @@ hulls:
     glyph: "⬢"
     role: ASSAULT
     description: "Slow and loud, but its guns and torpedo crack bases open. Bring an escort."
-    model-name: wc_icbmb
+    model-name: ic_bomber
+    turret-model: small-turret   # client/assets/parts/small-turret.glb, drawn at a manned station
     model-length: 9.6   # 5.5 × 25.9/14.9
     class-id: 2
     mass: 60
@@ -301,26 +298,23 @@ hulls:
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [bomber]
-    # wc_icbmb carries HP_Weapon_0 (top-left) + HP_Weapon_1/2 (symmetric nose tips). The nose pair take
-    # the two heavy PW AutoCans; the top-left mount + an authored symmetric top-right mount take the two
-    # PW Gat Guns; index 4 (authored belly rack, no mesh node) carries the SRM Anti-Base rack. Guns stay
-    # at the low indices, rack last. The two turret entries BIND mesh HP_Turret_0/1 as crew-served gun
-    # stations (see the header note). Booster_0/1, Thruster_0, Light_0..4 append.
+    # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
+    # low indices, rack last. The two turret entries are crew-served gun stations (see the header note).
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
-      - { kind: weapon, index: 1, weapon-id: 12 }  # binds mesh HP_Weapon_1 (right nose PW AutoCan 1)
-      - { kind: weapon, index: 2, weapon-id: 12 }  # binds mesh HP_Weapon_2 (left nose PW AutoCan 1)
-      - { kind: weapon, index: 3, weapon-id: 0, off-x: 2.25, off-y: 0.92, off-z: 1.36, dir-z: 1 } # PW Gat Gun 1 (top-right, mirror of HP_Weapon_0)
-      - { kind: weapon, index: 4, weapon-id: 5, off-y: -0.5, off-z: 1.5, dir-z: 1 } # SRM Anti-Base rack (belly)
-      - { kind: turret, index: 0, weapon-id: 0 }   # binds mesh HP_Turret_0 — crew station T1 (PW Gat Gun 1)
-      - { kind: turret, index: 1, weapon-id: 0 }   # binds mesh HP_Turret_1 — crew station T2 (PW Gat Gun 1)
-      - { kind: cockpit, off-y: 0.7, off-z: 1.8, dir-z: 1 }
+      - { kind: weapon, index: 0, weapon-id: 0 }   # starboard cheek PW Gat Gun 1
+      - { kind: weapon, index: 1, weapon-id: 12 }  # port chin PW AutoCan 1
+      - { kind: weapon, index: 2, weapon-id: 12 }  # starboard chin PW AutoCan 1
+      - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
+      - { kind: weapon, index: 4, weapon-id: 5 }   # SRM Anti-Base rack (port missile rack)
+      # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
+      - { kind: turret, index: 0, weapon-id: 0, turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
+      - { kind: turret, index: 1, weapon-id: 0, turret-size: 1.0 }   # crew station T2, tail box (PW Gat Gun 1)
     default-cargo:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
 
-  # Devastator (class-id 7, cap09): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
-  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (cap09.glb exposes exactly four HP_Weapon nodes,
+  # Devastator (class-id 7): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
+  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (ic_devastator.glb exposes exactly four HP_Weapon nodes,
   # all bound to AutoCan 1). Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
   # speed 62.5, armor 1200, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
@@ -340,7 +334,8 @@ hulls:
     glyph: "✦"
     role: ASSAULT
     description: "The Iron capital hull — four heavy auto-cannons and a frame that shrugs off a squadron. The fleet's hammer."
-    model-name: cap09   # res://assets/ships/cap09.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    model-name: ic_devastator   # res://assets/ships/ic_devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    turret-model: large-turret   # client/assets/parts/large-turret.glb, drawn at a manned station
     model-length: 75    # full capital scale (≈ IGC length 225 at our ratio); base collision = ShipRadius sphere, ship-vs-ship = full model hull
     class-id: 7
     mass: 3000
@@ -369,21 +364,25 @@ hulls:
     required-capabilities: [base]
     required-techs: [shipyard-1]   # both granted by shipyard-1 for now (should be heavy-class, shipyard-dry later)
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only
-    # cap09 carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
+    # The mesh carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
     # HP_Turret_0..3, bound below as the capital's four crew-served gun stations (see the header
-    # note). Thruster_0, Light_0..8 append. Cockpit authored (no mesh node). The stern HP_Thruster_0 (world
-    # z ≈ -35 at model-length 75) is the capital's engine nozzle — the client glows Thruster hardpoints
-    # at full size (ShipModelLoader.BuildEngineGlow), so no authored main-engine is needed.
+    # note). Light_0..8 append. The mesh has no cockpit node, so the eye is authored: just ahead of the
+    # bridge windows. Its one HP_Thruster_0 sits in the gap between the four engines, so the entries below
+    # move it into the big port nozzle and add the other three (boosters glow smaller: the small pair).
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 12 }   # HP_Weapon_0 (PW AutoCan 1)
       - { kind: weapon, index: 1, weapon-id: 12 }   # HP_Weapon_1 (PW AutoCan 1)
       - { kind: weapon, index: 2, weapon-id: 12 }   # HP_Weapon_2 (PW AutoCan 1)
       - { kind: weapon, index: 3, weapon-id: 12 }   # HP_Weapon_3 (PW AutoCan 1)
-      - { kind: turret, index: 0, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_0 — crew station T1 (PW AutoCan 1); heavy capital mount
-      - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_1 — crew station T2 (PW AutoCan 1)
-      - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_2 — crew station T3 (PW AutoCan 1)
-      - { kind: turret, index: 3, weapon-id: 12, slew-deg: 110 }   # binds mesh HP_Turret_3 — crew station T4 (PW AutoCan 1)
-      - { kind: cockpit, off-y: 0.9, off-z: 3.2, dir-z: 1 }
+      - { kind: turret, index: 0, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_0 — crew station T1, roof near the bow (PW AutoCan 1); heavy capital mount
+      - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_1 — crew station T2, belly (PW AutoCan 1)
+      - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_2 — crew station T3, port stern shoulder (PW AutoCan 1)
+      - { kind: turret, index: 3, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_3 — crew station T4, starboard stern shoulder (PW AutoCan 1)
+      - { kind: thruster, index: 0, off-x: 4, off-y: 4.4, off-z: -35.6, dir-z: -1 }     # big port engine
+      - { kind: thruster, index: 1, off-x: -4, off-y: 4.4, off-z: -35.6, dir-z: -1 }    # big starboard engine
+      - { kind: booster, index: 0, off-x: 2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 }  # small port engine
+      - { kind: booster, index: 1, off-x: -2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 } # small starboard engine
+      - { kind: cockpit, off-y: 8.6, off-z: -10, dir-z: 1 }
     default-cargo:
       - { item: prox-mine-1, count: 8 }
 
@@ -397,8 +396,8 @@ hulls:
     glyph: "⬟"
     role: MINING
     description: "Slow, unarmed ore hauler. Strips helium-3 from asteroids and offloads it at base for credits. Defenseless — keep it escorted."
-    model-name: utl19   # res://assets/ships/utl19.glb (industrial utility hull; bbox 1.91×1.41×4.71, length-dominant)
-    model-length: 6.5   # loader normalizes the longest mesh axis (4.71) to this length
+    model-name: ic_miner   # res://assets/ships/ic_miner.glb (ore hauler with a mining laser; bbox 8.41×10.49×19.99, length-dominant)
+    model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
     speed: 50
@@ -425,25 +424,24 @@ hulls:
     order-time-seconds: 30 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
     ore-capacity: 2000     # helium-3 units the miner fills at a rock and offloads at base
     required-capabilities: [base]
-    # No weapon hardpoints (unarmed) — utl19's GLB carries HP_Weapon_0, but no YAML loadout binds it,
+    # No weapon hardpoints (unarmed) — the GLB carries HP_Weapon_0, but no YAML loadout binds it,
     # so it merges as an APPENDED EMPTY mount that armed-weapon consumers skip (HardpointGeometryMerge
-    # .cs:30-32), leaving the hull unarmed. The GLB's thruster/booster/light HP nodes merge in and
-    # anchor the client engine glow / team trail / nav beacons (stern HP_Thruster_0 = the main nozzle).
-    # No cockpit authored: an unspecified cockpit defaults client-side to the mesh origin (0,0,0)
-    # (CameraRig.CockpitFallback).
+    # .cs:30-32), leaving the hull unarmed. HP_Weapon_0 sits at the laser lens and is where the client's
+    # mining beam starts. The mesh also supplies the cockpit eye, the twin nozzles (HP_MainEngine_0/1:
+    # engine glow and team trail) and the nav lights.
 
   # Constructor (class-id 5): a slow, unarmed AI utility drone that builds forward bases. Bought from
   # the docked Build tab bound to a station type, launches from a garrison, and — F3-ordered to a
   # compatible asteroid — aligns, sinks in, and raises the base (Simulation.Constructors.cs). Marked a
   # builder by the `is-builder` ability (ConstructorClassId resolves it). Like the miner it is unarmed
-  # and tough; utl11 is a boxy industrial hull.
+  # and tough; the mesh is a tug with a dozer blade and two crane arms, pulling three armored cargo sections.
   - id: constructor
     name: Constructor
     glyph: "⊞"
     role: CONSTRUCTION
     description: "Slow, unarmed construction drone. Sinks into an asteroid and raises a forward base from it. Defenseless — escort it."
-    model-name: utl11   # res://assets/ships/utl11.glb
-    model-length: 7.0
+    model-name: ic_constructor   # res://assets/ships/ic_constructor.glb (bbox 11.36×8.27×45.00, length-dominant)
+    model-length: 7.0   # loader normalizes the longest mesh axis (45.00) to this length
     class-id: 5
     mass: 70
     speed: 45
@@ -465,13 +463,13 @@ hulls:
     price: 500
     abilities: [is-builder]   # marks this hull a constructor chassis (ShipClassDef.IsConstructor)
     required-capabilities: [base]
-    # Unarmed: utl11's HP_Weapon_* (if any) merges as an appended empty mount. The GLB's stern
-    # HP_Thruster_0 + HP_Booster_* anchor the client engine glow / team trail; only the cockpit
+    # Unarmed: the mesh carries no weapon mounts. It supplies the cockpit eye, the twin side nozzles
+    # (HP_MainEngine_0/1: engine glow and team trail) and the nav lights.
 
   # Escape pod (class-id 255): slow, unarmed lifeboat (no weapon hardpoint). The faction's lifepod.
   - id: pod
     name: Pod
-    model-name: pod
+    model-name: ic_pod
     model-length: 2.8
     class-id: 255
     mass: 10
@@ -488,8 +486,4 @@ hulls:
     radar-signature: 0.35     # tiny lifeboat — hard to spot fleeing a wreck
     abilities: [is-lifepod, no-ripcord]
     required-capabilities: [base]
-    hardpoints:
-      - { kind: main-engine, off-z: -2.25, dir-z: -1 }
-      # Cockpit eye point for the first-person camera (client-only). The pod is a tiny lifeboat, so
-      # the eye sits close to the origin.
-      - { kind: cockpit, off-y: 0.2, off-z: 0.3, dir-z: 1 }
+    # The mesh supplies the cockpit eye, the stern trail anchor (HP_MainEngine_0) and nav lights.

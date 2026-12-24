@@ -39,6 +39,9 @@ public sealed class BoltRenderer
     // from within/against the hull, and is killed silently rather than sparked on itself.
     private const float ImpactEps = 1e-3f;
 
+    // How far back (ticks, ~0.4 s) a shot's muzzle is rewound to where the ship was when it fired.
+    public const uint MaxFireRewindTicks = 2 * (uint)FlightModel.TickRate / 5;
+
     // Cyan shield-bubble tint (#37E0FF), matching the HUD SHLD arc; alpha sets the flash's base opacity.
     private static readonly Color ShieldFlashTint = new(0.216f, 0.878f, 1f, 0.3f);
     private static readonly Color HealSparkTint = new(0.35f, 1f, 0.5f, 1f); // ER Nanite heal-impact spark (green)
@@ -106,7 +109,9 @@ public sealed class BoltRenderer
         // LastInputTick while the shot left at LastFireTick. Rewind the ship along its (constant-velocity
         // approximation) path to the fire tick so the muzzle sits where the ship was when it fired.
         uint ticksPast =
-            row.LastInputTick > row.LastFireTick ? System.Math.Min(row.LastInputTick - row.LastFireTick, 8u) : 0u;
+            row.LastInputTick > row.LastFireTick
+                ? System.Math.Min(row.LastInputTick - row.LastFireTick, MaxFireRewindTicks)
+                : 0u;
         Vec3 firePos = state.Pos - state.Vel * (ticksPast * FlightModel.Dt);
 
         _firedScratch.Clear();
@@ -180,7 +185,8 @@ public sealed class BoltRenderer
         {
             // Same catch-up rewind SpawnBoltFor does: the row's position is at LastInputTick while the
             // shot left at fireTick, so walk the ship back along its path to the muzzle it fired from.
-            uint ticksPast = row.LastInputTick > fireTick ? System.Math.Min(row.LastInputTick - fireTick, 8u) : 0u;
+            uint ticksPast =
+                row.LastInputTick > fireTick ? System.Math.Min(row.LastInputTick - fireTick, MaxFireRewindTicks) : 0u;
             Vec3 firePos = state.Pos - state.Vel * (ticksPast * FlightModel.Dt);
             fwd = state.Rot.Rotate(aimShipLocal);
             pivot = firePos + state.Rot.Rotate(off);
@@ -200,7 +206,7 @@ public sealed class BoltRenderer
         // The tracer mesh is CENTRED on its position, so the spawn point is a further half bolt length
         // down the shot: the bolt's TAIL sits on the barrel tip and nothing trails back through the gun
         // (glaring from the gunner's over-the-turret camera, where the tail poked out toward the lens).
-        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId) + shotDir * BoltHalfLength(weapon.BoltLength);
+        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId, hp) + shotDir * BoltHalfLength(weapon.BoltLength);
         Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
 
         AddBolt(
@@ -419,13 +425,11 @@ public sealed class BoltRenderer
         return t > 0f && t < ttl;
     }
 
-    // How much of the cosmetic Sun's line-of-sight is clear (1 = fully visible, 0 = fully blocked) from a
-    // camera at camPos looking along the unit sunDir. The sky Sun quad is a real depth-tested billboard, so
-    // it already hides behind rocks/bases; this exists purely so the LensFlare — a screen-space overlay with
-    // no depth of its own — can fade out when the disc it anchors to is occluded, instead of bleeding light
-    // through solid geometry. Analytic ray-vs-sphere over the same static caches the bolt clip uses, in the
-    // viewed sector only (that's what's actually drawn around the camera). A soft feather ring around each
-    // occluder keeps the flare from popping on/off at a hard silhouette edge.
+    // How much of the Sun's line-of-sight is clear (1 = fully visible, 0 = fully blocked) from a camera at
+    // camPos looking along the unit sunDir. The disc is depth-tested and its glare reads the depth buffer;
+    // this rough answer is for SunGlare's exposure, which the sky needs before the depth buffer exists, and
+    // for a sun just outside the picture. Analytic ray-vs-sphere over the static caches the bolt clip uses,
+    // in the viewed sector only. A soft feather ring around each occluder avoids popping at its edge.
     public float SunVisibility(Vector3 camPos, Vector3 sunDir)
     {
         float occ = 0f; // strongest single occluder wins

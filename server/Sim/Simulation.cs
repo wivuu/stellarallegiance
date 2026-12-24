@@ -7,7 +7,7 @@ using static StellarAllegiance.Shared.Vec3;
 
 namespace SimServer.Sim;
 
-// The authoritative 20 Hz match simulation, ported from the module's SimulateTick
+// The authoritative 30 Hz match simulation, ported from the module's SimulateTick
 // (module/spacetimedb/Lib.cs) + TryFire/FirstEntryTime (Weapons.cs) onto plain process
 // memory: no datastore, no transactions, no per-row serialization — Step() touches only
 // arrays and dictionaries. Single-threaded by design (the sim thread owns all state);
@@ -17,7 +17,7 @@ namespace SimServer.Sim;
 // PIG drones, match phases/lobby. Death here is a simple timed respawn at the team base.
 public sealed partial class Simulation
 {
-    public const uint TickHz = 20;
+    public const uint TickHz = (uint)FlightModel.TickRate;
     private const int ShotRingSize = 64; // > max ProjectileLifeTicks
 
     public const byte PodClass = 255; // reserved "class" selecting the Pod flight profile
@@ -483,7 +483,7 @@ public sealed partial class Simulation
         public readonly uint[] InputRingTick = new uint[InputRingSize]; // 0 = empty slot
     }
 
-    public const int InputRingSize = 64;
+    public const int InputRingSize = 96;
 
     // An in-flight guided missile. A separate entity from ShipSim (own list, no flight-model
     // integration): turn-rate-limited pure pursuit in StepMissiles, direct-Power damage on impact.
@@ -2287,6 +2287,7 @@ public sealed partial class Simulation
     // Still compile-time: phase-demotion backstops, not geometry (nothing about a re-baked base mesh
     // or a per-server sweep changes what "faced away" or "stuck too long" should mean).
     private const float ApDockCreepFacingDot = 0.9f; // Creep demotes below this facing dot
+    private const float ApDockThrustFacingDot = 0.9f; // Transit thrusts only with the nose this close (~26 deg) to its aim
     private const uint ApDockAlignTimeout = 300; // ticks in Align before demoting to Transit
     private const uint ApDockCreepTimeout = 200; // ticks in Creep before demoting to Transit
 
@@ -2707,6 +2708,10 @@ public sealed partial class Simulation
                 stats.BackMult
             );
             float throttle = MathF.Min(ApDockDescentMaxThrottle, vAllow / stats.MaxSpeed);
+            // Turn first, then thrust: a slow-turning hull (Bomber, Devastator) enters the corridor
+            // side-on and would otherwise drive straight out of its far side before the nose comes round.
+            if (!NoseWithin(myRot, doorW - myPos, ApDockThrustFacingDot))
+                throttle = 0f;
             input = AutoSteer.FaceAndRollAnticipated(
                 myPos,
                 myRot,
@@ -2774,6 +2779,11 @@ public sealed partial class Simulation
                     ApBrakeMargin,
                     avoid
                 );
+                // ApproachPoint thrusts up to ~72 deg off target, which makes a slow turner orbit the
+                // axis point. Measured against the direction it actually steers (avoidance included), so
+                // a ship bending around a rock keeps its thrust.
+                if (!NoseWithin(myRot, avoid(myPos, NormalizeOr(goal - myPos, f.Normal)), ApDockThrustFacingDot))
+                    input.Thrust = 0f;
             }
         }
 
@@ -2786,6 +2796,13 @@ public sealed partial class Simulation
             s.ApDockPhaseTick = tick;
         }
         return input;
+    }
+
+    // Is the ship's nose within the cone (given as a cosine) around `dir`? A zero `dir` counts as facing.
+    private static bool NoseWithin(Quat rot, Vec3 dir, float minDot)
+    {
+        Vec3 nose = rot.Rotate(new Vec3(0f, 0f, 1f));
+        return Dot(nose, NormalizeOr(dir, nose)) >= minDot;
     }
 
     // Pick (once per engagement, then sticky) which docking door to use: argmin over |P - pstand_i|

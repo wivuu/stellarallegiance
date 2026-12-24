@@ -835,7 +835,7 @@ public sealed class FrameApplier
     {
         if (!e.Any)
             return null;
-        var env = new SectorEnv();
+        var env = new SectorEnv { Aleph = (AlephStyle)e.Aleph };
         if (e.Sun is { } sun)
         {
             env.HasSun = true;
@@ -850,6 +850,8 @@ public sealed class FrameApplier
             env.SunEnergy = sun.Energy;
             env.SunAmbient = sun.Ambient;
             env.SunSize = sun.DiscSize;
+            env.Bloom = sun.Bloom;
+            env.SunSpecular = sun.Specular;
         }
         if (e.Nebula is { } neb)
         {
@@ -865,6 +867,12 @@ public sealed class FrameApplier
             env.NebulaIntensity = neb.Intensity;
             env.HasNebulaSeed = neb.Seed.HasValue;
             env.NebulaSeed = neb.Seed ?? 0u;
+            env.NebulaStyle = (NebulaStyle)neb.Style;
+            env.NebulaDirX = neb.Dir.X;
+            env.NebulaDirY = neb.Dir.Y;
+            env.NebulaDirZ = neb.Dir.Z;
+            env.NebulaSize = neb.Size;
+            env.NebulaStars = neb.Stars;
         }
         if (e.Dust is { } dust)
         {
@@ -874,6 +882,8 @@ public sealed class FrameApplier
             env.DustColorG = dust.Color.Y;
             env.DustColorB = dust.Color.Z;
             env.DustOpacity = dust.Opacity;
+            env.DustDensity = dust.Density;
+            env.DustBrightness = dust.Brightness;
             var clouds = new DustCloud[dust.Clouds.Length];
             for (int i = 0; i < clouds.Length; i++)
                 clouds[i] = new DustCloud
@@ -942,16 +952,17 @@ public sealed class FrameApplier
     private void ApplyReveal(RevealMessage r)
     {
         ulong perfT0 = Time.GetTicksUsec();
+        // Sectors this team just reached (via a discovered aleph or a warp) go first, as in the Welcome: a
+        // gate takes its colour and facing from its sector's row. NetAddSector is an idempotent upsert, so
+        // re-revealing a known sector is safe.
+        foreach (var s in r.Sectors)
+            _world.NetAddSector(SectorOf(s));
         foreach (var b in r.Bases)
             _world.Bases.NetAdd(BaseOf(b));
         foreach (var a in r.Rocks)
             _world.Asteroids.NetAdd(AsteroidOf(a));
         foreach (var g in r.Alephs)
             _world.Alephs.NetAdd(AlephOf(g));
-        // Sectors this team just reached (via a discovered aleph or a warp). NetAddSector is an
-        // idempotent upsert, so re-revealing a known sector is safe.
-        foreach (var s in r.Sectors)
-            _world.NetAddSector(SectorOf(s));
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
         if (perfMs > 1)
             Log.Print(

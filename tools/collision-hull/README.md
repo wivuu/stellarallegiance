@@ -36,13 +36,13 @@ Dependencies are managed with [uv](https://docs.astral.sh/uv/) (see `pyproject.t
 
 ```bash
 cd tools/collision-hull
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb --check   # validate only
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb          # validate + bake in place
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb --check   # validate only
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb          # validate + bake in place
 uv run bake.py --kind base --glb PATH --preview /tmp/col.png   # + ONE combined reviewer figure
 uv run bake.py --kind base --glb PATH --dump /tmp/snap.txt     # + a provenance snapshot of resolved args
 
 # Any ship mesh — --model-length is REQUIRED (ws = model_length / LongestAxis); --check only
-uv run bake.py --kind ship --glb ../../client/assets/ships/fighter.glb --model-length 5.5 --check
+uv run bake.py --kind ship --glb ../../client/assets/ships/ic_fighter.glb --model-length 5.5 --check
 ```
 
 `bake.py` prints the mesh AABB / longest axis / world-scale, a per-part summary (vertex count,
@@ -111,9 +111,9 @@ the dock-approach validator (below) proves each face's window is reachable from 
 Part-count window per kind (the bake FAILS outside it): base **2..1024**, ship **1..100000**.
 
 Per-model knob/gate overrides live in `MODEL_PRESETS` (keyed by GLB stem) so a plain bake reproduces
-a fix byte-stably; explicit CLI args still win. `acs05` (open drydock cage) uses `voxel_res=0.30,
-mc_smooth=0.0, threshold=0.05` (fine voxel + no smooth keeps the 1-voxel cage beams; the ship-grade
-threshold stops CoACD bridging the open top-bay aperture with a part spanning between roof beams).
+a fix byte-stably; explicit CLI args still win. `ic_shipyard` (open drydock cage) uses `voxel_res=1.0,
+mc_smooth=0.0, threshold=0.05` (no smooth keeps the thin beams and crane arms; the ship-grade threshold
+stops CoACD cutting the ring corners, which would put invisible walls in the open bay).
 
 ## Per-kind scale basis
 
@@ -166,7 +166,7 @@ if **no COL vertex is ever a directional extreme, and none enlarges the AABB or 
    coverage falls below `--min-coverage` (base 0.50) or the fraction of visible-surface voxels with
    no COL part within one ship radius exceeds `--max-surface-unbacked` (base 0.60). The reach-guard
    only proves the sealed INTERIOR isn't fly-into-able; it says nothing about the visible skin, so a
-   shell / open frame can pass it while ships clip straight through the art (the acs05 shipyard
+   shell / open frame can pass it while ships clip straight through the art (the shipyard
    once shipped 20% coverage, 91% surface un-backed, reach-guard green). Default on for base, off
    for ship (`--surface-check`).
 
@@ -209,22 +209,24 @@ resolved args yields a **byte-identical GLB** (identical SHA — verified across
 no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the committed bytes
 **byte-for-byte**:
 
-- `client/assets/bases/garrison.glb` (the shipping garrison base, pristine ss27 art + authored
-  docking markers) — sha256
-  `9eaac7233fcf1502cfa9377a7b0622414cce122ac32617c216900aa189d54191`, 18 parts.
-  (Byte-identical to the last carve-era bake: its "passage" tubes only carved open space outside
-  the visually-closed apertures, so removing the carve changed nothing — the runtime face window
-  was already doing all the docking work.)
-- `client/assets/bases/acs05.glb` (Shipyard drydock cage; `MODEL_PRESETS["acs05"]`) — sha256
-  `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
-- `client/assets/bases/ss21a.glb` (Supremacy) — sha256
-  `62ca5640b068e8a4bac2bac03dab58b5dc403b08648559ed69502932a2c9114d`, 17 parts
-- `client/assets/bases/ss90.glb` (Outpost) — sha256
-  `076b9ec6f1bf9e7298305da217ecf1f9bbdf329e664e68225999dfaa547112bb`, 8 parts
-- `client/assets/bases/Outpost.glb` (retained, unused determinism fixture) — sha256
-  `f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts
+- `client/assets/bases/ic_garrison.glb` (the shipping garrison base, Garrison V2;
+  `MODEL_PRESETS["ic_garrison"]`) — sha256
+  `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, 16 parts.
+  Its `dock_fill=27.8` fills each door's rectangle from the face plane inward: the two flight
+  galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
+- `client/assets/bases/ic_shipyard.glb` (Shipyard drydock cage; `MODEL_PRESETS["ic_shipyard"]`) — sha256
+  `eb77ad2b4180cb725e3ebe423e3940cc2bea5aea2f05fd89a523ab6453661890`, 64 parts.
+  `dock_fill=26.0` with `dock_fill_door=1` fills only its small-craft hangar (door 1, trapezoid mouth, so
+  also `dock_fill_enclosed`); the capital bay behind door 0 stays open.
+- `client/assets/bases/ic_supremacy.glb` (Supremacy / Adv Supremacy; `MODEL_PRESETS["ic_supremacy"]`) — sha256
+  `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, 26 parts.
+  `dock_fill=47.5` for its one open gallery, plus `dock_fill_enclosed`: the gallery's section is a
+  trapezoid, so the fill keeps only what the walls enclose instead of the whole door rectangle.
+- `client/assets/bases/ic_outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["ic_outpost"]`,
+  `dock_fill=29.74` for its one open gallery) — sha256
+  `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts
 
-keeping `tests/CollisionTest` (garrison: LongestAxis 59.849224 / BoundingRadius 30.681801 / 56
+keeping `tests/CollisionTest` (garrison: LongestAxis 121.558006 / BoundingRadius 61.72901 / 188
 merged planes / 8..512 sub-hulls) and `server --selftest` green. Any knob override breaks
 byte-identity — verify with `git status` on the GLB. `--dump PATH` records the resolved-arg
 provenance (never consumed; the bake regenerates from the mesh each run).

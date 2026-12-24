@@ -7,7 +7,7 @@ using static StellarAllegiance.Shared.Vec3;
 
 namespace SimServer.Sim;
 
-// Aleph warp (module TryWarp): a ship inside a gate mouth's trigger radius emerges at the partner
+// Aleph warp (module TryWarp): a ship at a gate (see EntersGate) emerges at the partner
 // mouth along a jittered exit cone (server-authoritative RNG), re-pointed down that exit vector, with
 // its arrival sector rock-scouted and revealed for its team. Carries the LookRotationZ helper it
 // shares with the launch path.
@@ -26,8 +26,7 @@ public sealed partial class Simulation
         {
             if (g.SectorId != s.SectorId)
                 continue;
-            float rr = _mech.AlephTriggerRadius + World.ShipRadius;
-            if ((s.State.Pos - g.Pos).LengthSquared() > rr * rr)
+            if (!EntersGate(s, g))
                 continue;
 
             float speed = s.State.Vel.Length();
@@ -69,6 +68,20 @@ public sealed partial class Simulation
                 }
             return;
         }
+    }
+
+    // Everyone warps at the middle of the mouth. A player also warps on touching the funnel anywhere, inside
+    // or out. Computer-flown ships don't: they steer for the middle, and one told to hold beside a gate would
+    // brush the wall and be carried straight back.
+    private bool EntersGate(ShipSim s, World.Gate g)
+    {
+        Vec3 offset = s.State.Pos - g.Pos;
+        float rr = _mech.AlephTriggerRadius + World.ShipRadius;
+        if (offset.LengthSquared() <= rr * rr)
+            return true;
+        // The mouth opens toward the sector's centre (the origin), as the client draws it.
+        return s.OwnerClientId >= 0
+            && AlephShape.TouchesWall(offset, NormalizeOr(g.Pos * -1f, new Vec3(0f, 1f, 0f)), World.ShipRadius);
     }
 
     // Shortest-arc rotation that aligns ship-local forward (+Z) with `dir` (unit),

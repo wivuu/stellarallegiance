@@ -4,31 +4,31 @@
 #
 # Iron Coalition gun line (Phase 2, PCore014.igc). Anchors (plan Adaptation §3 + Phase-2 brief):
 #   - DAMAGE: per-gun DPS preserves the IGC DPS ratio vs PW Gat Gun 1, anchored at our Gat 1 =
-#     10 dmg / 4 ticks = 50 dmg/s. IGC DPS = |proj power| / dtimeBurst. Our conversion:
-#     our_DPS = igc_DPS × (50/32); projectile power = our_DPS × fire-interval-ticks / 20.
+#     10 dmg / 6 ticks = 50 dmg/s. IGC DPS = |proj power| / dtimeBurst. Our conversion:
+#     our_DPS = igc_DPS × (50/32); projectile power = our_DPS × fire-interval-ticks / 30.
 #   - SPEED: 200 × (IGC projectile speed / 600) — the Gat bolt (IGC speed 600) is the 200 anchor.
 #     Gat 600→200, Mini-Gun 500→167, AutoCan 1000→333.
-#   - LIFE (on the weapon): from the --iron-slice translation, capped ≤ 20 ticks.
+#   - LIFE (on the weapon): from the --iron-slice translation, capped ≤ 30 ticks (1 s).
 # IGC projectile widths are all 0 — the tracer's visual size (bolt-radius/bolt-length) stays ours.
 projectiles:
   # ---- PW Gat Gun line (DPS ratio 1.00 / 1.25 / 1.5625 vs Gat 1) ----
   - id: gat-bolt-1
     name: Gat Bolt 1
-    power: 10.0     # 50 dmg/s × 4/20
+    power: 10.0     # 50 dmg/s × 6/30
     speed: 200
     width: 1
     bolt-radius: 0.22
     bolt-length: 2.2
   - id: gat-bolt-2
     name: Gat Bolt 2
-    power: 12.5     # 62.5 dmg/s × 4/20
+    power: 12.5     # 62.5 dmg/s × 6/30
     speed: 200
     width: 1
     bolt-radius: 0.22
     bolt-length: 2.2
   - id: gat-bolt-3
     name: Gat Bolt 3
-    power: 15.6     # 78.1 dmg/s × 4/20
+    power: 15.6     # 78.1 dmg/s × 6/30
     speed: 200
     width: 1
     bolt-radius: 0.24
@@ -37,21 +37,21 @@ projectiles:
   # ---- PW Mini-Gun line (DPS ratio 1.5625 / 2.003 / 2.441 vs Gat 1) ----
   - id: minigun-bolt-1
     name: Mini-Gun Bolt 1
-    power: 11.7     # 78.1 dmg/s × 3/20
+    power: 13.0     # 78.1 dmg/s × 5/30
     speed: 167
     width: 1
     bolt-radius: 0.20
     bolt-length: 2.0
   - id: minigun-bolt-2
     name: Mini-Gun Bolt 2
-    power: 15.0     # 100.2 dmg/s × 3/20
+    power: 16.7     # 100.2 dmg/s × 5/30
     speed: 167
     width: 1
     bolt-radius: 0.20
     bolt-length: 2.0
   - id: minigun-bolt-3
     name: Mini-Gun Bolt 3
-    power: 18.3     # 122.1 dmg/s × 3/20
+    power: 20.4     # 122.1 dmg/s × 5/30
     speed: 167
     width: 1
     bolt-radius: 0.22
@@ -60,21 +60,21 @@ projectiles:
   # ---- PW AutoCan line (DPS ratio 3.686 / 4.665 / 5.832 vs Gat 1) — the heavy assault gun ----
   - id: autocan-bolt-1
     name: AutoCan Bolt 1
-    power: 27.6     # 184.3 dmg/s × 3/20
+    power: 30.7     # 184.3 dmg/s × 5/30
     speed: 333
     width: 1
     bolt-radius: 0.30
     bolt-length: 2.8
   - id: autocan-bolt-2
     name: AutoCan Bolt 2
-    power: 35.0     # 233.2 dmg/s × 3/20
+    power: 38.9     # 233.2 dmg/s × 5/30
     speed: 333
     width: 1
     bolt-radius: 0.30
     bolt-length: 2.8
   - id: autocan-bolt-3
     name: AutoCan Bolt 3
-    power: 43.7     # 291.6 dmg/s × 3/20
+    power: 48.6     # 291.6 dmg/s × 5/30
     speed: 333
     width: 1
     bolt-radius: 0.34
@@ -83,27 +83,27 @@ projectiles:
   # ---- ER Nanite line (Phase 5) — the HEALING projectile. `power` is the HULL RESTORED per bolt
   # (the weapon carries is-healing: true; the sim heals a same-team target instead of damaging it).
   # IGC Nanite proj powers are NEGATIVE (−22.5/−30/−37.5); we take the magnitude as heal power and
-  # preserve the IGC heal-per-second ratio vs PW Gat Gun 1 at the nanite's 10-tick cadence:
+  # preserve the IGC heal-per-second ratio vs PW Gat Gun 1 at the nanite's 15-tick cadence:
   #   IGC HP/s = |proj power| / dtimeBurst(0.25); ratio vs Gat 1 (IGC DPS 32) → our_HPS = 50 × ratio;
-  #   power = our_HPS × fire-interval-ticks(10) / 20.  Nanite 1: 90/32→2.8125→140.6 HP/s → 70.3, etc.
+  #   power = our_HPS × fire-interval-ticks(15) / 30.  Nanite 1: 90/32→2.8125→140.6 HP/s → 70.3, etc.
   # SPEED: 200 × (IGC 400 / 600) = 133. Green tint is applied client-side off IsHealing (not authored).
   - id: nanite-bolt-1
     name: Nanite Bolt 1
-    power: 70.3     # 140.6 HP/s × 10/20 (heal, not damage)
+    power: 70.3     # 140.6 HP/s × 15/30 (heal, not damage)
     speed: 133
     width: 1
     bolt-radius: 0.22
     bolt-length: 2.2
   - id: nanite-bolt-2
     name: Nanite Bolt 2
-    power: 93.8     # 187.5 HP/s × 10/20
+    power: 93.8     # 187.5 HP/s × 15/30
     speed: 133
     width: 1
     bolt-radius: 0.22
     bolt-length: 2.2
   - id: nanite-bolt-3
     name: Nanite Bolt 3
-    power: 117.2    # 234.4 HP/s × 10/20
+    power: 117.2    # 234.4 HP/s × 15/30
     speed: 133
     width: 1
     bolt-radius: 0.24

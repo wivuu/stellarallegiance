@@ -15,7 +15,7 @@
 //                                        spool = ceil(1 / (on-rate × Dt))), so retuning either keeps
 //                                        the suite honest. default hold: 2 decoy + 2 fuel pod.
 //   fuel-pod-1: cargo-id 5, mass 1, charges-per-pack 1, fuel-per-charge 999 (≥ tank ⇒ full refill),
-//               load-time 2.0 s ⇒ FuelPodReloadTicks 40.
+//               load-time 2.0 s ⇒ FuelPodReloadTicks 60.
 //
 // Scenarios:
 //   1. Seed: requested pods land in FuelPodAmmo (charges = packs × 1); duplicate cargo lines
@@ -54,7 +54,7 @@ string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "wo
 const uint EmptySector = 999; // unregistered sector: boundless, rock-free (MissileTest's trick)
 const byte ClassInterceptor = 3; // lt-interceptor (no FlightModel constant — content class-id)
 const uint FuelPodCargoId = 5;
-const uint LoadTicks = 40; // fuel-pod-1 load-time 2.0 s at 20 Hz (expendables.yaml)
+const uint LoadTicks = 60; // fuel-pod-1 load-time 2.0 s at 30 Hz (expendables.yaml)
 
 // Boot a fresh Simulation the way SimServer's Program.cs does, PIGs/miners/shields/fog off so
 // nothing but the ship under test moves (LoadoutTest's idiom).

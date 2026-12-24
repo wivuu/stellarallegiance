@@ -79,7 +79,7 @@ public sealed class MapSectorDef
     /// <summary>2D map-diagram position [x, y], normalized roughly -1..1, where this sector's node draws on the minimap/lobby preview; omitted auto-lays out in a ring.</summary>
     public double[]? MapPos { get; set; }
 
-    /// <summary>Optional per-sector environment (sun, nebula, dust); omitted keeps the sector's legacy default look.</summary>
+    /// <summary>Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector's legacy default look.</summary>
     public SectorEnvDef? Environment { get; set; }
 }
 
@@ -102,6 +102,9 @@ public sealed class SectorEnvDef
 
     /// <summary>Dust-cloud "feel" settings for this sector.</summary>
     public DustDef? Dust { get; set; }
+
+    /// <summary>Colour of the warp gates (alephs) standing in this sector: "blue" or "brown"; omitted defaults to "blue". Visual only.</summary>
+    public string? Aleph { get; set; }
 }
 
 public sealed class SunDef
@@ -121,6 +124,12 @@ public sealed class SunDef
     /// <summary>Ambient/fill light energy for the sector; omitted uses the client default.</summary>
     public double? Ambient { get; set; }
 
+    /// <summary>Multiplier on the client's bloom (glow) strength in this sector; omitted defaults to 1.</summary>
+    public double? Bloom { get; set; }
+
+    /// <summary>Strength of the sun's highlights on hulls and rocks, 0 to 1; omitted uses the client default (0.3). High values make metal glare.</summary>
+    public double? Specular { get; set; }
+
     /// <summary>Visible sun-disc width in world units; omitted defaults to 900.</summary>
     public double? Size { get; set; }
 
@@ -136,11 +145,26 @@ public sealed class NebulaDef
     /// <summary>Second nebula gradient color as [r, g, b].</summary>
     public double[]? ColorB { get; set; }
 
-    /// <summary>Nebula backdrop brightness/intensity.</summary>
+    /// <summary>Kind of sky: "emission" (glowing cloud with dust lanes), "reflection" (thin strands around bright stars) or "dark-cloud" (black dust in front of dense starlight); omitted defaults to "emission".</summary>
+    public string? Style { get; set; }
+
+    /// <summary>Strength: how bright the gas is. Typical values are 0.04 to 0.10; 0 leaves only stars and dark dust.</summary>
     public double? Intensity { get; set; }
 
-    /// <summary>Optional random seed for the nebula's procedural pattern.</summary>
+    /// <summary>Optional random seed for the nebula's procedural pattern; omitted derives it from the sector id.</summary>
     public uint? Seed { get; set; }
+
+    /// <summary>Direction of the main cloud, degrees, same convention as the sun's azimuth; omit both angles to let the seed place it away from the sun.</summary>
+    public double? Azimuth { get; set; }
+
+    /// <summary>Elevation of the main cloud above the sector plane, degrees (-90 to 90).</summary>
+    public double? Elevation { get; set; }
+
+    /// <summary>Cloud size multiplier, 0.5 to 1.5; omitted defaults to 1. Has no effect on "dark-cloud", which spans the sky.</summary>
+    public double? Size { get; set; }
+
+    /// <summary>Star brightness multiplier, 0 to 3; omitted defaults to 1.</summary>
+    public double? Stars { get; set; }
 }
 
 // Dust "feel" block: how dusty + what color (+ optional seed). Coverage/count/thickness/vision are
@@ -153,6 +177,12 @@ public sealed class DustDef
 
     /// <summary>0..1 how heavily the dust cuts radar/vision sightlines; omitted defaults to 1.</summary>
     public double? Opacity { get; set; }
+
+    /// <summary>How thick the dust is drawn, 0.1 to 3; omitted defaults to 1. Visual only: radar ignores it.</summary>
+    public double? Density { get; set; }
+
+    /// <summary>How brightly the dust is lit, 0 to 3; omitted defaults to 1. Visual only.</summary>
+    public double? Brightness { get; set; }
 
     /// <summary>Dust particle color as [r, g, b].</summary>
     public double[]? Color { get; set; }
@@ -254,7 +284,7 @@ public static class MapLoader
                     OreCapacityMax = F(s.OreCapacityMax ?? map.OreCapacityMax),
                     MapPosX = s.MapPos is { Length: >= 2 } ? (float?)(float)s.MapPos[0] : null,
                     MapPosY = s.MapPos is { Length: >= 2 } ? (float?)(float)s.MapPos[1] : null,
-                    Env = ProjectEnv(s.Environment),
+                    Env = ProjectEnv(s.Environment, s.Id),
                 };
             })
             .ToList();
@@ -306,7 +336,7 @@ public static class MapLoader
 
     // Project the authored YAML env DTOs onto the runtime SectorEnvironment (double→float, [r,g,b]→Vec3).
     // Null in → null out so an omitted `environment:` block leaves WorldSectorConfig.Env null (legacy).
-    private static SectorEnvironment? ProjectEnv(SectorEnvDef? e)
+    private static SectorEnvironment? ProjectEnv(SectorEnvDef? e, byte sectorId)
     {
         if (e is null)
             return null;
@@ -321,6 +351,8 @@ public static class MapLoader
                     Color = ToVec3(e.Sun.Color),
                     Energy = F(e.Sun.Energy),
                     Ambient = F(e.Sun.Ambient),
+                    Bloom = MathF.Max(0f, F(e.Sun.Bloom) ?? 1f),
+                    Specular = InRange(e.Sun.Specular, 0, 1, "sun", "specular", sectorId),
                     Size = F(e.Sun.Size),
                     GodRays = F(e.Sun.GodRays) ?? 0f,
                 },
@@ -330,8 +362,13 @@ public static class MapLoader
                 {
                     ColorA = ToVec3(e.Nebula.ColorA),
                     ColorB = ToVec3(e.Nebula.ColorB),
-                    Intensity = F(e.Nebula.Intensity),
+                    Style = ParseNebulaStyle(e.Nebula.Style, sectorId),
+                    Intensity = InRange(e.Nebula.Intensity, 0, 1, "nebula", "intensity", sectorId),
                     Seed = e.Nebula.Seed,
+                    Azimuth = F(e.Nebula.Azimuth),
+                    Elevation = InRange(e.Nebula.Elevation, -90, 90, "nebula", "elevation", sectorId),
+                    Size = InRange(e.Nebula.Size, 0.5, 1.5, "nebula", "size", sectorId) ?? 1f,
+                    Stars = InRange(e.Nebula.Stars, 0, 3, "nebula", "stars", sectorId) ?? 1f,
                 },
             Dust = e.Dust is null
                 ? null
@@ -339,11 +376,38 @@ public static class MapLoader
                 {
                     Amount = Math.Clamp(F(e.Dust.Amount) ?? 0.6f, 0f, 1f),
                     Opacity = Math.Clamp(F(e.Dust.Opacity) ?? 1f, 0f, 1f),
+                    Density = InRange(e.Dust.Density, 0.1, 3, "dust", "density", sectorId) ?? 1f,
+                    Brightness = InRange(e.Dust.Brightness, 0, 3, "dust", "brightness", sectorId) ?? 1f,
                     Color = ToVec3(e.Dust.Color),
                     Seed = e.Dust.Seed,
                 },
+            Aleph = ParseAlephStyle(e.Aleph, sectorId),
         };
     }
+
+    private static AlephStyle ParseAlephStyle(string? s, byte sectorId) =>
+        (s?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "blue" => AlephStyle.Blue,
+            "brown" => AlephStyle.Brown,
+            _ => throw new InvalidDataException($"sector {sectorId}: `aleph` must be blue|brown, got '{s}'."),
+        };
+
+    private static NebulaStyle ParseNebulaStyle(string? s, byte sectorId) =>
+        (s?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "emission" => NebulaStyle.Emission,
+            "reflection" => NebulaStyle.Reflection,
+            "dark-cloud" => NebulaStyle.DarkCloud,
+            _ => throw new InvalidDataException(
+                $"sector {sectorId}: nebula `style` must be emission|reflection|dark-cloud, got '{s}'."
+            ),
+        };
+
+    private static float? InRange(double? v, double min, double max, string block, string key, byte sectorId) =>
+        v is null || (v >= min && v <= max)
+            ? F(v)
+            : throw new InvalidDataException($"sector {sectorId}: {block} `{key}` must be {min} to {max}, got {v}.");
 
     private static float? F(double? d) => d.HasValue ? (float?)(float)d.Value : null;
 

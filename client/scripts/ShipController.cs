@@ -3,14 +3,15 @@ using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
-// Reads local input, runs the fixed-rate (20 Hz) input/prediction loop, and
+// Reads local input, runs the fixed-rate (30 Hz) input/prediction loop, and
 // calls the ApplyInput reducer. Also handles the (temporary) spawn key for T4.
 // Input is sampled every render frame but only applied + sent + predicted on a
-// simple fixed 20 Hz accumulator, so the prediction cadence is regular.
+// simple fixed 30 Hz accumulator, so the prediction cadence is regular.
 public partial class ShipController : Node
 {
-    private const int MaxStepsPerFrame = 5; // spiral-of-death guard
-    private const int DefaultTargetLead = 3; // ticks the prediction runs ahead of authority
+    private const int MaxStepsPerFrame = 8; // spiral-of-death guard
+    private const int DefaultTargetLead = 5; // ticks the prediction runs ahead of authority
+    private const int MaxTargetLead = 22; // ~730 ms
     private const float SlewGain = 0.08f; // how hard the local clock tracks the server
     private const float MaxSlew = 0.30f; // cap the clock rate adjustment (±30%)
 
@@ -19,17 +20,17 @@ public partial class ShipController : Node
     // server BEFORE that tick is simulated, or the server falls back to a stale
     // input and diverges — and every miss costs a reconcile that fights your
     // steering. The lead must cover round-trip + network jitter. localhost (RTT≈0)
-    // is fine at 1; over the internet, jitter around the ~50 ms tick boundary makes
-    // 1 too tight, so the default is 3 (~150 ms margin). A larger lead does NOT add
+    // is fine at 1; over the internet, jitter around the ~33 ms tick boundary makes
+    // 1 too tight, so the default is 5 (~165 ms margin). A larger lead does NOT add
     // felt latency — the local ship is predicted/rendered instantly; more lead just
-    // means fewer corrections. Override per-connection with STDB_LEAD (clamped 1..15).
+    // means fewer corrections. Override per-connection with STDB_LEAD (clamped 1..MaxTargetLead).
     private int _targetLead = DefaultTargetLead;
 
     // When STDB_LEAD is NOT set, the lead is derived from the live latency readout
     // (UpdateAdaptiveLead): an input stamped for tick P must reach the server before
     // it simulates P, so the budget the lead has to cover is one full round trip plus
-    // a few standard deviations of jitter. At 120 ms RTT the fixed default of 3
-    // (~150 ms) left only ~30 ms of slack, so ordinary jitter pushed inputs past their
+    // a few standard deviations of jitter. At 120 ms RTT the fixed default of 5
+    // (~165 ms) leaves only ~45 ms of slack, so ordinary jitter pushed inputs past their
     // tick and forced a reconcile ~every second. Sizing the lead to measured RTT+jitter
     // makes on-time inputs the norm and drives the reconcile rate down. (No felt cost:
     // the local ship is still predicted instantly.)
@@ -57,7 +58,7 @@ public partial class ShipController : Node
     // does with an unchanged stick — so auth == prediction still holds while idle/cruise
     // ticks cost no reducer transaction at all (~10x fewer under keyboard flight; mouse
     // easing changes the stick every tick, so active maneuvering still sends at full rate).
-    private const uint InputKeepaliveTicks = 20; // ~1 s at 20 Hz; also paces PingMs samples
+    private const uint InputKeepaliveTicks = (uint)FlightModel.TickRate; // ~1 s; also paces PingMs samples
     private ShipInputState _lastSentInput;
     private uint _lastSentTick;
     private ShipClass? _spawnRequest; // class chosen via HUD menu / 1-2 keys; cleared once flying
@@ -210,7 +211,7 @@ public partial class ShipController : Node
 
         if (int.TryParse(OS.GetEnvironment("STDB_LEAD"), out var lead))
         {
-            _targetLead = Mathf.Clamp(lead, 1, 15);
+            _targetLead = Mathf.Clamp(lead, 1, MaxTargetLead);
             _leadFromEnv = true; // pin it; skip the adaptive sizing below
         }
 
@@ -353,7 +354,7 @@ public partial class ShipController : Node
             }
         }
         // Headless runs are otherwise uncapped: _Process spins as fast as possible,
-        // flooding ApplyInput and racing the prediction far ahead of the 20 Hz
+        // flooding ApplyInput and racing the prediction far ahead of the 30 Hz
         // server, which inflates the prediction lead. Cap to a realistic display
         // rate so the autofly's reconcile behaviour matches a real client.
         if (_autoFly)
@@ -966,7 +967,7 @@ public partial class ShipController : Node
             return;
         float budgetMs = PingMs + 2f * JitterMs; // RTT + ~2σ jitter
         int desired = Mathf.CeilToInt(budgetMs / (FlightModel.Dt * 1000f)) + 1;
-        _targetLead = Mathf.Clamp(desired, DefaultTargetLead, 15);
+        _targetLead = Mathf.Clamp(desired, DefaultTargetLead, MaxTargetLead);
     }
 
     // The server echoed our ping nonce (native mode): same RTT measurement, different trigger.
@@ -1251,7 +1252,7 @@ public partial class ShipController : Node
         {
             var gates = _world.Alephs.Visible();
             bool dropping = _stepsSinceSpawn * FlightModel.Dt < 6f;
-            if ((_stepsSinceSpawn % 40) == 0) // ~2s cadence at 20Hz sim
+            if (_stepsSinceSpawn % (2 * (int)FlightModel.TickRate) == 0) // every ~2 s
                 Log.Print(
                     $"[warp-test] sector {_world.ViewSector}, gates {gates.Count}, t {_stepsSinceSpawn * FlightModel.Dt:0.0}s"
                 );

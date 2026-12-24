@@ -24,13 +24,13 @@ Core deterministic physics system shared between server and client for ship move
 - **Key Files:** 
   - `shared/FlightModel.cs` — deterministic physics (shared across server/client); also the canonical `Vec3.Dot/Normalize/NormalizeOrZero/NormalizeOr` and `MathUtil.Clamp1` helpers (single copies since 2026-09-09 — never re-add private duplicates, they must stay bit-identical)
   - `client/scripts/PredictionController.cs` — client-side input prediction and reconciliation
-  - `server/Sim/Simulation.cs` — authoritative server simulation loop (20 Hz tick); partial family: `.Firing.cs` (TryFire/ResolveDueShots/base damage), `.Missiles.cs`, `.Collisions.cs`, `.Warp.cs`, `.Vision.cs`, `.Pig.cs`, `.Constructors.cs`, `.Mining.cs`, `.Orders.cs`, `.Research.cs`, `.Scoring.cs`, `.Mines.cs`, `.Chaff.cs`, `.Probes.cs`, `.Avoidance.cs`
+  - `server/Sim/Simulation.cs` — authoritative server simulation loop (30 Hz tick); partial family: `.Firing.cs` (TryFire/ResolveDueShots/base damage), `.Missiles.cs`, `.Collisions.cs`, `.Warp.cs`, `.Vision.cs`, `.Pig.cs`, `.Constructors.cs`, `.Mining.cs`, `.Orders.cs`, `.Research.cs`, `.Scoring.cs`, `.Mines.cs`, `.Chaff.cs`, `.Probes.cs`, `.Avoidance.cs`
   - `client/scripts/GameNetClient.cs` — connection lifecycle, Send API, socket I/O; frame application lives in `client/scripts/net/FrameApplier.cs` (per-message handlers + streamed state) and `client/scripts/net/DefsApplier.cs` (MsgDefs → DefRegistry mirror)
 - **Related:** [[SimTick]], [[Held-Input Replay]]
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
 
 ### SimTick
-Server's authoritative 20 Hz simulation loop that drives all gameplay state updates.
+Server's authoritative 30 Hz simulation loop that drives all gameplay state updates.
 - **Frequency:** Very common
 - **Key Files:**
   - `server/Sim/Simulation.cs` — main loop tick handler
@@ -100,7 +100,7 @@ Every frame and record on the wire is a partial C# type in `shared/Net/` (`Messa
 - **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion`, re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
 
 ### Compound Base Hull (COL_ parts)
-Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (`garrison.glb` — the shipping base; `Outpost.glb` is retained but unused) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
+Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (e.g. `ic_garrison.glb`, `ic_outpost.glb`) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `tools/collision-hull/` — args-driven bake tool for any mesh GLB (per-kind presets, hull-containment / dock-approach / reachability / surface-backing validations; no dock carve — bases bake fully solid)
@@ -136,13 +136,13 @@ Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` 
 - **Notes:** Non-He3 classes are cosmetic v1 (future refinery/shipyard hooks). Vision occlusion + PIG avoidance stay at spawn radius (conservative, deferred). Grid membership stays spawn-size — rocks only shrink.
 
 ### Miner (AI ore drone)
-A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought from the docked **Build tab** (`MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 20 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `World.NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
+A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought from the docked **Build tab** (`MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 30 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `World.NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Mining.cs` — `HarvestStep`, `MinerSlot`/`MinerState`, brain + steering + offload + buy/order/status queues
   - `server/Sim/Simulation.cs` — `SeedMinerSlots` (StartMatch), `MinerBrainStep`/`MinerExecute`/`OffloadMiner`/`KillMiner` hook sites, `DrainMinerQueues`
   - `server/Net/ClientHub.cs` — `MsgBuyMiner`/`MsgOrder` handling (commander-gated; miners are bought from the Build tab and sector/rock-tasked via F3, not chat commands), `SystemToTeam` notice relay; `client/scripts/Chat.cs` — command relay + `/help`
-  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`); `client/assets/ships/miner.glb`
+  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`); `client/assets/ships/ic_miner.glb`
   - `tests/MiningTest` — full loop, claim rules, cross-sector return, authorization/discovery gating
 - **Related:** [[Rock Class / Ore (Mining)]], [[PigBrain]], [[Autopilot / AutoSteer]], [[Dock Refund]]
 - **Notes:** Enemy PIGs auto-hunt miners via the normal chase path (intended). Any teammate can buy/order v1 (Stage-2 bootstrap authority; commander tightens later). Miners scout as they fly (hull vision values) — a miner's own vision reveals new rocks.
@@ -182,7 +182,7 @@ win-condition bases die, so a destroyed outpost never ends the match.
   - `client/scripts/BuildSphere.cs` — the enveloping VFX; `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
   - `tests/ConstructorTest` — full loop, rock-class gate, win-condition, def flags
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
-- **Notes:** The outpost base type binds `ss90.glb` (IGC Outpost Hvy), which carries real docking doors, for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
+- **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
 
 ### Rock-Discovery Construction Gate (DiscoveredRockClasses)
 A constructor station is only buyable once the team's fog of war has **revealed at least one asteroid
@@ -304,20 +304,15 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 
 ### Per-Sector Environment (God Rays / Nebula / Dust Clouds)
 Optional `environment:` block on each sector in a map YAML, driving that sector's look AND — for dust —
-its gameplay. Four sub-blocks, all optional (an omitted block keeps the legacy default): `sun`
-(azimuth/elevation + color + energy + `god-rays` strength), `nebula` (color/intensity/seed override of
-the client's procedural backdrop), `belt` (per-sector asteroid field/belt shape — **server-only**, the
+its gameplay. Besides `aleph` (`blue` or `brown`: the look of the warp gates standing in the sector, `AlephStyle`, drawn by
+`client/scripts/AlephView.cs`), four sub-blocks, all optional (an omitted block keeps the legacy default): `sun`
+(azimuth/elevation + color + energy + `specular` highlight strength + `god-rays` strength), `nebula` (style, strength, seed,
+palette, cloud direction/size and star brightness of the client's procedural sky, see [[Sector Sky (Nebula Styles)]]), `belt` (per-sector asteroid field/belt shape — **server-only**, the
 client already receives concrete rocks), and `dust`. **Dust clouds** are procedurally *distributed*
 (YAML sets count/size/coverage/density/color + attenuation; the server seeds the actual clouds
 deterministically on a dedicated RNG so they never perturb asteroid/aleph placement). Sun/nebula/dust
-stream to the client per sector; the client renders each dust cloud as a **3D entity** — a `MultiMesh`
-of soft billboard "puffs" (one MultiMesh per cloud) whose puffs are placed along a **ridged fractal-noise
-(fbm) field ported from the nebula sky shader** (Starscape.cs), so a cloud clumps into wispy filaments
-rather than a round ball. A custom billboard shader adds per-puff **fbm noise** (cloudy internal texture)
-and reads the per-instance colour; each puff gets a two-tone **colour variation** plus **sun shading
-baked in** (sun-facing side of the cloud bright, far side in shadow — the sector sun is static). It
-**never touches Godot's volumetric fog** (an earlier global-fog + `FogVolume` attempt tinted every
-ship/asteroid instead of drawing clouds and was removed). **God rays** are a **screen-space crepuscular
+stream to the client per sector, which draws the dust as a ray-marched volume (see [[Dust Volume]]).
+**God rays** are a **screen-space crepuscular
 pass** (`GodRayShaderCode`) on a CanvasLayer below the HUD: it smears the bright sun + sunlit dust into
 shafts and only amplifies already-bright pixels, so it never flat-tints geometry; driven by
 `sun.god-rays`.
@@ -332,10 +327,62 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
   - `server/Sim/World.cs` — `DustCloud`/`DustClouds`, `SeedDustClouds` (own RNG), belt overrides threaded into `SeedAsteroid*`
   - `server/Sim/Simulation.Vision.cs` — `DustVisionMult`/`SegmentSphereChord`, `_dustClouds`/`_dustFloor` cache
   - `server/Net/Protocol.cs` — `WriteSectorEnv` appended to `WriteSectorStatic` (Welcome + `MsgReveal`); proto v25
-  - `client/scripts/SectorEnvironment.cs` — sun + 3D dust (`MultiMesh` fractal billboard puffs, custom shader: noise + colour variation + baked sun shading) + screen-space god rays; `Starscape.cs` — nebula override
+  - `client/scripts/SectorEnvironment.cs` — sun, dust and screen-space god rays; `Starscape.cs` — the nebula
   - `client/scripts/WorldRenderer.cs` — `ApplySectorEnv` seam (routes every sector transition, AND `NetAddSector` when the viewed sector's own row lands after it was painted — so a client that never changes sector still gets the authored look)
 - **Related:** [[Fog of War (Team Vision)]], [[YAML Content Pipeline]], [[MsgWelcome]]
 - **Notes:** Belt tuning is server-only; only sun/nebula/dust-visual + the seeded cloud list ride the wire
+
+### Dust Volume
+A dusty sector on screen. The streamed clouds are warped and torn by fractal noise into one 3D texture per
+sector, together with how much sunlight and skylight reaches each point of it; every frame, half-resolution rays
+are marched through that and stop at the depth buffer, so ships and rocks sink into the dust instead of being
+covered by it. Rocks and stations shade it through a sun-space map of their outlines. It is drawn before anything
+transparent, so engine glows, bolts and gates shine through it undimmed; the sun disc and its glare dim
+themselves (`DustShaders.Extinction`). `dust.amount` and `dust.opacity` set how thick it is and how
+far radar reaches through it, `dust.density` the drawn thickness alone. `dust.color`, the sun's keys and
+`dust.brightness` set how bright it is. Needs the RenderingDevice, like the nebula: no dust when headless.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/world/DustShaders.cs` — all of its GLSL, step by step
+  - `client/scripts/world/DustVolumes.cs` — per-sector bake (a slice per frame as sector rows arrive)
+  - `client/scripts/world/DustEffect.cs` — the `CompositorEffect` that draws it into the main view and the scope
+  - `client/scripts/world/DustShadowMap.cs` — rock and station shadows, drawn on a worker thread
+  - `client/scripts/DustField.cs` — the motes sliding past the ship, denser and tinted inside a cloud
+  - `client/scripts/DustStage.cs` — `FxShowcase --fx=dust`: stills and GPU timings of stock dusty sectors
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]], [[Sun Glare]]
+- **Notes:** In a compositor callback under MSAA only the multisampled depth buffer is filled in, and
+  `GetCamProjection` already has reversed depth in it.
+
+### Sun Glare
+What the sun does inside the camera: glare, aperture rays, lens reflections, and an exposure that closes down
+so stars and nebula fade while the sun is in view. One full-screen additive pass before tonemapping, under the
+HUD. It counts how much of the disc is uncovered in the depth buffer, so it follows the outline of whatever
+crosses the sun. Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/Sun.cs` — the disc; `client/scripts/SunGlare.cs` — the glare and the exposure
+  - `client/scripts/world/NebulaShaders.cs` — the sky dims by `sun_dazzle`
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]], [[Sector Sky (Nebula Styles)]]
+- **Notes:** `sun_dazzle` is a project-wide shader global on purpose: changing one of the sky's own uniforms every frame would rebuild its reflection map
+
+### Sector Sky (Nebula Styles)
+The procedural nebula behind a sector, in one of three **styles** a map picks per sector: **emission**
+(glowing cloud, lit cavity, dark dust lanes; the default), **reflection** (combed strands lit by a few
+stars) and **dark-cloud** (black dust in front of dense starlight). The gas is ray-marched ONCE by a
+compute shader into a cubemap, a few tiles per frame; the sky shader then only reads it and adds stars and
+sun glare. All sectors are queued as their rows arrive: a small cubemap for each first, then the sharp
+ones, the viewed sector first, so a gate jump never waits. The VIDEO tab's **NEBULA DETAIL** sets the sharp
+size (256 / 512 / 768).
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `client/scripts/Starscape.cs` — resolves a sector's look, owns the sky material
+  - `client/scripts/world/NebulaBaker.cs` — bake queue, frame budget, memory limit
+  - `client/scripts/world/NebulaLook.cs` — the look (cache key) and the seeded layout of clouds and stars
+  - `client/scripts/world/NebulaShaders.cs` — bake (GLSL compute) and sky shader sources
+  - `client/scripts/FxShowcase.cs` — `--fx=sky` previews a sky without a server
+- **Notes:** Noise uses an integer hash so every GPU draws the same clouds. The order of the seed's random
+  draws in `NebulaLayout` is part of every authored sky: changing it changes them all.
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
 Deployable, invulnerable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
@@ -378,7 +425,7 @@ so nothing is kept across a dock.
   - `client/scripts/world/SalvageRenderer.cs` / `client/scripts/SalvageView.cs` — item views, dead-reckoned drift, pickup FX
   - `client/scripts/TargetMarkers.cs` — `DrawSalvagePass` crate glyph + labels + the `SALVAGED …` banner
   - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the inert cargo hold
-  - `client/assets/parts/` — IGC part meshes (`wep09`/`wep16`/`wep02`/`wep18` guns, `acs36` fuel pack)
+  - `client/assets/parts/` — IGC part meshes (`gat-gun`/`mini-gun`/`autocan`/`nanite` guns, `fuel-pod`, `ammo-pack`)
   - `server/Content/core/world.yaml` — the `salvage:` tuning block
   - `tests/SalvageTest` — drops, physics, pickup/reject, wire + hub streaming
 - **Related:** [[Cargo hold (cargo-capacity)]], [[Expendables]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Minefield]], [[Fog of War (Team Vision)]]
@@ -876,7 +923,7 @@ loadout AND its hull's `DefaultEquipment`).
 - **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot — via `HardpointDef.MountAccepts`, enforced hangar-side and in ResolveLoadout). Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
 
 ### Crew / Turret Station
-A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that binds a mesh `HP_Turret_N` node and names a default gun; a **crew** is the set of pilots seated in a hull's stations. A docked **captain** advertises their selected turret hull + per-station gun picks (`MsgHangarIntent`=17); a shipless teammate claims / moves / leaves a **seat** (`MsgCrewSeat`=18); the server streams each team's roster (`MsgCrew`=32, reliable, full reconcile) so the sidebar lists CREWED SHIPS, the captain sees who mans what, and a seated **gunner** rides along once the captain launches (no ship of their own; camera follows the captain's ship). Once launched, the gunner AIMS and FIRES the station: a turret hardpoint's `Dir` is its **zenith** (outward mount normal — mesh `HP_Turret` nodes point +Z into the hull, so the geometry merge negates them) and the firing **arc** is a 105° cone around it (a hemisphere plus 15° of depression under the mount's horizon, `TurretAim.ArcHalfAngleRad`); the gunner's client runs a FREE LOOK (`TurretLook`: the mouse turns a ship-local look basis about its own axes, the arc edge is the only fence; wheel-in past the tightest gun cam or `toggle_view` sits the gunner INSIDE the turret with the ridden hull hidden; the telescopic scope `ZoomView` works from the seat too — `ScopePose` looks down the station's aim and the mouse gain divides by the magnification) and sends the ship-local aim + fire flag (`MsgTurretInput`=19, held-input, latest wins); turret aim is CLIENT-AUTHORITATIVE — `MsgTurretInput` carries the gun's ACTUAL aim, and the server's only edit is `TurretAim.Clamp` into the arc (so a stale or forged aim can never fire through the hull); the station's authored `slew-deg` (streamed as `HardpointDef.TurretSlewRad`; a station that authors none takes world.yaml `turret.default-slew-deg`, stock 180°/s; Devastator 110) is the CLIENT-side limit on the look's — and so the gun's — SUSTAINED turn rate. It is a **slew bucket** (`TurretAim.SlewLimit`: a token bucket holding `SlewWindowSec` = 0.15 s of traverse, refilled at the slew rate), so a motion smaller than the bucket passes 1:1 on EVERY mount and only a held spin is brought down to the rate; mouse → angle is strictly linear (`TurretStations.RadPerStickUnit`, ~0.07°/px at default sensitivity) — there is no wind-up and no lag between sight and gun. The server fires the station's gun on its own per-station cadence along the ACTUAL aim (spread seed barrel `0x80|index`, never touching the pilot's `LastFireTick`), credits hits to the GUNNER, and streams every manned station's aim + own `LastFireTick` to clients in range (`MsgTurrets`=33, per-client AOI, lossy) so they rebuild the bolt and turn the procedural barrel. Slice 1 (protocol 41) = seats + gun assignment + ride-along; slice 2 (protocol 42) = aim + fire.
+A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that binds a mesh `HP_Turret_N` node and names a default gun; a **crew** is the set of pilots seated in a hull's stations. A docked **captain** advertises their selected turret hull + per-station gun picks (`MsgHangarIntent`=17); a shipless teammate claims / moves / leaves a **seat** (`MsgCrewSeat`=18); the server streams each team's roster (`MsgCrew`=32, reliable, full reconcile) so the sidebar lists CREWED SHIPS, the captain sees who mans what, and a seated **gunner** rides along once the captain launches (no ship of their own; camera follows the captain's ship). Once launched, the gunner AIMS and FIRES the station: a turret hardpoint's `Dir` is its **zenith** (outward mount normal — mesh `HP_Turret` nodes point +Z into the hull, so the geometry merge negates them) and the firing **arc** is a 105° cone around it (a hemisphere plus 15° of depression under the mount's horizon, `TurretAim.ArcHalfAngleRad`); the gunner's client runs a FREE LOOK (`TurretLook`: the mouse turns a ship-local look basis about its own axes, the arc edge is the only fence; wheel-in past the tightest gun cam or `toggle_view` sits the gunner INSIDE the turret with the ridden hull hidden; the telescopic scope `ZoomView` works from the seat too — `ScopePose` looks down the station's aim and the mouse gain divides by the magnification) and sends the ship-local aim + fire flag (`MsgTurretInput`=19, held-input, latest wins); turret aim is CLIENT-AUTHORITATIVE — `MsgTurretInput` carries the gun's ACTUAL aim, and the server's only edit is `TurretAim.Clamp` into the arc (so a stale or forged aim can never fire through the hull); the station's authored `slew-deg` (streamed as `HardpointDef.TurretSlewRad`; a station that authors none takes world.yaml `turret.default-slew-deg`, stock 180°/s; Devastator 110; the sibling `turret-size`, streamed as `HardpointDef.TurretSize`, only scales the drawn gun and where its bolts visibly start, and the hull's `turret-model` names that gun's GLB) is the CLIENT-side limit on the look's — and so the gun's — SUSTAINED turn rate. It is a **slew bucket** (`TurretAim.SlewLimit`: a token bucket holding `SlewWindowSec` = 0.15 s of traverse, refilled at the slew rate), so a motion smaller than the bucket passes 1:1 on EVERY mount and only a held spin is brought down to the rate; mouse → angle is strictly linear (`TurretStations.RadPerStickUnit`, ~0.07°/px at default sensitivity) — there is no wind-up and no lag between sight and gun. The server fires the station's gun on its own per-station cadence along the ACTUAL aim (spread seed barrel `0x80|index`, never touching the pilot's `LastFireTick`), credits hits to the GUNNER, and streams every manned station's aim + own `LastFireTick` to clients in range (`MsgTurrets`=33, per-client AOI, lossy) so they rebuild the bolt and turn the drawn turret. Slice 1 (protocol 41) = seats + gun assignment + ride-along; slice 2 (protocol 42) = aim + fire.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Crew.cs` — roster (`CrewShip`, `_crewByCaptain`, `_seatOf`), queue drains + validation matrix, `ResolveTurretWeapon` (same tech gate + tier migration as mounts), bind in SpawnCombatShip / release in ApplyStructural + RemoveShipNow + ReturnToLobby, `TryPromoteGunner` (succession, called from the leave drain + `ExpireHeldOrphans`)
@@ -949,7 +996,18 @@ Playable ship chassis with base stats (armor, speed, turn-rate) and hardpoints f
   - `client/scripts/ShipController.cs` — hull selection UI
   - `tools/ship-gen/` — modular hull generation from YAML parts
 - **Related:** [[Weapon]], [[Payload]], [[Docking]], [[Hardpoint]]
-- **Notes:** Immutable after game start; each hull has unique GLB 3D model and collision shape
+- **Notes:** Immutable after game start; hulls can share a GLB (and so its hardpoints and collision shape) and differ by [[Model Paint]]
+
+### Model Paint
+An RGBA texture blended over a ship or base GLB's base color, so two hulls, or two tiers of a base, can share one mesh and look different. A hull or station opts in with `paint: <name>` in YAML (`ShipClassDef.Paint` / `BaseDef.Paint`, streamed). The client loads `assets/ships/paint/<name>.png` or `assets/bases/paint/<name>.png`; a mesh with several textured materials takes one file each, `<name>.<material>.png` (the garrison: `.garrison-structure` and `.garrison-flight`). The PNG uses the mesh's own UVs and its alpha is the coverage. The Adv Fighter is the Enh Fighter mesh plus paint; no base wears one yet.
+- **Frequency:** Domain-specific (ship and base art)
+- **Key Files:**
+  - `client/scripts/ModelPaint.cs` — applies or swaps the layer, using shared material copies
+  - `client/scripts/world/BaseRenderer.cs` — repaints a base in place when it upgrades
+  - `client/scripts/BaseDestruction.cs` — `BaseWreck` carries the paint into the wreck
+  - `client/assets/ships/paint/` — the paint PNGs, committed with their `.import` settings
+- **Related:** [[Hull]], [[Hardpoint]]
+- **Notes:** Untextured surfaces (glass, engine glow, trim) are never painted; roughness, metal and normals stay the mesh's own. Preview a base's paint with `FxShowcase --fx=base --fx-model=… --fx-paint=…`
 
 ### Hardpoint
 Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — the hangar and `ResolveLoadout` both reject a weapon of the wrong category via `HardpointDef.MountAccepts`.
@@ -961,7 +1019,7 @@ Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, doc
   - `docs/GLB-AND-HARDPOINT-FORMAT.md` — the full contract
   - `.claude/skills/hardpoints/` — inspection tool (dumps a GLB's HP_ nodes, authored + world units)
 - **Related:** [[Hull]], [[Weapon]], [[Def (Definition)]], [[Docking]]
-- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit` exists in no mesh — always YAML-authored
+- **Notes:** World scale = model-length / mesh longest axis (bases: radius*2); YAML weapon order stays at the list head so barrel spread-seed indices are stable; `HP_Cockpit_0` comes from the mesh on newer hulls (scout, interceptor, bomber, miner, constructor, pod) and from YAML on the rest
 
 ### Weapon
 Armament with barrel, fire-rate, projectile type, and damage tuning.
@@ -1293,11 +1351,11 @@ Master 3D scene renderer: camera, world geometry, ships, projectiles, effects.
 - **Notes:** Uses Godot 4.6 .NET; GLB models imported per-hull
 
 ### Sector-Entrance Streaming (Time-Sliced Inserts & Prewarm)
-How the client absorbs a heavy sector (dense belt + dust) without dropping frames as things appear. Welcome/MsgReveal rock rows are QUEUED, not inserted — `AsteroidRenderer.DrainInserts` spends a per-frame time budget (bigger pre-spawn and under the warp flash, small in open flight; a ~200-rock belt used to stall one frame ~0.5s). Dust clouds build ONCE per sector into hidden per-sector roots (prewarmed one cloud/frame as sector rows stream; `SectorEnvironment.ShowDust` just toggles visibility on entry). Shadow-volume meshes and hull-vert extremes are cached per MESH (all rocks of a variant share one baked volume), and `AssetPreloader` warms base/ship GLBs + SimModels + BVHs at boot so first-sight inserts don't cold-load.
+How the client absorbs a heavy sector (dense belt + dust) without dropping frames as things appear. Welcome/MsgReveal rock rows are QUEUED, not inserted — `AsteroidRenderer.DrainInserts` spends a per-frame time budget (bigger pre-spawn and under the warp flash, small in open flight; a ~200-rock belt used to stall one frame ~0.5s). Dust is baked ONCE per sector, a slice per frame as sector rows stream, and `SectorEnvironment.ShowDust` just switches to it on entry. The outline points that cast shadows are cached per MESH, and `AssetPreloader` warms base/ship GLBs + SimModels + BVHs at boot so first-sight inserts don't cold-load.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/world/AsteroidRenderer.cs` — pending-row queue + `DrainInserts` budget drain
-  - `client/scripts/SectorEnvironment.cs` — per-sector dust roots, prewarm queue, shadow-volume cache
+  - `client/scripts/SectorEnvironment.cs` — switches the sector's dust ([[Dust Volume]])
   - `client/scripts/world/EnvironmentRenderer.cs` — per-mesh occluder extremes cache, `WarmModelScene`
   - `client/scripts/AssetPreloader.cs` — boot-time GLB/SimModel/BVH warming (asteroids + bases + ships)
 - **Related:** [[WorldRenderer]], [[Fog of War]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
@@ -1312,7 +1370,7 @@ How the client absorbs a heavy sector (dense belt + dust) without dropping frame
   - `shared/Collision/GlbReader.cs` — GLB parsing
   - `tools/ship-gen/` — hull GLB generation
 - **Related:** [[Hull]], [[Collision]], [[SimModel]]
-- **Notes:** Commit ONLY the .glb (embeds textures); .import sidecars are gitignored; run `godot --headless --import` for Godot import cache
+- **Notes:** Named in kebab-case after the content id without its tier (`gat-gun.glb`; rules in `docs/GLB-AND-HARDPOINT-FORMAT.md` "File names"). Commit ONLY the .glb (embeds textures); .import sidecars are gitignored; run `godot --headless --import` for Godot import cache
 
 ### SimModel
 The collision representation of one GLB on BOTH peers: merged convex hull, compound sub-hulls and docking hardpoints, in authored units. Built from the raw GLB bytes (`SimModel.FromGlb`) or decoded from its stored form (`.simmodel`).
@@ -1339,10 +1397,13 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ExplosionEffect.cs` — explosion particles
-  - `client/scripts/EngineGlow.cs` — engine thrust glow
+  - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
+  - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
+  - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
+  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun)
+  - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
   - `client/scripts/HitFlash.cs` — hull damage flash
-  - `client/scripts/LensFlare.cs` — optical effects
+  - `client/scripts/Sun.cs` / `SunGlare.cs` — the sun's disc, and what it does in the camera (see [[Sun Glare]])
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]
 - **Notes:** Hooked into AddBolt/DeleteShip collision checks; spatial audio tied to world position
 
@@ -1386,7 +1447,7 @@ Overlay layer manager: manages z-order for menus, dialogs, settings.
 - **Notes:** Layer 200 for modals; SettingsDialog uses live write-through + snapshot revert
 
 ### Display Prefs (UI Scale / Render Scale / Anti-Aliasing)
-The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = window height / 1440 in 25% steps, never below 100%; any pick is capped so the logical canvas stays ≥ 1920×1080, and re-resolved on every root `SizeChanged`.
+The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = window height / 1440 in 25% steps, never below 100%; any pick is capped so the logical canvas stays ≥ 1920×1080, and re-resolved on every root `SizeChanged`.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/UserPrefs.cs` — the prefs, `ApplyDisplayPrefs` (boot), `IsPlayerLaunch` (harness guard), UI-scale cap/AUTO math
@@ -1428,6 +1489,14 @@ The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship cha
 - **Related:** [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
 - **Notes:** `Cockpit` = `HardpointKind` byte 8 (append-only, client-only — no wire/sim change); marker `HP_Cockpit_0` resolved to ship-local space, fallback `(0, 0.5, 1)`; F3 sector overview un-hides the own ship
 
+### Match Finale
+The shot that ends a match: every client's camera goes to the losing team's last garrison and holds on it blowing up for 4.6 s before the post-match board opens (F5 skips to the board). Client only. Skipped when our team never discovered that garrison.
+- **Key Files:**
+  - `client/scripts/world/MatchFinale.cs` — the hold and the camera pose
+  - `client/scripts/world/BaseRenderer.cs` — `DestroyLastGarrison`
+- **Related:** [[Scoreboard]], [[VFX (Visual Effects)]]
+- **Notes:** Must stay shorter than `ended-to-lobby-seconds` (world.yaml, stock 6), or the lobby cuts it off.
+
 ### Scoreboard
 The match scoreboard overlay, one class in two modes over one ledger (`WorldRenderer.MatchStats`). **LIVE** (F5 in flight) is a centred bracket panel over the running sector showing both teams side by side, read-only, with a fog-gated SHIP/STATUS column — an enemy your team can't see reads `· · ·`, while K/D/EJ/PTS are match RECORD and always shown. **POST-MATCH** is a full-screen result screen the Hud auto-opens on the Active→Ended edge, with a sortable roster, a team filter, the team-summary comparison and the Top Gun callout (no SHIP column — a pilot flies many hulls per match). Created once by the Hud as its last child and visibility-toggled, so sort/filter survive a toggle.
 - **Frequency:** Common
@@ -1437,14 +1506,14 @@ The match scoreboard overlay, one class in two modes over one ledger (`WorldRend
   - `client/scripts/ui/RosterCells.cs` — the row/header/cell primitives it shares with the Lobby roster
   - `client/scripts/Hud.cs` — creation, the F5 hotkey, and the Active→Ended auto-open edge
 - **Related:** [[MsgMatchStats]], [[Kill Credit]], [[Lobby]], [[Fog of War (Team Vision)]], [[UI Components]]
-- **Notes:** `Scoreboard.Active` is deliberately NOT part of `InputGate.FlightInputFree` — the server replays held input, so freezing the client would leave the pilot thrusting blind; the live board also never touches `Input.MouseMode`. The post-match board DOES free the cursor on open, because it fires a beat after you were flying. The step after the win the server sweeps the finished match out of the world (`Simulation.DespawnMatchEntities`: every ship leaves with ShipGone reason 3 `GoneMatchEnd` — silent, never a dock or a death — plus missiles, probes, mines, salvage, crews; no spawns outside Active), so the ~6s `ended-to-lobby-seconds` hold is board-only and the lobby flip has nothing left to explode. From that same Ended edge — or earlier, when the reliable reason-3 ShipGone overtakes the lossy Ended snapshot — `WorldRenderer.MatchOver` (cleared only on the edge into the next Active, or a world rebuild) takes the finished match out of play: it IS part of `FlightInputFree`, `ShipController` samples neutral input and drops its flight seat, and the Lobby comes up under the board — so Esc / BACK TO LOBBY lands in the lobby, never back in flight. `--ui-open=scoreboard-live|scoreboard-post` opens a mode for a `--ui-shot` capture.
+- **Notes:** `Scoreboard.Active` is deliberately NOT part of `InputGate.FlightInputFree` — the server replays held input, so freezing the client would leave the pilot thrusting blind; the live board also never touches `Input.MouseMode`. The post-match board DOES free the cursor on open, because it fires a beat after you were flying. The step after the win the server sweeps the finished match out of the world (`Simulation.DespawnMatchEntities`: every ship leaves with ShipGone reason 3 `GoneMatchEnd` — silent, never a dock or a death — plus missiles, probes, mines, salvage, crews; no spawns outside Active), so the ~6s `ended-to-lobby-seconds` hold is board-only and the lobby flip has nothing left to explode. From that same Ended edge — or earlier, when the reliable reason-3 ShipGone overtakes the lossy Ended snapshot — `WorldRenderer.MatchOver` (cleared only on the edge into the next Active, or a world rebuild) takes the finished match out of play: it IS part of `FlightInputFree`, `ShipController` samples neutral input and drops its flight seat, and the Lobby comes up under the board — so Esc / BACK TO LOBBY lands in the lobby, never back in flight. A perpetual server (`SIM_AUTOSTART`) starts the next match the moment the hold ends (`WorldRenderer.RolledOver`): that match pulls nobody into the hangar, and the board keeps its own copy of the result, so it stays up until dismissed. `--ui-open=scoreboard-live|scoreboard-post` opens a mode for a `--ui-shot` capture.
 
 ---
 
 ## Server Architecture
 
 ### Dormant Sim Loop
-The state of the 20 Hz `SimLoop` thread when nobody is connected and the sim has reached its idle lobby (`Simulation.IsIdle`): instead of polling every millisecond it sleeps until a client registers, stepping once per second. A few seconds in it runs one aggressive GC to return what boot or the last match left behind, then a gen0 once a minute so that what idling allocates reuses the same memory instead of touching more.
+The state of the 30 Hz `SimLoop` thread when nobody is connected and the sim has reached its idle lobby (`Simulation.IsIdle`): instead of polling every millisecond it sleeps until a client registers, stepping once per second. A few seconds in it runs one aggressive GC to return what boot or the last match left behind, then a gen0 once a minute so that what idling allocates reuses the same memory instead of touching more.
 - **Frequency:** Domain-specific (idle hosting cost)
 - **Key Files:**
   - `server/Program.cs` — the sim thread (`DormantNapMs`, `DormantCollectAfterNaps`, `DormantGen0EveryNaps`)
@@ -1499,7 +1568,7 @@ Server-side AI decision system: 5 Hz decision tick, evaluates targets/actions, s
   - `server/Sim/PigDecision.cs` — steering action encoding
   - `server/Sim/Simulation.cs` — decision caching and re-steering
 - **Related:** [[SimTick]], [[Flight Model]], [[Commander Order]], [[PIG Rearm]]
-- **Notes:** Decoupled from SimTick (20 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table
+- **Notes:** Decoupled from SimTick (30 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table
 
 ### PIG Rearm
 The drone half of Allegiance's sortie → dock → rearm rhythm (equipment PR): a PIG whose guns have run

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 
 // Warp gates (alephs): the funnel meshes + the sector→destination link map, streamed once from the Welcome
 // frame. An inserted funnel orients its mouth (+Y local axis) toward its sector center; Visible() feeds the
@@ -26,6 +27,22 @@ public sealed class AlephRenderer : IAlephQuery
     // The funnel nodes — read by the bolt-impact pass (a bolt is absorbed by a gate).
     public Dictionary<ulong, Node3D> Nodes => _nodes;
 
+    public AlephView? NearestShown(Vector3 pos, float range)
+    {
+        AlephView? best = null;
+        float bestSq = range * range;
+        foreach (var node in _nodes.Values)
+        {
+            float sq = node.GlobalPosition.DistanceSquaredTo(pos);
+            if (sq < bestSq && node is AlephView { Visible: true } gate)
+            {
+                bestSq = sq;
+                best = gate;
+            }
+        }
+        return best;
+    }
+
     // Sector→destination link map for the Minimap.
     public List<(uint Sector, uint Dest)> Links => _links;
 
@@ -36,20 +53,20 @@ public sealed class AlephRenderer : IAlephQuery
         if (_nodes.ContainsKey(row.AlephId))
             return;
         var pos = new Vector3(row.PosX, row.PosY, row.PosZ);
+        bool hasSector = _sectors.TryGetSector(row.SectorId, out var sec);
         var av = new AlephView
         {
             Name = $"Aleph_{row.AlephId}",
             Position = pos,
             DestSectorId = row.DestSectorId,
+            Style = hasSector ? sec.Env?.Aleph ?? AlephStyle.Blue : AlephStyle.Blue,
         };
         _container.AddChild(av);
         _nodes[row.AlephId] = av;
         _links.Add((row.SectorId, row.DestSectorId));
 
         // Orient the funnel so its mouth (+Y local axis) faces the sector center.
-        var center = _sectors.TryGetSector(row.SectorId, out var sec)
-            ? new Vector3(sec.CenterX, sec.CenterY, sec.CenterZ)
-            : Vector3.Zero;
+        var center = hasSector ? new Vector3(sec.CenterX, sec.CenterY, sec.CenterZ) : Vector3.Zero;
         var toCenter = (center - pos).Normalized();
         if (toCenter.LengthSquared() > 0.001f)
         {

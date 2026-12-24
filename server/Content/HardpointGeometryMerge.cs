@@ -169,7 +169,7 @@ public static class HardpointGeometryMerge
             {
                 // A TURRET station's Dir is its ZENITH (outward mount normal — the gunner's arc is the
                 // hemisphere around it, TurretAim). The mesh convention points an HP_Turret node's +Z
-                // INTO the hull (verified on every station of wc_icbmb + cap09: −Z is dorsal ↑ /
+                // INTO the hull (verified on every station of bomber + devastator: −Z is dorsal ↑ /
                 // belly ↓ / tail ← / flank ±X), so the node forward is negated here; an authored
                 // dir-* on a turret entry is the zenith verbatim and never passes through this branch.
                 var d = NormalizeExact(hp.Kind == Factions.RuntimeHardpointKind.Turret ? node.Fwd * -1f : node.Fwd);

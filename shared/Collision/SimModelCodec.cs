@@ -36,7 +36,7 @@ public static class SimModelCodec
     public const int Version = 2;
     public const int KeyLength = 32;
 
-    // Appended to the GLB's own file name: garrison.glb → garrison.glb.simmodel. Not an extension Godot
+    // Appended to the GLB's own file name: ic_garrison.glb → ic_garrison.glb.simmodel. Not an extension Godot
     // imports, so an include_filter ships it as a plain file a packaged client can read.
     public const string SidecarSuffix = ".simmodel";
 

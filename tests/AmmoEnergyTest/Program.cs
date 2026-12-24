@@ -30,7 +30,7 @@
 //      starved — and two fresh sims produce identical traces.
 //
 // Content facts (server/Content/core, Iron Coalition): Scout (cls 0) one PW Gat Gun (2 ammo/shot,
-// every 4 ticks), MaxAmmo 960, energy 1200 +60/s; Enh Fighter (cls 1) three Gats on barrels 0-2 (hp
+// every 6 ticks), MaxAmmo 960, energy 1200 +60/s; Enh Fighter (cls 1) three Gats on barrels 0-2 (hp
 // 0/1/3) + an empty missile mount (barrel 3, hp 2); ER Nanite 1 = weapon-id 15 (60 energy/shot,
 // every 10 ticks); Ammo Pack = the cargo item with ammo-per-charge (1000, 2 s load). Rule inputs are
 // read from the sim (ResourceStatsFor) or the defs, never hardcoded.
@@ -242,7 +242,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     s.Pools.Energy = 0f;
     s.HeldInput = new ShipInputState { Firing = true };
     int shots = 0;
-    for (int i = 0; i < 60; i++)
+    for (int i = 0; i < 90; i++)
     {
         sim.Step();
         if (Stamp(s, 0) == sim.Tick)
@@ -250,7 +250,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     }
     Check(
         shots == 6 && s.Pools.Energy == sim.ResourceStatsFor(s).MaxEnergy,
-        "EnergyEnabled off: the nanite fires on cadence regardless (6 in 60 ticks) and the pool pins full",
+        "EnergyEnabled off: the nanite fires on cadence regardless (6 in 90 ticks) and the pool pins full",
         $"EnergyEnabled off wrong (shots {shots}, energy {s.Pools.Energy})"
     );
 }
@@ -291,7 +291,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     m.Pools.Ammo = 0;
     m.HeldInput = new ShipInputState { Firing = true };
     int naniteShots = 0;
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
     {
         sim.Step();
         if (Stamp(m, 2) == sim.Tick)
@@ -299,7 +299,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     }
     Check(
         naniteShots == 4 && Stamp(m, 0) == 0 && Stamp(m, 1) == 0 && m.Pools.Ammo == 0,
-        "a mixed loadout: the dry Gats never fire while the ER Nanite keeps firing on energy (4 in 40 ticks)",
+        "a mixed loadout: the dry Gats never fire while the ER Nanite keeps firing on energy (4 in 60 ticks)",
         $"mixed loadout wrong (nanite shots {naniteShots}, gat stamps {Stamp(m, 0)}/{Stamp(m, 1)})"
     );
 }
@@ -310,7 +310,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     f.Pools.Ammo = 0;
     f.HeldInput = new ShipInputState { Firing = true };
     int volleys = 0;
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
     {
         sim.Step();
         if (Stamp(f, 0) == sim.Tick && Stamp(f, 1) == sim.Tick && Stamp(f, 2) == sim.Tick)
@@ -318,7 +318,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     }
     Check(
         volleys == 10 && f.Pools.Ammo == 0,
-        "AmmoEnabled off: an empty magazine fires every volley on cadence (10 in 40 ticks) and never drains",
+        "AmmoEnabled off: an empty magazine fires every volley on cadence (10 in 60 ticks) and never drains",
         $"AmmoEnabled off wrong (volleys {volleys}, ammo {f.Pools.Ammo})"
     );
 }
@@ -436,7 +436,7 @@ uint Stamp(Simulation.ShipSim s, int barrel) => s.MountLastFire is { } m && barr
     s.Pools.Ammo = (ushort)(3 * gat.AmmoPerShot); // three shots, then the pack
     s.HeldInput = new ShipInputState { Firing = true };
     var shotTicks = new List<uint>();
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
     {
         sim.Step();
         if (Stamp(s, 0) == sim.Tick)

@@ -10,7 +10,7 @@ description: Inspect the HP_<Kind>_<Index> hardpoint nodes baked into GLB meshes
 what a model actually carries, dump its `HP_` nodes:
 
 ```sh
-python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/fighter.glb --length 5.5
+python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/ic_fighter.glb --length 5.5
 python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/ships/ --length 5.5   # whole dir
 python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/bases/base.glb --length 180
 ```
@@ -41,7 +41,7 @@ python3 .claude/skills/hardpoints/glb_hardpoints.py client/assets/bases/base.glb
   `weapon-id` binding always comes from YAML; authored `off-*`/`dir-*` beat the mesh node.
   Unclaimed mesh nodes append at the end ordered by (kind byte, index); unbound Weapon nodes
   become **empty mounts** (`HardpointDef.NoWeapon`). No mesh node AND no authored geometry =
-  boot error. `HP_Cockpit` exists in no mesh — always YAML-authored.
+  boot error. `HP_Cockpit_0` comes from the mesh on newer hulls (scout, interceptor, bomber, miner, constructor, pod) and from YAML on the rest.
 - To verify what the server actually streamed after a change, `tests/ContentTest` asserts the
   merged layouts, and a live check is `aspire start` + the `verify` skill's autofly capture.
 - Changing hardpoints on canonical hulls = edit the part YAML in `tools/ship-gen` and rebake

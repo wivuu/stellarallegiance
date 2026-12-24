@@ -59,7 +59,7 @@ public partial class RemoteShip : Node3D
 
     // Smoothed authoritative velocity (u/s, Godot space) for the target-lead indicator
     // (TargetMarkers). The value comes straight from the Ship row (`Ship.Vel`) rather
-    // than being finite-differenced from positions — differencing 20 Hz snapshots over
+    // than being finite-differenced from positions — differencing 30 Hz snapshots over
     // their jittery arrival-time delta was noisy enough to make the lead reticle jump
     // even in straight-line flight. The row velocity is exact but still arrives in
     // ~18.7 Hz steps at irregular times, so _Process eases Velocity toward the latest
@@ -105,7 +105,7 @@ public partial class RemoteShip : Node3D
     public float MaxEnergy => _defs != null && _teams != null ? _defs.MaxEnergy(Team, (byte)Class, IsPod, _teams) : 0f;
     public int MaxAmmo => _defs != null ? _defs.MaxAmmo((byte)Class, IsPod) : 0;
 
-    // The shimmer actually shown: eased toward the row's level (20 Hz steps of the u16 ramp) so the
+    // The shimmer actually shown: eased toward the row's level (30 Hz steps of the u16 ramp) so the
     // hull fades smoothly; re-applied now and then while cloaked so a node added under the model
     // later (a turret barrel) joins the effect. Stopped for good once the ship is fading out.
     private const float CloakEaseRate = 10f; // 1/s
@@ -202,9 +202,18 @@ public partial class RemoteShip : Node3D
     public void SetPilotName(string name) =>
         Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this, visibleWhenSet: !_nameplateHidden);
 
-    public void Initialize(Ship row, DefRegistry defs, MatchClock clock, TeamStateStore teams)
+    private IAlephQuery? _alephs;
+
+    // On its way into a gate on screen (used to tell a warp from an ordinary loss of contact).
+    public bool EnteringAleph =>
+        Visible
+        && _alephs?.NearestShown(Position, AlephSwallow.EntryRange) is { } gate
+        && AlephSwallow.Entering(gate, Position, Velocity);
+
+    public void Initialize(Ship row, DefRegistry defs, MatchClock clock, TeamStateStore teams, IAlephQuery? alephs = null)
     {
         _clock = clock;
+        _alephs = alephs;
         ShipId = row.ShipId;
         Team = row.Team;
         Class = row.Class;
@@ -385,6 +394,17 @@ public partial class RemoteShip : Node3D
 
         if (ResolveShipModel() is { } m)
             m.Rotation = m.Rotation with { Z = _rollPhase * _rollBlend };
+    }
+
+    // The ship just left through a gate on screen: what to leave behind in its place, or null when it was
+    // not near one (a fog loss in open space, say). Call while this node still shows its last pose there.
+    public AlephSwallow? SwallowedBy()
+    {
+        if (!Visible || _alephs?.NearestShown(Position, AlephSwallow.EntryRange) is not { } gate)
+            return null;
+        if (ResolveShipModel() is not { } model || ShipModelLoader.HullOf(model) is not { } hull)
+            return null;
+        return AlephSwallow.Create(this, hull, _engine, hull.Transform * GlbLoader.MeshLocalAabb(hull), Velocity, gate);
     }
 
     // Lazily resolve (and cache) the ShipModel child WorldRenderer attaches. Cached even when null

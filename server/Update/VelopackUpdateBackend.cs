@@ -70,7 +70,7 @@ public sealed class VelopackUpdateBackend : IServerUpdateBackend
 
     // Off the caller's thread on purpose: rebuilding a package from deltas is a CPU burst of several
     // seconds (the updater patches a ~200 MB AppImage). The coordinator only calls this while the
-    // server is empty, so it never competes with a live 20 Hz match.
+    // server is empty, so it never competes with a live 30 Hz match.
     public Task DownloadAsync(ServerUpdateOffer offer, CancellationToken ct)
     {
         var info = (UpdateInfo)(offer.Handle ?? throw new InvalidOperationException("offer has no Velopack handle"));

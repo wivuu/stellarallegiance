@@ -6,7 +6,7 @@ namespace SimServer.Update;
 // Decides WHEN this game server moves to a newer release (docs/adr/0005). Everything it does follows
 // from one invariant: NO UPDATE WORK WHILE A PLAYER IS CONNECTED. Looking at the feed is cheap and may
 // happen any time (it is what raises the notice); downloading - a delta rebuild is a multi-second CPU
-// burst that would hitch the 20 Hz sim - and swapping the package in only ever start after the server
+// burst that would hitch the 30 Hz sim - and swapping the package in only ever start after the server
 // has been empty for the idle window, and the swap itself happens behind a closed front door.
 //
 //   doorbell ─▶ check the feed ─▶ OFFERED   Server Notice to every player + one chat line

@@ -9,8 +9,8 @@ rather than built from source. Installed clients and listed game servers then up
 
 ```
 prepare ──┬─► package (linux | macos | windows) ─────────────────┐
-          └─► package-server (x64 | arm64) ──┬────────────────────┼─► publish
-server-e2e (x64 | arm64) ─────────────────────┴─► server-image ───┘
+          └─► package-server (x64 | arm64) ──┬───────────────────┼─► publish
+                                             └─► server-image ───┘
 ```
 
 ## Cutting a release
@@ -52,7 +52,7 @@ The launcher reads the 10 newest releases through the GitHub API (one unauthenti
 falls back to the full package if any delta is missing or fails. A fresh macOS/Linux install has no cached
 base package, so its **first** update is a full download; Windows' `Setup.exe` seeds the cache.
 
-Things that would quietly break updating — the workflow asserts all of them:
+Things that would quietly break updating — the workflow asserts all but the last:
 
 - **`zstd` must be installed** on the macOS/Linux build machine. Without it `vpk` silently writes *bsdiff*
   deltas, which the 1.2.0 updater rejects → every update becomes a full download.
@@ -60,8 +60,8 @@ Things that would quietly break updating — the workflow asserts all of them:
   file — the whole AppImage — so that limit applies to the full image there.
 - **`vpk` and the `Velopack` NuGet must be the same version** (root `dotnet-tools.json` ↔
   `launcher/Core/StellarLauncher.Core.csproj`).
-- A launcher that cannot update itself strands every player on that version **forever** — which is why
-  `scripts/launcher-e2e.ps1` runs in every `package` job before anything is packed.
+- A launcher that cannot update itself strands every player on that version **forever**. A release does **not** test
+  this: run `scripts/launcher-e2e.ps1` before tagging if the launcher, packaging or Velopack changed.
 
 One thing would quietly break **playing**, and `package-clients.ps1` owns both halves of it on every real
 export:
@@ -102,10 +102,9 @@ lobby's own `ReleaseWatcher` polls the server feed every `LOBBY_RELEASE_POLL_SEC
 pushes the confirmed version the moment it notices, so the fleet catches up on its own within about 5
 minutes.
 
-A server that cannot update itself stays on that version until its operator steps in, so — like the
-launcher e2e in every `package` job — every release runs `scripts/server-update-e2e.ps1` on both arches
-(`server-e2e`, the same workflow file the pull-request dry-run uses) and neither the image push nor the
-publish happens without it. It covers both ways a packaged server restarts: inside the release image
+A server that cannot update itself stays on that version until its operator steps in, and a release does
+**not** test this: run `scripts/server-update-e2e.ps1` before tagging if the server's startup, update path or
+packaging changed. It covers both ways a packaged server restarts: inside the release image
 (exit `85`, the entrypoint relaunches) and hand-run (the bare AppImage over FUSE, which relaunches itself).
 
 **Rehearsals:** the lobby only ever advertises **stable** releases. A server follows pre-releases only
@@ -126,20 +125,16 @@ scripts/server-update-e2e.ps1                                # prove a packaged 
 
 Host-OS only: macOS packages need `codesign`/`pkgbuild`, and the launcher is NativeAOT on Windows + macOS
 (no cross-OS AOT). Before touching `launcher/`, the package script or the Velopack version, run the
-**Package dry-run** workflow — it runs on any pull request that touches those paths (a docs-only change
-to `launcher/` aside; and by hand once it is on the default branch), runs the e2e on all three OSes,
-publishes nothing, and is the only way Windows gets verified without a Windows machine. A newer push to
-the same pull request cancels the run it supersedes.
+**Package dry-run** workflow by hand — it runs the e2e on all three OSes, publishes nothing, and is the only
+way Windows gets verified without a Windows machine. No pull request or release runs it for you.
 
 The two server scripts run on **any** Docker host, macOS included — the actual `dotnet publish` happens
 inside the SDK image (`server/Dockerfile`'s `publish-output` stage), so the produced `.AppImage` always
 matches the Docker *daemon's* architecture, not the host script's. Both need Docker plus `zstd` and
 `mksquashfs` (`brew install zstd squashfs` / `apt-get install zstd squashfs-tools`); without a system
 `zstd`, `vpk` silently falls back to deltas the updater rejects. The **server update dry-run** workflow
-(`.github/workflows/server-update-dryrun.yml`) is `server-update-e2e.ps1`'s CI equivalent on native
-runners: x64 on a pull request, x64 **and arm64** when run by hand and in every release — both legs run
-the same scenario, and what is arm64's own (its AOT build, its AppImage, its image layer) is what a
-release ships.
+(`.github/workflows/server-update-dryrun.yml`) runs `server-update-e2e.ps1` on native
+x64 and arm64 runners. It also runs only by hand.
 
 ## Rehearsing the pipeline
 

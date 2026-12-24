@@ -294,7 +294,9 @@ public sealed partial class Simulation
             // one-time launch grace for the first vision passes — NOT a permanent idle sleep; the
             // docked branch rescans every brain tick, so a rock that appears later relaunches at once.
             // Fog off: a launch 1s in is still effectively instant.
-            slot.LaunchAtTick = tick + 2 * VisionEvery;
+            // The +1: the second vision pass is applied AFTER the miner brain within its tick, so a hold
+            // ending on that very tick would still pick from an empty discovered set.
+            slot.LaunchAtTick = tick + 2 * VisionEvery + 1;
         }
     }
 
@@ -352,7 +354,7 @@ public sealed partial class Simulation
             }
     }
 
-    // ---- Brain (5 Hz): lifecycle + target selection; MinerExecute re-steers at 20 Hz ----
+    // ---- Brain (5 Hz): lifecycle + target selection; MinerExecute re-steers at 30 Hz ----
 
     private void MinerBrainStep(uint tick)
     {
@@ -792,7 +794,7 @@ public sealed partial class Simulation
         slot.Ship = s;
     }
 
-    // ---- Steering (20 Hz, via InputFor). Synthesized inputs never set fire/dispense flags —
+    // ---- Steering (30 Hz, via InputFor). Synthesized inputs never set fire/dispense flags —
     // a miner is unarmed by content AND by construction. ----
 
     // The station-keeping distance FROM ROCK CENTER a miner holds while harvesting: the asteroid's

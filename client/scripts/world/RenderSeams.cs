@@ -84,10 +84,14 @@ public interface IProbeQuery
     Dictionary<ulong, ProbeView> Nodes { get; }
 }
 
-// Read-only view of the live aleph-gate nodes, for the bolt-impact sweep (implemented by AlephRenderer).
+// Read-only view of the live aleph-gate nodes, for the bolt-impact sweep and the pull on ships entering one
+// (implemented by AlephRenderer).
 public interface IAlephQuery
 {
     Dictionary<ulong, Node3D> Nodes { get; }
+
+    // The nearest gate on screen (in the viewed sector) within `range` of a point, or null.
+    AlephView? NearestShown(Vector3 pos, float range);
 }
 
 // The live constructor build stream, for the collision thud gate + rock-lock suppression

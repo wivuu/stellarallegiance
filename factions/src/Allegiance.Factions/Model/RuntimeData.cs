@@ -5,7 +5,7 @@ namespace Allegiance.Factions.Model;
 //
 //  The Allegiance.Factions library is pure faction/tech-tree/catalog DATA and deliberately models
 //  no frames, geometry, networking or ECS. StellarAllegiance, however, uses this Core as its single
-//  canonical content model, and its 20 Hz native sim needs a small amount of runtime-only data that
+//  canonical content model, and its 30 Hz native sim needs a small amount of runtime-only data that
 //  has no clean home on the Core types: stable byte/uint ids the wire encodes, hardpoint geometry
 //  the client renders from, afterburner/drift flight knobs, and tick-domain ballistics. Those live
 //  here as OPTIONAL extend-fields on Hull/Weapon/Station (see .PLAN/STAGE-1-2-PHASES.md mapping
@@ -80,6 +80,13 @@ public record Hardpoint
     /// default (a nimble light mount); author lower on a heavy capital station.
     /// </summary>
     public double? SlewDeg { get; set; }
+
+    /// <summary>
+    /// <see cref="RuntimeHardpointKind.Turret"/> only: visual size multiplier on the gun the client
+    /// draws at this station (1 = the stock size for the hull's length). Bolts are drawn leaving the
+    /// barrel tip, so their visible start moves with it; the server's shot does not. Null = 1.
+    /// </summary>
+    public double? TurretSize { get; set; }
 }
 
 /// <summary>

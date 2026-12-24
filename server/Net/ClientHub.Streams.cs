@@ -126,7 +126,7 @@ public sealed partial class ClientHub
     // MsgCrew: PER-TEAM hangar-crew roster, full reconcile. RELIABLE like the loadout table it sits
     // beside — a lost seat change strands a gunner's hangar on a stale roster, and the frame is tiny.
     // There is NO per-client first-send: a fresh or reconnected client waits for the next change or
-    // the coarse keepalive (SIM_COARSE_EVERY, ~0.5 s at 20 Hz), which is the accepted latency here.
+    // the coarse keepalive (SIM_COARSE_EVERY, ~0.5 s), which is the accepted latency here.
     private sealed class CrewStream : LowRateStream
     {
         public override string Name => "crew";

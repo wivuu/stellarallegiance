@@ -92,7 +92,7 @@ static int GenSchemas(string[] args)
 }
 
 // Standalone sim server entry point: Kestrel hosts one WebSocket endpoint (/game); a
-// dedicated thread runs the fixed-dt 20 Hz authoritative simulation with a wall-clock
+// dedicated thread runs the fixed-dt 30 Hz authoritative simulation with a wall-clock
 // accumulator and fans out AOI snapshots after each step. The server is the SINGLE authority
 // and also hosts the lobby (team/ready) — clients connect directly by ip:port, download all
 // content from the server, and never talk to any database.
@@ -424,7 +424,7 @@ app.Map("/game", async context =>
     await hub.HandleConnection(new WebSocketTransport(socket), context.RequestAborted);
 });
 
-// ---- Sim loop: fixed 50 ms steps, wall-clock accumulator, bench stats ----
+// ---- Sim loop: fixed 1/30 s steps, wall-clock accumulator, bench stats ----
 var cts = new CancellationTokenSource();
 
 // Empty-server idle reset: once the last client disconnects, give a short grace window (for

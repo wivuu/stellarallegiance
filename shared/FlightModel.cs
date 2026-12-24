@@ -413,7 +413,10 @@ namespace StellarAllegiance.Shared
 
     public static class FlightModel
     {
-        public const float TickRate = 20f;
+        // THE sim rate (Hz): the server's step, the client's prediction and the snapshot stream all run
+        // at it. Weapon cadences in server/Content/core are authored in these ticks, so changing it means
+        // rescaling them, and it breaks prediction against older builds (bump Wire.ProtocolVersion).
+        public const float TickRate = 30f;
         public const float Dt = 1f / TickRate;
 
         // Ship class as a raw byte so this file depends on no game enum

@@ -421,7 +421,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     float solid = 20f * World.AsteroidCollisionScale + sim.Content.World.Salvage.ItemRadius;
     bool reversed = false;
     bool everInside = false;
-    for (int t = 0; t < 40; t++)
+    for (int t = 0; t < 60; t++)
     {
         sim.Step();
         if (item.Vel.Z < 0f)
@@ -827,8 +827,8 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         aliveFor++;
     }
     Check(
-        sim.Salvage.Count == 0 && aliveFor == 20,
-        "a 1 s lifetime expires the item after exactly 20 ticks",
+        sim.Salvage.Count == 0 && aliveFor == (int)Simulation.TickHz,
+        $"a 1 s lifetime expires the item after exactly {Simulation.TickHz} ticks",
         $"expiry wrong (alive {sim.Salvage.Count}, ticks {aliveFor})"
     );
     Check(

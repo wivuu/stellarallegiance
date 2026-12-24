@@ -33,7 +33,7 @@ public partial class PredictionController : Node3D
     // (gross mispredict / injection). (.PLAN/07, /99)
     private const float PosTolerance = 0.5f; // units
     private const float RotTolerance = 0.05f; // radians
-    private const int BufferLen = 40; // ~2s at 20 Hz
+    private const int BufferLen = 2 * (int)FlightModel.TickRate; // ~2 s
     private const float SmoothFreq = 14f; // reconcile-ease spring natural frequency (rad/s)
 
     // A shot the prediction step just fired, in Godot space, for the renderer to
@@ -332,7 +332,7 @@ public partial class PredictionController : Node3D
     }
 
     // Dock-pending latch state (see ResolveCollisions). TTL ~0.5 s: ShipGone lands well within it.
-    private const int DockPendingTtlTicks = 10;
+    private const int DockPendingTtlTicks = (int)FlightModel.TickRate / 2;
     private int _dockPendingTicks;
 
     // True while the local ship has hit its own base's dock window and the despawn is in flight —

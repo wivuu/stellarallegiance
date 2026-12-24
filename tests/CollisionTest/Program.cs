@@ -335,7 +335,7 @@ Check(
 );
 
 // ---------------------------------------------------------------------------------------------
-// REAL BAKED garrison.glb (the shipping garrison base — Outpost.glb is retained but unused):
+// REAL BAKED ic_garrison.glb (the shipping garrison base):
 // SimModel.FromGlb must expose the generated sub-hulls (tools/collision-hull --kind base: a voxel
 // solid-fill decomposed by CoACD into convex parts) with the merged metrics UNCHANGED — the parts
 // are each strictly interior to the visual convex hull, so they never enlarge the merged hull.
@@ -348,7 +348,7 @@ string? FindBaseGlb()
         var d = new DirectoryInfo(start);
         for (int up = 0; up < 8 && d is not null; up++, d = d.Parent)
         {
-            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "garrison.glb");
+            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "ic_garrison.glb");
             if (File.Exists(cand))
                 return cand;
         }
@@ -359,7 +359,7 @@ string? FindBaseGlb()
 string? glbPath = FindBaseGlb();
 if (glbPath is null)
 {
-    Console.WriteLine("  [SKIP] garrison.glb not found — skipping baked compound-hull check");
+    Console.WriteLine("  [SKIP] ic_garrison.glb not found — skipping baked compound-hull check");
 }
 else
 {
@@ -369,16 +369,16 @@ else
         baseModel.Hulls.Count is >= 8 and <= 512
     );
     Check(
-        $"baked base: merged LongestAxis unchanged (~59.8492, got {baseModel.LongestAxis:0.######})",
-        Near(baseModel.LongestAxis, 59.849224f, 1e-2f)
+        $"baked base: merged LongestAxis unchanged (~121.558, got {baseModel.LongestAxis:0.######})",
+        Near(baseModel.LongestAxis, 121.558006f, 1e-2f)
     );
     Check(
-        $"baked base: merged BoundingRadius unchanged (~30.6818, got {baseModel.BoundingRadius:0.######})",
-        Near(baseModel.BoundingRadius, 30.681801f, 1e-2f)
+        $"baked base: merged BoundingRadius unchanged (~61.7290, got {baseModel.BoundingRadius:0.######})",
+        Near(baseModel.BoundingRadius, 61.72901f, 1e-2f)
     );
     Check(
-        $"baked base: merged Hull plane count unchanged (got {baseModel.Hull.Planes.Length}, expect 56)",
-        baseModel.Hull.Planes.Length == 56
+        $"baked base: merged Hull plane count unchanged (got {baseModel.Hull.Planes.Length}, expect 188)",
+        baseModel.Hull.Planes.Length == 188
     );
     bool allNonDegenerate = true;
     bool allBounded = true;
@@ -395,14 +395,14 @@ else
     Check("baked base: every sub-hull bounded by the merged hull", allBounded);
 
     // ---------------------------------------------------------------------------------------------
-    // GROUPED DOCKING DOORS on the real garrison.glb: HP_DockingEntrance markers chunk in FIVES
+    // GROUPED DOCKING DOORS on the real ic_garrison.glb: HP_DockingEntrance markers chunk in FIVES
     // (1 face marker + 4 boundary markers) into TWO rectangular doors. The original rework
     // regression stays covered generically: no HP_DockingExit point may trigger a dock, while every
     // door centre must.
     // ---------------------------------------------------------------------------------------------
-    float ws = CollisionConfig.BaseRadius * 2f / MathF.Max(1e-3f, baseModel.LongestAxis); // ≈ 3.008
+    float ws = CollisionConfig.BaseRadius * 2f / MathF.Max(1e-3f, baseModel.LongestAxis); // ≈ 1.481
     DockFace[] baseFaces = DockFaceParser.Build(baseModel.Hardpoints, ws);
-    Check($"garrison.glb: exactly two docking doors parsed (got {baseFaces.Length})", baseFaces.Length == 2);
+    Check($"ic_garrison.glb: exactly two docking doors parsed (got {baseFaces.Length})", baseFaces.Length == 2);
     if (baseFaces.Length == 2)
     {
         const float shipR3 = CollisionConfig.ShipRadius; // 3
@@ -412,7 +412,7 @@ else
         {
             // (a) The door face centre DOES dock.
             Check(
-                $"garrison.glb door {di}: door-centre point DOES dock",
+                $"ic_garrison.glb door {di}: door-centre point DOES dock",
                 Collide.IntersectsDockFace(door.Center, baseFaces, depth, shipR3)
             );
 
@@ -420,12 +420,12 @@ else
             //     but only if that probe doesn't land inside the OTHER door's slab.
             Vec3 pastEdgeU = door.Center + door.U * (door.Eu + shipR3 + 1f);
             Check(
-                $"garrison.glb door {di}: point past the U edge does NOT dock",
+                $"ic_garrison.glb door {di}: point past the U edge does NOT dock",
                 !Collide.IntersectsDockFace(pastEdgeU, new[] { door }, depth, shipR3)
             );
             Vec3 pastEdgeV = door.Center + door.V * (door.Ev + shipR3 + 1f);
             Check(
-                $"garrison.glb door {di}: point past the V edge does NOT dock",
+                $"ic_garrison.glb door {di}: point past the V edge does NOT dock",
                 !Collide.IntersectsDockFace(pastEdgeV, new[] { door }, depth, shipR3)
             );
         }
@@ -439,29 +439,28 @@ else
                 continue;
             exits++;
             Check(
-                $"garrison.glb: exit hardpoint {hp.Name} does NOT dock",
+                $"ic_garrison.glb: exit hardpoint {hp.Name} does NOT dock",
                 !Collide.IntersectsDockFace(hp.Pos * ws, baseFaces, depth, shipR3)
             );
         }
-        Check($"garrison.glb: two exit hardpoints present (got {exits})", exits == 2);
+        Check($"ic_garrison.glb: two exit hardpoints present (got {exits})", exits == 2);
 
-        // Sanity on the derived rectangles: ss27 authors two big side-wall bays (~20.7 x 6.9
-        // local), so the parsed half-diagonals land near 11.4 / 11.6 (measured from the authored
-        // centre marker, which sits slightly off the exact rectangle centre). Matches bake.py's
-        // dock_doors parse of the SAME pristine markers.
+        // Sanity on the derived rectangles: one door per flight gallery, spanning the clear opening
+        // of its green mouth (32.8 x 9.5 local), so both half-diagonals are 17.07. Matches bake.py's
+        // dock_doors parse of the SAME markers.
         float HalfDiag(DockFace f) => MathF.Sqrt(f.Eu * f.Eu + f.Ev * f.Ev) / ws;
         float dLo = MathF.Min(HalfDiag(baseFaces[0]), HalfDiag(baseFaces[1]));
         float dHi = MathF.Max(HalfDiag(baseFaces[0]), HalfDiag(baseFaces[1]));
         Check(
-            $"garrison.glb doors: half-diagonals ≈ {{11.43, 11.61}} local (got {{{dLo:0.##}, {dHi:0.##}}})",
-            Near(dLo, 11.43f, 0.25f) && Near(dHi, 11.61f, 0.25f)
+            $"ic_garrison.glb doors: half-diagonals ≈ {{17.07, 17.07}} local (got {{{dLo:0.##}, {dHi:0.##}}})",
+            Near(dLo, 17.07f, 0.25f) && Near(dHi, 17.07f, 0.25f)
         );
-        // Door inward normals in the authored (z-up) frame: the bays are carved into opposite
-        // side walls of the two arms — door 0 enters along −Y, door 1 along +Y.
+        // Door inward normals in the authored (z-up) frame: each gallery is one-way and the two run in
+        // opposite directions — door 0 enters along +Y, door 1 along −Y.
         bool opposedY =
             baseFaces.Count(f => Near(f.Normal.Y, -1f, 1e-2f)) == 1
             && baseFaces.Count(f => Near(f.Normal.Y, 1f, 1e-2f)) == 1;
-        Check("garrison.glb doors: inward normals are -Y and +Y (authored frame)", opposedY);
+        Check("ic_garrison.glb doors: inward normals are -Y and +Y (authored frame)", opposedY);
     }
 }
 
@@ -666,39 +665,39 @@ else
         !Collide.IntersectsDockFace(new Vec3(-1f, 0, 0), twoDoors, CollisionConfig.DockFaceDepth, shipR, 0)
     );
 
-    // REAL acs05.glb (the shipyard model): two authored doors — the big +X capital entrance
-    // (~97x91 at world scale) and the small top door (~46x37). LargestFaceIndex must pick the
+    // REAL ic_shipyard.glb: two authored doors — the big +X capital entrance
+    // (66x60 at world scale) and the small-craft hangar on its side (~37x19). LargestFaceIndex must pick the
     // capital entrance, and the restricted filter must reject a point in the top door.
-    string? acs05 = null;
+    string? shipyard = null;
     foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
     {
         var d = new DirectoryInfo(start);
         for (int up = 0; up < 8 && d is not null; up++, d = d.Parent)
         {
-            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "acs05.glb");
+            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "ic_shipyard.glb");
             if (File.Exists(cand))
-                acs05 = cand;
+                shipyard = cand;
         }
     }
-    if (acs05 is null)
-        Console.WriteLine("  [SKIP] acs05.glb not found — skipping shipyard door-rule check");
+    if (shipyard is null)
+        Console.WriteLine("  [SKIP] ic_shipyard.glb not found — skipping door-rule check");
     else
     {
-        var yard = SimModel.FromGlb(File.ReadAllBytes(acs05), acs05);
-        float yws = 115f * 2f / MathF.Max(1e-3f, yard.LongestAxis); // stations.yaml shipyard radius 115
+        var yard = SimModel.FromGlb(File.ReadAllBytes(shipyard), shipyard);
+        float yws = 111.35f * 2f / MathF.Max(1e-3f, yard.LongestAxis); // stations.yaml shipyard radius 111.35
         DockFace[] yardFaces = DockFaceParser.Build(yard.Hardpoints, yws);
-        Check($"acs05.glb: two docking doors parsed (got {yardFaces.Length})", yardFaces.Length == 2);
+        Check($"ic_shipyard.glb: two docking doors parsed (got {yardFaces.Length})", yardFaces.Length == 2);
         if (yardFaces.Length == 2)
         {
             int yl = DockRules.LargestFaceIndex(yardFaces);
             int ysmall = 1 - yl;
             Check(
-                $"acs05.glb: largest door is the ~97x91 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
+                $"ic_shipyard.glb: largest door is the 66x60 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
                 yardFaces[yl].Eu * yardFaces[yl].Ev > yardFaces[ysmall].Eu * yardFaces[ysmall].Ev
-                    && MathF.Min(yardFaces[yl].Eu, yardFaces[yl].Ev) * 2f > 80f
+                    && MathF.Min(yardFaces[yl].Eu, yardFaces[yl].Ev) * 2f > 55f
             );
             Check(
-                "acs05.glb: largest-only filter accepts the capital door centre",
+                "ic_shipyard.glb: largest-only filter accepts the capital door centre",
                 Collide.IntersectsDockFace(
                     yardFaces[yl].Center,
                     yardFaces,
@@ -708,7 +707,7 @@ else
                 )
             );
             Check(
-                "acs05.glb: largest-only filter rejects the top-door centre",
+                "ic_shipyard.glb: largest-only filter rejects the hangar door centre",
                 !Collide.IntersectsDockFace(
                     yardFaces[ysmall].Center,
                     yardFaces,
@@ -718,7 +717,7 @@ else
                 )
             );
             Check(
-                $"acs05.glb: one authored launch exit",
+                $"ic_shipyard.glb: one authored launch exit",
                 yard.Hardpoints.Count(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)) == 1
             );
         }
@@ -943,7 +942,7 @@ Console.WriteLine("simmodel codec (hull cache + client collision sidecars):");
                 exact++;
             else
                 broken.Add($"{folder}/{Path.GetFileName(glb)}");
-            if (Path.GetFileName(glb) == "garrison.glb")
+            if (Path.GetFileName(glb) == "ic_garrison.glb")
                 (garrisonBytes, garrisonKey) = (encoded, key);
         }
         Check(

@@ -9,13 +9,13 @@
 
 
 A 3D multiplayer space-combat game: a **Godot client** rendering and predicting flight, and a
-**standalone .NET sim server** that runs the authoritative 20 Hz simulation *and* hosts the
+**standalone .NET sim server** that runs the authoritative 30 Hz simulation *and* hosts the
 lobby. Clients connect directly to a server by `ip:port` and download everything they need
 (world, content defs, live state) from it — there is no database to stand up.
 
 ```
-client/        Godot 4.7 (C#/.NET 11) — rendering, input, client-side prediction
-server/        .NET 11 console — authoritative 20 Hz sim + lobby host (the only gameplay authority)
+client/        Godot 4.8 (C#/.NET 11) — rendering, input, client-side prediction
+server/        .NET 11 console — authoritative 30 Hz sim + lobby host (the only gameplay authority)
 public-lobby/  .NET 11 web — PUBLIC LOBBY: player accounts + game-server registry + WebRTC signaling + match ladder (Postgres/Orleans)
 shared/        deterministic FlightModel + content defs, compiled into BOTH client and server
 tools/         simbot (load bot swarm), asteroid-gen (mesh catalog)
@@ -28,12 +28,12 @@ by both sides so their physics and content stay bit-identical.
 
 ## Prerequisites
 
-- **.NET 11 SDK** (`dotnet --version` ≥ 11.0.100) — newer SDKs work too.
+- **.NET 11 SDK** (`dotnet --version` ≥ 11.0.101) — newer SDKs work too.
 - **Aspire CLI 17+** — `curl -sSL https://aspire.dev/install.sh | bash` (or
   `dotnet tool install -g Aspire.Cli`); `aspire update --self` upgrades it. Orchestrates the local
   stack (`aspire run`), and a C# AppHost on Aspire 17 needs the CLI's bundle to build and run.
 - **Docker** — runs the local Postgres container the public lobby needs.
-- **Godot 4.7.2 — Mono/.NET build**, to run the client. Auto-detected from the `GODOT` env var, the
+- **Godot 4.8 — Mono/.NET build**, to run the client. Auto-detected from the `GODOT` env var, the
   `godot.executablePath` user secret, PATH, or standard install locations; the Aspire dashboard
   prompts for the path (and offers to save it to user secrets) if none of those resolve.
 - **PowerShell 7+ (`pwsh`)** — only needed now for `scripts/export-clients.ps1` and the `tools/*.ps1`
@@ -230,7 +230,7 @@ the one-time manual Railway steps for the lobby + a game server).
 
 ## Third-party assets
 
-The 3D ship and station models are converted from
+Most sounds (listed in [audio-index.md](audio-index.md)) are converted from
 [Allegiance](https://github.com/FreeAllegiance/Allegiance), originally developed by Microsoft
 and open-sourced by the FreeAllegiance project under the MIT license (copyright Microsoft
 Corporation). See [NOTICE](NOTICE) for the full license text.

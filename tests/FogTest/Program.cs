@@ -35,7 +35,7 @@ void Check(bool cond, string pass, string fail)
 string stockPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "core.manifest.yaml");
 string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "world.yaml");
 const uint EmptySector = 999;
-const int Settle = 30; // ticks to hold a configuration so the 2 Hz apply reflects it (>2 boundaries)
+const int Settle = 45; // ticks to hold a configuration so the 2 Hz apply reflects it (>2 boundaries)
 
 Simulation BootSim(ulong seed, bool sync = true)
 {
@@ -157,21 +157,23 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
         br.ReadString(); // id, radius, name
         if (br.ReadByte() != 0)
             br.ReadBytes(8); // map-pos: presence byte then x,y (2 floats)
-        // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes always present.
+        // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes + the aleph style always present.
         if (br.ReadByte() != 0)
-            br.ReadBytes(40); // sun: godRays + dir(3) + color(3) + energy + ambient + size
+            br.ReadBytes(48); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom + specular
         if (br.ReadByte() != 0)
         {
             br.ReadBytes(28);
             if (br.ReadByte() != 0)
                 br.ReadUInt32();
+            br.ReadBytes(21); // style + dir(3) + size + stars
         } // nebula: colorA+colorB+intensity (+seed)
         if (br.ReadByte() != 0)
         {
-            br.ReadBytes(16);
+            br.ReadBytes(24);
             int nc = br.ReadUInt16();
             br.ReadBytes(nc * 20);
-        } // dust: color(3) + opacity(1) + clouds
+        } // dust: color(3) + opacity + density + brightness + clouds
+        br.ReadByte(); // aleph style
     }
     int nb = br.ReadUInt16();
     br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
@@ -890,6 +892,7 @@ Vec3 AtAngle(float dist, float angleDeg)
                 int nc = br.ReadUInt16();
                 br.ReadBytes(nc * 20);
             }
+            br.ReadByte(); // aleph style
         }
         int nb = br.ReadUInt16();
         br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
@@ -1300,7 +1303,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         "no ghost created before timeout test"
     );
 
-    int timeoutTicks = (int)MathF.Round(sim.Content.World.FogGhostTimeout * FlightModel.TickRate); // 120 s × 20 Hz = 2400
+    int timeoutTicks = (int)MathF.Round(sim.Content.World.FogGhostTimeout * FlightModel.TickRate); // 120 s × 30 Hz = 3600
     // Hold the viewer away (no re-scout, no re-detect) well past ghost creation but before the timeout.
     Run(
         sim,
@@ -2465,13 +2468,22 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        elevation: 15\n"
             + "        color: [1.0, 0.8, 0.6]\n"
             + "        ambient: 0.7\n"
+            + "        bloom: 0.8\n"
+            + "        specular: 0.6\n"
             + "        god-rays: 0.5\n"
             + "      nebula:\n"
             + "        color-a: [0.4, 0.2, 0.6]\n"
             + "        intensity: 0.09\n"
+            + "        style: dark-cloud\n"
+            + "        azimuth: 120\n"
+            + "        size: 1.25\n"
+            + "        stars: 0.5\n"
             + "      dust:\n"
             + "        amount: 0.4\n"
+            + "        density: 1.5\n"
+            + "        brightness: 0.75\n"
             + "        color: [0.3, 0.2, 0.1]\n"
+            + "      aleph: brown\n"
             + "  - id: 1\n"
             + "    radius: null\n"
             + "    garrison: { team: 1 }\n"
@@ -2492,10 +2504,21 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: sun ambient round-trips through ApplyTo",
         "sun ambient did not round-trip"
     );
+    Check(s0.Env?.Sun is { Bloom: 0.8f }, "map env: sun bloom round-trips through ApplyTo", "sun bloom did not round-trip");
+    Check(
+        s0.Env?.Sun is { Specular: 0.6f },
+        "map env: sun specular round-trips through ApplyTo",
+        "sun specular did not round-trip"
+    );
     Check(
         s0.Env?.Dust is { } d && MathF.Abs(d.Amount - 0.4f) < 1e-4f,
         "map env: dust amount round-trips through ApplyTo",
         "dust amount did not round-trip"
+    );
+    Check(
+        s0.Env?.Dust is { Density: 1.5f, Brightness: 0.75f },
+        "map env: dust density and brightness round-trip through ApplyTo",
+        "dust density/brightness did not round-trip"
     );
     Check(
         s0.Asteroids == AsteroidKind.Belt && s1.Asteroids == AsteroidKind.Field,
@@ -2517,6 +2540,44 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: nebula color-a round-trip",
         "nebula env did not round-trip"
     );
+    Check(
+        s0.Env?.Nebula is { Style: NebulaStyle.DarkCloud, Azimuth: 120f, Elevation: null, Size: 1.25f, Stars: 0.5f },
+        "map env: nebula style, direction, size and stars round-trip",
+        "nebula style settings did not round-trip"
+    );
+    Check(
+        s0.Env?.Aleph == AlephStyle.Brown,
+        "map env: aleph style round-trips through ApplyTo",
+        "aleph style did not round-trip"
+    );
+    foreach (
+        string bad in new[]
+        {
+            "aleph: plaid",
+            "nebula: { style: sparkly }",
+            "nebula: { size: 9 }",
+            "nebula: { intensity: -1 }",
+            "nebula: { stars: 50 }",
+            "nebula: { elevation: 100 }",
+            "sun: { specular: 2 }",
+            "dust: { density: 0 }",
+            "dust: { brightness: 9 }",
+        }
+    )
+    {
+        string yaml = $"name: Broken\nsectors:\n  - id: 0\n    garrison: {{ team: 0 }}\n    environment:\n      {bad}\n";
+        File.WriteAllText(Path.Combine(dir, "broken.yaml"), yaml);
+        bool refused = false;
+        try
+        {
+            MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(dir, null), "Broken"), new WorldConfig());
+        }
+        catch (InvalidDataException)
+        {
+            refused = true;
+        }
+        Check(refused, $"map env: a bad setting is refused ({bad})", $"'{bad}' was accepted");
+    }
     Check(
         s1.Env == null,
         "a sector with no environment block projects to a null Env",

@@ -8,11 +8,11 @@ namespace SimServer.Sim;
 // passes read or write. Its only outputs are the per-team TeamVision records + a couple of drain
 // lists the hub (WP3) turns into wire frames — the sim tick itself is unaffected whether fog is on.
 //
-// Cadence + threading: recomputed at 2 Hz (VisionEvery = TickHz/2 = 10) and pipelined one interval
+// Cadence + threading: recomputed at 2 Hz (VisionEvery = TickHz/2 = 15) and pipelined one interval
 // deep. At each vision boundary the sim thread (a) APPLIES the finished result from the PREVIOUS
 // kick — joining the worker if it's still running — then (b) captures a compact value-copy input
 // snapshot and kicks the next compute on a single long-lived background thread. Vision therefore
-// lags reality by a fixed 10 ticks (500 ms), and because the apply always lands at boundary T+10 for
+// lags reality by a fixed 15 ticks (500 ms), and because the apply always lands at boundary T+15 for
 // the kick issued at boundary T, the visibility TIMELINE is identical regardless of how fast the
 // worker runs (determinism contract). VisionSynchronous computes inline at the boundary instead of
 // on the worker for the same canonical timeline (belt-and-braces for tests; the ShieldsEnabled idiom).

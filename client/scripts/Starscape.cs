@@ -1,32 +1,47 @@
 using Godot;
+using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 
-// Procedural deep-space backdrop: a star field + wispy nebulae painted by a sky
-// shader, so it sits at infinity and stays fixed as the pilot flies (only the
-// camera's ROTATION moves it). Every visual is driven by a per-sector seed, so a
-// sector looks the same for every player (the seed comes only from the sector id)
-// yet each sector looks distinctly different — different nebula hues, cloud
-// shapes, and star placement. WorldRenderer calls SetSector whenever the viewed
-// sector (or that sector's streamed row) changes; we push the shader uniforms only
-// when the resolved look actually differs from what is already painted.
+// Procedural deep-space backdrop: a star field and a nebula at infinity, so only the camera's ROTATION
+// moves it. The gas comes from NebulaBaker (a cubemap marched once per sector on the GPU); the sky shader
+// adds the stars, dimmed and reddened behind dust, and fades both while the sun is in view. A map picks each sector's style,
+// colours, strength and seed; what it leaves out is drawn from the sector id, so every player sees the
+// same sky. WorldRenderer calls SetSector whenever the viewed sector (or its streamed row) changes.
 public partial class Starscape : Node3D
 {
     // Home/battlefield sector — applied at startup so the pre-spawn overview already
-    // shows the right backdrop (mirrors WorldRenderer.HomeSector).
+    // shows a backdrop (mirrors WorldRenderer.HomeSector).
     private const uint HomeSector = 0;
+
+    // Seconds for gas to appear over the stars, and to sharpen once the full cubemap is done. Slow and eased
+    // at both ends, so neither is noticed as an event. A sky that is already baked shows at once.
+    private const float AppearSeconds = 2f;
+    private const float SharpenSeconds = 3f;
 
     private ShaderMaterial _mat = null!;
     private Godot.Environment _env = null!;
+    private Vector3 _bootSunDir;
+
+    private NebulaBaker? _baker;
+    private NebulaBaker.Sky? _sky; // what the material is showing or waiting for
+    private float _gasFade;
+    private float _fullMix;
+    private int _fullSize;
+    private double _bakeSeconds; // since the current run of baking began; 0 while idle
 
     // The look last pushed to the shader; null until the first paint. SetSector dedupes on THIS — the
     // resolved output — rather than on the sector id: the same id can resolve to a different look (its
-    // streamed row landing after the first paint, a world rebuild onto another map), and an id-keyed
-    // no-op either missed that or had to re-push every authored sector on every call.
-    private (Vector3 Offset, Color A, Color B, float Intensity)? _painted;
+    // streamed row landing after the first paint, a world rebuild onto another map).
+    private (NebulaLook Look, float Intensity, float Stars)? _painted;
+
+    // Direction of the main cloud, and whether the sky is finished (for the FxShowcase test bench).
+    public Vector3 MainCloudDir { get; private set; } = Vector3.Forward;
+    public bool Settled => _sky is null || (_sky.FullReady && _fullMix >= 1f);
 
     public override void _Ready()
     {
-        var shader = new Shader { Code = ShaderCode };
-        _mat = new ShaderMaterial { Shader = shader };
+        _mat = new ShaderMaterial { Shader = new Shader { Code = NebulaShaders.Sky } };
+        _bootSunDir = GetNode<DirectionalLight3D>("../DirectionalLight3D").GlobalTransform.Basis.Z.Normalized();
 
         // Feed the sky shader the boot sun's direction + glow tint; SectorEnvironment
         // calls RefreshSun again whenever it reorients/recolours the light per sector.
@@ -52,17 +67,80 @@ public partial class Starscape : Node3D
         // 0.2 so the world no longer reads as dim.
         _env.AmbientLightEnergy = 0.25f;
 
+        // Paint first, then create the baker: the menus only need stars, so no gas is baked for a sector
+        // nobody may visit. Creating it here still compiles the bake shader before the first match.
         SetSector(HomeSector);
+        _painted = null;
+        _fullSize = FullSizeFor(UserPrefs.NebulaDetail);
+        _baker = new NebulaBaker(_fullSize);
+        UserPrefs.Changed += ApplyDetail;
     }
 
-    // Re-aim the sky's sun glare (the wide wash-out cone + the tight halo hugging the disc) at the
-    // DirectionalLight3D and retint it to the light's colour. SectorEnvironment.ApplySun calls this
-    // after reorienting/recolouring the light — the glare is a SHADER uniform, not scene geometry, so
-    // without the re-feed it would keep pointing at the boot sun while the visible disc moved: a big
-    // glow in one part of the sky and the sun in another. The DirectionalLight3D emits along -Z, so
-    // the light SOURCE (the visible sun) lies along +Z of its basis — same vector Sun.cs uses. The
-    // glow tint derives from the same hue as the disc's emission (Sun.EmissionColorFor), at half
-    // strength to stay a haze (the old fixed (0.5, 0.4, 0.28) was the old fixed disc emission halved).
+    // The VIDEO tab's nebula detail: the size of the sharp cubemap.
+    private static int FullSizeFor(UserPrefs.NebulaDetailLevel detail) =>
+        detail switch
+        {
+            UserPrefs.NebulaDetailLevel.Low => 256,
+            UserPrefs.NebulaDetailLevel.High => 768,
+            _ => 512,
+        };
+
+    // Any pref may have changed; SetFullSize ignores a size that did not. The material lets go of the sharp
+    // sky first, and drops back to the small one until the new size is baked.
+    private void ApplyDetail() => SetFullSize(FullSizeFor(UserPrefs.NebulaDetail));
+
+    public void SetFullSize(int size)
+    {
+        if (_baker is null || size == _fullSize)
+            return;
+        _fullSize = size;
+        _mat.SetShaderParameter("full_mix", _fullMix = 0f);
+        _mat.SetShaderParameter("gas_full", default(Variant));
+        _baker.SetFullSize(size);
+    }
+
+    public override void _ExitTree()
+    {
+        UserPrefs.Changed -= ApplyDetail;
+        ShowSky(null);
+        _baker?.Dispose();
+        _baker = null;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_baker is null)
+            return;
+        if (!_baker.Idle)
+            _bakeSeconds += delta;
+        else if (_bakeSeconds > 0)
+        {
+            Log.Print($"[nebula] {_baker.SharpSkies} sector skies ready, {_bakeSeconds:0.0} s of baking");
+            _bakeSeconds = 0;
+        }
+        _baker.Tick(delta);
+        if (_sky is null)
+            return;
+        // Written only while a fade runs: every change makes Godot rebuild the sky's reflection map.
+        if (_sky.LowReady && _gasFade < 1f)
+            SetFade("gas_fade", ref _gasFade, (float)delta / AppearSeconds);
+        if (_sky.FullReady && _fullMix < 1f)
+        {
+            if (_fullMix == 0f)
+                _mat.SetShaderParameter("gas_full", _sky.Full!.Texture);
+            SetFade("full_mix", ref _fullMix, (float)delta / SharpenSeconds);
+        }
+    }
+
+    private void SetFade(string parameter, ref float progress, float step)
+    {
+        progress = Mathf.Min(1f, progress + step);
+        _mat.SetShaderParameter(parameter, Mathf.SmoothStep(0f, 1f, progress));
+    }
+
+    // Point the sky shader at the DirectionalLight3D's sun: it fades the stars most near there, and leaves a
+    // haze of the sun's colour in what hulls reflect. SectorEnvironment.ApplySun calls this after turning or
+    // recolouring the light, which shines along -Z, so the sun lies along +Z.
     public void RefreshSun()
     {
         var light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
@@ -71,31 +149,66 @@ public partial class Starscape : Node3D
         _mat.SetShaderParameter("sun_glow_color", new Color(glow.R * 0.5f, glow.G * 0.5f, glow.B * 0.5f));
     }
 
-    // Repaint the backdrop for a sector. Deterministic in the sector id alone (so the same sector
-    // renders identically for every player) UNLESS the map authored a nebula override in `env`, which
-    // wins over the procedural hues/intensity/seed. Safe to call again for the same sector: the look is
-    // a pure function of (sectorId, env), and an unchanged look is a no-op (see _painted), while an env
-    // that arrived late — or went away on a world rebuild — repaints.
-    public void SetSector(uint sectorId, StellarAllegiance.Net.SectorEnv? env = null)
+    // Repaint the backdrop for a sector. A pure function of (sectorId, env): whatever the map authored in
+    // `env` wins, the rest is drawn from the sector id. Safe to call again for the same sector: an
+    // unchanged look is a no-op (see _painted), while an env that arrived late — or went away on a world
+    // rebuild — repaints.
+    public void SetSector(uint sectorId, SectorEnv? env = null)
+    {
+        var paint = Resolve(sectorId, env);
+        if (_painted == paint)
+            return;
+        bool newGas = _painted?.Look != paint.Look;
+        _painted = paint;
+
+        _mat.SetShaderParameter("nebula_intensity", paint.Intensity);
+        _mat.SetShaderParameter("star_gain", paint.Stars);
+        if (newGas)
+        {
+            ShowSky(_baker?.Show(paint.Look));
+            var layout = _sky?.Layout ?? new NebulaLayout(paint.Look);
+            MainCloudDir = new Vector3(layout.Cloud[0].X, layout.Cloud[0].Y, layout.Cloud[0].Z);
+            _mat.SetShaderParameter("seed3", layout.NoiseSeed);
+            _mat.SetShaderParameter("band_n", layout.BandNormal);
+            _mat.SetShaderParameter("faint_stars", paint.Look.Style == NebulaStyle.DarkCloud ? 1f : 0f);
+            _mat.SetShaderParameter("hero", layout.Hero);
+            _mat.SetShaderParameter("hero_col", layout.HeroColor);
+            _mat.SetShaderParameter("hero_n", layout.HeroCount);
+        }
+
+        // Baseline ambient COLOUR that matches the sector's nebula hue (the mean of its two
+        // colours) but lifted toward white so it lights the scene without over-saturating
+        // the shadowed sides of ships and asteroids. The ENERGY is not ours: see _Ready.
+        // Lifted well toward white so a SATURATED nebula (e.g. a red brimstone sector) doesn't flood
+        // every surface with its own hue — that flattens ships/asteroids into monochrome silhouettes
+        // with no fill/key contrast. A mostly-neutral fill lets the directional sun's warm/cool key read.
+        _env.AmbientLightColor = paint.Look.ColorA.Lerp(paint.Look.ColorB, 0.5f).Lerp(Colors.White, 0.65f);
+    }
+
+    // A sector's row arrived: bake its sky before anyone flies there.
+    public void Prewarm(uint sectorId, SectorEnv? env) => _baker?.Want(Resolve(sectorId, env).Look);
+
+    // The world is being rebuilt; its sectors' rows follow.
+    public void NewWorld() => _baker?.NewWorld();
+
+    private (NebulaLook Look, float Intensity, float Stars) Resolve(uint sectorId, SectorEnv? env)
     {
         ulong seed = env is { HasNebulaSeed: true } ? env.NebulaSeed : SeedFor(sectorId);
-        var rng = new RandomNumberGenerator { Seed = seed };
 
-        // Sampling offset: shifts every sector to a different region of noise space, so
-        // nebula shapes and star placement differ. Kept finite to preserve float precision.
-        var offset = new Vector3(rng.RandfRange(-500f, 500f), rng.RandfRange(-500f, 500f), rng.RandfRange(-500f, 500f));
+        // Unauthored colours and strength come from the sector id, on a stream of their own: a hue and a
+        // second one offset around the wheel. Kept dim on purpose: the nebula is a backdrop.
+        ulong palette = SeedFor(sectorId) ^ 0xA5A5A5A5UL;
+        float Draw(float min, float max) => min + (max - min) * (float)NebulaLayout.Next(ref palette);
+        float hueA = Draw(0f, 1f);
+        float hueB = Mathf.PosMod(hueA + Draw(0.18f, 0.42f), 1f);
+        var colorA = Color.FromHsv(hueA, Draw(0.5f, 0.65f), 0.55f);
+        var colorB = Color.FromHsv(hueB, Draw(0.5f, 0.7f), 0.65f);
+        float intensity = Draw(0.06f, 0.08f);
 
-        // Two nebula hues per sector: a base hue and a second one offset around the wheel,
-        // blended across the clouds so each sector reads as its own colour palette.
-        float hueA = rng.Randf();
-        float hueB = Mathf.PosMod(hueA + 0.30f + rng.RandfRange(-0.12f, 0.12f), 1f);
-        var colorA = Color.FromHsv(hueA, rng.RandfRange(0.6f, 0.85f), 0.9f);
-        var colorB = Color.FromHsv(hueB, rng.RandfRange(0.5f, 0.8f), 0.8f);
-        // Kept dim on purpose: the nebula is a faint backdrop, not a light source. Higher
-        // values wash the scene out via sky reflections bouncing onto ships/asteroids.
-        float intensity = rng.RandfRange(0.05f, 0.1f);
-
-        // Map-authored nebula override: each set field replaces the procedural draw for this sector.
+        var style = NebulaStyle.Emission;
+        var cloudDir = Vector3.Zero;
+        float size = 1f,
+            stars = 1f;
         if (env is { HasNebula: true })
         {
             if (env.HasNebulaColorA)
@@ -104,25 +217,36 @@ public partial class Starscape : Node3D
                 colorB = new Color(env.NebulaColorBR, env.NebulaColorBG, env.NebulaColorBB);
             if (env.NebulaIntensity >= 0f)
                 intensity = env.NebulaIntensity;
+            style = env.NebulaStyle;
+            cloudDir = new Vector3(env.NebulaDirX, env.NebulaDirY, env.NebulaDirZ).Normalized();
+            size = env.NebulaSize;
+            stars = env.NebulaStars;
         }
 
-        var look = (offset, colorA, colorB, intensity);
-        if (_painted == look)
-            return;
-        _painted = look;
+        // The gas keeps clear of the sun, so it needs this sector's sun, not the light's: SectorEnvironment
+        // only turns the light after this call.
+        var sunDir = _bootSunDir;
+        if (
+            env is { HasSun: true }
+            && new Vector3(env.SunDirX, env.SunDirY, env.SunDirZ) is var d
+            && d.LengthSquared() > 1e-6f
+        )
+            sunDir = d.Normalized();
 
-        _mat.SetShaderParameter("seed_offset", offset);
-        _mat.SetShaderParameter("nebula_color_a", colorA);
-        _mat.SetShaderParameter("nebula_color_b", colorB);
-        _mat.SetShaderParameter("nebula_intensity", intensity);
+        return (new NebulaLook(style, seed, colorA, colorB, sunDir, cloudDir, size), intensity, stars);
+    }
 
-        // Baseline ambient COLOUR that matches the sector's nebula hue (the mean of its two
-        // colours) but lifted toward white so it lights the scene without over-saturating
-        // the shadowed sides of ships and asteroids. The ENERGY is not ours: see _Ready.
-        // Lifted well toward white so a SATURATED nebula (e.g. a red brimstone sector) doesn't flood
-        // every surface with its own hue — that flattens ships/asteroids into monochrome silhouettes
-        // with no fill/key contrast. A mostly-neutral fill lets the directional sun's warm/cool key read.
-        _env.AmbientLightColor = colorA.Lerp(colorB, 0.5f).Lerp(Colors.White, 0.65f);
+    // Point the material at a sky. A kept one shows at once; a new one stays stars-only until _Process
+    // sees its first cubemap finished.
+    private void ShowSky(NebulaBaker.Sky? sky)
+    {
+        _sky = sky;
+        _gasFade = sky is { LowReady: true } ? 1f : 0f;
+        _fullMix = sky is { FullReady: true } ? 1f : 0f;
+        _mat.SetShaderParameter("gas_fade", _gasFade);
+        _mat.SetShaderParameter("full_mix", _fullMix);
+        _mat.SetShaderParameter("gas_low", sky?.Low.Texture ?? default(Variant));
+        _mat.SetShaderParameter("gas_full", sky is { FullReady: true } ? sky.Full!.Texture : default(Variant));
     }
 
     // Deterministic ulong seed from a sector id (splitmix64 finalizer over a mixed id).
@@ -137,124 +261,4 @@ public partial class Starscape : Node3D
         h ^= h >> 31;
         return h;
     }
-
-    // Sky shader: nebula = colourised fbm of 3D value noise (biased to wisps); stars =
-    // jittered points on a few cell grids of differing scale, brightest layer pushed
-    // past 1.0 so it feeds the environment's bloom. All seeded via seed_offset.
-    private const string ShaderCode =
-        @"
-shader_type sky;
-
-uniform vec3 seed_offset = vec3(0.0);
-uniform vec3 nebula_color_a : source_color = vec3(0.5, 0.15, 0.6);
-uniform vec3 nebula_color_b : source_color = vec3(0.1, 0.25, 0.7);
-uniform float nebula_intensity = 0.01;
-uniform vec3 bg_color : source_color = vec3(0.02, 0.02, 0.05);
-// Direction TO the sun and the colour of its atmospheric glare. Near this
-// direction the sky is so much brighter than the stars/nebula that they wash out.
-uniform vec3 sun_dir = vec3(0.0, 0.0, 1.0);
-uniform vec3 sun_glow_color : source_color = vec3(0.5, 0.4, 0.28);
-
-vec3 hash33(vec3 p) {
-	p = vec3(dot(p, vec3(127.1, 311.7, 74.7)),
-			 dot(p, vec3(269.5, 183.3, 246.1)),
-			 dot(p, vec3(113.5, 271.9, 124.6)));
-	return fract(sin(p) * 43758.5453123);
-}
-
-float hash31(vec3 p) {
-	p = fract(p * 0.3183099 + 0.1);
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-float vnoise(vec3 x) {
-	vec3 i = floor(x);
-	vec3 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
-				   mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
-			   mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
-				   mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-
-float fbm(vec3 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 5; i++) {
-		v += a * vnoise(p);
-		p *= 2.02;
-		a *= 0.5;
-	}
-	return v;
-}
-
-// Ridged fbm: folds each octave at its midline (1 - |2n-1|) and squares it, turning
-// soft noise into sharp crests. Summed across octaves this yields filamentary,
-// tendril-like structure rather than the smooth blobs plain fbm gives.
-float ridged_fbm(vec3 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 6; i++) {
-		float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
-		v += a * n * n;
-		p *= 2.1;
-		a *= 0.5;
-	}
-	return v;
-}
-
-// One layer of stars: jittered points on a cell grid. Points stay well inside their
-// cell so a single-cell test never clips them at boundaries.
-float star_layer(vec3 dir, float scale, float density, float off) {
-	vec3 p = dir * scale + seed_offset + off;
-	vec3 id = floor(p);
-	vec3 gv = fract(p) - 0.5;
-	vec3 h = hash33(id);
-	float present = step(1.0 - density, h.x);
-	vec3 jitter = (h - 0.5) * 0.7;
-	float d = length(gv - jitter);
-	float core = smoothstep(0.07, 0.0, d);
-	float bright = 0.3 + 0.7 * h.y;
-	return core * bright * present;
-}
-
-void sky() {
-	vec3 dir = normalize(EYEDIR);
-
-	// Nebula: domain-warped ridged noise for sharp, flowing filaments instead of soft
-	// blobs. The warp (q) bends the sample space so structures swirl; ridged_fbm carves
-	// the bright tendrils; the threshold + exponent confine them to a few dense banks
-	// and keep most of the backdrop open black.
-	vec3 np = dir * 2.6 + seed_offset;
-	vec3 q = vec3(fbm(np), fbm(np + vec3(3.1, 1.7, 8.2)), fbm(np + vec3(5.3, 9.1, 2.4)));
-	float ridges = ridged_fbm(np + 3.5 * q);
-	float cloud = pow(clamp(ridges - 0.18, 0.0, 1.0), 2.2);
-	float n2 = fbm(np * 1.4 + q);
-	vec3 neb = mix(nebula_color_a, nebula_color_b, clamp(n2, 0.0, 1.0));
-	vec3 color = bg_color + neb * cloud * nebula_intensity;
-
-	// Stars: three layers at different scales/densities for depth; the near layer is
-	// sparser and brighter (can exceed 1.0) so it blooms.
-	float s = 0.0;
-	s += star_layer(dir, 180.0, 0.06, 0.0);
-	s += star_layer(dir, 320.0, 0.04, 11.0);
-	s += star_layer(dir, 90.0, 0.05, 27.0) * 1.6;
-	vec3 star_tint = mix(vec3(0.8, 0.85, 1.0), vec3(1.0, 0.96, 0.88), clamp(s, 0.0, 1.0));
-	color += star_tint * s;
-
-	// Sun glare wash-out. Two decoupled effects so the sun doesn't look bloated:
-	//   1) suppress — a WIDE, strong fade that replaces the dim stars/nebula with a
-	//      faint haze over a large cone (~55deg), so they genuinely disappear near
-	//      the sun rather than just getting a little glow on top.
-	//   2) glow — a TIGHT, brighter warm halo hugging the disc, kept small so the
-	//      visible sun stays the same size.
-	float sd = max(dot(dir, sun_dir), 0.0);
-	float suppress = smoothstep(0.05, 0.97, sd);
-	color = mix(color, sun_glow_color * 0.12, suppress);
-	color += sun_glow_color * pow(sd, 14.0) * 0.1;
-
-	COLOR = color;
-}
-";
 }

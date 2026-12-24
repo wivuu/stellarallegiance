@@ -167,7 +167,7 @@ public static class SelfTest
         Check("world: every dock approach reaches its face window without hitting a sub-hull", corridorsClear);
 
         // Per-type base roster (v37+): the garrison above is type 0; every OTHER runtime base type
-        // (Outpost/Supremacy/Shipyard on ss90/ss21a/acs05) must also load a compound hull with docking
+        // (Outpost/Supremacy/Shipyard) must also load a compound hull with docking
         // doors + launch exits so constructor-built forward bases can be docked/launched through. Same
         // structural checks as the garrison, radius-relative (a base may author fewer sub-hulls than the
         // garrison's 8, so only assert >= 2 — a real compound decomposition, not a single shrink-wrap).
@@ -231,7 +231,7 @@ public static class SelfTest
             (1, false, "fighter", 5.5f),
             (2, false, "bomber", 9.6f),
             (4, false, "miner", 6.5f),
-            (7, false, "devastator", 75.0f), // v39 capital hull (cap09) — collision-hull load + silhouette
+            (7, false, "devastator", 75.0f), // v39 capital hull — collision-hull load + silhouette
             (0, true, "pod", 2.8f),
         };
         foreach (var (cls, pod, name, target) in kinds)

@@ -33,12 +33,12 @@ ship GLBs.** An `asteroid` kind is an explicit non-goal for now.
 
 ```sh
 cd tools/collision-hull
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb --check   # validate only
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb          # bake COL_ parts in place
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb --check   # validate only
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb          # bake COL_ parts in place
 tools/godot-import.ps1 -Force                       # ALWAYS after a REAL bake (client res:// reimport)
 
 # Any ship mesh — --model-length is REQUIRED (ws = model_length / LongestAxis); --check only, never commit
-uv run bake.py --kind ship --glb ../../client/assets/ships/fighter.glb --model-length 5.5 --check
+uv run bake.py --kind ship --glb ../../client/assets/ships/ic_fighter.glb --model-length 5.5 --check
 ```
 
 `--model-length` values live in `server/Content/core/hulls.yaml` (`model-length:`): scout 4.0,
@@ -127,18 +127,17 @@ provenance only, never consumed. The server `.simmodel` sidecar cache self-heals
 - **Pick `--voxel-res` per model scale.** Authored units vary per GLB; read the printed
   `longestAxis` / `worldScale` / `shipRadius(authored)` before overriding.
 - **Byte-identity contract:** a no-override `--kind base` bake reproduces the committed base GLBs
-  byte-for-byte via each model's resolved preset (`acs05.glb` sha256 `7b4e37aa…` resolves through
-  `MODEL_PRESETS`; `garrison.glb` `9eaac723…`, `ss90`, `ss21a`, and the unused `Outpost.glb`
-  fixture `f3332b2f…` use the plain base preset — full hashes in `tools/collision-hull/README.md`).
+  byte-for-byte via each model's resolved preset (`ic_shipyard.glb` sha256 `eb77ad2b…` and
+  `ic_garrison.glb` `371e2283…` and `ic_outpost.glb` `666f298e…` resolve through `MODEL_PRESETS`; `supremacy`
+  uses the plain base preset — full hashes in `tools/collision-hull/README.md`).
   Any *CLI* knob override breaks it — verify with `git status`.
 - **Per-model knobs live in `MODEL_PRESETS` (bake.py), not the CLI.** When a mesh needs off-preset
   knobs, add a stem-keyed entry there so a plain `--kind base --glb <stem>.glb` resolves through it
   and reproduces the fix byte-stably (explicit CLI args still win). It can also set the gate toggles
-  (`dock_check`, `reach_guard`, `surface_check`), not just cfg knobs. `acs05` (Shipyard, open
-  drydock cage) is the worked example: `voxel_res=0.30, mc_smooth=0.0, threshold=0.05` (59 parts;
-  fine voxel + no smooth keeps the 1-voxel cage beams, and the ship-grade threshold stops CoACD
-  bridging the open top-bay aperture with a convex part spanning between roof beams — the base 0.1
-  threshold blocked that door's approach lane with a part covering visually-open space).
+  (`dock_check`, `reach_guard`, `surface_check`), not just cfg knobs. `ic_shipyard` (Shipyard, open
+  drydock cage) is the worked example: `voxel_res=1.0, mc_smooth=0.0, threshold=0.05` (64 parts;
+  no smooth keeps the thin beams and crane arms, and the ship-grade threshold stops CoACD cutting the
+  ring corners — at the base 0.1 about four times as much of the open bay was solid).
 - **Docking never needs a hole in the bake.** The runtime dock-face skip
   (`Collide.ResolveStatics` does `continue` for a ship closing on a `DockFace` inside the
   angle-of-attack cone) owns the depth window in front of each face — crust AT the face plane is

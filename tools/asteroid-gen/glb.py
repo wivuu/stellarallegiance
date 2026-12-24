@@ -1,31 +1,23 @@
-"""Assemble a Godot-ready GLB from the shape field + baked PBR textures.
+"""Assemble a Godot-ready GLB from a baked mesh and its PBR textures.
 
-The low-poly mesh carries:
-  * POSITION   : displaced surface points (lumpy silhouette)
-  * NORMAL     : the *sphere* direction (smooth carrier) so the tangent-space
-                 normal map reconstructs the true detailed normal
-  * TEXCOORD_0 : equirectangular UVs matching bake.py
-  * TANGENT    : d u / d lon (+ handedness w) so cross(N, T)*w = d u / d lat
+The mesh carries POSITION, NORMAL (its own smooth normals), TEXCOORD_0 (cube-sphere atlas, see
+cubesphere.py) and TANGENT. bake.py encodes the normal map against exactly these normals and tangents.
 
-Three textures are embedded as PNGs and bound to a standard glTF metallic-roughness
-material, so importing the .glb into Godot "just works":
+Three textures are embedded as PNGs and bound to a standard glTF metallic-roughness material, so
+importing the .glb into Godot "just works":
   * normalTexture          <- normal map (high res)
   * baseColorTexture       <- albedo (sRGB)
   * metallicRoughnessTexture / occlusionTexture <- the ORM map (R=AO, G=roughness, B=metal)
 
-The height map is NOT embedded (glTF has no standard displacement slot); it is emitted as
-a sidecar PNG for optional parallax/displacement wiring in Godot.
+The height map is NOT embedded (glTF has no standard displacement slot); it is an optional sidecar PNG.
 """
 
 from __future__ import annotations
 
 import io
 
-import numpy as np
 import pygltflib
 from PIL import Image
-
-import shapefield
 
 FLOAT = pygltflib.FLOAT
 UINT = pygltflib.UNSIGNED_INT
@@ -33,19 +25,11 @@ ARRAY_BUFFER = pygltflib.ARRAY_BUFFER
 ELEMENT_ARRAY_BUFFER = pygltflib.ELEMENT_ARRAY_BUFFER
 
 
-def build_glb(params: dict, normal_png: Image.Image, albedo_png: Image.Image,
-              orm_png: Image.Image, nlat: int, nlon: int) -> bytes:
+def build_glb(params: dict, mesh: dict, normal_png: Image.Image, albedo_png: Image.Image,
+              orm_png: Image.Image) -> bytes:
     """Return GLB bytes for the asteroid described by ``params``."""
-    grid = shapefield.lonlat_grid(nlat, nlon)
-    dirs = grid["dirs"]                                  # (N,3) sphere normals
-    uv = grid["uv"].astype(np.float32)                   # (N,2)
-    faces = grid["faces"].astype(np.uint32)              # (K,3)
-
-    pos = shapefield.points(dirs, params).astype(np.float32)
-    nrm = dirs.astype(np.float32)
-    tan = _tangents(dirs).astype(np.float32)             # (N,4) xyz + w
-
-    indices = faces.reshape(-1).astype(np.uint32)
+    pos, nrm, uv, tan = (mesh[k] for k in ("position", "normal", "uv", "tangent"))
+    indices = mesh["faces"].reshape(-1)
 
     # --- pack one binary buffer (4-byte aligned views) ---
     blob = bytearray()
@@ -125,7 +109,7 @@ def build_glb(params: dict, normal_png: Image.Image, albedo_png: Image.Image,
             pygltflib.Texture(source=1, sampler=0),
             pygltflib.Texture(source=2, sampler=0),
         ],
-        samplers=[pygltflib.Sampler(wrapS=pygltflib.REPEAT, wrapT=pygltflib.CLAMP_TO_EDGE)],
+        samplers=[pygltflib.Sampler(wrapS=pygltflib.CLAMP_TO_EDGE, wrapT=pygltflib.CLAMP_TO_EDGE)],
         images=[
             pygltflib.Image(bufferView=v_normal, mimeType="image/png"),
             pygltflib.Image(bufferView=v_albedo, mimeType="image/png"),
@@ -137,34 +121,6 @@ def build_glb(params: dict, normal_png: Image.Image, albedo_png: Image.Image,
     )
     gltf.set_binary_blob(bytes(blob))
     return b"".join(gltf.save_to_bytes())
-
-
-def _tangents(dirs: np.ndarray) -> np.ndarray:
-    """Per-vertex glTF TANGENT (vec4): T = normalize(d u / d lon), w = handedness."""
-    x, y, z = dirs[:, 0], dirs[:, 1], dirs[:, 2]
-    lat = np.arcsin(np.clip(y, -1.0, 1.0))
-    lon = np.arctan2(z, x)
-    cl, sl = np.cos(lat), np.sin(lat)
-    clon, slon = np.cos(lon), np.sin(lon)
-
-    dlon = np.stack([-cl * slon, np.zeros_like(cl), cl * clon], axis=-1)
-    dlat = np.stack([-sl * clon, cl, -sl * slon], axis=-1)
-
-    T = _normalize(dlon)
-    B = _normalize(dlat)
-    degenerate = np.linalg.norm(dlon, axis=-1) < 1e-8
-    T[degenerate] = np.array([1.0, 0.0, 0.0])
-    B[degenerate] = np.cross(dirs[degenerate], T[degenerate])
-
-    # w so that cross(N, T) * w == B   (N == sphere direction == dirs)
-    w = np.sign(np.sum(np.cross(dirs, T) * B, axis=-1))
-    w[w == 0] = 1.0
-    return np.concatenate([T, w[:, None]], axis=-1)
-
-
-def _normalize(v: np.ndarray) -> np.ndarray:
-    nrm = np.linalg.norm(v, axis=-1, keepdims=True)
-    return v / np.where(nrm == 0.0, 1.0, nrm)
 
 
 def _pad(buf: bytearray, align: int = 4):

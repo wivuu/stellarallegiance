@@ -42,7 +42,7 @@ shields:
   - id: sm-shield-1
     name: Sm Shield 1
     description: "A small-ship mounted shield protection system."
-    model-name: acs30
+    model-name: sm-shield
     mass: 2
     max-strength: 51.4286   # IGC 150 × 0.342857
     regen-rate: 0.6857      # IGC 2 × 0.342857 (~75 s empty → full)
@@ -52,7 +52,7 @@ shields:
   - id: sm-shield-2
     name: Sm Shield 2
     description: "A small-ship mounted shield protection system."
-    model-name: acs30
+    model-name: sm-shield
     mass: 2
     max-strength: 61.7143   # IGC 180 × 0.342857
     regen-rate: 1.0286      # IGC 3 × 0.342857
@@ -63,7 +63,7 @@ shields:
   - id: sm-shield-3
     name: Sm Shield 3
     description: "A small-ship mounted shield protection system."
-    model-name: acs30
+    model-name: sm-shield
     mass: 2
     max-strength: 77.1429   # IGC 225 × 0.342857
     regen-rate: 1.2857      # IGC 3.75 × 0.342857
@@ -75,7 +75,7 @@ shields:
   - id: med-shield-1
     name: Med Shield 1
     description: "A medium-ship mounted shield protection system."
-    model-name: acs39
+    model-name: med-shield
     mass: 4
     max-strength: 102.8571  # IGC 300 × 0.342857
     regen-rate: 1.7143      # IGC 5 × 0.342857
@@ -85,7 +85,7 @@ shields:
   - id: med-shield-2
     name: Med Shield 2
     description: "A medium-ship mounted shield protection system."
-    model-name: acs39
+    model-name: med-shield
     mass: 4
     max-strength: 137.1429  # IGC 400 × 0.342857
     regen-rate: 2.4         # IGC 7 × 0.342857
@@ -96,7 +96,7 @@ shields:
   - id: med-shield-3
     name: Med Shield 3
     description: "A medium-ship mounted shield protection system."
-    model-name: acs39
+    model-name: med-shield
     mass: 4
     max-strength: 171.4286  # IGC 500 × 0.342857
     regen-rate: 3.4286      # IGC 10 × 0.342857
@@ -108,7 +108,7 @@ shields:
   - id: lrg-shield-1
     name: Lrg Shield 1
     description: "A large-ship mounted shield protection system."
-    model-name: acs34
+    model-name: lrg-shield
     mass: 50
     max-strength: 1028.5714 # IGC 3000 × 0.342857
     regen-rate: 10.2857     # IGC 30 × 0.342857
@@ -119,7 +119,7 @@ shields:
   - id: lrg-shield-2
     name: Lrg Shield 2
     description: "A large-ship mounted shield protection system."
-    model-name: acs34
+    model-name: lrg-shield
     mass: 50
     max-strength: 1285.7143 # IGC 3750 × 0.342857
     regen-rate: 12          # IGC 35 × 0.342857
@@ -130,7 +130,7 @@ shields:
   - id: lrg-shield-3
     name: Lrg Shield 3
     description: "A large-ship mounted shield protection system."
-    model-name: acs34
+    model-name: lrg-shield
     mass: 50
     max-strength: 1606.9714 # IGC 4687 × 0.342857
     regen-rate: 13.7143     # IGC 40 × 0.342857
@@ -144,7 +144,7 @@ afterburners:
   - id: booster-1
     name: Booster 1
     description: "A fuel based booster rocket with medium efficiency and medium thrust."
-    model-name: acs48
+    model-name: booster
     mass: 2
     max-thrust: 36.6667        # IGC 1100 ÷ 30
     fuel-consumption: 1.2221   # 0.001111 × 1100 fuel/s
@@ -156,7 +156,7 @@ afterburners:
   - id: booster-2
     name: Booster 2
     description: "A fuel based booster rocket 20% more efficient than Booster 1."
-    model-name: acs48
+    model-name: booster
     mass: 2
     max-thrust: 40             # IGC 1200 ÷ 30
     fuel-consumption: 1.0666   # 0.0008888 × 1200 fuel/s
@@ -169,7 +169,7 @@ afterburners:
   - id: booster-3
     name: Booster 3
     description: "A fuel based booster rocket 35% more efficient than Booster 1."
-    model-name: acs48
+    model-name: booster
     mass: 2
     max-thrust: 43.3333        # IGC 1300 ÷ 30
     fuel-consumption: 0.9388   # 0.00072215 × 1300 fuel/s
@@ -183,7 +183,7 @@ afterburners:
   - id: lt-booster-1
     name: Lt Booster 1
     description: "A fuel based booster rocket with high efficiency, medium acceleration and low thrust."
-    model-name: dn_ptaftlgt
+    model-name: lt-booster
     mass: 2
     max-thrust: 18.3333        # IGC 550 ÷ 30
     fuel-consumption: 0.22     # 0.0004 × 550 fuel/s
@@ -196,7 +196,7 @@ afterburners:
   - id: lt-booster-2
     name: Lt Booster 2
     description: "A fuel based booster rocket with more efficiency and thrust than the Lt Booster 1."
-    model-name: dn_ptaftlgt
+    model-name: lt-booster
     mass: 2
     max-thrust: 21.6667        # IGC 650 ÷ 30
     fuel-consumption: 0.195    # 0.0003 × 650 fuel/s
@@ -210,7 +210,7 @@ afterburners:
   - id: crs-booster
     name: Crs Booster
     description: "A fuel based booster rocket with high efficiency, low acceleration and medium thrust."
-    model-name: dn_ptaftcrs
+    model-name: crs-booster
     mass: 2
     max-thrust: 25             # IGC 750 ÷ 30
     fuel-consumption: 0.3      # 0.0004 × 750 fuel/s
@@ -225,7 +225,7 @@ afterburners:
   - id: hvy-booster
     name: Hvy Booster
     description: "A fuel based booster rocket with 50% more thrust than Booster 1."
-    model-name: dn_ptafthvy
+    model-name: hvy-booster
     mass: 2
     max-thrust: 66.6667        # IGC 2000 ÷ 30
     fuel-consumption: 2.8      # 0.0014 × 2000 fuel/s
@@ -241,7 +241,7 @@ cloaks:
   - id: sig-cloak-1
     name: Sig Cloak 1
     description: "Cloaking device"
-    model-name: acs38
+    model-name: sig-cloak
     mass: 3
     energy-consumption: 115    # energy/s while engaged (IGC)
     max-cloaking: 0.625        # signature × (1 − 0.625) at full cloak (IGC)

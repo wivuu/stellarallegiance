@@ -3,7 +3,7 @@
 # stat multipliers (base-attributes) imported from Allegiance's PCore014.igc GAS block.
 #
 # Economy (Stage-2, tunable): each team starts a match with bonus-money credits and earns income-money
-# credits per paycheck (every Simulation.PaycheckTicks = 1200 ticks = 1 min at 20 Hz). Iron's IGC
+# credits per paycheck (every Simulation.PaycheckTicks = 1800 ticks = 1 min at 30 Hz). Iron's IGC
 # income/bonus modifier is -0.125 (×0.875): 1000 → 875, 100 → 87.5 ≈ 88.
 id: iron-coalition
 name: Iron Coalition

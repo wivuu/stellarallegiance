@@ -297,7 +297,7 @@ public partial class WorldRenderer
 
     private ShipController? _ship; // sibling; lazily resolved for the live latency readout
     private Starscape? _starscape; // sibling; repaints the backdrop as the local sector changes
-    private EnvironmentRenderer _environment = null!; // sun + 3D dust + shadow-volume occluders (owns the SectorEnvironment sibling)
+    private EnvironmentRenderer _environment = null!; // sun + 3D dust + shadow occluders (owns the SectorEnvironment sibling)
     private DefRegistry _defs = null!; // sibling; runtime ship/weapon/base defs the local ship predicts from
 
     // The authoritative match clock (server tick + phase/winner), mirrored from each MsgMatch snapshot.
@@ -481,6 +481,7 @@ public partial class WorldRenderer
             this, // IEffectSink
             this, // IContactLostSink
             this, // IRadarVisibility
+            _aleph, // IAlephQuery
             id => _collision.ForgetShip(id)
         );
         _missileRenderer = new MissileRenderer(_projectiles, _defs, _sectorView, this);
@@ -549,12 +550,48 @@ public partial class WorldRenderer
             // so drop the mirror now rather than showing a stale CREWED SHIPS list in the next hangar.
             Crew.Clear();
         }
+        if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
+            RolledOver = _lastEndedTick is { } ended && tick - ended <= RollOverTicks;
         if (newPhase == MatchPhase.Ended)
+        {
+            _lastEndedTick = tick;
             MatchOver = true;
+            if (Phase == MatchPhase.Active && winner <= 1)
+                StartFinale(loser: (byte)(1 - winner));
+        }
         else if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
             MatchOver = false; // a NEW match — not a stale Active snapshot behind an early latch
         _clock.Phase = newPhase;
         _clock.Winner = winner == 255 ? (byte?)null : winner;
+    }
+
+    // True when the running match began right on the heels of the last one: a perpetual server
+    // (SIM_AUTOSTART) never waits in the lobby. Nobody readied up for it, so it must not pull a pilot
+    // out of the last match's results into the hangar.
+    public bool RolledOver { get; private set; }
+
+    private const uint RollOverTicks = 2 * (uint)FlightModel.TickRate; // 2 s; nobody readies up that fast, and snapshots can go missing
+    private uint? _lastEndedTick; // survives the world rebuild between the two matches
+
+    // The camera's last shot of the match (MatchFinale); CameraRig poses from it while it is Active.
+    public MatchFinale Finale { get; } = new();
+
+    private void StartFinale(byte loser)
+    {
+        if (_base.DestroyLastGarrison(loser) is not { } garrison)
+            return; // never discovered: there is nothing to show, so the board opens at once
+        AbandonWarp(); // the finale owns the view now
+        Finale.Start(garrison.Pos, garrison.Radius, garrison.Sector, sameSector: garrison.Sector == _localSector);
+        SetViewSector(garrison.Sector);
+    }
+
+    private void TickFinale(double delta)
+    {
+        if (!MatchFinale.Active)
+            return;
+        Finale.Tick(delta);
+        // Asserted every frame: the F3 map resets the view as it closes.
+        SetViewSector(MatchFinale.Active ? Finale.Sector : null);
     }
 
     // The scoreboard ledger from MsgMatchStats (reliable, on change). A full reconcile — the frame
@@ -569,7 +606,7 @@ public partial class WorldRenderer
     private float SimSeconds => ServerTick * FlightModel.Dt;
 
     // The quick discover/warp dissolve for static geometry (asteroids + bases) — the same-sector fog-reveal
-    // fade-in and the stale-base ghost dim. Pure dissolve mechanics live in FadeController; the sector-aware
+    // fade-in. Pure dissolve mechanics live in FadeController; the sector-aware
     // per-node routing (SetNodeSector / SetNodeSectorFading / ShowNodeInstant) lives in SectorView, called
     // directly by the subsystems that need it (BaseRenderer/AsteroidRenderer insert paths, etc.).
     private readonly FadeController _fade = new();
@@ -581,7 +618,7 @@ public partial class WorldRenderer
     // match/sector/team bookkeeping to its pre-connection defaults.
     public void Reset()
     {
-        // Shadow volumes parent to the rock nodes freed just below; drop the sector-env cache so the fresh
+        // The rocks that shade the dust are freed just below; drop the sector-env cache so the fresh
         // Welcome rebuilds them (the same-sector dedup would otherwise skip the post-reconnect re-apply).
         _environment.Invalidate();
 
@@ -620,8 +657,10 @@ public partial class WorldRenderer
         _localSector = HomeSector;
         _sectorView.SetViewOverride(null);
         _clock.Reset();
+        Finale.Stop();
         MatchOver = false; // the rebuilt world starts over at the lobby baseline, like the clock
         AbandonWarp(); // a world rebuild (reconnect / phase change) abandons any deferred warp
+        _starscape?.NewWorld();
         ApplySectorEnv(HomeSector);
     }
 
@@ -632,6 +671,7 @@ public partial class WorldRenderer
         // Kick the hidden dust prewarm for this sector so a later warp/spawn there only toggles
         // visibility instead of building its clouds inside the swap frame.
         _environment.PrewarmSector(row.SectorId, row.Env);
+        _starscape?.Prewarm(row.SectorId, row.Env); // same for its nebula
         // The row for the sector ON SCREEN just landed: repaint from it. ApplySectorEnv otherwise runs only
         // when the viewed sector CHANGES, and a world rebuild paints the home sector BEFORE its row streams
         // in (Reset → fallback look, then the Welcome's rows). A client that then never changes sector — a
@@ -655,7 +695,7 @@ public partial class WorldRenderer
     // now a hard cut — the old sector's field is gone and the new one is present at once, with nothing to
     // dissolve across sectors (a warp is covered by the flash; F3/death/respawn keep their pre-existing
     // hitch, just without the cross-sector crossfade leak). FadeNode survives only for SAME-sector fog
-    // reveals (SetNodeSectorFading) and stale-base ghost dimming — those aren't sector transitions.
+    // reveals (SetNodeSectorFading) — those aren't sector transitions.
     private void RefreshSectorVisibility()
     {
         foreach (var group in _staticGroups)
@@ -854,7 +894,8 @@ public partial class WorldRenderer
         // Death-cam expiry: once the ship renderer's brief hold on the death point is over, pull the world
         // back to the home-battlefield overview (deferred from DeleteShip so the death sector stayed visible
         // through the hold). Skipped if the player already respawned (NeedsHomeReset checks LocalShip).
-        if (_shipRenderer.NeedsHomeReset)
+        TickFinale(delta);
+        if (_shipRenderer.NeedsHomeReset && !MatchFinale.Active)
         {
             AbandonWarp(); // a death mid-warp abandons the deferred swap; home reset wins
             _localSector = HomeSector;

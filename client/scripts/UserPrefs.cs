@@ -23,6 +23,7 @@ public static class UserPrefs
     private const string MaxFpsKey = "max_fps";
     private const string RenderScaleKey = "render_scale";
     private const string AntiAliasingKey = "anti_aliasing";
+    private const string NebulaDetailKey = "nebula_detail";
     private const string UiScaleKey = "ui_scale";
     private const string BindingsSection = "bindings";
 
@@ -211,7 +212,7 @@ public static class UserPrefs
     }
 
     // ---- Display -------------------------------------------------------------
-    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing and UI scale. Every setter
+    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing, nebula detail and UI scale. Every setter
     // writes through and applies live; ApplyDisplayPrefs restores them at boot. Godot never changes the
     // display's video mode (both fullscreen modes run at desktop resolution), so the GPU-cost lever is
     // render scale — the root viewport's Scaling3DScale — not a resolution list.
@@ -238,12 +239,22 @@ public static class UserPrefs
         Msaa4x,
     }
 
+    // How sharp the sector skies get. Lower is faster to prepare after joining and uses less video memory;
+    // the frame rate in flight is the same. Starscape applies it.
+    public enum NebulaDetailLevel
+    {
+        Low,
+        Medium,
+        High,
+    }
+
     public const DisplayMode DefaultDisplayMode = DisplayMode.Windowed;
     public const VsyncMode DefaultVsync = VsyncMode.On; // the project default
     public const int DefaultMaxFps = 0; // 0 = uncapped
     public const float DefaultRenderScale = 1f;
     public const float MinRenderScale = 0.5f;
     public const AntiAliasingMode DefaultAntiAliasing = AntiAliasingMode.Msaa2x;
+    public const NebulaDetailLevel DefaultNebulaDetail = NebulaDetailLevel.Medium;
     public const float UiScaleAuto = 0f;
     public const float DefaultUiScale = UiScaleAuto;
 
@@ -389,6 +400,15 @@ public static class UserPrefs
         SetEnum(AntiAliasingKey, m);
         Save();
         ApplyAntiAliasing(m);
+        Changed?.Invoke();
+    }
+
+    public static NebulaDetailLevel NebulaDetail => GetEnum(NebulaDetailKey, DefaultNebulaDetail);
+
+    public static void SetNebulaDetail(NebulaDetailLevel d)
+    {
+        SetEnum(NebulaDetailKey, d);
+        Save();
         Changed?.Invoke();
     }
 

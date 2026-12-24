@@ -1,70 +1,69 @@
-"""Deterministic asteroid shape field — the single source of randomness.
+"""Deterministic asteroid shape field: the single source of randomness.
 
-Asteroids come in three spectral *types*, each with a characteristic silhouette and PBR
-material:
+An asteroid is a star-shaped radial field ``r(u)`` over unit directions ``u`` (radius as a function of
+direction, so no overhangs). The mesh and every texture sample this one field, so they cannot drift.
 
-  * "carbonaceous" (C) — rounded rubble pile (lobed shape); very dark charcoal, rough, non-metallic.
-  * "stony"        (S) — fractured rock (faceted + gouges); tan/grey, semi-rough, trace metal.
-  * "metallic"     (M) — faceted nickel-iron gem (crystalline); steely, shiny (low roughness, metallic).
+The field is built in the order a real rock is:
 
-A star-shaped asteroid is a radial field ``r(u)`` over unit directions ``u`` (radius as a
-function of direction, so no overhangs), in layers:
+  * BODY    : silhouette by kind (see ``_BODY``)
+      - rubble    : uneven, dusty, sometimes a two-lobed contact shape
+      - fractured : break planes and concave bites with worn edges
+      - crystal   : rounded host rock with hexagonal crystals growing out of it
+  * CRATERS : many small, few large; bowl + raised rim + ejecta, softened by age
+  * ROCK    : chipped faces at three scales, cracks, rock layers and a little fine grain
+  * DUST    : settles in patches and crater floors, and mutes the rock relief underneath
+  * BOULDERS: loose blocks resting on top
 
-  * BASE   — silhouette by type. Drives the low-poly mesh and the normal map's low frequencies.
-  * DETAIL — multi-scale relief (boulders -> pebbles -> grit, plus craters/pits). Feeds ONLY
-             the textures, so the mesh silhouette stays clean while the surface reads rocky.
-  * COLOUR — per-type tones + low-frequency mottling, used to synthesise albedo / ORM.
+Relief shrinks with scale, so large forms carry the shading and fine grain stays subtle. If fine grain is
+ever made as steep as the large forms, it hides them and every rock turns into the same noise pattern.
 
-ALL randomness lives in :func:`params_from_seed`; the mesh (``points``) and every texture are
-derived from the *same* field, so they cannot drift. Everything is closed-form, so surface
-normals are analytic and capture full-resolution detail at any mesh density.
+ALL randomness lives in :func:`params_from_seed`.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-EPS = 1e-3
-# The base spectral types (carbonaceous / stony / metallic) plus the resource-class looks the
-# game maps onto RockClass (helium3 / uranium / regolith). Each is purely a silhouette +
-# PBR material recipe — the gameplay meaning lives on the server (RockClass); asteroid-gen only
-# knows the look. See shared/AsteroidShapes.cs for the class -> variant-pool binding.
+from cubesphere import normalize
+
+# The spectral types (carbonaceous / stony / metallic) plus the resource-class looks the game maps onto
+# RockClass. Each is purely a silhouette + material recipe; gameplay meaning lives on the server. See
+# shared/AsteroidShapes.cs for the class -> variant-pool binding.
 KINDS = ("carbonaceous", "stony", "metallic", "helium3", "uranium", "regolith")
 
-# type -> base silhouette generator (new resource kinds reuse the three existing generators)
-_SHAPE = {
-    "carbonaceous": "lobed", "stony": "faceted_gouged", "metallic": "faceted",
-    "helium3": "faceted", "uranium": "faceted", "regolith": "lobed",
+_BODY = {
+    "carbonaceous": "rubble", "regolith": "rubble",
+    "stony": "fractured", "metallic": "fractured", "uranium": "fractured",
+    "helium3": "crystal",
 }
 
-# type -> (albedo lit tone, albedo shadow tone, base roughness, metalness)
-# IMPORTANT: tones are LINEAR — bake.py sRGB-encodes them before writing the 8-bit albedo, so a
-# linear 0.30 bakes to ~0.58 sRGB (a bright grey). Keep tones LOW or rocks read washed-out/white.
+# Tones are LINEAR (bake.py sRGB-encodes them), so keep them low or rocks read washed out.
+#   rock    : bare host rock          dust : fines settled in hollows
+#   mineral : fresh faces, worn edges, veins and crystals; this carries the class colour hardest
+#   rough   : roughness of rock / dust / mineral      metal  : metalness of the mineral
+#   exposed : how much mineral shows
 _MATERIAL = {
-    # Base spectral types. "stony" is repurposed as the Silicon look; "carbonaceous" as the
-    # Carbonaceous look (see gameplay comments below). "metallic" is currently unused by any pool.
-    "carbonaceous": ((0.033, 0.055, 0.107), (0.016, 0.026, 0.052), 0.90, 0.0),   # Carbonaceous: dark blue-grey
-    "stony":        ((0.215, 0.300, 0.195), (0.110, 0.155, 0.100), 0.80, 0.05),  # Silicon: greenish-white silicate (green > R,B so it reads green-white, not yellow-white)
-    "metallic":     ((0.56, 0.56, 0.59),    (0.30, 0.30, 0.33),     0.34, 0.92),
-    # Resource-class looks (RockClass): each reads distinctly at a glance.
-    "helium3":      ((0.30, 0.52, 0.57),    (0.15, 0.28, 0.32),     0.45, 0.12),  # valuable: bright saturated cyan crystal
-    "uranium":      ((0.26, 0.045, 0.014),  (0.12, 0.020, 0.007),   0.68, 0.10),  # orange-red ore, matte (not metallic)
-    "regolith":     ((0.073, 0.058, 0.045),  (0.036, 0.028, 0.021),  0.97, 0.0),   # dull grey-brown dust, matte (desaturated so per-seed hue can push it grey<->tan<->olive)
+    "carbonaceous": dict(rock=(0.030, 0.043, 0.074), dust=(0.050, 0.066, 0.100), mineral=(0.085, 0.125, 0.210),
+                         rough=(0.86, 0.96, 0.60), metal=0.0, exposed=0.25),
+    "stony":        dict(rock=(0.150, 0.200, 0.135), dust=(0.225, 0.275, 0.190), mineral=(0.420, 0.520, 0.370),
+                         rough=(0.78, 0.93, 0.45), metal=0.0, exposed=0.45),
+    "metallic":     dict(rock=(0.240, 0.235, 0.230), dust=(0.170, 0.155, 0.140), mineral=(0.560, 0.560, 0.590),
+                         rough=(0.55, 0.88, 0.30), metal=0.9, exposed=0.80),
+    "uranium":      dict(rock=(0.105, 0.033, 0.017), dust=(0.200, 0.060, 0.026), mineral=(0.420, 0.085, 0.014),
+                         rough=(0.75, 0.95, 0.50), metal=0.1, exposed=0.55),
+    "helium3":      dict(rock=(0.075, 0.140, 0.170), dust=(0.170, 0.300, 0.345), mineral=(0.300, 0.620, 0.700),
+                         rough=(0.70, 0.88, 0.16), metal=0.0, exposed=0.40),
+    "regolith":     dict(rock=(0.060, 0.049, 0.039), dust=(0.098, 0.080, 0.062), mineral=(0.135, 0.115, 0.092),
+                         rough=(0.90, 0.98, 0.80), metal=0.0, exposed=0.15),
 }
 
-# Kinds whose colour IS the gameplay class identity: every rock of the class must read as the
-# SAME colour, so their per-seed hue lean is pinned off (only a faint brightness wobble remains
-# for non-cloned variety). "metallic" is the sole free spectral type and keeps the full hue range.
-# "regolith" is a special case (see _colour_params): as the common filler rock it keeps a *muted*
-# per-seed hue lean so a field isn't cloned, while still reading as one dull dust composition.
-_CLASS_UNIFORM = {"carbonaceous", "stony", "helium3", "uranium", "regolith"}
-
-# bump amplitude cutoff used to estimate each bump's angular footprint (for culling)
-_BUMP_CUTOFF = 0.02
+_CHIP_SCALES = (3.2, 8.5, 23.0)      # chip cells per unit length, coarse to fine
+_BOULDER_SCALES = (7.0, 17.0, 42.0)
+_CRATER_REACH = 2.4                  # crater influence, in crater radii
 
 
 # ---------------------------------------------------------------------------
-# Seed -> shape parameters
+# Seed -> parameters
 # ---------------------------------------------------------------------------
 
 def params_from_seed(
@@ -72,296 +71,323 @@ def params_from_seed(
     *,
     kind: str = "carbonaceous",
     radius: float = 20.0,
-    # base silhouette
-    lobes: int = 7,
-    lumpiness: float = 0.35,
-    facets: int = 24,
-    gouges: int = 5,
-    # medium geometric relief baked into the MESH (boulders + erosion)
-    boulders: int = 48,
-    relief: float = 0.17,
-    # detail layer (textures only)
-    roughness: float = 0.05,
-    roughness_terms: int = 96,
-    roughness_freq: tuple[float, float] = (10.0, 200.0),
-    rocks: int = 240,
-    craters: int = 16,
-    rock_amp: float = 0.05,
-    # optional per-entry colour nudges (on top of the per-seed variation)
+    lobes: int = 7,            # rubble: number of broad lumps
+    lumpiness: float = 0.35,   # rubble: how uneven the body is
+    facets: int = 14,          # fractured: break planes; crystal: number of crystal pairs
+    gouges: int = 5,           # fractured: concave bites
+    craters: int | None = None,
+    rocks: int = 240,          # loose boulders: 240 = normal cover
+    rock_amp: float = 0.05,    # loose boulder height: 0.05 = normal
+    roughness: float = 0.05,   # fine grain: 0.05 = normal
     tint: tuple[float, float, float] | None = None,
     value: float | None = None,
 ) -> dict:
-    """Derive a fully-explicit shape description from an integer seed."""
+    """Derive a fully explicit asteroid description from an integer seed."""
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}; expected one of {KINDS}")
     rng = np.random.default_rng(int(seed) & 0xFFFFFFFF)
-
-    p = {
+    body = _BODY[kind]
+    if craters is None:
+        craters = 150 if body == "rubble" else 26
+    return _to_f32({
         "seed": int(seed),
         "kind": kind,
-        "shape": _SHAPE[kind],
+        "shape": body,
         "radius": float(radius),
-        "R0": 1.0,
-        "base": _base_params(rng, _SHAPE[kind], lobes, lumpiness, facets, gouges, boulders, relief),
-        "detail": _detail_params(rng, roughness, roughness_terms, roughness_freq,
-                                 rocks, craters, rock_amp),
-        "colour": _colour_params(rng, kind, tint=tint, value=value),
+        "noise": _noise_params(rng),
+        "body": _body_params(rng, body, lobes, lumpiness, facets, gouges),
+        "craters": _crater_params(rng, craters, 0.40 if body == "rubble" else 0.24),
+        "rock": _rock_params(rng, kind, body, rocks, rock_amp, roughness),
+        "colour": _colour_params(rng, kind, tint, value),
+    })
+
+
+def _noise_params(rng) -> dict:
+    return {
+        "perm": np.tile(rng.permutation(256), 2).astype(np.int32),
+        "vec": _random_unit_vectors(rng, 256),
+        "point": rng.random((256, 3)),
+        "value": rng.random((256, 2)),
+        "offset": rng.uniform(0.0, 200.0, (64, 3)),   # one independent region of noise per layer
     }
-    return _to_f32(p)
 
 
-def _base_params(rng, shape, lobes, lumpiness, facets, gouges, boulders, relief) -> dict:
-    if shape == "lobed":
-        # primary lobes (big lumps) + secondary lobes (smaller, sharper) for interest
-        L = np.concatenate([_random_unit_vectors(rng, lobes), _random_unit_vectors(rng, lobes)])
-        amp = np.concatenate([lumpiness * rng.uniform(0.4, 1.0, lobes),
-                              0.45 * lumpiness * rng.uniform(0.3, 0.8, lobes)])
-        sharp = np.concatenate([rng.uniform(1.5, 6.0, lobes), rng.uniform(7.0, 16.0, lobes)])
-        out = {"L": L, "amp": amp, "sharp": sharp}
+def _body_params(rng, body, lobes, lumpiness, facets, gouges) -> dict:
+    out = {
+        "axes": np.array([1.0, rng.uniform(0.76, 0.92), rng.uniform(0.66, 0.84)]),
+        "rot": np.linalg.qr(rng.standard_normal((3, 3)))[0],
+    }
+    if body == "rubble":
+        out["lumpiness"] = float(lumpiness)
+        out["lobe_dir"] = _random_unit_vectors(rng, lobes)
+        out["lobe_amp"] = 0.55 * lumpiness * rng.uniform(-0.6, 1.0, lobes)
+        out["lobe_sharp"] = rng.uniform(2.0, 7.0, lobes)
+        out["neck_dir"] = _random_unit_vectors(rng, 1)[0]
+        # Shallow enough that the convex collision hull still follows the waist.
+        out["neck_depth"] = float(rng.uniform(0.12, 0.26) if rng.random() < 0.5 else 0.0)
+    elif body == "fractured":
+        out["axes"] = out["axes"] * 1.12       # let the planes, not the ellipsoid, set the outline
+        out["plane_dir"] = _spread_unit_vectors(rng, facets)
+        out["plane_dist"] = rng.uniform(0.60, 0.90, facets)
+        # A bite is a sphere outside the rock; the rock stops where a ray enters it.
+        size = rng.uniform(0.45, 1.1, gouges)
+        out["bite_centre"] = _spread_unit_vectors(rng, gouges) * (size + rng.uniform(0.58, 0.74, gouges))[:, None]
+        out["bite_radius"] = size
     else:
-        # faceted: random planes + 6 axis planes (guarantee bounded convex support)
-        axes = np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float)
-        N = np.concatenate([axes, _random_unit_vectors(rng, facets)])
-        d = rng.uniform(0.78, 1.12, len(N))
-        out = {"N": N, "d": d}
-        if shape == "faceted_gouged":
-            out["gouge"] = {
-                "C": _random_unit_vectors(rng, gouges),
-                "amp": rng.uniform(0.10, 0.22, gouges),
-                "sharp": rng.uniform(8.0, 22.0, gouges),
-            }
-    out["medium"] = _medium_params(rng, boulders, relief)
+        # Pairs: a main crystal and a smaller one leaning beside it. Kept short, because the collision hull
+        # is convex and bridges the space between tips.
+        main = _spread_unit_vectors(rng, facets)
+        lean = normalize(main + 0.30 * _random_unit_vectors(rng, facets))
+        axis = np.concatenate([main, lean])
+        scale = np.concatenate([rng.uniform(0.7, 1.0, facets), rng.uniform(0.35, 0.65, facets)])
+        normals, dists = [], []
+        for a, big in zip(axis, scale):
+            side = normalize(np.cross(a, _random_unit_vectors(rng, 1)[0]))
+            other = np.cross(a, side)
+            width, length = 0.20 * big, 0.88 + 0.17 * big * rng.uniform(0.7, 1.0)
+            for k in range(6):
+                n = np.cos(k * np.pi / 3) * side + np.sin(k * np.pi / 3) * other
+                wall = normalize(n + 0.10 * a)                       # slight taper
+                tip = normalize(n + rng.uniform(1.1, 1.7) * a)       # uneven pyramid tip
+                normals += [wall, tip]
+                dists += [width * rng.uniform(0.85, 1.15) + 0.085, length * (tip @ a)]
+        out["crystal_axis"] = axis
+        out["crystal_dir"] = np.array(normals)
+        out["crystal_dist"] = np.array(dists)
     return out
 
 
-def _medium_params(rng, boulders, relief) -> dict:
-    """Multi-scale Gaussian bumps baked into the MESH geometry (broad erosion + boulders +
-    cobbles), so the silhouette and faces break up into rock instead of staying flat."""
-    broad, cobbles = 16, boulders
-    C = np.concatenate([_random_unit_vectors(rng, broad),
-                        _random_unit_vectors(rng, boulders),
-                        _random_unit_vectors(rng, cobbles)])
-    amp = np.concatenate([
-        relief * rng.uniform(-1.0, 1.0, broad),                                   # broad +/- erosion
-        0.85 * relief * rng.uniform(0.5, 1.0, boulders)
-        * np.where(rng.uniform(size=boulders) < 0.72, 1.0, -0.7),                 # boulders / pits
-        0.5 * relief * rng.uniform(0.4, 1.0, cobbles)
-        * np.where(rng.uniform(size=cobbles) < 0.7, 1.0, -0.6),                   # cobbles
-    ])
-    sharp = np.concatenate([rng.uniform(5.0, 14.0, broad),
-                            rng.uniform(20.0, 60.0, boulders),
-                            rng.uniform(70.0, 150.0, cobbles)])
-    rho = np.arccos(np.clip(1.0 + np.log(_BUMP_CUTOFF) / sharp, -1.0, 1.0))
-    lat = np.arcsin(np.clip(C[:, 1], -1.0, 1.0))
-    return {"C": C, "amp": amp, "sharp": sharp, "rho": rho, "lat": lat}
+def _crater_params(rng, count, largest) -> dict:
+    size = np.minimum(0.035 * (rng.random(count) + 1e-3) ** (-1 / 1.9), largest)
+    size = np.sort(size)[::-1]      # small craters land on top of big ones
+    return {"dir": _random_unit_vectors(rng, count), "size": size,
+            "depth": rng.uniform(0.35, 1.0, count), "age": rng.random(count)}
 
 
-def _detail_params(rng, roughness, rough_terms, rough_freq, rocks, craters, rock_amp) -> dict:
-    fmin, fmax = rough_freq
-    fdir = _random_unit_vectors(rng, rough_terms)
-    fmag = rng.uniform(fmin, fmax, rough_terms)
-    rough = {
-        "F": fdir * fmag[:, None],
-        "phase": rng.uniform(0.0, 2.0 * np.pi, rough_terms),
-        "amp": roughness * rng.uniform(0.3, 1.0, rough_terms) * (fmin / fmag),  # pink-ish
-    }
-    # fine Gaussian bumps: pebbles (tight) + craters (broad pits)
-    C, amp, sharp = [], [], []
-    C.append(_random_unit_vectors(rng, rocks))
-    psign = np.where(rng.uniform(size=rocks) < 0.8, 1.0, -0.6)
-    amp.append(rock_amp * rng.uniform(0.4, 1.0, rocks) * psign)
-    sharp.append(rng.uniform(150.0, 700.0, rocks))
-    C.append(_random_unit_vectors(rng, craters))
-    amp.append(-rock_amp * rng.uniform(0.8, 2.0, craters))
-    sharp.append(rng.uniform(8.0, 28.0, craters))
-    C = np.concatenate(C); amp = np.concatenate(amp); sharp = np.concatenate(sharp)
-    # precompute angular footprint (radius) + centre latitude for latitude-band culling
-    rho = np.arccos(np.clip(1.0 + np.log(_BUMP_CUTOFF) / sharp, -1.0, 1.0))
-    lat = np.arcsin(np.clip(C[:, 1], -1.0, 1.0))
-    return {"roughness": rough, "bumps": {"C": C, "amp": amp, "sharp": sharp, "rho": rho, "lat": lat}}
-
-
-def _colour_params(rng, kind, *, tint=None, value=None) -> dict:
-    tone_a, tone_b, rough_base, metal = _MATERIAL[kind]
-    tone_a = np.array(tone_a, float)
-    tone_b = np.array(tone_b, float)
-
-    # per-seed variation so two asteroids of the same type don't read identically. Brightness
-    # alone just reads as "different lighting", so the variety comes from a coherent per-seed
-    # *hue* lean: a warm<->cool axis (red up / blue down) plus a green<->magenta axis. The warm
-    # axis is anti-correlated across R/B so luminance stays put and the rock genuinely changes
-    # colour rather than just value. Amplitudes are proportional (multiplicative), tuned to be
-    # clearly visible but still mineral (brass / steel / cool-grey / olive), not neon.
-    # For gameplay-class kinds the HUE is pinned (colour = class identity, so all rocks of a class
-    # match); only a faint brightness wobble survives so a field doesn't look cloned.
-    uniform = kind in _CLASS_UNIFORM
-    # Regolith is the common filler rock: every one should read as the same dull dust
-    # *composition*, but a field of identical clones looks wrong. So it gets a MUTED
-    # per-seed hue lean (grey <-> tan <-> olive) — much smaller than the free spectral
-    # range, just enough to break the cloned look while staying clearly one material.
-    muted = kind == "regolith"
-    if muted:
-        bright = rng.uniform(0.82, 1.18)
-        warm = rng.uniform(-0.07, 0.09)   # + warm (tan), - cool (grey)
-        grn = rng.uniform(-0.05, 0.05)    # + olive, - cool grey
-    elif uniform:
-        bright = rng.uniform(0.90, 1.10)
-        warm = 0.0
-        grn = 0.0
-    else:
-        bright = rng.uniform(0.78, 1.22)
-        warm = rng.uniform(-0.14, 0.18)   # + warm (brassy), - cool (steely blue)
-        grn = rng.uniform(-0.09, 0.09)    # + green/olive, - magenta
-    hue = 1.0 + np.array([warm, grn, -warm])
-    # deliberate per-entry nudges from the catalog (default: none)
-    if value is not None:
-        bright *= float(value)
-    add = np.zeros(3) if tint is None else np.asarray(tint, float)
-
-    tone_a = tone_a * bright * hue + add
-    tone_b = tone_b * bright * hue + add
-
-    def lowfreq(terms, flo, fhi):
-        d = _random_unit_vectors(rng, terms)
-        m = rng.uniform(flo, fhi, terms)
-        return {"F": d * m[:, None], "phase": rng.uniform(0, 2 * np.pi, terms),
-                "amp": rng.uniform(0.5, 1.0, terms) / np.sqrt(terms)}
-
+def _rock_params(rng, kind, body, rocks, rock_amp, roughness) -> dict:
+    rubble = body == "rubble"
     return {
-        "tone_a": tone_a.clip(0.02, 0.95),
-        "tone_b": tone_b.clip(0.01, 0.9),
-        "rough_base": float(rough_base),
-        "metal": float(metal),
-        "mottle": lowfreq(10, 1.2, 4.5),
-        "rough_var": lowfreq(8, 1.5, 5.5),
+        "chips": np.array({"rubble": (0.050, 0.024, 0.012), "fractured": (0.070, 0.042, 0.017),
+                           "crystal": (0.060, 0.030, 0.014)}[body]),
+        "chips_in_dust": np.array((0.35, 0.15, 0.10) if rubble else (0.60, 0.35, 0.20)),
+        "crack": 0.010 if rubble else 0.022,
+        "layers": {"stony": 0.011, "uranium": 0.006}.get(kind, 0.0),
+        "layer_dir": _random_unit_vectors(rng, 1)[0],
+        "layer_count": float(rng.uniform(6.0, 10.0)),
+        "grain": 0.012 * roughness / 0.05,
+        "dust": 0.85 if rubble else 0.35,
+        "boulder_cover": np.array((0.10, 0.22, 0.34)) * (1.0 if rubble else 0.4) * rocks / 240,
+        "boulder_height": 0.85 * (rock_amp / 0.05) ** 0.4,   # gentle: tall blocks become thorns
     }
+
+
+def _colour_params(rng, kind, tint, value) -> dict:
+    m = _MATERIAL[kind]
+    # Colour is the gameplay class identity, so resource kinds only wobble in brightness. Regolith, the
+    # common filler, also gets a muted hue lean (grey <-> tan <-> olive) to break up a cloned field.
+    spread, warm, green = {"regolith": (0.18, 0.08, 0.05), "metallic": (0.22, 0.16, 0.09)}.get(kind, (0.10, 0.0, 0.0))
+    warm, green = rng.uniform(-warm, warm), rng.uniform(-green, green)
+    gain = rng.uniform(1 - spread, 1 + spread) * (1.0 if value is None else float(value))
+    gain = gain * (1.0 + np.array([warm, green, -warm]))
+    add = np.zeros(3) if tint is None else np.asarray(tint, float)
+    out = {}
+    for name in ("rock", "dust", "mineral"):
+        tone = np.array(m[name])
+        # The nudge follows each tone's brightness, so it leans the hue without lifting the darks.
+        out[name] = (tone * gain + add * tone.max() / 0.3).clip(0.005, 0.95)
+    return out | {"rough": np.array(m["rough"]), "metal": m["metal"], "exposed": m["exposed"]}
+
+
+# ---------------------------------------------------------------------------
+# Noise
+# ---------------------------------------------------------------------------
+
+def _hash(noise, i):
+    p = noise["perm"]
+    return p[p[p[i[..., 0] & 255] + (i[..., 1] & 255)] + (i[..., 2] & 255)]
+
+
+def _cells(noise, p, layer):
+    p = p + noise["offset"][layer]
+    i = np.floor(p)
+    return i.astype(np.int32), (p - i).astype(np.float32)
+
+
+_CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)], np.int32)
+_NEIGHBOURS = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)], np.int32)
+
+
+def gradient_noise(noise, p, layer):
+    """Smooth noise, roughly in [-1, 1]."""
+    i, f = _cells(noise, p, layer)
+    w = f * f * f * (f * (f * 6 - 15) + 10)
+    total = np.zeros(f.shape[:-1], np.float32)
+    for c in _CORNERS:
+        weight = 1.0
+        for k in range(3):
+            weight = weight * (w[..., k] if c[k] else 1 - w[..., k])
+        total += _dot(f - c.astype(np.float32), noise["vec"][_hash(noise, i + c)]) * weight
+    return total * 1.6
+
+
+def fbm(noise, p, layer, octaves, gain=0.5):
+    total, amp = 0.0, 1.0
+    for k in range(octaves):
+        total = total + amp * gradient_noise(noise, p * 2.03 ** k, layer + k)
+        amp *= gain
+    return total
+
+
+def _chips(noise, p, layer):
+    """Lower envelope of randomly tilted, slightly curved planes: flat faces that meet in hard creases."""
+    i, f = _cells(noise, p, layer)
+    best = np.full(f.shape[:-1], 9.0, np.float32)
+    for c in _NEIGHBOURS:
+        h = _hash(noise, i + c)
+        q = f - c.astype(np.float32) - noise["point"][h]
+        np.minimum(best, 0.75 * _dot(q, noise["vec"][(h * 7 + 3) & 255]) + 0.55 * _dot(q, q)
+                   + 0.25 * noise["value"][h, 0], out=best)
+    return best - 0.35
+
+
+def _boulders(noise, p, layer, cover):
+    """Height of scattered, partly flattened blocks (0 where there are none)."""
+    i, f = _cells(noise, p, layer)
+    top = np.zeros(f.shape[:-1], np.float32)
+    for c in _NEIGHBOURS:
+        h = _hash(noise, i + c)
+        hit = np.nonzero(noise["value"][h, 1] < cover)[0]
+        if not len(hit):
+            continue
+        h = h[hit]
+        q = f[hit] - c.astype(np.float32) - noise["point"][h]
+        size = 0.16 + 0.34 * noise["value"][h, 0] ** 2
+        e = np.sqrt(_dot(q, q) + 1.3 * _dot(q, noise["vec"][(h * 5 + 1) & 255]) ** 2) / size
+        e = np.maximum(e, 1.25 * np.abs(_dot(q, noise["vec"][(h * 11 + 7) & 255])) / size + 0.25)
+        top[hit] = np.maximum(top[hit], size * np.sqrt(np.clip(1 - e * e, 0, 1)))
+    return top
 
 
 # ---------------------------------------------------------------------------
 # Field evaluation
 # ---------------------------------------------------------------------------
 
-def _bumps(u, C, amp, sharp):
-    """Sum of Gaussian bumps and its gradient: a*exp(s*(u·C - 1))."""
-    if len(amp) == 0:
-        z = np.zeros(u.shape[:-1], u.dtype)
-        return z, np.zeros_like(u)
-    e = amp * np.exp(sharp * (u @ C.T - 1.0))
-    return e.sum(-1), ((e * sharp)[..., None] * C).sum(-2)
+def _body(u, p):
+    """(radius, crystal mask) of the bare silhouette."""
+    b, noise = p["body"], p["noise"]
+    warp = np.stack([fbm(noise, u * 1.6, 3 * k, 3) for k in range(3)], -1)
+    amount = {"rubble": 0.16, "fractured": 0.07, "crystal": 0.10}[p["shape"]]
+    q = normalize(u + amount * warp)
+    r = 1 / np.linalg.norm((q @ b["rot"]) / b["axes"], axis=-1)
+    crystal = np.zeros_like(r)
+    if p["shape"] == "rubble":
+        r = r * (1 + 0.45 * b["lumpiness"] * fbm(noise, u * 1.25, 9, 3))
+        r = r + (b["lobe_amp"] * np.exp(b["lobe_sharp"] * (q @ b["lobe_dir"].T - 1))).sum(-1)
+        r = r * (1 - b["neck_depth"] * np.exp(-((q @ b["neck_dir"] - 0.12) / 0.26) ** 2))
+    elif p["shape"] == "fractured":
+        # soft minimum over the planes gives slightly worn edges
+        k = 60.0
+        inv = np.maximum(q @ b["plane_dir"].T, 0.02) / b["plane_dist"]
+        total = np.exp(k * (np.minimum(inv, 2.0) - 1)).sum(-1) + np.exp(k * (1 / r - 1))
+        r = 1 / (np.log(total) / k + 1)
+        along = q @ b["bite_centre"].T
+        inside = along ** 2 - (b["bite_centre"] ** 2).sum(-1) + b["bite_radius"] ** 2
+        enter = np.where((inside > 0) & (along > 0), along - np.sqrt(np.maximum(inside, 0)), 9.0)
+        r = np.minimum(r, enter.min(-1))
+        r = r * (1 + 0.04 * fbm(noise, u * 1.8, 9, 3))
+    else:
+        r = 0.92 * r * (1 + 0.12 * fbm(noise, u * 1.6, 9, 3))
+        # each crystal is an intersection of half-spaces; the rock is the union of host and crystals
+        inv = np.maximum(u @ b["crystal_dir"].T, 1e-3) / b["crystal_dist"]
+        tip = 1 / inv.reshape(*inv.shape[:-1], -1, 12).max(-1)
+        tip = np.where(u @ b["crystal_axis"].T > 0.3, tip, 0).max(-1)     # the far side is open
+        crystal = smoothstep(0.0, 0.02, tip - r)
+        r = np.maximum(r, tip)
+    return r, crystal
 
 
-def _crystal(u, N, d):
-    """Convex faceted support r = min_i d_i/max(u·N_i, eps) and its gradient."""
-    denom = np.maximum(u @ N.T, EPS)
-    t = d / denom
-    idx = np.argmin(t, axis=-1)
-    r = np.take_along_axis(t, idx[..., None], -1)[..., 0]
-    denom_sel = np.take_along_axis(denom, idx[..., None], -1)[..., 0]
-    return r, -(r / denom_sel)[..., None] * N[idx]
+def _apply_craters(u, r, crystal, p, ragged):
+    c = p["craters"]
+    fresh, floor = np.zeros_like(r), np.zeros_like(r)
+    # Skip craters that cannot reach this batch of directions.
+    centre = normalize(u.mean(0))
+    spread = np.arccos(np.clip((u @ centre).min(), -1, 1))
+    gap = np.arccos(np.clip(c["dir"] @ centre, -1, 1))
+    for k in np.nonzero(gap < spread + _CRATER_REACH * c["size"])[0]:
+        size, age = float(c["size"][k]), float(c["age"][k])
+        near = np.nonzero(u @ c["dir"][k] > np.cos(_CRATER_REACH * size))[0]
+        if not len(near):
+            continue
+        x = np.arccos(np.clip(u[near] @ c["dir"][k], -1, 1)) / size * (1 + 0.13 * ragged[near])
+        depth = 0.30 * size * float(c["depth"][k]) * (1 - 0.55 * age)
+        bowl = np.where(x < 1, x * x - 1, 0.08 * np.exp(-2.5 * np.maximum(x - 1, 0)) * smoothstep(1.0, 1.15, x))
+        rim = 0.24 * np.exp(-((x - 1.02) / (0.13 + 0.16 * age)) ** 2)
+        r[near] += depth * (bowl + rim) * smoothstep(_CRATER_REACH, 1.8, x) * (1 - crystal[near])
+        erase = np.minimum(x, 1)
+        fresh[near] = np.maximum(fresh[near] * erase, (1 - age) * smoothstep(1.9, 0.9, x))
+        floor[near] = np.maximum(floor[near] * erase, smoothstep(0.75, 0.2, x) * (0.4 + 0.6 * age))
+    return fresh, floor
 
 
-def _roughness(u, rough):
-    arg = u @ rough["F"].T + rough["phase"]
-    r = (rough["amp"] * np.sin(arg)).sum(-1)
-    grad = ((rough["amp"] * np.cos(arg))[..., None] * rough["F"]).sum(-2)
-    return r, grad
+def evaluate(u: np.ndarray, p: dict) -> dict:
+    """Evaluate the field at unit directions ``u`` (N, 3), in units of the asteroid radius.
 
-
-def planewave(u, pw):
-    """Scalar band-limited field sum_j amp_j*sin(F_j·u + phase_j), roughly in [-1, 1]."""
-    return (pw["amp"] * np.sin(u @ pw["F"].T + pw["phase"])).sum(-1)
-
-
-def _cull(bm, lat_lo, lat_hi):
-    """Select only the bumps whose angular footprint reaches the [lat_lo, lat_hi] band."""
-    if lat_lo is None:
-        return bm["C"], bm["amp"], bm["sharp"]
-    keep = (bm["lat"] >= lat_lo - bm["rho"]) & (bm["lat"] <= lat_hi + bm["rho"])
-    return bm["C"][keep], bm["amp"][keep], bm["sharp"][keep]
-
-
-def _eval_shape(u, p):
-    """The type silhouette only (lobes / facets), without the medium relief."""
-    b, R0, shape = p["base"], p["R0"], p["shape"]
-    if shape == "lobed":
-        rb, gb = _bumps(u, b["L"], b["amp"], b["sharp"])
-        return R0 * (1.0 + rb), R0 * gb
-    r, grad = _crystal(u, b["N"], b["d"])
-    if shape == "faceted_gouged":
-        rg, gg = _bumps(u, b["gouge"]["C"], b["gouge"]["amp"], b["gouge"]["sharp"])
-        r, grad = r - rg, grad - gg
-    return r, grad
-
-
-def eval_base(u: np.ndarray, p: dict, lat_lo=None, lat_hi=None) -> tuple[np.ndarray, np.ndarray]:
-    """Base radial field value + gradient (silhouette + medium relief; drives the mesh)."""
-    u = np.asarray(u)
-    r, grad = _eval_shape(u, p)
-    rm, gm = _bumps(u, *_cull(p["base"]["medium"], lat_lo, lat_hi))
-    return r + rm, grad + gm
-
-
-def radius(u: np.ndarray, p: dict) -> np.ndarray:
-    """Unit-field BASE radius (mesh silhouette); excludes detail. No ``p['radius']``."""
-    return eval_base(_normalize(np.asarray(u, np.float32)), p)[0]
-
-
-def points(u: np.ndarray, p: dict) -> np.ndarray:
-    """Surface points ``radius * r_base(u) * u`` in world units (mesh geometry)."""
-    u = _normalize(np.asarray(u, np.float32))
-    return (p["radius"] * radius(u, p))[..., None] * u
-
-
-def surface(u: np.ndarray, p: dict, lat_lo: float | None = None, lat_hi: float | None = None):
-    """Return (normal, detail_height) for the full base+detail surface at ``u``.
-
-    ``normal`` is the analytic outward unit normal; ``detail_height`` is the radial detail
-    displacement (>0 raised, <0 recessed) used as a cavity signal for AO / albedo.
-
-    If ``lat_lo``/``lat_hi`` (radians) are given, only bumps whose angular footprint reaches
-    that latitude band are evaluated — a big speedup for the many tight high-frequency bumps.
+    Returns ``r`` plus the surface signals the material needs, each (N,): ``relief`` (height above the
+    cratered body), ``dust``, ``fresh``, ``crack``, ``boulder``, ``crystal`` and ``tone`` / ``speckle`` /
+    ``vein`` colour noise.
     """
-    u = _normalize(np.asarray(u, np.float32))
-    rb, gb = eval_base(u, p, lat_lo, lat_hi)              # silhouette + (culled) medium relief
-    rv, gv = _roughness(u, p["detail"]["roughness"])      # fine grit
-    rk, gk = _bumps(u, *_cull(p["detail"]["bumps"], lat_lo, lat_hi))  # pebbles + craters
+    u = np.asarray(u, np.float32)
+    noise, rock = p["noise"], p["rock"]
+    r, crystal = _body(u, p)
+    fresh, floor = _apply_craters(u, r, crystal, p, fbm(noise, u * 9, 12, 3))
 
-    fine = rv + rk                                        # fine relief -> cavity signal for AO
-    r = rb + fine
-    grad = gb + gv + gk
-    grad_tan = grad - np.sum(grad * u, -1, keepdims=True) * u
-    return _normalize(u - grad_tan / r[..., None]), fine
+    pos = u * r[..., None]
+    patches = smoothstep(-0.25, 0.35, fbm(noise, u * 2.2, 15, 4))
+    dust = np.clip(np.maximum(floor, patches * rock["dust"]), 0, 1) * (1 - crystal)
+    bare = 1 - dust
 
+    warped = pos + 0.05 * np.stack([fbm(noise, pos * 5, 18 + 3 * k, 3) for k in range(3)], -1)
+    relief = np.zeros_like(r)
+    for k, scale in enumerate(_CHIP_SCALES):
+        keep = rock["chips_in_dust"][k]
+        relief += rock["chips"][k] * _chips(noise, warped * scale, 27 + k) * (keep + (1 - keep) * bare)
 
-def surface_normal(u: np.ndarray, p: dict) -> np.ndarray:
-    return surface(u, p)[0]
+    line = 1 - 2 * np.abs(gradient_noise(noise, warped * 3.1, 30))
+    crack = smoothstep(0.93, 1.0, line) * smoothstep(-0.1, 0.3, gradient_noise(noise, pos * 2, 31)) * bare
+    relief -= rock["crack"] * crack
+
+    if rock["layers"]:
+        # Uneven spacing, and only where the rock happens to split along its bedding.
+        band = warped @ rock["layer_dir"] * rock["layer_count"] + 1.3 * fbm(noise, pos * 1.7, 32, 2)
+        band = band - np.floor(band)
+        shown = smoothstep(-0.05, 0.4, gradient_noise(noise, pos * 1.5, 34))
+        relief += rock["layers"] * (smoothstep(0, 0.75, band) - smoothstep(0.8, 1, band)) * bare * shown
+
+    relief += rock["grain"] * fbm(noise, pos * 14, 35, 6, 0.48) * (0.35 + 0.65 * bare)
+    relief *= 1 - 0.93 * crystal        # crystal faces stay nearly flat
+
+    boulder = np.zeros_like(r)
+    for k, scale in enumerate(_BOULDER_SCALES):
+        top = _boulders(noise, pos * scale, 42 + k, rock["boulder_cover"][k])
+        np.maximum(boulder, top / scale * (0.55 + 0.6 * dust), out=boulder)
+    boulder *= rock["boulder_height"] * (1 - crystal)
+
+    vein = smoothstep(0.80, 0.97, 1 - 2 * np.abs(fbm(noise, pos * 2.6, 45, 3)))
+    return {
+        "r": r + relief + boulder, "relief": relief + boulder, "dust": dust, "fresh": fresh, "crack": crack,
+        "boulder": smoothstep(0, 0.004, boulder), "crystal": crystal,
+        "tone": fbm(noise, pos * 2.3, 48, 5), "speckle": fbm(noise, pos * 11, 53, 4), "vein": vein,
+    }
 
 
 # ---------------------------------------------------------------------------
-# Lat/long tessellation (builds the GLB mesh)
+# Utilities
 # ---------------------------------------------------------------------------
 
-def lonlat_grid(nlat: int, nlon: int) -> dict:
-    """UV-sphere direction grid with a duplicated seam column for clean UVs (y-up)."""
-    lats = np.linspace(-np.pi / 2, np.pi / 2, nlat + 1)
-    lons = np.linspace(0.0, 2.0 * np.pi, nlon + 1)
-    lat, lon = np.meshgrid(lats, lons, indexing="ij")
-    cl = np.cos(lat)
-    dirs = np.stack([cl * np.cos(lon), np.sin(lat), cl * np.sin(lon)], axis=-1).reshape(-1, 3)
-    uv = np.stack([lon / (2.0 * np.pi), 1.0 - (lat + np.pi / 2) / np.pi], axis=-1).reshape(-1, 2)
-    cols = nlon + 1
-    faces = []
-    for i in range(nlat):
-        for j in range(nlon):
-            a = i * cols + j
-            faces.append((a, a + cols, a + 1))
-            faces.append((a + 1, a + cols, a + cols + 1))
-    return {"dirs": dirs, "uv": uv, "faces": np.asarray(faces, dtype=np.uint32)}
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
-
-# ---------------------------------------------------------------------------
-# JSON helpers / utilities
-# ---------------------------------------------------------------------------
 
 def params_to_jsonable(p: dict) -> dict:
     def conv(x):
@@ -372,21 +398,29 @@ def params_to_jsonable(p: dict) -> dict:
         if isinstance(x, np.floating):
             return float(x)
         return x
-    return {k: conv(v) for k, v in p.items()}
+    return {k: conv(v) for k, v in p.items() if k != "noise"}   # noise tables are bulk, and follow from the seed
 
 
 def _to_f32(p):
     if isinstance(p, dict):
         return {k: _to_f32(v) for k, v in p.items()}
-    if isinstance(p, np.ndarray):
+    if isinstance(p, np.ndarray) and p.dtype.kind == "f":
         return p.astype(np.float32)
     return p
 
 
-def _normalize(v: np.ndarray) -> np.ndarray:
-    n = np.linalg.norm(v, axis=-1, keepdims=True)
-    return v / np.where(n == 0.0, 1.0, n)
+def _dot(a, b):
+    return np.einsum("...i,...i->...", a, b)
 
 
 def _random_unit_vectors(rng: np.random.Generator, n: int) -> np.ndarray:
-    return _normalize(rng.standard_normal((n, 3)))
+    return normalize(rng.standard_normal((n, 3)))
+
+
+def _spread_unit_vectors(rng: np.random.Generator, n: int) -> np.ndarray:
+    """Random directions that avoid crowding: each is the loneliest of several candidates."""
+    out = [_random_unit_vectors(rng, 1)[0]]
+    while len(out) < n:
+        candidates = _random_unit_vectors(rng, 6)
+        out.append(candidates[np.argmin((candidates @ np.array(out).T).max(-1))])
+    return np.array(out[:n])

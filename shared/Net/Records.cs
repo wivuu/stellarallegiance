@@ -569,7 +569,8 @@ public partial struct SectorStatic
     public SectorEnvWire Env;
 }
 
-// The streamed slice of a sector's environment: three optional blocks, each behind a presence byte.
+// The streamed slice of a sector's environment: three optional blocks, each behind a presence byte, then
+// the gate style.
 // Colors use the (-1,-1,-1) sentinel for "client default"; a zero sun direction = "keep the static sun".
 [WireRecord]
 public partial struct SectorEnvWire
@@ -577,8 +578,9 @@ public partial struct SectorEnvWire
     public SunEnvWire? Sun;
     public NebulaEnvWire? Nebula;
     public DustEnvWire? Dust;
+    public byte Aleph; // AlephStyle of the gates standing in this sector
 
-    public bool Any => Sun is not null || Nebula is not null || Dust is not null;
+    public bool Any => Sun is not null || Nebula is not null || Dust is not null || Aleph != 0;
 
     public static readonly Vec3 NoColor = new(-1f, -1f, -1f);
 }
@@ -592,6 +594,8 @@ public sealed partial class SunEnvWire
     public float Energy = -1f; // -1 = client default
     public float Ambient = -1f;
     public float DiscSize = -1f; // visible disc world-space width
+    public float Bloom = 1f; // multiplier on the client's glow strength
+    public float Specular = -1f; // strength of the sun's highlights; -1 = client default
 }
 
 [WireRecord]
@@ -601,6 +605,10 @@ public sealed partial class NebulaEnvWire
     public Vec3 ColorB;
     public float Intensity = -1f;
     public uint? Seed;
+    public byte Style; // NebulaStyle
+    public Vec3 Dir; // unit direction of the main cloud; zero = the seed decides
+    public float Size = 1f;
+    public float Stars = 1f;
 }
 
 [WireRecord]
@@ -608,6 +616,8 @@ public sealed partial class DustEnvWire
 {
     public Vec3 Color;
     public float Opacity = 1f;
+    public float Density = 1f; // multiplier on the drawn thickness only; radar ignores it
+    public float Brightness = 1f; // multiplier on how brightly the dust is lit
 
     [WireCount(WireWidth.U16)]
     public DustCloudWire[] Clouds = Array.Empty<DustCloudWire>();

@@ -130,7 +130,7 @@ combat:
 
 # Warp gates, docking, escape pods, economy cadence, match flow.
 mechanics:
-  aleph-trigger-radius: 18   # gate mouth: ship warps AND bolts/missiles are absorbed within this radius
+  aleph-trigger-radius: 18   # middle of a gate: ship warps AND bolts/missiles are absorbed within this radius (players also warp on touching the funnel, AlephShape)
   warp-exit-offset: 10       # how far beyond the destination mouth a warping ship exits
   warp-exit-jitter: 0.02     # per-axis random spread on the exit cone
   paycheck-seconds: 60       # between flat per-team credit paychecks (amount = faction income)

@@ -10,7 +10,7 @@ using StellarAllegiance.Shared;
 //  decodes MsgMinefields/MsgMineGone and WorldRenderer.NetUpsertMinefield/NetMineGone forward here.
 //
 //  A field is a single MultiMeshInstance3D of the mine model (assets/mines/<ModelName>.glb, e.g.
-//  acs41) — one draw call for up to 64 mine meshes. The mesh instances are COSMETIC only: the
+//  prox-mine) — one draw call for up to 64 mine meshes. The mesh instances are COSMETIC only: the
 //  server treats the whole field as one damage volume (see server StepMines / DamageFieldVolume),
 //  so nothing is ever hit-detected here and the meshes never individually pop. Each mesh's local
 //  offset is regenerated from the field Seed via the shared MinefieldLayout.Positions (the exact
@@ -169,10 +169,8 @@ public partial class MinefieldViews : Node3D
         if (!SectorVisible((int)sector))
             return;
 
-        byte team = _fields.TryGetValue(fieldId, out var fv) ? fv.Team : (byte)0;
-
-        // Small blast (well under the field's damage radius) + a quiet pop, tinted to the owning team.
-        var boom = ExplosionEffect.CreateBlast(10f, team);
+        // Small blast (well under the field's damage radius) + a quiet pop.
+        var boom = ExplosionEffect.CreateBlast(10f);
         AddChild(boom);
         boom.Position = pos;
         SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, pos, pitch: 1.5f, volumeDb: -8f);

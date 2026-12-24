@@ -32,7 +32,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 # Pin BLAS to one thread per process. We parallelize at the asteroid level (catalog) or the
-# row-band level (single asteroid), so multithreaded BLAS would only oversubscribe and slow
+# row-block level (single asteroid), so multithreaded BLAS would only oversubscribe and slow
 # things down. Must be set before numpy is first imported (below, via bake/shapefield).
 for _v in ("VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
            "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
@@ -46,15 +46,15 @@ DEF_JOBS = os.cpu_count() or 1
 
 HERE = Path(__file__).resolve().parent
 
-DEF_GRID = 256       # mesh longitude segments (latitude = grid/2)
-DEF_MAP = 4096       # normal map width (height = width/2)
-DEF_TEX = 2048       # albedo / ORM / height width (height = width/2)
+# All three count segments / texels around the equator; each cube face gets a quarter of them.
+DEF_GRID = 256       # mesh segments (64 per face edge)
+DEF_MAP = 4096       # normal map (1024 per face, 3072x2048 atlas)
+DEF_TEX = 2048       # albedo / ORM / height (512 per face, 1536x1024 atlas)
 DEF_RADIUS = 20.0
 
 # entry keys forwarded to shapefield.params_from_seed
 PARAM_KEYS = ("kind", "radius", "lobes", "lumpiness", "facets", "gouges",
-              "boulders", "relief", "roughness", "roughness_terms", "roughness_freq",
-              "rocks", "craters", "rock_amp", "tint", "value")
+              "roughness", "rocks", "craters", "rock_amp", "tint", "value")
 
 
 # ---------------------------------------------------------------------------
@@ -72,16 +72,14 @@ def _sizes(entry: dict, opts: dict):
 def generate(entry: dict, outdir: Path, opts: dict | None = None) -> dict:
     opts = opts or {}
     name = entry["name"]
-    nlon, map_w, tex_w = _sizes(entry, opts)
-    nlat = max(2, nlon // 2); map_h = max(2, map_w // 2); tex_h = max(2, tex_w // 2)
+    grid, map_size, tex_size = _sizes(entry, opts)
 
     kwargs = {k: entry[k] for k in PARAM_KEYS if k in entry}
     kwargs.setdefault("radius", DEF_RADIUS)
     params = shapefield.params_from_seed(entry["seed"], **kwargs)
 
-    bake_jobs = opts.get("bake_jobs", 1)
-    normal = bake.bake_normal(params, map_w, map_h, jobs=bake_jobs)
-    albedo, orm, height = bake.bake_surface(params, tex_w, tex_h, jobs=bake_jobs)
+    maps = bake.bake(params, max(2, grid // 4), map_size, tex_size, jobs=opts.get("bake_jobs", 1))
+    normal, albedo, orm, height = (maps[k] for k in ("normal", "albedo", "orm", "height"))
 
     written: dict[str, Path] = {}
 
@@ -90,7 +88,7 @@ def generate(entry: dict, outdir: Path, opts: dict | None = None) -> dict:
         save_fn(path)
         written[path.name] = path
 
-    emit(".glb", lambda p: p.write_bytes(glb_mod.build_glb(params, normal, albedo, orm, nlat, nlon)))
+    emit(".glb", lambda p: p.write_bytes(glb_mod.build_glb(params, maps["mesh"], normal, albedo, orm)))
     if opts.get("maps"):
         emit("_normal.png", lambda p: normal.save(p, compress_level=9))
         emit("_albedo.png", lambda p: albedo.save(p, compress_level=9))
@@ -103,9 +101,9 @@ def generate(entry: dict, outdir: Path, opts: dict | None = None) -> dict:
         "seed": int(entry["seed"]),
         "kind": params["kind"],
         "radius": params["radius"],
-        "grid": {"nlat": nlat, "nlon": nlon},
-        "map_size": [map_w, map_h],
-        "tex_size": [tex_w, tex_h],
+        "grid": grid,
+        "map_size": list(normal.size),
+        "tex_size": list(albedo.size),
         "params": shapefield.params_to_jsonable(params),
         "files": {n: _file_info(p) for n, p in written.items()},
     }

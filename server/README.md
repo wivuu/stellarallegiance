@@ -1,7 +1,7 @@
 # server/
 
 The **standalone .NET 11 authoritative sim server** — the single source of truth for a match.
-A dedicated thread runs the fixed-dt **20 Hz** simulation against a wall-clock accumulator and
+A dedicated thread runs the fixed-dt **30 Hz** simulation against a wall-clock accumulator and
 fans out area-of-interest (AOI) snapshots after every step. The same process also **hosts the
 lobby** (teams + ready-up). Clients connect directly by `ip:port`, download all content from
 the server, and never touch a database. The deterministic physics and content defs come from
@@ -28,7 +28,7 @@ Content/
   ServerYaml.cs         source-generated YAML context for world.yaml / map files (the bundle's lives in factions/)
 
 Sim/
-  Simulation.cs         the 20 Hz authoritative step: input ingest, flight, shots, AOI snapshots
+  Simulation.cs         the 30 Hz authoritative step: input ingest, flight, shots, AOI snapshots
   Simulation.Pig.cs     PIG (AI) brains — decision tick decoupled from the sim step
   World.cs              world/sector layout, asteroid field, base placement
 

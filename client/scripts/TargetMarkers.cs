@@ -255,7 +255,7 @@ public partial class TargetMarkers : Control
         // camera (see Cam) so the same indicators track each entity over the map. Hidden while
         // the telescopic scope is up: brackets/reticle/lead project through the MAIN camera and
         // would sit wrong over the magnified image.
-        Visible = !ZoomView.Active;
+        Visible = !ZoomView.Active && !MatchFinale.Active;
         HandleFocusCycle();
         FocusedId = _focused ?? 0; // publish for ShipController's missile-lock input
         // Flag a same-team ship focus so WireLockId strips it from the missile-lock slot (a friendly

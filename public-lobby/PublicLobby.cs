@@ -122,14 +122,16 @@ app.MapGet("/health", () => Results.Text("public-lobby"));
 // GitHub releases page says the same), and it lets an operator - or a tool that is not connected to
 // either stream - ask the one watcher instead of GitHub. `latest` is what game servers are told,
 // `confirmed` what game clients are told (see ReleaseState).
-app.MapGet("/release", (ReleaseState releases) => Results.Json(
+app.MapGet("/release", (ReleaseState releases) =>
+    Results.Json(
         new
         {
             latest = releases.Latest,
             confirmed = releases.Confirmed,
             baked = releases.Baked,
         }
-    ));
+    )
+);
 app.MapOrleansHealth();
 app.MapAuthEndpoints();
 app.MapDevWebLogin();

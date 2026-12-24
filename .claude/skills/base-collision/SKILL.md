@@ -1,6 +1,6 @@
 ---
 name: base-collision
-description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (garrison.glb/ss90.glb/ss21a.glb/acs05.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
+description: Rebake the compound collision hull (COL_ convex parts) for a base/station GLB from its visual mesh volume with tools/collision-hull/bake.py --kind base. Use when adding a new base model, editing a base mesh (ic_garrison.glb/ic_outpost.glb/ic_supremacy.glb/ic_shipyard.glb) art, ships fly through or bounce off empty space near a station, a dock approach or launch ray gets blocked, or a CollisionTest/SelfTest sub-hull or merged-metric assertion fails. Generic knob reference lives in the collision-hull-generator skill.
 ---
 
 # Base collision hulls (compound COL_ parts from the mesh)
@@ -22,12 +22,11 @@ pipeline, knob table, and visualizer reference is the **`collision-hull-generato
 
 ```sh
 cd tools/collision-hull
-uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb --check  # validate only (all four validations)
-uv run bake.py --kind base --glb ../../client/assets/bases/garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison, ss27)
-uv run bake.py --kind base --glb ../../client/assets/bases/ss90.glb              # runtime Outpost / Outpost (Hvy)
-uv run bake.py --kind base --glb ../../client/assets/bases/ss21a.glb             # runtime Supremacy / Adv Supremacy
-uv run bake.py --kind base --glb ../../client/assets/bases/acs05.glb             # runtime Shipyard / Shipyard (Dry)
-uv run bake.py --kind base --glb ../../client/assets/bases/Outpost.glb           # retained-but-unused byte-identity fixture (bound by NO station; runtime 'Outpost' is ss90.glb)
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_garrison.glb --check  # validate only (all four validations)
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison V2)
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_supremacy.glb             # runtime Supremacy / Adv Supremacy
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_shipyard.glb             # runtime Shipyard / Shipyard (Dry)
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb           # runtime Outpost / Outpost (Hvy)
 tools/godot-import.ps1 -Force                    # ALWAYS after a rebake (client res:// import)
 ```
 
@@ -43,25 +42,24 @@ dotnet run --project server -- --selftest       # sub-hulls, spawn clearance, do
 
 Determinism / byte-identity: a no-override `--kind base` bake reproduces each committed base GLB
 **byte-for-byte** (via its resolved preset). One base resolves through a per-model `MODEL_PRESETS`
-entry: `acs05.glb` (Shipyard / Shipyard Dry, sha256
-`7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, **59 parts**,
-`voxel_res=0.30, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose 1-voxel beams the
-default res/smooth would blur away, and whose open top-bay aperture the base 0.1 threshold would
-bridge with a part spanning between roof beams). The others use the plain base preset: home
-`garrison.glb` (ss27, SHIPPING, sha256
-`9eaac7233fcf1502cfa9377a7b0622414cce122ac32617c216900aa189d54191`, **18 parts** — byte-identical
-to the last carve-era bake; its "passage" tubes only carved open space outside the visually-closed
-apertures), `ss90.glb` (Outpost / Outpost Hvy, 8 parts), `ss21a.glb` (Supremacy / Adv Supremacy,
-17 parts), and `Outpost.glb` (retained, bound by NO station, sha256
-`f3332b2f8df57b9689eaf275513423c12af520b1decef9c30263373acf87b0a9`, 35 parts) as the labeled
-unused byte-identity fixture. The server's `.simmodel` sidecar cache self-heals on SHA change.
+entry: `ic_shipyard.glb` (Shipyard / Shipyard Dry, sha256
+`eb77ad2b4180cb725e3ebe423e3940cc2bea5aea2f05fd89a523ab6453661890`, **64 parts**,
+`voxel_res=1.0, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose thin beams smoothing
+would blur away, and whose ring corners the base 0.1 threshold would cut, putting invisible walls in
+the open bay; `dock_fill=26.0, dock_fill_enclosed, dock_fill_door=1` fills only its small-craft hangar). Home `ic_garrison.glb` (Garrison V2, SHIPPING, sha256
+`371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, **16 parts**) also has an entry:
+`dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
+at the mouth instead of flying through. `ic_outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ic_supremacy.glb` (Supremacy / Adv Supremacy,
+sha256 `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, **26 parts**) uses `dock_fill=47.5` plus
+`dock_fill_enclosed`, which keeps the fill inside its gallery's sloped (trapezoid) walls.
+The server's `.simmodel` sidecar cache self-heals on SHA change.
 
 ## What the base bake produces
 
 Voxelize the visual triangles → seal the hollow interior → gaussian-smooth + marching-cubes the
 sealed solid → CoACD convex decomposition → hull-containment clamp. No corridor carve of any kind.
-Current garrison output: **18 convex parts** (1086 total planes), ~92 % solid-voxel coverage, 0
-reachable hollow voxels, mean visual sink ~0.25 world units. The bake-time dock-approach validator
+Current garrison output: **16 convex parts** (1017 total planes), ~99 % solid-voxel coverage, 0
+reachable hollow voxels, mean visual sink ~0.03 world units. The bake-time dock-approach validator
 walks each door's FULL approach lane (the server's BaseRadius*2-world probe) starting at the
 runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step-by-step in the
 `collision-hull-generator` skill.
@@ -69,8 +67,8 @@ runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step
 ## The four hard validations (bake fails loudly)
 
 1. **Hull containment** — every COL vertex ≥ `margin` inside the visual convex hull. This is what
-   keeps the merged hull **bit-unchanged**: `LongestAxis` **59.849224**, `BoundingRadius`
-   **30.681801**, **56 planes** for the current garrison.glb — asserted in
+   keeps the merged hull **bit-unchanged**: `LongestAxis` **121.558006**, `BoundingRadius`
+   **61.72901**, **188 planes** for the current ic_garrison.glb — asserted in
    `tests/CollisionTest/Program.cs` and `server/Assets/SelfTest.cs`. A strictly-interior point can
    never be a directional extreme, so world-scale (`ws = BaseRadius*2/LongestAxis`) never drifts.
 2. **Dock approach** — each door's straight-in lane must be clear of COL parts beyond the runtime
@@ -84,11 +82,11 @@ runtime skip window's edge, so lane blockers fail the bake, not the deploy. Step
    drops below `--min-coverage` (base 0.50) or the fraction of visible-surface voxels with no COL
    within a ship radius exceeds `--max-surface-unbacked` (base 0.60). Catches a shell/open-frame the
    reach-guard passes because its interior is (trivially) sealed while the visible skin is un-backed —
-   the acs05 shipyard's original fly-through (20% cover / 91% un-backed, yet reach-guard green).
+   the shipyard's original fly-through (20% cover / 91% un-backed, yet reach-guard green).
 
 ## Downstream assertion map (touch when part count/metrics change)
 
-- `tests/CollisionTest/Program.cs` — probes `client/assets/bases/garrison.glb`; sub-hull count
+- `tests/CollisionTest/Program.cs` — probes `client/assets/bases/ic_garrison.glb`; sub-hull count
   window (**8..512**) + bit-exact merged metrics + parsed docking-door geometry (2 doors, inward
   -Y and +Y in the authored frame, half-diagonals ≈11.43/11.61 authored).
 - `server/Assets/SelfTest.cs` — same window (deploy guard: missing bake ⇒ count 1 ⇒ FAIL), spawn

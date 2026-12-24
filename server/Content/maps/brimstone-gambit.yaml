@@ -26,7 +26,18 @@
 #                 the rock the Supremacy Center builds on).
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
-#                 a sector can read brighter or murkier overall; omit → the client default.
+#                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
+#                 (optional) multiplies the sector's glow strength; omit → 1 (the client default). sun.specular
+#                 (optional, 0..1) is how hard the sun glints off metal hulls; omit → 0.3.
+#                 nebula.style picks the kind of sky: emission (glowing cloud with dust lanes, the
+#                 default) | reflection (thin strands around bright stars) | dark-cloud (black dust in
+#                 front of dense starlight). nebula.intensity is its strength (0.04..0.10 is typical),
+#                 seed its cloud shapes, color-a / color-b its palette. Optional: azimuth / elevation
+#                 (degrees, like the sun's) place the main cloud, omit → the seed keeps it away from
+#                 the sun; size (0.5..1.5) scales the clouds, not used by dark-cloud; stars (0..3)
+#                 scales star brightness. Omit the block → an emission sky drawn from the sector id.
+#   aleph         inside `environment`: the colour of the warp gates standing in this sector, blue (the
+#                 default) | brown. Visual only; the gate at the other end follows its own sector.
 #
 # `links` lists the gate (aleph) edges as sector-id pairs; omitted → the sim rings the sectors by id.
 name: Brimstone Gambit
@@ -53,9 +64,13 @@ sectors:
         color: [1.0, 0.86, 0.62]
         energy: 4.35
         ambient: 0.6               # soft fill so the big home arena reads open and lit
+        bloom: 0.8                # glow strength × the client default (20% softer)
+        specular: 0.1             # sun highlights; this sun is so bright that metal hulls white out at the default 0.3
         size: 2100                # visible sun-disc width in world units; omit → default 900
         god-rays: 1
       nebula:
+        style: emission
+        seed: 4
         color-a: [0.42, 0.20, 0.55]
         color-b: [0.20, 0.34, 0.68]
         intensity: 0.08
@@ -80,6 +95,8 @@ sectors:
         ambient: 0.28             # low fill — the brimstone belt sits in murkier shadow
         god-rays: 0.5
       nebula:
+        style: dark-cloud
+        seed: 11
         color-a: [0.5, 0.22, 0.2]
         color-b: [0.26, 0.14, 0.32]
         intensity: 0.07
@@ -87,6 +104,7 @@ sectors:
         amount: 0.85             # thick — visually dense rusty murk
         opacity: 1.0             # radar cut at full strength for this amount (sightlines badly reduced)
         color: [0.22, 0.14, 0.12] # dark rusty brimstone dust
+      aleph: brown               # rusty gates to match the belt
 
   - id: 2        # Defaultio — the only neutral sector, so it hosts the map's one special rock
     name: Defaultio

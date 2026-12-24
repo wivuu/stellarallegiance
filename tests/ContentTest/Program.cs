@@ -49,7 +49,7 @@ Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle 
 var scout = stock.Ships.First(s => s.ClassId == FlightModel.ClassScout);
 Check(
     scout.MaxSpeed == 173.3f && scout.Mass == 48f && scout.MaxHull == 69f,
-    "loader parsed scout flight stats (Iron Coalition fig13)",
+    "loader parsed scout flight stats (Iron Coalition)",
     $"scout stats wrong (speed {scout.MaxSpeed}, mass {scout.Mass}, hull {scout.MaxHull})"
 );
 
@@ -85,10 +85,10 @@ Check(
 
 // The GLB is authoritative for geometry: the bound scout cannon inherits its mesh node's position
 // (world-scaled by ModelLength/LongestAxis) rather than the old hand-authored (0,0,3).
-var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/fig13.glb");
+var scoutModel = SimServer.Assets.SimAssets.TryLoad("ships/ic_scout.glb");
 Check(
     scoutModel is not null,
-    "scout GLB (fig13) resolves for the geometry-merge assertions",
+    "scout GLB resolves for the geometry-merge assertions",
     "scout GLB not found — assets dir unresolved"
 );
 if (scoutModel is not null)
@@ -106,7 +106,7 @@ if (scoutModel is not null)
 }
 var scoutW = stock.Weapons.First(w => w.WeaponId == GameContent.ScoutWeaponId);
 Check(
-    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 4 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
+    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
     "loader parsed the PW Gat Gun 1 (weapon-id 0)",
     $"gat gun 1 wrong (dmg {scoutW.Damage}, fire {scoutW.FireIntervalTicks}, spread {scoutW.SpreadRad})"
 );
@@ -120,10 +120,10 @@ Check(
 );
 
 // Mining hull (class-id 4): the projection carries Hull.OreCapacity onto ShipClassDef.OreCapacity;
-// a non-mining hull projects 0. The miner's GLB (utl19.glb) carries an HP_Weapon_0 node with no
+// a non-mining hull projects 0. The miner's GLB (ic_miner.glb) carries an HP_Weapon_0 node with no
 // YAML weapon binding, so it merges as ONE appended EMPTY mount (WeaponId == NoWeapon) alongside
-// the mesh's engine/light nodes — the hull stays deliberately unarmed. The miner authors NO YAML
-// hardpoints at all (its cockpit is unspecified; the client eye defaults to the mesh origin).
+// the mesh's engine/light/cockpit nodes — the hull stays deliberately unarmed. The miner authors NO
+// YAML hardpoints at all.
 var miner = stock.Ships.First(s => s.ClassId == 4);
 var minerWeaponHps = miner.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).ToList();
 Check(
@@ -173,13 +173,13 @@ Check(
     $"fighter vision wrong (cone {fighterVis.VisionConeLength}/{fighterVis.VisionConeAngleDeg}, sphere {fighterVis.VisionSphereRadius}, sig {fighterVis.RadarSignature})"
 );
 
-// Fighter: three armed Gat guns (HP_Weapon_0/1 nose pair + an authored front-center barrel, IGC
-// fwepemt) plus an EMPTY belly missile mount (HP_Weapon_2, no weapon-id), two boosters, the authored
-// cockpit, then appended Thruster_0 + Light_0..4. So 4 weapon mounts, 3 of them armed. hardpoint[0]
-// inherits the GLB HP_Weapon_0 pos × (5.5/LongestAxis).
+// Enh Fighter binds the two cannons and center gun before the empty belly rack.
 Check(
     fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 4
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 3
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Cockpit) == 1
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.MainEngine) == 2
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Thruster) == 1
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Booster) == 2
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Light) == 5
         && fighterVis.Hardpoints[0].Kind == HardpointKind.Weapon
@@ -187,7 +187,7 @@ Check(
     "merged Enh Fighter hardpoints (3 armed Gat guns + empty belly missile mount, 2 boosters, appended thruster + 5 lights)",
     $"fighter merged hardpoints wrong (count {fighterVis.Hardpoints.Count}, weapons {fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon)})"
 );
-var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/wc_icfig.glb");
+var fighterModel = SimServer.Assets.SimAssets.TryLoad("ships/ic_fighter.glb");
 Check(
     fighterModel is not null,
     "fighter GLB resolves for the geometry-merge assertion",
@@ -206,6 +206,21 @@ if (fighterModel is not null)
         $"fighter hardpoint[0] geometry wrong (def {fhp0.OffX},{fhp0.OffY},{fhp0.OffZ} vs mesh*ws {fw0.Pos.X * fws},{fw0.Pos.Y * fws},{fw0.Pos.Z * fws})"
     );
 }
+
+// The Adv Fighter flies the Enh Fighter's mesh under a paint layer, so the two must agree on every mount.
+var advVis = stock.Ships.First(s => s.Name == "Adv Fighter");
+Check(
+    advVis.ModelName == fighterVis.ModelName && advVis.Paint == "ic_adv-fighter" && fighterVis.Paint == "",
+    "Adv Fighter = the Enh Fighter mesh + its own paint",
+    $"Adv Fighter model/paint wrong (model '{advVis.ModelName}', paint '{advVis.Paint}', Enh paint '{fighterVis.Paint}')"
+);
+Check(
+    advVis
+        .Hardpoints.Select(h => (h.Kind, h.Index, h.WeaponId, h.OffX, h.OffY, h.OffZ))
+        .SequenceEqual(fighterVis.Hardpoints.Select(h => (h.Kind, h.Index, h.WeaponId, h.OffX, h.OffY, h.OffZ))),
+    "Adv Fighter hardpoints match the Enh Fighter's",
+    "Adv Fighter hardpoints differ from the Enh Fighter's on the same mesh"
+);
 
 // A hull/base that OMITS radar-signature (0 authored) must resolve to 1.0 at projection — never
 // streamed as 0 (which would make it undetectable at any range). Built as a synthetic minimal
@@ -262,12 +277,12 @@ Check(
     seekerW.Kind == WeaponKind.Missile
         && seekerW.Damage == 45f
         && seekerW.ProjectileSpeed == 90f
-        && seekerW.ProjectileLifeTicks == 160
+        && seekerW.ProjectileLifeTicks == 240
         && seekerW.ProjectileRadius == 1f
         && seekerW.Mass == 4f
-        && seekerW.FireIntervalTicks == 30
+        && seekerW.FireIntervalTicks == 45
         && seekerW.MagazineSize == 6
-        && seekerW.LockTicks == 40
+        && seekerW.LockTicks == 60
         && seekerW.LockAngleRad == 0.5f
         && seekerW.LockRange == 1200f
         && seekerW.MissileAccel == 40f
@@ -276,11 +291,11 @@ Check(
         && seekerW.BlastRadius == 25f
         && seekerW.DirectHitMult == 1.5f
         && seekerW.ChaffResistance == 1f
-        && seekerW.ModelName == "mis06"
+        && seekerW.ModelName == "mrm-seeker"
         && seekerW.TrailColor == 0xffc890ffu
         && !seekerW.CanDamageBase
         && System.MathF.Abs(seekerW.MissileTurnRateRad - (80f * System.MathF.PI / 180f)) < 0.0001f,
-    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat, only the model changed mis09->mis06)",
+    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat)",
     $"seeker weapon wrong (kind {seekerW.Kind}, dmg {seekerW.Damage}, spd {seekerW.ProjectileSpeed}, life {seekerW.ProjectileLifeTicks}, mag {seekerW.MagazineSize}, chaffRes {seekerW.ChaffResistance}, model {seekerW.ModelName}, color {seekerW.TrailColor:x})"
 );
 
@@ -301,9 +316,9 @@ Check(
     chaffW.Kind == WeaponKind.Chaff
         && chaffW.ChaffStrength == 1f
         && chaffW.DecoyRadius == 60f
-        && chaffW.ProjectileLifeTicks == 60
+        && chaffW.ProjectileLifeTicks == 90
         && chaffW.CargoId == 3
-        && chaffW.ModelName == "acs40",
+        && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
     $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, decoy {chaffW.DecoyRadius}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
 );
@@ -313,12 +328,12 @@ var mineW = stock.Weapons.First(w => w.WeaponId == 7);
 Check(
     mineW.Kind == WeaponKind.Mine
         && mineW.MineCloudCount == 64
-        && mineW.MineArmTicks == 20
+        && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
         && mineW.BlastPower == 60f
-        && mineW.ProjectileLifeTicks == 1200
+        && mineW.ProjectileLifeTicks == 1800
         && mineW.CargoId == 2
-        && mineW.ModelName == "dn_ptminprx",
+        && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
     $"mine weapon wrong (kind {mineW.Kind}, cloudCount {mineW.MineCloudCount}, arm {mineW.MineArmTicks}, trigger {mineW.MineTriggerRadius}, cloudR {mineW.MineCloudRadius}, cargo {mineW.CargoId})"
 );
@@ -329,9 +344,9 @@ Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 4800f
         && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProjectileLifeTicks == 24000
+        && probeW.ProjectileLifeTicks == 36000
         && probeW.CargoId == 4
-        && probeW.ModelName == "utl23",
+        && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
     $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProjectileLifeTicks}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
@@ -376,11 +391,11 @@ Check(
 var dumbfireW = stock.Weapons.First(w => w.WeaponId == 24);
 Check(
     dumbfireW.Kind == WeaponKind.Missile
-        && dumbfireW.LockTicks == 10
+        && dumbfireW.LockTicks == 15
         && dumbfireW.LockRange == 800f
         && System.MathF.Abs(dumbfireW.MissileTurnRateRad - (67f * System.MathF.PI / 180f)) < 0.0001f
         && !dumbfireW.CanDamageBase,
-    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 10) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
+    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 15) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
     $"dumbfire weapon wrong (lockTicks {dumbfireW.LockTicks}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
 );
 
@@ -396,12 +411,12 @@ Check(
 );
 
 // A gun's model-name is its SALVAGE part mesh (the GLB a dropped gun is drawn as) — the stock Gat
-// line authors wep09. Guns had no model-name before salvage, so this is the one weapon-mesh field a
+// line authors gat-gun. Guns had no model-name before salvage, so this is the one weapon-mesh field a
 // Bolt kind legitimately carries; the stray-field guard below no longer covers it.
 Check(
-    scoutW.ModelName == "wep09",
-    "bolt gun projects its salvage part model (Gat line = wep09)",
-    $"scout gun model-name wrong (got '{scoutW.ModelName}', expected 'wep09')"
+    scoutW.ModelName == "gat-gun",
+    "bolt gun projects its salvage part model (the Gat line shares gat-gun)",
+    $"scout gun model-name wrong (got '{scoutW.ModelName}', expected 'gat-gun')"
 );
 
 // A bolt gun leaves every missile field zero/empty (guards the projection's Bolt path).
@@ -460,18 +475,18 @@ Check(
 );
 
 // Ammo pack (cargo-id 6): the fuel pod's twin — AmmoPerCharge 1000 (IGC amount) marks it an ammo
-// item, loads over 2 s (40 ticks) out of the hold; every other cargo item projects AmmoPerCharge 0.
+// item, loads over 2 s (60 ticks) out of the hold; every other cargo item projects AmmoPerCharge 0.
 var ammoPack = stock.CargoItems.First(c => c.CargoId == 6);
 Check(
     ammoPack.AmmoPerCharge == 1000
         && ammoPack.FuelPerCharge == 0f
         && ammoPack.Mass == 1f
         && ammoPack.ChargesPerPack == 1
-        && ammoPack.ReloadTicks == 40
+        && ammoPack.ReloadTicks == 60
         && ammoPack.Glyph == "◓"
-        && ammoPack.ModelName == "acs29"
+        && ammoPack.ModelName == "ammo-pack"
         && stock.CargoItems.Where(c => c.CargoId != 6).All(c => c.AmmoPerCharge == 0),
-    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 40-tick load, acs29) and left the rest at 0",
+    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 60-tick load, ammo-pack) and left the rest at 0",
     $"ammo pack wrong (ammo {ammoPack.AmmoPerCharge}, fuel {ammoPack.FuelPerCharge}, mass {ammoPack.Mass}, load {ammoPack.ReloadTicks}, glyph '{ammoPack.Glyph}', model {ammoPack.ModelName})"
 );
 
@@ -541,6 +556,17 @@ Check(
     $"interceptor default-cargo wrong ([{string.Join(",", interceptor.DefaultCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
+// The mesh's chin mount (HP_Weapon_0) is reserved for a heavier hull on the same GLB. No YAML entry binds
+// it here, so on the Lt Interceptor it must stay out of the loadout, behind the two armed mounts.
+var interceptorGuns = interceptor.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).ToArray();
+Check(
+    interceptorGuns.Length == 3
+        && interceptorGuns.Take(2).All(h => h.WeaponId == 9)
+        && interceptorGuns[2] is { Index: 0, WeaponId: HardpointDef.NoWeapon, Mount: WeaponMountKind.NonMountable },
+    "interceptor flies two Mini-Guns; the mesh's chin mount is not a loadout slot",
+    $"interceptor weapon mounts wrong ([{string.Join(",", interceptorGuns.Select(h => $"({h.Index},{h.WeaponId},{h.Mount})"))}])"
+);
+
 // launch-station-classes (2026-07-21): the Devastator's authored [shipyard] list projects to
 // LaunchClassMask 1 << StationClassId.Shipyard(2); every other stock hull stays 0 (unrestricted).
 var devastatorDef = stock.Ships.First(s => s.ClassId == 7);
@@ -555,9 +581,9 @@ Check(
     $"unexpected LaunchClassMask on [{string.Join(",", stock.Ships.Where(s => s.ClassId != 7 && s.LaunchClassMask != 0).Select(s => s.Name))}]"
 );
 
-// Bomber (wc_icbmb): 5 armed weapon mounts — Gat 1 (mesh HP_Weapon_0), two AutoCan 1 (mesh
-// HP_Weapon_1/2 nose pair), a second Gat 1 (authored index 3, mirror of node 0), and the anti-base
-// torpedo rack (authored index 4, weapon-id 5). Guns at the low indices, rack last. wc_icbmb's
+// Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
+// pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
+// weapon-id 5). Guns at the low indices, rack last. bomber's
 // 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations (PW Gat Gun 1 apiece).
 Check(
     bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 5
@@ -618,6 +644,17 @@ Check(
     $"turret slew wrong (bomber {string.Join(",", bomberTurrets.Select(h => $"{h.TurretSlewRad:0.00}"))}; devastator {string.Join(",", devastatorTurrets.Select(h => $"{h.TurretSlewRad:0.00}"))})"
 );
 
+// The drawn gun: the hull names the GLB, each station authors its size, other kinds stream 0.
+Check(
+    bomber.TurretModel == "small-turret"
+        && devastatorDef.TurretModel == "large-turret"
+        && bomberTurrets.All(h => h.TurretSize == 1f)
+        && devastatorTurrets.All(h => Math.Abs(h.TurretSize - 0.47f) < 1e-4f)
+        && bomber.Hardpoints.Where(h => h.Kind != HardpointKind.Turret).All(h => h.TurretSize == 0f),
+    "turret model + size: Bomber small-turret at 1, Devastator large-turret at 0.47, other kinds stream 0",
+    $"turret size wrong (bomber {string.Join(",", bomberTurrets.Select(h => $"{h.TurretSize:0.00}"))}; devastator {string.Join(",", devastatorTurrets.Select(h => $"{h.TurretSize:0.00}"))})"
+);
+
 // The world default is CONFIGURABLE per server: a world authoring `turret.default-slew-deg: 90`
 // moves every station that authors no `slew-deg` (the bomber) and leaves an authored one (the
 // Devastator's 110) alone; a negative default refuses to boot.
@@ -659,10 +696,10 @@ Check(
     devastatorTurrets.Count == 4
         && Z(devastatorTurrets[0]).Y > 0.9f // T1 dorsal
         && Z(devastatorTurrets[1]).Y < -0.9f // T2 belly
-        && Z(devastatorTurrets[2]).X > 0.9f // T3 starboard
-        && Z(devastatorTurrets[3]).X < -0.9f // T4 port
+        && Z(devastatorTurrets[2]) is { X: > 0.4f, Y: > 0.8f } // T3 port shoulder: up and out
+        && Z(devastatorTurrets[3]) is { X: < -0.4f, Y: > 0.8f } // T4 starboard shoulder
         && devastatorTurrets.All(h => Math.Abs(Z(h).Len() - 1f) < 1e-3f),
-    "Devastator turret zeniths: dorsal +Y, belly −Y, starboard +X, port −X",
+    "Devastator turret zeniths: dorsal +Y, belly −Y, port shoulder +X/+Y, starboard shoulder −X/+Y",
     $"Devastator turret zeniths wrong ({string.Join(" ", devastatorTurrets.Select(DirOf))})"
 );
 
@@ -726,7 +763,7 @@ Check(
     $"base wrong (hp {garrison.MaxHealth}, r {garrison.Radius})"
 );
 
-// Garrison hardpoints are entirely GLB-sourced (no YAML entries): garrison.glb (pristine ss27
+// Garrison hardpoints are entirely GLB-sourced (no YAML entries): ic_garrison.glb (pristine ss27
 // art) supplies 4 turrets, 44 lights, 10 docking entrances (2 doors of 5), 2 docking exits = 60,
 // appended by kind byte, then index.
 Check(
@@ -739,7 +776,7 @@ Check(
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.Light) == 44
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.DockingEntrance) == 10
         && garrison.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 2,
-    "merged garrison hardpoints (60: 4 turrets + 44 lights + 10 docking entrances + 2 docking exits, all from garrison.glb)",
+    "merged garrison hardpoints (60: 4 turrets + 44 lights + 10 docking entrances + 2 docking exits, all from ic_garrison.glb)",
     $"garrison merged hardpoints wrong (count {garrison.Hardpoints.Count}, kinds {string.Join(",", garrison.Hardpoints.Select(h => h.Kind))})"
 );
 Check(
@@ -898,7 +935,7 @@ Check(
         && !nanite1.CanDamageBase
         && nanite1.Damage > 0f
         && nanite1.RequiredTechIdx.Length == 0
-        && nanite1.FireIntervalTicks == 10
+        && nanite1.FireIntervalTicks == 15
         && nanite3.IsHealing
         && nanite3.RequiredTechIdx.Length == 1
         && nanite3.RequiredTechIdx[0] == nanite3Idx
@@ -955,7 +992,7 @@ Check(
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
         && sm1.RechargeDelaySec == 0f
         && sm1.Mass == 2f
-        && sm1.ModelName == "acs30"
+        && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbAccel == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
@@ -969,7 +1006,7 @@ Check(
         && Near(booster1.FuelDrain, 0.001111 * 1100)
         && booster1.AbOnRate == 0.5f
         && booster1.AbOffRate == 2f
-        && booster1.ModelName == "acs48"
+        && booster1.ModelName == "booster"
         && Near(hvyBooster.AbAccel, 2000 / 30.0)
         && Near(hvyBooster.FuelDrain, 0.0014 * 2000)
         && hvyBooster.AbOnRate == 1f
@@ -986,7 +1023,7 @@ Check(
         && sigCloak.OnRate == 0.25f
         && sigCloak.OffRate == 0.25f
         && sigCloak.Mass == 3f
-        && sigCloak.ModelName == "acs38"
+        && sigCloak.ModelName == "sig-cloak"
         && sigCloak.RequiredTechIdx.Length == 0
         && sigCloak.SucceededById == NoEq
         && sigCloak.MaxStrength == 0f
@@ -2060,7 +2097,7 @@ Check(
     string tmp = Path.Combine(Path.GetTempPath(), "simmodel-stamp-" + Guid.NewGuid().ToString("n"));
     string cache = Path.Combine(tmp, "cache");
     string glb = Path.Combine(tmp, "model.glb");
-    string scoutGlb = Path.Combine(assets, "ships", "fig13.glb");
+    string scoutGlb = Path.Combine(assets, "ships", "ic_scout.glb");
     string otherGlb = Directory
         .GetFiles(Path.Combine(assets, "ships"), "*.glb")
         .First(f => new FileInfo(f).Length != new FileInfo(scoutGlb).Length);
