@@ -291,6 +291,8 @@ namespace StellarAllegiance.Net
         public float DustDensity = 1f; // multiplier on the drawn thickness; radar ignores it
         public float DustBrightness = 1f; // multiplier on the light the dust throws back
         public DustCloud[] DustClouds = System.Array.Empty<DustCloud>();
+
+        public AlephStyle Aleph; // look of the warp gates standing in this sector
     }
 
     // One seeded dust cloud (server-authoritative position; the sim attenuates radar/vision through it).

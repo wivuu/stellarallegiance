@@ -1,16 +1,21 @@
 using System;
 using Godot;
+using StellarAllegiance.Shared;
 
-// A warp gate ("aleph"): a see-through whirlpool of glowing blue dust. Spiral streams run down a
-// trumpet-bell funnel into one white star at the end of the throat, and fade to nothing toward the
-// rim. Purely cosmetic: AlephRenderer sets the position and points the mouth (+Y) at the sector
-// centre. The node origin is the mouth centre; the star sits at -Y.
+// A warp gate ("aleph"): a see-through whirlpool of glowing dust, blue or brown (AlephStyle, set per
+// sector by the map). Faint spiral streams run down a trumpet-bell funnel into one white star at the
+// end of the throat, and dissolve into wisps toward the rim. The dust falls along the streams like
+// water into a drain: it drifts at the rim and whips round the throat. Purely cosmetic: AlephRenderer
+// sets the position and points the mouth (+Y) at the sector centre. The node origin is the mouth
+// centre; the star sits at -Y.
 //
-// Three draws, all sharing one spiral coordinate frame (see ShapeCode):
-//   funnel — one sheet whose light comes from a baked stream map × a tiling dust-grain map
+// Five draws, all sharing one spiral coordinate frame (see ShapeCode):
+//   lens   — a flat disc across the mouth that redraws what is behind it, twisted and pinched
+//   funnel — one sheet whose light comes from a baked stream map × tiling wisp and dust-grain maps
+//   veil   — the same sheet again, only mist, floating a little above the funnel
 //   motes  — small camera-facing specks drifting down the streams, slightly off the sheet
 //   star   — a camera-facing glow at the throat
-// The two maps are baked textures rather than shader noise so their mipmaps average the fine
+// The maps are baked textures rather than shader noise so their mipmaps average the fine
 // streams away with distance instead of shimmering.
 public partial class AlephView : Node3D
 {
@@ -18,28 +23,82 @@ public partial class AlephView : Node3D
     // can label the gate with its destination sector name without a separate lookup table.
     public uint DestSectorId;
 
+    // The star at the end of the throat, in world space.
+    public Vector3 StarPosition => ToGlobal(new Vector3(0, -OuterRadius * Depth, 0));
+
+    // Colours of this gate. Set before the node enters the tree.
+    public AlephStyle Style;
+
     // Radius within which the gate absorbs a passing weapon bolt (client visual only — the server
     // is authoritative on damage; see Simulation.FireBolt). It covers the BRIGHT part of the mouth;
     // the faint wisps beyond it are decoration, so this is deliberately not derived from OuterRadius.
     public const float BlockRadius = 16f;
 
     // Where the last wisps vanish. Every other length in the effect is a fraction of this.
-    private const float OuterRadius = 40f;
+    private const float OuterRadius = AlephShape.OuterRadius;
 
-    // Star position below the mouth, as a fraction of OuterRadius. Handed to the shaders as "depth".
-    private const float Depth = 0.728f;
+    // The horn runs from the star, Depth behind the node origin, to the rim, Lift in front of it (both
+    // fractions of OuterRadius). A ship warps about 20 units short of the origin, so without the lift it
+    // would only ever see a dish ahead; with it, the pilot is inside the walls before the warp.
+    private const float Depth = AlephShape.Depth;
+    private const float Lift = AlephShape.Lift;
 
-    private const float StarGlowRadius = 11f;
+    private const float StarGlowRadius = 12.1f;
 
     private const int Rings = 56;
     private const int Segments = 128;
     private const int StreamCount = 70;
     private const int ThreadCount = 60; // thin strands between the main streams
     private const int HazeCount = 16; // broad soft bands that give the sheet body behind the streams
-    private const int MoteCount = 1500;
+    private const int MoteCount = 3500;
+
+    // The colours of one AlephStyle, linear rgb. Throat..Rim colour the dust from the throat outward.
+    private readonly record struct Palette(
+        Vector3 Throat,
+        Vector3 Inner,
+        Vector3 Middle,
+        Vector3 Rim,
+        Vector3 Mote,
+        Vector3 StarCore,
+        Vector3 StarHalo,
+        Color Light
+    );
+
+    private static Palette PaletteOf(AlephStyle style) =>
+        style switch
+        {
+            // Dull amber at the star, then rust, dark sienna and near-black umber.
+            AlephStyle.Brown => new(
+                Throat: new(0.30f, 0.115f, 0.032f),
+                Inner: new(0.22f, 0.074f, 0.019f),
+                Middle: new(0.15f, 0.05f, 0.016f),
+                Rim: new(0.09f, 0.032f, 0.013f),
+                Mote: new(0.36f, 0.22f, 0.11f),
+                StarCore: new(1.5f, 0.95f, 0.5f),
+                StarHalo: new(0.34f, 0.10f, 0.02f),
+                Light: new(0.6f, 0.33f, 0.15f)
+            ),
+            // Cyan at the star, then azure, sapphire and dim indigo.
+            _ => new(
+                Throat: new(0.07f, 0.50f, 1.0f),
+                Inner: new(0.05f, 0.32f, 1.0f),
+                Middle: new(0.06f, 0.25f, 0.90f),
+                Rim: new(0.06f, 0.13f, 0.65f),
+                Mote: new(0.45f, 0.75f, 1.0f),
+                StarCore: new(1.1f, 1.5f, 2.0f),
+                StarHalo: new(0.03f, 0.25f, 1.0f),
+                Light: new(0.35f, 0.7f, 1.0f)
+            ),
+        };
+
+    // The materials that differ between styles; they share their shaders and textures.
+    private sealed record Skin(Material Funnel, Material Veil, Material Motes, Material Star, Color Light);
+
+    private static Skin[] _skins = [];
 
     // Everything below is identical for every gate, so it is built ONCE and shared: AssetPreloader
-    // calls WarmShaders at startup and the first streamed gate costs only three node inserts.
+    // calls WarmShaders at startup and the first streamed gate costs only a few node inserts.
+    private static PlaneMesh? _lensMesh;
     private static ArrayMesh? _funnelMesh;
     private static ArrayMesh? _moteMesh;
     private static QuadMesh? _starMesh;
@@ -54,33 +113,63 @@ public partial class AlephView : Node3D
         var streams = MakeStreams(rng);
         var bounds = new Aabb(
             new Vector3(-OuterRadius, -OuterRadius * (Depth + 0.05f), -OuterRadius),
-            new Vector3(2f * OuterRadius, OuterRadius * (Depth + 0.2f), 2f * OuterRadius)
+            new Vector3(2f * OuterRadius, OuterRadius * (Depth + Lift + 0.25f), 2f * OuterRadius)
         );
+
+        var lensMat = MakeMaterial(LensShader);
+        // Before every other transparent surface: the screen copy it reads holds only solid things and
+        // the sky, so glows and bolts behind the gate go on top afterwards, unbent.
+        lensMat.RenderPriority = -1;
+        _lensMesh = new PlaneMesh { Size = Vector2.One * 2f * OuterRadius, Material = lensMat };
 
         var funnelMat = MakeMaterial(FunnelShader);
         funnelMat.SetShaderParameter("stream_map", BakeStreamMap(streams, rng));
         funnelMat.SetShaderParameter("grain_map", BakeGrainMap(rng));
+        funnelMat.SetShaderParameter("wisp_map", BakeWispMap(rng));
         _funnelMesh = BuildFunnelMesh();
-        _funnelMesh.SurfaceSetMaterial(0, funnelMat);
         _funnelMesh.CustomAabb = bounds; // the vertices are placed by the shader
 
         _moteMesh = BuildMoteMesh(streams, rng);
-        _moteMesh.SurfaceSetMaterial(0, MakeMaterial(MoteShader));
         _moteMesh.CustomAabb = bounds;
+        var moteMat = MakeMaterial(MoteShader);
+        var starMat = new ShaderMaterial { Shader = new Shader { Code = StarShader } };
 
         _starMesh = new QuadMesh
         {
             Size = new Vector2(2f * StarGlowRadius, 2f * StarGlowRadius),
-            Material = new ShaderMaterial { Shader = new Shader { Code = StarShader } },
             // The quad is turned to the camera in the shader, so bound every orientation of it.
             CustomAabb = new Aabb(Vector3.One * -1.5f * StarGlowRadius, Vector3.One * 3f * StarGlowRadius),
         };
+
+        _skins = Array.ConvertAll(Enum.GetValues<AlephStyle>(), style => MakeSkin(PaletteOf(style)));
+
+        Skin MakeSkin(Palette p)
+        {
+            var funnel = Tinted(funnelMat, p);
+            var veil = Tinted(funnelMat, p);
+            veil.SetShaderParameter("veil", 1f);
+            return new Skin(funnel, veil, Tinted(moteMat, p), Tinted(starMat, p), p.Light);
+        }
+
+        static ShaderMaterial Tinted(ShaderMaterial source, Palette p)
+        {
+            var mat = (ShaderMaterial)source.Duplicate();
+            mat.SetShaderParameter("throat_color", p.Throat);
+            mat.SetShaderParameter("inner_color", p.Inner);
+            mat.SetShaderParameter("middle_color", p.Middle);
+            mat.SetShaderParameter("rim_color", p.Rim);
+            mat.SetShaderParameter("mote_color", p.Mote);
+            mat.SetShaderParameter("core_color", p.StarCore);
+            mat.SetShaderParameter("halo_color", p.StarHalo);
+            return mat;
+        }
 
         static ShaderMaterial MakeMaterial(string code)
         {
             var mat = new ShaderMaterial { Shader = new Shader { Code = code } };
             mat.SetShaderParameter("outer_radius", OuterRadius);
             mat.SetShaderParameter("depth", Depth);
+            mat.SetShaderParameter("lift", Lift);
             return mat;
         }
     }
@@ -89,15 +178,19 @@ public partial class AlephView : Node3D
     {
         WarmShaders();
         var starPos = new Vector3(0, -OuterRadius * Depth, 0);
-        AddLayer(_funnelMesh!, Vector3.Zero);
-        AddLayer(_moteMesh!, Vector3.Zero);
-        AddLayer(_starMesh!, starPos);
+        // A style this client does not know (a newer server) falls back to blue.
+        var skin = _skins[(int)Style < _skins.Length ? (int)Style : 0];
+        AddLayer(_lensMesh!, null, Vector3.Zero);
+        AddLayer(_funnelMesh!, skin.Funnel, Vector3.Zero);
+        AddLayer(_funnelMesh!, skin.Veil, Vector3.Zero);
+        AddLayer(_moteMesh!, skin.Motes, Vector3.Zero);
+        AddLayer(_starMesh!, skin.Star, starPos);
 
-        // Blue spill from the star onto a ship passing close by.
+        // Coloured spill from the star onto a ship passing close by.
         AddChild(
             new OmniLight3D
             {
-                LightColor = new Color(0.35f, 0.7f, 1.0f),
+                LightColor = skin.Light,
                 LightEnergy = 3.0f,
                 OmniRange = StarGlowRadius,
                 OmniAttenuation = 1.5f,
@@ -106,11 +199,12 @@ public partial class AlephView : Node3D
             }
         );
 
-        void AddLayer(Mesh mesh, Vector3 position) =>
+        void AddLayer(Mesh mesh, Material? material, Vector3 position) =>
             AddChild(
                 new MeshInstance3D
                 {
                     Mesh = mesh,
+                    MaterialOverride = material,
                     Position = position,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 }
@@ -218,6 +312,47 @@ public partial class AlephView : Node3D
         return ToTexture(pixels, size, size);
     }
 
+    // Tiling smoke: five octaves of smooth value noise, stretched to use the whole 0..1 range.
+    private static ImageTexture BakeWispMap(Random rng)
+    {
+        const int size = 256;
+        var sum = new float[size * size];
+        float gain = 1f;
+        for (int cells = 4; cells <= 64; cells *= 2, gain *= 0.55f)
+        {
+            var lattice = new float[cells * cells];
+            for (int i = 0; i < lattice.Length; i++)
+                lattice[i] = rng.NextSingle();
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float fx = (float)x * cells / size;
+                float fy = (float)y * cells / size;
+                int x0 = (int)fx;
+                int y0 = (int)fy;
+                int x1 = (x0 + 1) % cells;
+                int y1 = (y0 + 1) % cells;
+                float tx = Mathf.SmoothStep(0f, 1f, fx - x0);
+                float ty = Mathf.SmoothStep(0f, 1f, fy - y0);
+                float top = Mathf.Lerp(lattice[y0 * cells + x0], lattice[y0 * cells + x1], tx);
+                float bottom = Mathf.Lerp(lattice[y1 * cells + x0], lattice[y1 * cells + x1], tx);
+                sum[y * size + x] += gain * Mathf.Lerp(top, bottom, ty);
+            }
+        }
+
+        float min = float.MaxValue;
+        float max = float.MinValue;
+        foreach (float v in sum)
+        {
+            min = Mathf.Min(min, v);
+            max = Mathf.Max(max, v);
+        }
+        var pixels = new byte[sum.Length];
+        for (int i = 0; i < sum.Length; i++)
+            pixels[i] = ToByte((sum[i] - min) / (max - min));
+        return ToTexture(pixels, size, size);
+    }
+
     private static byte ToByte(float v) => (byte)(Mathf.Clamp(v, 0f, 1f) * 255f + 0.5f);
 
     private static ImageTexture ToTexture(byte[] pixels, int width, int height)
@@ -305,46 +440,147 @@ public partial class AlephView : Node3D
     //   q     ln(r + 0.012): equal steps of q are equal steps along a stream
     //   arm   which stream a point is on: angle + SPIRAL * q
     //
-    // The spiral turns with its outer tips trailing, like water round a drain, while the dust drifts
-    // inward along q; the drift adds to the turn, so grains circle faster than the streams. Godot's TIME wraps every 3600 s, so each rate is a whole
-    // number of cycles per wrap; anything else would make every gate jump once an hour.
+    //   flow  how far along its stream a point is, measured in falling time (see flow_at)
+    //
+    // The spiral itself barely turns. The motion is dust falling ALONG the streams, and it speeds up
+    // on the way in: flow goes with radius^1.5, so the turn rate goes with radius^-1.5, as in an orbit
+    // (one turn takes about 50 s at the rim, 13 s a third of the way out, 1 s deep in the throat).
+    // A pattern drawn in (arm, flow) and slid along flow moves exactly that way and never winds up,
+    // however long it runs.
+    // Godot's TIME wraps every 3600 s, so each rate is a whole number of cycles per wrap, and patterns
+    // use whole multiples of arm and flow; anything else would make every gate jump once an hour.
     private const string ShapeCode = """
         uniform float outer_radius;
         uniform float depth;
+        uniform float lift;
 
         const float SPIRAL = 2.3;
-        const float Q_MIN = -3.3814; // q at the star
-        const float Q_MAX = 0.0119;  // q at the rim
-        const float SPIN = 150.0 / 3600.0;   // turns per second
-        const float DRIFT = 56.0 / 3600.0;   // full star-to-rim lengths per second
+        const float FLOW_MIN = 0.00627; // (r + 0.012)^1.5 at the star
+        const float FLOW_MAX = 1.01805; // and at the rim
+        const float SPIN = 30.0 / 3600.0;  // turns of the whole spiral per second
+        const float FALL = 170.0 / 3600.0; // rim-to-star falls per second
 
+        // radius_at, wall_radius and funnel_point are repeated in AlephShape, where a ship touches the wall.
         float radius_at(float s) { return 0.022 + 0.978 * pow(s, 1.85); }
+
+        // The radius actually drawn. r alone runs to a point, which seen from the front is just a flat
+        // spiral; holding the throat open makes it a tube whose far end is small because it is far.
+        float wall_radius(float s) {
+            float r = radius_at(s);
+            float bore = mix(0.05, 0.21, smoothstep(0.0, 0.5, s));
+            return sqrt(r * r + bore * bore);
+        }
+
+        // 0 at the star .. 1 at the rim, in equal steps of falling time.
+        float flow_at(float r) { return (pow(r + 0.012, 1.5) - FLOW_MIN) / (FLOW_MAX - FLOW_MIN); }
+        float radius_of_flow(float flow) {
+            return clamp(pow(mix(FLOW_MIN, FLOW_MAX, flow), 2.0 / 3.0) - 0.012, 0.0221, 1.0);
+        }
 
         // angle is in radians, measured the way the concept art's guide.py does (hence -sin on Z).
         vec3 funnel_point(float angle, float s) {
             float r = radius_at(s);
             float t = TIME * TAU / 3600.0;
-            // Half the height drawn in guide.py: at full height the moving rim heaves instead of drifting.
+            // A third of the height drawn in guide.py: at full height the moving rim heaves instead of drifting.
             float wave = 0.045 * sin(2.0 * angle + 1.0 + 100.0 * t) + 0.025 * sin(3.0 * angle - 140.0 * t);
-            float y = -depth * pow(max(1.0 - s, 0.0), 1.35) + 0.66 * r * wave;
-            return outer_radius * vec3(r * cos(angle), y, -r * sin(angle));
+            float y = lift * s - depth * pow(max(1.0 - s, 0.0), 1.7) + 0.45 * r * wave;
+            float wide = wall_radius(s);
+            return outer_radius * vec3(wide * cos(angle), y, -wide * sin(angle));
         }
 
-        // Dust per unit of sheet area at the longest stream's fade (1.8 at the star, 0 at the rim).
+        // Dust per unit of sheet area at the longest stream's fade (1.8 at the star, 0 at the rim). Spread as
+        // if the horn were a shallow dish: by its true slope the long throat would be too thin to see.
         float dust_density(float s) {
             float r = radius_at(s);
-            float slope = length(vec2(1.81 * pow(s, 0.85), 1.35 * depth * pow(max(1.0 - s, 0.0), 0.35)));
-            float fade = exp(-pow(r / 0.4, 1.15)) * (1.0 - r) * (1.0 - r);
+            float slope = length(vec2(1.81 * pow(s, 0.85), 0.64 * pow(max(1.0 - s, 0.0), 0.35)));
+            float fade = exp(-pow(r / 0.24, 0.95)) * (1.0 - r) * (1.0 - r); // thin early, then a long faint tail
             return pow(s, 0.25) * pow(r, -0.38) * fade / slope;
         }
 
-        // Cyan at the star, then azure, sapphire and dim indigo.
+        // See PaletteOf.
+        uniform vec3 throat_color;
+        uniform vec3 inner_color;
+        uniform vec3 middle_color;
+        uniform vec3 rim_color;
+
         vec3 dust_color(float r) {
-            vec3 c = mix(vec3(0.07, 0.50, 1.0), vec3(0.05, 0.32, 1.0), smoothstep(0.02, 0.16, r));
-            c = mix(c, vec3(0.06, 0.25, 0.90), smoothstep(0.12, 0.45, r));
-            return mix(c, vec3(0.06, 0.13, 0.65), smoothstep(0.4, 0.95, r));
+            vec3 c = mix(throat_color, inner_color, smoothstep(0.02, 0.16, r));
+            c = mix(c, middle_color, smoothstep(0.12, 0.45, r));
+            return mix(c, rim_color, smoothstep(0.4, 0.95, r));
         }
         """;
+
+    // Each point of the disc shows what lies behind ANOTHER point of the disc: turned round the axis and
+    // pushed outward, more so toward the throat and not at all at the rim, so there is no visible edge.
+    private const string LensShader =
+        "shader_type spatial;\n"
+        + "render_mode unshaded, cull_disabled, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled;\n"
+        + ShapeCode
+        + """
+
+            uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+            uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+
+            const float TWIST = 1.7; // radians at the axis
+            const float PINCH = 0.5; // extra reach at the axis, as a fraction of the radius
+
+            varying vec2 disc; // place on the disc, 1 = the rim
+
+            void vertex() {
+                disc = VERTEX.xz / outer_radius;
+            }
+
+            // Where on screen the light arriving at this point of the disc comes from.
+            vec2 bent_uv(mat4 to_clip, float bend, vec2 straight) {
+                float a = TWIST * bend;
+                vec2 from = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * disc * (1.0 + PINCH * bend);
+                vec4 clip = to_clip * vec4(from.x * outer_radius, 0.0, from.y * outer_radius, 1.0);
+                if (clip.w < 0.1)
+                    return straight;
+                vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+                // Nothing is known beyond the edge of the screen, so ease back to the straight view there.
+                vec2 inset = min(uv, 1.0 - uv);
+                return mix(straight, uv, smoothstep(0.0, 0.08, min(inset.x, inset.y)));
+            }
+
+            void fragment() {
+                float r = length(disc);
+                if (r >= 1.0)
+                    discard;
+                float bend = (1.0 - r) * (1.0 - r);
+                // Ripples running down the drain with the dust.
+                bend *= 1.0 + 0.14 * sin(TAU * 4.0 * (flow_at(r) + fract(TIME * FALL)));
+                bend *= smoothstep(1.0, 12.0, -VERTEX.z); // no jump as the camera passes through
+
+                mat4 to_clip = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX;
+                vec2 uv = bent_uv(to_clip, bend, SCREEN_UV);
+                // A ship in FRONT of the gate must not smear into it (depth is reversed: larger is nearer).
+                // The four taps also catch the soft pixels along its outline.
+                vec2 px = 1.5 / VIEWPORT_SIZE;
+                float nearest = max(
+                    max(textureLod(depth_tex, uv + px, 0.0).r, textureLod(depth_tex, uv - px, 0.0).r),
+                    max(textureLod(depth_tex, uv + vec2(px.x, -px.y), 0.0).r,
+                        textureLod(depth_tex, uv + vec2(-px.x, px.y), 0.0).r));
+                if (nearest > FRAGCOORD.z)
+                    uv = SCREEN_UV;
+
+                // Red bends a little less than blue, which leaves a faint coloured fringe.
+                vec2 fringe = (uv - SCREEN_UV) * 0.012;
+                vec3 bent = vec3(
+                    textureLod(screen_tex, uv - fringe, 0.0).r,
+                    textureLod(screen_tex, uv, 0.0).g,
+                    textureLod(screen_tex, uv + fringe, 0.0).b);
+
+                // Swap the straight view for the bent one rather than painting over it: sector dust may be
+                // in the picture already but is not in the screen copy, and an opaque disc would cut a hole
+                // in it. Cover only as much as the bent view is darker, then add what is still missing.
+                vec3 straight = textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
+                vec3 darker = max(straight - bent, 0.0) / max(straight, vec3(0.003));
+                float cover = max(darker.r, max(darker.g, darker.b));
+                ALBEDO = max(bent - straight * (1.0 - cover), 0.0);
+                ALPHA = cover;
+            }
+            """;
 
     private const string FunnelShader =
         "shader_type spatial;\n"
@@ -354,6 +590,11 @@ public partial class AlephView : Node3D
 
             uniform sampler2D stream_map : repeat_enable, filter_linear_mipmap_anisotropic;
             uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap_anisotropic;
+            uniform sampler2D wisp_map : repeat_enable, filter_linear_mipmap_anisotropic;
+
+            // 0 = the sheet itself, 1 = a thin mist floating above it. The two slide over each other as
+            // the camera moves, which gives the gate depth.
+            uniform float veil = 0.0;
 
             const float GRAIN_MEAN = 0.16;
 
@@ -365,6 +606,7 @@ public partial class AlephView : Node3D
                 vec3 p = funnel_point(angle, s);
                 vec3 along = funnel_point(angle, min(s + 0.01, 1.0)) - funnel_point(angle, max(s - 0.01, 0.0));
                 vec3 around = funnel_point(angle + 0.02, s) - funnel_point(angle - 0.02, s);
+                p.y += veil * outer_radius * 0.11 * smoothstep(0.0, 0.5, s);
                 VERTEX = p;
                 view_normal = (MODELVIEW_MATRIX * vec4(cross(along, around), 0.0)).xyz;
             }
@@ -374,13 +616,21 @@ public partial class AlephView : Node3D
                 float r = radius_at(s);
                 float q = log(r + 0.012);
 
-                float arm = UV.x + SPIRAL * q / TAU - fract(TIME * SPIN);
-                float streams = 1.6 * texture(stream_map, vec2(arm, s)).r;
+                float arm = UV.x + SPIRAL * q / TAU - fract(TIME * SPIN) + 0.31 * veil;
+                float flow = flow_at(r) + fract(TIME * FALL);
 
-                // Grains ride the streams: moving in by DRIFT also carries them around the spiral.
-                float fall = TIME * 30.0 / 3600.0; // DRIFT in turns, rounded so 3 * SPIRAL * 30 is whole
-                vec2 g = vec2(UV.x - TIME * SPIN - SPIRAL * fall, q / TAU + fall);
-                float grain = texture(grain_map, g * 3.0).r / GRAIN_MEAN;
+                // Smoke riding the streams: big billows, and finer shreds inside them.
+                float billow = texture(wisp_map, vec2(arm * 2.0, flow * 2.0)).r;
+                float shred = texture(wisp_map, vec2(arm * 7.0 + 0.37, flow * 3.0)).r;
+                float wisp = smoothstep(0.15, 0.95, 0.7 * billow + 0.3 * shred);
+
+                // The billows push the streams sideways, and a blurred copy turns their edges to mist.
+                vec2 at = vec2(arm + 0.035 * (billow - 0.5), s);
+                float mist = texture(stream_map, at, 5.0).r;
+                float streams = 1.6 * mix(texture(stream_map, at).r, mist, mix(0.65, 1.0, veil));
+                streams *= mix(0.2, 1.75, wisp);
+
+                float grain = texture(grain_map, vec2(arm * 3.0, flow * 3.0)).r / GRAIN_MEAN;
 
                 // A sheet of dust seen edge-on is deeper, so the throat walls brighten at the silhouette.
                 // The last few degrees fade out, which hides the polygon edge.
@@ -389,11 +639,25 @@ public partial class AlephView : Node3D
 
                 // The roll-off applies to the sheet BEFORE the streams, so the gaps stay dark down the throat.
                 float light = 1.0 - exp(-1.25 * pow(dust_density(s) * path, 0.65));
-                light *= streams * mix(0.6, 1.0, grain);
+                light *= streams * mix(mix(0.7, 1.0, grain), 1.0, veil);
+                light *= mix(1.0, smoothstep(0.0, 0.8, wisp), smoothstep(0.1, 0.45, r)); // the rim frays
+                light *= mix(0.85, 0.45 * wisp * smoothstep(0.05, 0.3, r), veil);
                 light *= smoothstep(1.0, 10.0, -VERTEX.z); // thin out right in front of the camera
 
+                light *= mix(1.0, 0.22, smoothstep(0.03, 0.5, r)); // ever more see-through toward the rim
+
+                // Depth: the lip is lit and the tube beyond it falls into the dark, with hoops of light
+                // running down it, so the star reads as the far end of a tunnel.
+                float inside = 1.0 - smoothstep(0.3, 0.62, s);
+                float hoop = 0.5 + 0.5 * sin(TAU * (s * 11.0 + 0.6 * billow + fract(TIME * 0.5)));
+                light *= mix(1.0, mix(0.12, 0.6, s / 0.62) * mix(0.35, 1.5, hoop * hoop), inside);
+                light *= 1.0 + 0.9 * smoothstep(0.38, 0.55, s) * (1.0 - smoothstep(0.55, 0.85, s));
+
                 ALBEDO = dust_color(r) * light * 1.25;
-                ALPHA = clamp(0.45 * light, 0.0, 0.65); // slight cover, so it still reads on a bright sky
+                // Slight cover, so it still reads on a bright sky, and solid walls down the throat: seeing stars
+                // through them is what makes a tunnel look like a painted disc.
+                float wall = 0.95 * (1.0 - smoothstep(0.2, 0.5, r)) * smoothstep(1.0, 10.0, -VERTEX.z);
+                ALPHA = max(clamp(0.25 * light, 0.0, 0.4) * (1.0 - smoothstep(0.1, 0.5, r)), wall * (1.0 - veil));
             }
             """;
 
@@ -403,12 +667,14 @@ public partial class AlephView : Node3D
         + ShapeCode
         + """
 
+            uniform vec3 mote_color;
+
             varying vec3 glow;
 
             void vertex() {
-                float along = fract(VERTEX.y - TIME * DRIFT); // 1 at the rim, 0 at the star
-                float q = mix(Q_MIN, Q_MAX, along);
-                float r = clamp(exp(q) - 0.012, 0.0221, 1.0);
+                float along = fract(VERTEX.y - TIME * FALL); // 1 at the rim, 0 at the star
+                float r = radius_of_flow(along);
+                float q = log(r + 0.012);
                 float s = pow((r - 0.022) / 0.978, 1.0 / 1.85);
                 vec3 p = funnel_point(VERTEX.x - SPIRAL * q + TIME * SPIN * TAU, s);
                 p.y += VERTEX.z * outer_radius * (0.006 + 0.05 * r);
@@ -421,9 +687,9 @@ public partial class AlephView : Node3D
                 centre.xy += UV * drawn;
 
                 float fade = exp(-pow(r / (0.55 * COLOR.b), 1.15)) * (1.0 - r);
-                fade *= smoothstep(0.0, 0.08, along) * smoothstep(1.0, 8.0, -centre.z);
+                fade *= smoothstep(0.0, 0.02, along) * smoothstep(1.0, 8.0, -centre.z);
                 float kept = size / drawn;
-                glow = mix(dust_color(r), vec3(0.45, 0.75, 1.0), 0.6) * (COLOR.g * fade * kept * kept * 7.0);
+                glow = mix(dust_color(r), mote_color, 0.6) * (COLOR.g * fade * kept * kept * 7.0);
 
                 POSITION = PROJECTION_MATRIX * centre;
             }
@@ -438,6 +704,9 @@ public partial class AlephView : Node3D
         shader_type spatial;
         render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
 
+        uniform vec3 core_color;
+        uniform vec3 halo_color;
+
         void vertex() {
             // Face the camera.
             MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
@@ -450,7 +719,7 @@ public partial class AlephView : Node3D
             float core = exp(-pow(d / 0.075, 2.0));
             float halo = exp(-d / 0.16) * edge * edge;
             float breathe = 1.0 + 0.06 * sin(TIME * TAU * 720.0 / 3600.0);
-            ALBEDO = (vec3(1.1, 1.5, 2.0) * core + vec3(0.03, 0.25, 1.0) * halo) * breathe;
+            ALBEDO = (core_color * core + halo_color * halo) * breathe;
         }
         """;
 }

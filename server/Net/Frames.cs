@@ -193,7 +193,7 @@ public static class Frames
     public static SectorEnvWire EnvOf(World world, in World.Sector s)
     {
         var env = s.Env;
-        var e = new SectorEnvWire();
+        var e = new SectorEnvWire { Aleph = (byte)(env?.Aleph ?? AlephStyle.Blue) };
         var sun = env?.Sun;
         if (sun != null)
             e.Sun = new SunEnvWire

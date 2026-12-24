@@ -36,6 +36,8 @@
 #                 (degrees, like the sun's) place the main cloud, omit → the seed keeps it away from
 #                 the sun; size (0.5..1.5) scales the clouds, not used by dark-cloud; stars (0..3)
 #                 scales star brightness. Omit the block → an emission sky drawn from the sector id.
+#   aleph         inside `environment`: the colour of the warp gates standing in this sector, blue (the
+#                 default) | brown. Visual only; the gate at the other end follows its own sector.
 #
 # `links` lists the gate (aleph) edges as sector-id pairs; omitted → the sim rings the sectors by id.
 name: Brimstone Gambit
@@ -102,6 +104,7 @@ sectors:
         amount: 0.85             # thick — visually dense rusty murk
         opacity: 1.0             # radar cut at full strength for this amount (sightlines badly reduced)
         color: [0.22, 0.14, 0.12] # dark rusty brimstone dust
+      aleph: brown               # rusty gates to match the belt
 
   - id: 2        # Defaultio — the only neutral sector, so it hosts the map's one special rock
     name: Defaultio

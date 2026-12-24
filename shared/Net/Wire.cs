@@ -14,7 +14,7 @@ public static class Wire
     // One bump per PR to master (a release), never per commit: master ships 45; this branch's step is
     // 46 — SunEnvWire.Bloom and Specular (per-sector glow and highlight strength), the Paint layer on ShipClassDef and BaseDef,
     // HardpointDef.TurretSize and ShipClassDef.TurretModel, NebulaEnvWire Style/Dir/Size/Stars,
-    // DustEnvWire Density/Brightness; and the
+    // DustEnvWire Density/Brightness, SectorEnvWire.Aleph; and the
     // sim rate went 20 -> 30 Hz (no layout change, but a 20 Hz client would mispredict every tick).
     public const byte ProtocolVersion = 46;
 

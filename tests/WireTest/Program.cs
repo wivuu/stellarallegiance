@@ -1900,6 +1900,7 @@ var synthSector = new SectorStatic
                 },
             },
         },
+        Aleph = (byte)AlephStyle.Brown,
     },
 };
 var synthWelcome = new WelcomeMessage
@@ -1976,6 +1977,7 @@ RoundTrip(
         v.Sectors[0].Name == longName
             && v.Sectors[0].Env.Nebula!.Seed == 12345u
             && v.Sectors[0].Env.Dust is { Density: 1.5f, Brightness: 0.75f, Clouds.Length: 1 }
+            && v.Sectors[0].Env.Aleph == (byte)AlephStyle.Brown
             && v.Sectors[1].MapPos is null
             && !v.Sectors[1].Env.Any,
         "Welcome (synthetic): nullable blocks + 7-bit name decode",
@@ -3054,7 +3056,7 @@ static class Goldens
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "0C21B23969B013869E6A9AA368FFAAC7996410EEE9A24C7539E3927FE4343C9E",
+        ["Welcome.sha"] = "7824AFDF15732370B1C3F390E23434A0FD1A49FCC4EF87118ECAD86833146285",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
         ["Defs.sha"] = "2A2D9BBE439C6D985480D008EBA3EB183364424347614A9A77DA28FFD9308D5F",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",

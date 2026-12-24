@@ -417,9 +417,16 @@
                 },
                 "description": "Dust-cloud \u0022feel\u0022 settings for this sector.",
                 "additionalProperties": false
+              },
+              "aleph": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Colour of the warp gates (alephs) standing in this sector: \u0022blue\u0022 or \u0022brown\u0022; omitted defaults to \u0022blue\u0022. Visual only."
               }
             },
-            "description": "Optional per-sector environment (sun, nebula, dust); omitted keeps the sector\u0027s legacy default look.",
+            "description": "Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector\u0027s legacy default look.",
             "additionalProperties": false
           }
         },

@@ -551,7 +551,7 @@
             "number",
             "null"
           ],
-          "description": "Distance from a gate mouth at which a ship warps."
+          "description": "Distance from a gate's middle at which a ship warps. Players also warp on touching the funnel."
         },
         "warp-exit-offset": {
           "type": [

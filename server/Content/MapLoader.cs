@@ -79,7 +79,7 @@ public sealed class MapSectorDef
     /// <summary>2D map-diagram position [x, y], normalized roughly -1..1, where this sector's node draws on the minimap/lobby preview; omitted auto-lays out in a ring.</summary>
     public double[]? MapPos { get; set; }
 
-    /// <summary>Optional per-sector environment (sun, nebula, dust); omitted keeps the sector's legacy default look.</summary>
+    /// <summary>Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector's legacy default look.</summary>
     public SectorEnvDef? Environment { get; set; }
 }
 
@@ -102,6 +102,9 @@ public sealed class SectorEnvDef
 
     /// <summary>Dust-cloud "feel" settings for this sector.</summary>
     public DustDef? Dust { get; set; }
+
+    /// <summary>Colour of the warp gates (alephs) standing in this sector: "blue" or "brown"; omitted defaults to "blue". Visual only.</summary>
+    public string? Aleph { get; set; }
 }
 
 public sealed class SunDef
@@ -378,8 +381,17 @@ public static class MapLoader
                     Color = ToVec3(e.Dust.Color),
                     Seed = e.Dust.Seed,
                 },
+            Aleph = ParseAlephStyle(e.Aleph, sectorId),
         };
     }
+
+    private static AlephStyle ParseAlephStyle(string? s, byte sectorId) =>
+        (s?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "blue" => AlephStyle.Blue,
+            "brown" => AlephStyle.Brown,
+            _ => throw new InvalidDataException($"sector {sectorId}: `aleph` must be blue|brown, got '{s}'."),
+        };
 
     private static NebulaStyle ParseNebulaStyle(string? s, byte sectorId) =>
         (s?.Trim().ToLowerInvariant()) switch

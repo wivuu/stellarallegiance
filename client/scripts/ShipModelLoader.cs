@@ -55,6 +55,15 @@ public static class ShipModelLoader
     // telling it apart from the cosmetics parented beside it (glow, trail, beacons, barrels).
     public const string HullMeta = "ship_hull";
 
+    // The visual hull under a "ShipModel" container, without the cosmetics beside it.
+    public static Node3D? HullOf(Node3D shipModel)
+    {
+        foreach (var child in shipModel.GetChildren())
+            if (child is Node3D hull && hull.HasMeta(HullMeta))
+                return hull;
+        return null;
+    }
+
     // Team-trail ribbon width and its behind-the-exhaust anchor gap, as fractions of the hull's
     // silhouette length (replaces the old per-class hand-tuned constants; 0.09 ≈ the fighter's
     // former 0.5 at length 5.5). The gap clears the flame plume even at full afterburner

@@ -113,6 +113,8 @@ brimstone header for exact fallbacks). `environment:` carries the look:
   lit. Set radar with the first two, then correct the look with these. Out of range refuses to load.
   Preview: `--fx=dust --fx-map=verge --fx-density=1 --fx-brightness=1` in `FxShowcase`.
   Omit the whole `dust` block → no dust and no dust shadow-shafts.
+- **`aleph`**: colour of the warp gates standing in this sector, `blue` (default) or `brown`. Visual only.
+  The gate at the other end of the link follows its own sector's setting.
 - `radius` (absolute world units; omit → map `sector-radius` × scale), `asteroid-density`
   (per-sector multiplier).
 

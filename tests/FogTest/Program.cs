@@ -157,7 +157,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
         br.ReadString(); // id, radius, name
         if (br.ReadByte() != 0)
             br.ReadBytes(8); // map-pos: presence byte then x,y (2 floats)
-        // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes always present.
+        // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes + the aleph style always present.
         if (br.ReadByte() != 0)
             br.ReadBytes(48); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom + specular
         if (br.ReadByte() != 0)
@@ -173,6 +173,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
             int nc = br.ReadUInt16();
             br.ReadBytes(nc * 20);
         } // dust: color(3) + opacity + density + brightness + clouds
+        br.ReadByte(); // aleph style
     }
     int nb = br.ReadUInt16();
     br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
@@ -891,6 +892,7 @@ Vec3 AtAngle(float dist, float angleDeg)
                 int nc = br.ReadUInt16();
                 br.ReadBytes(nc * 20);
             }
+            br.ReadByte(); // aleph style
         }
         int nb = br.ReadUInt16();
         br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
@@ -2481,6 +2483,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        density: 1.5\n"
             + "        brightness: 0.75\n"
             + "        color: [0.3, 0.2, 0.1]\n"
+            + "      aleph: brown\n"
             + "  - id: 1\n"
             + "    radius: null\n"
             + "    garrison: { team: 1 }\n"
@@ -2542,9 +2545,15 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: nebula style, direction, size and stars round-trip",
         "nebula style settings did not round-trip"
     );
+    Check(
+        s0.Env?.Aleph == AlephStyle.Brown,
+        "map env: aleph style round-trips through ApplyTo",
+        "aleph style did not round-trip"
+    );
     foreach (
         string bad in new[]
         {
+            "aleph: plaid",
             "nebula: { style: sparkly }",
             "nebula: { size: 9 }",
             "nebula: { intensity: -1 }",

@@ -304,7 +304,8 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 
 ### Per-Sector Environment (God Rays / Nebula / Dust Clouds)
 Optional `environment:` block on each sector in a map YAML, driving that sector's look AND — for dust —
-its gameplay. Four sub-blocks, all optional (an omitted block keeps the legacy default): `sun`
+its gameplay. Besides `aleph` (`blue` or `brown`: the look of the warp gates standing in the sector, `AlephStyle`, drawn by
+`client/scripts/AlephView.cs`), four sub-blocks, all optional (an omitted block keeps the legacy default): `sun`
 (azimuth/elevation + color + energy + `specular` highlight strength + `god-rays` strength), `nebula` (style, strength, seed,
 palette, cloud direction/size and star brightness of the client's procedural sky, see [[Sector Sky (Nebula Styles)]]), `belt` (per-sector asteroid field/belt shape — **server-only**, the
 client already receives concrete rocks), and `dust`. **Dust clouds** are procedurally *distributed*

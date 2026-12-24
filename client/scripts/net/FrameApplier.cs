@@ -835,7 +835,7 @@ public sealed class FrameApplier
     {
         if (!e.Any)
             return null;
-        var env = new SectorEnv();
+        var env = new SectorEnv { Aleph = (AlephStyle)e.Aleph };
         if (e.Sun is { } sun)
         {
             env.HasSun = true;
@@ -952,16 +952,17 @@ public sealed class FrameApplier
     private void ApplyReveal(RevealMessage r)
     {
         ulong perfT0 = Time.GetTicksUsec();
+        // Sectors this team just reached (via a discovered aleph or a warp) go first, as in the Welcome: a
+        // gate takes its colour and facing from its sector's row. NetAddSector is an idempotent upsert, so
+        // re-revealing a known sector is safe.
+        foreach (var s in r.Sectors)
+            _world.NetAddSector(SectorOf(s));
         foreach (var b in r.Bases)
             _world.Bases.NetAdd(BaseOf(b));
         foreach (var a in r.Rocks)
             _world.Asteroids.NetAdd(AsteroidOf(a));
         foreach (var g in r.Alephs)
             _world.Alephs.NetAdd(AlephOf(g));
-        // Sectors this team just reached (via a discovered aleph or a warp). NetAddSector is an
-        // idempotent upsert, so re-revealing a known sector is safe.
-        foreach (var s in r.Sectors)
-            _world.NetAddSector(SectorOf(s));
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
         if (perfMs > 1)
             Log.Print(

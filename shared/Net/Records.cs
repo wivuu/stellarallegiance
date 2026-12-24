@@ -569,7 +569,8 @@ public partial struct SectorStatic
     public SectorEnvWire Env;
 }
 
-// The streamed slice of a sector's environment: three optional blocks, each behind a presence byte.
+// The streamed slice of a sector's environment: three optional blocks, each behind a presence byte, then
+// the gate style.
 // Colors use the (-1,-1,-1) sentinel for "client default"; a zero sun direction = "keep the static sun".
 [WireRecord]
 public partial struct SectorEnvWire
@@ -577,8 +578,9 @@ public partial struct SectorEnvWire
     public SunEnvWire? Sun;
     public NebulaEnvWire? Nebula;
     public DustEnvWire? Dust;
+    public byte Aleph; // AlephStyle of the gates standing in this sector
 
-    public bool Any => Sun is not null || Nebula is not null || Dust is not null;
+    public bool Any => Sun is not null || Nebula is not null || Dust is not null || Aleph != 0;
 
     public static readonly Vec3 NoColor = new(-1f, -1f, -1f);
 }

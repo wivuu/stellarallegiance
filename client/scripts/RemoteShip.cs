@@ -202,9 +202,18 @@ public partial class RemoteShip : Node3D
     public void SetPilotName(string name) =>
         Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this, visibleWhenSet: !_nameplateHidden);
 
-    public void Initialize(Ship row, DefRegistry defs, MatchClock clock, TeamStateStore teams)
+    private IAlephQuery? _alephs;
+
+    // On its way into a gate on screen (used to tell a warp from an ordinary loss of contact).
+    public bool EnteringAleph =>
+        Visible
+        && _alephs?.NearestShown(Position, AlephSwallow.EntryRange) is { } gate
+        && AlephSwallow.Entering(gate, Position, Velocity);
+
+    public void Initialize(Ship row, DefRegistry defs, MatchClock clock, TeamStateStore teams, IAlephQuery? alephs = null)
     {
         _clock = clock;
+        _alephs = alephs;
         ShipId = row.ShipId;
         Team = row.Team;
         Class = row.Class;
@@ -385,6 +394,17 @@ public partial class RemoteShip : Node3D
 
         if (ResolveShipModel() is { } m)
             m.Rotation = m.Rotation with { Z = _rollPhase * _rollBlend };
+    }
+
+    // The ship just left through a gate on screen: what to leave behind in its place, or null when it was
+    // not near one (a fog loss in open space, say). Call while this node still shows its last pose there.
+    public AlephSwallow? SwallowedBy()
+    {
+        if (!Visible || _alephs?.NearestShown(Position, AlephSwallow.EntryRange) is not { } gate)
+            return null;
+        if (ResolveShipModel() is not { } model || ShipModelLoader.HullOf(model) is not { } hull)
+            return null;
+        return AlephSwallow.Create(this, hull, _engine, hull.Transform * GlbLoader.MeshLocalAabb(hull), Velocity, gate);
     }
 
     // Lazily resolve (and cache) the ShipModel child WorldRenderer attaches. Cached even when null

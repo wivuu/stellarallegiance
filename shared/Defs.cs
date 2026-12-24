@@ -787,6 +787,14 @@ namespace StellarAllegiance.Shared
         public SectorSun? Sun;
         public SectorNebula? Nebula;
         public SectorDust? Dust;
+        public AlephStyle Aleph; // colour of the warp gates standing in this sector; visual only
+    }
+
+    // The looks a warp gate can have. Values are wire-significant: append only.
+    public enum AlephStyle : byte
+    {
+        Blue = 0, // the default
+        Brown = 1, // dull amber star, dark rust and umber dust
     }
 
     // Streamed. Drives the client's directional sun light + volumetric god-ray shafts.
@@ -1054,7 +1062,7 @@ namespace StellarAllegiance.Shared
     // Server-side only; durations are seconds.
     public sealed class WorldMechanicsTuning
     {
-        public float AlephTriggerRadius = 18f; // distance from a gate mouth at which a ship warps
+        public float AlephTriggerRadius = 18f; // distance from a gate's middle at which a ship warps (a player also on touching the funnel: AlephShape)
 
         // (also the radius of the solid gate-mouth sphere that absorbs bolts/missiles — see FireBolt)
         public float WarpExitOffset = 60f; // how far beyond the destination mouth a ship exits

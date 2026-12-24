@@ -481,6 +481,7 @@ public partial class WorldRenderer
             this, // IEffectSink
             this, // IContactLostSink
             this, // IRadarVisibility
+            _aleph, // IAlephQuery
             id => _collision.ForgetShip(id)
         );
         _missileRenderer = new MissileRenderer(_projectiles, _defs, _sectorView, this);

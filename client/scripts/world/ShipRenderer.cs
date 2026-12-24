@@ -36,6 +36,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     private readonly IEffectSink _effects;
     private readonly IContactLostSink _contactLost;
     private readonly IRadarVisibility _radar;
+    private readonly IAlephQuery _alephs;
     private readonly Action<ulong> _forgetCollidingShip;
 
     public ShipRenderer(
@@ -53,6 +54,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         IEffectSink effects,
         IContactLostSink contactLost,
         IRadarVisibility radar,
+        IAlephQuery alephs,
         Action<ulong> forgetCollidingShip
     )
     {
@@ -70,6 +72,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _effects = effects;
         _contactLost = contactLost;
         _radar = radar;
+        _alephs = alephs;
         _forgetCollidingShip = forgetCollidingShip;
     }
 
@@ -982,7 +985,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _container.AddChild(rs);
         rs.AddChild(ShipModelLoader.Build(_defs, row.Class, row.IsPod, _shipMaterial(row.Team, row.IsPig)));
         ShipModelLoader.AttachEngineGlow(rs, _defs, row.Class, row.IsPod, row.Team);
-        rs.Initialize(row, _defs, _clock, _teams);
+        rs.Initialize(row, _defs, _clock, _teams, _alephs);
         // The loadout table can precede a remote ship's first snapshot: hand over the equipment it
         // already streamed (absent = the hull's defaults, which Initialize resolved).
         if (_equipment.TryGetValue(row.ShipId, out var remoteEquip))
@@ -1032,6 +1035,13 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 // Tested before SetNodeSector so the compare is against the still-current local sector.
                 bool ridingWarp =
                     _ridingShipId == newRow.ShipId && LocalShip == null && newRow.SectorId != _sectors.LocalSector;
+                // Seen from outside, a ship going through a gate is drawn down its throat.
+                if (
+                    newRow.SectorId != oldRow.SectorId
+                    && _ridingShipId != newRow.ShipId
+                    && rs.SwallowedBy() is { } swallowed
+                )
+                    _effects.SpawnEffect(swallowed, swallowed.Position, oldRow.SectorId);
                 rs.OnAuthoritative(newRow, _clock.ServerTick);
                 _sectors.SetNodeSector(rs, newRow.SectorId); // a remote ship may have warped in/out
                 if (ridingWarp)
@@ -1078,6 +1088,13 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             if (local)
                 LocalShip = null; // defensive: reason 2 shouldn't hit the local ship
             _contactLost.OpenContactLostWindow();
+            // An enemy that went through a gate is usually lost by leaving the sector: into the throat, not a fade.
+            if (node is RemoteShip { EnteringAleph: true } leaving && leaving.SwallowedBy() is { } swallowed)
+            {
+                _effects.SpawnEffect(swallowed, swallowed.Position, row.SectorId);
+                node.QueueFree();
+                return;
+            }
             (node as RemoteShip)?.BeginFadeOut(); // its cloak shimmer must not fight the fade's transparency
             NodeFx.QuietFade(node, ContactFadeSec);
             return;
