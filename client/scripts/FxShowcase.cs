@@ -6,7 +6,7 @@ using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 
-// Test bench for one-shot world effects: plays explosions under the game's REAL environment (the
+// Test bench for world effects: plays explosions and booster trails under the game's REAL environment (the
 // WorldEnvironment, light, sun and sky are taken out of Main.tscn, so tonemap and glow always match)
 // without a server or a match. Interactive by default; with --fx-out it saves stills and quits.
 //
@@ -31,8 +31,13 @@ using StellarAllegiance.Shared;
 //                        --fx-detail=low|medium|high
 //                        --fx-sun=azimuth,elevation --fx-sun-color=r,g,b --fx-view=main|left|right|back|up|down
 //                        With --fx-out it saves one still when the sky is finished and prints the bake time.
-//   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s, quit
-//                        (use a real clock: no --fixed-fps)
+//   --fx=trail           no blast: a boosting ship (TrailFlight) flying past at game speed, with
+//                        --fx-model=ic_fighter (or any ship, or missile) --fx-length=5.5 --fx-team=0|1
+//                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
+//                        --fx-speed=247 --fx-boost=seconds until the boost is let go --fx-cloak=0..1
+//                        --fx-count=1 (ships in formation)
+//   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s (a trail: 4 s
+//                        once it is full length), quit (use a real clock: no --fixed-fps)
 public partial class FxShowcase : Node3D
 {
     private const double LoopSeconds = 4.0;
@@ -48,7 +53,11 @@ public partial class FxShowcase : Node3D
     private Node3D _victim = null!;
     private Node3D? _station;
     private const float StationRadius = 90f;
+    private TrailFlight? _trail;
+    private Camera3D _cam = null!;
     private bool _bench;
+    private double _benchGpu;
+    private int _drawn;
     private int _benchFrames;
     private Starscape _sky = null!;
     private double _skySeconds;
@@ -79,6 +88,13 @@ public partial class FxShowcase : Node3D
         AddChild(cam);
         cam.LookAtFromPosition(new Vector3(Mathf.Sin(yaw), 0.18f, Mathf.Cos(yaw)).Normalized() * dist, Vector3.Zero);
         cam.Current = true;
+        _cam = cam;
+        SetUpBench();
+        if (_kind == "trail")
+        {
+            StartTrail();
+            return;
+        }
         if (_kind == "sky")
             FrameSky(cam);
 
@@ -90,15 +106,66 @@ public partial class FxShowcase : Node3D
         AddShip("ic_scout", 4f, new Vector3(13f, 6f, 5f), 120f);
         if (_kind == "base")
             AddStation();
+    }
 
+    private void SetUpBench()
+    {
         _bench = _args.ContainsKey("--fx-bench");
         if (_bench)
         {
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             Engine.MaxFps = 0;
+            RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         }
         if (_outDir != null)
             DirAccess.MakeDirRecursiveAbsolute(_outDir);
+    }
+
+    private void StartTrail()
+    {
+        _cam.Fov = 75f; // the game camera's
+        _trail = new TrailFlight
+        {
+            Model = _args.GetValueOrDefault("--fx-model", "ic_fighter"),
+            Length = Number("--fx-length", 5.5f),
+            Count = (int)Number("--fx-count", 1),
+            Team = (int)Number("--fx-team", 0),
+            Speed = Number("--fx-speed", 247f),
+            Turn = Number("--fx-turn", 0f),
+            View = _args.GetValueOrDefault("--fx-view", "side"),
+            Distance = Number("--fx-dist", 45f),
+            BoostSeconds = Number("--fx-boost", float.MaxValue),
+            Cloak = Number("--fx-cloak", 0f),
+        };
+        AddChild(_trail);
+    }
+
+    private void WatchTrail(double delta)
+    {
+        const double full = 2.0; // the trail has reached its length and the shaders are built
+        // Smoke only moves in frames that are drawn, and a covered window draws none: wait for it.
+        int drawn = Engine.GetFramesDrawn();
+        if (drawn == _drawn || _frame++ < SettleFrames)
+            return;
+        _drawn = drawn;
+        _age = Math.Max(_age, 0) + delta;
+        _trail!.Fly((float)delta, _cam);
+        if (_bench)
+        {
+            if (_age < full)
+                return;
+            _benchFrames++;
+            _benchGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+            if (_age < full + 4.0)
+                return;
+            GD.Print(
+                $"FX_BENCH: {(_age - full) * 1000.0 / _benchFrames:0.00} ms per frame, "
+                    + $"{_benchGpu / _benchFrames:0.00} ms GPU, over {_benchFrames} frames"
+            );
+            GetTree().Quit();
+        }
+        else if (_outDir != null && _nextShot < _times.Length && _age >= _times[_nextShot])
+            Capture(_times[_nextShot++]);
     }
 
     // Take the stage nodes out of Main.tscn without running the game that surrounds them.
@@ -227,6 +294,11 @@ public partial class FxShowcase : Node3D
         if (_kind == "sky")
         {
             WatchSky(delta);
+            return;
+        }
+        if (_trail != null)
+        {
+            WatchTrail(delta);
             return;
         }
         if (_frame++ < SettleFrames)

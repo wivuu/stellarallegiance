@@ -62,6 +62,7 @@ public partial class AssetPreloader : Node
         // Before any threaded load is in flight: these load their own textures on the main thread (see
         // MaxLoadsInFlight for why the two must not overlap).
         ExplosionEffect.WarmShaders();
+        EngineGlow.WarmShaders();
         ModelPaint.Warm();
 
         // Phase A: imported scenes on Godot's threaded loader (texture decode included). The

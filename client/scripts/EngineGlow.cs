@@ -8,12 +8,11 @@ using Godot;
 //
 // A single throttle (0..1) drives the whole effect: per engine nozzle there's an
 // emissive flame plume (the engine's HDR bloom — the existing WorldEnvironment
-// glow pipeline does the actual blur/shader pass), a billowing GPU-particle
-// exhaust trail, and a hot inner core; an OmniLight3D washes nearby surfaces with
-// engine light. Near full throttle an AFTERBURNER ("boost") kicks in: the plume
-// stretches and shifts to a hotter blue-white, the exhaust speeds up, and the
-// wash brightens — the visual payoff for holding the throttle pinned. The flight
-// model has no separate boost input yet (that's the future "booster" backlog
+// glow pipeline does the actual blur/shader pass) and a hot inner core; an
+// OmniLight3D washes nearby surfaces with engine light. Near full throttle an
+// AFTERBURNER ("boost") kicks in: the plume stretches and shifts to a hotter
+// blue-white, a smoke trail streams out, and the wash brightens — the visual
+// payoff for holding the throttle pinned. The flight model has no separate boost input yet (that's the future "booster" backlog
 // item); when it lands, route its level into SetThrottle's boost and the same
 // afterburner path lights up on demand.
 //
@@ -51,33 +50,22 @@ public partial class EngineGlow : Node3D
     private static readonly Color BoostColor = new(0.85f, 0.92f, 1f); // blue-white afterburner
 
     // ========================================================================
-    //  SMOKE PLUME TUNING  —  every knob for the exhaust smoke, in one place.
+    //  BOOSTER SMOKE TUNING
     // ========================================================================
-    // The plume is a stream of soft, mix-blended motes driven by a custom particle SHADER
-    // (SmokeShaderCode) and world-anchored, so motes hang in space once emitted and the ship
-    // trails smoke behind it. Two mathematical curves, both peaking partway along each mote's
-    // life, sculpt the plume (all parameters below; *_At in 0..1 = birth..death):
-    //   • MOVEMENT (the bell): each mote drifts back along the nozzle axis AND swings out
-    //     sideways by SmokeBell, peaking at SmokeBellAt, then converging back to the axis —
-    //     so the cloud fans into a bell near the exhaust and re-merges toward the tail.
-    //   • SIZE (the billow): each mote is born small (SmokeTip), GROWS to SmokeGrow× at
-    //     SmokeGrowAt, then SHRINKS back to a wisp; ×SmokeSizeVar random per-mote base.
-    // Density/lifetime/bigness are per-instance so a missile can request a smaller, shorter-lived
-    // booster plume (MissileView tunes them from the WeaponDef) while ship engines keep the
-    // defaults below unchanged — set before AddChild, read in _Ready/ApplyVisual.
-    public int SmokeAmount = 180; // mote count — density/fill of the trail
-    public float SmokeLifetime = 0.72f; // mote lifespan (sec); also how long smoke lingers after boost
-    public float SmokeSize = 3.4f; // base mote DIAMETER, in NozzleRadius units  ← overall bigness
-    private const float SmokeSizeVar = 0.25f; // ± random per-mote size variation (0 = all identical, 0.25 = 75%-125%)
-    private const float SmokeSpeed = 4f; // backward drift speed; with Lifetime sets plume LENGTH
-    private const float SmokeSpeedVar = 0.5f; // ± random drift spread
-    private const float SmokeBell = 2f; // lateral fan-out radius, in NozzleRadius units  ← how wide the bell
-    private const float SmokeBellAt = 0.4f; // where the bell is widest along the life (0..1)
-    private const float SmokeBoostSpeedUp = 1.05f; // particle SpeedScale at full boost (keep ~1 so the shape holds)
-    private const float SmokeGrow = 2.2f; // life-curve PEAK: a mote swells to this × its base size  ← billow amount
-    private const float SmokeGrowAt = 0.22f; // where the size peak sits along the life (0..1)
-    private const float SmokeTip = 0.85f; // size at birth & death (curve ends)  ← how small it starts/ends
-    private const float SmokeOpacity = 0.14f; // peak per-mote alpha (mix-blended coverage)
+    // Each nozzle leaves a chain of motes hanging in space behind the ship. A mote is born as a thin,
+    // smooth, glowing streak as long as the gap to the next one, so the fresh exhaust is one unbroken
+    // jet even where the chase camera looks straight down it. As it ages it widens into a billow of the
+    // explosions' own smoke, lit by the sector's sun, and tears open until nothing is left.
+    // The amount and lifetime can be set before AddChild: a missile asks for its own (MissileView).
+    public int SmokeAmount = 84; // motes per nozzle
+    public float SmokeLifetime = 0.9f; // seconds; also how long smoke lingers after the boost ends
+    private const float SmokeSpeed = 4f; // how fast the exhaust itself moves back, units per second
+    private const float SmokeSpread = 5f; // how fast motes leave the nozzle's axis, in NozzleRadius per second
+    private const float SmokeSwirl = 48f; // how hard the smoke is stirred, in NozzleRadius per second squared
+    private const float SmokeBorn = 1.2f; // half width at birth, in NozzleRadius
+    private const float SmokeGrown = 12f; // half width at death, in NozzleRadius
+    private const int MaxSmokeNozzles = 8; // the shader's array size; more nozzles than this go without smoke
+    private const float SmokeOpacity = 0.6f; // of one mote
 
     // Per-nozzle visuals we modulate every frame. Materials/particles are unique
     // per EngineGlow instance so one ship's throttle never bleeds into another's.
@@ -86,14 +74,15 @@ public partial class EngineGlow : Node3D
     private readonly System.Collections.Generic.List<Node3D> _plumeHolders = new();
     private readonly System.Collections.Generic.List<Node3D> _innerHolders = new();
     private readonly System.Collections.Generic.List<StandardMaterial3D> _coreMats = new();
-    private readonly System.Collections.Generic.List<GpuParticles3D> _exhausts = new();
-    private readonly System.Collections.Generic.List<ShaderMaterial> _exhaustMats = new();
+    private GpuParticles3D _smoke = null!;
+    private float _smokeShown = 1f; // what the smoke shader last got
 
-    // Custom particle-process shader, compiled once and shared by every nozzle's emitter
-    // (per-nozzle uniforms live on each ShaderMaterial). Built lazily so it's only paid for
-    // the first time a ship spawns an engine.
-    private static Shader? _smokeShaderCached;
-    private static Shader SmokeShader => _smokeShaderCached ??= new Shader { Code = SmokeShaderCode };
+    // Compiled once: how the smoke moves (each ship has its own material for the uniforms) and how it
+    // is drawn (one material for every trail in the sector).
+    private static Shader _smokeMotion = null!;
+    private static ShaderMaterial? _smokeLook;
+    private static Vector3 _smokeSun; // the sun direction _smokeLook last got
+
     private OmniLight3D _light = null!;
 
     private float _target; // requested throttle (0..1)
@@ -132,9 +121,6 @@ public partial class EngineGlow : Node3D
 
     private float _cloakDim = 1f; // wash-light multiplier, 1 = uncloaked
 
-    private static readonly StringName SmokeColorParam = "smoke_color";
-    private Color _lastSmokeColor = new(-1f, -1f, -1f, -1f); // none written yet (no real colour is negative)
-
     // Feed the current drive each frame. throttle (0..1) is forward thrust and
     // always glows the engines; boost (0..1) is the afterburner — a SEPARATE input
     // (the local pilot's afterburner key, a PIG's turn-burst, a remote ship near
@@ -151,8 +137,23 @@ public partial class EngineGlow : Node3D
         _targetBoost = Mathf.Clamp(boost, 0f, 1f);
     }
 
+    // AssetPreloader calls this before its threaded loads begin: the smoke loads textures.
+    internal static void WarmShaders()
+    {
+        if (_smokeLook != null)
+            return;
+        _smokeMotion = new Shader { Code = SmokeMotionCode };
+        _smokeLook = new ShaderMaterial { Shader = new Shader { Code = SmokeLookCode } };
+        foreach (string map in new[] { "six_a", "six_b" })
+            _smokeLook.SetShaderParameter(map, GD.Load<TextureLayered>($"res://assets/fx/explosion_{map}.png"));
+        _smokeLook.SetShaderParameter("born", SmokeBorn);
+        _smokeLook.SetShaderParameter("grown", SmokeGrown);
+        _smokeLook.SetShaderParameter("opacity", SmokeOpacity);
+    }
+
     public override void _Ready()
     {
+        WarmShaders();
         _flicker = GD.Randf() * Mathf.Tau;
 
         // Soft radial mote for the hot cores: an 8-bit shape only — the HDR brightness
@@ -165,6 +166,8 @@ public partial class EngineGlow : Node3D
             BuildNozzle(Nozzles[i], NozzleScale(i), dot);
         }
         avg /= Nozzles.Length;
+        _smoke = BuildSmoke();
+        AddChild(_smoke);
 
         // One engine-wash light for the whole ship, parked just behind the nozzles.
         _light = new OmniLight3D
@@ -353,8 +356,8 @@ public partial class EngineGlow : Node3D
             BillboardKeepScale = true,
         };
         _coreMats.Add(coreMat);
-        // Core + exhaust hang off the EngineGlow (not the holder) so the afterburner
-        // length-scale only stretches the flame cone, never the billboard or emitter.
+        // The core hangs off the EngineGlow (not the holder) so the afterburner length-scale
+        // only stretches the flame cone, never the billboard.
         AddChild(
             new MeshInstance3D
             {
@@ -364,44 +367,44 @@ public partial class EngineGlow : Node3D
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             }
         );
+    }
 
-        // GPU-particle exhaust driven by the custom SmokeShaderCode. World-anchored (NOT local
-        // coords): the shader bakes the nozzle's facing into each mote's VELOCITY at birth, so
-        // once emitted a mote keeps its own world-space path and the ship flies away from it —
-        // a real trail that stays put when the ship turns. The shader applies the lateral BELL
-        // (fan out then re-merge) and the grow/shrink SIZE billow directly, so there's no
-        // ParticleProcessMaterial; the draw quad is unit-sized and the shader sets full scale.
-        // All tuning is fed in as uniforms from the SMOKE PLUME TUNING block above.
-        var procMat = new ShaderMaterial { Shader = SmokeShader };
-        procMat.SetShaderParameter("life_s", SmokeLifetime);
-        procMat.SetShaderParameter("speed", SmokeSpeed);
-        procMat.SetShaderParameter("speed_var", SmokeSpeedVar);
-        procMat.SetShaderParameter("spawn_radius", radius * 0.3f);
-        procMat.SetShaderParameter("bell_amp", radius * SmokeBell);
-        procMat.SetShaderParameter("bell_at", SmokeBellAt);
-        procMat.SetShaderParameter("size_base", radius * SmokeSize);
-        procMat.SetShaderParameter("size_var", SmokeSizeVar);
-        procMat.SetShaderParameter("grow", SmokeGrow);
-        procMat.SetShaderParameter("grow_at", SmokeGrowAt);
-        procMat.SetShaderParameter("tip", SmokeTip);
-        procMat.SetShaderParameter("opacity", SmokeOpacity);
-        procMat.SetShaderParameter("smoke_color", CoreColor);
-        _exhaustMats.Add(procMat);
-        _lastSmokeColor = new(-1f, -1f, -1f, -1f); // a new material has no tint yet: force the next write
-        var exhaust = new GpuParticles3D
+    // One emitter serves every nozzle, taking them in turn: a Fighter has five, and an emitter costs far
+    // more than its motes. World-anchored: a mote keeps its own path once emitted and the ship flies away
+    // from it, so the trail stays put when the ship turns.
+    private GpuParticles3D BuildSmoke()
+    {
+        int count = Mathf.Min(Nozzles.Length, MaxSmokeNozzles);
+        var nozzles = new Vector4[MaxSmokeNozzles]; // where, and how big
+        for (int i = 0; i < count; i++)
+            nozzles[i] = new Vector4(Nozzles[i].X, Nozzles[i].Y, Nozzles[i].Z, NozzleRadius * NozzleScale(i));
+        var motion = new ShaderMaterial { Shader = _smokeMotion };
+        motion.SetShaderParameter("nozzles", nozzles);
+        motion.SetShaderParameter("count", count);
+        // Trails side by side merge as they widen, so a ship with more nozzles needs fewer billows from each.
+        motion.SetShaderParameter("billowing", 1f / Mathf.Sqrt(count));
+        motion.SetShaderParameter("life_s", SmokeLifetime);
+        motion.SetShaderParameter("gap_s", SmokeLifetime / SmokeAmount);
+        motion.SetShaderParameter("speed", SmokeSpeed);
+        motion.SetShaderParameter("spread", SmokeSpread);
+        motion.SetShaderParameter("swirl", SmokeSwirl);
+        motion.SetShaderParameter("tint", CoreColor);
+        return new GpuParticles3D
         {
-            Amount = SmokeAmount,
+            Amount = SmokeAmount * count,
             Lifetime = SmokeLifetime,
-            LocalCoords = false, // world-anchored: motes keep their own path once emitted
-            ProcessMaterial = procMat,
-            DrawPass1 = new QuadMesh { Size = new Vector2(1f, 1f) }, // shader sets the real size
-            MaterialOverride = ExhaustMaterial,
+            LocalCoords = false,
+            ProcessMaterial = motion,
+            DrawPass1 = new QuadMesh { Size = new Vector2(2f, 2f) }, // corners at ±1; the shader places them
+            MaterialOverride = _smokeLook,
             FixedFps = 0, // Sample the moving nozzle every frame to reduce gaps at speed.
-            Position = pos,
             Emitting = false, // lit only while the afterburner is firing (see ApplyVisual)
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            // Room for the whole trail, turns included: it must not vanish when the ship leaves the picture.
+            // It still sorts by the ship, so the flame stays in front of it.
+            VisibilityAabb = new Aabb(new Vector3(-90f, -90f, -300f), new Vector3(180f, 180f, 310f)),
+            SortingUseAabbCenter = false,
         };
-        _exhausts.Add(exhaust);
-        AddChild(exhaust);
     }
 
     public override void _Process(double delta)
@@ -416,6 +419,17 @@ public partial class EngineGlow : Node3D
         _flicker += dt * 12f; // slow enough that turbulence reads as flow, not a strobe
         _smokeFade = Mathf.Max(0f, _smokeFade - dt); // count down the lingering-smoke window
         ApplyVisual(_shown, _shownBoost);
+        if (_smokeShown != 1f - _smoke.Transparency)
+        {
+            // Godot does not apply Transparency (a cloak, or a ship fading in or out) to this shader.
+            _smokeShown = 1f - _smoke.Transparency;
+            _smoke.SetInstanceShaderParameter("shown", _smokeShown);
+        }
+        if (_smokeSun != Sun.SkyDirection) // one sun per sector, so this moves only on a sector change
+        {
+            _smokeSun = Sun.SkyDirection;
+            _smokeLook!.SetShaderParameter("sun_dir", _smokeSun);
+        }
 
         // Engine pitch rises with throttle; both loops fade in with their drive level
         // (boost only audible while the afterburner is lit).
@@ -484,8 +498,7 @@ public partial class EngineGlow : Node3D
         if (!Visible)
         {
             _light.LightEnergy = 0f;
-            foreach (var ex in _exhausts)
-                ex.Emitting = false;
+            _smoke.Emitting = false;
             return;
         }
 
@@ -545,153 +558,148 @@ public partial class EngineGlow : Node3D
 
         // Exhaust smoke is the afterburner's tell: it only EMITS while boosting, but motes
         // already in the air keep aging out and fading after boost ends (see _smokeFade).
-        for (int i = 0; i < _exhausts.Count; i++)
-        {
-            _exhausts[i].Emitting = burning;
-            _exhausts[i].AmountRatio = Mathf.Lerp(0.55f, 1f, boost);
-            // Keep the motes near their base speed even at full boost: speeding them up just
-            // stretches the plume and washes the spindle out, so stay close to 1.
-            _exhausts[i].SpeedScale = Mathf.Lerp(1f, SmokeBoostSpeedUp, boost);
-        }
-        // The smoke tint only moves with boost, so most frames it is unchanged: skip the write then.
-        // The name is a cached StringName; a string literal here is converted on every call.
-        if (plumeColor != _lastSmokeColor)
-        {
-            _lastSmokeColor = plumeColor;
-            for (int i = 0; i < _exhaustMats.Count; i++)
-                _exhaustMats[i].SetShaderParameter(SmokeColorParam, plumeColor);
-        }
+        _smoke.Emitting = burning;
 
         _light.LightColor = plumeColor;
         _light.LightEnergy = (0.4f + 2.6f * throttle + 1.5f * boost) * flick * glow * _cloakDim;
         _light.OmniRange = LightRange * (0.7f + 0.3f * throttle);
     }
 
-    // Custom particle-process shader for the exhaust smoke. It owns the whole motion+look of a
-    // mote so the shape is explicit and reliable (no ParticleProcessMaterial curve quirks):
-    //
-    //   • At birth (start): bake the nozzle's world-space backward axis into VELOCITY (so the
-    //     mote drifts straight back in WORLD space and keeps that path as the ship flies on),
-    //     and stash that axis + the elapsed time in CUSTOM. Per-mote randomness (angle, size,
-    //     speed) is hashed from the stable particle NUMBER, so it can be recomputed each frame
-    //     without storing it.
-    //   • Each frame (process): bump(t, *_At) is a smooth 0→1→0 hump peaking at *_At.
-    //       - BELL: add a lateral offset = bell_amp * bump(t, bell_at) along a fixed per-mote
-    //         sideways direction — the mote fans out from the axis then re-merges by death.
-    //         (Applied incrementally on top of the engine's VELOCITY integration so the
-    //         world-space backward drift is preserved.)
-    //       - SIZE: scale = base × random × mix(tip, grow, bump(t, grow_at)) — grow then shrink.
-    //       - ALPHA: fade in fast, hold, fade out so the tail dissipates.
-    private const string SmokeShaderCode =
-        @"
-shader_type particles;
+    // Where the motes go. CUSTOM.xyz is half a mote's length along the trail, CUSTOM.w its life so far
+    // (0..1); the basis carries the nozzle radius, COLOR the engine's tint, and COLOR.a
+    // whether it becomes a billow; those are fixed at birth.
+    private const string SmokeMotionCode = """
+        shader_type particles;
 
-uniform float life_s;
-uniform float speed;
-uniform float speed_var;
-uniform float spawn_radius;
-uniform float bell_amp;
-uniform float bell_at;
-uniform float size_base;
-uniform float size_var;
-uniform float grow;
-uniform float grow_at;
-uniform float tip;
-uniform float opacity;
-uniform vec4 smoke_color : source_color;
+        uniform float billowing; // the share of motes that live on as smoke; the rest only feed the fresh jet
+        uniform float life_s;
+        uniform float gap_s; // time between one mote and the next
+        uniform vec4 nozzles[8]; // where on the ship, and its radius
+        uniform int count;
+        uniform float speed;
+        uniform float spread;
+        uniform float swirl;
+        uniform vec4 tint : source_color;
 
-float hash11(float p) {
-	p = fract(p * 0.1031);
-	p *= p + 33.33;
-	p *= p + p;
-	return fract(p);
-}
+        float hash11(float p) {
+            p = fract(p * 0.1031);
+            p *= p + 33.33;
+            p *= p + p;
+            return fract(p);
+        }
 
-// Smooth hump: 0 at t=0 and t=1, 1 at t=at (sine ease on each side).
-float bump(float t, float at) {
-	at = clamp(at, 0.001, 0.999);
-	float u = t < at ? t / at : (1.0 - t) / (1.0 - at);
-	return sin(clamp(u, 0.0, 1.0) * 1.5707963);
-}
+        // Neighbouring motes are pushed almost the same way, so the trail bends instead of scattering.
+        vec3 stir(vec3 p) {
+            return sin(p.yzx * vec3(0.31, 0.27, 0.35) + p.zxy * vec3(0.23, 0.33, 0.29) + vec3(0.0, 2.0, 4.0))
+                + 0.6 * sin(p.zxy * vec3(0.83, 0.71, 0.93) - p.yzx * vec3(0.67, 0.89, 0.61) + vec3(1.0, 5.0, 3.0));
+        }
 
-// Stable per-mote sideways unit vector, perpendicular to the backward axis.
-vec3 lateral_dir(vec3 backward, float n) {
-	float ang = hash11(n * 1.7) * 6.2831853;
-	vec3 up = abs(backward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-	vec3 side = normalize(cross(backward, up));
-	vec3 fwd = cross(backward, side);
-	return side * cos(ang) + fwd * sin(ang);
-}
+        void start() {
+            vec4 nozzle = nozzles[int(NUMBER) % count];
+            float radius = nozzle.w;
+            float n = float(NUMBER);
+            vec3 backward = normalize(mat3(EMISSION_TRANSFORM) * vec3(0.0, 0.0, -1.0));
+            vec3 side = normalize(cross(backward, abs(backward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+            float angle = hash11(n * 1.7) * 6.2831853;
+            vec3 outward = side * cos(angle) + cross(backward, side) * sin(angle);
 
-void start() {
-	float n = float(NUMBER);
-	vec3 backward = normalize(mat3(EMISSION_TRANSFORM) * vec3(0.0, 0.0, -1.0));
-	float spv = (hash11(n * 5.1) * 2.0 - 1.0) * speed_var;
+            TRANSFORM[0].xyz = vec3(radius, 0.0, 0.0);
+            TRANSFORM[1].xyz = vec3(0.0, radius, 0.0);
+            TRANSFORM[2].xyz = vec3(0.0, 0.0, radius);
+            TRANSFORM[3].xyz = (EMISSION_TRANSFORM * vec4(nozzle.xyz, 1.0)).xyz + outward * radius * 0.3 * hash11(n * 7.3);
+            // DELTA is how long before this frame the mote was due: put it where the ship was then, so motes
+            // are evenly spaced at any frame rate. Ignore jumps from respawns or corrections.
+            bool flying = length(EMITTER_VELOCITY) < 1000.0;
+            if (flying)
+                TRANSFORM[3].xyz -= EMITTER_VELOCITY * DELTA;
+            VELOCITY = backward * speed + outward * spread * radius * hash11(n * 5.1);
+            vec3 left_behind = VELOCITY - (flying ? EMITTER_VELOCITY : vec3(0.0));
+            CUSTOM = vec4(left_behind * gap_s, 0.0);
+            TRANSFORM[3].xyz += CUSTOM.xyz * 0.7; // most of the streak starts behind the nozzle, not in the hull
+            COLOR = vec4(tint.rgb, fract(n * 0.618034) < billowing ? 1.0 : 0.0);
+        }
 
-	TRANSFORM[3].xyz = EMISSION_TRANSFORM[3].xyz + lateral_dir(backward, n) * spawn_radius * hash11(n * 7.3);
-	// Fill the distance travelled between frames. Ignore jumps from respawns or corrections.
-	vec3 travel = EMITTER_VELOCITY * DELTA;
-	if (length(travel) < 12.0) {
-		TRANSFORM[3].xyz -= travel * fract(n * 0.618034);
-	}
-	VELOCITY = backward * (speed + spv);
+        void process() {
+            CUSTOM.w = min(CUSTOM.w + DELTA / life_s, 1.0);
+            VELOCITY += stir(TRANSFORM[3].xyz) * swirl * length(TRANSFORM[0].xyz) * DELTA;
+        }
+        """;
 
-	CUSTOM = vec4(backward, 0.0);
-	COLOR = vec4(smoke_color.rgb, 0.0);
-}
+    // How a mote looks. The billows come from the explosions' flipbooks (see ExplosionLayers): how the
+    // smoke is lit from each of six sides, and its opacity. A mote keeps one cell for life.
+    private const string SmokeLookCode = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 
-void process() {
-	vec3 backward = CUSTOM.xyz;
-	float n = float(NUMBER);
-	CUSTOM.w += DELTA;
-	float age = CUSTOM.w;
-	float t = clamp(age / life_s, 0.0, 1.0);
-	float tp = clamp((age - DELTA) / life_s, 0.0, 1.0);
+        uniform sampler2DArray six_a : filter_linear_mipmap; // lit from right, top, back; opacity
+        uniform sampler2DArray six_b : filter_linear_mipmap; // lit from left, bottom, front
+        uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+        uniform float born;
+        uniform float grown;
+        uniform float opacity;
+        instance uniform float shown = 1.0;
 
-	// Lateral bell, added incrementally so the engine's backward VELOCITY integration stands.
-	float d_off = bell_amp * (bump(t, bell_at) - bump(tp, bell_at));
-	TRANSFORM[3].xyz += lateral_dir(backward, n) * d_off;
+        varying flat vec4 mote;   // life so far, half width, opacity, where its billow tears first
+        varying flat vec3 sun_in; // sun direction in the picture's own right/up/toward-camera frame
+        varying flat vec3 cell;   // the billow: column, row, burst
 
-	// Grow-then-shrink size (uniform scale on the billboarded quad).
-	float sr = 1.0 + (hash11(n * 3.3) * 2.0 - 1.0) * size_var;
-	float s = mix(tip, grow, bump(t, grow_at)) * sr * size_base;
-	TRANSFORM[0].xyz = vec3(s, 0.0, 0.0);
-	TRANSFORM[1].xyz = vec3(0.0, s, 0.0);
-	TRANSFORM[2].xyz = vec3(0.0, 0.0, s);
+        void vertex() {
+            float t = INSTANCE_CUSTOM.w;
+            uvec3 h = uvec3(uint(INSTANCE_ID)) * uvec3(1597334677u, 3812015801u, 2798796415u);
+            h = (h ^ (h >> 15u)) * 2246822519u;
+            h ^= h >> 13u;
+            vec3 r = vec3(h >> 8u) / 16777215.0;
 
-	float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.08, 0.95, t));
-	vec3 cool = mix(smoke_color.rgb, vec3(0.12, 0.15, 0.19), 0.85);
-	COLOR = vec4(mix(smoke_color.rgb, cool, smoothstep(0.0, 0.32, t)), opacity * fade);
-}
-";
+            float size = length(MODEL_MATRIX[0].xyz) * mix(born, grown * (0.7 + 0.6 * r.x), sqrt(t));
+            vec3 centre = MODELVIEW_MATRIX[3].xyz;
+            // The streak's direction in the picture, and how much of its length faces the camera.
+            vec3 half_length = mat3(VIEW_MATRIX) * INSTANCE_CUSTOM.xyz * mix(1.0, 0.25, smoothstep(0.0, 0.4, t));
+            vec2 across_view = half_length.xy - centre.xy * half_length.z / min(centre.z, -0.01);
+            float seen = length(across_view);
+            vec2 along = seen > 1e-4 ? across_view / seen : vec2(1.0, 0.0);
+            vec2 side = vec2(-along.y, along.x);
+            VERTEX = centre + half_length * VERTEX.x + vec3(along * VERTEX.x + side * VERTEX.y, 0.0) * size;
 
-    // Project the birth axis onto the screen. Side views get overlapping wisps while
-    // a pilot looking straight down the exhaust sees a round, soft cross-section.
-    private static ShaderMaterial? _exhaustMaterial;
-    private static ShaderMaterial ExhaustMaterial =>
-        _exhaustMaterial ??= new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code =
-                    @"
-shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform;
+            // End on, many motes line up behind each other: thin them, or they would wall off the view.
+            float end_on = 1.0 - clamp(seen / max(length(half_length), 1e-4), 0.0, 1.0);
+            float fade = smoothstep(0.0, 0.015, t) * max(pow(1.0 - t, 1.6) - 0.05, 0.0) * mix(1.0, 0.3, smoothstep(0.2, 0.75, end_on));
+            if (COLOR.a < 0.5)
+                fade *= 1.0 - smoothstep(0.12, 0.3, t); // only feeds the jet
+            mote = vec4(t, size, opacity * shown * fade, r.y);
+            // Some stretches of the trail are thicker than others: motes near each other agree on it.
+            vec3 w = MODEL_MATRIX[3].xyz;
+            float clump = sin(dot(w, vec3(0.41, 0.53, 0.47))) + sin(dot(w, vec3(-0.83, 0.67, 0.92)) + 1.7);
+            mote.z *= mix(1.0, 0.45 + 0.55 * smoothstep(-1.6, 1.1, clump), smoothstep(0.05, 0.4, t));
+            if (fade <= 0.0 || -centre.z < 0.4 * size)
+                VERTEX = vec3(0.0, 0.0, 1e6); // nothing left to see: behind the camera
+            float page = 20.0 + floor(r.z * 18.0);
+            cell = vec3(mod(page, 8.0), floor(page / 8.0), float(INSTANCE_ID % 3));
 
-void vertex() {
-	vec2 axis = (mat3(VIEW_MATRIX) * INSTANCE_CUSTOM.xyz).xy; // projected exhaust direction
-	vec2 p = VERTEX.xy;
-	p += axis * dot(p, axis) * 5.5;
-	VERTEX = MODELVIEW_MATRIX[3].xyz + vec3(p * length(MODEL_MATRIX[0].xyz), 0.0);
-}
+            vec3 sun = mat3(VIEW_MATRIX) * sun_dir;
+            sun_in = vec3(dot(sun.xy, along), dot(sun.xy, side), sun.z);
+        }
 
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float density = max(0.0, 1.0 - dot(p, p));
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * density * density;
-}
-",
-            },
-        };
+        void fragment() {
+            vec2 p = UV * 2.0 - 1.0;
+            float t = mote.x;
+            float streak = (1.0 - p.y * p.y) * (1.0 - p.y * p.y) * (1.0 - p.x * p.x);
+
+            // The smoke fills only the middle of its cell.
+            vec3 at = vec3((cell.xy + 0.5 + p * 0.27) / 8.0, cell.z);
+            vec4 a = texture(six_a, at, 1.0);
+            vec3 b = texture(six_b, at, 1.0).rgb;
+            float cut = 0.03 + 0.4 * t * t + 0.1 * mote.w * t;
+            float billow = smoothstep(cut, cut + 0.7, a.a) * 1.7 * smoothstep(1.0, 0.7, max(abs(p.x), abs(p.y)));
+            // A little haze between the billows holds the trail together.
+            float density = mix(streak * 0.23, billow + streak * 0.14, smoothstep(0.02, 0.25, t)) * mote.z;
+            density *= smoothstep(0.4, 2.5, -VERTEX.z / mote.y); // gone before it can fill the camera
+            density *= mix(0.4, 1.0, smoothstep(5.0, 18.0, -VERTEX.z)); // thin under the pilot's own chase camera
+
+            float lit = dot(mix(b, a.rgb, step(0.0, sun_in)), sun_in * sun_in);
+            vec3 smoke = mix(vec3(0.55), COLOR.rgb, 0.6) * (0.2 + 1.6 * lit * lit);
+            vec3 jet = COLOR.rgb * 1.7;
+            ALBEDO = mix(smoke, jet, exp(-t * 14.0));
+            ALPHA = min(density, 1.0);
+        }
+        """;
 }

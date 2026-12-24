@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -129,6 +130,34 @@ public static class ShipModelLoader
             ? def.ModelLength
             : DefaultModelLength;
 
+    private static Color EngineTint(byte team) => team == 0 ? new Color(0.5f, 0.78f, 1f) : new Color(1f, 0.62f, 0.4f);
+
+    private static bool IsEngine(HardpointDef hp) =>
+        hp.Kind is HardpointKind.MainEngine or HardpointKind.Booster or HardpointKind.Thruster;
+
+    // The glow for a hull of `length` units with these engine hardpoints.
+    public static EngineGlow CreateEngineGlow(IReadOnlyList<HardpointDef> engines, float length, byte team)
+    {
+        // Size the flame off the hull's silhouette length so a Scout's exhaust isn't as big
+        // as a Bomber's, and keep it deliberately small relative to the hull (2026-07-24:
+        // factors cut to a quarter of the originals — at capital scale the old ones read
+        // as a building on fire, not an engine). AFFINE in length, not proportional:
+        // play-testing pure len×factor left the scout ~30% too small while the capital sat
+        // about right, so a +1u floor lifts the small end (fades to nothing at capital
+        // scale) and the ×1.05 nudges the whole curve up a touch.
+        float glowLen = (length + 1f) * 1.05f;
+        return new EngineGlow
+        {
+            Name = "EngineGlow",
+            Nozzles = engines.Select(hp => new Vector3(hp.OffX, hp.OffY, hp.OffZ)).ToArray(),
+            NozzleScales = engines.Select(hp => hp.Kind == HardpointKind.Booster ? BoosterGlowScale : 1f).ToArray(),
+            NozzleRadius = glowLen * 0.025f, // flame mouth radius
+            PlumeLength = glowLen * 0.1375f, // plume length (before the afterburner stretch)
+            LightRange = glowLen * 0.65f, // engine-wash light reach
+            CoreColor = EngineTint(team),
+        };
+    }
+
     // Attach the dynamic engine glow + team trail, reading the nozzle/anchor positions
     // from the class's engine hardpoints. The glow node is handed back to the ship node
     // (PredictionController/RemoteShip) so it can drive throttle each frame; for the LOCAL
@@ -153,7 +182,7 @@ public static class ShipModelLoader
         Node3D visuals = shipNode.GetNodeOrNull<Node3D>("ShipModel") ?? shipNode;
 
         // Hot exhaust tinted toward the team hue so friend/foe still reads in a dogfight.
-        Color hot = team == 0 ? new Color(0.5f, 0.78f, 1f) : new Color(1f, 0.62f, 0.4f);
+        Color hot = EngineTint(team);
         List<HardpointDef>? hardpoints = defs.GetHardpoints(DefId(cls, isPod));
 
         List<Vector3> nozzleOffsets = BuildEngineGlow();
@@ -179,39 +208,10 @@ public static class ShipModelLoader
         // hardpoints always arrives before its ship spawns, see DefRegistry.)
         List<Vector3> BuildEngineGlow()
         {
-            var nozzles = new List<Vector3>();
-            var scales = new List<float>();
-            if (hardpoints != null)
-                foreach (HardpointDef hp in hardpoints)
-                    if (hp.Kind is HardpointKind.MainEngine or HardpointKind.Booster or HardpointKind.Thruster)
-                    {
-                        nozzles.Add(new Vector3(hp.OffX, hp.OffY, hp.OffZ));
-                        scales.Add(hp.Kind == HardpointKind.Booster ? BoosterGlowScale : 1f);
-                    }
-
-            if (!isPod && nozzles.Count > 0)
+            var engines = hardpoints?.Where(IsEngine).ToList() ?? [];
+            if (!isPod && engines.Count > 0)
             {
-                // Size the flame off the hull's silhouette length so a Scout's exhaust isn't as big
-                // as a Bomber's, and keep it deliberately small relative to the hull (2026-07-24:
-                // factors cut to a quarter of the originals — at capital scale the old ones read
-                // as a building on fire, not an engine). AFFINE in length, not proportional:
-                // play-testing pure len×factor left the scout ~30% too small while the capital sat
-                // about right, so a +1u floor lifts the small end (fades to nothing at capital
-                // scale) and the ×1.05 nudges the whole curve up a touch.
-                float glowLen = (TargetLength(defs, cls, isPod) + 1f) * 1.05f;
-                float radius = glowLen * 0.025f; // flame mouth radius
-                float plume = glowLen * 0.1375f; // plume length (before the afterburner stretch)
-                float range = glowLen * 0.65f; // engine-wash light reach
-                var glow = new EngineGlow
-                {
-                    Name = "EngineGlow",
-                    Nozzles = nozzles.ToArray(),
-                    NozzleScales = scales.ToArray(),
-                    NozzleRadius = radius,
-                    PlumeLength = plume,
-                    LightRange = range,
-                    CoreColor = hot,
-                };
+                EngineGlow glow = CreateEngineGlow(engines, TargetLength(defs, cls, isPod), team);
                 visuals.AddChild(glow);
                 switch (shipNode)
                 {
@@ -223,7 +223,7 @@ public static class ShipModelLoader
                         break;
                 }
             }
-            return nozzles;
+            return engines.ConvertAll(hp => new Vector3(hp.OffX, hp.OffY, hp.OffZ));
         }
 
         // Ghostly team-coloured ribbon tracing the ship's path. Anchored at the engine

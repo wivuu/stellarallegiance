@@ -63,7 +63,7 @@ salvage, and the hangar shows no part models.
 | Small turret, at a manned Bomber station | `parts/small-turret.glb` | |
 | Large turret, at a manned capital-ship station | `parts/large-turret.glb` | |
 | Asteroids (13) | `asteroids/*.glb` | |
-| Explosions and wreckage | `fx/` | |
+| Explosions (their smoke is also the booster trail's) and wreckage | `fx/` | |
 
 Alephs, the sky and other effects are drawn in code. The logo, icons and cursors are our own.
 

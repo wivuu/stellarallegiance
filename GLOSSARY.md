@@ -1372,8 +1372,8 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
-  - `client/scripts/FxShowcase.cs` — explosion test bench (`scenes/FxShowcase.tscn`)
-  - `client/scripts/EngineGlow.cs` — engine thrust glow
+  - `client/scripts/FxShowcase.cs` — explosion and booster trail test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`)
+  - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
   - `client/scripts/HitFlash.cs` — hull damage flash
   - `client/scripts/LensFlare.cs` — optical effects
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]
