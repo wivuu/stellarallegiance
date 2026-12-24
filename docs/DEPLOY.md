@@ -104,9 +104,12 @@ community can run one centralized lobby (or one per community) while members ind
 game servers. Both services honor Railway's injected `PORT`.
 
 Both Dockerfiles build from the **repo root** (`server/Dockerfile` needs it for the `shared/`
-project reference; `public-lobby/Dockerfile` matches for uniformity). `railway up` tars the git
-root and won't read a subdirectory config, so each service just sets `RAILWAY_DOCKERFILE_PATH` to
-point at its Dockerfile — no Root Directory setting needed.
+project reference; `public-lobby/Dockerfile` matches for uniformity). Each service sets
+`RAILWAY_DOCKERFILE_PATH` to point at its Dockerfile — no Root Directory setting needed.
+
+Deploy with the `aspire do` steps below, not a bare `railway up`: Railway refuses the whole repo as too
+large (326 MB was rejected on 2026-12-24). The deploy steps upload only the files that service's
+Dockerfile copies, and send the game server's models as collision geometry without textures.
 
 Give both services a **healthcheck** on `/health` (service Settings → Deploy → Healthcheck Path;
 each serves one on `PORT`). Railway then keeps the old deployment serving until the new one

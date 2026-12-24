@@ -1020,5 +1020,43 @@ Console.WriteLine("simmodel codec (hull cache + client collision sidecars):");
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// STRIPPED MODELS: a game server deployed to Railway gets its GLBs reduced to geometry
+// (apphost/Hosting/GlbGeometry.cs). Its hulls and hardpoints must stay bit-identical to the ones clients
+// build from the full file, or it would collide ships differently from what they predict.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string assetsDir = Path.GetDirectoryName(Path.GetDirectoryName(glbPath))!;
+    byte[] noKey = new byte[SimModelCodec.KeyLength];
+    long fullBytes = 0,
+        strippedBytes = 0;
+    foreach (string folder in new[] { "bases", "ships", "asteroids" })
+    {
+        Quat pre = folder == "bases" ? CollisionConfig.BaseModelRotation : default;
+        var different = new List<string>();
+        string[] models = Directory.GetFiles(Path.Combine(assetsDir, folder), "*.glb");
+        foreach (string path in models)
+        {
+            byte[] full = File.ReadAllBytes(path);
+            byte[] stripped = StellarAllegiance.AppHost.Hosting.GlbGeometry.Strip(full, path);
+            fullBytes += full.Length;
+            strippedBytes += stripped.Length;
+            byte[] expected = SimModelCodec.Encode(noKey, SimModel.FromGlb(full, path, pre));
+            byte[] actual = SimModelCodec.Encode(noKey, SimModel.FromGlb(stripped, path, pre));
+            if (!expected.AsSpan().SequenceEqual(actual))
+                different.Add(Path.GetFileName(path));
+        }
+        Check(
+            $"stripped {folder}: {models.Length} models collide exactly like the full files (different: {string.Join(", ", different)})",
+            models.Length > 0 && different.Count == 0
+        );
+    }
+    Check(
+        $"stripping drops the textures ({fullBytes / 1e6:0} MB to {strippedBytes / 1e6:0} MB, expect under a tenth)",
+        strippedBytes < fullBytes / 10
+    );
+}
+
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

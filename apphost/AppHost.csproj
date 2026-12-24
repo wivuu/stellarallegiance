@@ -2,7 +2,7 @@
   <!--
     Aspire AppHost: one `aspire run` boots Postgres -> lobby migrations -> public lobby -> sim server,
     with dashboard commands to launch Godot clients, approve a server's device code, and deploy the
-    lobby/server to Railway. Local-dev only; nothing here ships (see .dockerignore/.railwayignore).
+    lobby/server to Railway. Local-dev only; nothing here ships (see .dockerignore).
     Run with `aspire run` (or `aspire start` in the background) from the repo root - never `dotnet run`.
   -->
   <PropertyGroup>
