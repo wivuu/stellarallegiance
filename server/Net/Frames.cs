@@ -790,9 +790,9 @@ public static class Frames
         return rows?.ToArray() ?? System.Array.Empty<TurretRecord>();
     }
 
-    // ~1.5 s at 20 Hz: keep emitting 0-count frames this long after the last active build so a lossy
+    // ~1.5 s: keep emitting 0-count frames this long after the last active build so a lossy
     // client is guaranteed to see the drop and fade its build sphere out.
-    public const uint ConstructorBuildEmptyGraceTicks = 30;
+    public const uint ConstructorBuildEmptyGraceTicks = Simulation.TickHz * 3 / 2;
 
     // Each constructor drone actively aligning/sinking/building. Null when idle past the grace window.
     public static ConstructorBuildsMessage? ConstructorBuilds(Simulation sim)

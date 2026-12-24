@@ -2,7 +2,7 @@
 
 The **Godot 4.8 (C#/.NET 11) game client**. It renders the world, takes input, and runs
 client-side prediction — but it is **never** authoritative. It predicts the local ship,
-interpolates remote ships, and reconciles everything against the authoritative 20 Hz snapshots
+interpolates remote ships, and reconciles everything against the authoritative 30 Hz snapshots
 streamed by [`server/`](../server). All content (world layout, ship/asteroid catalogs, tuning
 defs) is downloaded from the server at connect time; the client ships with no baked gameplay
 constants.

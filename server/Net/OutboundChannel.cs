@@ -66,7 +66,7 @@ internal sealed class OutboundStats
         Log.OutboundQueuePressure(log, dropped - _lastDropLogged, parked - _lastParkedLogged);
         _lastDropLogged = dropped;
         _lastParkedLogged = parked;
-        _nextDropLogTick = tick + 100; // ~5 s at 20 Hz between reports
+        _nextDropLogTick = tick + 5 * Sim.Simulation.TickHz; // ~5 s between reports
     }
 }
 
@@ -81,7 +81,7 @@ internal sealed class OutboundChannel
     // a lost YouAre deadlocks the relaunch flow (client retries MsgSpawn forever, server drops
     // each as "already flying"). Reliable frames that miss the queue park in PendingControl and
     // retry next tick; lossy frames (snapshots, keepalives) just drop.
-    private const int QueueDepth = 64;
+    private const int QueueDepth = 96;
 
     private readonly IClientTransport _transport;
     private readonly Channel<OutFrame> _queue;

@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 #Requires -Version 7.3
 # Build and run the standalone authoritative sim server (server/). It hosts the lobby and the
-# 20 Hz match; clients connect directly by ip:port and download all content from it.
+# 30 Hz match; clients connect directly by ip:port and download all content from it.
 #
 # By DEFAULT it publishes itself to the hosted public lobby (PUBLIC_LOBBY, default
 # https://stellarlobby.wivuu.com)

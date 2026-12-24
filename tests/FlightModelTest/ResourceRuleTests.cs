@@ -52,7 +52,7 @@ static class ResourceRuleTests
         EquipmentId = 16,
         Slot = EquipmentDef.SlotCloak,
         Name = "Sig Cloak 1",
-        EnergyDrain = 115f,
+        EnergyDrain = 105f,
         MaxCloaking = 0.625f,
         OnRate = 0.25f,
         OffRate = 0.25f,
@@ -100,17 +100,17 @@ static class ResourceRuleTests
             rs.MaxEnergy == 1200f * 1.2f
                 && rs.MaxEnergy == 1440f
                 && rs.RechargePerTick == 60f * FlightModel.Dt
-                && rs.RechargePerTick == 3f
+                && rs.RechargePerTick == 2f
                 && rs.MaxAmmo == 720
                 && rs.MinAmmoPerShot == 2
                 && rs.AmmoPerCharge == 1000
                 && rs.AmmoReloadTicks == 40
                 && rs.HasCloak
-                && rs.CloakDrainPerTick == 115f * FlightModel.Dt
+                && rs.CloakDrainPerTick == 105f * FlightModel.Dt
                 && rs.CloakMax == 0.625f
-                && rs.CloakOnStep == 819
-                && rs.CloakOffStep == 819,
-            "StatsFor: pool × team MaxEnergy (1200 × 1.2 = 1440 exactly), 3/tick recharge, cloak drain per tick, 819-level ramps, ammo pack",
+                && rs.CloakOnStep == 546
+                && rs.CloakOffStep == 546,
+            "StatsFor: pool × team MaxEnergy (1200 × 1.2 = 1440 exactly), 2/tick recharge, cloak drain per tick, 546-level ramps, ammo pack",
             $"StatsFor: {rs}"
         );
         var bare = ShipResources.StatsFor(Hull(), null, 1f, 0, null);
@@ -335,50 +335,50 @@ static class ResourceRuleTests
         ShipResources.EnergyStep(ref b, noCloak, false, true);
         ShipResources.EnergyStep(ref c, neutral, false, true);
         Check(
-            a.Energy == 1003f && b.Energy == 1440f && c.Energy == 1200f,
-            "EnergyStep: +3/tick recharge, clamped to MaxEnergy — and clamped DOWN when the maximum shrinks",
+            a.Energy == 1002f && b.Energy == 1440f && c.Energy == 1200f,
+            "EnergyStep: +2/tick recharge, clamped to MaxEnergy — and clamped DOWN when the maximum shrinks",
             $"EnergyStep recharge: {a.Energy} {b.Energy} {c.Energy}"
         );
 
         var gone = new ShipPools { Energy = 100f, Cloak = 40000 };
         ShipResources.EnergyStep(ref gone, noCloak, true, true);
         Check(
-            gone.Cloak == 0 && gone.Energy == 103f,
+            gone.Cloak == 0 && gone.Energy == 102f,
             "EnergyStep: no cloak part → level 0 at once and no drain, even with the cloak bit held",
             $"EnergyStep no part: {gone}"
         );
 
-        // Ramp up: 819 levels per tick to the 0.625 target (40959), drawing 5.75/tick against a 3/tick
-        // recharge — every value a multiple of 0.25, so exact.
+        // Ramp up: 546 levels per tick to the 0.625 target (40959), drawing 3.5/tick against a 2/tick
+        // recharge — every value a multiple of 0.5, so exact.
         int target = (int)(rs.CloakMax * ShipResources.CloakFull);
         var p = ShipResources.Full(rs, 0);
         bool up = target == 40959;
         int ticksToFull = 0;
-        for (int k = 1; k <= 60; k++)
+        for (int k = 1; k <= 90; k++)
         {
             ShipResources.EnergyStep(ref p, rs, true, true);
-            up &= p.Cloak == Math.Min(target, 819 * k) && p.Energy == 1437f - 2.75f * k;
+            up &= p.Cloak == Math.Min(target, 546 * k) && p.Energy == 1438f - 1.5f * k;
             if (ticksToFull == 0 && p.Cloak == target)
                 ticksToFull = k;
         }
         Check(
-            up && ticksToFull == 51,
-            $"EnergyStep: cloak ramps +819/tick to {target} in {ticksToFull} ticks and holds; energy drains net 2.75/tick",
+            up && ticksToFull == 76,
+            $"EnergyStep: cloak ramps +546/tick to {target} in {ticksToFull} ticks and holds; energy drains net 1.5/tick",
             $"EnergyStep ramp up: {p}, full after {ticksToFull}"
         );
 
-        // Ramp down: released, it keeps drawing until the level reaches 0 (51 ticks), then recharges.
+        // Ramp down: released, it keeps drawing until the level reaches 0 (76 ticks), then recharges.
         float e0 = p.Energy;
         bool down = true;
-        for (int j = 1; j <= 51; j++)
+        for (int j = 1; j <= 76; j++)
         {
             ShipResources.EnergyStep(ref p, rs, false, true);
-            down &= p.Cloak == Math.Max(0, target - 819 * j) && p.Energy == e0 - 2.75f * j;
+            down &= p.Cloak == Math.Max(0, target - 546 * j) && p.Energy == e0 - 1.5f * j;
         }
         float atZero = p.Energy;
         ShipResources.EnergyStep(ref p, rs, false, true);
         Check(
-            down && p.Cloak == 0 && p.Energy == atZero + 3f,
+            down && p.Cloak == 0 && p.Energy == atZero + 2f,
             "EnergyStep: a released cloak drains WHILE ramping down (incl. the tick it reaches 0), then stops drawing",
             $"EnergyStep ramp down: {p}"
         );
@@ -387,15 +387,15 @@ static class ResourceRuleTests
         // by (energy / need)²; a held cloak then sheds level down to that target and sits on it.
         var s = new ShipPools { Energy = 0f, Cloak = (ushort)target };
         ShipResources.EnergyStep(ref s, rs, true, true);
-        bool firstTick = s.Energy == 0f && s.Cloak == target - 819;
+        bool firstTick = s.Energy == 0f && s.Cloak == target - 546;
         float r = rs.RechargePerTick / rs.CloakDrainPerTick;
         float starvedMax = rs.CloakMax;
         starvedMax *= r * r;
         int starvedTarget = (int)(starvedMax * ShipResources.CloakFull);
-        for (int k = 0; k < 60; k++)
+        for (int k = 0; k < 90; k++)
             ShipResources.EnergyStep(ref s, rs, true, true);
         Check(
-            firstTick && s.Energy == 0f && s.Cloak == starvedTarget && starvedTarget > 0 && starvedTarget < target - 819,
+            firstTick && s.Energy == 0f && s.Cloak == starvedTarget && starvedTarget > 0 && starvedTarget < target - 546,
             $"EnergyStep: a starved cloak spends the pool and settles at (E/need)² of its max (level {starvedTarget})",
             $"EnergyStep starved: {s}, expected level {starvedTarget}"
         );
@@ -405,7 +405,7 @@ static class ResourceRuleTests
         var idle = new ShipPools { Energy = 100f };
         ShipResources.EnergyStep(ref idle, rs, false, true);
         Check(
-            off.Energy == 1440f && off.Cloak == 819 && idle.Energy == 103f && idle.Cloak == 0,
+            off.Energy == 1440f && off.Cloak == 546 && idle.Energy == 102f && idle.Cloak == 0,
             "EnergyStep: energy disabled pins the pool full and the cloak ramps without drawing; an idle cloak draws nothing",
             $"EnergyStep disabled/idle: {off} {idle}"
         );

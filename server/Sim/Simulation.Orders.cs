@@ -541,7 +541,7 @@ public sealed partial class Simulation
     }
 
     // ---- The obedience goal (PigDecide chain, right after TryRescue) ----
-    // Emits only existing plan kinds so the 20 Hz PigExecute half needs no changes. Returning null
+    // Emits only existing plan kinds so the 30 Hz PigExecute half needs no changes. Returning null
     // AFTER removing the order = "complete, revert to autonomy" — the rest of the chain takes over
     // this same brain tick.
     private PigPlan? TryObeyOrder(in PigContext ctx)

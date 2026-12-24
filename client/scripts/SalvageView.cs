@@ -22,7 +22,7 @@ public partial class SalvageView : Node3D
     private const float TargetLength = 2.0f;
 
     // How fast the rendered node eases toward the dead-reckoned authoritative position (MissileView's
-    // rate — a correction resolves in a frame or two at the 20 Hz stream cadence without a pop).
+    // rate — a correction resolves in a frame or two at the 30 Hz stream cadence without a pop).
     private const float EaseRate = 18f;
 
     // Below this speed² the item is treated as PARKED: the dead-reckoning baseline stops advancing so
@@ -30,9 +30,9 @@ public partial class SalvageView : Node3D
     // exact number only decides when the visual stops drifting, never where the item is.
     private const float RestSpeedSq = 0.04f;
 
-    // How much lifespan is left when the item starts blinking (10 s at 20 Hz) — the pilot's cue that
+    // How much lifespan is left when the item starts blinking (10 s) — the pilot's cue that
     // this piece is about to expire.
-    private const ushort BlinkTicks = 200;
+    private const ushort BlinkTicks = 10 * (ushort)FlightModel.TickRate;
 
     // Blink rate while expiring: 2 Hz, i.e. a visible flash every half second.
     private const float BlinkHz = 2f;

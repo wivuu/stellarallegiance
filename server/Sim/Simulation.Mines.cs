@@ -15,9 +15,9 @@ public sealed partial class Simulation
 {
     // Speed the field deals its full authored DPS at (u/s) and the multiplier cap are authored in
     // world.yaml (`combat:` → WorldCombatTuning.MineSpeedRef / MineMaxSpeedMult), read via _combat.
-    // Min ticks between hit-FX pings for one victim (~0.4s at 20 Hz) so a plow-through pops a few
+    // Min ticks between hit-FX pings for one victim (~0.4 s) so a plow-through pops a few
     // explosions rather than one every tick.
-    private const uint MineFxIntervalTicks = 8;
+    private const uint MineFxIntervalTicks = TickHz * 2 / 5;
 
     // A deployed minefield: a pseudo-random cloud of up to CloudCount mines whose LOCAL offsets are
     // regenerated from Seed via the shared MinefieldLayout (server sim + client agree). AliveMask

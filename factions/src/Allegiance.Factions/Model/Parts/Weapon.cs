@@ -23,7 +23,7 @@ public record Weapon : Part
     /// <summary>
     /// Rounds drawn from the ship's <see cref="Hull.MaxAmmo"/> magazine per shot; a shot the
     /// magazine can't cover doesn't fire. 0 = no ammo. Same per-second rule as
-    /// <see cref="EnergyPerShot"/> (IGC cAmmoPerShot × fire-interval-ticks ÷ (20 × dtimeBurst),
+    /// <see cref="EnergyPerShot"/> (IGC cAmmoPerShot × fire-interval-ticks ÷ (30 × dtimeBurst),
     /// rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that
     /// mounts it.
     /// </summary>

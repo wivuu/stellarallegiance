@@ -5,7 +5,7 @@
 # drift) and the mounted mass (counts against the hull's payload-capacity, like a gun's mass).
 # The RELOAD (time to pull the next charge out of the hold) is NOT authored here — it rides the
 # carried expendable's `load-time` (seconds) and widens this cadence into one window:
-# max(fire-interval-ticks, round(load-time*20)). Raising fire-interval-ticks alone still works
+# max(fire-interval-ticks, round(load-time*30)). Raising fire-interval-ticks alone still works
 # exactly as before; the expendable's load-time is what the HUD labels RELOADING.
 # weapon-id shares the namespace with weapons.yaml guns (0-2/9-11/12-14/15-17 = the gun lines).
 #
@@ -36,7 +36,7 @@ launchers:
     amount: 6
     expendable-id: mrm-seeker-1
     weapon-id: 3
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     obsoleted-by-techs: [seeker-2]
     successor-part-id: seeker-rack-2
@@ -47,7 +47,7 @@ launchers:
     amount: 6
     expendable-id: mrm-seeker-2
     weapon-id: 18
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     required-techs: [seeker-2]
     obsoleted-by-techs: [seeker-3]
@@ -59,7 +59,7 @@ launchers:
     amount: 6
     expendable-id: mrm-seeker-3
     weapon-id: 19
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     required-techs: [seeker-3]
 
@@ -71,7 +71,7 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-1
     weapon-id: 4
-    fire-interval-ticks: 10
+    fire-interval-ticks: 15
     required-capabilities: [base]
     obsoleted-by-techs: [quickfire-2]
     successor-part-id: quickfire-rack-2
@@ -82,7 +82,7 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-2
     weapon-id: 20
-    fire-interval-ticks: 10
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [quickfire-2]
     obsoleted-by-techs: [quickfire-3]
@@ -94,7 +94,7 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-3
     weapon-id: 21
-    fire-interval-ticks: 10
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [quickfire-3]
 
@@ -118,7 +118,7 @@ launchers:
     amount: 8
     expendable-id: srm-anti-base-1
     weapon-id: 5
-    fire-interval-ticks: 60
+    fire-interval-ticks: 90
     required-capabilities: [base]
     obsoleted-by-techs: [anti-base-2]
     successor-part-id: anti-base-rack-2
@@ -129,7 +129,7 @@ launchers:
     amount: 8
     expendable-id: srm-anti-base-2
     weapon-id: 22
-    fire-interval-ticks: 60
+    fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [anti-base-2]
     obsoleted-by-techs: [anti-base-3]
@@ -141,7 +141,7 @@ launchers:
     amount: 8
     expendable-id: srm-anti-base-3
     weapon-id: 23
-    fire-interval-ticks: 50
+    fire-interval-ticks: 75
     required-capabilities: [base]
     required-techs: [anti-base-3]
 
@@ -153,7 +153,7 @@ launchers:
     amount: 6
     expendable-id: srm-dumbfire-1
     weapon-id: 24
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     obsoleted-by-techs: [dumbfire-2]
     successor-part-id: dumbfire-rack-2
@@ -164,7 +164,7 @@ launchers:
     amount: 6
     expendable-id: srm-dumbfire-2
     weapon-id: 25
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     required-techs: [dumbfire-2]
     obsoleted-by-techs: [dumbfire-3]
@@ -176,7 +176,7 @@ launchers:
     amount: 6
     expendable-id: srm-dumbfire-3
     weapon-id: 26
-    fire-interval-ticks: 30
+    fire-interval-ticks: 45
     required-capabilities: [base]
     required-techs: [dumbfire-3]
 
@@ -192,7 +192,7 @@ launchers:
     amount: 1
     expendable-id: counter-1
     weapon-id: 6
-    fire-interval-ticks: 40
+    fire-interval-ticks: 60
     required-capabilities: [base]
     obsoleted-by-techs: [chaff-2]
     successor-part-id: counter-dispenser-2
@@ -203,7 +203,7 @@ launchers:
     amount: 1
     expendable-id: counter-2
     weapon-id: 27
-    fire-interval-ticks: 40
+    fire-interval-ticks: 60
     required-capabilities: [base]
     required-techs: [chaff-2]
     obsoleted-by-techs: [chaff-3]
@@ -215,7 +215,7 @@ launchers:
     amount: 1
     expendable-id: counter-3
     weapon-id: 28
-    fire-interval-ticks: 40
+    fire-interval-ticks: 60
     required-capabilities: [base]
     required-techs: [chaff-3]
 
@@ -226,7 +226,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-1
     weapon-id: 7
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     obsoleted-by-techs: [mine-2]
     successor-part-id: prox-mine-dispenser-2
@@ -237,7 +237,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-2
     weapon-id: 29
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [mine-2]
     obsoleted-by-techs: [mine-3]
@@ -249,7 +249,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-3
     weapon-id: 30
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [mine-3]
 
@@ -260,7 +260,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-1
     weapon-id: 8
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     obsoleted-by-techs: [probe-2]
     successor-part-id: ews-probe-dispenser-2
@@ -271,7 +271,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-2
     weapon-id: 31
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [probe-2]
     obsoleted-by-techs: [probe-3]
@@ -283,6 +283,6 @@ launchers:
     amount: 1
     expendable-id: ews-probe-3
     weapon-id: 32
-    fire-interval-ticks: 100
+    fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [probe-3]

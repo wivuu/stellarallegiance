@@ -416,7 +416,7 @@ public sealed class World
         // Collapse the aleph gate graph into an all-pairs next-hop table (players route multi-hop across
         // sectors, not just through a single direct gate). The graph is tiny (~2-10 nodes); deterministic
         // (lowest gate Id breaks equal-hop ties, no Random, no dictionary-order dependence) so it is safe
-        // to consult from the 20Hz sim step.
+        // to consult from the 30Hz sim step.
         BuildSectorRouting();
     }
 

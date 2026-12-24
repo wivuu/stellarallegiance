@@ -30,7 +30,7 @@ public sealed partial class Simulation
         public uint WeaponId; // probe-kind WeaponDef (ProbeSightRadius/ProbeLifespanSec/ModelName)
         public uint SectorId;
         public Vec3 Pos;
-        public uint ExpireAtTick; // deploy tick + WeaponDef.ProjectileLifeTicks (ProbeLifespanSec × 20)
+        public uint ExpireAtTick; // deploy tick + WeaponDef.ProjectileLifeTicks (ProbeLifespanSec × TickRate)
         public float Health; // remaining hit points (seeded from WeaponDef.ProbeHitPoints; 0 = invulnerable)
     }
 

@@ -1237,7 +1237,7 @@ Simulation.ShipSim MinerAt(Vec3 pos, uint sector, float ore = 0f) =>
 content.World.FogOfWar = false;
 
 // Loop tuning: fat rocks (hold fills first), fast harvest, short offload — the whole loop fits
-// well inside one paycheck window (PaycheckSeconds 60 ⇒ 1200 ticks) so credit deltas are pure ore.
+// well inside one paycheck window (PaycheckSeconds 60 ⇒ 1800 ticks) so credit deltas are pure ore.
 // He3 density is a SEEDING knob now: pair LoopMining() with LoopSeeding(count) in FieldConfig.
 WorldMiningTuning LoopMining() =>
     new()
@@ -1274,7 +1274,7 @@ void StepAndCollect(Simulation sim)
         offloaded = false,
         relaunched = false,
         sameRock = false;
-    for (int i = 0; i < 1100; i++)
+    for (int i = 0; i < 1650; i++)
     {
         StepAndCollect(sim);
         var row = sim.MinerSlotsView()[0];
@@ -1374,9 +1374,9 @@ void StepAndCollect(Simulation sim)
     var sim = new Simulation(w, content);
     sim.StartMatch();
 
-    // No eligible rock (sector 2 unauthorized) ⇒ the miner reports idle and stays docked. 30 ticks: past
+    // No eligible rock (sector 2 unauthorized) ⇒ the miner reports idle and stays docked. 45 ticks: past
     // the match-start launch hold (2 vision passes + 1 tick) and the next 5 Hz brain tick.
-    for (int i = 0; i < 30; i++)
+    for (int i = 0; i < 45; i++)
         StepAndCollect(sim);
     var row = sim.MinerSlotsView()[0];
     Check(
@@ -1409,7 +1409,7 @@ void StepAndCollect(Simulation sim)
             break;
         }
     }
-    // Credit delta may include paychecks on a >1200-tick run — the offload NOTICE is the ore proof.
+    // Credit delta may include paychecks on a >1800-tick run — the offload NOTICE is the ore proof.
     if (!(offloaded && reachedField))
         foreach (var line in trail)
             Console.WriteLine($"  [trail19] {line}");
@@ -2015,7 +2015,7 @@ if (retreatSim is { } rsim)
 //      MinerSlot. Restores the delay this suite zeroed above. ----
 {
     var minerDef = content.Ships.First(s => s.ClassId == 4);
-    minerDef.OrderTimeSeconds = 3; // 3s = 60 ticks at 20 Hz
+    minerDef.OrderTimeSeconds = 3; // 3s = 90 ticks at 30 Hz
     try
     {
         var cfg = FieldConfig(LoopMining(), seeding: LoopSeeding(4), radius: 500f);
@@ -2025,7 +2025,7 @@ if (retreatSim is { } rsim)
         w.TeamStates[0].Credits = 100_000; // fund the buy
         sim.EnqueueMinerBuy(0);
         for (int i = 0; i < 15; i++)
-            sim.Step(); // drain the buy + a few ticks (well under the 60-tick delay)
+            sim.Step(); // drain the buy + a few ticks (well under the 90-tick delay)
         // While producing: the order is NOT yet a MinerSlot (only the free seed is), but it counts
         // toward the cap and shows in the constructor roster as a ProducesMiner Producing (state 0) row.
         bool producing = sim.ConstructorStatesView().Any(r => r.ProducesMiner && r.State == 0);
@@ -2034,8 +2034,8 @@ if (retreatSim is { } rsim)
             "a bought miner PRODUCES in the shared queue (counts toward cap, roster row, not yet a MinerSlot)",
             $"produce routing wrong (count {sim.MinerCount(0)}, slots {sim.MinerSlotsView().Count}, producing {producing})"
         );
-        for (int i = 0; i < 70; i++)
-            sim.Step(); // step past the 60-tick order-time → graduate
+        for (int i = 0; i < 100; i++)
+            sim.Step(); // step past the 90-tick order-time → graduate
         bool graduated = sim.MinerSlotsView().Count == 2 && !sim.ConstructorStatesView().Any(r => r.ProducesMiner);
         Check(
             graduated && sim.MinerCount(0) == 2,

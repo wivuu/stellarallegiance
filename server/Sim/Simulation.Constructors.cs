@@ -650,7 +650,7 @@ public sealed partial class Simulation
                     }
                     // Aligning is the only TIMED pre-build phase (the station's align-time-seconds);
                     // ToRock->Aligning, Approaching->Sinking, and Sinking->Building are DISTANCE-gated
-                    // in ConstructorExecute (20 Hz). The sink backstop lives there too (same method
+                    // in ConstructorExecute (30 Hz). The sink backstop lives there too (same method
                     // that would stall).
                     if (
                         slot.State == ConstructorState.Aligning
@@ -730,7 +730,7 @@ public sealed partial class Simulation
         Events.ConstructorChanged = true;
     }
 
-    // ---- Steering (20 Hz, via InputFor). Synthesized inputs never fire. ----
+    // ---- Steering (30 Hz, via InputFor). Synthesized inputs never fire. ----
 
     private float ConstructorHoldDistance(float rockR) => MathF.Max(rockR * 1.1f, rockR + World.ShipRadius + 6f);
 
@@ -748,7 +748,7 @@ public sealed partial class Simulation
     private ulong ConstructorEmbeddedRock(ShipSim s)
     {
         // Approaching is included: the phase ENDS by touching the rock, and the contact resolver must
-        // not bounce the drone off at that boundary before the 20 Hz state flip lands.
+        // not bounce the drone off at that boundary before the 30 Hz state flip lands.
         if (
             ConstructorSlotFor(s) is ConstructorSlot slot
             && slot.State

@@ -4,7 +4,7 @@ using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 
 // Bot swarm for the standalone sim server. Each bot: Hello (no secret/name), pick a team, ready-up,
-// then — once the match is Active — a Spawn (Scout: the only hull unlocked at match start) and 20 Hz
+// then — once the match is Active — a Spawn (Scout: the only hull unlocked at match start) and 30 Hz
 // Input frames (full thrust, a slow per-bot yaw weave, trigger held), deliberately sent EVERY
 // tick (worst-case ingest; real clients send on change). A bot whose ship dies asks to spawn again.
 // Run the server with --autostart so the match goes live as soon as the bots ready up. Tracks
@@ -126,7 +126,7 @@ async Task RunBot(int idx, CancellationToken ct)
             ct
         );
 
-        // 20 Hz loop: request a spawn once the match is Active (retry until our ship lands),
+        // 30 Hz loop: request a spawn once the match is Active (retry until our ship lands),
         // then stream input frames: thrust 1, slow sinusoidal yaw weave (per-bot phase so the
         // swarm disperses into a furball instead of a conga line), trigger held.
         uint tick = 0;
@@ -142,7 +142,7 @@ async Task RunBot(int idx, CancellationToken ct)
                 await Task.Delay(1, ct).ContinueWith(_ => { });
                 continue;
             }
-            next += 50.0;
+            next += FlightModel.Dt * 1000.0;
 
             if (!spawned)
             {

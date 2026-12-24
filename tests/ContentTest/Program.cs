@@ -106,7 +106,7 @@ if (scoutModel is not null)
 }
 var scoutW = stock.Weapons.First(w => w.WeaponId == GameContent.ScoutWeaponId);
 Check(
-    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 4 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
+    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
     "loader parsed the PW Gat Gun 1 (weapon-id 0)",
     $"gat gun 1 wrong (dmg {scoutW.Damage}, fire {scoutW.FireIntervalTicks}, spread {scoutW.SpreadRad})"
 );
@@ -277,12 +277,12 @@ Check(
     seekerW.Kind == WeaponKind.Missile
         && seekerW.Damage == 45f
         && seekerW.ProjectileSpeed == 90f
-        && seekerW.ProjectileLifeTicks == 160
+        && seekerW.ProjectileLifeTicks == 240
         && seekerW.ProjectileRadius == 1f
         && seekerW.Mass == 4f
-        && seekerW.FireIntervalTicks == 30
+        && seekerW.FireIntervalTicks == 45
         && seekerW.MagazineSize == 6
-        && seekerW.LockTicks == 40
+        && seekerW.LockTicks == 60
         && seekerW.LockAngleRad == 0.5f
         && seekerW.LockRange == 1200f
         && seekerW.MissileAccel == 40f
@@ -316,7 +316,7 @@ Check(
     chaffW.Kind == WeaponKind.Chaff
         && chaffW.ChaffStrength == 1f
         && chaffW.DecoyRadius == 60f
-        && chaffW.ProjectileLifeTicks == 60
+        && chaffW.ProjectileLifeTicks == 90
         && chaffW.CargoId == 3
         && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
@@ -328,10 +328,10 @@ var mineW = stock.Weapons.First(w => w.WeaponId == 7);
 Check(
     mineW.Kind == WeaponKind.Mine
         && mineW.MineCloudCount == 64
-        && mineW.MineArmTicks == 20
+        && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
         && mineW.BlastPower == 60f
-        && mineW.ProjectileLifeTicks == 1200
+        && mineW.ProjectileLifeTicks == 1800
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
@@ -344,7 +344,7 @@ Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 4800f
         && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProjectileLifeTicks == 24000
+        && probeW.ProjectileLifeTicks == 36000
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
@@ -391,11 +391,11 @@ Check(
 var dumbfireW = stock.Weapons.First(w => w.WeaponId == 24);
 Check(
     dumbfireW.Kind == WeaponKind.Missile
-        && dumbfireW.LockTicks == 10
+        && dumbfireW.LockTicks == 15
         && dumbfireW.LockRange == 800f
         && System.MathF.Abs(dumbfireW.MissileTurnRateRad - (67f * System.MathF.PI / 180f)) < 0.0001f
         && !dumbfireW.CanDamageBase,
-    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 10) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
+    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 15) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
     $"dumbfire weapon wrong (lockTicks {dumbfireW.LockTicks}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
 );
 
@@ -475,18 +475,18 @@ Check(
 );
 
 // Ammo pack (cargo-id 6): the fuel pod's twin — AmmoPerCharge 1000 (IGC amount) marks it an ammo
-// item, loads over 2 s (40 ticks) out of the hold; every other cargo item projects AmmoPerCharge 0.
+// item, loads over 2 s (60 ticks) out of the hold; every other cargo item projects AmmoPerCharge 0.
 var ammoPack = stock.CargoItems.First(c => c.CargoId == 6);
 Check(
     ammoPack.AmmoPerCharge == 1000
         && ammoPack.FuelPerCharge == 0f
         && ammoPack.Mass == 1f
         && ammoPack.ChargesPerPack == 1
-        && ammoPack.ReloadTicks == 40
+        && ammoPack.ReloadTicks == 60
         && ammoPack.Glyph == "◓"
         && ammoPack.ModelName == "ammo-pack"
         && stock.CargoItems.Where(c => c.CargoId != 6).All(c => c.AmmoPerCharge == 0),
-    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 40-tick load, ammo-pack) and left the rest at 0",
+    "loader projected the ammo pack (cargo-id 6: AmmoPerCharge 1000, mass 1, 60-tick load, ammo-pack) and left the rest at 0",
     $"ammo pack wrong (ammo {ammoPack.AmmoPerCharge}, fuel {ammoPack.FuelPerCharge}, mass {ammoPack.Mass}, load {ammoPack.ReloadTicks}, glyph '{ammoPack.Glyph}', model {ammoPack.ModelName})"
 );
 
@@ -935,7 +935,7 @@ Check(
         && !nanite1.CanDamageBase
         && nanite1.Damage > 0f
         && nanite1.RequiredTechIdx.Length == 0
-        && nanite1.FireIntervalTicks == 10
+        && nanite1.FireIntervalTicks == 15
         && nanite3.IsHealing
         && nanite3.RequiredTechIdx.Length == 1
         && nanite3.RequiredTechIdx[0] == nanite3Idx

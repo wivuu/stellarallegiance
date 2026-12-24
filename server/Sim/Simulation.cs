@@ -7,7 +7,7 @@ using static StellarAllegiance.Shared.Vec3;
 
 namespace SimServer.Sim;
 
-// The authoritative 20 Hz match simulation, ported from the module's SimulateTick
+// The authoritative 30 Hz match simulation, ported from the module's SimulateTick
 // (module/spacetimedb/Lib.cs) + TryFire/FirstEntryTime (Weapons.cs) onto plain process
 // memory: no datastore, no transactions, no per-row serialization — Step() touches only
 // arrays and dictionaries. Single-threaded by design (the sim thread owns all state);
@@ -17,7 +17,7 @@ namespace SimServer.Sim;
 // PIG drones, match phases/lobby. Death here is a simple timed respawn at the team base.
 public sealed partial class Simulation
 {
-    public const uint TickHz = 20;
+    public const uint TickHz = (uint)FlightModel.TickRate;
     private const int ShotRingSize = 64; // > max ProjectileLifeTicks
 
     public const byte PodClass = 255; // reserved "class" selecting the Pod flight profile
@@ -483,7 +483,7 @@ public sealed partial class Simulation
         public readonly uint[] InputRingTick = new uint[InputRingSize]; // 0 = empty slot
     }
 
-    public const int InputRingSize = 64;
+    public const int InputRingSize = 96;
 
     // An in-flight guided missile. A separate entity from ShipSim (own list, no flight-model
     // integration): turn-rate-limited pure pursuit in StepMissiles, direct-Power damage on impact.

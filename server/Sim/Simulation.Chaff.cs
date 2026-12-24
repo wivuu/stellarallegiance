@@ -32,6 +32,10 @@ public sealed partial class Simulation
         public float DecoyRadius; // u radius within which a missile can be decoyed onto this puff
     }
 
+    // Velocity a puff keeps per SECOND (0.95^20; ChaffFx coasts its decoy on the same curve), and per tick.
+    private const float ChaffDragPerSecond = 0.3584859f;
+    private static readonly float ChaffDragPerTick = MathF.Pow(ChaffDragPerSecond, FlightModel.Dt);
+
     // Live chaff puffs (appended by TryDropChaff, stepped in StepChaff). One-shot broadcast on spawn
     // (Events.ChaffSpawned); the client animates + expires them locally (D2 — no gone message).
     private readonly List<ChaffSim> _chaff = new();
@@ -78,7 +82,7 @@ public sealed partial class Simulation
         foreach (var c in _chaff)
         {
             c.Pos += c.Vel * dt;
-            c.Vel *= 0.95f; // drag: the puff coasts to a near-stop and hangs in space
+            c.Vel *= ChaffDragPerTick; // drag: the puff coasts to a near-stop and hangs in space
             if (tick >= c.ExpireAtTick)
                 (remove ??= new()).Add(c);
         }

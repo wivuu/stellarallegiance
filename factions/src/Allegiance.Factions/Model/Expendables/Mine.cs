@@ -26,6 +26,6 @@ public record Mine : Expendable
     public int CloudCount { get; set; }
 
     /// <summary>Field arm delay, in seconds — mines are inert until this elapses (projected onto
-    /// WeaponDef.MineArmTicks after ×20 tick conversion).</summary>
+    /// WeaponDef.MineArmTicks after ×TickRate tick conversion).</summary>
     public double ArmDelay { get; set; }
 }

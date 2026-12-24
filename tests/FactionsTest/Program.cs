@@ -143,8 +143,8 @@ Check(
 var gatGun1 = stock.Weapons.Single(w => w.Id == "gat-gun-1");
 Check(
     gatGun1.WeaponId == 0
-        && gatGun1.FireIntervalTicks == 4
-        && gatGun1.ProjectileLifeTicks == 20
+        && gatGun1.FireIntervalTicks == 6
+        && gatGun1.ProjectileLifeTicks == 30
         && gatGun1.Dispersion == 0.005,
     "stock PW Gat Gun 1 carries weapon-id + tick ballistics + dispersion",
     $"stock gat gun 1 wrong (id {gatGun1.WeaponId}, fire {gatGun1.FireIntervalTicks}, disp {gatGun1.Dispersion})"
@@ -163,7 +163,7 @@ Check(
     nanite1.WeaponId == 15
         && nanite1.IsHealing
         && !nanite1.CanDamageBase
-        && nanite1.FireIntervalTicks == 10
+        && nanite1.FireIntervalTicks == 15
         && nanite1.Mass == 2
         && !gatGun1.IsHealing,
     "stock ER Nanite 1 carries is-healing + weapon-id 15 + 10-tick cadence + mass 2 (Gat stays non-healing)",
@@ -301,7 +301,7 @@ var missileRack = stock.Launchers.Single(l => l.Id == "seeker-rack-1");
 Check(
     missileRack.WeaponId == 3
         && missileRack.Amount == 6
-        && missileRack.FireIntervalTicks == 30
+        && missileRack.FireIntervalTicks == 45
         && missileRack.ExpendableId == "mrm-seeker-1"
         && missileRack.Mass == 4,
     "stock seeker-rack-1 carries weapon-id + amount + fire-interval-ticks",
@@ -332,7 +332,7 @@ var torpedoRack = stock.Launchers.Single(l => l.Id == "anti-base-rack-1");
 Check(
     torpedoRack.WeaponId == 5
         && torpedoRack.Amount == 8
-        && torpedoRack.FireIntervalTicks == 60
+        && torpedoRack.FireIntervalTicks == 90
         && torpedoRack.ExpendableId == "srm-anti-base-1",
     "stock anti-base-rack-1 carries weapon-id + amount + fire-interval-ticks + resolves to the torpedo",
     $"stock anti-base-rack-1 wrong (weapon-id {torpedoRack.WeaponId}, amount {torpedoRack.Amount}, fire {torpedoRack.FireIntervalTicks}, expendable {torpedoRack.ExpendableId})"
@@ -355,7 +355,7 @@ var quickfireRack = stock.Launchers.Single(l => l.Id == "quickfire-rack-1");
 Check(
     quickfireRack.WeaponId == 4
         && quickfireRack.Amount == 6
-        && quickfireRack.FireIntervalTicks == 10
+        && quickfireRack.FireIntervalTicks == 15
         && quickfireRack.ExpendableId == "mrm-quickfire-1"
         && quickfireRack.Mass == 2,
     "stock quickfire-rack-1 carries weapon-id + amount + fire-interval-ticks + mass 2 (dropped from 3)",
@@ -392,10 +392,10 @@ var mineDispenser = stock.Launchers.Single(l => l.Id == "prox-mine-dispenser-1")
 Check(
     decoyDispenser.WeaponId == 6
         && decoyDispenser.ExpendableId == "counter-1"
-        && decoyDispenser.FireIntervalTicks == 40
+        && decoyDispenser.FireIntervalTicks == 60
         && mineDispenser.WeaponId == 7
         && mineDispenser.ExpendableId == "prox-mine-1"
-        && mineDispenser.FireIntervalTicks == 100,
+        && mineDispenser.FireIntervalTicks == 150,
     "stock chaff/mine dispensers carry weapon-id + expendable-id + cadence",
     $"dispensers wrong (chaff wid {decoyDispenser.WeaponId} exp {decoyDispenser.ExpendableId}, mine wid {mineDispenser.WeaponId} exp {mineDispenser.ExpendableId})"
 );

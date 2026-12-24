@@ -642,9 +642,9 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     public int TurretBoltsSeen { get; private set; }
 
     // How old (in ticks, against TurretsMessage.Tick) a station's fire stamp may be and still draw a
-    // bolt — the same 8-tick window BoltRenderer.SpawnTurretBolt rewinds the muzzle over. uint
+    // bolt — the same window BoltRenderer.SpawnTurretBolt rewinds the muzzle over. uint
     // subtraction: a stamp "ahead" of the frame wraps huge and is rejected too.
-    private const uint StaleTurretFireTicks = 8;
+    private const uint StaleTurretFireTicks = BoltRenderer.MaxFireRewindTicks;
 
     public string TurretDebug(ulong shipId)
     {

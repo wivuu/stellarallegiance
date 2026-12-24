@@ -39,6 +39,9 @@ public sealed class BoltRenderer
     // from within/against the hull, and is killed silently rather than sparked on itself.
     private const float ImpactEps = 1e-3f;
 
+    // How far back (ticks, ~0.4 s) a shot's muzzle is rewound to where the ship was when it fired.
+    public const uint MaxFireRewindTicks = 2 * (uint)FlightModel.TickRate / 5;
+
     // Cyan shield-bubble tint (#37E0FF), matching the HUD SHLD arc; alpha sets the flash's base opacity.
     private static readonly Color ShieldFlashTint = new(0.216f, 0.878f, 1f, 0.3f);
     private static readonly Color HealSparkTint = new(0.35f, 1f, 0.5f, 1f); // ER Nanite heal-impact spark (green)
@@ -106,7 +109,9 @@ public sealed class BoltRenderer
         // LastInputTick while the shot left at LastFireTick. Rewind the ship along its (constant-velocity
         // approximation) path to the fire tick so the muzzle sits where the ship was when it fired.
         uint ticksPast =
-            row.LastInputTick > row.LastFireTick ? System.Math.Min(row.LastInputTick - row.LastFireTick, 8u) : 0u;
+            row.LastInputTick > row.LastFireTick
+                ? System.Math.Min(row.LastInputTick - row.LastFireTick, MaxFireRewindTicks)
+                : 0u;
         Vec3 firePos = state.Pos - state.Vel * (ticksPast * FlightModel.Dt);
 
         _firedScratch.Clear();
@@ -180,7 +185,8 @@ public sealed class BoltRenderer
         {
             // Same catch-up rewind SpawnBoltFor does: the row's position is at LastInputTick while the
             // shot left at fireTick, so walk the ship back along its path to the muzzle it fired from.
-            uint ticksPast = row.LastInputTick > fireTick ? System.Math.Min(row.LastInputTick - fireTick, 8u) : 0u;
+            uint ticksPast =
+                row.LastInputTick > fireTick ? System.Math.Min(row.LastInputTick - fireTick, MaxFireRewindTicks) : 0u;
             Vec3 firePos = state.Pos - state.Vel * (ticksPast * FlightModel.Dt);
             fwd = state.Rot.Rotate(aimShipLocal);
             pivot = firePos + state.Rot.Rotate(off);

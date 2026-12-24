@@ -10,7 +10,7 @@ using StellarAllegiance.Shared;
 //  is missing. A rear-mounted EngineGlow, tuned from the WeaponDef's trail knobs, gives the
 //  missile a small booster plume + smoke contrail (throttle pinned so it always burns).
 //
-//  Motion: missiles stream at the full snapshot rate (20 Hz) but there's no RemoteShip-style
+//  Motion: missiles stream at the full snapshot rate (30 Hz) but there's no RemoteShip-style
 //  interpolation buffer — instead we dead-reckon the last authoritative pos along its velocity
 //  each frame and EASE the rendered node toward that, so a corrected snapshot nudges rather
 //  than pops. The hull orients along its velocity vector.
@@ -22,7 +22,7 @@ public partial class MissileView : Node3D
     private const float TargetLength = 1.5f;
 
     // How fast the rendered node eases toward the dead-reckoned authoritative position. High
-    // enough that a correction resolves within a frame or two at 20 Hz without a visible pop.
+    // enough that a correction resolves within a frame or two at 30 Hz without a visible pop.
     private const float EaseRate = 18f;
 
     // Team, kept for the impact-blast tint when the missile detonates (WorldRenderer looks it up).

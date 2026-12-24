@@ -354,7 +354,7 @@ public sealed partial class Simulation
             }
     }
 
-    // ---- Brain (5 Hz): lifecycle + target selection; MinerExecute re-steers at 20 Hz ----
+    // ---- Brain (5 Hz): lifecycle + target selection; MinerExecute re-steers at 30 Hz ----
 
     private void MinerBrainStep(uint tick)
     {
@@ -794,7 +794,7 @@ public sealed partial class Simulation
         slot.Ship = s;
     }
 
-    // ---- Steering (20 Hz, via InputFor). Synthesized inputs never set fire/dispense flags —
+    // ---- Steering (30 Hz, via InputFor). Synthesized inputs never set fire/dispense flags —
     // a miner is unarmed by content AND by construction. ----
 
     // The station-keeping distance FROM ROCK CENTER a miner holds while harvesting: the asteroid's

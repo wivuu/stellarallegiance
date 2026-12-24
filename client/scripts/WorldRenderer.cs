@@ -569,7 +569,7 @@ public partial class WorldRenderer
     // out of the last match's results into the hangar.
     public bool RolledOver { get; private set; }
 
-    private const uint RollOverTicks = 40; // 2 s; nobody readies up that fast, and snapshots can go missing
+    private const uint RollOverTicks = 2 * (uint)FlightModel.TickRate; // 2 s; nobody readies up that fast, and snapshots can go missing
     private uint? _lastEndedTick; // survives the world rebuild between the two matches
 
     // The camera's last shot of the match (MatchFinale); CameraRig poses from it while it is Active.

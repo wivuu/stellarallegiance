@@ -9,13 +9,13 @@
 
 
 A 3D multiplayer space-combat game: a **Godot client** rendering and predicting flight, and a
-**standalone .NET sim server** that runs the authoritative 20 Hz simulation *and* hosts the
+**standalone .NET sim server** that runs the authoritative 30 Hz simulation *and* hosts the
 lobby. Clients connect directly to a server by `ip:port` and download everything they need
 (world, content defs, live state) from it — there is no database to stand up.
 
 ```
 client/        Godot 4.8 (C#/.NET 11) — rendering, input, client-side prediction
-server/        .NET 11 console — authoritative 20 Hz sim + lobby host (the only gameplay authority)
+server/        .NET 11 console — authoritative 30 Hz sim + lobby host (the only gameplay authority)
 public-lobby/  .NET 11 web — PUBLIC LOBBY: player accounts + game-server registry + WebRTC signaling + match ladder (Postgres/Orleans)
 shared/        deterministic FlightModel + content defs, compiled into BOTH client and server
 tools/         simbot (load bot swarm), asteroid-gen (mesh catalog)

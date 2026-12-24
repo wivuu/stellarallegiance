@@ -1093,7 +1093,7 @@ sim.Step();
         "ConstructorBuilds: idle inside the grace window → empty frame (not null)",
         "ConstructorBuilds grace"
     );
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
         sim.Step();
     Check(
         Protocol.BuildConstructorBuilds(sim) is null,

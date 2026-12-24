@@ -283,7 +283,7 @@ namespace StellarAllegiance.Shared
         // Authored on the missile expendable + its launcher and projected here
         // (FactionsContentProjection.ProjectLauncher); the missile sim + client render read them.
         public byte MagazineSize; // rounds the launcher spawns with (Launcher.Amount)
-        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*20))
+        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*TickRate))
         public float LockAngleRad; // half-angle of the lock cone, radians
         public float LockRange; // max lock range, u (missile MaxLock)
         public float MissileAccel; // booster acceleration, u/s^2
@@ -305,7 +305,7 @@ namespace StellarAllegiance.Shared
         public float DecoyRadius; // chaff: u radius within which a missile can be decoyed onto this puff
         public float MineCloudRadius; // mine: u radius the field scatters its cloud of mines within
         public byte MineCloudCount; // mine: mines scattered per deploy (<= 64, seed-based aliveMask)
-        public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*20))
+        public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*TickRate))
         public float MineTriggerRadius; // mine: u proximity radius each armed mine triggers within
 
         // Radar signature of the deployed field (0 authored -> 1.0 at projection). SERVER-ONLY —
@@ -366,7 +366,7 @@ namespace StellarAllegiance.Shared
         public uint SucceededByWeaponId = uint.MaxValue;
 
         // Sim ticks to LOAD the next charge out of the hold after this launcher/dispenser is used
-        // (round(expendable load-time * 20)); 0 = instant (legacy). Cargo-fed kinds only — a Bolt gun
+        // (round(expendable load-time * TickRate)); 0 = instant (legacy). Cargo-fed kinds only — a Bolt gun
         // feeds from no hold and always projects 0. The usable-again gate is
         // FireCadence.LoadIntervalTicks(FireIntervalTicks, ReloadTicks) — ONE rule, read by the
         // server gates and the HUD's RELOADING readout. Streamed after SucceededByWeaponId so every
@@ -383,7 +383,7 @@ namespace StellarAllegiance.Shared
         // Per-shot resource costs (equipment PR), streamed after RoundMass. A shot fires only if the
         // ship's energy pool (ShipClassDef.MaxEnergy) and magazine (ShipClassDef.MaxAmmo) cover them.
         // Bolt guns only — every other kind projects 0. Authored so the drain per SECOND matches
-        // Allegiance at our cadence: IGC cost × FireIntervalTicks ÷ (20 × IGC dtimeBurst).
+        // Allegiance at our cadence: IGC cost × FireIntervalTicks ÷ (30 × IGC dtimeBurst).
         public float EnergyPerShot;
         public ushort AmmoPerShot;
     }
@@ -413,7 +413,7 @@ namespace StellarAllegiance.Shared
         public string Description = "";
         public float FuelPerCharge; // afterburner fuel restored per consumed charge; 0 = not a fuel item
 
-        // Sim ticks a charge takes to LOAD out of the hold (round(load-time * 20)); 0 = instant
+        // Sim ticks a charge takes to LOAD out of the hold (round(load-time * TickRate)); 0 = instant
         // (legacy). Only fuel items read it today — a dispenser's load time rides its WeaponDef
         // (WeaponDef.ReloadTicks), since that is where its cadence already lives. Streamed after
         // FuelPerCharge (v36).

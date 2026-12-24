@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 //  One container node under WorldRenderer that owns the live chaff decoys. GameNetClient decodes
 //  MsgChaff and WorldRenderer.NetSpawnChaff forwards here. Each decoy is the authored chaff model
 //  (assets/chaff/<ModelName>.glb, e.g. counter) — a physical canister that drifts with the wire
-//  velocity, brakes with the same 0.95/tick drag the server applies, tumbles as it coasts, and
+//  velocity, brakes with the same drag the server applies, tumbles as it coasts, and
 //  shrinks away over the tail of the chaff WeaponDef's ProjectileLifeTicks (there is no gone-message
 //  — D2 — the decoy self-frees when its life elapses). A soft additive billboard puff is the
 //  fallback only when the GLB is missing. Sector-gated like the rest of the world (a decoy dropped
@@ -24,9 +24,9 @@ public partial class ChaffFx : Node3D
     // SalvageView re-scale this same puff.
     private const float PuffQuadSize = 6f;
 
-    // ~20 Hz sim-tick drag applied per real-time second (0.95 per 1/20 s ⇒ 0.95^(20·dt) per frame),
+    // Velocity kept per second (Simulation.ChaffDragPerSecond), applied as DragPerSecond^dt per frame,
     // so the client decoy coasts to a stop on the same curve as the server ChaffSim.
-    private const float DragPerTick = 0.95f;
+    private const float DragPerSecond = 0.3584859f;
 
     // Fraction of life after which the decoy starts shrinking out (0.7 → last 30% fades by scale).
     private const float FadeStart = 0.7f;
@@ -89,7 +89,7 @@ public partial class ChaffFx : Node3D
             return;
 
         int viewSector = SectorOf();
-        float dragThisFrame = Mathf.Pow(DragPerTick, (float)delta * 20f);
+        float dragThisFrame = Mathf.Pow(DragPerSecond, (float)delta);
 
         for (int i = _decoys.Count - 1; i >= 0; i--)
         {

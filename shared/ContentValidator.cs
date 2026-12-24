@@ -58,8 +58,8 @@ namespace StellarAllegiance.Shared
                             $"cargo item {c.CargoId} (\"{c.Name}\") has both FuelPerCharge and AmmoPerCharge — a pack refills one pool"
                         );
                     // A load time long enough to outlive a sortie is content authored in the wrong
-                    // unit (seconds vs ticks); the sim clock is 20 Hz, so 1200 ticks is a minute.
-                    if (c.ReloadTicks > 1200)
+                    // unit (seconds vs ticks); a minute is the most a load may take.
+                    if (c.ReloadTicks > 60 * FlightModel.TickRate)
                         errors.Add(
                             $"cargo item {c.CargoId} (\"{c.Name}\") has ReloadTicks {c.ReloadTicks} (> 60 s) — check the authored load-time"
                         );

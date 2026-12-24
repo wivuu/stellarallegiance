@@ -42,7 +42,7 @@ public partial record struct ShipPools
     // which alone writes it (loadEndTick − tick). It makes the load EXACT on the wire: a load a
     // gunner's shots or a salvaged pack started, which the pilot's prediction never saw commit, is
     // read straight off the row (loadEndTick = LastInputTick + AmmoLoadLeft). ContentValidator caps
-    // a pack's load at 1200 ticks, so a u16 always holds it.
+    // a pack's load at a minute (1800 ticks), so a u16 always holds it.
     public ushort AmmoLoadLeft;
 }
 

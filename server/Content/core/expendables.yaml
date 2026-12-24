@@ -8,7 +8,7 @@
 # CargoItemDef; the missile racks below carry their own magazine (launchers.yaml amount) instead.
 #
 # load-time (SECONDS, core Allegiance field) is how long a charge takes to come out of the hold once
-# the previous one is spent — the RELOAD. Projected to ticks (round(load-time*20)) onto the launcher's
+# the previous one is spent — the RELOAD. Projected to ticks (round(load-time*30)) onto the launcher's
 # WeaponDef, and for the pure-cargo packs (fuel pod, ammo pack — no launcher) onto their CargoItemDef.
 # The slot is usable again after max(fire-interval-ticks, load-time-in-ticks): one window, longest
 # wins, so 0/omitted keeps the legacy cadence-only behavior. EVERY TIER MUST AUTHOR IT —

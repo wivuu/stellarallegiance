@@ -211,8 +211,8 @@ Simulation.ShipSim duelAttacker,
 
     // Shrink the window and age past it. CreditWindowTicks is read LIVE off the tuning, so this
     // retune takes effect without stepping the full stock 10 seconds.
-    Weights(sim).CreditWindowSeconds = 0.25f; // 5 ticks
-    for (int i = 0; i < 12; i++)
+    Weights(sim).CreditWindowSeconds = 0.25f; // 8 ticks
+    for (int i = 0; i < 18; i++)
     {
         Park(attacker, attackerPos);
         Park(victim, victimPos);

@@ -62,7 +62,7 @@ was started (args + the launcher's env vars) and exits with a scripted code. Use
 
 ### `simbot/` — bot swarm
 A .NET console load generator that spins up N WebSocket bots against the sim server (wire
-protocol single-sourced in `shared/Net/Wire.cs`). Each bot does Hello → ready-up → Spawn, then sends 20 Hz input frames **every
+protocol single-sourced in `shared/Net/Wire.cs`). Each bot does Hello → ready-up → Spawn, then sends 30 Hz input frames **every
 tick** (worst-case ingest). `--orbit` keeps the swarm packed in one sector for sustained
 worst-case AOI overlap; it tracks received snapshot bytes/rate and the freshest server tick to
 report both directions of the pipe. Run the server with `--autostart` so the match goes live as

@@ -561,8 +561,8 @@ public static class Collide
     // relative to the base center (face fields are in that same base-local, already-world-scaled
     // frame). Iterates EVERY face — a base may author N doors (each a group of 5 markers). The
     // inward-slack depth window [−dockFaceDepth, +shipRadius] keeps a fast ship (worst case Scout
-    // ~8 world units/tick at 20 Hz) from tunneling the thin plane between ticks: the window spans
-    // dockFaceDepth+shipRadius ≈ 12 ≥ 8 with margin.
+    // ~5.3 world units/tick at 30 Hz) from tunneling the thin plane between ticks: the window spans
+    // dockFaceDepth+shipRadius ≈ 12 ≥ 5.3 with margin.
     //
     // These position-only overloads answer "is this POINT in a door window" (validators, tests,
     // launch placement). The LIVE dock/skip path is the (d, vel, ...) overload below: since bases

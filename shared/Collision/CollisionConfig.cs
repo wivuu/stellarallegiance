@@ -30,7 +30,7 @@ public static class CollisionConfig
     // docking FACE test (Collide.IntersectsDockFace). The lateral extent is now authored in the GLB
     // (the 4 boundary markers per door), so only this depth constant lives here. Window along the
     // face normal = [−DockFaceDepth, +ShipRadius] ⇒ depth+ShipRadius = 12 world units, ≥ the worst-
-    // case single-tick travel (Scout 160 u/s at 20 Hz = 8) so a fast ship can't tunnel the thin face.
+    // case single-tick travel (Scout 160 u/s at 30 Hz = 5.3) so a fast ship can't tunnel the thin face.
     public const float DockFaceDepth = 9f;
 
     // Docking angle-of-attack gate (2026-07-22 dock-distinct): the face window above only admits a

@@ -11,7 +11,7 @@ namespace SimServer.Sim;
 // PigSlot tracks lifecycle (squad waves / death -> pod) and behaviour.
 //
 // Clients NEVER predict drones (they render them from authoritative snapshots), so the AI
-// carries no cross-runtime determinism contract — plain MathF + a 5 Hz decision/20 Hz steer
+// carries no cross-runtime determinism contract — plain MathF + a 5 Hz decision/30 Hz steer
 // split is fine (the module ran the same split across PigBrainTick / PigExecute).
 public sealed partial class Simulation
 {
@@ -176,7 +176,7 @@ public sealed partial class Simulation
         public uint PatrolSector;
     }
 
-    // What the brain DECIDED for one drone this cycle; PigExecute re-steers from it at 20 Hz.
+    // What the brain DECIDED for one drone this cycle; PigExecute re-steers from it at 30 Hz.
     private struct PigPlan
     {
         public byte Kind;
@@ -968,7 +968,7 @@ public sealed partial class Simulation
         return new Vec3((float)(Math.Cos(ang) * rad), y, (float)(Math.Sin(ang) * rad));
     }
 
-    // ---- The EXECUTION half (20 Hz): cached decision -> this tick's flight input ----
+    // ---- The EXECUTION half (30 Hz): cached decision -> this tick's flight input ----
     private ShipInputState PigExecute(ShipSim me, uint tick)
     {
         if (!_pigDecisions.TryGetValue(me.ShipId, out var d))

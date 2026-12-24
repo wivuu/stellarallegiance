@@ -4,7 +4,7 @@ using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
 // The GUNNER's half of a crewed ship (v42 crews slice 2): free mouse aim from a teammate's turret
-// station and the trigger that fires it. The pilot's ShipController equivalent — same 20 Hz sample
+// station and the trigger that fires it. The pilot's ShipController equivalent — same 30 Hz sample
 // cadence, same send-on-change + keepalive, same local fire prediction — but it steers an ORIENTATION,
 // not a ship, and the server clamps that orientation into the station's arc.
 //
@@ -40,11 +40,11 @@ using StellarAllegiance.Ui;
 // hands it back when the ride ends with no hull to fly.
 public partial class TurretController : Node
 {
-    private const int TargetLead = 3; // ticks ahead of authority, like ShipController's default
+    private const int TargetLead = 5; // ticks ahead of authority, like ShipController's default
     private const float SlewGain = 0.08f;
     private const float MaxSlew = 0.30f;
-    private const int MaxStepsPerFrame = 5;
-    private const uint KeepaliveTicks = 10; // ~0.5 s — the server holds the last aim between sends
+    private const int MaxStepsPerFrame = 8;
+    private const uint KeepaliveTicks = (uint)FlightModel.TickRate / 2; // ~0.5 s — the server holds the last aim between sends
     private const float AimEpsilon = 1e-3f; // smallest aim move worth a frame on the wire
 
     // Read by CameraRig (the gun cam), the HUD subject seam and the barrel view, in the cross-system
@@ -474,7 +474,7 @@ public partial class TurretController : Node
         _statFrames = _statLimited = 0;
     }
 
-    // The 20 Hz half: send the held aim/trigger on change (or on the keepalive) and predict our own
+    // The 30 Hz half: send the held aim/trigger on change (or on the keepalive) and predict our own
     // bolts, both in the same prediction-tick space the pilot's input uses so the cadence gate agrees
     // with the one the server will apply.
     private void StepSend(ulong shipId, HardpointDef hp, WeaponDef? gun, double delta)

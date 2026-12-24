@@ -657,17 +657,18 @@ static class Program
     static bool Near(float a, float b) => Math.Abs(a - b) <= Tol;
 
     // Golden values — recorded from the canonical M0 Allegiance model (200-tick
-    // RunSequence above). Regenerated for the M0 flight-model rework.
-    const float GOLDEN_POS_X = 322.4554f,
-        GOLDEN_POS_Y = 36.674164f,
-        GOLDEN_POS_Z = 453.73428f;
-    const float GOLDEN_VEL_X = 46.985027f,
-        GOLDEN_VEL_Y = 9.789256f,
-        GOLDEN_VEL_Z = 71.76047f;
-    const float GOLDEN_ROT_X = 0.10109462f,
-        GOLDEN_ROT_Y = 0.52838504f,
-        GOLDEN_ROT_Z = 0.43981338f,
-        GOLDEN_ROT_W = 0.71913385f;
+    // RunSequence above). Regenerated for the M0 flight-model rework, then for the
+    // 30 Hz tick (same 200 ticks, now 6.7 s of flight).
+    const float GOLDEN_POS_X = 130.33734f,
+        GOLDEN_POS_Y = 24.991692f,
+        GOLDEN_POS_Z = 278.94116f;
+    const float GOLDEN_VEL_X = 29.897636f,
+        GOLDEN_VEL_Y = 6.7325006f,
+        GOLDEN_VEL_Z = 70.4232f;
+    const float GOLDEN_ROT_X = 0.08463341f,
+        GOLDEN_ROT_Y = 0.3876277f,
+        GOLDEN_ROT_Z = 0.30465162f,
+        GOLDEN_ROT_W = 0.8658923f;
     const float GOLDEN_ANGVEL_X = 0.2617994f,
         GOLDEN_ANGVEL_Y = -0.3500468f,
         GOLDEN_ANGVEL_Z = 0.08726647f;

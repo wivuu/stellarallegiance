@@ -624,7 +624,7 @@
           },
           "energy-per-shot": {
             "type": "number",
-            "description": "Energy drawn from the ship\u0027s MaxEnergy pool per shot; a shot the pool can\u0027t cover doesn\u0027t fire. 0 = free. Our guns fire at their own cadence, so the stock value keeps Allegiance\u0027s drain per SECOND: IGC energyPerShot \u00D7 fire-interval-ticks \u00F7 (20 \u00D7 IGC dtimeBurst). Must be \u003E= 0 and fit the pool of every hull that mounts it."
+            "description": "Energy drawn from the ship\u0027s MaxEnergy pool per shot; a shot the pool can\u0027t cover doesn\u0027t fire. 0 = free. Our guns fire at their own cadence, so the stock value keeps Allegiance\u0027s drain per SECOND: IGC energyPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 IGC dtimeBurst). Must be \u003E= 0 and fit the pool of every hull that mounts it."
           },
           "dispersion": {
             "type": "number",
@@ -632,7 +632,7 @@
           },
           "ammo-per-shot": {
             "type": "integer",
-            "description": "Rounds drawn from the ship\u0027s MaxAmmo magazine per shot; a shot the magazine can\u0027t cover doesn\u0027t fire. 0 = no ammo. Same per-second rule as EnergyPerShot (IGC cAmmoPerShot \u00D7 fire-interval-ticks \u00F7 (20 \u00D7 dtimeBurst), rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that mounts it."
+            "description": "Rounds drawn from the ship\u0027s MaxAmmo magazine per shot; a shot the magazine can\u0027t cover doesn\u0027t fire. 0 = no ammo. Same per-second rule as EnergyPerShot (IGC cAmmoPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 dtimeBurst), rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that mounts it."
           },
           "projectile-id": {
             "type": [

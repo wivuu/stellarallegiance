@@ -59,7 +59,7 @@ public partial class RemoteShip : Node3D
 
     // Smoothed authoritative velocity (u/s, Godot space) for the target-lead indicator
     // (TargetMarkers). The value comes straight from the Ship row (`Ship.Vel`) rather
-    // than being finite-differenced from positions — differencing 20 Hz snapshots over
+    // than being finite-differenced from positions — differencing 30 Hz snapshots over
     // their jittery arrival-time delta was noisy enough to make the lead reticle jump
     // even in straight-line flight. The row velocity is exact but still arrives in
     // ~18.7 Hz steps at irregular times, so _Process eases Velocity toward the latest
@@ -105,7 +105,7 @@ public partial class RemoteShip : Node3D
     public float MaxEnergy => _defs != null && _teams != null ? _defs.MaxEnergy(Team, (byte)Class, IsPod, _teams) : 0f;
     public int MaxAmmo => _defs != null ? _defs.MaxAmmo((byte)Class, IsPod) : 0;
 
-    // The shimmer actually shown: eased toward the row's level (20 Hz steps of the u16 ramp) so the
+    // The shimmer actually shown: eased toward the row's level (30 Hz steps of the u16 ramp) so the
     // hull fades smoothly; re-applied now and then while cloaked so a node added under the model
     // later (a turret barrel) joins the effect. Stopped for good once the ship is fading out.
     private const float CloakEaseRate = 10f; // 1/s

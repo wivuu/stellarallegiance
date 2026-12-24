@@ -1,7 +1,7 @@
 # simbot
 
 Headless bot swarm for load-testing the sim server. Each bot connects over WebSocket and does
-Hello -> ready-up -> Spawn (alternating Scout/Fighter), then sends 20 Hz input frames **every**
+Hello -> ready-up -> Spawn (alternating Scout/Fighter), then sends 30 Hz input frames **every**
 tick — deliberately worst-case ingest, since real clients only send on change.
 
 ```bash

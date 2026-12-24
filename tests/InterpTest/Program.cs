@@ -1,6 +1,6 @@
 // InterpTest — offline, deterministic smoothness harness for remote-ship rendering.
 //
-// Feeds the PRODUCTION MotionInterpolator (linked from client/scripts) a 20 Hz stream of
+// Feeds the PRODUCTION MotionInterpolator (linked from client/scripts) a 30 Hz stream of
 // authoritative samples that went through the REAL wire quantizers, then evaluates it at 60 fps
 // under controlled clock imperfections, and measures what a viewer would see:
 //   • kink  — per-frame velocity discontinuity |Δ²p| of the RENDERED path, minus the truth's own
@@ -335,7 +335,7 @@ static Sample QuantizeFine(Sample s)
 
 public static class H
 {
-    public const double TickMs = 50.0;
+    public const double TickMs = MotionInterpolator.MsPerTick;
     public const double FrameMs = 1000.0 / 60.0;
     public const int Frames = 60 * 30; // 30 s per run
     public const int Warm = 60 * 8; // steady-state window starts here (past any clock seed-in / lag fit warm-up)

@@ -392,10 +392,10 @@ ShipInputState Fire() => new() { Firing = true };
         "premise: the Scout didn't get its Nanite"
     );
     var client = NewClient(sim, s);
-    var t = Drive(sim, s, client, ticks: 700, lead: 0, clientInput: _ => Fire());
+    var t = Drive(sim, s, client, ticks: 1050, lead: 0, clientInput: _ => Fire());
     Check(
         Exact(t) && t.Fires > 40,
-        $"Nanite Scout, trigger held 700 ticks: every pre-fire snapshot, end pool and stamp matched the server exactly ({Describe(t)})",
+        $"Nanite Scout, trigger held 1050 ticks: every pre-fire snapshot, end pool and stamp matched the server exactly ({Describe(t)})",
         $"Nanite drain diverged ({Describe(t)})"
     );
     Check(
@@ -417,14 +417,14 @@ ShipInputState Fire() => new() { Firing = true };
         sim,
         s,
         client,
-        ticks: 1150,
+        ticks: 1725,
         lead: 0,
         clientInput: _ => Fire(),
         afterServerStep: _ => sawLoading |= s.AmmoLoadEndTick != 0 && client.mirror.LoadEndTick == s.AmmoLoadEndTick
     );
     Check(
         Exact(t) && packs > 0 && s.Pools.AmmoPacks == 0,
-        $"Enh Fighter, three Gats held 1150 ticks with {packs} pack charge(s): exact every tick through dry → commit → load → refill → dry ({Describe(t)})",
+        $"Enh Fighter, three Gats held 1725 ticks with {packs} pack charge(s): exact every tick through dry → commit → load → refill → dry ({Describe(t)})",
         $"ammo chain diverged ({Describe(t)}, packs left {s.Pools.AmmoPacks})"
     );
     Check(
@@ -442,13 +442,13 @@ foreach (int lead in new[] { 0, 5 })
     var s = Spawn(sim, 1, 0, ClassScout, equipment: [(EquipmentDef.SlotCloak, cloak.EquipmentId)]);
     var client = NewClient(sim, s);
     int full = (int)(cloak.MaxCloaking * ShipResources.CloakFull);
-    // Cloak held (and the Gat firing) for 700 ticks — past the ~524 it takes Sig Cloak 1 to drain an
-    // Iron Scout's 1440 net of recharge — then released for 200.
+    // Cloak held (and the Gat firing) for 1050 ticks — past the ~790 it takes Sig Cloak 1 to drain an
+    // Iron Scout's 1440 net of recharge — then released for 300.
     uint start = sim.Tick;
-    var t = Drive(sim, s, client, ticks: 900, lead: lead, clientInput: tick => new ShipInputState
+    var t = Drive(sim, s, client, ticks: 1350, lead: lead, clientInput: tick => new ShipInputState
     {
         Firing = true,
-        Cloak = tick <= start + 700,
+        Cloak = tick <= start + 1050,
     });
     Check(
         (lead == 0 ? Exact(t) : t.PredMismatches == 0 && t.ResyncTicks.Count == 0) && t.PeakCloak == full,
@@ -468,7 +468,7 @@ foreach (int lead in new[] { 0, 5 })
     var s = Spawn(sim, 1, 0, ClassScout);
     var client = NewClient(sim, s);
     uint press = sim.Tick + 20;
-    uint release = press + 1 + 4 * 20; // a tick the server's (one-late) cadence fires on — so the late release shows
+    uint release = press + 1 + 6 * 20; // a tick the server's (one-late) cadence fires on — so the late release shows
     var t = Drive(
         sim,
         s,

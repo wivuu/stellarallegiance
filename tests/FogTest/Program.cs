@@ -35,7 +35,7 @@ void Check(bool cond, string pass, string fail)
 string stockPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "core.manifest.yaml");
 string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "world.yaml");
 const uint EmptySector = 999;
-const int Settle = 30; // ticks to hold a configuration so the 2 Hz apply reflects it (>2 boundaries)
+const int Settle = 45; // ticks to hold a configuration so the 2 Hz apply reflects it (>2 boundaries)
 
 Simulation BootSim(ulong seed, bool sync = true)
 {
@@ -1301,7 +1301,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         "no ghost created before timeout test"
     );
 
-    int timeoutTicks = (int)MathF.Round(sim.Content.World.FogGhostTimeout * FlightModel.TickRate); // 120 s × 20 Hz = 2400
+    int timeoutTicks = (int)MathF.Round(sim.Content.World.FogGhostTimeout * FlightModel.TickRate); // 120 s × 30 Hz = 3600
     // Hold the viewer away (no re-scout, no re-detect) well past ghost creation but before the timeout.
     Run(
         sim,
