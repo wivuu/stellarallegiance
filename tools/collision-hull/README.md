@@ -111,9 +111,9 @@ the dock-approach validator (below) proves each face's window is reachable from 
 Part-count window per kind (the bake FAILS outside it): base **2..1024**, ship **1..100000**.
 
 Per-model knob/gate overrides live in `MODEL_PRESETS` (keyed by GLB stem) so a plain bake reproduces
-a fix byte-stably; explicit CLI args still win. `shipyard` (open drydock cage) uses `voxel_res=0.30,
-mc_smooth=0.0, threshold=0.05` (fine voxel + no smooth keeps the 1-voxel cage beams; the ship-grade
-threshold stops CoACD bridging the open top-bay aperture with a part spanning between roof beams).
+a fix byte-stably; explicit CLI args still win. `ic_shipyard` (open drydock cage) uses `voxel_res=1.0,
+mc_smooth=0.0, threshold=0.05` (no smooth keeps the thin beams and crane arms; the ship-grade threshold
+stops CoACD cutting the ring corners, which would put invisible walls in the open bay).
 
 ## Per-kind scale basis
 
@@ -215,7 +215,9 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
   Its `dock_fill=27.8` fills each door's rectangle from the face plane inward: the two flight
   galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
 - `client/assets/bases/ic_shipyard.glb` (Shipyard drydock cage; `MODEL_PRESETS["ic_shipyard"]`) — sha256
-  `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
+  `eb77ad2b4180cb725e3ebe423e3940cc2bea5aea2f05fd89a523ab6453661890`, 64 parts.
+  `dock_fill=26.0` with `dock_fill_door=1` fills only its small-craft hangar (door 1, trapezoid mouth, so
+  also `dock_fill_enclosed`); the capital bay behind door 0 stays open.
 - `client/assets/bases/ic_supremacy.glb` (Supremacy / Adv Supremacy; `MODEL_PRESETS["ic_supremacy"]`) — sha256
   `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, 26 parts.
   `dock_fill=47.5` for its one open gallery, plus `dock_fill_enclosed`: the gallery's section is a

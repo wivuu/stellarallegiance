@@ -42,7 +42,6 @@ A `.glb` is named after what it is in the game, so the name can be read without 
 - **The folder is the kind**, so the name does not repeat it: `missiles/mrm-seeker.glb`. Asteroids are the
   exception: `asteroids/asteroid-<class>-<shape>.glb`.
 - **No source codes, versions or dates** (`wc_icfig`, `p1_fig`, `scout-v2`). A replacement keeps the name.
-  Original Allegiance names are recorded in [ASSETS.md](../ASSETS.md).
 
 `model-name` in the content YAML is the file name without `.glb`. The server streams it to clients, so
 renaming a shipped mesh needs a `Wire.ProtocolVersion` bump if the last release has the same version.

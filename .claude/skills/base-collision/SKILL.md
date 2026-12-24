@@ -43,10 +43,10 @@ dotnet run --project server -- --selftest       # sub-hulls, spawn clearance, do
 Determinism / byte-identity: a no-override `--kind base` bake reproduces each committed base GLB
 **byte-for-byte** (via its resolved preset). One base resolves through a per-model `MODEL_PRESETS`
 entry: `ic_shipyard.glb` (Shipyard / Shipyard Dry, sha256
-`7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, **59 parts**,
-`voxel_res=0.30, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose 1-voxel beams the
-default res/smooth would blur away, and whose open top-bay aperture the base 0.1 threshold would
-bridge with a part spanning between roof beams). Home `ic_garrison.glb` (Garrison V2, SHIPPING, sha256
+`eb77ad2b4180cb725e3ebe423e3940cc2bea5aea2f05fd89a523ab6453661890`, **64 parts**,
+`voxel_res=1.0, mc_smooth=0.0, threshold=0.05` — an open drydock cage whose thin beams smoothing
+would blur away, and whose ring corners the base 0.1 threshold would cut, putting invisible walls in
+the open bay; `dock_fill=26.0, dock_fill_enclosed, dock_fill_door=1` fills only its small-craft hangar). Home `ic_garrison.glb` (Garrison V2, SHIPPING, sha256
 `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, **16 parts**) also has an entry:
 `dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
 at the mouth instead of flying through. `ic_outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ic_supremacy.glb` (Supremacy / Adv Supremacy,

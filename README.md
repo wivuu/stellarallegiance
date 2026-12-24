@@ -230,7 +230,7 @@ the one-time manual Railway steps for the lobby + a game server).
 
 ## Third-party assets
 
-Some 3D models and most sounds (models listed in [ASSETS.md](ASSETS.md)) are converted from
+Most sounds (listed in [audio-index.md](audio-index.md)) are converted from
 [Allegiance](https://github.com/FreeAllegiance/Allegiance), originally developed by Microsoft
 and open-sourced by the FreeAllegiance project under the MIT license (copyright Microsoft
 Corporation). See [NOTICE](NOTICE) for the full license text.

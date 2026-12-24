@@ -149,7 +149,7 @@ stations:
     class: shipyard
     model-name: ic_shipyard   # res://assets/bases/ic_shipyard.glb
     description: "Builds and services ships away from the home garrison."
-    radius: 115          # IGC Shipyard radius (540 IGC -> 115 kept-magnitude)
+    radius: 111.35       # half the mesh's 222.7 length, so it draws at the size it was modelled (IGC 540 -> 115)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
     vision-sphere-radius: 2400
     radar-signature: 2.0
@@ -174,7 +174,7 @@ stations:
     class: shipyard
     model-name: ic_shipyard      # SAME mesh/collision as the Shipyard — no re-bake
     description: "Dry-dock shipyard — services the heavy capital hull."
-    radius: 115
+    radius: 111.35
     max-armor: 2000        # IGC Shipyard (Dry) 20000 x0.1 kept-magnitude
     vision-sphere-radius: 3000
     radar-signature: 2.0

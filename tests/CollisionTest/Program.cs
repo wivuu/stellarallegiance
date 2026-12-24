@@ -666,7 +666,7 @@ else
     );
 
     // REAL ic_shipyard.glb: two authored doors — the big +X capital entrance
-    // (~97x91 at world scale) and the small top door (~46x37). LargestFaceIndex must pick the
+    // (66x60 at world scale) and the small-craft hangar on its side (~37x19). LargestFaceIndex must pick the
     // capital entrance, and the restricted filter must reject a point in the top door.
     string? shipyard = null;
     foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
@@ -684,7 +684,7 @@ else
     else
     {
         var yard = SimModel.FromGlb(File.ReadAllBytes(shipyard), shipyard);
-        float yws = 115f * 2f / MathF.Max(1e-3f, yard.LongestAxis); // stations.yaml shipyard radius 115
+        float yws = 111.35f * 2f / MathF.Max(1e-3f, yard.LongestAxis); // stations.yaml shipyard radius 111.35
         DockFace[] yardFaces = DockFaceParser.Build(yard.Hardpoints, yws);
         Check($"ic_shipyard.glb: two docking doors parsed (got {yardFaces.Length})", yardFaces.Length == 2);
         if (yardFaces.Length == 2)
@@ -692,9 +692,9 @@ else
             int yl = DockRules.LargestFaceIndex(yardFaces);
             int ysmall = 1 - yl;
             Check(
-                $"ic_shipyard.glb: largest door is the ~97x91 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
+                $"ic_shipyard.glb: largest door is the 66x60 capital entrance (got {yardFaces[yl].Eu * 2:0}x{yardFaces[yl].Ev * 2:0})",
                 yardFaces[yl].Eu * yardFaces[yl].Ev > yardFaces[ysmall].Eu * yardFaces[ysmall].Ev
-                    && MathF.Min(yardFaces[yl].Eu, yardFaces[yl].Ev) * 2f > 80f
+                    && MathF.Min(yardFaces[yl].Eu, yardFaces[yl].Ev) * 2f > 55f
             );
             Check(
                 "ic_shipyard.glb: largest-only filter accepts the capital door centre",
@@ -707,7 +707,7 @@ else
                 )
             );
             Check(
-                "ic_shipyard.glb: largest-only filter rejects the top-door centre",
+                "ic_shipyard.glb: largest-only filter rejects the hangar door centre",
                 !Collide.IntersectsDockFace(
                     yardFaces[ysmall].Center,
                     yardFaces,

@@ -763,17 +763,14 @@ KIND_PRESETS = {
 # regenerates byte-stably instead of silently reverting to the broken preset result. Explicit CLI
 # args still win over both.
 MODEL_PRESETS = {
-    # shipyard is an open drydock CAGE — thin square-section beams around deliberately open
-    # docking bays, not a hollow-but-closed hull. voxel_res 0.30 + mc_smooth 0.0: the 0.5/sigma-1.0
-    # preset BLURS the 1-voxel beams below the marching-cubes isosurface so they vanish (CoACD then
-    # wraps only the dense pods: 20% cover, 91% surface un-backed — ships fly through the frame).
-    # Finer voxel + no smooth keeps the beams. Coarsening is the WRONG instinct — it drops the beams
-    # entirely (res 1.0 -> 4% coverage). The bays themselves stay open naturally (the exterior flood
-    # reaches them), so docking = threading the real cage geometry onto a face window. threshold
-    # 0.05 (ship-grade): at the base 0.1 CoACD bridges the open top-bay aperture with a convex part
-    # spanning between roof beams (no visual geometry there — verified), which blocks the top door's
-    # approach lane; the finer tolerance makes parts follow the beams and reopens the aperture.
-    "ic_shipyard": dict(voxel_res=0.30, mc_smooth=0.0, threshold=0.05),
+    # Shipyard: an open drydock CAGE, four octagonal rings on a hull, around a capital bay that must
+    # stay open. mc_smooth 0.0 keeps the thin beams and crane arms, which smoothing would blur away;
+    # voxel_res 1.0 is fine enough at this size (222.7 units long). threshold 0.05 (ship-grade): at the
+    # base 0.1 the convex parts cut the rings' corners and put invisible walls in the bay. Only door 1,
+    # the small-craft hangar, is filled: 26 units from its face plane to its back wall, and enclosed
+    # because its mouth is a trapezoid.
+    "ic_shipyard": dict(voxel_res=1.0, mc_smooth=0.0, threshold=0.05,
+                        dock_fill=26.0, dock_fill_enclosed=True, dock_fill_door=1),
     # garrison: each flight gallery is modelled as an open through-passage, 27.8 units mouth to
     # mouth. Docking happens at the green mouth and launching at the red one, so the passage itself
     # is filled solid (see dock_fill in generate_coacd_parts).
@@ -817,6 +814,7 @@ def resolve_cfg(args, kind: str, ws: float) -> dict:
         mc_smooth=float(pick("mc_smooth", p.get("mc_smooth", 1.0))),
         dock_fill=float(p.get("dock_fill", 0.0)),
         dock_fill_enclosed=bool(p.get("dock_fill_enclosed", False)),
+        dock_fill_door=p.get("dock_fill_door"),
         min_coverage=float(pick("min_coverage", p["min_coverage"])),
         max_surface_unbacked=float(pick("max_surface_unbacked", p["max_surface_unbacked"])),
     )
@@ -904,7 +902,9 @@ def generate_coacd_parts(verts, V, F, hps, eqs, cfg):
     # a ship docks at the mouth instead of flying through.
     if cfg["dock_fill"] > 0.0:
         centers = gfine.centers_flat()
-        for pos, n, _, (u, v, eu, ev) in dock_doors(hps):
+        for door, (pos, n, _, (u, v, eu, ev)) in enumerate(dock_doors(hps)):
+            if cfg["dock_fill_door"] not in (None, door):
+                continue
             rel = centers - pos
             along = rel @ n
             fill = ((along >= 0.0) & (along <= cfg["dock_fill"])
