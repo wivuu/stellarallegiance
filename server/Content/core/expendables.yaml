@@ -450,11 +450,11 @@ probes:
     charges-per-pack: 2 # probes deployable from one loaded pack (one probe per press)
     glyph: "◉"
     model-name: ews-probe    # GLB the client instances per deployed probe (assets/probes/ews-probe.glb)
-    model-size: 4.0      # u visual normalization length (was a hardcoded 1.2 client-side)
+    model-size: 8.0      # u visual normalization length (twice a Scout's 4.0)
     lifespan: 1200        # seconds before the deployed probe expires
     sight-radius: 4800   # u radius of the team vision sphere the probe grants while alive
     hit-points: 25        # ~2 fighter twin-gun volleys or 2 bomber bolts; 0 = invulnerable
-    hit-radius: 12       # u server hit sphere for bolts/blasts (generous vs the visual, feels fair)
+    hit-radius: 4        # u solid + shootable sphere; keep at half of model-size so it just encloses the mesh
     signature: 1.0       # radar signature enemies detect the deployed probe at
   - id: ews-probe-2
     name: EWS Probe 2
@@ -462,11 +462,11 @@ probes:
     mass: 2
     load-time: 5.5
     model-name: ews-probe
-    model-size: 4.0
+    model-size: 8.0
     lifespan: 1200
     sight-radius: 5760
     hit-points: 25
-    hit-radius: 12
+    hit-radius: 4
     signature: 0.83
   - id: ews-probe-3
     name: EWS Probe 3
@@ -474,11 +474,11 @@ probes:
     mass: 2
     load-time: 5.5
     model-name: ews-probe
-    model-size: 4.0
+    model-size: 8.0
     lifespan: 1200
     sight-radius: 6720
     hit-points: 25
-    hit-radius: 12
+    hit-radius: 4
     signature: 0.67
 
 fuels:

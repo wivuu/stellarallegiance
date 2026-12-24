@@ -16,8 +16,13 @@ using StellarAllegiance.Shared;
 // =====================================================================
 public partial class ChaffFx : Node3D
 {
-    // Longest local axis (world units) a loaded chaff GLB is uniform-scaled to.
-    private const float ChaffSize = 3f;
+    // Longest local axis (world units) a loaded chaff GLB is uniform-scaled to. A quarter of a Scout
+    // (4 u), so a canister never reads as another ship.
+    private const float ChaffSize = 1f;
+
+    // Quad edge (world units) of the fallback puff. Separate from ChaffSize because ProbeView and
+    // SalvageView re-scale this same puff.
+    private const float PuffQuadSize = 6f;
 
     // ~20 Hz sim-tick drag applied per real-time second (0.95 per 1/20 s ⇒ 0.95^(20·dt) per frame),
     // so the client decoy coasts to a stop on the same curve as the server ChaffSim.
@@ -138,7 +143,7 @@ public partial class ChaffFx : Node3D
         Color tint = team == 0 ? new Color(0.8f, 0.95f, 1.25f) : new Color(1.25f, 0.9f, 0.8f);
         return new MeshInstance3D
         {
-            Mesh = new QuadMesh { Size = new Vector2(ChaffSize * 2f, ChaffSize * 2f) },
+            Mesh = new QuadMesh { Size = new Vector2(PuffQuadSize, PuffQuadSize) },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
