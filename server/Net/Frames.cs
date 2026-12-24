@@ -175,15 +175,15 @@ public static class Frames
     // rgb triple; a null color is the (-1,-1,-1) sentinel the client reads as "use my default".
     private static Vec3 ColorOf(Vec3? c) => c ?? SectorEnvWire.NoColor;
 
-    // Unit sky direction (origin → sun) from authored azimuth/elevation degrees. Zero vector when
-    // neither is set → the client keeps its existing static sun direction. Azimuth 0 points +Z,
+    // Unit sky direction (origin → sun or main nebula cloud) from authored azimuth/elevation degrees.
+    // Zero vector when neither is set → the client keeps its own default. Azimuth 0 points +Z,
     // increasing toward +X; elevation lifts toward +Y.
-    private static Vec3 SunSkyDir(SectorSun sun)
+    private static Vec3 SkyDir(float? azimuth, float? elevation)
     {
-        if (!sun.Azimuth.HasValue && !sun.Elevation.HasValue)
+        if (!azimuth.HasValue && !elevation.HasValue)
             return new Vec3(0f, 0f, 0f);
-        float az = (sun.Azimuth ?? 0f) * (MathF.PI / 180f);
-        float el = (sun.Elevation ?? 0f) * (MathF.PI / 180f);
+        float az = (azimuth ?? 0f) * (MathF.PI / 180f);
+        float el = (elevation ?? 0f) * (MathF.PI / 180f);
         float ce = MathF.Cos(el);
         return new Vec3(ce * MathF.Sin(az), MathF.Sin(el), ce * MathF.Cos(az));
     }
@@ -199,7 +199,7 @@ public static class Frames
             e.Sun = new SunEnvWire
             {
                 GodRays = sun.GodRays,
-                Dir = SunSkyDir(sun),
+                Dir = SkyDir(sun.Azimuth, sun.Elevation),
                 Color = ColorOf(sun.Color),
                 Energy = sun.Energy ?? -1f,
                 Ambient = sun.Ambient ?? -1f,
@@ -207,13 +207,17 @@ public static class Frames
                 Bloom = sun.Bloom,
             };
         var neb = env?.Nebula;
-        if (neb != null && neb.HasOverride)
+        if (neb != null)
             e.Nebula = new NebulaEnvWire
             {
                 ColorA = ColorOf(neb.ColorA),
                 ColorB = ColorOf(neb.ColorB),
                 Intensity = neb.Intensity ?? -1f,
                 Seed = neb.Seed,
+                Style = (byte)neb.Style,
+                Dir = SkyDir(neb.Azimuth, neb.Elevation),
+                Size = neb.Size,
+                Stars = neb.Stars,
             };
         var dust = env?.Dust;
         if (dust != null)

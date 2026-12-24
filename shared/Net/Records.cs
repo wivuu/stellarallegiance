@@ -602,6 +602,10 @@ public sealed partial class NebulaEnvWire
     public Vec3 ColorB;
     public float Intensity = -1f;
     public uint? Seed;
+    public byte Style; // NebulaStyle
+    public Vec3 Dir; // unit direction of the main cloud; zero = the seed decides
+    public float Size = 1f;
+    public float Stars = 1f;
 }
 
 [WireRecord]

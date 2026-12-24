@@ -270,6 +270,12 @@ namespace StellarAllegiance.Net
         public float NebulaIntensity; // < 0 → default
         public bool HasNebulaSeed;
         public uint NebulaSeed;
+        public NebulaStyle NebulaStyle;
+        public float NebulaDirX,
+            NebulaDirY,
+            NebulaDirZ; // main cloud direction; (0,0,0) → the seed decides
+        public float NebulaSize = 1f;
+        public float NebulaStars = 1f;
 
         // Dust
         public bool HasDust;

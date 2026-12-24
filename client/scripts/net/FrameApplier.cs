@@ -866,6 +866,12 @@ public sealed class FrameApplier
             env.NebulaIntensity = neb.Intensity;
             env.HasNebulaSeed = neb.Seed.HasValue;
             env.NebulaSeed = neb.Seed ?? 0u;
+            env.NebulaStyle = (NebulaStyle)neb.Style;
+            env.NebulaDirX = neb.Dir.X;
+            env.NebulaDirY = neb.Dir.Y;
+            env.NebulaDirZ = neb.Dir.Z;
+            env.NebulaSize = neb.Size;
+            env.NebulaStars = neb.Stars;
         }
         if (e.Dust is { } dust)
         {

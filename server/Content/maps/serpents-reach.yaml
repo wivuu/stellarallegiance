@@ -30,6 +30,8 @@ sectors:
         size: 1900
         god-rays: 1
       nebula:
+        style: emission
+        seed: 7
         color-a: [0.22, 0.36, 0.62]
         color-b: [0.32, 0.28, 0.58]
         intensity: 0.08
@@ -48,6 +50,8 @@ sectors:
         energy: 2.6
         ambient: 0.36
       nebula:
+        style: dark-cloud
+        seed: 14
         color-a: [0.28, 0.34, 0.52]
         color-b: [0.20, 0.26, 0.44]
         intensity: 0.07
@@ -71,6 +75,8 @@ sectors:
         size: 1400
         god-rays: 0.5
       nebula:
+        style: reflection
+        seed: 9
         color-a: [0.32, 0.32, 0.42]
         color-b: [0.26, 0.28, 0.40]
         intensity: 0.05
@@ -89,6 +95,8 @@ sectors:
         energy: 2.6
         ambient: 0.32
       nebula:
+        style: dark-cloud
+        seed: 22
         color-a: [0.46, 0.24, 0.24]
         color-b: [0.30, 0.16, 0.22]
         intensity: 0.07
@@ -113,6 +121,8 @@ sectors:
         size: 1900
         god-rays: 1
       nebula:
+        style: emission
+        seed: 50
         color-a: [0.58, 0.30, 0.26]
         color-b: [0.42, 0.22, 0.36]
         intensity: 0.08

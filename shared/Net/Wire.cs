@@ -13,7 +13,7 @@ public static class Wire
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
     // One bump per PR to master (a release), never per commit: master ships 45; this branch's step is
     // 46 — SunEnvWire.Bloom, the per-sector glow multiplier, the Paint layer on ShipClassDef and BaseDef,
-    // HardpointDef.TurretSize and ShipClassDef.TurretModel.
+    // HardpointDef.TurretSize and ShipClassDef.TurretModel, NebulaEnvWire Style/Dir/Size/Stars.
     public const byte ProtocolVersion = 46;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT" — not on a team). It

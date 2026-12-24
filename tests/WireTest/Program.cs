@@ -1878,6 +1878,10 @@ var synthSector = new SectorStatic
             ColorB = SectorEnvWire.NoColor,
             Intensity = -1f,
             Seed = 12345u,
+            Style = (byte)NebulaStyle.Reflection,
+            Dir = new Vec3(0f, 0.6f, 0.8f),
+            Size = 1.25f,
+            Stars = 0.5f,
         },
         Dust = new DustEnvWire
         {
@@ -3047,7 +3051,7 @@ static class Goldens
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "7D26BBFEB0DD94365E19398E7087E988BE3C4A27F29BE3EA6297D6A230AE7090",
+        ["Welcome.sha"] = "4FCD21FEC708F44D083BB5F6389CF9584516299247B40B2DFF4FCBA37BD8FE66",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
         ["Defs.sha"] = "2A2D9BBE439C6D985480D008EBA3EB183364424347614A9A77DA28FFD9308D5F",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",

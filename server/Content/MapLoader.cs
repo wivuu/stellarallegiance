@@ -139,11 +139,26 @@ public sealed class NebulaDef
     /// <summary>Second nebula gradient color as [r, g, b].</summary>
     public double[]? ColorB { get; set; }
 
-    /// <summary>Nebula backdrop brightness/intensity.</summary>
+    /// <summary>Kind of sky: "emission" (glowing cloud with dust lanes), "reflection" (thin strands around bright stars) or "dark-cloud" (black dust in front of dense starlight); omitted defaults to "emission".</summary>
+    public string? Style { get; set; }
+
+    /// <summary>Strength: how bright the gas is. Typical values are 0.04 to 0.10; 0 leaves only stars and dark dust.</summary>
     public double? Intensity { get; set; }
 
-    /// <summary>Optional random seed for the nebula's procedural pattern.</summary>
+    /// <summary>Optional random seed for the nebula's procedural pattern; omitted derives it from the sector id.</summary>
     public uint? Seed { get; set; }
+
+    /// <summary>Direction of the main cloud, degrees, same convention as the sun's azimuth; omit both angles to let the seed place it away from the sun.</summary>
+    public double? Azimuth { get; set; }
+
+    /// <summary>Elevation of the main cloud above the sector plane, degrees (-90 to 90).</summary>
+    public double? Elevation { get; set; }
+
+    /// <summary>Cloud size multiplier, 0.5 to 1.5; omitted defaults to 1. Has no effect on "dark-cloud", which spans the sky.</summary>
+    public double? Size { get; set; }
+
+    /// <summary>Star brightness multiplier, 0 to 3; omitted defaults to 1.</summary>
+    public double? Stars { get; set; }
 }
 
 // Dust "feel" block: how dusty + what color (+ optional seed). Coverage/count/thickness/vision are
@@ -257,7 +272,7 @@ public static class MapLoader
                     OreCapacityMax = F(s.OreCapacityMax ?? map.OreCapacityMax),
                     MapPosX = s.MapPos is { Length: >= 2 } ? (float?)(float)s.MapPos[0] : null,
                     MapPosY = s.MapPos is { Length: >= 2 } ? (float?)(float)s.MapPos[1] : null,
-                    Env = ProjectEnv(s.Environment),
+                    Env = ProjectEnv(s.Environment, s.Id),
                 };
             })
             .ToList();
@@ -309,7 +324,7 @@ public static class MapLoader
 
     // Project the authored YAML env DTOs onto the runtime SectorEnvironment (double→float, [r,g,b]→Vec3).
     // Null in → null out so an omitted `environment:` block leaves WorldSectorConfig.Env null (legacy).
-    private static SectorEnvironment? ProjectEnv(SectorEnvDef? e)
+    private static SectorEnvironment? ProjectEnv(SectorEnvDef? e, byte sectorId)
     {
         if (e is null)
             return null;
@@ -334,8 +349,13 @@ public static class MapLoader
                 {
                     ColorA = ToVec3(e.Nebula.ColorA),
                     ColorB = ToVec3(e.Nebula.ColorB),
-                    Intensity = F(e.Nebula.Intensity),
+                    Style = ParseNebulaStyle(e.Nebula.Style, sectorId),
+                    Intensity = InRange(e.Nebula.Intensity, 0, 1, "intensity", sectorId),
                     Seed = e.Nebula.Seed,
+                    Azimuth = F(e.Nebula.Azimuth),
+                    Elevation = InRange(e.Nebula.Elevation, -90, 90, "elevation", sectorId),
+                    Size = InRange(e.Nebula.Size, 0.5, 1.5, "size", sectorId) ?? 1f,
+                    Stars = InRange(e.Nebula.Stars, 0, 3, "stars", sectorId) ?? 1f,
                 },
             Dust = e.Dust is null
                 ? null
@@ -348,6 +368,22 @@ public static class MapLoader
                 },
         };
     }
+
+    private static NebulaStyle ParseNebulaStyle(string? s, byte sectorId) =>
+        (s?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "emission" => NebulaStyle.Emission,
+            "reflection" => NebulaStyle.Reflection,
+            "dark-cloud" => NebulaStyle.DarkCloud,
+            _ => throw new InvalidDataException(
+                $"sector {sectorId}: nebula `style` must be emission|reflection|dark-cloud, got '{s}'."
+            ),
+        };
+
+    private static float? InRange(double? v, double min, double max, string key, byte sectorId) =>
+        v is null || (v >= min && v <= max)
+            ? F(v)
+            : throw new InvalidDataException($"sector {sectorId}: nebula `{key}` must be {min} to {max}, got {v}.");
 
     private static float? F(double? d) => d.HasValue ? (float?)(float)d.Value : null;
 

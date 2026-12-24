@@ -305,14 +305,14 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 ### Per-Sector Environment (God Rays / Nebula / Dust Clouds)
 Optional `environment:` block on each sector in a map YAML, driving that sector's look AND — for dust —
 its gameplay. Four sub-blocks, all optional (an omitted block keeps the legacy default): `sun`
-(azimuth/elevation + color + energy + `god-rays` strength), `nebula` (color/intensity/seed override of
-the client's procedural backdrop), `belt` (per-sector asteroid field/belt shape — **server-only**, the
+(azimuth/elevation + color + energy + `god-rays` strength), `nebula` (style, strength, seed,
+palette, cloud direction/size and star brightness of the client's procedural sky, see [[Sector Sky (Nebula Styles)]]), `belt` (per-sector asteroid field/belt shape — **server-only**, the
 client already receives concrete rocks), and `dust`. **Dust clouds** are procedurally *distributed*
 (YAML sets count/size/coverage/density/color + attenuation; the server seeds the actual clouds
 deterministically on a dedicated RNG so they never perturb asteroid/aleph placement). Sun/nebula/dust
 stream to the client per sector; the client renders each dust cloud as a **3D entity** — a `MultiMesh`
 of soft billboard "puffs" (one MultiMesh per cloud) whose puffs are placed along a **ridged fractal-noise
-(fbm) field ported from the nebula sky shader** (Starscape.cs), so a cloud clumps into wispy filaments
+(fbm) field ported from the original nebula sky shader**, so a cloud clumps into wispy filaments
 rather than a round ball. A custom billboard shader adds per-puff **fbm noise** (cloudy internal texture)
 and reads the per-instance colour; each puff gets a two-tone **colour variation** plus **sun shading
 baked in** (sun-facing side of the cloud bright, far side in shadow — the sector sun is static). It
@@ -332,10 +332,29 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
   - `server/Sim/World.cs` — `DustCloud`/`DustClouds`, `SeedDustClouds` (own RNG), belt overrides threaded into `SeedAsteroid*`
   - `server/Sim/Simulation.Vision.cs` — `DustVisionMult`/`SegmentSphereChord`, `_dustClouds`/`_dustFloor` cache
   - `server/Net/Protocol.cs` — `WriteSectorEnv` appended to `WriteSectorStatic` (Welcome + `MsgReveal`); proto v25
-  - `client/scripts/SectorEnvironment.cs` — sun + 3D dust (`MultiMesh` fractal billboard puffs, custom shader: noise + colour variation + baked sun shading) + screen-space god rays; `Starscape.cs` — nebula override
+  - `client/scripts/SectorEnvironment.cs` — sun + 3D dust (`MultiMesh` fractal billboard puffs, custom shader: noise + colour variation + baked sun shading) + screen-space god rays; `Starscape.cs` — the nebula
   - `client/scripts/WorldRenderer.cs` — `ApplySectorEnv` seam (routes every sector transition, AND `NetAddSector` when the viewed sector's own row lands after it was painted — so a client that never changes sector still gets the authored look)
 - **Related:** [[Fog of War (Team Vision)]], [[YAML Content Pipeline]], [[MsgWelcome]]
 - **Notes:** Belt tuning is server-only; only sun/nebula/dust-visual + the seeded cloud list ride the wire
+
+### Sector Sky (Nebula Styles)
+The procedural nebula behind a sector, in one of three **styles** a map picks per sector: **emission**
+(glowing cloud, lit cavity, dark dust lanes; the default), **reflection** (combed strands lit by a few
+stars) and **dark-cloud** (black dust in front of dense starlight). The gas is ray-marched ONCE by a
+compute shader into a cubemap, a few tiles per frame; the sky shader then only reads it and adds stars and
+sun glare. All sectors are queued as their rows arrive: a small cubemap for each first, then the sharp
+ones, the viewed sector first, so a gate jump never waits. The VIDEO tab's **NEBULA DETAIL** sets the sharp
+size (256 / 512 / 768).
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `client/scripts/Starscape.cs` — resolves a sector's look, owns the sky material
+  - `client/scripts/world/NebulaBaker.cs` — bake queue, frame budget, memory limit
+  - `client/scripts/world/NebulaLook.cs` — the look (cache key) and the seeded layout of clouds and stars
+  - `client/scripts/world/NebulaShaders.cs` — bake (GLSL compute) and sky shader sources
+  - `client/scripts/FxShowcase.cs` — `--fx=sky` previews a sky without a server
+- **Notes:** Noise uses an integer hash so every GPU draws the same clouds. The order of the seed's random
+  draws in `NebulaLayout` is part of every authored sky: changing it changes them all.
+- **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
 Deployable, invulnerable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
@@ -1400,7 +1419,7 @@ Overlay layer manager: manages z-order for menus, dialogs, settings.
 - **Notes:** Layer 200 for modals; SettingsDialog uses live write-through + snapshot revert
 
 ### Display Prefs (UI Scale / Render Scale / Anti-Aliasing)
-The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = window height / 1440 in 25% steps, never below 100%; any pick is capped so the logical canvas stays ≥ 1920×1080, and re-resolved on every root `SizeChanged`.
+The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = window height / 1440 in 25% steps, never below 100%; any pick is capped so the logical canvas stays ≥ 1920×1080, and re-resolved on every root `SizeChanged`.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/UserPrefs.cs` — the prefs, `ApplyDisplayPrefs` (boot), `IsPlayerLaunch` (harness guard), UI-scale cap/AUTO math

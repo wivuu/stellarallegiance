@@ -38,6 +38,7 @@ public partial class SettingsDialog : Control
     private int _fpsSnapshot;
     private float _renderSnapshot;
     private UserPrefs.AntiAliasingMode _aaSnapshot;
+    private UserPrefs.NebulaDetailLevel _nebulaSnapshot;
     private float _uiScaleSnapshot;
     private readonly Dictionary<string, float> _busSnapshot = new();
     private float _sensSnapshot;
@@ -51,6 +52,7 @@ public partial class SettingsDialog : Control
     private SegmentedRow _fpsRow = null!;
     private HSlider _renderSlider = null!;
     private SegmentedRow _aaRow = null!;
+    private SegmentedRow _nebulaRow = null!;
     private SegmentedRow _uiScaleRow = null!;
     private Label _uiScaleNote = null!;
     private readonly Dictionary<string, HSlider> _busSliders = new();
@@ -83,6 +85,7 @@ public partial class SettingsDialog : Control
         _fpsSnapshot = UserPrefs.MaxFps;
         _renderSnapshot = UserPrefs.RenderScale;
         _aaSnapshot = UserPrefs.AntiAliasing;
+        _nebulaSnapshot = UserPrefs.NebulaDetail;
         _uiScaleSnapshot = UserPrefs.UiScale;
         foreach (string bus in UserPrefs.AudioBuses)
             _busSnapshot[bus] = UserPrefs.GetBusVolume(bus);
@@ -331,6 +334,11 @@ public partial class SettingsDialog : Control
         );
         AddVideoRow(grid, "ANTI-ALIASING", MakeSubCaption("smooths 3D edges"), _aaRow);
 
+        _nebulaRow = MakeVideoSegmented(["LOW", "MEDIUM", "HIGH"], (int)UserPrefs.NebulaDetail, i =>
+            UserPrefs.SetNebulaDetail((UserPrefs.NebulaDetailLevel)i)
+        );
+        AddVideoRow(grid, "NEBULA DETAIL", MakeSubCaption("lower loads faster after joining"), _nebulaRow);
+
         // Discrete steps, not a slider: rescaling the UI mid-drag would move the slider under the cursor.
         _uiScaleRow = MakeVideoSegmented(
             Array.ConvertAll(UserPrefs.UiScaleOptions, s => s <= 0f ? "AUTO" : Pct(s)),
@@ -573,6 +581,8 @@ public partial class SettingsDialog : Control
             UserPrefs.SetRenderScale(_renderSnapshot);
         if (UserPrefs.AntiAliasing != _aaSnapshot)
             UserPrefs.SetAntiAliasing(_aaSnapshot);
+        if (UserPrefs.NebulaDetail != _nebulaSnapshot)
+            UserPrefs.SetNebulaDetail(_nebulaSnapshot);
         if (!Mathf.IsEqualApprox(UserPrefs.UiScale, _uiScaleSnapshot))
             UserPrefs.SetUiScale(_uiScaleSnapshot);
         foreach (var (bus, v) in _busSnapshot)
@@ -594,6 +604,7 @@ public partial class SettingsDialog : Control
         _fpsRow.Select(Array.IndexOf(UserPrefs.MaxFpsOptions, UserPrefs.DefaultMaxFps));
         _renderSlider.Value = UserPrefs.DefaultRenderScale * 100;
         _aaRow.Select((int)UserPrefs.DefaultAntiAliasing);
+        _nebulaRow.Select((int)UserPrefs.DefaultNebulaDetail);
         _uiScaleRow.Select(Array.IndexOf(UserPrefs.UiScaleOptions, UserPrefs.DefaultUiScale));
         foreach (string bus in UserPrefs.AudioBuses)
             _busSliders[bus].Value = UserPrefs.DefaultBusVolume(bus);

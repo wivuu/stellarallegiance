@@ -808,10 +808,20 @@ namespace StellarAllegiance.Shared
         public Vec3? ColorA;
         public Vec3? ColorB;
         public float? Intensity;
-        public uint? Seed; // null → client seeds nebula shape from the sector id (legacy look)
+        public uint? Seed; // null → client seeds nebula shape from the sector id
+        public NebulaStyle Style; // which kind of sky is generated
+        public float? Azimuth; // degrees; where the main cloud sits (same convention as the sun); null → seeded
+        public float? Elevation; // degrees above the sector plane
+        public float Size = 1f; // multiplier on the clouds' angular size (no effect on DarkCloud)
+        public float Stars = 1f; // multiplier on star brightness; 0 = no stars
+    }
 
-        // True when any field is authored — the client uses these values instead of its procedural seed.
-        public bool HasOverride => ColorA.HasValue || ColorB.HasValue || Intensity.HasValue || Seed.HasValue;
+    // The kinds of procedural sky a sector can have. Values are wire-significant: append only.
+    public enum NebulaStyle : byte
+    {
+        Emission = 0, // glowing cloud with a lit cavity and dark dust lanes; the default
+        Reflection = 1, // thin combed dust, bright only near a few stars
+        DarkCloud = 2, // black dust in front of a band of dense starlight
     }
 
     // Dust — a high-level "feel" block, not granular knobs. The server seeds the actual clouds

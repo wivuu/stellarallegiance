@@ -303,19 +303,54 @@
                     },
                     "description": "Second nebula gradient color as [r, g, b]."
                   },
+                  "style": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Kind of sky: \u0022emission\u0022 (glowing cloud with dust lanes), \u0022reflection\u0022 (thin strands around bright stars) or \u0022dark-cloud\u0022 (black dust in front of dense starlight); omitted defaults to \u0022emission\u0022."
+                  },
                   "intensity": {
                     "type": [
                       "number",
                       "null"
                     ],
-                    "description": "Nebula backdrop brightness/intensity."
+                    "description": "Strength: how bright the gas is. Typical values are 0.04 to 0.10; 0 leaves only stars and dark dust."
                   },
                   "seed": {
                     "type": [
                       "integer",
                       "null"
                     ],
-                    "description": "Optional random seed for the nebula\u0027s procedural pattern."
+                    "description": "Optional random seed for the nebula\u0027s procedural pattern; omitted derives it from the sector id."
+                  },
+                  "azimuth": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Direction of the main cloud, degrees, same convention as the sun\u0027s azimuth; omit both angles to let the seed place it away from the sun."
+                  },
+                  "elevation": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Elevation of the main cloud above the sector plane, degrees (-90 to 90)."
+                  },
+                  "size": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Cloud size multiplier, 0.5 to 1.5; omitted defaults to 1. Has no effect on \u0022dark-cloud\u0022, which spans the sky."
+                  },
+                  "stars": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Star brightness multiplier, 0 to 3; omitted defaults to 1."
                   }
                 },
                 "description": "Background nebula backdrop settings for this sector.",

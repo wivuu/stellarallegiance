@@ -95,7 +95,17 @@ brimstone header for exact fallbacks). `environment:` carries the look:
 - **`sun`**: `azimuth`/`elevation` (deg), `color` `[r,g,b]`, `energy`, `ambient` (flat fill —
   raise for open/lit sectors, drop for murky ones), `size` (disc width, default 900),
   `god-rays`, `bloom` (multiplier on the client's glow strength, default 1).
-- **`nebula`**: `color-a`/`color-b` gradient, `intensity`, optional `seed`.
+- **`nebula`**: the procedural sky. `style` is `emission` (default: a glowing cloud with dark dust lanes),
+  `reflection` (thin strands around bright stars; most of the sky stays empty) or `dark-cloud` (black
+  dust in front of dense starlight, for murky or empty sectors). `intensity` is the strength
+  (0.04 to 0.10 is typical), `seed` picks the cloud shapes, `color-a`/`color-b` the palette.
+  `azimuth`/`elevation` (deg, like the sun's) put the main cloud somewhere on purpose; omit both and the
+  seed places it away from the sun. `size` (0.5 to 1.5) scales the clouds (not `dark-cloud`), `stars`
+  (0 to 3) the star brightness. A value out of range refuses to load.
+  Preview a sky without a server, with the same keys as options:
+  `godot-mono --path client res://scenes/FxShowcase.tscn -- --fx=sky --fx-style=emission --fx-nebula-seed=4 --fx-intensity=0.08 --fx-color-a=0.42,0.2,0.55 --fx-color-b=0.2,0.34,0.68 --fx-sun=40,22`
+  (add `--fx-out=<dir>` to save a still and quit, `--fx-view=back` to look the other way).
+  Strong red gas lowers the contrast of red target markers, so keep red `emission` skies a little dimmer.
 - **`dust`**: `amount` (0..1 VISUAL density) and `opacity` (0..1 how hard it cuts radar/vision,
   default 1) are **decoupled** — a big fluffy cloud can be radar-thin, a light haze radar-opaque.
   Omit the whole `dust` block → no dust and no dust shadow-shafts.

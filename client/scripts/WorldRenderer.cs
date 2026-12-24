@@ -659,6 +659,7 @@ public partial class WorldRenderer
         Finale.Stop();
         MatchOver = false; // the rebuilt world starts over at the lobby baseline, like the clock
         AbandonWarp(); // a world rebuild (reconnect / phase change) abandons any deferred warp
+        _starscape?.NewWorld();
         ApplySectorEnv(HomeSector);
     }
 
@@ -669,6 +670,7 @@ public partial class WorldRenderer
         // Kick the hidden dust prewarm for this sector so a later warp/spawn there only toggles
         // visibility instead of building its clouds inside the swap frame.
         _environment.PrewarmSector(row.SectorId, row.Env);
+        _starscape?.Prewarm(row.SectorId, row.Env); // same for its nebula
         // The row for the sector ON SCREEN just landed: repaint from it. ApplySectorEnv otherwise runs only
         // when the viewed sector CHANGES, and a world rebuild paints the home sector BEFORE its row streams
         // in (Reset → fallback look, then the Welcome's rows). A client that then never changes sector — a

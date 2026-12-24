@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 
 // Test bench for one-shot world effects: plays explosions under the game's REAL environment (the
 // WorldEnvironment, light, sun and sky are taken out of Main.tscn, so tonemap and glow always match)
@@ -23,6 +25,12 @@ using Godot;
 //   --fx-paint=NAME        paint the station wears (assets/bases/paint)
 //   --fx-place=0           how far back it stands; the torn-off parts depend on the place
 //   --fx-yaw=0           camera angle around the blast in degrees (0 = sun behind the camera's left)
+//   --fx=sky             no blast: preview a sector sky, with a map's `nebula:` keys as options:
+//                        --fx-style=emission|reflection|dark-cloud --fx-nebula-seed=N --fx-intensity=0.08
+//                        --fx-size=1 --fx-stars=1 --fx-color-a=r,g,b --fx-color-b=r,g,b --fx-cloud=azimuth,elevation
+//                        --fx-detail=low|medium|high
+//                        --fx-sun=azimuth,elevation --fx-sun-color=r,g,b --fx-view=main|left|right|back|up|down
+//                        With --fx-out it saves one still when the sky is finished and prints the bake time.
 //   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s, quit
 //                        (use a real clock: no --fixed-fps)
 public partial class FxShowcase : Node3D
@@ -42,6 +50,10 @@ public partial class FxShowcase : Node3D
     private const float StationRadius = 90f;
     private bool _bench;
     private int _benchFrames;
+    private Starscape _sky = null!;
+    private double _skySeconds;
+    private double _skyWorstFrame;
+    private int _skyFrames;
 
     public override void _Ready()
     {
@@ -67,9 +79,13 @@ public partial class FxShowcase : Node3D
         AddChild(cam);
         cam.LookAtFromPosition(new Vector3(Mathf.Sin(yaw), 0.18f, Mathf.Cos(yaw)).Normalized() * dist, Vector3.Zero);
         cam.Current = true;
+        if (_kind == "sky")
+            FrameSky(cam);
 
         // The ship that dies, and a bystander close enough to catch the blast's light.
         _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
+        if (_kind == "sky")
+            _victim.Position = _sky.MainCloudDir.Normalized() * 22f + Vector3.Down * 6f;
         AddShip("ic_bomber", 9.6f, new Vector3(-19f, -7f, -6f), -50f);
         AddShip("ic_scout", 4f, new Vector3(13f, 6f, 5f), 120f);
         if (_kind == "base")
@@ -97,7 +113,101 @@ public partial class FxShowcase : Node3D
             AddChild(node);
         }
         main.Free();
-        GetNode<Starscape>("Starscape").SetSector((uint)Number("--fx-sector", 0));
+        _sky = GetNode<Starscape>("Starscape");
+        _sky.SetSector((uint)Number("--fx-sector", 0), _kind == "sky" ? SkyEnv() : null);
+    }
+
+    // The sector environment the --fx=sky options describe, exactly as the map loader would stream it.
+    private SectorEnv SkyEnv()
+    {
+        var env = new SectorEnv
+        {
+            HasNebula = true,
+            NebulaStyle = _args.GetValueOrDefault("--fx-style", "emission") switch
+            {
+                "reflection" => NebulaStyle.Reflection,
+                "dark-cloud" => NebulaStyle.DarkCloud,
+                _ => NebulaStyle.Emission,
+            },
+            HasNebulaSeed = _args.ContainsKey("--fx-nebula-seed"),
+            NebulaSeed = (uint)Number("--fx-nebula-seed", 0),
+            NebulaIntensity = Number("--fx-intensity", -1f),
+            NebulaSize = Number("--fx-size", 1f),
+            NebulaStars = Number("--fx-stars", 1f),
+        };
+        if (Numbers("--fx-color-a") is [var ar, var ag, var ab])
+            (env.HasNebulaColorA, env.NebulaColorAR, env.NebulaColorAG, env.NebulaColorAB) = (true, ar, ag, ab);
+        if (Numbers("--fx-color-b") is [var br, var bg, var bb])
+            (env.HasNebulaColorB, env.NebulaColorBR, env.NebulaColorBG, env.NebulaColorBB) = (true, br, bg, bb);
+        if (Numbers("--fx-cloud") is [var caz, var cel])
+        {
+            var dir = SkyDir(caz, cel);
+            (env.NebulaDirX, env.NebulaDirY, env.NebulaDirZ) = (dir.X, dir.Y, dir.Z);
+        }
+        var light = GetNode<DirectionalLight3D>("DirectionalLight3D");
+        if (Numbers("--fx-sun-color") is [var sr, var sg, var sb])
+            light.LightColor = new Color(sr, sg, sb);
+        if (Numbers("--fx-sun") is [var az, var el])
+        {
+            var dir = SkyDir(az, el);
+            env.HasSun = true;
+            (env.SunDirX, env.SunDirY, env.SunDirZ) = (dir.X, dir.Y, dir.Z);
+            light.LookAtFromPosition(Vector3.Zero, -dir);
+            GetNode<Sun>("Sun").RefreshFromLight();
+        }
+        _sky.RefreshSun();
+        if (_args.TryGetValue("--fx-detail", out string? detail))
+            _sky.SetFullSize(
+                detail switch
+                {
+                    "low" => 256,
+                    "high" => 768,
+                    _ => 512,
+                }
+            );
+        return env;
+    }
+
+    private static Vector3 SkyDir(float azimuth, float elevation)
+    {
+        float az = Mathf.DegToRad(azimuth),
+            el = Mathf.DegToRad(elevation);
+        return new Vector3(Mathf.Sin(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Cos(az) * Mathf.Cos(el));
+    }
+
+    // Look out from the middle, the main cloud a little off centre, or away from it.
+    private void FrameSky(Camera3D cam)
+    {
+        var main = _sky.MainCloudDir.Normalized();
+        main = (main - main.Cross(Vector3.Up).Normalized() * 0.2f).Normalized();
+        var dir = _args.GetValueOrDefault("--fx-view", "main") switch
+        {
+            "left" => main.Rotated(Vector3.Up, 1.45f),
+            "right" => main.Rotated(Vector3.Up, -1.45f),
+            "back" => main.Rotated(Vector3.Up, Mathf.Pi),
+            "up" => Vector3.Up,
+            "down" => Vector3.Down,
+            _ => main,
+        };
+        cam.Fov = 75f;
+        cam.LookAtFromPosition(Vector3.Zero, dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+    }
+
+    private void WatchSky(double delta)
+    {
+        if (_outDir == null || _nextShot > 0)
+            return;
+        _skyFrames++;
+        _skySeconds += delta;
+        if (_skyFrames > 5)
+            _skyWorstFrame = Math.Max(_skyWorstFrame, delta);
+        if (!_sky.Settled || _skyFrames < 30)
+            return;
+        GD.Print(
+            $"FX_SKY: ready after {_skySeconds:0.0} s, {_skyFrames} frames, slowest frame {_skyWorstFrame * 1000:0.0} ms"
+        );
+        _nextShot = _times.Length;
+        Capture(0);
     }
 
     private Node3D AddShip(string model, float length, Vector3 pos, float yawDeg)
@@ -114,6 +224,11 @@ public partial class FxShowcase : Node3D
 
     public override void _Process(double delta)
     {
+        if (_kind == "sky")
+        {
+            WatchSky(delta);
+            return;
+        }
         if (_frame++ < SettleFrames)
             return;
         if (_age < 0)
@@ -203,6 +318,11 @@ public partial class FxShowcase : Node3D
         }
         _victim.Visible = _kind is "missile" or "torpedo" or "mine";
     }
+
+    private float[] Numbers(string key) =>
+        _args.TryGetValue(key, out string? v)
+            ? v.Split(',').Select(n => float.Parse(n, CultureInfo.InvariantCulture)).ToArray()
+            : [];
 
     private float Number(string key, float fallback) =>
         _args.TryGetValue(key, out string? v) && float.TryParse(v, CultureInfo.InvariantCulture, out float f) ? f : fallback;

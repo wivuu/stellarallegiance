@@ -28,6 +28,13 @@
 #                 fill light energy — the flat base illumination independent of the directional sun, so
 #                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
 #                 (optional) multiplies the sector's glow strength; omit → 1 (the client default).
+#                 nebula.style picks the kind of sky: emission (glowing cloud with dust lanes, the
+#                 default) | reflection (thin strands around bright stars) | dark-cloud (black dust in
+#                 front of dense starlight). nebula.intensity is its strength (0.04..0.10 is typical),
+#                 seed its cloud shapes, color-a / color-b its palette. Optional: azimuth / elevation
+#                 (degrees, like the sun's) place the main cloud, omit → the seed keeps it away from
+#                 the sun; size (0.5..1.5) scales the clouds, not used by dark-cloud; stars (0..3)
+#                 scales star brightness. Omit the block → an emission sky drawn from the sector id.
 #
 # `links` lists the gate (aleph) edges as sector-id pairs; omitted → the sim rings the sectors by id.
 name: Brimstone Gambit
@@ -58,6 +65,8 @@ sectors:
         size: 2100                # visible sun-disc width in world units; omit → default 900
         god-rays: 1
       nebula:
+        style: emission
+        seed: 4
         color-a: [0.42, 0.20, 0.55]
         color-b: [0.20, 0.34, 0.68]
         intensity: 0.08
@@ -82,6 +91,8 @@ sectors:
         ambient: 0.28             # low fill — the brimstone belt sits in murkier shadow
         god-rays: 0.5
       nebula:
+        style: dark-cloud
+        seed: 11
         color-a: [0.5, 0.22, 0.2]
         color-b: [0.26, 0.14, 0.32]
         intensity: 0.07

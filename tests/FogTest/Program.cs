@@ -165,6 +165,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
             br.ReadBytes(28);
             if (br.ReadByte() != 0)
                 br.ReadUInt32();
+            br.ReadBytes(21); // style + dir(3) + size + stars
         } // nebula: colorA+colorB+intensity (+seed)
         if (br.ReadByte() != 0)
         {
@@ -2470,6 +2471,10 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "      nebula:\n"
             + "        color-a: [0.4, 0.2, 0.6]\n"
             + "        intensity: 0.09\n"
+            + "        style: dark-cloud\n"
+            + "        azimuth: 120\n"
+            + "        size: 1.25\n"
+            + "        stars: 0.5\n"
             + "      dust:\n"
             + "        amount: 0.4\n"
             + "        color: [0.3, 0.2, 0.1]\n"
@@ -2519,6 +2524,27 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: nebula color-a round-trip",
         "nebula env did not round-trip"
     );
+    Check(
+        s0.Env?.Nebula is { Style: NebulaStyle.DarkCloud, Azimuth: 120f, Elevation: null, Size: 1.25f, Stars: 0.5f },
+        "map env: nebula style, direction, size and stars round-trip",
+        "nebula style settings did not round-trip"
+    );
+    foreach (string bad in new[] { "style: sparkly", "size: 9", "intensity: -1", "stars: 50", "elevation: 100" })
+    {
+        string yaml =
+            $"name: Broken\nsectors:\n  - id: 0\n    garrison: {{ team: 0 }}\n    environment:\n      nebula: {{ {bad} }}\n";
+        File.WriteAllText(Path.Combine(dir, "broken.yaml"), yaml);
+        bool refused = false;
+        try
+        {
+            MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(dir, null), "Broken"), new WorldConfig());
+        }
+        catch (InvalidDataException)
+        {
+            refused = true;
+        }
+        Check(refused, $"map env: a bad nebula setting is refused ({bad})", $"'nebula: {{ {bad} }}' was accepted");
+    }
     Check(
         s1.Env == null,
         "a sector with no environment block projects to a null Env",
