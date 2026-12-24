@@ -205,6 +205,7 @@ public static class Frames
                 Ambient = sun.Ambient ?? -1f,
                 DiscSize = sun.Size ?? -1f,
                 Bloom = sun.Bloom,
+                Specular = sun.Specular ?? -1f,
             };
         var neb = env?.Nebula;
         if (neb != null)

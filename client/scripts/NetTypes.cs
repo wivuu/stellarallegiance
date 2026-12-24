@@ -256,6 +256,7 @@ namespace StellarAllegiance.Net
         public float SunAmbient; // sector ambient/fill light energy; < 0 → client default
         public float SunSize; // visible disc world-space width; < 0 → client default (Sun.DefaultSize)
         public float Bloom = 1f; // multiplier on the scene's authored glow intensity
+        public float SunSpecular = -1f; // strength of the sun's highlights; < 0 → client default
 
         // Nebula override
         public bool HasNebula;

@@ -34,6 +34,7 @@ public partial class SectorEnvironment : Node3D
     private Transform3D _defaultLightXform;
     private Color _defaultLightColor;
     private float _defaultLightEnergy;
+    private float _defaultLightSpecular; // Main.tscn keeps this well under 1: metal hulls blow out to white otherwise
     private float _defaultAmbientEnergy; // WorldEnvironment ambient-light energy at boot (sun.ambient restores to this)
 
     private float _defaultGlowIntensity; // WorldEnvironment glow intensity at boot (sun.bloom multiplies this)
@@ -126,6 +127,7 @@ public partial class SectorEnvironment : Node3D
         _defaultLightXform = _light.Transform;
         _defaultLightColor = _light.LightColor;
         _defaultLightEnergy = _light.LightEnergy;
+        _defaultLightSpecular = _light.LightSpecular;
 
         // This driver never uses volumetric fog. Ensure it's off even if a scene or prior build left it
         // enabled, so nothing can wall/tint the sector.
@@ -304,6 +306,7 @@ public partial class SectorEnvironment : Node3D
                 ? new Color(env.SunColorR, env.SunColorG, env.SunColorB)
                 : _defaultLightColor;
             _light.LightEnergy = env.SunEnergy >= 0f ? env.SunEnergy : _defaultLightEnergy;
+            _light.LightSpecular = env.SunSpecular >= 0f ? env.SunSpecular : _defaultLightSpecular;
             ApplyAmbient(env.SunAmbient >= 0f ? env.SunAmbient : _defaultAmbientEnergy);
             ApplyBloom(env.Bloom);
             _sun?.SetDiscSize(env.SunSize >= 0f ? env.SunSize : Sun.DefaultSize);
@@ -313,6 +316,7 @@ public partial class SectorEnvironment : Node3D
             _light.Transform = _defaultLightXform;
             _light.LightColor = _defaultLightColor;
             _light.LightEnergy = _defaultLightEnergy;
+            _light.LightSpecular = _defaultLightSpecular;
             ApplyAmbient(_defaultAmbientEnergy);
             ApplyBloom(1f);
             _sun?.SetDiscSize(Sun.DefaultSize);

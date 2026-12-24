@@ -173,6 +173,9 @@ public partial class EngineGlow : Node3D
             OmniRange = LightRange,
             LightColor = CoreColor,
             LightEnergy = 0f,
+            // Diffuse wash only. This close to a metal hull the highlight is a mirror image of the light,
+            // and it bloomed into a second pair of "engines" on the Bomber's tail fins.
+            LightSpecular = 0f,
             ShadowEnabled = false,
         };
         AddChild(_light);

@@ -851,6 +851,7 @@ public sealed class FrameApplier
             env.SunAmbient = sun.Ambient;
             env.SunSize = sun.DiscSize;
             env.Bloom = sun.Bloom;
+            env.SunSpecular = sun.Specular;
         }
         if (e.Nebula is { } neb)
         {

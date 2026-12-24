@@ -593,6 +593,7 @@ public sealed partial class SunEnvWire
     public float Ambient = -1f;
     public float DiscSize = -1f; // visible disc world-space width
     public float Bloom = 1f; // multiplier on the client's glow strength
+    public float Specular = -1f; // strength of the sun's highlights; -1 = client default
 }
 
 [WireRecord]

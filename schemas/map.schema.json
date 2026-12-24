@@ -259,6 +259,13 @@
                     ],
                     "description": "Multiplier on the client\u0027s bloom (glow) strength in this sector; omitted defaults to 1."
                   },
+                  "specular": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Strength of the sun\u0027s highlights on hulls and rocks, 0 to 1; omitted uses the client default (0.3). High values make metal glare."
+                  },
                   "size": {
                     "type": [
                       "number",

@@ -798,6 +798,7 @@ namespace StellarAllegiance.Shared
         public float? Energy; // directional-light energy; null → client default
         public float? Ambient; // ambient (fill) light energy for the whole sector; null → client default
         public float Bloom = 1f; // multiplier on the client's glow strength for the whole sector
+        public float? Specular; // 0..1 strength of the sun's highlights on hulls; null → client default
         public float? Size; // visible sun disc's world-space quad width; null → client default (900)
         public float GodRays; // 0..1 screen-space light-shaft strength (0 = no god rays)
     }

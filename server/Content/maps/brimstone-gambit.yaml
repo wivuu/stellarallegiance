@@ -27,7 +27,8 @@
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
 #                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
-#                 (optional) multiplies the sector's glow strength; omit → 1 (the client default).
+#                 (optional) multiplies the sector's glow strength; omit → 1 (the client default). sun.specular
+#                 (optional, 0..1) is how hard the sun glints off metal hulls; omit → 0.3.
 #                 nebula.style picks the kind of sky: emission (glowing cloud with dust lanes, the
 #                 default) | reflection (thin strands around bright stars) | dark-cloud (black dust in
 #                 front of dense starlight). nebula.intensity is its strength (0.04..0.10 is typical),
@@ -62,6 +63,7 @@ sectors:
         energy: 4.35
         ambient: 0.6               # soft fill so the big home arena reads open and lit
         bloom: 0.8                # glow strength × the client default (20% softer)
+        specular: 0.1             # sun highlights; this sun is so bright that metal hulls white out at the default 0.3
         size: 2100                # visible sun-disc width in world units; omit → default 900
         god-rays: 1
       nebula:

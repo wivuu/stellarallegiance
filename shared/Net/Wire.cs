@@ -12,7 +12,7 @@ public static class Wire
     // defs in ../Defs.cs); tools/wire-gen generates the codecs and tests/WireTest pins the goldens.
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
     // One bump per PR to master (a release), never per commit: master ships 45; this branch's step is
-    // 46 — SunEnvWire.Bloom, the per-sector glow multiplier, the Paint layer on ShipClassDef and BaseDef,
+    // 46 — SunEnvWire.Bloom and Specular (per-sector glow and highlight strength), the Paint layer on ShipClassDef and BaseDef,
     // HardpointDef.TurretSize and ShipClassDef.TurretModel, NebulaEnvWire Style/Dir/Size/Stars.
     public const byte ProtocolVersion = 46;
 

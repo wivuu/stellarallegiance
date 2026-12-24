@@ -124,6 +124,9 @@ public sealed class SunDef
     /// <summary>Multiplier on the client's bloom (glow) strength in this sector; omitted defaults to 1.</summary>
     public double? Bloom { get; set; }
 
+    /// <summary>Strength of the sun's highlights on hulls and rocks, 0 to 1; omitted uses the client default (0.3). High values make metal glare.</summary>
+    public double? Specular { get; set; }
+
     /// <summary>Visible sun-disc width in world units; omitted defaults to 900.</summary>
     public double? Size { get; set; }
 
@@ -340,6 +343,7 @@ public static class MapLoader
                     Energy = F(e.Sun.Energy),
                     Ambient = F(e.Sun.Ambient),
                     Bloom = MathF.Max(0f, F(e.Sun.Bloom) ?? 1f),
+                    Specular = InRange(e.Sun.Specular, 0, 1, "sun", "specular", sectorId),
                     Size = F(e.Sun.Size),
                     GodRays = F(e.Sun.GodRays) ?? 0f,
                 },
@@ -350,12 +354,12 @@ public static class MapLoader
                     ColorA = ToVec3(e.Nebula.ColorA),
                     ColorB = ToVec3(e.Nebula.ColorB),
                     Style = ParseNebulaStyle(e.Nebula.Style, sectorId),
-                    Intensity = InRange(e.Nebula.Intensity, 0, 1, "intensity", sectorId),
+                    Intensity = InRange(e.Nebula.Intensity, 0, 1, "nebula", "intensity", sectorId),
                     Seed = e.Nebula.Seed,
                     Azimuth = F(e.Nebula.Azimuth),
-                    Elevation = InRange(e.Nebula.Elevation, -90, 90, "elevation", sectorId),
-                    Size = InRange(e.Nebula.Size, 0.5, 1.5, "size", sectorId) ?? 1f,
-                    Stars = InRange(e.Nebula.Stars, 0, 3, "stars", sectorId) ?? 1f,
+                    Elevation = InRange(e.Nebula.Elevation, -90, 90, "nebula", "elevation", sectorId),
+                    Size = InRange(e.Nebula.Size, 0.5, 1.5, "nebula", "size", sectorId) ?? 1f,
+                    Stars = InRange(e.Nebula.Stars, 0, 3, "nebula", "stars", sectorId) ?? 1f,
                 },
             Dust = e.Dust is null
                 ? null
@@ -380,10 +384,10 @@ public static class MapLoader
             ),
         };
 
-    private static float? InRange(double? v, double min, double max, string key, byte sectorId) =>
+    private static float? InRange(double? v, double min, double max, string block, string key, byte sectorId) =>
         v is null || (v >= min && v <= max)
             ? F(v)
-            : throw new InvalidDataException($"sector {sectorId}: nebula `{key}` must be {min} to {max}, got {v}.");
+            : throw new InvalidDataException($"sector {sectorId}: {block} `{key}` must be {min} to {max}, got {v}.");
 
     private static float? F(double? d) => d.HasValue ? (float?)(float)d.Value : null;
 

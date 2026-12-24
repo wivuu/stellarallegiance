@@ -94,7 +94,8 @@ brimstone header for exact fallbacks). `environment:` carries the look:
 
 - **`sun`**: `azimuth`/`elevation` (deg), `color` `[r,g,b]`, `energy`, `ambient` (flat fill —
   raise for open/lit sectors, drop for murky ones), `size` (disc width, default 900),
-  `god-rays`, `bloom` (multiplier on the client's glow strength, default 1).
+  `god-rays`, `bloom` (multiplier on the client's glow strength, default 1),
+  `specular` (0..1, how hard the sun glints off metal hulls, default 0.3; near 1 it whites them out).
 - **`nebula`**: the procedural sky. `style` is `emission` (default: a glowing cloud with dark dust lanes),
   `reflection` (thin strands around bright stars; most of the sky stays empty) or `dark-cloud` (black
   dust in front of dense starlight, for murky or empty sectors). `intensity` is the strength

@@ -159,7 +159,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
             br.ReadBytes(8); // map-pos: presence byte then x,y (2 floats)
         // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes always present.
         if (br.ReadByte() != 0)
-            br.ReadBytes(44); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom
+            br.ReadBytes(48); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom + specular
         if (br.ReadByte() != 0)
         {
             br.ReadBytes(28);
@@ -2467,6 +2467,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        color: [1.0, 0.8, 0.6]\n"
             + "        ambient: 0.7\n"
             + "        bloom: 0.8\n"
+            + "        specular: 0.6\n"
             + "        god-rays: 0.5\n"
             + "      nebula:\n"
             + "        color-a: [0.4, 0.2, 0.6]\n"
@@ -2500,6 +2501,11 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
     Check(s0.Env?.Sun is { Bloom: 0.8f }, "map env: sun bloom round-trips through ApplyTo", "sun bloom did not round-trip");
     Check(
+        s0.Env?.Sun is { Specular: 0.6f },
+        "map env: sun specular round-trips through ApplyTo",
+        "sun specular did not round-trip"
+    );
+    Check(
         s0.Env?.Dust is { } d && MathF.Abs(d.Amount - 0.4f) < 1e-4f,
         "map env: dust amount round-trips through ApplyTo",
         "dust amount did not round-trip"
@@ -2529,10 +2535,19 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: nebula style, direction, size and stars round-trip",
         "nebula style settings did not round-trip"
     );
-    foreach (string bad in new[] { "style: sparkly", "size: 9", "intensity: -1", "stars: 50", "elevation: 100" })
+    foreach (
+        string bad in new[]
+        {
+            "nebula: { style: sparkly }",
+            "nebula: { size: 9 }",
+            "nebula: { intensity: -1 }",
+            "nebula: { stars: 50 }",
+            "nebula: { elevation: 100 }",
+            "sun: { specular: 2 }",
+        }
+    )
     {
-        string yaml =
-            $"name: Broken\nsectors:\n  - id: 0\n    garrison: {{ team: 0 }}\n    environment:\n      nebula: {{ {bad} }}\n";
+        string yaml = $"name: Broken\nsectors:\n  - id: 0\n    garrison: {{ team: 0 }}\n    environment:\n      {bad}\n";
         File.WriteAllText(Path.Combine(dir, "broken.yaml"), yaml);
         bool refused = false;
         try
@@ -2543,7 +2558,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         {
             refused = true;
         }
-        Check(refused, $"map env: a bad nebula setting is refused ({bad})", $"'nebula: {{ {bad} }}' was accepted");
+        Check(refused, $"map env: a bad setting is refused ({bad})", $"'{bad}' was accepted");
     }
     Check(
         s1.Env == null,
