@@ -216,8 +216,10 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
   galleries are modelled open at both ends, so the exterior flood would otherwise leave them hollow.
 - `client/assets/bases/ic_shipyard.glb` (Shipyard drydock cage; `MODEL_PRESETS["ic_shipyard"]`) — sha256
   `7b4e37aa7db6a60646b6c47c1ce1e48ac0d82fb9bedbdca1b1484e08e12eb485`, 59 parts
-- `client/assets/bases/ic_supremacy.glb` (Supremacy) — sha256
-  `62ca5640b068e8a4bac2bac03dab58b5dc403b08648559ed69502932a2c9114d`, 17 parts
+- `client/assets/bases/ic_supremacy.glb` (Supremacy / Adv Supremacy; `MODEL_PRESETS["ic_supremacy"]`) — sha256
+  `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, 26 parts.
+  `dock_fill=47.5` for its one open gallery, plus `dock_fill_enclosed`: the gallery's section is a
+  trapezoid, so the fill keeps only what the walls enclose instead of the whole door rectangle.
 - `client/assets/bases/ic_outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["ic_outpost"]`,
   `dock_fill=29.74` for its one open gallery) — sha256
   `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts

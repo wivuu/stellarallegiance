@@ -50,8 +50,8 @@ bridge with a part spanning between roof beams). Home `ic_garrison.glb` (Garriso
 `371e22835d351dde0389efbb30ec626d05de5739ead68532b4f4a8d91c65621b`, **16 parts**) also has an entry:
 `dock_fill=27.8` fills its two flight galleries, which are modelled open at both ends, so a ship docks
 at the mouth instead of flying through. `ic_outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ic_supremacy.glb` (Supremacy / Adv Supremacy,
-17 parts) uses the plain base
-preset.
+sha256 `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, **26 parts**) uses `dock_fill=47.5` plus
+`dock_fill_enclosed`, which keeps the fill inside its gallery's sloped (trapezoid) walls.
 The server's `.simmodel` sidecar cache self-heals on SHA change.
 
 ## What the base bake produces

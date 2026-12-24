@@ -108,7 +108,7 @@ stations:
     class: ordnance   # IGC classes Supremacy as Ordinance(Sup)
     model-name: ic_supremacy   # res://assets/bases/ic_supremacy.glb
     description: "Ordnance and research hub — unlocks the supremacy weapon and hull tier."
-    radius: 64           # IGC Supremacy radius (302.5 IGC -> 64 kept-magnitude)
+    radius: 62.15        # half the mesh's 124.3 length, so it draws at the size it was modelled (IGC 302.5 -> 64)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
     vision-sphere-radius: 2400
     radar-signature: 2.0
@@ -133,7 +133,7 @@ stations:
     class: ordnance
     model-name: ic_supremacy      # SAME mesh/collision as the Supremacy — no re-bake
     description: "Advanced ordnance hub — the top weapon and hull tier."
-    radius: 64
+    radius: 62.15
     max-armor: 2000        # IGC Supremacy (Adv) 20000 x0.1 kept-magnitude
     vision-sphere-radius: 3000
     radar-signature: 2.0

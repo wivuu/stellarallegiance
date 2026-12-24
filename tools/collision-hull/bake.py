@@ -781,6 +781,9 @@ MODEL_PRESETS = {
     # Outpost: one open gallery like the garrison's at 0.8 scale, 29.74 units from the green mouth's
     # face plane to the matching plane at the red mouth.
     "ic_outpost": dict(dock_fill=29.74),
+    # Supremacy: one open gallery, 47.5 units mouth to mouth, with a TRAPEZOID section: the door
+    # rectangle's upper corners lie outside the sloped walls, so fill only what the walls enclose.
+    "ic_supremacy": dict(dock_fill=47.5, dock_fill_enclosed=True),
 }
 
 
@@ -813,6 +816,7 @@ def resolve_cfg(args, kind: str, ws: float) -> dict:
         seed=int(pick("seed", p.get("seed", 0))),
         mc_smooth=float(pick("mc_smooth", p.get("mc_smooth", 1.0))),
         dock_fill=float(p.get("dock_fill", 0.0)),
+        dock_fill_enclosed=bool(p.get("dock_fill_enclosed", False)),
         min_coverage=float(pick("min_coverage", p["min_coverage"])),
         max_surface_unbacked=float(pick("max_surface_unbacked", p["max_surface_unbacked"])),
     )
@@ -881,7 +885,7 @@ def generate_coacd_parts(verts, V, F, hps, eqs, cfg):
     no dock-corridor carve: bases bake fully solid and docking rides the runtime dock-face skip
     (the dock-approach validator proves each face window is reachable)."""
     import coacd
-    from scipy.ndimage import distance_transform_edt as _edt
+    from scipy.ndimage import binary_fill_holes, distance_transform_edt as _edt
     from skimage.measure import marching_cubes
 
     ship_r = cfg["ship_r"]
@@ -904,8 +908,13 @@ def generate_coacd_parts(verts, V, F, hps, eqs, cfg):
             rel = centers - pos
             along = rel @ n
             fill = ((along >= 0.0) & (along <= cfg["dock_fill"])
-                    & (np.abs(rel @ u) <= eu) & (np.abs(rel @ v) <= ev))
-            solid = solid | fill.reshape(gfine.dims)
+                    & (np.abs(rel @ u) <= eu) & (np.abs(rel @ v) <= ev)).reshape(gfine.dims)
+            if cfg["dock_fill_enclosed"]:
+                # Keep only cells the bay walls surround in the cross-section (a non-rectangular bay)
+                axis = int(np.argmax(np.abs(n)))
+                walls = np.moveaxis(Sfine | solid_fine, axis, 0)
+                fill &= np.moveaxis(np.stack([binary_fill_holes(s) for s in walls]), 0, axis)
+            solid = solid | fill
     if not solid.any():
         sys.exit("ERROR: voxel solid is empty — nothing to decompose")
 

@@ -17,7 +17,6 @@ When a model is replaced, move its row to [Replaced](#replaced). `mdl2glb` in a 
 
 | In game | File | Original name | Triangles | Notes |
 | --- | --- | --- | --- | --- |
-| Supremacy Center, Adv Supremacy Center | `bases/ic_supremacy.glb` | `ss21a` | 313 | One mesh for both tiers |
 | Shipyard, Shipyard (Dry) | `bases/ic_shipyard.glb` | `acs05` | 646 | One mesh for both tiers |
 
 ## Replaced
@@ -30,6 +29,7 @@ salvage, and the hangar shows no part models.
 | --- | --- | --- |
 | Garrison, Garrison (Str) | `bases/ic_garrison.glb` | |
 | Outpost, Outpost (Hvy) | `bases/ic_outpost.glb` | |
+| Supremacy Center, Adv Supremacy Center | `bases/ic_supremacy.glb` | `ss21a` |
 | Scout | `ships/ic_scout.glb` | `fig13` |
 | Lt Interceptor | `ships/ic_interceptor.glb` | `wc_icint` |
 | Enh Fighter | `ships/ic_fighter.glb` | `wc_icfig` |
