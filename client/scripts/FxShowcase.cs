@@ -61,7 +61,7 @@ using StellarAllegiance.Shared;
 //                        --fx-view=side|front
 //   --fx=build           no blast: a build sphere swallowing its rock until the base is there, sped up to 2 s of
 //                        sinking and 6 s of building, with --fx-rock=regolith-cobble --fx-dist=170
-//                        --fx-base=ic_outpost (assets/bases/*.glb)
+//                        --fx-base=ic_outpost (assets/bases/*.glb) --fx-view=side|above|below
 //   --fx=bolts           no blast: the shots of every gun, read from server/Content/core/projectiles.yaml, with
 //                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
 //                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
@@ -252,6 +252,7 @@ public partial class FxShowcase : Node3D
             "ic_garrison" => 90f,
             "ic_supremacy" => 62.15f,
             "ic_shipyard" => 111.35f,
+            "ic_teleport" => 38.3f,
             _ => 64f,
         };
         string path = $"res://assets/bases/{model}.glb";
@@ -259,7 +260,13 @@ public partial class FxShowcase : Node3D
             ? solid.BoundingRadius * half * 2f / solid.LongestAxis
             : half;
         var (row, rock) = AddRock("regolith-cobble", 45f);
-        _cam.LookAtFromPosition(new Vector3(0.45f, 0.25f, 0.85f).Normalized() * Number("--fx-dist", 170f), Vector3.Zero);
+        float height = _args.GetValueOrDefault("--fx-view", "side") switch
+        {
+            "above" => 0.9f,
+            "below" => -0.6f,
+            _ => 0.25f,
+        };
+        _cam.LookAtFromPosition(new Vector3(0.45f, height, 0.85f).Normalized() * Number("--fx-dist", 170f), Vector3.Zero);
         AddShip("ic_fighter", 5.5f, _cam.GlobalTransform * new Vector3(-7f, -3f, -18f), 35f);
         var sphere = new BuildSphere();
         AddChild(sphere);
