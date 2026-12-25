@@ -14,8 +14,6 @@ public sealed class BoltRenderer
 {
     private readonly Node3D _projectiles;
     private readonly DefRegistry _defs;
-    private readonly StandardMaterial3D _projectileMat;
-    private readonly StandardMaterial3D _healBoltMat;
     private readonly SectorView _sectors;
     private readonly ClipCache _clip;
     private readonly CollisionWorld _collisionWorld;
@@ -42,8 +40,6 @@ public sealed class BoltRenderer
     // How far back (ticks, ~0.4 s) a shot's muzzle is rewound to where the ship was when it fired.
     public const uint MaxFireRewindTicks = 2 * (uint)FlightModel.TickRate / 5;
 
-    private static readonly Color HealSparkTint = new(0.35f, 1f, 0.5f, 1f); // ER Nanite heal-impact spark (green)
-
     // Every live bolt, all client-synthesized. Culled on TTL expiry (CullTick) or on visually striking a
     // ship (CheckBoltImpacts).
     private readonly List<ProjectileView> _bolts = new();
@@ -54,8 +50,6 @@ public sealed class BoltRenderer
     public BoltRenderer(
         Node3D projectiles,
         DefRegistry defs,
-        StandardMaterial3D projectileMat,
-        StandardMaterial3D healBoltMat,
         SectorView sectors,
         ClipCache clip,
         CollisionWorld collisionWorld,
@@ -69,8 +63,6 @@ public sealed class BoltRenderer
     {
         _projectiles = projectiles;
         _defs = defs;
-        _projectileMat = projectileMat;
-        _healBoltMat = healBoltMat;
         _sectors = sectors;
         _clip = clip;
         _collisionWorld = collisionWorld;
@@ -144,12 +136,9 @@ public sealed class BoltRenderer
                 ShipMath.ToGodot(mv),
                 ShipMath.ToGodot(shotDir),
                 row.SectorId,
-                weapon.ProjectileLifeTicks * FlightModel.Dt,
                 row.ShipId,
                 ShotMaskLeadSec(),
-                weapon.BoltRadius,
-                weapon.BoltLength,
-                weapon.IsHealing
+                weapon
             );
         }
     }
@@ -204,7 +193,7 @@ public sealed class BoltRenderer
         // The tracer mesh is CENTRED on its position, so the spawn point is a further half bolt length
         // down the shot: the bolt's TAIL sits on the barrel tip and nothing trails back through the gun
         // (glaring from the gunner's over-the-turret camera, where the tail poked out toward the lens).
-        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId, hp) + shotDir * BoltHalfLength(weapon.BoltLength);
+        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId, hp) + shotDir * BoltHalfLength(weapon);
         Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
 
         AddBolt(
@@ -212,69 +201,37 @@ public sealed class BoltRenderer
             ShipMath.ToGodot(mv),
             ShipMath.ToGodot(shotDir),
             row.SectorId,
-            weapon.ProjectileLifeTicks * FlightModel.Dt,
             row.ShipId,
             ShotMaskLeadSec(),
-            weapon.BoltRadius,
-            weapon.BoltLength,
-            weapon.IsHealing
+            weapon
         );
     }
 
     // The LOCAL gunner's own turret prediction produced a shot (TurretController). Like SpawnLocalBolt
     // — no masking lead, the shot is already now-correct — but the owner is the CAPTAIN'S ship we ride,
     // so the tracer never sparks on the hull it left.
-    public void SpawnLocalTurretBolt(
-        Vector3 pos,
-        Vector3 vel,
-        Vector3 aimDir,
-        float lifeSec,
-        float boltRadius,
-        float boltLength,
-        bool isHeal,
-        ulong ownerShipId
-    ) => AddBolt(pos, vel, aimDir, _sectors.LocalSector, lifeSec, ownerShipId, 0f, boltRadius, boltLength, isHeal);
+    public void SpawnLocalTurretBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon, ulong ownerShipId) =>
+        AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, 0f, weapon);
 
     // The LOCAL ship's fire prediction produced a shot this tick (ShipController). Same rendering as a
     // remote bolt, no masking lead (prediction is already now-correct).
-    public void SpawnLocalBolt(
-        Vector3 pos,
-        Vector3 vel,
-        Vector3 aimDir,
-        float lifeSec,
-        float boltRadius,
-        float boltLength,
-        bool isHeal
-    ) =>
-        AddBolt(
-            pos,
-            vel,
-            aimDir,
-            _sectors.LocalSector,
-            lifeSec,
-            _ships.LocalShip?.ShipId ?? 0,
-            0f,
-            boltRadius,
-            boltLength,
-            isHeal
-        );
+    public void SpawnLocalBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon) =>
+        AddBolt(pos, vel, aimDir, _sectors.LocalSector, _ships.LocalShip?.ShipId ?? 0, 0f, weapon);
 
     private void AddBolt(
         Vector3 pos,
         Vector3 vel,
         Vector3 aimDir,
         uint sector,
-        float lifeSec,
         ulong ownerShipId,
         float leadSec,
-        float boltRadius,
-        float boltLength,
-        bool isHeal
+        WeaponDef weapon
     )
     {
-        var pv = new ProjectileView { Name = "Bolt", IsHeal = isHeal };
+        var pv = new ProjectileView { Name = "Bolt", Weapon = weapon };
         _projectiles.AddChild(pv);
-        pv.AddChild(NewProjectileMesh(boltRadius, boltLength, isHeal));
+        pv.AddChild(BoltModels.New(weapon.Look));
+        float lifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt;
         float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry);
         pv.Initialize(pos, vel, aimDir, ttl, ownerShipId, leadSec);
         // Carry the static-surface impact (if any) so the TTL-expiry cull sparks it (see CullTick).
@@ -485,15 +442,9 @@ public sealed class BoltRenderer
             ttl = t;
     }
 
-    // Bolt visual size is authored per-projectile (WeaponDef.BoltRadius/BoltLength); a 0 falls back to the
-    // built-in default so an unauthored weapon still renders a bolt.
-    // Half the drawn tracer's length (the mesh is centred on the bolt's position) — what a spawn that
-    // must CLEAR a barrel adds beyond the muzzle. Same default NewProjectileMesh falls back to.
-    private const float DefaultBoltLength = 2.2f;
-
-    public static float BoltHalfLength(float boltLength) => (boltLength > 0f ? boltLength : DefaultBoltLength) * 0.5f;
-
-    private readonly Dictionary<(float Radius, float Height), CylinderMesh> _boltMeshes = new();
+    // Half the drawn bolt's length (the mesh is centred on the bolt's position) — what a spawn that must CLEAR
+    // a barrel adds beyond the muzzle.
+    public static float BoltHalfLength(WeaponDef weapon) => weapon.Look.Length * 0.5f;
 
     // This frame's visible bolt targets, gathered ONCE (one Visible + GlobalPosition read per target)
     // and then tested against every bolt in plain memory — reading them inside the per-bolt loop cost
@@ -517,34 +468,6 @@ public sealed class BoltRenderer
         foreach (var node in _aleph.Nodes.Values)
             if (node.Visible)
                 _alephTargets.Add(node.GlobalPosition);
-    }
-
-    private MeshInstance3D NewProjectileMesh(float radius, float height, bool isHeal)
-    {
-        float r = radius > 0f ? radius : 0.22f;
-        float h = height > 0f ? height : DefaultBoltLength;
-        // One shared mesh per authored bolt size: every shot of a weapon draws the same cylinder, so
-        // building (and uploading) a fresh one per bolt was pure churn. The key space is the handful of
-        // sizes the weapon defs author; the material stays per instance (MaterialOverride below).
-        if (!_boltMeshes.TryGetValue((r, h), out var mesh))
-            _boltMeshes[(r, h)] = mesh = new CylinderMesh
-            {
-                TopRadius = r,
-                BottomRadius = r,
-                Height = h,
-                RadialSegments = 8,
-                Rings = 1,
-            };
-        return new MeshInstance3D
-        {
-            // Slim tracer bolt. The cylinder's long axis is local +Y; rotate it to local +Z so it runs along
-            // ProjectileView's forward, which is aimed down the bolt's velocity.
-            Mesh = mesh,
-            MaterialOverride = isHeal ? _healBoltMat : _projectileMat,
-            RotationDegrees = new Vector3(-90f, 0f, 0f),
-            // Self-lit glowing tracers: casting shadows would be wasteful and wrong-looking.
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
     }
 
     // Purely client-side hit sparks: flash where a rendered bolt visually meets a ship this frame, then
@@ -587,15 +510,12 @@ public sealed class BoltRenderer
                     || c.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
                 )
                 {
-                    if (pv.IsHeal)
+                    if (pv.Weapon is { IsHealing: true } heal)
                     {
-                        // ER Nanite heal impact: a green spark on the (same-team) ship it restores; a heal
-                        // bypasses shields, so it never ripples one even if it's up.
-                        _effects.SpawnEffect(
-                            new HitFlash { CoreColor = HealSparkTint, EmissionColor = HealSparkTint },
-                            hit,
-                            localSector
-                        );
+                        // ER Nanite heal impact: a spark in the bolt's own color on the (same-team) ship it
+                        // restores; a heal bypasses shields, so it never ripples one even if it's up.
+                        Color tint = BoltModels.ColorOf(heal.Look.Color);
+                        _effects.SpawnEffect(new HitFlash { CoreColor = tint, EmissionColor = tint }, hit, localSector);
                         SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
                     }
                     // Shield up on the struck ship → ripples across its hull + shield sound; otherwise the

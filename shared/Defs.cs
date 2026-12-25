@@ -259,6 +259,34 @@ namespace StellarAllegiance.Shared
         Probe, // deployable vision-sphere dispenser (projected from a Launcher + its probe expendable); APPEND-ONLY, never reorder
     }
 
+    // The kinds of shot a gun can draw. Values are wire-significant: append only.
+    public enum BoltShape : byte
+    {
+        Bolt = 0, // smooth tracer: hot core, thin tail, soft glow
+        Twist = 1, // thin core with Count glowing strands wound around it
+        Drill = 2, // solid round with Count twisted ridges
+        Rings = 3, // Count thin rings in a row, largest in front, nothing inside them
+        Star = 4, // short star with Count points around the line of flight, hardly any tail
+    }
+
+    // How a gun's shots are drawn. Visual only: the sim never reads it. Being a value, it is also the key the
+    // client shares one mesh and material under.
+    [WireRecord]
+    public partial record struct BoltLookDef
+    {
+        public BoltShape Shape;
+        public float Radius; // of the body, u (rings: of the largest ring)
+        public float Length; // tail to nose, u (rings: last ring to first)
+        public uint Color; // glow, strands and ridges, 0xRRGGBBAA
+        public uint CoreColor; // the hot middle of the body, 0xRRGGBBAA
+        public float Glow; // brightness multiplier
+        public float Halo; // radius of the soft glow, in body radii (rings: in ring thicknesses)
+        public float Opacity; // 1 = hides what is behind it, 0 = pure light
+        public float Spin; // turns per second around the line of flight
+        public byte Count; // strands, ridges, rings or points
+        public float Thickness; // of a strand or ring, as a fraction of Radius
+    }
+
     // One per weapon. WeaponId is referenced by a Weapon hardpoint's WeaponId.
     [WireRecord]
     public sealed partial class WeaponDef
@@ -324,16 +352,13 @@ namespace StellarAllegiance.Shared
         // after the probe block so the blocks above stay byte-stable.
         public float ShieldMult = 1f;
 
-        // Client bolt-mesh dimensions (visual only), authored on the projectile (projectiles.yaml)
-        // and folded in via ProjectWeapon. 0 = the client's built-in default bolt size. Streamed
-        // after ShieldMult so the blocks above stay byte-stable.
-        public float BoltRadius;
-        public float BoltLength;
+        // What this gun's shots look like (visual only), authored as the projectile's `bolt:` block
+        // (projectiles.yaml). All zero for every kind but Bolt.
+        public BoltLookDef Look;
 
         // --- Probe combat/visual block (probe dispensers only; zero for other kinds) ---
         // HitPoints/Signature are SERVER-ONLY (BuildDefs skips them, FogEyeballMultiplier
-        // precedent); HitRadius/ModelSize are streamed LAST (after BoltLength) so every block
-        // above stays byte-stable.
+        // precedent).
         [WireIgnore]
         public float ProbeHitPoints; // health of the deployed probe; 0 = authored-invulnerable
 
@@ -349,7 +374,7 @@ namespace StellarAllegiance.Shared
 
         // True = this gun HEALS instead of damages: a bolt hitting a same-team ship restores hull
         // (clamped to max; shields untouched), an enemy hit is a no-op. The ER Nanite line. Drives
-        // the sim heal branch (ResolveDueShots) and the client's green bolt/spark tint. Streamed LAST
+        // the sim heal branch (ResolveDueShots) and the client's impact spark. Streamed LAST
         // (after RequiredTechIdx) so every block above stays byte-stable (v40).
         public bool IsHealing;
 

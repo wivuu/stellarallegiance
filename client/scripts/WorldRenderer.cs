@@ -292,8 +292,6 @@ public partial class WorldRenderer
     // faint emissive rim so they read as menacing drones in-world (HUD highlights them too).
     private StandardMaterial3D _pigTeam0Mat = null!;
     private StandardMaterial3D _pigTeam1Mat = null!;
-    private StandardMaterial3D _projectileMat = null!;
-    private StandardMaterial3D _healBoltMat = null!; // green tracer for ER Nanite healing guns (IsHealing)
 
     private ShipController? _ship; // sibling; lazily resolved for the live latency readout
     private Starscape? _starscape; // sibling; repaints the backdrop as the local sector changes
@@ -425,27 +423,6 @@ public partial class WorldRenderer
             Emission = new Color(0.85f, 0.25f, 0.2f),
             EmissionEnergyMultiplier = 1.0f,
         };
-        // Bright unshaded tracers so shots read clearly against the dark sector.
-        // HDR emission (energy > 1) pushes them past the glow threshold so they bloom.
-        _projectileMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(1f, 0.9f, 0.4f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            EmissionEnabled = true,
-            Emission = new Color(1f, 0.85f, 0.35f),
-            EmissionEnergyMultiplier = 2.5f,
-        };
-        // ER Nanite healing tracer: a distinct green (chrome is cyan, teams are blue/red — a saturated
-        // heal-green reads as "friendly restorative" without colliding with either). Same recipe as
-        // the golden gun tracer, just retuned; bolt colour is hardcoded in the renderer like _projectileMat.
-        _healBoltMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.35f, 1f, 0.5f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            EmissionEnabled = true,
-            Emission = new Color(0.3f, 1f, 0.45f),
-            EmissionEnergyMultiplier = 2.5f,
-        };
 
         _defs = GetNode<DefRegistry>("../DefRegistry");
         _starscape = GetNodeOrNull<Starscape>("../Starscape");
@@ -503,8 +480,6 @@ public partial class WorldRenderer
         _bolts = new BoltRenderer(
             _projectiles,
             _defs,
-            _projectileMat,
-            _healBoltMat,
             _sectorView,
             _clip,
             _collisionWorld,

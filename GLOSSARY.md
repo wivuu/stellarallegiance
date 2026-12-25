@@ -895,6 +895,17 @@ Client-side synthetic representation of ballistic fire (bolts, cannon rounds); n
 - **Related:** [[ShotResolution]], [[Client-Side Hit Sparks]]
 - **Notes:** No server Projectile table — the client synthesizes bolts (and intercepts hit sparks locally), while the server tracks ballistic hits in-memory; the native sim is the sole gameplay path.
 
+### Bolt Look
+How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles.yaml` (shape, size, two colors, glow, halo, opacity, spin, count, thickness), streamed as `WeaponDef.Look`. Shapes: `bolt` (smooth tracer), `twist` (strands wound around a thin core), `drill` (ridged round), `rings` (one or more hollow rings; the ER Nanite fires one per shot), `star` (short spinning star, the Mini-Gun). Visual only: hits come from the projectile's speed and width.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Content/core/projectiles.yaml` — the looks, every key explained at the top
+  - `shared/Defs.cs` — `BoltLookDef`, `BoltShape` (append only)
+  - `client/scripts/world/BoltModels.cs` — builds one shared mesh and material per look; a new shape is a case here
+  - `client/scripts/BoltRange.cs` — preview without a server: `FxShowcase.tscn -- --fx=bolts --fx-view=fire`
+- **Related:** [[Projectile]], [[Client-Side Hit Sparks]], [[YAML Content Pipeline]]
+- **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
+
 ### ShotResolution
 In-memory, server-only ballistic hit record (target ship ID, impact position, time offset) — NOT a wire message (the old STDB `ShotResolution` table is gone).
 - **Frequency:** Common

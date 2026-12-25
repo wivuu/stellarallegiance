@@ -560,17 +560,8 @@ public partial class TurretController : Node
             t.Origin
             + t.Basis * new Vector3(hp.OffX, hp.OffY, hp.OffZ)
             + fwdG.Normalized() * _world.Ships.TurretBarrelLength(shipId, hp)
-            + dir * BoltRenderer.BoltHalfLength(gun.BoltLength);
+            + dir * BoltRenderer.BoltHalfLength(gun);
         Vector3 vel = dir * gun.ProjectileSpeed + ShipRenderer.ShipVelocityOf(ridden);
-        _world.Bolts.SpawnLocalTurretBolt(
-            muzzle,
-            vel,
-            dir,
-            gun.ProjectileLifeTicks * FlightModel.Dt,
-            gun.BoltRadius,
-            gun.BoltLength,
-            gun.IsHealing,
-            shipId
-        );
+        _world.Bolts.SpawnLocalTurretBolt(muzzle, vel, dir, gun, shipId);
     }
 }

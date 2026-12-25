@@ -13,7 +13,7 @@ public record Weapon : Part
     /// Energy drawn from the ship's <see cref="Hull.MaxEnergy"/> pool per shot; a shot the pool
     /// can't cover doesn't fire. 0 = free. Our guns fire at their own cadence, so the stock value
     /// keeps Allegiance's drain per SECOND: IGC energyPerShot × fire-interval-ticks ÷
-    /// (20 × IGC dtimeBurst). Must be &gt;= 0 and fit the pool of every hull that mounts it.
+    /// (30 × IGC dtimeBurst). Must be &gt;= 0 and fit the pool of every hull that mounts it.
     /// </summary>
     public double EnergyPerShot { get; set; }
 

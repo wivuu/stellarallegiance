@@ -43,10 +43,7 @@ public partial class PredictionController : Node3D
         public Vector3 Pos;
         public Vector3 Vel;
         public Vector3 Dir;
-        public float LifeSec;
-        public float BoltRadius; // client bolt-mesh dims from the firing weapon (0 = client default)
-        public float BoltLength;
-        public bool IsHeal; // ER Nanite healing gun → green tracer (WorldRenderer tints off this)
+        public WeaponDef Weapon; // the gun that fired it: flight life and look
     }
 
     private struct Entry
@@ -716,10 +713,7 @@ public partial class PredictionController : Node3D
                     Pos = ShipMath.ToGodot(mp),
                     Vel = ShipMath.ToGodot(mv),
                     Dir = ShipMath.ToGodot(shotDir), // fired direction, for tracer orientation (not skewed by strafe)
-                    LifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt,
-                    BoltRadius = weapon.BoltRadius,
-                    BoltLength = weapon.BoltLength,
-                    IsHeal = weapon.IsHealing,
+                    Weapon = weapon,
                 }
             );
         }

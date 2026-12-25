@@ -21,7 +21,7 @@ public partial class MiningBeam : Node3D
     private const float PulseAmp = 1.2f; // emission-energy pulse amplitude
 
     // Warm mining-laser tint, in the same self-lit HDR family as the projectile tracers
-    // (WorldRenderer.NewProjectileMesh) but pushed oranger so it reads as a cutting beam, not a bolt.
+    // (BoltModels) but pushed oranger so it reads as a cutting beam, not a bolt.
     private static readonly Color BeamColor = new(1f, 0.55f, 0.18f);
 
     // He3 crystal tint: matches the He3 asteroid material texture (asteroid-gen shapefield.py

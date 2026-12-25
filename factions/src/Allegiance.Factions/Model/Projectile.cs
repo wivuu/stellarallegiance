@@ -28,10 +28,65 @@ public record Projectile
     public string? DamageType { get; set; }
 
     // --- StellarAllegiance runtime extension (omit-when-default) ---
-    /// <summary>Client bolt-mesh visual dimensions (world units); folded into WeaponDef and streamed.
-    /// 0 = the client's built-in default bolt size.</summary>
-    public double BoltRadius { get; set; }
+    /// <summary>What a shot looks like in flight; folded into WeaponDef and streamed. Visual only: hits are
+    /// resolved from speed and width. Null = a plain gold bolt.</summary>
+    public BoltLook? Bolt { get; set; }
+}
 
-    /// <summary>Client bolt-mesh visual length (world units); 0 = the client's built-in default bolt size.</summary>
-    public double BoltLength { get; set; }
+/// <summary>The kinds of shot a gun can draw. Mirrors the game's <c>BoltShape</c> (shared/Defs.cs)
+/// value-for-value; APPEND-ONLY.</summary>
+public enum RuntimeBoltShape : byte
+{
+    /// <summary>A smooth tracer: hot core, thin tail, soft glow.</summary>
+    Bolt,
+
+    /// <summary>A thin core with glowing strands wound around it.</summary>
+    Twist,
+
+    /// <summary>A solid round with twisted ridges, like a drill bit.</summary>
+    Drill,
+
+    /// <summary>Thin rings one behind the other, largest in front, with nothing inside them.</summary>
+    Rings,
+
+    /// <summary>A short star with its points around the line of flight and hardly any tail.</summary>
+    Star,
+}
+
+/// <summary>How one projectile is drawn (the <c>bolt:</c> block in projectiles.yaml).</summary>
+public record BoltLook
+{
+    /// <summary>The kind of shot.</summary>
+    public RuntimeBoltShape Shape { get; set; }
+
+    /// <summary>Radius of the body in world units (for rings: of the largest ring).</summary>
+    public double Radius { get; set; } = 0.22;
+
+    /// <summary>Length from tail to nose in world units (for rings: from the last ring to the first).</summary>
+    public double Length { get; set; } = 2.2;
+
+    /// <summary>Color of the glow, strands and ridges, as RRGGBB hex without '#'.</summary>
+    public string Color { get; set; } = "ffd24d";
+
+    /// <summary>Color of the hot middle of the body, as RRGGBB hex without '#'.</summary>
+    public string CoreColor { get; set; } = "fff6d8";
+
+    /// <summary>Brightness multiplier; above 1 blooms more.</summary>
+    public double Glow { get; set; } = 1;
+
+    /// <summary>Radius of the soft glow around the body, as a multiple of the body's radius (for rings: of each
+    /// ring's thickness).</summary>
+    public double Halo { get; set; } = 2.5;
+
+    /// <summary>How much of what is behind the body it hides: 1 = solid, 0 = pure light.</summary>
+    public double Opacity { get; set; } = 1;
+
+    /// <summary>Turns per second around the line of flight; negative turns the other way.</summary>
+    public double Spin { get; set; }
+
+    /// <summary>Number of strands, ridges, rings or points (unused by a plain bolt).</summary>
+    public int Count { get; set; } = 3;
+
+    /// <summary>Thickness of a strand or ring, as a fraction of the radius (unused by the other shapes).</summary>
+    public double Thickness { get; set; } = 0.2;
 }

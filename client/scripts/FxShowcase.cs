@@ -48,6 +48,10 @@ using StellarAllegiance.Shared;
 //   --fx=shield          no blast: three ships take fire on their shields and one of them loses it, with
 //                        --fx-model=ic_fighter --fx-length=5.5 for the middle one, --fx-break=1 (seconds until
 //                        its shield breaks) and --fx-view=inside to watch from its cockpit
+//   --fx=bolts           no blast: the shots of every gun, read from server/Content/core/projectiles.yaml, with
+//                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
+//                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
+//                        fire (a Fighter shoots each gun at a shielded Bomber)
 //   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s (a trail: 4 s
 //                        once it is full length), quit (use a real clock: no --fixed-fps)
 public partial class FxShowcase : Node3D
@@ -69,6 +73,7 @@ public partial class FxShowcase : Node3D
     private readonly List<ShieldSkin> _shields = [];
     private int _shieldShots;
     private DustStage? _dust;
+    private BoltRange? _bolts;
     private Camera3D _cam = null!;
     private bool _bench;
     private double _benchGpu;
@@ -120,6 +125,20 @@ public partial class FxShowcase : Node3D
         if (_kind == "sun")
         {
             FrameSun(cam);
+            return;
+        }
+
+        if (_kind == "bolts")
+        {
+            GetTree().Root.Msaa3D = Viewport.Msaa.Msaa2X; // the game's default
+            _bolts = new BoltRange
+            {
+                Only = _args.GetValueOrDefault("--fx-bolt", ""),
+                View = _args.GetValueOrDefault("--fx-view", "side"),
+                Distance = Number("--fx-dist", 14f),
+            };
+            AddChild(_bolts);
+            _bolts.Setup(_cam);
             return;
         }
 
@@ -484,7 +503,7 @@ public partial class FxShowcase : Node3D
         if (_age < 0)
         {
             _shieldShots = 0;
-            if (_shields.Count == 0)
+            if (_shields.Count == 0 && _bolts == null)
                 Ignite();
             _age = 0;
             return;
@@ -504,7 +523,7 @@ public partial class FxShowcase : Node3D
         }
         if (_outDir == null)
         {
-            if (_age > (_station != null ? 16.0 : LoopSeconds))
+            if (_bolts == null && _age > (_station != null ? 16.0 : LoopSeconds))
             {
                 _victim.Visible = true;
                 if (_station != null)

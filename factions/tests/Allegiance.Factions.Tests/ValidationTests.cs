@@ -79,6 +79,35 @@ public class ValidationTests
     }
 
     [Fact]
+    public void BadBoltLook_IsReported()
+    {
+        var core = new Core
+        {
+            Projectiles =
+            {
+                new Projectile
+                {
+                    Id = "bad-bolt",
+                    Bolt = new BoltLook
+                    {
+                        Radius = 0,
+                        Color = "#ff00ff",
+                        Count = 0,
+                    },
+                },
+                new Projectile { Id = "good-bolt", Bolt = new BoltLook() },
+            },
+        };
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains("radius"));
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains(" color"));
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains("count"));
+        Assert.DoesNotContain(errors, e => e.Contains("good-bolt"));
+    }
+
+    [Fact]
     public void UnknownObsoletedByTechReference_IsReported()
     {
         var core = new Core

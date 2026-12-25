@@ -924,9 +924,26 @@ Check(
     $"gat-gun-2 required-tech wrong (idx [{string.Join(",", gatGun2.RequiredTechIdx)}], gat-2 idx {gat2Idx})"
 );
 
+// Bolt looks: the projectile's `bolt:` block reaches the WeaponDef (colors as RRGGBBAA), and one left out
+// still projects a drawable bolt.
+var gatLook = stock.Weapons.First(w => w.WeaponId == 0).Look;
+var naniteLook = stock.Weapons.First(w => w.WeaponId == 15).Look;
+Check(
+    gatLook.Shape == BoltShape.Bolt
+        && naniteLook.Shape == BoltShape.Rings
+        && naniteLook.Color == 0x2f9dffffu
+        && naniteLook.Count == 1
+        && naniteLook.Opacity < 1f
+        && stock
+            .Weapons.Where(w => w.Kind == WeaponKind.Bolt)
+            .All(w => w.Look is { Radius: > 0f, Length: > 0f, Glow: > 0f }),
+    "guns project their bolt look (Gat = bolt, ER Nanite = one see-through ring)",
+    $"bolt looks wrong (gat {gatLook}, nanite {naniteLook})"
+);
+
 // ER Nanite (Phase 5): the healing gun line projects IsHealing=true (weapon-ids 15/16/17), heals
 // (positive projectile power), is NOT a base weapon, and tier 2/3 gate on nanite-2/nanite-3. A normal
-// gun (Gat 1) projects IsHealing=false. This is the flag the sim heal branch + client green tint read.
+// gun (Gat 1) projects IsHealing=false. This is the flag the sim heal branch + client heal spark read.
 var nanite1 = stock.Weapons.First(w => w.WeaponId == 15);
 var nanite3 = stock.Weapons.First(w => w.WeaponId == 17);
 ushort nanite3Idx = stock.TechIndexById["nanite-3"];

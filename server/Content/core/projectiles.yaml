@@ -9,7 +9,22 @@
 #   - SPEED: 200 × (IGC projectile speed / 600) — the Gat bolt (IGC speed 600) is the 200 anchor.
 #     Gat 600→200, Mini-Gun 500→167, AutoCan 1000→333.
 #   - LIFE (on the weapon): from the --iron-slice translation, capped ≤ 30 ticks (1 s).
-# IGC projectile widths are all 0 — the tracer's visual size (bolt-radius/bolt-length) stays ours.
+# IGC projectile widths are all 0 — how a shot is drawn is ours.
+#
+# LOOK: the `bolt:` block, visual only (hits come from speed and width). Every key is optional:
+#   shape       bolt  = smooth tracer            twist = thin core with strands wound around it
+#               drill = solid ridged round       rings = thin rings in a row, nothing inside them
+#               star  = short star with points around the line of flight, hardly any tail
+#   radius      of the body, units (rings: the largest ring)
+#   length      tail to nose, units (rings: last ring to first)
+#   color       RRGGBB: glow, strands, ridges, rings       core-color  RRGGBB: the hot middle
+#   glow        brightness; higher blooms more
+#   halo        radius of the soft glow, in body radii (rings: in ring thicknesses)
+#   opacity     1 = hides what is behind it, 0 = pure light
+#   spin        turns per second; keep spin x count under about 15, or it flickers instead of turning
+#   count       strands, ridges, rings or points
+#   thickness   of a strand or ring, as a fraction of radius
+# Preview without a server (reads this file): godot --path client res://scenes/FxShowcase.tscn -- --fx=bolts --fx-view=fire
 projectiles:
   # ---- PW Gat Gun line (DPS ratio 1.00 / 1.25 / 1.5625 vs Gat 1) ----
   - id: gat-bolt-1
@@ -17,22 +32,40 @@ projectiles:
     power: 10.0     # 50 dmg/s × 6/30
     speed: 200
     width: 1
-    bolt-radius: 0.22
-    bolt-length: 2.2
+    bolt:
+      shape: bolt
+      radius: 0.10
+      length: 2.8
+      color: "ffc23d"
+      core-color: "fff4d0"
+      glow: 1
+      halo: 4.5
   - id: gat-bolt-2
     name: Gat Bolt 2
     power: 12.5     # 62.5 dmg/s × 6/30
     speed: 200
     width: 1
-    bolt-radius: 0.22
-    bolt-length: 2.2
+    bolt:
+      shape: bolt
+      radius: 0.11
+      length: 3.1
+      color: "ffae2b"
+      core-color: "fff4d0"
+      glow: 1.15
+      halo: 4.5
   - id: gat-bolt-3
     name: Gat Bolt 3
     power: 15.6     # 78.1 dmg/s × 6/30
     speed: 200
     width: 1
-    bolt-radius: 0.24
-    bolt-length: 2.4
+    bolt:
+      shape: bolt
+      radius: 0.12
+      length: 3.5
+      color: "ff9a1f"
+      core-color: "fff4d0"
+      glow: 1.3
+      halo: 4.5
 
   # ---- PW Mini-Gun line (DPS ratio 1.5625 / 2.003 / 2.441 vs Gat 1) ----
   - id: minigun-bolt-1
@@ -40,22 +73,46 @@ projectiles:
     power: 13.0     # 78.1 dmg/s × 5/30
     speed: 167
     width: 1
-    bolt-radius: 0.20
-    bolt-length: 2.0
+    bolt:
+      shape: star
+      radius: 0.27
+      length: 0.60
+      color: "12f5a4"
+      core-color: "d6fff0"
+      glow: 1
+      halo: 2.4
+      spin: 3.5
+      count: 4
   - id: minigun-bolt-2
     name: Mini-Gun Bolt 2
     power: 16.7     # 100.2 dmg/s × 5/30
     speed: 167
     width: 1
-    bolt-radius: 0.20
-    bolt-length: 2.0
+    bolt:
+      shape: star
+      radius: 0.30
+      length: 0.65
+      color: "12f5a4"
+      core-color: "d6fff0"
+      glow: 1.15
+      halo: 2.4
+      spin: 2.8
+      count: 5
   - id: minigun-bolt-3
     name: Mini-Gun Bolt 3
     power: 20.4     # 122.1 dmg/s × 5/30
     speed: 167
     width: 1
-    bolt-radius: 0.22
-    bolt-length: 2.2
+    bolt:
+      shape: star
+      radius: 0.33
+      length: 0.70
+      color: "12f5a4"
+      core-color: "d6fff0"
+      glow: 1.3
+      halo: 2.4
+      spin: 2.4
+      count: 6
 
   # ---- PW AutoCan line (DPS ratio 3.686 / 4.665 / 5.832 vs Gat 1) — the heavy assault gun ----
   - id: autocan-bolt-1
@@ -63,22 +120,46 @@ projectiles:
     power: 30.7     # 184.3 dmg/s × 5/30
     speed: 333
     width: 1
-    bolt-radius: 0.30
-    bolt-length: 2.8
+    bolt:
+      shape: drill
+      radius: 0.22
+      length: 2.4
+      color: "ff4a1c"
+      core-color: "ffd9a0"
+      glow: 1
+      halo: 3.2
+      spin: 3
+      count: 3
   - id: autocan-bolt-2
     name: AutoCan Bolt 2
     power: 38.9     # 233.2 dmg/s × 5/30
     speed: 333
     width: 1
-    bolt-radius: 0.30
-    bolt-length: 2.8
+    bolt:
+      shape: drill
+      radius: 0.24
+      length: 2.6
+      color: "ff4a1c"
+      core-color: "ffd9a0"
+      glow: 1.15
+      halo: 3.2
+      spin: 3.5
+      count: 3
   - id: autocan-bolt-3
     name: AutoCan Bolt 3
     power: 48.6     # 291.6 dmg/s × 5/30
     speed: 333
     width: 1
-    bolt-radius: 0.34
-    bolt-length: 3.2
+    bolt:
+      shape: drill
+      radius: 0.27
+      length: 2.9
+      color: "ff4a1c"
+      core-color: "ffd9a0"
+      glow: 1.3
+      halo: 3.2
+      spin: 3.5
+      count: 4
 
   # ---- ER Nanite line (Phase 5) — the HEALING projectile. `power` is the HULL RESTORED per bolt
   # (the weapon carries is-healing: true; the sim heals a same-team target instead of damaging it).
@@ -86,25 +167,55 @@ projectiles:
   # preserve the IGC heal-per-second ratio vs PW Gat Gun 1 at the nanite's 15-tick cadence:
   #   IGC HP/s = |proj power| / dtimeBurst(0.25); ratio vs Gat 1 (IGC DPS 32) → our_HPS = 50 × ratio;
   #   power = our_HPS × fire-interval-ticks(15) / 30.  Nanite 1: 90/32→2.8125→140.6 HP/s → 70.3, etc.
-  # SPEED: 200 × (IGC 400 / 600) = 133. Green tint is applied client-side off IsHealing (not authored).
+  # SPEED: 200 × (IGC 400 / 600) = 133. Its impact spark takes the bolt's color.
   - id: nanite-bolt-1
     name: Nanite Bolt 1
     power: 70.3     # 140.6 HP/s × 15/30 (heal, not damage)
     speed: 133
     width: 1
-    bolt-radius: 0.22
-    bolt-length: 2.2
+    bolt:
+      shape: rings
+      radius: 0.40
+      length: 0.2
+      color: "2f9dff"
+      core-color: "bfe6ff"
+      glow: 1
+      halo: 4
+      opacity: 0
+      spin: 1
+      count: 1
+      thickness: 0.08
   - id: nanite-bolt-2
     name: Nanite Bolt 2
     power: 93.8     # 187.5 HP/s × 15/30
     speed: 133
     width: 1
-    bolt-radius: 0.22
-    bolt-length: 2.2
+    bolt:
+      shape: rings
+      radius: 0.46
+      length: 0.2
+      color: "2f9dff"
+      core-color: "bfe6ff"
+      glow: 1.2
+      halo: 4
+      opacity: 0
+      spin: 1.25
+      count: 1
+      thickness: 0.08
   - id: nanite-bolt-3
     name: Nanite Bolt 3
     power: 117.2    # 234.4 HP/s × 15/30
     speed: 133
     width: 1
-    bolt-radius: 0.24
-    bolt-length: 2.4
+    bolt:
+      shape: rings
+      radius: 0.52
+      length: 0.2
+      color: "2f9dff"
+      core-color: "bfe6ff"
+      glow: 1.45
+      halo: 4
+      opacity: 0
+      spin: 1.5
+      count: 1
+      thickness: 0.08

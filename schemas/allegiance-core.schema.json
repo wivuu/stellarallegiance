@@ -2302,7 +2302,7 @@
           },
           "arm-delay": {
             "type": "number",
-            "description": "Field arm delay, in seconds \u2014 mines are inert until this elapses (projected onto WeaponDef.MineArmTicks after \u00D720 tick conversion)."
+            "description": "Field arm delay, in seconds \u2014 mines are inert until this elapses (projected onto WeaponDef.MineArmTicks after \u00D7TickRate tick conversion)."
           },
           "id": {
             "type": "string",
@@ -2949,13 +2949,65 @@
             ],
             "description": "Damage-type category this projectile counts as when it deals damage (not currently used by the runtime)."
           },
-          "bolt-radius": {
-            "type": "number",
-            "description": "Client bolt-mesh visual dimensions (world units); folded into WeaponDef and streamed. 0 = the client\u0027s built-in default bolt size."
-          },
-          "bolt-length": {
-            "type": "number",
-            "description": "Client bolt-mesh visual length (world units); 0 = the client\u0027s built-in default bolt size."
+          "bolt": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "shape": {
+                "enum": [
+                  "bolt",
+                  "twist",
+                  "drill",
+                  "rings",
+                  "star"
+                ],
+                "description": "The kind of shot."
+              },
+              "radius": {
+                "type": "number",
+                "description": "Radius of the body in world units (for rings: of the largest ring)."
+              },
+              "length": {
+                "type": "number",
+                "description": "Length from tail to nose in world units (for rings: from the last ring to the first)."
+              },
+              "color": {
+                "type": "string",
+                "description": "Color of the glow, strands and ridges, as RRGGBB hex without \u0027#\u0027."
+              },
+              "core-color": {
+                "type": "string",
+                "description": "Color of the hot middle of the body, as RRGGBB hex without \u0027#\u0027."
+              },
+              "glow": {
+                "type": "number",
+                "description": "Brightness multiplier; above 1 blooms more."
+              },
+              "halo": {
+                "type": "number",
+                "description": "Radius of the soft glow around the body, as a multiple of the body\u0027s radius (for rings: of each ring\u0027s thickness)."
+              },
+              "opacity": {
+                "type": "number",
+                "description": "How much of what is behind the body it hides: 1 = solid, 0 = pure light."
+              },
+              "spin": {
+                "type": "number",
+                "description": "Turns per second around the line of flight; negative turns the other way."
+              },
+              "count": {
+                "type": "integer",
+                "description": "Number of strands, ridges, rings or points (unused by a plain bolt)."
+              },
+              "thickness": {
+                "type": "number",
+                "description": "Thickness of a strand or ring, as a fraction of the radius (unused by the other shapes)."
+              }
+            },
+            "description": "What a shot looks like in flight; folded into WeaponDef and streamed. Visual only: hits are resolved from speed and width. Null = a plain gold bolt.",
+            "additionalProperties": false
           }
         },
         "description": "A gun/probe projectile definition. Mirrors the C\u002B\u002B DataProjectileTypeIGC (igc.h:1924). Referenced by ProjectileId and ProjectileId.",
