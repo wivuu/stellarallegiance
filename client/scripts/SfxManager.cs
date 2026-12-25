@@ -60,6 +60,8 @@ public partial class SfxManager : Node
         Dock,
         Launch,
         Warp,
+        RipcordCharge,
+        RipcordJump,
         ShieldDown,
         ShieldUp,
         HullCritical,
@@ -111,6 +113,8 @@ public partial class SfxManager : Node
         // SfxId.Launch: no sound selected yet, so its hook (ShipRenderer.InsertShip) plays nothing until an
         // entry lands here. Allegiance's own undock cue (pwrup = undockSound) was tried: an ~18 s swell.
         { SfxId.Warp, "warp.ogg" }, // jumpin = jumpSound / personalJumpSound
+        { SfxId.RipcordCharge, "ripcord_charge.ogg" }, // ripcordon, looped while a ship counts down
+        { SfxId.RipcordJump, "ripcord_jump.ogg" }, // ripcord, at both ends
         { SfxId.ShieldDown, "shield_down.ogg" }, // noshld = fastShieldDeactivate
         { SfxId.ShieldUp, "shield_up.ogg" }, // shieldup = fastShieldActivate
         // Allegiance voiced the hull alarm (vo_sal_hullcritical = hullLowSound); until voice lines
@@ -139,6 +143,7 @@ public partial class SfxManager : Node
         SfxId.BoosterLoop,
         SfxId.AsteroidAmbient,
         SfxId.MiningLoop,
+        SfxId.RipcordCharge,
     };
 
     private const int Pool3DSize = 24;

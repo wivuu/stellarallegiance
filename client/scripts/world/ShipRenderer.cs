@@ -280,6 +280,124 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         return skin;
     }
 
+    // ---- Ripcord effects (RipcordFx) ----
+    // A ship seen at both ends is followed by its rows. An enemy whose other end is fogged is only lost or found,
+    // and there the server's flash message (NetRipcordFx) tells a jump from ordinary contact.
+    private const double RipcordFxWindow = 1.0; // s, for a ship's message and its rows to find each other
+    private readonly Dictionary<ulong, double> _ripcordLeft = new(); // when a ship was last said or seen to leave
+    private readonly Dictionary<ulong, double> _ripcordCame = new();
+    private readonly Dictionary<ulong, double> _firstSeen = new();
+    private bool _ripcordReveal; // the ship our view rides on has jumped, and the flash still covers it
+
+    private static double Now => Time.GetTicksMsec() / 1000.0;
+
+    private static bool Recent(Dictionary<ulong, double> when, ulong shipId) =>
+        when.TryGetValue(shipId, out double at) && Now - at < RipcordFxWindow;
+
+    private static RipcordCharge? ChargeOf(Node3D node, bool create)
+    {
+        var existing = node.GetNodeOrNull<RipcordCharge>("RipcordCharge");
+        if (existing != null || !create || HullIn(node) is not var (model, hull, box))
+            return existing;
+        var charge = new RipcordCharge(model, hull, box);
+        node.AddChild(charge);
+        return charge;
+    }
+
+    private static (Node3D Model, Node3D Hull, Aabb Box)? HullIn(Node3D node) =>
+        node.GetNodeOrNull<Node3D>("ShipModel") is { } model
+        && model.HasMeta(ShipModelLoader.ModelBoxMeta)
+        && ShipModelLoader.HullOf(model) is { } hull
+            ? (model, hull, model.GetMeta(ShipModelLoader.ModelBoxMeta).AsAabb())
+            : null;
+
+    // The countdown on the ship our view rides on, for JumpWarp.
+    public RipcordCharge? ViewedRipcord() =>
+        !SectorOverview.Active && ViewedShip is { } node ? ChargeOf(node, create: false) : null;
+
+    private void ShowRipcordCountdown(Node3D node, byte left, bool ours)
+    {
+        if (ChargeOf(node, create: left > 0) is not { } charge)
+            return;
+        charge.FoldsItself = ours;
+        charge.SetLeft(left);
+    }
+
+    // `node` still stands where the ship left from.
+    private void PlayRipcordExit(Node3D node, ulong shipId, uint sector)
+    {
+        _ripcordLeft[shipId] = Now;
+        if (HullIn(node) is not var (_, hull, box))
+            return;
+        _effects.SpawnEffect(RipcordExit.Create(node, hull, box), node.GlobalPosition, sector);
+        Log.Print($"[WorldRenderer] ship {shipId} ripcorded out of sector {sector}");
+        PlayRipcordSound(node.GlobalPosition, sector);
+    }
+
+    // `node` stands where the ship came out. Thrown out of a station it is already moving; at a probe it rests.
+    private void PlayRipcordArrival(Node3D node, ulong shipId, uint sector, float speed)
+    {
+        _ripcordCame[shipId] = Now;
+        if (HullIn(node) is not var (_, _, box))
+            return;
+        _effects.SpawnEffect(RipcordBurst.Create(box.Size.Z, bay: speed > 20f), node.GlobalPosition, sector);
+        ChargeOf(node, create: true)?.Arrive();
+        Log.Print($"[WorldRenderer] ship {shipId} ripcorded into sector {sector}");
+        if (node != ViewedShip)
+            PlayRipcordSound(node.GlobalPosition, sector);
+    }
+
+    // The ship our view rides on: our own, or the one we crew.
+    private Node3D? ViewedShip => LocalShip ?? RidingNode;
+
+    private void PlayRipcordSound(Vector3 at, uint sector)
+    {
+        if (sector == _sectors.LocalSector)
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.RipcordJump, at);
+    }
+
+    // The arrival of the ship our view rides on waits until the flash clears, or we would never see it.
+    public void RevealRipcordArrival()
+    {
+        if (!_ripcordReveal)
+            return;
+        _ripcordReveal = false;
+        if (LocalShip is { } pc)
+            PlayRipcordArrival(pc, pc.ShipId, _sectors.LocalSector, pc.Speed);
+        else if (RidingNode is RemoteShip rs)
+            PlayRipcordArrival(rs, rs.ShipId, _sectors.LocalSector, rs.Velocity.Length());
+    }
+
+    // One end of a jump, from the server. It may come before or after the rows that show the same thing, so the
+    // plain flash waits a moment to see whether they do.
+    public void NetRipcordFx(ulong shipId, uint sector, Vector3 pos, bool arriving)
+    {
+        var told = arriving ? _ripcordCame : _ripcordLeft;
+        if (Recent(told, shipId))
+            return;
+        if (_nodes.TryGetValue(shipId, out var node) && node == ViewedShip)
+            return;
+        if (arriving && node is RemoteShip && Recent(_firstSeen, shipId))
+        {
+            PlayRipcordArrival(node, shipId, sector, _lastRow.TryGetValue(shipId, out var row) ? RowSpeed(row) : 0f);
+            return;
+        }
+        if (arriving)
+            _ripcordExpected[shipId] = Now;
+        _container.GetTree().CreateTimer(0.2).Timeout += () =>
+        {
+            if (Recent(told, shipId))
+                return;
+            told[shipId] = Now;
+            _effects.SpawnEffect(RipcordBurst.Create(ShipModelLoader.DefaultModelLength, bay: false), pos, sector);
+            PlayRipcordSound(pos, sector);
+        };
+    }
+
+    private readonly Dictionary<ulong, double> _ripcordExpected = new(); // announced, but not yet in our rows
+
+    private static float RowSpeed(Ship row) => new Vector3(row.VelX, row.VelY, row.VelZ).Length();
+
     // Take in a snapshot's shield charge, and burn it away when it runs out.
     private void ObserveShield(Ship row)
     {
@@ -1095,6 +1213,11 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             rs.SetPilotName(pilot);
         _nodes[row.ShipId] = node;
         _sectors.SetNodeSector(node, row.SectorId);
+        _firstSeen[row.ShipId] = Now;
+        if (Recent(_ripcordExpected, row.ShipId))
+            PlayRipcordArrival(node, row.ShipId, row.SectorId, RowSpeed(row));
+        else if (row.RipcordLeft > 0)
+            ShowRipcordCountdown(rs, row.RipcordLeft, ours: false);
         // The crew frame that seated us can precede the captain's first snapshot, so the ride's sector
         // follow lands HERE on that ordering (SetRiding found no node to read a sector off).
         if (_ridingShipId == row.ShipId && LocalShip == null && row.SectorId != _sectors.LocalSector)
@@ -1129,6 +1252,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 // ship. Switch prediction into/out of follow-authority mode on the edges and sync the HUD.
                 // A ripcord countdown is flown by the server too, so it follows authority the same way.
                 bool counting = ShipController.SyncRipcord(newRow.RipcordLeft, ripcorded);
+                ShowRipcordCountdown(pc, counting ? newRow.RipcordLeft : (byte)0, ours: true);
                 if (newRow.Autopilot != pc.ServerAutopilot)
                 {
                     pc.ServerAutopilot = newRow.Autopilot;
@@ -1142,8 +1266,9 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 bool warped = newRow.SectorId != _sectors.LocalSector;
                 pc.OnAuthoritative(newRow, warped || ripcorded);
                 pc.SetMeta("sector", (int)newRow.SectorId);
+                _ripcordReveal |= ripcorded;
                 if (warped)
-                    _warp.BeginWarp(newRow.SectorId);
+                    _warp.BeginWarp(newRow.SectorId, ripcorded);
                 else if (ripcorded)
                     _warp.PulseWarpFlash();
                 break;
@@ -1165,12 +1290,22 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                     && rs.SwallowedBy() is { } swallowed
                 )
                     _effects.SpawnEffect(swallowed, swallowed.Position, oldRow.SectorId);
+                bool ridden = _ridingShipId == newRow.ShipId && LocalShip == null;
                 if (ripcorded)
+                {
+                    if (!ridden)
+                        PlayRipcordExit(rs, newRow.ShipId, oldRow.SectorId);
                     rs.ResetInterpolation();
+                }
+                ShowRipcordCountdown(rs, newRow.RipcordLeft, ridden);
                 rs.OnAuthoritative(newRow, _clock.ServerTick);
                 _sectors.SetNodeSector(rs, newRow.SectorId); // a remote ship may have warped in/out
+                if (ridden)
+                    _ripcordReveal |= ripcorded;
+                else if (ripcorded)
+                    PlayRipcordArrival(rs, newRow.ShipId, newRow.SectorId, RowSpeed(newRow));
                 if (ridingWarp)
-                    _warp.BeginWarp(newRow.SectorId);
+                    _warp.BeginWarp(newRow.SectorId, ripcorded);
                 else if (ripcorded && _ridingShipId == newRow.ShipId && LocalShip == null)
                     _warp.PulseWarpFlash();
                 break;
@@ -1215,6 +1350,13 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             if (local)
                 LocalShip = null; // defensive: reason 2 shouldn't hit the local ship
             _contactLost.OpenContactLostWindow();
+            // An enemy that ripcorded out of sight folds away like any other.
+            if (row.RipcordLeft is 1 or 2 && node is RemoteShip)
+            {
+                PlayRipcordExit(node, row.ShipId, row.SectorId);
+                node.QueueFree();
+                return;
+            }
             // An enemy that went through a gate is usually lost by leaving the sector: into the throat, not a fade.
             if (node is RemoteShip { EnteringAleph: true } leaving && leaving.SwallowedBy() is { } swallowed)
             {
@@ -1311,6 +1453,11 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _hold.Clear(); // a rebuilt world re-pushes every hold from the next MsgShipLoadout
         _pilotNames.Clear();
         _lastRow.Clear();
+        _ripcordLeft.Clear();
+        _ripcordCame.Clear();
+        _ripcordExpected.Clear();
+        _firstSeen.Clear();
+        _ripcordReveal = false;
         _turrets.Clear(); // re-seeded by the next MsgCrew + MsgTurrets
         _turretBarrels.Clear(); // the views went with the freed ship nodes
         _hiddenRideModel = null; // went with its node

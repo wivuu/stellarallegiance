@@ -134,6 +134,8 @@ public partial class AssetPreloader : Node
         BaseWreck.WarmShaders();
         AlephView.WarmShaders();
         CloakFx.WarmShaders();
+        RipcordLook.Warm();
+        StellarAllegiance.Ui.JumpWarp.WarmShaders();
     }
 
     // Top the threaded loads up to MaxLoadsInFlight.

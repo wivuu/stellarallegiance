@@ -364,6 +364,13 @@ public sealed class FrameApplier
                 _world.Minefields.NetSpawnChaff(m.Id, m.Team, m.Sector, m.Pos, m.Vel, m.WeaponId);
                 break;
             }
+            case RipcordFxMessage.MsgId:
+            {
+                var m = RipcordFxMessage.Parse(f);
+                var at = new Vector3(m.Pos.X, m.Pos.Y, m.Pos.Z);
+                _world.Ships.NetRipcordFx(m.ShipId, m.Sector, at, m.Phase == RipcordFxMessage.PhaseArrive);
+                break;
+            }
             case RevealMessage.MsgId:
                 ApplyReveal(RevealMessage.Parse(f));
                 break;

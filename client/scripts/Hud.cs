@@ -119,8 +119,18 @@ public partial class Hud : CanvasLayer
         // Its own high CanvasLayer, driven by the local ship's sector change via WorldRenderer.Warped.
         var warpFlash = new WarpFlash { Name = "WarpFlash" };
         AddChild(warpFlash);
-        _world.Warped += warpFlash.Play; // raise + hold on warp
+        // A ripcord also bends the view on both sides of the flash.
+        var jumpWarp = new JumpWarp { Name = "JumpWarp" };
+        AddChild(jumpWarp);
+        jumpWarp.Init(_world.Ships.ViewedRipcord);
+        _world.Warped += () => // raise + hold on warp
+        {
+            warpFlash.Play(atOnce: _world.WarpIsRipcord);
+            if (_world.WarpIsRipcord)
+                jumpWarp.Jump();
+        };
         _world.WarpSettled += warpFlash.Release; // clear once the destination sector has loaded
+        _world.WarpSettled += jumpWarp.Settle;
 
         // Enemy target markers (added first so the HUD text/menu draw on top of it).
         var markers = new TargetMarkers { Name = "TargetMarkers" };

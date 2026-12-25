@@ -25,6 +25,7 @@ public static class UserPrefs
     private const string AntiAliasingKey = "anti_aliasing";
     private const string NebulaDetailKey = "nebula_detail";
     private const string UiScaleKey = "ui_scale";
+    private const string JumpDistortionKey = "jump_distortion";
     private const string BindingsSection = "bindings";
 
     // The audio buses the settings sliders drive, mirroring the buses SfxManager/EngineGlow use.
@@ -400,6 +401,17 @@ public static class UserPrefs
         SetEnum(AntiAliasingKey, m);
         Save();
         ApplyAntiAliasing(m);
+        Changed?.Invoke();
+    }
+
+    // Whether a ripcord bends the view (JumpWarp). Off leaves the glow and the flash, for anyone it makes queasy.
+    public const bool DefaultJumpDistortion = true;
+    public static bool JumpDistortion => (bool)Cfg.GetValue(DisplaySection, JumpDistortionKey, DefaultJumpDistortion);
+
+    public static void SetJumpDistortion(bool on)
+    {
+        Cfg.SetValue(DisplaySection, JumpDistortionKey, on);
+        Save();
         Changed?.Invoke();
     }
 

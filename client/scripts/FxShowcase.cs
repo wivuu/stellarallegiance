@@ -66,6 +66,9 @@ using StellarAllegiance.Shared;
 //                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
 //                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
 //                        fire (a Fighter shoots each gun at a shielded Bomber)
+//   --fx=ripcord         no blast: a ship counts down 7 s and jumps, with --fx-model=ic_fighter --fx-length=5.5
+//                        --fx-view=leave|arrive|probe (from outside, at either end), chase or pilot (with the ship)
+//                        --fx-cancel=1 (it calls the jump off at the last moment)
 //   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s (a trail: 4 s
 //                        once it is full length), quit (use a real clock: no --fixed-fps)
 public partial class FxShowcase : Node3D
@@ -90,6 +93,7 @@ public partial class FxShowcase : Node3D
     private int _hullShots;
     private DustStage? _dust;
     private BoltRange? _bolts;
+    private RipcordStage? _ripcord;
     private Action? _dig;
     private Camera3D _cam = null!;
     private bool _bench;
@@ -160,6 +164,22 @@ public partial class FxShowcase : Node3D
             };
             AddChild(_bolts);
             _bolts.Setup(_cam);
+            return;
+        }
+
+        if (_kind == "ripcord")
+        {
+            GetTree().Root.Msaa3D = Viewport.Msaa.Msaa2X; // the game's default
+            AddChild(new SfxManager());
+            _ripcord = new RipcordStage
+            {
+                Model = _args.GetValueOrDefault("--fx-model", "ic_fighter"),
+                Length = Number("--fx-length", 5.5f),
+                View = _args.GetValueOrDefault("--fx-view", "leave"),
+                Cancel = Number("--fx-cancel", 0f) > 0f,
+            };
+            AddChild(_ripcord);
+            _ripcord.Setup(cam, AddShip, (at, radius) => AddRock("regolith-cobble", radius).Rock.Position = at);
             return;
         }
 
@@ -740,7 +760,7 @@ public partial class FxShowcase : Node3D
         {
             _shieldShots = 0;
             _hullShots = 0;
-            if (_shields.Count == 0 && _bolts == null && _battered.Count == 0 && _dig == null)
+            if (_shields.Count == 0 && _bolts == null && _battered.Count == 0 && _dig == null && _ripcord == null)
                 Ignite();
             _age = 0;
             return;
@@ -751,6 +771,7 @@ public partial class FxShowcase : Node3D
         if (_battered.Count > 0)
             FireAtHulls(delta);
         _dig?.Invoke();
+        _ripcord?.Play(delta);
 
         if (_bench)
         {
@@ -763,7 +784,7 @@ public partial class FxShowcase : Node3D
         }
         if (_outDir == null)
         {
-            if (_bolts == null && _dig == null && _age > (_station != null ? 16.0 : LoopSeconds))
+            if (_bolts == null && _dig == null && _ripcord == null && _age > (_station != null ? 16.0 : LoopSeconds))
             {
                 _victim.Visible = true;
                 if (_station != null)

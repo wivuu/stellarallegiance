@@ -230,7 +230,7 @@ public static class ExplosionLayers
 
     // Lays a ribbon vertex beside the path from `a` to `b` (view space), never thinner than a pixel;
     // .w pays back the light a widened ribbon would add.
-    private const string RibbonCode = """
+    internal const string RibbonCode = """
         vec4 ribbon(vec3 p, vec3 along, float across, float half_width, float proj_y, float height) {
             vec3 side = cross(along, p);
             side = length(side) > 1e-6 ? normalize(side) : vec3(1.0, 0.0, 0.0);
