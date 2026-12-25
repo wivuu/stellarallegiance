@@ -5,7 +5,7 @@ using Godot;
 // What a ripcord looks like from outside, client visual only.
 //   RipcordCharge  rides on a counting-down ship: sparks peel off a hull that starts to glow, harder toward the
 //                  end. It also stretches the ship out as it arrives.
-//   RipcordWring   a stand-in for the leaving ship that bends: wrung like a cloth and sucked through its middle.
+//   RipcordWring   a stand-in for the leaving ship that bends: pinched at its middle and sucked into that point.
 //   RipcordExit    the end of that, left behind once the ship is gone.
 //   RipcordBurst   the flash and sparks at either end.
 // ShipRenderer decides when; JumpWarp is what the pilot's screen does.
@@ -34,11 +34,12 @@ public static class RipcordPose
 // Stands in for a ship's hull while it deforms: the same meshes and textures, moved vertex by vertex.
 public partial class RipcordWring : Node3D
 {
-    public const float WindSeconds = 0.2f; // it starts to twist while still counting down
-    public const float SnapSeconds = 0.1f; // and is gone this long after
+    public const float WindSeconds = 0.4f; // it starts to pinch while still counting down
+    public const float SnapSeconds = 0.15f; // and is gone this long after
     private const float Wound = 0.35f; // how far the winding alone takes it
 
     private readonly List<MeshInstance3D> _parts = [];
+    private readonly MeshInstance3D _lens;
 
     // `hull` and `box` are in the ship's frame.
     public RipcordWring(Node3D hull, Aabb box)
@@ -49,6 +50,14 @@ public partial class RipcordWring : Node3D
         Vector3 middle = box.GetCenter();
         float reach = Mathf.Max(box.GetLongestAxisSize() * 0.5f, 0.01f);
         Cover(hull, hull.Transform);
+        _lens = new MeshInstance3D
+        {
+            Mesh = RipcordLook.Lens,
+            Position = middle,
+            Scale = Vector3.One * reach * 1.8f,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_lens);
 
         void Cover(Node3D node, Transform3D pose)
         {
@@ -80,6 +89,7 @@ public partial class RipcordWring : Node3D
             part.SetInstanceShaderParameter("wring", amount);
             part.SetInstanceShaderParameter("level", Mathf.Lerp(glow, glow * 0.65f, wind)); // or its bloom hides the shape
         }
+        _lens.SetInstanceShaderParameter("strength", Mathf.SmoothStep(0f, 0.8f, amount));
         return snap < 1f;
     }
 }
@@ -296,7 +306,7 @@ public partial class RipcordExit : Node3D
             return;
         _wring.Free();
         _wring = null;
-        var burst = RipcordBurst.Create(_length, bay: false);
+        var burst = RipcordBurst.Create(_length * 0.22f, bay: false, sparks: false); // a glint where the point closes
         burst.Position = _middle;
         AddChild(burst);
     }
@@ -312,10 +322,10 @@ public partial class RipcordBurst : Node3D
     private MeshInstance3D _layer = null!;
 
     // `length` is the ship's. `bay` = thrown out of a station: light that fills the dish or the bay and lingers.
-    public static RipcordBurst Create(float length, bool bay)
+    public static RipcordBurst Create(float length, bool bay, bool sparks = true)
     {
         RipcordLook.Warm();
-        length = Mathf.Clamp(length, 3f, 80f);
+        length = Mathf.Clamp(length, 0.5f, 80f);
         var fx = new RipcordBurst { Name = "RipcordBurst", _glare = bay ? 0.32f : 0.09f };
         fx._layer = new MeshInstance3D
         {
@@ -325,6 +335,7 @@ public partial class RipcordBurst : Node3D
         };
         fx.AddChild(fx._layer);
         fx._layer.SetInstanceShaderParameter("seed", GD.Randf());
+        fx._layer.SetInstanceShaderParameter("sparks", sparks ? 1f : 0f);
         fx._light = new OmniLight3D
         {
             LightColor = RipcordLook.Tint.Lerp(Colors.White, 0.5f),
@@ -365,6 +376,7 @@ public static class RipcordLook
 
     public static ArrayMesh Shed { get; private set; } = null!;
     public static ArrayMesh Burst { get; private set; } = null!;
+    public static ArrayMesh Lens { get; private set; } = null!;
     public static ShaderMaterial Glow { get; private set; } = null!;
     private static readonly Shader WringShader = new() { Code = WringCode };
 
@@ -374,6 +386,8 @@ public static class RipcordLook
             return;
         Shed = Quads(ShedCount, ShedShader);
         Burst = Quads(BurstCount + 1, BurstShader);
+        Lens = Quads(1, LensShader);
+        Lens.SurfaceGetMaterial(0).RenderPriority = -1; // it redraws what is behind it, so the sparks come after
         Glow = new ShaderMaterial { Shader = new Shader { Code = GlowShader } };
         Glow.SetShaderParameter("tint", Tint);
     }
@@ -491,7 +505,7 @@ public static class RipcordLook
                 width = min(width, -a.z * 0.0035); // a streak, not a slab, close to the pilot's eye
                 vec4 placed = ribbon(mix(a, b, UV.y), a - b, UV.x, width, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
                 VERTEX = placed.xyz;
-                light = placed.w * smoothstep(0.0, 0.08, t) * pow(1.0 - t * (1.0 - in_), 1.5) * mix(0.7, 2.6, level);
+                light = placed.w * smoothstep(0.0, 0.08, t) * pow(1.0 - t * (1.0 - in_), 1.5) * mix(0.7, 2.6, level) * (1.0 - 0.95 * in_);
                 light *= smoothstep(0.15, 0.6, -a.z); // not in the pilot's eye
                 if (q.y * 0.97 > level * 1.1 || a.z > -0.1 || b.z > -0.1)
                     VERTEX = vec3(0.0, 0.0, 1e6);
@@ -502,8 +516,8 @@ public static class RipcordLook
             }
             """;
 
-    // `wring` 0..1: the waist pinches while nose and tail turn against each other and the spine curls, then the
-    // slices are drawn through the middle one after another, the ends last. In half ship lengths about `middle`.
+    // `wring` 0..1: the hull pinches to a point at its middle, a funnel either side of it, and both halves pour
+    // down their funnel into that point, turning faster the nearer they come. In half ship lengths about `middle`.
     private const string WringCode = """
         shader_type spatial;
         render_mode cull_disabled;
@@ -521,20 +535,18 @@ public static class RipcordLook
         instance uniform vec4 middle; // w = half the ship's length
         instance uniform float wring = 0.0;
         instance uniform float level = 0.0;
+        varying float heat;
 
         vec2 turned(vec2 v, float a) { return vec2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)); }
 
         vec3 deform(vec3 q) {
-            float s = q.z;
-            float far = min(abs(s), 1.0);
-            float grip = smoothstep(0.0, 0.6, wring);
-            float gone = smoothstep(0.35 + 0.25 * far, 0.72 + 0.28 * far, wring);
-            float waist = 1.0 - 0.8 * grip * exp(-5.0 * s * s);
-            float angle = s * (4.0 + 8.0 * wring) * wring + 2.0 * wring * length(q.xy) + 4.0 * gone;
-            float drift = 5.0 * wring;
-            vec2 spine = vec2(cos(2.5 * s + drift), sin(2.5 * s + drift)) - vec2(cos(drift), sin(drift));
-            vec2 across = turned(q.xy, angle) * waist + 0.4 * grip * spine;
-            return vec3(across, s * (1.0 + 0.3 * grip)) * (1.0 - gone);
+            float grip = smoothstep(0.0, 0.5, wring);
+            float flow = 1.02 * pow(clamp((wring - 0.3) / 0.7, 0.0, 1.0), 1.5);
+            float d = max(abs(q.z) - flow, 0.0); // how far this slice still is from the point
+            float funnel = mix(1.0, smoothstep(0.0, 1.15, d + 0.05), grip) * (1.0 - 0.55 * flow);
+            float side = q.z / (abs(q.z) + 0.15);
+            float angle = side * wring * (1.5 + 1.3 / (d + 0.3));
+            return vec3(turned(q.xy, angle) * funnel, sign(q.z) * d * (1.0 + 0.6 * flow)); // drawn out as it falls
         }
 
         void vertex() {
@@ -549,6 +561,7 @@ public static class RipcordLook
             vec3 beside = (deform(q + cross(n, t) * 0.01) - at) * 100.0;
             vec3 face = cross(along, beside);
             VERTEX = middle.xyz + at * middle.w;
+            heat = exp(-5.0 * length(at)) * smoothstep(0.1, 0.6, wring);
             if (dot(face, face) > 1e-8) {
                 NORMAL = normalize(face);
                 TANGENT = normalize(along);
@@ -563,7 +576,35 @@ public static class RipcordLook
             ROUGHNESS = roughness * metal.g;
             NORMAL_MAP = texture(normal_tex, UV).rgb;
             float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.5);
-            EMISSION = shine.rgb + mix(tint, vec3(1.0), clamp(level * level * 0.6, 0.0, 1.0)) * (rim * 1.6 + 0.35 * level) * level;
+            EMISSION = shine.rgb + mix(tint, vec3(1.0), clamp(level * level * 0.6, 0.0, 1.0)) * ((rim * 1.6 + 0.35 * level) * level + heat * 3.0);
+        }
+        """;
+
+    // Space drawn in toward the point: everything behind the disc, hull included, pulled to its middle.
+    private const string LensShader = """
+        shader_type spatial;
+        render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
+        uniform vec3 tint : source_color;
+        uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
+        instance uniform float strength = 0.0;
+        varying flat vec2 point;
+
+        void vertex() {
+            float scale = length(MODEL_MATRIX[0].xyz);
+            UV = vec2(UV.x, UV.y * 2.0 - 1.0);
+            vec3 center = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            VERTEX = center + vec3(UV, 0.0) * scale;
+            VERTEX *= max(1.0 - scale / max(length(center), 0.01), 0.2); // clear of the hull, the same size on screen
+            vec4 clip = PROJECTION_MATRIX * vec4(center, 1.0);
+            point = clip.xy / clip.w * 0.5 + 0.5;
+        }
+        void fragment() {
+            float r = max(length(UV), 0.001);
+            if (r >= 1.0)
+                discard;
+            float pull = strength * smoothstep(1.0, 0.5, r);
+            vec2 from = point + (SCREEN_UV - point) * pow(r, -0.35 * pull);
+            ALBEDO = textureLod(screen, from, 0.0).rgb + tint * strength * exp(-r * 45.0) * 1.5;
         }
         """;
 
@@ -589,6 +630,7 @@ public static class RipcordLook
         + ExplosionLayers.RibbonCode
         + """
             instance uniform float age = 0.0;
+            instance uniform float sparks = 1.0;
             varying flat int kind;
             varying float light;
 
@@ -601,7 +643,7 @@ public static class RipcordLook
                 if (kind == 0) {
                     float t = age / 0.24;
                     UV = vec2(UV.x, UV.y * 2.0 - 1.0);
-                    float size = mix(0.55, 1.15, sqrt(t));
+                    float size = sparks < 0.5 ? 1.0 - t : mix(0.55, 1.15, sqrt(t)); // without sparks it closes
                     vec3 middle = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
                     VERTEX = middle + vec3(UV, 0.0) * size * scale;
                     // Toward the camera at the same size on screen, clear of the hull.
@@ -622,7 +664,7 @@ public static class RipcordLook
                     vec4 placed = ribbon(mix(a, b, UV.y), a - b, UV.x, min(scale * mix(0.004, 0.012, q.y), max(-a.z, 0.0) * 0.004), PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
                     VERTEX = placed.xyz;
                     light = placed.w * max(1.0 - t, 0.0) * 2.2;
-                    if (t >= 1.0 || a.z > -0.1 || b.z > -0.1)
+                    if (sparks < 0.5 || t >= 1.0 || a.z > -0.1 || b.z > -0.1)
                         VERTEX = vec3(0.0, 0.0, 1e6);
                 }
             }
