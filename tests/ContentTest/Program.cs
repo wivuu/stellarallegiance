@@ -938,8 +938,11 @@ Check(
         $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
     );
     Check(
-        stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.ClassId).SequenceEqual(new[] { GameContent.PodClassId }),
-        "only the escape pod can't ripcord",
+        stock
+            .Ships.Where(s => s.RipcordMult == 0f)
+            .Select(s => s.ClassId)
+            .SequenceEqual(new byte[] { 3, GameContent.PodClassId }),
+        "only the interceptor and the escape pod can't ripcord",
         $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
     );
 
@@ -949,10 +952,10 @@ Check(
         float hull = stock.Ships.First(s => s.ClassId == cls).RipcordMult;
         return $"{rip.DelaySeconds(hull, receiver.RipcordMult, 1f):0.#}/{rip.DelaySeconds(hull, ripProbe.ProbeRipcordMult, 1f):0.#}";
     }
-    string delays = string.Join(" ", new byte[] { 0, 3, 1, 6, 2, 7 }.Select(Delays));
+    string delays = string.Join(" ", new byte[] { 0, 1, 6, 2, 7 }.Select(Delays));
     Check(
-        delays == "10/15 10/15 9/13.5 8/12 10/15 20/30",
-        "ripcord seconds to base/probe: scout, interceptor and bomber 10/15, enh fighter 9/13.5, adv fighter 8/12, devastator 20/30",
+        delays == "10/15 9/13.5 8/12 10/15 20/30",
+        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 9/13.5, adv fighter 8/12, devastator 20/30",
         $"ripcord delays wrong [{delays}]"
     );
     Check(

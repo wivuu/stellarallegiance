@@ -242,7 +242,7 @@ namespace StellarAllegiance.Shared
         public string TurretModel = "";
 
         // How slowly this hull ripcords (WorldRipcordTuning.DelaySeconds): 1 = the world's base delay, 2 =
-        // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the escape pod).
+        // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the interceptor and the escape pod).
         public float RipcordMult = 1f;
 
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).

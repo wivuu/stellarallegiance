@@ -152,7 +152,7 @@ hulls:
     price: 150
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
-    ripcord-multiplier: 1.0   # IGC ripcord time 10 s
+    abilities: [no-ripcord]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
     required-capabilities: [base]
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
