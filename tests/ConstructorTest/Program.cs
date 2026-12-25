@@ -45,6 +45,25 @@ Check(
     $"outpost def wrong (rockClass {outpostDef.BuildRockClass}, model '{outpostDef.ModelName}')"
 );
 
+// The finished build sphere has to hold the whole base, corners included, so nothing pokes out before the reveal.
+{
+    var (_, world) = NewSim();
+    foreach (var def in content.Bases.Where(b => b.ModelName.Length > 0))
+    {
+        float reach = world.BaseReachOf(def.BaseTypeId);
+        float sphere = Collide.BuildSphereRadius(rockRadius: 30f, reach, progress: 1f);
+        float farthest = world
+            .BaseSubHullsOf(def.BaseTypeId)
+            .Append(world.BaseHullOf(def.BaseTypeId))
+            .Max(h => h?.BoundingRadius ?? 0f);
+        Check(
+            farthest > 0f && sphere > farthest,
+            $"the build sphere holds all of {def.Name} ({sphere:0.#} units, its farthest point is at {farthest:0.#}, half its length {def.Radius:0.#})",
+            $"{def.Name} sticks out of its build sphere ({sphere:0.#} units, its farthest point is at {farthest:0.#})"
+        );
+    }
+}
+
 // The tech bases claim a RARE Carbonaceous special and are independent of the Outpost (the
 // placeholder-era expansion-allowed chain is gone — the real gate is discovering the rock).
 var supremacyCat = content.StationCatalog.First(s => s.BaseTypeId == 2);

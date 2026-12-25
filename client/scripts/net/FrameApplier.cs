@@ -419,6 +419,7 @@ public sealed class FrameApplier
                             RockId = b.RockId,
                             Phase = b.Phase,
                             Progress = b.Progress,
+                            BaseTypeId = b.BaseTypeId,
                         }
                     );
                 _world.Construction.NetUpdateConstructorBuilds(_constructorBuilds);

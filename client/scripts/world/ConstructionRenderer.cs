@@ -47,6 +47,7 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
             RockId;
         public byte Phase;
         public float Progress;
+        public byte BaseTypeId;
     }
 
     private List<ConstructorBuild> _constructorBuilds = new();
@@ -184,22 +185,17 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
         // Envelop radius (world units). Phase 1 (sink) BEGINS at surface contact and its progress is the
         // drone's physical embed-depth fraction (v38), so the sphere emerges from the rock CENTER and grows
         // with the hull's actual descent out to the rock surface. Phase 2 (build, the station's
-        // build-time-seconds) grows it from the surface out to finalR — the eventual base's footprint, so
-        // the finished base is revealed from INSIDE a fully-enveloping shell rather than poking out of a
-        // sphere that only reached the rock radius. NOT bigger, or the sphere dwarfs the base: the base GLB
-        // is scaled so its LONGEST axis spans baseR·2 (BaseModelLoader.LoadHull → NormalizeLongestAxis), so
-        // baseR IS the base's furthest tip — the sphere ends snug there. rockR·1.05 is a floor for the rare
-        // rock wider than the base (still covered as it grows).
+        // build-time-seconds) grows it until it holds the whole base, so the finished base is revealed from
+        // INSIDE a fully-enveloping shell with nothing poking out.
         float rockR = _buildRockRadius.TryGetValue(b.RockId, out var rr) ? rr : 2f;
-        float baseR = _defs.GetBaseDef(BaseRenderer.DefaultBaseTypeId)?.Radius ?? BaseModelLoader.FallbackRadius;
-        float worldR = SphereRadius(b.Phase >= 2, b.Progress, rockR, baseR);
+        float worldR = SphereRadius(b.Phase >= 2, b.Progress, rockR, _collisionWorld.BaseReach(_defs, b.BaseTypeId));
         sphere.SetEnvelop(worldR);
         return (sphere, worldR);
     }
 
     // FxShowcase plays a build with these two as well.
-    internal static float SphereRadius(bool building, float progress, float rockR, float baseR) =>
-        building ? Mathf.Lerp(rockR * 0.55f, MathF.Max(rockR * 1.05f, baseR), progress) : rockR * (0.05f + 0.50f * progress);
+    internal static float SphereRadius(bool building, float progress, float rockR, float baseReach) =>
+        building ? Collide.BuildSphereRadius(rockR, baseReach, progress) : rockR * (0.05f + 0.50f * progress);
 
     // Solid barrier for local prediction: only in BUILDING (phase 2), when the shell grows PAST the (still-
     // solid) rock — matches the server's ResolveBuildSphereCollisions so the local ship bounces off the

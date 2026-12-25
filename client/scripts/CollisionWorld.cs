@@ -361,6 +361,15 @@ public sealed class CollisionWorld
         return model;
     }
 
+    // How far a base type's farthest point is from its center; mirrors the server's World.BaseReachOf.
+    public float BaseReach(DefRegistry defs, byte baseTypeId)
+    {
+        BaseDef? def = defs.GetBaseDef(baseTypeId);
+        float radius = def is { Radius: > 0f } ? def.Radius : CollisionConfig.BaseRadius;
+        SimModel? model = BaseModel(string.IsNullOrEmpty(def?.ModelName) ? "ic_garrison" : def!.ModelName);
+        return model is { LongestAxis: > 1e-3f } ? model.BoundingRadius * radius * 2f / model.LongestAxis : radius;
+    }
+
     private SimModel? BaseModel(string modelName)
     {
         if (_baseModels.TryGetValue(modelName, out var cached))

@@ -61,6 +61,7 @@ using StellarAllegiance.Shared;
 //                        --fx-view=side|front
 //   --fx=build           no blast: a build sphere swallowing its rock until the base is there, sped up to 2 s of
 //                        sinking and 6 s of building, with --fx-rock=regolith-cobble --fx-dist=170
+//                        --fx-base=ic_outpost (assets/bases/*.glb)
 //   --fx=bolts           no blast: the shots of every gun, read from server/Content/core/projectiles.yaml, with
 //                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
 //                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
@@ -244,7 +245,19 @@ public partial class FxShowcase : Node3D
     // The end of a base's construction, as ConstructionRenderer plays it.
     private void RaiseBase()
     {
-        const float outpost = 64f;
+        string model = _args.GetValueOrDefault("--fx-base", "ic_outpost");
+        // Half the base's length, as in stations.yaml.
+        float half = model switch
+        {
+            "ic_garrison" => 90f,
+            "ic_supremacy" => 62.15f,
+            "ic_shipyard" => 111.35f,
+            _ => 64f,
+        };
+        string path = $"res://assets/bases/{model}.glb";
+        float reach = CollisionModels.Load(path, CollisionConfig.BaseModelRotation) is { } solid
+            ? solid.BoundingRadius * half * 2f / solid.LongestAxis
+            : half;
         var (row, rock) = AddRock("regolith-cobble", 45f);
         _cam.LookAtFromPosition(new Vector3(0.45f, 0.25f, 0.85f).Normalized() * Number("--fx-dist", 170f), Vector3.Zero);
         AddShip("ic_fighter", 5.5f, _cam.GlobalTransform * new Vector3(-7f, -3f, -18f), 35f);
@@ -257,7 +270,7 @@ public partial class FxShowcase : Node3D
                 return;
             float sunk = Mathf.Clamp((float)_age / 2f, 0f, 1f);
             float built = Mathf.Clamp((float)(_age - 2.0) / 6f, 0f, 1f);
-            sphere.SetEnvelop(ConstructionRenderer.SphereRadius(built > 0f, built > 0f ? built : sunk, row.Radius, outpost));
+            sphere.SetEnvelop(ConstructionRenderer.SphereRadius(built > 0f, built > 0f ? built : sunk, row.Radius, reach));
             ConstructionRenderer.Cover(sphere, built > 0f, built > 0f ? built : sunk);
             NodeFx.DimNode(rock, Mathf.Clamp((built - 0.35f) / 0.60f, 0f, 1f));
             if (built < 1f)
@@ -265,9 +278,10 @@ public partial class FxShowcase : Node3D
             done = true;
             rock.Visible = false;
             sphere.BeginFade();
-            if (GlbLoader.Load("res://assets/bases/ic_outpost.glb") is { } hull)
+            if (GlbLoader.Load(path) is { } hull)
             {
-                GlbLoader.NormalizeLongestAxis(hull, 2f * outpost);
+                GlbLoader.NormalizeLongestAxis(hull, 2f * half);
+                hull.RotateX(CollisionConfig.BaseModelPitchRadians);
                 AddChild(hull);
             }
         };

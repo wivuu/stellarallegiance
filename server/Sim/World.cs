@@ -241,6 +241,9 @@ public sealed class World
 
     public float BaseRadiusOf(byte typeId) => BaseModelFor(typeId).Radius;
 
+    // How far a base's farthest point is from its center. More than its Radius, which is half its longest side.
+    public float BaseReachOf(byte typeId) => BaseHullOf(typeId)?.BoundingRadius ?? BaseRadiusOf(typeId);
+
     public int BaseLargestDockFaceOf(byte typeId) => BaseModelFor(typeId).LargestDockFace;
 
     // Can a base of this type launch ships at all? A loaded model with no authored HP_DockingExit

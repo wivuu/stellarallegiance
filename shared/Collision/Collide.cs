@@ -258,6 +258,16 @@ public static class Collide
             new(null, center, Quat.Identity, 1f, radius, -1, null, null);
     }
 
+    // The build sphere's radius while a base goes up: from inside the rock out to just past the base's farthest
+    // point (baseReach) or the rock's, whichever is further out, so nothing sticks out when it is done.
+    // The server bounces ships off it and the client draws and predicts it, all with this.
+    public static float BuildSphereRadius(float rockRadius, float baseReach, float progress)
+    {
+        float from = rockRadius * 0.55f;
+        float to = MathF.Max(rockRadius * 1.05f, baseReach * 1.03f);
+        return from + (to - from) * progress;
+    }
+
     // Sphere vs a static body's SOLID: the single merged hull when SubHulls is null (byte-identical
     // to calling SphereVsHull directly — the regression-safe path every asteroid/ship/un-baked base
     // takes), else the DEEPEST-penetration contact across the authored sub-hulls. One deepest contact

@@ -246,7 +246,7 @@ public partial struct MinerTargetRecord
     public ulong RockId;
 }
 
-// One constructor drone aligning/sinking/building on a rock (19 bytes).
+// One constructor drone aligning/sinking/building on a rock (20 bytes).
 [WireRecord]
 public partial struct ConstructorBuildRecord
 {
@@ -256,6 +256,7 @@ public partial struct ConstructorBuildRecord
 
     [Wire(WireEnc.Half)]
     public float Progress; // 0..1
+    public byte BaseTypeId; // what it builds
 }
 
 // Streamed base health (12 bytes).
