@@ -328,6 +328,10 @@ public partial struct ShipLoadoutRecord
     // EquipmentDef.SlotCount entries; NoEquipment = the slot is empty. REQUIRED for the same reason
     // as TurretWeaponIds.
     public ushort[] EquipmentIds;
+
+    // The cargo line in the ship's one probe bay (EWS or ripcord probe); 0 = never carried any. The
+    // snapshot's ProbeAmmo is only a count, so this is what tells the owner's HUD which probe it is.
+    public uint ProbeCargoId;
 }
 
 // One team's low-rate economy / research state.

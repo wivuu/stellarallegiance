@@ -12,15 +12,20 @@ using StellarAllegiance.Shared;
 public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 {
     // One MsgShipLoadout row, decoded (FrameApplier.ApplyShipLoadout): the ship's effective per-barrel
-    // weapon ids, its inert hold, the gun at each crew-served turret station and its effective
-    // equipment by slot (EquipmentDef.Slot*; NoEquipment = an empty slot).
+    // weapon ids, its inert hold, the gun at each crew-served turret station, its effective
+    // equipment by slot (EquipmentDef.Slot*; NoEquipment = an empty slot) and the cargo line in its
+    // probe bay (0 = none).
     public readonly record struct LoadoutRow(
         ulong ShipId,
         uint[] WeaponIds,
         (byte Kind, uint ItemId, byte Count)[] Hold,
         uint[] TurretGuns,
-        ushort[] EquipmentIds
+        ushort[] EquipmentIds,
+        uint ProbeCargoId
     );
+
+    // Ship id -> probe-bay cargo line, rebuilt from every loadout table.
+    private readonly Dictionary<ulong, uint> _probeCargo = new();
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -537,8 +542,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         foreach (var id in _mounts.Keys)
             _loadoutScratch.Add(id);
         bool localListed = false;
+        _probeCargo.Clear();
         foreach (var row in table)
         {
+            _probeCargo[row.ShipId] = row.ProbeCargoId;
             _loadoutScratch.Remove(row.ShipId);
             localListed |= row.ShipId == localShipId;
             PushHold(row.ShipId, row.Hold);
@@ -630,6 +637,9 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     // DefaultEquipment (resolve through DefRegistry.EffectiveEquipment either way). The HUD's read
     // seam for a hull it has no node-level copy of (a gunner's captain).
     public ushort[]? EquipmentOf(ulong shipId) => _equipment.TryGetValue(shipId, out var e) ? e : null;
+
+    // The cargo line in a ship's probe bay; 0 = no row says, so any probes aboard are the first line.
+    public uint ProbeCargoOf(ulong shipId) => _probeCargo.TryGetValue(shipId, out uint id) ? id : 0;
 
     // A ship's effective turret station guns (null = the authored stations).
     public uint[]? TurretGunsOf(ulong shipId) => _turretGuns.TryGetValue(shipId, out var g) ? g : null;

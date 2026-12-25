@@ -446,6 +446,10 @@ public sealed partial class Simulation
         public uint LastProbeTick;
         public uint ProbeWeaponId;
 
+        // The cargo line those probes came from. Several probe lines share the ONE bay (EWS, ripcord), and
+        // a researched tier's def carries no CargoId, so the ship has to remember it.
+        public uint ProbeCargoId;
+
         // ---- Fuel-pod reserve (0 on hulls carrying no fuel cargo). No dispenser/weapon and no
         // input: a charge auto-consumes in Pass A when the tank empties while boost is held. ----
         public byte FuelPodAmmo; // charges left (packs × ChargesPerPack, capped 255)
@@ -1799,10 +1803,11 @@ public sealed partial class Simulation
                 s.MineAmmo = charges;
                 s.MineWeaponId = w.WeaponId;
             }
-            else if (w.Kind == WeaponKind.Probe)
+            else if (w.Kind == WeaponKind.Probe && charges > 0) // an empty line must not unseat the other probe line
             {
                 s.ProbeAmmo = charges;
                 s.ProbeWeaponId = w.WeaponId;
+                s.ProbeCargoId = cargoId;
             }
         }
     }
@@ -1812,7 +1817,8 @@ public sealed partial class Simulation
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon the mount's TYPE accepts (HardpointDef.MountAccepts — a gun mount takes
     // guns, a missile mount takes racks, an untyped mount takes either; dispensers never mount); every
-    // cargo id must be dispenser, fuel or ammo cargo; and the EFFECTIVE mount mass + hold mass must fit
+    // cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
+    // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
     // loadout (null mounts = class default guns, null equipment = the hull's DefaultEquipment) — only
@@ -1929,6 +1935,7 @@ public sealed partial class Simulation
         for (int i = 0; i < effective.Length; i++)
             if (WeaponDefs.TryGetValue(effective[i], out var wm))
                 used += wm.Mass;
+        uint probeCargo = 0; // the probe line this request loads: a ship has one probe bay
         foreach (var (cargoId, count) in cargo)
         {
             bool isFuel = _fuelPerCharge.ContainsKey(cargoId);
@@ -1951,6 +1958,24 @@ public sealed partial class Simulation
             {
                 Log.SpawnAmmoCargoOnAmmolessHull(_log, cargoId, cls);
                 return (null, fallbackCargo, null);
+            }
+            if (wantCargo && count > 0 && _dispenserByCargo.TryGetValue(cargoId, out var disp))
+            {
+                foreach (ushort t in disp.RequiredTechIdx)
+                    if (ts is null || t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
+                    {
+                        Log.SpawnCargoTechLocked(_log, cargoId, team);
+                        return (null, fallbackCargo, null);
+                    }
+                if (disp.Kind == WeaponKind.Probe)
+                {
+                    if (probeCargo != 0 && probeCargo != cargoId)
+                    {
+                        Log.SpawnTwoProbeCargoes(_log, probeCargo, cargoId);
+                        return (null, fallbackCargo, null);
+                    }
+                    probeCargo = cargoId;
+                }
             }
             used += count * (_cargoMass.TryGetValue(cargoId, out var m) ? m : 0f);
         }

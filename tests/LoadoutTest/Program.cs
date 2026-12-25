@@ -227,6 +227,40 @@ Simulation.ShipSim Spawn(
     );
 }
 
+// ---- 8c. The one probe bay: ripcord probes need their tech, and never share a hold with EWS probes. A
+// refused hold reverts to the scout's authored one (3 mines, 1 counter pack, 1 EWS pack). -------------
+{
+    const uint ews = 4,
+        rip = 7;
+    Simulation.ShipSim Load(string[] techs, params (uint cargoId, byte count)[] cargo) =>
+        Spawn(BootSim(84, techs), 1, team: 0, cls: FlightModel.ClassScout, cargo: cargo);
+
+    var ok = Load(["ripcord-1"], (rip, 2));
+    Check(
+        ok is { ProbeAmmo: 2, ProbeWeaponId: 34, ProbeCargoId: rip, MineAmmo: 0 },
+        "with ripcord-1 a scout loads ripcord probes",
+        $"ripcord probe hold wrong (ammo {ok.ProbeAmmo}, weapon {ok.ProbeWeaponId}, cargo {ok.ProbeCargoId})"
+    );
+    var locked = Load([], (rip, 2));
+    Check(
+        locked is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 3 },
+        "without ripcord-1 the hold reverts to the authored one",
+        $"tech-locked cargo accepted (weapon {locked.ProbeWeaponId}, mines {locked.MineAmmo})"
+    );
+    var both = Load(["ripcord-1"], (ews, 1), (rip, 1));
+    Check(
+        both is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 3 },
+        "a hold with both kinds of probe reverts to the authored one",
+        $"two probe lines accepted (weapon {both.ProbeWeaponId}, mines {both.MineAmmo})"
+    );
+    var zero = Load(["ripcord-1"], (rip, 1), (ews, 0));
+    Check(
+        zero is { ProbeWeaponId: 34, ProbeAmmo: 1 },
+        "a zero-count EWS line does not claim the bay",
+        $"zero-count line blocked the bay (weapon {zero.ProbeWeaponId}, ammo {zero.ProbeAmmo})"
+    );
+}
+
 // ---- 9. Dumbfire rack (new line, weapon-id 24): mount seeds its magazine and a launch carries its
 // weapon id — a quick-lock, low-turn GUIDED missile (D1/D5), no different from any other rack from
 // the mount/launch plumbing's point of view. ----------------------------------------------------------

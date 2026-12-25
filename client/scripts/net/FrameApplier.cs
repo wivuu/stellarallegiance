@@ -555,7 +555,9 @@ public sealed class FrameApplier
                     : new (byte kind, uint itemId, byte count)[s.Hold.Length];
             for (int i = 0; i < s.Hold.Length; i++)
                 hold[i] = (s.Hold[i].Kind, s.Hold[i].ItemId, s.Hold[i].Count);
-            table.Add(new ShipRenderer.LoadoutRow(s.ShipId, s.WeaponIds, hold, s.TurretWeaponIds, s.EquipmentIds));
+            table.Add(
+                new ShipRenderer.LoadoutRow(s.ShipId, s.WeaponIds, hold, s.TurretWeaponIds, s.EquipmentIds, s.ProbeCargoId)
+            );
         }
         _world.Ships.NetShipLoadouts(table, LocalShipId);
     }

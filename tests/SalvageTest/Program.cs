@@ -91,6 +91,7 @@ const uint ChaffCargo = 3;
 const uint ProbeCargo = 4;
 const uint FuelCargo = 5;
 const uint AmmoCargo = 6;
+const uint RipProbeCargo = 7;
 
 // Boot a fresh Simulation the way SimServer's Program.cs does, PIGs/miners/shields/fog off so
 // nothing but the ships under test moves (FuelPodTest's idiom). `tune` mutates the world.yaml
@@ -723,6 +724,52 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
+    // Two probe lines, one bay. A wreck drops the line it carried; a ship with EWS probes left stows
+    // ripcord probes, and one whose bay is empty loads them.
+    var sim = BootSim(techs: ["ripcord-1"]);
+    var ews = Spawn(sim, 1, team: 0, cls: ClassScout);
+    var bare = Spawn(sim, 2, team: 0, cls: ClassScout, cargo: [(ChaffCargo, 1)]);
+    Kill(sim, Spawn(sim, 3, team: 0, cls: ClassScout, cargo: [(RipProbeCargo, 2)]));
+    var rip = sim.Salvage.SingleOrDefault(i => i.Kind == 1 && i.ItemId == RipProbeCargo);
+    Check(
+        rip is { Count: 2 } && !sim.Salvage.Any(i => i.Kind == 1 && i.ItemId == ProbeCargo),
+        "a wreck carrying ripcord probes drops ripcord probes, not EWS probes",
+        $"ripcord probe drop wrong ([{string.Join(",", sim.Salvage.Select(i => $"{i.Kind}:{i.ItemId}x{i.Count}"))}])"
+    );
+    IsolateItem(sim, rip!);
+    var notices = PressItemOnShip(sim, rip!, ews, 2);
+    Check(
+        ews.Hold is [(1, RipProbeCargo, 2)]
+            && ews is { ProbeAmmo: 2, ProbeWeaponId: 8, ProbeCargoId: ProbeCargo }
+            && notices.Count == 1
+            && notices[0].Contains("probe bay in use"),
+        "ripcord probes are stowed while EWS probes are in the bay",
+        $"mixed probes wrong (ammo {ews.ProbeAmmo}, weapon {ews.ProbeWeaponId}, notices {string.Join(" | ", notices)})"
+    );
+
+    Kill(sim, Spawn(sim, 4, team: 0, cls: ClassScout, cargo: [(RipProbeCargo, 1)]));
+    rip = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == RipProbeCargo);
+    IsolateItem(sim, rip);
+    PressItemOnShip(sim, rip, bare, 2);
+    Check(
+        bare is { ProbeAmmo: 1, ProbeWeaponId: 34, ProbeCargoId: RipProbeCargo } && sim.HasLoadoutRow(bare),
+        "an empty bay loads salvaged ripcord probes and the ship gets a loadout row naming them",
+        $"empty-bay pickup wrong (ammo {bare.ProbeAmmo}, weapon {bare.ProbeWeaponId}, cargo {bare.ProbeCargoId})"
+    );
+
+    // Spent EWS probes free the bay for the other line.
+    ews.ProbeAmmo = 0;
+    Kill(sim, Spawn(sim, 5, team: 0, cls: ClassScout, cargo: [(RipProbeCargo, 1)]));
+    rip = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == RipProbeCargo);
+    IsolateItem(sim, rip);
+    PressItemOnShip(sim, rip, ews, 2);
+    Check(
+        ews is { ProbeAmmo: 1, ProbeWeaponId: 34, ProbeCargoId: RipProbeCargo },
+        "a bay whose EWS probes are spent switches to ripcord probes",
+        $"bay switch wrong (ammo {ews.ProbeAmmo}, weapon {ews.ProbeWeaponId}, cargo {ews.ProbeCargoId})"
+    );
+}
+{
     var sim = BootSim();
     var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor); // authored hold: 2 fuel pods
     var scout = Spawn(sim, 2, team: 0, cls: ClassScout); // no fuel model at all
@@ -998,7 +1045,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
 
     // Hand-parse the frame: [28][u8 rows] then rows x (u64 shipId, u8 nSlots, nSlots x u32, u8
     // nHold, nHold x (u8 kind, u32 itemId, u8 count), u8 nTurrets, nTurrets x u32, u8 nEquip,
-    // nEquip x u16) — the v41 tail is the ship's crew-served turret-station guns (the bomber's two
+    // nEquip x u16, u32 probe cargo) — the v41 tail is the ship's crew-served turret-station guns (the bomber's two
     // authored stations), the v44 tail its equipment by slot (the bomber's defaults).
     byte[] frame = Protocol.BuildShipLoadouts(sim);
     var ids = new List<uint>();
@@ -1040,6 +1087,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
                 rowEquipment.Add(BitConverter.ToUInt16(frame, o));
                 o += 2;
             }
+            o += 4; // the probe bay's cargo line
             if (shipId != bomber.ShipId)
                 continue;
             found = true;

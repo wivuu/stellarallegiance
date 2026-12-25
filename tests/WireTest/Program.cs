@@ -2259,6 +2259,7 @@ var synthLoadouts = new ShipLoadoutMessage
             },
             TurretWeaponIds = new uint[] { 0, 12 },
             EquipmentIds = new ushort[] { 1, 9, EquipmentDef.NoEquipment },
+            ProbeCargoId = 7,
         },
         // An equipment-only row (default guns, empty hold, no stations) — rides the same record.
         new ShipLoadoutRecord
@@ -2278,6 +2279,7 @@ RoundTrip("ShipLoadout (synthetic)", synthLoadouts.ToBytes(), b => ShipLoadoutMe
         back.Ships.Length == 2
             && back.Ships[0].EquipmentIds.SequenceEqual(new ushort[] { 1, 9, EquipmentDef.NoEquipment })
             && back.Ships[0].TurretWeaponIds.SequenceEqual(new uint[] { 0, 12 })
+            && back.Ships[0].ProbeCargoId == 7
             && back.Ships[1].ShipId == 2
             && back.Ships[1]
                 .EquipmentIds.SequenceEqual(new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 }),
@@ -3123,7 +3125,7 @@ static class Goldens
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
         ["Probes.sha"] = "37D850ABA44223163079AD407EF3ED07726567CFDCF710F15E311BC086D6CCA6",
-        ["ShipLoadout.sha"] = "161A5D72880A68941ADC729D42CFC1CB83BAD2A6F45703C07D62C731F57CCCDF",
+        ["ShipLoadout.sha"] = "21C5652FA593C3C2AC5B244E759FDFCC0EFC7A19B49589BFFD1A63410E2A7918",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ServerNotice.hex"] = "220105312E322E33",

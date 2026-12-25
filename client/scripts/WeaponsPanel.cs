@@ -125,7 +125,11 @@ public partial class WeaponsPanel : Control
         PredictionController? pilot = local.Pilot;
         WeaponDef? chaffDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Chaff, _net.LocalChaffAmmo);
         WeaponDef? mineDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Mine, _net.LocalMineAmmo);
-        WeaponDef? probeDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Probe, _net.LocalProbeAmmo);
+        // Probes come in several lines sharing one bay, so the loadout row names the one aboard.
+        WeaponDef? probeDisp = pilot is null
+            ? null
+            : _defs.DispenserForCargo(_world.Ships.ProbeCargoOf(pilot.ShipId))
+                ?? DispenserFor(cls, WeaponKind.Probe, _net.LocalProbeAmmo);
 
         // The cargo hold (v40): one HOLD row per inert salvaged item, and nothing at all when the
         // hold is empty — the common case, which must cost the panel no height.
