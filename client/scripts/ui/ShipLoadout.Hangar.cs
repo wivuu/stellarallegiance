@@ -468,7 +468,8 @@ public partial class ShipLoadout
             row.Configure(
                 $"{tag} · {kind}",
                 live?.Name.ToUpperInvariant() ?? "— EMPTY —",
-                live != null ? EquipmentStatLine(live) : ""
+                live != null ? EquipmentStatLine(live) : "",
+                PartPicture.PathOf(live?.ModelName)
             );
             row.Selected = _selectedEquip == slot;
             row.Pressed += () => SelectEquip(slot);

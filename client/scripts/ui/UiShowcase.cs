@@ -479,15 +479,22 @@ public partial class UiShowcase : Control
         s.AddChild(UiKit.MakeLabel("// DOCKED SCREEN — EQUIPMENT ROWS", UiKit.TextStyle.Data, DesignTokens.TextDim));
         var equipRow = new HBoxContainer();
         equipRow.AddThemeConstantOverride("separation", 18);
-        var eq1 = new LoadoutSlot { CustomMinimumSize = new Vector2(220, 0) };
-        eq1.Configure("E1 · SHIELD", "SM SHIELD 1", "STR 51 · REGEN 0.69/s · DELAY 0s");
-        var eq2 = new LoadoutSlot { CustomMinimumSize = new Vector2(220, 0) };
-        eq2.Configure("E2 · AFTERBURNER", "BOOSTER 1", "THRUST +36.7 · FUEL 1.22/s");
-        var eq3 = new LoadoutSlot { CustomMinimumSize = new Vector2(220, 0), Accent = DesignTokens.TextDim };
+        var eq1 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
+        eq1.Configure("E1 · SHIELD", "SM SHIELD 1", "STR 51 · REGEN 0.69/s · DELAY 0s", PartPicture.PathOf("sm-shield"));
+        var eq2 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
+        eq2.Configure("E2 · AFTERBURNER", "BOOSTER 1", "THRUST +36.7 · FUEL 1.22/s", PartPicture.PathOf("booster"));
+        var eq3 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0), Accent = DesignTokens.TextDim };
         eq3.Configure("E3 · CLOAK", "— EMPTY —", "");
         foreach (var eq in new[] { eq1, eq2, eq3 })
             equipRow.AddChild(eq);
         s.AddChild(equipRow);
+        var pictureRow = new HBoxContainer();
+        pictureRow.AddThemeConstantOverride("separation", 18);
+        foreach (
+            string part in new[] { "med-shield", "lrg-shield", "lt-booster", "crs-booster", "hvy-booster", "sig-cloak" }
+        )
+            pictureRow.AddChild(new PartPicture(PartPicture.PathOf(part)!));
+        s.AddChild(pictureRow);
 
         // HUD system ring (equipment PR): three fixed states via SetMock, since the live ring needs a
         // world/camera/defs the gallery doesn't have — full pools; a cloak engaged and draining an

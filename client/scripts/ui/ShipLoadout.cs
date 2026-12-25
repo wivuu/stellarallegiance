@@ -938,7 +938,12 @@ public partial class ShipLoadout : Control
             ushort equipmentId = e.EquipmentId;
             bool isEquipped = equipped == equipmentId;
             var row = new LoadoutSlot { Selected = isEquipped };
-            row.Configure(isEquipped ? "◆ EQUIPPED" : "+ EQUIP", e.Name.ToUpperInvariant(), EquipmentStatLine(e));
+            row.Configure(
+                isEquipped ? "◆ EQUIPPED" : "+ EQUIP",
+                e.Name.ToUpperInvariant(),
+                EquipmentStatLine(e),
+                PartPicture.PathOf(e.ModelName)
+            );
             row.Pressed += () =>
             {
                 _state.AssignEquipment(classId, slot, equipmentId);

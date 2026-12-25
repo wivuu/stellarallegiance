@@ -657,6 +657,7 @@ default, including a research-migrated one.
   - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment has no flight mass)
   - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats/signature bias), `TryResolveEquipment` (hangar request validation + tier migration)
   - `client/scripts/DefRegistry.cs` (`AllowedEquipment`/`HasEquipmentSlot`/`DefaultEquipmentId`/`EffectiveEquipment`), `ui/LoadoutState.cs`, `ui/ShipLoadout.Hangar.cs` — the hangar's E1 SHIELD / E2 AFTERBURNER / E3 CLOAK rows
+  - `client/scripts/ui/PartPicture.cs` — the picture of each part's model (`EquipmentDef.ModelName`, `client/assets/parts/`) on those rows
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord` (the `MsgSpawn` tail)
 - **Related:** [[Shield]], [[Energy Pool]], [[Cloak]], [[Weapon Tier Migration]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 44. The seven fields equipment replaced — hull `shield-capacity`/`-recharge`/
