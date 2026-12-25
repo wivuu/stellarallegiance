@@ -449,6 +449,10 @@
             },
             "description": "Station classes (kebab-case keywords, e.g. shipyard) this hull may LAUNCH from and DOCK at. Empty/omitted = any friendly base (stock behavior). Non-empty = the hull launches only from bases whose station Class is listed, docks only at such bases (every other friendly base is solid, like an enemy base), and must use the base\u0027s LARGEST docking door \u2014 side doors stay small-ship-only. Omit-when-empty. Projected onto ShipClassDef.LaunchClassMask."
           },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for this hull (2 = twice as long), on top of the target\u0027s own multiplier. 0/omitted = 1. A hull that can\u0027t ripcord carries the no-ripcord ability instead. Projected onto ShipClassDef.RipcordMult."
+          },
           "ab-accel": {
             "type": [
               "number",

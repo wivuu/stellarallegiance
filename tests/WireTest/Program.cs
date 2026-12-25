@@ -1188,7 +1188,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.DefaultEquipment.SequenceEqual(c.DefaultEquipment)
                 && a.Paint == c.Paint
                 && a.TurretModel == c.TurretModel
-                && a.NoRipcord == c.NoRipcord
+                && a.RipcordMult == c.RipcordMult
             )
         )
         {
@@ -2536,7 +2536,7 @@ var synthDefs = new DefsMessage
             DefaultEquipment = new ushort[] { 0, 1, EquipmentDef.NoEquipment },
             Paint = "stripes",
             TurretModel = "small-turret",
-            NoRipcord = true,
+            RipcordMult = 2f,
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -3114,7 +3114,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "7824AFDF15732370B1C3F390E23434A0FD1A49FCC4EF87118ECAD86833146285",
         ["Snapshot.sha"] = "EB706F1F689979111EB1E67FAF9E1F655BC6D18797163A460192792FE636A190",
-        ["Defs.sha"] = "50FEA81AE7F6036487181EE7CF327628D3D50FCBD4536F368C792F2C6015F407",
+        ["Defs.sha"] = "441EC1FECB0DC12DE2718B1D4D0C105DA67D7F5A0389C33295B3B43ECF849492",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

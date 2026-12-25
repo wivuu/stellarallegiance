@@ -101,6 +101,19 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         () => receiver.RipcordMultiplier = -1,
         () => receiver.RipcordMultiplier = 0
     );
+    var lifepod = stock.Hulls.First(h => h.Id == "pod");
+    Refuses(
+        "a ripcord-multiplier on a no-ripcord hull",
+        "carries 'no-ripcord'",
+        () => lifepod.RipcordMultiplier = 2,
+        () => lifepod.RipcordMultiplier = 0
+    );
+    Refuses(
+        "a negative hull ripcord-multiplier",
+        "ripcord-multiplier must be > 0",
+        () => lifepod.RipcordMultiplier = -1,
+        () => lifepod.RipcordMultiplier = 0
+    );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
     Refuses(

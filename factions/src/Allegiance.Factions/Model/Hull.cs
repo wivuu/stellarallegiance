@@ -247,6 +247,13 @@ public record Hull : Buildable
     /// </summary>
     public List<StationClass> LaunchStationClasses { get; set; } = new();
 
+    /// <summary>
+    /// Ripcord-countdown multiplier for this hull (2 = twice as long), on top of the target's own
+    /// multiplier. 0/omitted = 1. A hull that can't ripcord carries the <c>no-ripcord</c> ability
+    /// instead. Projected onto <c>ShipClassDef.RipcordMult</c>.
+    /// </summary>
+    public double RipcordMultiplier { get; set; }
+
     // ---- Removed keys (TOMBSTONES) --------------------------------------------------------------
     // The shield and afterburner stats moved from the hull onto the equipment parts (equipment.yaml:
     // shields: / afterburners:). The YAML reader IGNORES unknown keys, so simply deleting these would

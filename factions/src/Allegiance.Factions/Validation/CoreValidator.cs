@@ -118,6 +118,10 @@ public static class CoreValidator
             Tombstone(hull.ShieldCapacity, "shield-capacity", "the shield part's max-strength");
             Tombstone(hull.ShieldRecharge, "shield-recharge", "the shield part's regen-rate");
             Tombstone(hull.ShieldDelay, "shield-delay", "the shield part's recharge-delay");
+            if (hull.RipcordMultiplier < 0)
+                result.Error($"hull '{hull.Id}' ripcord-multiplier must be > 0 (got {hull.RipcordMultiplier}).");
+            else if (hull.RipcordMultiplier > 0 && hull.Abilities.Contains(HullAbility.NoRipcord))
+                result.Error($"hull '{hull.Id}' authors ripcord-multiplier but carries 'no-ripcord' — drop one.");
             // launch-station-classes only gates runtime spawns/docks; on a non-runtime hull it can
             // never take effect, which is always an authoring mistake (keyword typos already fail
             // at YAML enum parse).

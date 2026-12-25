@@ -938,9 +938,27 @@ Check(
         $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
     );
     Check(
-        stock.Ships.Where(s => s.NoRipcord).Select(s => s.ClassId).SequenceEqual(new[] { GameContent.PodClassId }),
+        stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.ClassId).SequenceEqual(new[] { GameContent.PodClassId }),
         "only the escape pod can't ripcord",
-        $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.NoRipcord).Select(s => s.Name))}]"
+        $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
+    );
+
+    // Seconds to rip, per hull: to a base / to a probe. A probe is always the slower target.
+    string Delays(byte cls)
+    {
+        float hull = stock.Ships.First(s => s.ClassId == cls).RipcordMult;
+        return $"{rip.DelaySeconds(hull, receiver.RipcordMult, 1f):0.#}/{rip.DelaySeconds(hull, ripProbe.ProbeRipcordMult, 1f):0.#}";
+    }
+    string delays = string.Join(" ", new byte[] { 0, 3, 1, 6, 2, 7 }.Select(Delays));
+    Check(
+        delays == "10/15 10/15 9/13.5 8/12 10/15 20/30",
+        "ripcord seconds to base/probe: scout, interceptor and bomber 10/15, enh fighter 9/13.5, adv fighter 8/12, devastator 20/30",
+        $"ripcord delays wrong [{delays}]"
+    );
+    Check(
+        rip.DelaySeconds(2f, 1.5f, 0.5f) == 15f,
+        "the ripcord countdown multiplies hull, target and team",
+        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 0.5f)})"
     );
 
     // Values that differ from stock, so a key that failed to parse can't hide behind a default.

@@ -12,7 +12,7 @@ public static class Wire
     // defs in ../Defs.cs); tools/wire-gen generates the codecs and tests/WireTest pins the goldens.
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
     // One bump per PR to master (a release), never per commit: master ships 47; this branch's step is
-    // 48 (ripcord) — ShipRecord.RipcordLeft, RipcordMessage, RipcordFxMessage, ShipClassDef.NoRipcord,
+    // 48 (ripcord) — ShipRecord.RipcordLeft, RipcordMessage, RipcordFxMessage, ShipClassDef.RipcordMult,
     // WeaponDef.ProbeRipcordMult, BaseDef.RipcordMult, WorldConfigWire.RipcordMinDistance.
     public const byte ProtocolVersion = 48;
 

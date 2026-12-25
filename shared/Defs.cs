@@ -241,9 +241,9 @@ namespace StellarAllegiance.Shared
         // sized per station by HardpointDef.TurretSize. Empty = a hull without stations. Display only.
         public string TurretModel = "";
 
-        // This hull can't ripcord (HullAbility.NoRipcord — the escape pod). Streamed so the client can
-        // say so without asking the server.
-        public bool NoRipcord;
+        // How slowly this hull ripcords (WorldRipcordTuning.DelaySeconds): 1 = the world's base delay, 2 =
+        // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the escape pod).
+        public float RipcordMult = 1f;
 
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
@@ -1190,7 +1190,7 @@ namespace StellarAllegiance.Shared
     public sealed class WorldRipcordTuning
     {
         public bool Enabled = true; // off = every ripcord request is refused
-        public float BaseDelaySeconds = 10f; // countdown before the target's multiplier and the team's RipcordTime
+        public float BaseDelaySeconds = 10f; // countdown before the multipliers (see DelaySeconds)
         public float StationMultiplier = 1f; // a receiver base that authors no ripcord-multiplier
         public float ProbeMultiplier = 1.5f; // a receiver probe that authors none
         public float MinDistance = 1500f; // u, a same-sector target nearer than this is not offered
@@ -1199,6 +1199,11 @@ namespace StellarAllegiance.Shared
         public int ArrivalCandidates = 12; // arrival points tried before taking the least-bad one
         public float SpinYaw = 0.12f; // the countdown's slow involuntary turn, as a stick input 0..1
         public float SpinRoll = 0.08f;
+
+        // THE countdown length: base delay × hull (ShipClassDef.RipcordMult) × target (BaseDef.RipcordMult or
+        // WeaponDef.ProbeRipcordMult) × the team's ripcord-time attribute.
+        public float DelaySeconds(float hullMult, float targetMult, float teamMult) =>
+            BaseDelaySeconds * hullMult * targetMult * teamMult;
     }
 
     // Map-seeding tuning (world.yaml `seeding:`): the ONE shared default set per asteroid shape

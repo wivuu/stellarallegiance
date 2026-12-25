@@ -362,7 +362,7 @@ public static class FactionsContentProjection
             ModelLength = (float)h.ModelLength,
             Paint = h.Paint ?? "",
             TurretModel = h.TurretModel ?? "",
-            NoRipcord = h.Abilities.Contains(Factions.HullAbility.NoRipcord),
+            RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -683,11 +683,12 @@ public static class FactionsContentProjection
             AmmoPerCharge = e is Factions.AmmoPack a ? (ushort)Math.Clamp(a.AmmoPerCharge, 0, ushort.MaxValue) : (ushort)0,
         };
 
-    // A receiver's ripcord multiplier: its own, else the world default; 0 = not a receiver.
-    private static float RipcordMult(bool isReceiver, double authored, float worldDefault) =>
-        !isReceiver ? 0f
+    // A hull's or receiver's ripcord multiplier: its own, else the default; 0 = it can't ripcord / isn't
+    // a receiver.
+    private static float RipcordMult(bool capable, double authored, float fallback) =>
+        !capable ? 0f
         : authored > 0 ? (float)authored
-        : worldDefault;
+        : fallback;
 
     private static BaseDef ProjectBase(
         Factions.Station s,
