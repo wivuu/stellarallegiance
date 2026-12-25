@@ -13,7 +13,7 @@ using Godot;
 // revealing the usable base underneath, then it frees itself.
 //
 // The look is counter-rotating additive shells (outer wispy fresnel glow + inner banded energy field)
-// over an fbm-ish procedural shader, plus a mix-blended core, in the self-lit HDR family of ShieldFlash.
+// over an fbm-ish procedural shader, plus a mix-blended core, in the self-lit HDR family of ShieldSkin.
 public partial class BuildSphere : Node3D
 {
     // Greenish-blue construction energy (HDR, blooms past the glow threshold).

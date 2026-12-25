@@ -45,6 +45,9 @@ using StellarAllegiance.Shared;
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
 //                        --fx-speed=247 --fx-boost=seconds until the boost is let go --fx-cloak=0..1
 //                        --fx-count=1 (ships in formation)
+//   --fx=shield          no blast: three ships take fire on their shields and one of them loses it, with
+//                        --fx-model=ic_fighter --fx-length=5.5 for the middle one, --fx-break=1 (seconds until
+//                        its shield breaks) and --fx-view=inside to watch from its cockpit
 //   --fx-bench           run uncapped, print the mean frame time over the blast's first 1.5 s (a trail: 4 s
 //                        once it is full length), quit (use a real clock: no --fixed-fps)
 public partial class FxShowcase : Node3D
@@ -63,6 +66,8 @@ public partial class FxShowcase : Node3D
     private Node3D? _station;
     private const float StationRadius = 90f;
     private TrailFlight? _trail;
+    private readonly List<ShieldSkin> _shields = [];
+    private int _shieldShots;
     private DustStage? _dust;
     private Camera3D _cam = null!;
     private bool _bench;
@@ -118,6 +123,12 @@ public partial class FxShowcase : Node3D
             return;
         }
 
+        if (_kind == "shield")
+        {
+            RaiseShields();
+            return;
+        }
+
         // The ship that dies, and a bystander close enough to catch the blast's light.
         _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
         if (_kind == "sky")
@@ -126,6 +137,51 @@ public partial class FxShowcase : Node3D
         AddShip("ic_scout", 4f, new Vector3(13f, 6f, 5f), 120f);
         if (_kind == "base")
             AddStation();
+    }
+
+    private void RaiseShields()
+    {
+        float length = Number("--fx-length", 5.5f);
+        _victim = AddShip(_args.GetValueOrDefault("--fx-model", "ic_fighter"), length, Vector3.Zero, 35f);
+        foreach (
+            var ship in new[]
+            {
+                _victim,
+                AddShip("ic_bomber", 9.6f, new Vector3(-length - 8f, -2f, -6f), -50f),
+                AddShip("ic_scout", 4f, new Vector3(length + 4f, 2f, -2f), 120f),
+            }
+        )
+        {
+            var skin = new ShieldSkin(ship.GetChild<Node3D>(0), GlbLoader.MeshLocalAabb(ship));
+            ship.AddChild(skin);
+            _shields.Add(skin);
+        }
+        if (_args.GetValueOrDefault("--fx-view") == "inside")
+        {
+            _cam.Reparent(_victim);
+            _cam.Position = new Vector3(0f, length * 0.08f, length * 0.1f);
+            _cam.RotationDegrees = new Vector3(0f, 180f, 0f); // a ship's nose is +Z
+            _victim.GetChild<Node3D>(0).Visible = false;
+        }
+    }
+
+    // Shots land from the camera's side, 0.13 s apart, until the middle ship's shield gives out.
+    private void FireAtShields()
+    {
+        double breakAt = Number("--fx-break", 1f);
+        for (; _shieldShots * 0.13 <= _age && _shieldShots * 0.13 < breakAt; _shieldShots++)
+        {
+            var side = new Vector3((float)GD.RandRange(-1.0, 1.0), (float)GD.RandRange(-0.8, 0.8), 1f);
+            float charge = 1f - (float)(_age / breakAt);
+            for (int i = 0; i < _shields.Count; i++)
+                if (i == 0 || _shieldShots % 5 == i)
+                    _shields[i].Hit(_shields[i].GlobalPosition + side * 0.5f, -side, charge);
+        }
+        if (_age >= breakAt && _shieldShots < int.MaxValue)
+        {
+            _shieldShots = int.MaxValue;
+            _shields[0].Break();
+        }
     }
 
     private void SetUpBench()
@@ -427,11 +483,15 @@ public partial class FxShowcase : Node3D
             return;
         if (_age < 0)
         {
-            Ignite();
+            _shieldShots = 0;
+            if (_shields.Count == 0)
+                Ignite();
             _age = 0;
             return;
         }
         _age += delta;
+        if (_shields.Count > 0)
+            FireAtShields();
 
         if (_bench)
         {

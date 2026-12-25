@@ -688,7 +688,7 @@ interaction.
   - `server/Sim/Simulation.cs` — `ApplyDamage` (single damage seam for all 7 sites), the end-of-Step recharge sweep (per-ship clamp-down), `ShieldsEnabled` test toggle
   - `server/Net/Protocol.cs` — shield f16 rides the ship record + `EquipmentDef`'s shield fields in `MsgDefs`
   - `client/scripts/DefRegistry.cs` — `MaxShield(team, classId, isPod, equipIds, teams)`, the client mirror of `ShieldCapacityFor`
-  - `client/scripts/SystemRing.cs` — cyan SHLD solid arc wrapping the HULL gauge; `client/scripts/ShieldFlash.cs` — hemisphere hit flash
+  - `client/scripts/SystemRing.cs` — cyan SHLD solid arc wrapping the HULL gauge; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
 - **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
@@ -1393,6 +1393,22 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 - **Related:** [[Projectile]], [[ShotResolution]], [[VFX]]
 - **Notes:** Client visual interception; server never deletes/reduces health client-side; friendly fire sparks too
 
+### Shield Skin
+What a [[Shield]] looks like: a second skin over the hull's own meshes, invisible until a bolt strikes it. Each hit
+ripples across the hull from the point of impact, with arcs that grow as the charge drops; when the
+charge runs out the skin burns away from the last hit outward. Client visual only.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ShieldSkin.cs` — skin, hits and break: shaders, impact point on the hull, light
+  - `client/scripts/CockpitCues.cs` (`ShieldLatch`) — when a shield counts as broken, and whole again
+  - `client/scripts/world/ShipRenderer.cs` — `TryHitShield`, `ObserveShield` (break + sound)
+  - `client/scripts/world/BoltRenderer.cs` — `CheckBoltImpacts`, which bolt strikes which ship
+- **Related:** [[Shield]], [[Client-Side Hit Sparks]], [[VFX]]
+- **Notes:** A broken shield stays broken until it is back to a tenth of its charge; until then hits spark on the
+  hull. Stock shields recharge under fire, so without that gap every hit would break it again. Tune the look with
+  `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
+  the ripples run over a faint ellipsoid around the pilot instead).
+
 ### VFX (Visual Effects)
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
@@ -1400,9 +1416,10 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
-  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun)
+  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields)
   - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
   - `client/scripts/HitFlash.cs` — hull damage flash
+  - `client/scripts/ShieldSkin.cs` — shield hit ripples and break (see [[Shield Skin]])
   - `client/scripts/Sun.cs` / `SunGlare.cs` — the sun's disc, and what it does in the camera (see [[Sun Glare]])
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]
 - **Notes:** Hooked into AddBolt/DeleteShip collision checks; spatial audio tied to world position

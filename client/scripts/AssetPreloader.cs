@@ -26,7 +26,7 @@ using StellarAllegiance.Shared;
 //    Phase C (main thread, ONE item per frame): per-mesh readbacks + shadow-occluder extremes
 //            + trace BVHs (WarmAsteroidVariant / EnvironmentRenderer.WarmModelScene) — sliced
 //            so even the warm itself never hitches.
-//    Phase D: the per-source effect shaders (ExplosionEffect / BuildSphere / ShieldFlash / AlephView / CloakFx)
+//    Phase D: the per-source effect shaders (ExplosionEffect / BuildSphere / ShieldSkin / AlephView / CloakFx)
 //            compile once here instead of at their first in-world spawn.
 //
 //  Scope: the ASTEROID CATALOG (AsteroidShapes.Variants — wire-significant) plus every GLB in
@@ -124,7 +124,7 @@ public partial class AssetPreloader : Node
 
         // Phase D: effect shaders that used to compile at first in-world spawn.
         BuildSphere.WarmShaders();
-        ShieldFlash.WarmShaders();
+        ShieldSkin.WarmShaders();
         BaseWreck.WarmShaders();
         AlephView.WarmShaders();
         CloakFx.WarmShaders();

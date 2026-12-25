@@ -80,10 +80,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     private readonly Dictionary<ulong, Node3D> _nodes = new();
 
-    // Latest authoritative shield charge per ship, fed from the snapshot rows. CheckBoltImpacts reads it
-    // to pick the shield-vs-hull hit VFX + sound (predicted/cosmetic — a one-frame lag as a shield pops is
-    // fine). Kept beside _nodes and torn down with it.
-    private readonly Dictionary<ulong, float> _shield = new();
+    // Latest authoritative shield charge per ship, fed from the snapshot rows, and whether that shield counts
+    // as broken. TryHitShield reads both to pick the shield-vs-hull hit VFX + sound (predicted/cosmetic — a
+    // one-frame lag as a shield pops is fine). Kept beside _nodes and torn down with it.
+    private readonly Dictionary<ulong, (float Charge, ShieldLatch Latch)> _shield = new();
 
     // Effective per-barrel weapon ids for every ship flying a NON-authored loadout (absent = authored
     // class loadout). Fed whole by GameNetClient.ApplyShipLoadout each frame.
@@ -199,7 +199,64 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     public Dictionary<ulong, Node3D> Nodes => _nodes;
 
-    public bool TryGetShield(ulong shipId, out float shield) => _shield.TryGetValue(shipId, out shield);
+    // A shot passing through `at` along `direction` struck this ship: if its shield is up, ripple it there and
+    // return true. False = the hit lands on the hull.
+    public bool TryHitShield(ulong shipId, Vector3 at, Vector3 direction)
+    {
+        if (!_shield.TryGetValue(shipId, out var shield) || shield.Charge <= 0f || shield.Latch.Broken)
+            return false;
+        if (!_nodes.TryGetValue(shipId, out var node))
+            return false;
+        float max = MaxShieldOf(node);
+        SkinOf(node)?.Hit(at, direction, max > 0f ? shield.Charge / max : 1f);
+        return true;
+    }
+
+    // The collision hull of a ship that reaches further from its centre than `hitRadius`, or null.
+    public ConvexHull? BigHull(ulong shipId, float hitRadius) =>
+        _lastRow.TryGetValue(shipId, out var row)
+        && _collision.ShipHull(_defs, (byte)row.Class, row.IsPod) is { } hull
+        && hull.Bound > hitRadius
+            ? hull.Hull
+            : null;
+
+    private static float MaxShieldOf(Node3D node) =>
+        node switch
+        {
+            PredictionController pc => pc.MaxShield,
+            RemoteShip rs => rs.MaxShield,
+            _ => 0f,
+        };
+
+    // The ship's shield skin, built the first time it is needed. It hangs on the ship and not on
+    // "ShipModel", which first person hides: the pilot sees their own shield take hits too.
+    private static ShieldSkin? SkinOf(Node3D node)
+    {
+        if (node.GetNodeOrNull<ShieldSkin>("ShieldSkin") is { } existing)
+            return existing;
+        if (node.GetNodeOrNull<Node3D>("ShipModel") is not { } model || !model.HasMeta(ShipModelLoader.ModelBoxMeta))
+            return null;
+        if (ShipModelLoader.HullOf(model) is not { } hull)
+            return null;
+        var skin = new ShieldSkin(hull, model.GetMeta(ShipModelLoader.ModelBoxMeta).AsAabb());
+        node.AddChild(skin);
+        return skin;
+    }
+
+    // Take in a snapshot's shield charge, and burn it away when it runs out.
+    private void ObserveShield(Ship row)
+    {
+        _shield.TryGetValue(row.ShipId, out var shield);
+        shield.Charge = row.Shield;
+        if (_nodes.TryGetValue(row.ShipId, out var node) && shield.Latch.Observe(row.Shield, MaxShieldOf(node)))
+        {
+            SkinOf(node)?.Break();
+            // Our own hull, or the one we ride, has the cockpit cue for this (SystemRing).
+            if (node != LocalShip && _ridingShipId != row.ShipId && node.Visible)
+                SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldDown, node.GlobalPosition);
+        }
+        _shield[row.ShipId] = shield;
+    }
 
     public int Count => _nodes.Count;
 
@@ -407,17 +464,17 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     public void NetInsertShip(Ship row, bool local)
     {
-        _shield[row.ShipId] = row.Shield;
         _lastRow[row.ShipId] = row;
         InsertShip(row, local);
+        ObserveShield(row);
         RebuildTurretBarrels(); // the crew frame may have landed before this hull's first snapshot
     }
 
     public void NetUpdateShip(Ship oldRow, Ship newRow)
     {
-        _shield[newRow.ShipId] = newRow.Shield;
         _lastRow[newRow.ShipId] = newRow;
         UpdateShip(oldRow, newRow);
+        ObserveShield(newRow);
     }
 
     public void NetDeleteShip(Ship row, byte reason)

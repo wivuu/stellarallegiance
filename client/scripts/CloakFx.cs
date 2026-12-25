@@ -20,7 +20,7 @@ using Godot;
 //  Level 0 puts everything back: opaque, no overlay pass, beacons at their authored intensity.
 //
 //  ONE compiled shader and ONE overlay material shared by every ship (AssetPreloader warms both,
-//  ShieldFlash's pattern): the level and the faction tint are `instance uniform`s set per hull mesh
+//  ShieldSkin's pattern): the level and the faction tint are `instance uniform`s set per hull mesh
 //  (GeometryInstance3D.SetInstanceShaderParameter), so two ships on the same material cloak
 //  independently. Verified on Godot 4.7.2 Forward+ (Metal): an instance uniform declared by a
 //  MaterialOverlay's shader gets its own per-instance slot, and two meshes sharing the overlay

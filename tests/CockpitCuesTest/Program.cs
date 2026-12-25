@@ -56,6 +56,23 @@ const float MaxHull = 100f,
     Check(c.Observe(ship, 90f, MaxHull, 0.2f, MaxShield) == HullCue.None, "float noise under the down line is still down");
 }
 
+// ---- ShieldLatch: one break per collapse, although the shield recharges under fire -----------------------
+{
+    var s = new ShieldLatch();
+    Check(!s.Observe(MaxShield, 0f), "no shield, or its maximum not known yet: never broken");
+    Check(!s.Observe(MaxShield, MaxShield) && !s.Broken, "full shield: whole");
+    Check(!s.Observe(5f, MaxShield) && !s.Broken, "nearly out: still whole");
+    Check(s.Observe(0f, MaxShield) && s.Broken, "runs out: breaks");
+    Check(!s.Observe(0f, MaxShield), "still out: breaks once");
+    Check(!s.Observe(1f, MaxShield) && s.Broken, "a trickle of charge does not mend it");
+    Check(!s.Observe(0f, MaxShield), "...so losing the trickle is not another break");
+    Check(!s.Observe(6f, MaxShield) && !s.Broken, "back to a tenth: whole again");
+    Check(s.Observe(0f, MaxShield), "...and can break again");
+
+    var late = new ShieldLatch();
+    Check(!late.Observe(0f, MaxShield) && late.Broken, "first seen with its shield down: broken, but no break to show");
+}
+
 // ---- HullCues: shieldless hulls (scout, pod) never speak for a shield ----------------------------------
 {
     var c = new HullCues();

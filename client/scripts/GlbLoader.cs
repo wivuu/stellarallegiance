@@ -120,13 +120,9 @@ public static class GlbLoader
         return found;
     }
 
-    // Local-space mesh extents (X/Y/Z) of the subtree — length/width/height for camera framing and
-    // sizing. Same walk as MeshAabb, so root's own transform is excluded (measure a container whose
-    // child hull carries the scale/rotation, not the hull alone; see ShipModelLoader.Build).
-    public static Vector3 MeshWorldSize(Node3D root) => MeshAabb(root).Size;
-
-    // The full local-space box (position + size) from the same walk, for framing that needs the
-    // centre too (the TargetPane rotates a hull about its visual centre, not its pivot).
+    // Local-space box of every mesh in the subtree, for camera framing and sizing. Root's own transform is
+    // excluded (measure a container whose child hull carries the scale/rotation, not the hull alone; see
+    // ShipModelLoader.Build).
     public static Aabb MeshLocalAabb(Node3D root) => MeshAabb(root);
 
     // Combined AABB of every mesh in the subtree, in `root`'s local space (root's own transform

@@ -20,7 +20,7 @@ public sealed class BoltRenderer
     private readonly ClipCache _clip;
     private readonly CollisionWorld _collisionWorld;
     private readonly IEffectSink _effects;
-    private readonly ShipRenderer _ships; // concrete: needs Nodes/TryGetShield/LocalShip + MountsFor/MountShadow
+    private readonly ShipRenderer _ships; // concrete: needs Nodes/TryHitShield/LocalShip + MountsFor/MountShadow
     private readonly IProbeQuery _probes;
     private readonly IAlephQuery _aleph;
     private readonly Func<float> _pingMs;
@@ -30,9 +30,9 @@ public sealed class BoltRenderer
     private readonly float _shotMaskMs;
 
     // Client-side hit-spark tuning. A bolt sparks when its swept path this frame passes within
-    // VisualHitRadius of a ship's rendered centre. The firing ship is excluded by bolt OwnerShipId
-    // (see CheckBoltImpacts), so a shot never sparks on its own hull; otherwise team-agnostic by
-    // design (friendly fire sparks too).
+    // VisualHitRadius of a ship's rendered centre, or enters the hull of a ship bigger than that. The
+    // firing ship is excluded by bolt OwnerShipId (see CheckBoltImpacts), so a shot never sparks on its
+    // own hull; otherwise team-agnostic by design (friendly fire sparks too).
     private const float VisualHitRadius = 5f;
 
     // Smallest impact time we treat as "past the muzzle": a hit inside this window is the gun firing
@@ -42,8 +42,6 @@ public sealed class BoltRenderer
     // How far back (ticks, ~0.4 s) a shot's muzzle is rewound to where the ship was when it fired.
     public const uint MaxFireRewindTicks = 2 * (uint)FlightModel.TickRate / 5;
 
-    // Cyan shield-bubble tint (#37E0FF), matching the HUD SHLD arc; alpha sets the flash's base opacity.
-    private static readonly Color ShieldFlashTint = new(0.216f, 0.878f, 1f, 0.3f);
     private static readonly Color HealSparkTint = new(0.35f, 1f, 0.5f, 1f); // ER Nanite heal-impact spark (green)
 
     // Every live bolt, all client-synthesized. Culled on TTL expiry (CullTick) or on visually striking a
@@ -500,7 +498,8 @@ public sealed class BoltRenderer
     // This frame's visible bolt targets, gathered ONCE (one Visible + GlobalPosition read per target)
     // and then tested against every bolt in plain memory — reading them inside the per-bolt loop cost
     // two native calls per bolt per ship.
-    private readonly List<(ulong Id, Vector3 Pos)> _shipTargets = new();
+    // BigHull is set only for a ship that reaches beyond VisualHitRadius; Pose is its rendered transform.
+    private readonly List<(ulong Id, Transform3D Pose, ConvexHull? BigHull)> _shipTargets = new();
     private readonly List<(Vector3 Pos, float Radius)> _probeTargets = new();
     private readonly List<Vector3> _alephTargets = new();
 
@@ -509,7 +508,7 @@ public sealed class BoltRenderer
         _shipTargets.Clear();
         foreach (var (shipId, ship) in _ships.Nodes)
             if (ship.Visible)
-                _shipTargets.Add((shipId, ship.GlobalPosition));
+                _shipTargets.Add((shipId, ship.GlobalTransform, _ships.BigHull(shipId, VisualHitRadius)));
         _probeTargets.Clear();
         foreach (var probe in _probes.Nodes.Values)
             if (probe.Visible)
@@ -574,20 +573,24 @@ public sealed class BoltRenderer
             }
             Vector3 b = pv.GlobalPosition;
             Vector3 a = b - pv.Velocity * (float)delta; // swept path across this frame
-            foreach (var (shipId, c) in _shipTargets)
+            foreach (var (shipId, pose, bigHull) in _shipTargets)
             {
+                Vector3 c = pose.Origin;
                 // Never spark on the firing ship. Skipping by owner id (rather than a static muzzle-distance
                 // gate) holds even when the ship flies forward with its own bolt — flying straight while
                 // shooting no longer sparks on your own hull.
                 if (shipId == pv.OwnerShipId)
                     continue;
                 Vector3 hit = ClosestPointOnSegment(a, b, c);
-                if (c.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius)
+                if (
+                    (bigHull != null && EntersHull(bigHull, pose, a, b, ref hit))
+                    || c.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
+                )
                 {
                     if (pv.IsHeal)
                     {
                         // ER Nanite heal impact: a green spark on the (same-team) ship it restores; a heal
-                        // bypasses shields, so never the shield-bubble flash even if it's up.
+                        // bypasses shields, so it never ripples one even if it's up.
                         _effects.SpawnEffect(
                             new HitFlash { CoreColor = HealSparkTint, EmissionColor = HealSparkTint },
                             hit,
@@ -595,15 +598,10 @@ public sealed class BoltRenderer
                         );
                         SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
                     }
-                    // Shield up on the struck ship → a hemisphere shield-bubble flash + shield sound;
-                    // otherwise the plain hull spark + impact sound. Both cosmetic/predicted.
-                    else if (_ships.TryGetShield(shipId, out float sh) && sh > 0f)
+                    // Shield up on the struck ship → ripples across its hull + shield sound; otherwise the
+                    // plain hull spark + impact sound. Both cosmetic/predicted.
+                    else if (_ships.TryHitShield(shipId, hit, pv.Velocity))
                     {
-                        _effects.SpawnEffect(
-                            new ShieldFlash(hit - c, VisualHitRadius * 1.2f, ShieldFlashTint),
-                            c,
-                            localSector
-                        );
                         SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 0.95f + GD.Randf() * 0.12f);
                     }
                     else
@@ -646,6 +644,18 @@ public sealed class BoltRenderer
                 }
             }
         }
+    }
+
+    // Does the segment a→b enter a ship's convex hull? If so, `hit` becomes the entry point.
+    private static bool EntersHull(ConvexHull hull, Transform3D pose, Vector3 a, Vector3 b, ref Vector3 hit)
+    {
+        Transform3D toShip = pose.AffineInverse();
+        Vec3 from = ShipMath.ToShared(toShip * a);
+        Vec3 along = ShipMath.ToShared(toShip.Basis * (b - a));
+        if (!hull.RayEntry(from, along, 1f, 0f, out float t))
+            return false;
+        hit = a + (b - a) * t;
+        return true;
     }
 
     // Cull bolts whose (obstruction-clipped) flight life has elapsed. A bolt whose TTL was clipped against a
