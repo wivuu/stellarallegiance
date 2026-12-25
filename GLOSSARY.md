@@ -907,7 +907,7 @@ How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles
 - **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
 
 ### Beam Weapon
-A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Beam`); the Devastator's Rail Gun is the only one. The ray goes straight along the barrel for `beam-range` units, unmoved by the speed of either ship, and stops at the first rock, station, gate, probe or enemy ship. A ship it destroys doesn't stop it: the beam goes on through. Its damage is full up to `beam-full-range`, then drops evenly to nothing at `beam-range` (`WeaponRules.BeamPower`), and its light dissipates by the same rule. Everything else is as for a bolt gun: mounts, cadence, energy and ammo, turrets, salvage (`WeaponRules.IsGun`).
+A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Beam`); the Devastator's Rail Gun is the only one. The ray goes straight along the barrel for `beam-range` units, unmoved by the speed of either ship, and stops at the first rock, station, gate, probe or enemy ship. A ship it destroys doesn't stop it: the beam goes on through. Its damage is full up to `beam-full-range`, then drops evenly to nothing at `beam-range` (`WeaponRules.BeamPower`), and its light dissipates by the same rule. With `can-damage-base`, as on the Rail Gun, it damages the enemy stations it hits. Everything else is as for a bolt gun: mounts, cadence, energy and ammo, turrets, salvage (`WeaponRules.IsGun`).
 - **Frequency:** Occasional
 - **Key Files:**
   - `server/Sim/Simulation.Firing.cs` — `FireBolt`, the same cast with everything standing still; damage lands on the next tick

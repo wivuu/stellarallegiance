@@ -365,7 +365,7 @@ Check(
     $"fighter default-cargo wrong ([{string.Join(",", fighterCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
-// Anti-base torpedo (weapon-id 5): the only weapon flagged CanDamageBase — a base is a lockable
+// Anti-base torpedo (weapon-id 5): the missile line flagged CanDamageBase — a base is a lockable
 // target only for a weapon carrying this flag (D3), and only this warhead applies damage to one.
 var torpedoW = stock.Weapons.First(w => w.WeaponId == 5);
 Check(
@@ -374,7 +374,7 @@ Check(
     $"torpedo weapon wrong (kind {torpedoW.Kind}, can-damage-base {torpedoW.CanDamageBase})"
 );
 
-// The SRM Anti-Base line (tiers 1/2/3 = weapon-ids 5/22/23) is the ONLY can-damage-base line —
+// The SRM Anti-Base line (tiers 1/2/3 = weapon-ids 5/22/23) is the ONLY can-damage-base missile line —
 // every other Missile-kind weapon (seeker/quickfire/dumbfire, all tiers) must NOT carry it.
 Check(
     stock
@@ -953,10 +953,11 @@ Check(
             Look: { Shape: BoltShape.Beam, AfterImage: 0.9f }
         }
         && rail.Reach() == 1000f
+        && stock.Weapons.Where(w => w.Kind.IsGun() && w.CanDamageBase).SequenceEqual(new[] { rail })
         && stock
             .Weapons.Where(w => w.Kind != WeaponKind.Beam)
             .All(w => w.BeamRange == 0f && w.BeamFullRange == 0f && w.Look.Shape != BoltShape.Beam),
-    "Rail Gun projects as a beam (range 1000, full to 600, after-image 0.9 s); no other weapon has a beam range or look",
+    "Rail Gun projects as a beam (range 1000, full to 600, after-image 0.9 s) and is the only gun that damages bases; no other weapon has a beam range or look",
     $"Rail Gun wrong (id {rail.WeaponId}, range {rail.BeamRange}, look {rail.Look})"
 );
 

@@ -26,8 +26,8 @@
 # on any hull. Per-ship restrictions are planned — .PLAN/README.md → *Per-ship part restrictions*.
 # fire-interval-ticks = round(dtimeBurst × 60), i.e. half the IGC rate at our 30 Hz
 # tick: Gat 0.100→6, Mini-Gun 0.080→5, AutoCan 0.083→5.
-# All gun masses are 1.0 (IGC). Tier 2/3 gate on the same-named research tech. can-damage-base stays
-# OFF for every gun — the bomber's anti-base torpedo (weapon-id 5, launchers.yaml) is the match-ender.
+# All gun masses are 1.0 (IGC). Tier 2/3 gate on the same-named research tech. can-damage-base is
+# OFF for every gun but the Rail Gun; the other base-crackers are the SRM Anti-Base racks (launchers.yaml).
 #
 # model-name is the Allegiance part model each gun is drawn as when it is loose in space as dropped
 # salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): gat-gun,
@@ -220,6 +220,7 @@ weapons:
     weapon-id: 33
     kind: beam
     beam-range: 1000      # the Devastator's own vision cone
+    can-damage-base: true # a siege gun: with the Anti-Base missiles, the only weapons that hurt stations
     beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
     mass: 4               # what the four AutoCans it replaced weighed
     energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge

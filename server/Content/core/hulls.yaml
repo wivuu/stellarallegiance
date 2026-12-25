@@ -262,7 +262,7 @@ hulls:
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
   # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
-  # SRM Anti-Base rack (the ONLY can-damage-base weapon, so the bomber is the match-ender). IGC
+  # SRM Anti-Base rack (can-damage-base, so the bomber can end a match; so can the Devastator's Rail Gun). IGC
   # 2×0x1 + 2×0x4000. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
   - id: bomber
     name: Bomber

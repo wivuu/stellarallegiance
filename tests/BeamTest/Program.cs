@@ -184,7 +184,7 @@ foreach (bool own in new[] { true, false })
 {
     // Stations live in a real sector: fire at an enemy on the far side of one.
     string whose = own ? "own" : "enemy";
-    var (sim, a, b, _) = Duel(900f);
+    var (sim, a, b, rail) = Duel(900f);
     int site = Enumerable.Range(0, sim.World.Bases.Count).First(i => (sim.World.Bases[i].Team == 0) == own);
     var station = sim.World.Bases[site];
     float health = sim.World.BaseHealth[site];
@@ -193,9 +193,10 @@ foreach (bool own in new[] { true, false })
     a.State.Pos = station.Pos + new Vec3(0f, 0f, -450f);
     b.State.Pos = station.Pos + new Vec3(line.X, line.Y, 450f);
     int ticks = TicksToHit(sim, a, b);
+    float lost = own ? 0f : rail.Damage; // it stands within the beam's full range
     Check(
-        ticks == -1 && a.LastFireTick != 0 && sim.World.BaseHealth[site] == health,
-        $"the {whose} station stops the beam, unharmed",
+        ticks == -1 && a.LastFireTick != 0 && MathF.Abs(health - sim.World.BaseHealth[site] - lost) < 0.05f,
+        $"the {whose} station stops the beam and loses {lost} hull",
         $"{whose} station: target hit after {ticks}, station lost {health - sim.World.BaseHealth[site]}"
     );
 }

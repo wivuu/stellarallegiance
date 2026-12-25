@@ -270,7 +270,7 @@ missiles:
     trail-color: "ffb060ff"
 
   # SRM Anti-Base 1/2/3 (weapon-ids 5/22/23 rack): heavy siege ordnance, barely steers, hits stations
-  # hard — the ONLY can-damage-base warhead line, so a hull carrying it is the match-ender. Keeps our
+  # hard — the ONLY can-damage-base warhead line, so a hull carrying it can end a match. Keeps our
   # lock-based siege identity (see header); power is IGC-faithful (300/375/375).
   - id: srm-anti-base-1
     name: SRM Anti-Base 1
