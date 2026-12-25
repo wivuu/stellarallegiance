@@ -906,7 +906,11 @@ public partial class PredictionController : Node3D
 
     private static byte ShiftPods(byte pods, int delta) => (byte)System.Math.Clamp(pods + delta, 0, byte.MaxValue);
 
-    // Enter/leave follow-authority (autopilot) mode. Idempotent. On BOTH transitions the stale input
+    // The server's autopilot bit as last seen. Follow-authority also runs during a ripcord countdown, so
+    // AutopilotActive alone can't tell the HUD which of the two is flying.
+    public bool ServerAutopilot;
+
+    // Enter/leave follow-authority (autopilot or ripcord countdown) mode. Idempotent. On BOTH transitions the stale input
     // buffer is dropped and the render is re-anchored via RebaseTo so the handoff is C1-continuous
     // (no snap): entering, we stop predicting and coast on interpolated snapshots; exiting, prediction
     // resumes from the latest authoritative state (ShipController re-anchors _predTick on the same

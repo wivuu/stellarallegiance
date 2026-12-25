@@ -11,6 +11,8 @@
          SimServer pulls its assembly only — its Main is never invoked (mirrors tests/AlephTest). -->
     <ProjectReference Include="../../shared/Shared.csproj" />
     <ProjectReference Include="../../server/SimServer.csproj" />
+    <!-- The in-memory hub harness for the network section. -->
+    <ProjectReference Include="../TestKit/TestKit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

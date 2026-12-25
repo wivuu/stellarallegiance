@@ -123,6 +123,10 @@ public static class HubFrames
     public static byte[] Input(uint tick, in StellarAllegiance.Shared.ShipInputState input) =>
         InputMessage.From(tick, input).ToBytes();
 
+    // Start (or cancel) a ripcord: mode is a RipcordMessage.Mode*, sector only counts for ModeSector.
+    public static byte[] Ripcord(byte mode, uint sector = 0) =>
+        new RipcordMessage { Mode = mode, Sector = sector }.ToBytes();
+
     // A docked captain's crew advertisement: the hull teammates may crew plus the FULL per-station
     // gun pick list (empty = every station keeps its authored gun). ClassId 0xFF retracts.
     public static byte[] HangarIntent(byte classId, params (byte hpIndex, uint weaponId)[] turrets)

@@ -914,6 +914,7 @@ public sealed class FrameApplier
             PosZ = b.Pos.Z,
             Health = b.Health,
             BaseTypeId = b.BaseTypeId,
+            Rot = new Quat(b.RotX, b.RotY, b.RotZ, b.RotW),
         };
 
     // A rock seen for the first time already carries its shrunk size, so the renderer/collision spawn

@@ -1199,7 +1199,7 @@ public sealed partial class Simulation
                 continue;
             if (b.Team != s.Team)
             {
-                ResolveBaseCollision(s, b.Pos, b.BaseTypeId); // enemy base: fully solid hull
+                ResolveBaseCollision(s, b); // enemy base: fully solid hull
                 continue;
             }
             if (ResolveOwnBaseDock(s, b, tick))
@@ -1229,7 +1229,7 @@ public sealed partial class Simulation
         ushort mask = LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class);
         if (!DockRules.ClassAllowed(mask, StationClassOfBaseType(b.BaseTypeId)))
         {
-            ResolveBaseCollision(s, b.Pos, b.BaseTypeId);
+            ResolveBaseCollision(s, b);
             return false;
         }
         Vec3 d = s.State.Pos - b.Pos;
@@ -1260,15 +1260,7 @@ public sealed partial class Simulation
             // sub-hulls, resolved through the shared Collide.SphereVsBody kernel so the client
             // predicts the identical bounce (same contact-selection rule — deepest wins). A
             // partless base collapses to the single merged hull, matching the old behaviour.
-            if (
-                Collide.SphereVsBody(
-                    s.State.Pos,
-                    World.ShipRadius,
-                    BaseBody(b.Pos, b.BaseTypeId),
-                    out Vec3 bn,
-                    out float bpen
-                )
-            )
+            if (Collide.SphereVsBody(s.State.Pos, World.ShipRadius, BaseBody(b), out Vec3 bn, out float bpen))
                 BounceShip(s, bn, bpen);
             return false;
         }

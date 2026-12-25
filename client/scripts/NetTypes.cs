@@ -177,6 +177,7 @@ namespace StellarAllegiance.Net
             PosZ;
         public float Health;
         public byte BaseTypeId; // v37: which base type (selects mesh/def)
+        public Quat Rot; // turned in place (a teleport receiver); identity for every station with doors
     }
 
     // A field asteroid (static, from Welcome). Variant is the GLB mesh name (cosmetic). Radius is the

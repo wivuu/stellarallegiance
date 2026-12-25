@@ -330,7 +330,7 @@ public sealed partial class Simulation
                 continue;
             if (World.BaseHullOf(b.BaseTypeId) is not null)
             {
-                if (Collide.SphereVsBody(it.Pos, r, BaseBody(b.Pos, b.BaseTypeId), out Vec3 n, out float pen))
+                if (Collide.SphereVsBody(it.Pos, r, BaseBody(b), out Vec3 n, out float pen))
                     Collide.BounceBody(ref it.Pos, ref it.Vel, n, pen, restitution, out _);
             }
             else

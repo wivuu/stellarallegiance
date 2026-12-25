@@ -550,6 +550,10 @@ public partial class GameNetClient : Node, INetClientHost
             }.ToBytes()
         );
 
+    // Ask for a ripcord, or cancel one: mode is a RipcordMessage.Mode*, sector only counts for ModeSector.
+    public void SendRipcord(byte mode, uint sector) =>
+        _tx.Writer.TryWrite(new RipcordMessage { Mode = mode, Sector = sector }.ToBytes());
+
     // Advertise (or retract) the hull this DOCKED captain intends to launch, so teammates can claim one
     // of its crew-served turret stations before it flies (v41 crews). classId 0xFF clears the intent and
     // dissolves the crew. `picks` is the FULL station list — one entry per authored turret hardpoint,

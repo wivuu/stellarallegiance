@@ -1,6 +1,7 @@
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
 // Reads local input, runs the fixed-rate (30 Hz) input/prediction loop, and
@@ -83,6 +84,182 @@ public partial class ShipController : Node
     // WorldRenderer on the snapshot edge). Server-side disengagement — arrival, target loss, override
     // detection — clears it here so the HUD banner/toggle track truth even when the client didn't ask.
     public static void SyncApEngaged(bool on) => ApEngagedLocal = on;
+
+    // ---- Ripcord ----
+    // The countdown as the pilot sees it: steps of 0.2 s left (0 = none) off the ship's own row, and the
+    // number it started from for the progress bar. The server owns it; the one thing decided here is a
+    // cancel, which hands the controls back at once and ignores the rows still on their way for a moment.
+    public static byte RipcordLeft { get; private set; }
+    public static byte RipcordTotal { get; private set; }
+    private static ulong _ripcordCancelUntil; // ms; rows still counting down are stale until then
+    private const ulong RipcordCancelGraceMs = 1000;
+
+    // A one-line reason shown where the countdown would be (cancelled / refused), and when it was set.
+    public static string RipcordToast { get; private set; } = "";
+    public static double RipcordToastAt { get; private set; }
+    private bool _ripcordKeyHeld;
+
+    private static void ShowRipcordToast(string text)
+    {
+        RipcordToast = text;
+        RipcordToastAt = Time.GetTicksMsec() / 1000.0;
+    }
+
+    // One authoritative row of the own ship (ShipRenderer). Returns whether the server is counting down.
+    public static bool SyncRipcord(byte left, bool jumped)
+    {
+        if (left == 0)
+            _ripcordCancelUntil = 0;
+        else if (Time.GetTicksMsec() < _ripcordCancelUntil)
+            left = 0;
+        if (left > RipcordLeft)
+        {
+            RipcordTotal = left;
+            RipcordToast = "";
+        }
+        if (jumped)
+            RipcordToast = "";
+        else if (left == 0 && RipcordLeft > 0)
+            ShowRipcordToast("RIPCORD ABORTED");
+        RipcordLeft = left;
+        return left > 0;
+    }
+
+    private static void ResetRipcord()
+    {
+        RipcordLeft = 0;
+        RipcordToast = "";
+        _ripcordCancelUntil = 0;
+    }
+
+    private bool HullCanRipcord(PredictionController pc) =>
+        _defs is { RipcordMinDistance: >= 0f }
+        && _defs.TryGetShipDef(pc.IsPod ? GameContent.PodClassId : (byte)pc.Class, out var def)
+        && def.RipcordMult > 0f;
+
+    // Whether a right-click on this sector means "ripcord there": the hull can, and the team has a live
+    // receiver in it (one in the ship's own sector must be far enough away). The server decides for real.
+    public bool CanRipcordTo(uint sector)
+    {
+        if (_world.Ships.LocalShip is not { } pc || !HullCanRipcord(pc))
+            return false;
+        bool FarEnough(Vector3 at) =>
+            sector != _world.LocalSector || at.DistanceTo(pc.GlobalPosition) >= _defs!.RipcordMinDistance;
+
+        foreach (var (node, team, id, sec) in _world.Bases.List)
+            if (
+                sec == sector
+                && team == pc.Team
+                && _world.Bases.Info(id) is { HealthFrac: > 0f } info
+                && _defs!.GetBaseDef(info.TypeId) is { RipcordMult: > 0f }
+                && FarEnough(node.Position)
+            )
+                return true;
+        foreach (var probe in _world.Probes.Nodes.Values)
+            if (
+                probe.Team == pc.Team
+                && probe.RipcordMult > 0f
+                && SectorView.InSector(probe, sector)
+                && FarEnough(probe.Position)
+            )
+                return true;
+        return false;
+    }
+
+    // Ask the server for a ripcord. It waits a moment for the controls to be let go, and answers a refusal
+    // on the chat line; the two reasons known here show on the HUD at once.
+    public void RequestRipcord(byte mode, uint sector = 0)
+    {
+        if (_world.Ships.LocalShip is not { } pc)
+            return;
+        _ripcordCancelUntil = 0;
+        _net?.SendRipcord(mode, sector);
+        if (!HullCanRipcord(pc))
+        {
+            ShowRipcordToast("THIS SHIP CAN'T RIPCORD");
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
+        }
+        else if (BreaksRipcord(_input))
+            ShowRipcordToast("RELEASE CONTROLS TO RIPCORD");
+    }
+
+    private void CancelRipcord(PredictionController pc)
+    {
+        _net?.SendRipcord(RipcordMessage.ModeCancel, 0);
+        RipcordLeft = 0;
+        _ripcordCancelUntil = Time.GetTicksMsec() + RipcordCancelGraceMs;
+        ShowRipcordToast("RIPCORD ABORTED");
+        pc.SetAutopilot(false); // the controls are the pilot's again now, not a round trip from now
+    }
+
+    // Any flight control or trigger ends the countdown (the server's own rule, Simulation.RipcordNeutral).
+    private static bool BreaksRipcord(in ShipInputState i) => ManualOverride(i) || i.Firing || i.Firing2;
+
+    private void TickRipcord(PredictionController pc)
+    {
+        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed("ripcord");
+        bool pressed = key && !_ripcordKeyHeld;
+        _ripcordKeyHeld = key;
+        if (RipcordLeft > 0 && (pressed || BreaksRipcord(_input)))
+            CancelRipcord(pc);
+        else if (pressed)
+            RequestRipcord(RipcordMessage.ModeNearest);
+    }
+
+    // --ripcord-test: fly clear of the home base, start a ripcord and cancel it, ripcord back to the base (a
+    // jump within the sector), then go through the nearest gate and ripcord home again (a jump between sectors), logging each step.
+    private bool _ripcordTest;
+    private int _ripcordTestStep; // 0 fly clear, 1 first countdown, 2 to the gate, 3 settle, 4 second countdown, 5 done
+    private double _ripcordTestClock;
+    private uint _ripcordTestSector;
+    private Vector3 _ripcordTestPos;
+    private byte _ripcordTestLeft;
+    private bool _ripcordTestCancelled;
+    private bool RipcordTestHandsOff => _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
+
+    private void TickRipcordTest(PredictionController pc, double delta)
+    {
+        uint sector = _world.LocalSector;
+        Vector3 pos = pc.GlobalPosition;
+        _ripcordTestClock += delta;
+        if (RipcordLeft / 5 != _ripcordTestLeft / 5)
+            Log.Print($"[ripcord-test] left={RipcordLeft * 0.2f:0.0}s speed={pc.Speed:0} follow={pc.AutopilotActive}");
+        _ripcordTestLeft = RipcordLeft;
+        switch (_ripcordTestStep)
+        {
+            case 0 when _ripcordTestClock > 16:
+            case 3 when _ripcordTestClock > 3:
+                Next();
+                RequestRipcord(RipcordMessage.ModeNearest);
+                Log.Print($"[ripcord-test] asked in sector {sector}, can={CanRipcordTo(_ripcordTestSector)}");
+                break;
+            case 1 when !_ripcordTestCancelled && RipcordLeft is > 0 and < 40:
+                CancelRipcord(pc);
+                Log.Print($"[ripcord-test] cancelled, follow={pc.AutopilotActive}");
+                _ripcordTestCancelled = true;
+                _ripcordTestStep = 0; // fly on, and ask again in 3 s
+                _ripcordTestClock = 13;
+                break;
+            case 1 or 4 when sector != _ripcordTestSector || pos.DistanceTo(_ripcordTestPos) > 1000f:
+                Log.Print(
+                    $"[ripcord-test] jumped {_ripcordTestSector}->{sector}, {pos.DistanceTo(_ripcordTestPos):0}u, "
+                        + $"speed={pc.Speed:0} follow={pc.AutopilotActive} reconciles={pc.ReconcileCount}"
+                );
+                Next();
+                break;
+            case 2 when sector != _ripcordTestSector:
+                Log.Print($"[ripcord-test] through the gate to {sector}");
+                Next();
+                break;
+        }
+
+        void Next()
+        {
+            _ripcordTestStep++;
+            _ripcordTestClock = 0;
+            (_ripcordTestSector, _ripcordTestPos) = (sector, pos);
+        }
+    }
 
     // Flight-HUD contact-marker cap override (--marker-cap=N). -1 = unset (TargetMarkers uses its
     // authored MaxEnemyMarkers / MaxFriendlyMarkers defaults), 0 = uncapped (the A/B knob), N>0 = N
@@ -253,6 +430,11 @@ public partial class ShipController : Node
             {
                 _autoFly = true;
                 _warpTest = true;
+            }
+            if (a == "--ripcord-test")
+            {
+                _autoFly = true;
+                _ripcordTest = true;
             }
             // Ram-prediction measurement harness: fly autofly, but chase + ram the nearest visible remote
             // ship so the local predictor repeatedly resolves genuine ship-vs-ship contacts (two same-team
@@ -529,6 +711,7 @@ public partial class ShipController : Node
             _hadShip = false;
             _acc = 0;
             ApEngagedLocal = false; // no ship (death / pre-spawn) → autopilot can't be engaged
+            ResetRipcord();
             _cloakLatched = false; // … and nothing to cloak
             return;
         }
@@ -536,6 +719,9 @@ public partial class ShipController : Node
             AnchorFreshShip();
 
         TickAutopilotAndBoost(pc);
+        TickRipcord(pc);
+        if (_ripcordTest)
+            TickRipcordTest(pc, delta);
         TickCloak(pc, delta);
 
         UpdateAdaptiveLead();
@@ -738,6 +924,7 @@ public partial class ShipController : Node
         _lastSentInput = default;
         _lastSentTick = 0;
         ApEngagedLocal = false; // a fresh launch starts hands-on
+        ResetRipcord();
         _cloakLatched = false; // … and uncloaked (the server launches every ship with the cloak off)
         _cloakTestEngaged = false;
         _cloakTestLogAcc = 0;
@@ -773,7 +960,7 @@ public partial class ShipController : Node
         // Gate on a captured cursor too: freeing the mouse (Esc → command mode, or the escape
         // menu) means the pilot isn't flying, so a held Shift shouldn't keep the burner lit.
         bool boost =
-            _autoFly
+            (_autoFly && !RipcordTestHandsOff)
             || (
                 Input.MouseMode == Input.MouseModeEnum.Captured
                 && !Chat.Capturing
@@ -826,6 +1013,8 @@ public partial class ShipController : Node
                 SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
         }
         _cloakKeyHeld = key;
+        if (RipcordLeft > 0)
+            _cloakLatched = false; // the countdown drops the cloak, and it must not come back on arrival
 
         if (_cloakTest)
             TickCloakTest(pc, delta);
@@ -1240,7 +1429,9 @@ public partial class ShipController : Node
         // mode exists to smoke. Manual AutoSteer with a NO-OP avoid delegate (unlike the server
         // autopilot, whose obstacle-avoidance treats the solid aleph as a barrier and orbits its mouth
         // without ever entering the warp-trigger radius) plows the ship straight through the mouth.
-        if (_warpTest && _world.Ships.LocalShip is { } wpShip)
+        if (RipcordTestHandsOff)
+            return default;
+        if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)
         {
             var gates = _world.Alephs.Visible();
             bool dropping = _stepsSinceSpawn * FlightModel.Dt < 6f;

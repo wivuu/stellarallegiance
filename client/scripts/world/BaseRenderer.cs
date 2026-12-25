@@ -183,6 +183,7 @@ public sealed class BaseRenderer
         );
         node.Name = $"Base_{row.BaseId}";
         node.Position = new Vector3(row.PosX, row.PosY, row.PosZ);
+        node.Quaternion = ShipMath.ToGodot(row.Rot).Normalized();
         _container.AddChild(node);
         _list.Add((node, row.Team, row.BaseId, row.SectorId));
         _type[row.BaseId] = row.BaseTypeId;

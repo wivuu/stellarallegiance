@@ -48,6 +48,7 @@ public static class InputBindings
         new("toggle_cloak", "Toggle Cloak", Category.Combat),
         new("cycle_target", "Cycle Target", Category.Combat),
         new("engage_autopilot", "Engage Autopilot", Category.Combat),
+        new("ripcord", "Ripcord / Cancel Ripcord", Category.Combat),
         new("toggle_view", "Toggle View", Category.View),
         new("scope_zoom_in", "Scope / Zoom In", Category.View),
         new("scope_zoom_out", "Scope Zoom Out", Category.View),
@@ -388,6 +389,8 @@ public static class InputBindings
         // other D-pad directions strafe, so Down is the one unused D-pad button).
         K("engage_autopilot", Key.T);
         Pad("engage_autopilot", JoyButton.DpadDown);
+        // Ripcord: R jumps to the nearest receiver, R again cancels. No pad default: every button is taken.
+        K("ripcord", Key.R);
 
         // View (scope zoom stays keyboard-only by default — a niche control).
         K("toggle_view", Key.V);

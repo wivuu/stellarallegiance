@@ -183,7 +183,8 @@ stations:
 
   # Teleport Receiver — a forward ripcord destination and nothing else: class ripcord has no bay, so no
   # ship launches from it or docks at it (DockRules.ClassAllowed). Its GLB's one HP_DockingExit marker,
-  # at the lens of the dish, is where a ripcording ship appears and which way it leaves.
+  # at the lens of the dish, is where a ripcording ship appears and which way it leaves. The model points
+  # up; a constructor lays it on its side, the dish facing a random way in the sector's plane.
   # ripcord-multiplier is omitted, so it takes world.yaml's ripcord.station-multiplier.
   - id: teleport-receiver
     name: Teleport Receiver

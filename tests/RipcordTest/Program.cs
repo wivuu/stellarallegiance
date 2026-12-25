@@ -3,9 +3,11 @@
 // PIGs/miners/shields/fog off; the ships under test sit in a sector that holds nothing else.
 
 using SimServer.Content;
+using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
+using TestKit;
 using static StellarAllegiance.Shared.Vec3;
 using GameAttribute = Allegiance.Factions.Model.GameAttribute;
 
@@ -555,6 +557,119 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     Spawn(sim, 1);
     int t = TicksToJump(sim, 1, Sector, sim.World.Bases.First(b => b.Team == 0).SectorId);
     Check(t == 150, "a team ripcord-time bonus of 0.5 halves the countdown", $"team bonus gave {t} ticks");
+}
+
+// ---- A receiver lying on its side (as constructors build it): arrival and collision turn with it --------------
+{
+    var sim = BootSim();
+    var at = new Vec3(100f, 0f, -200f);
+    var turn = World.SideFacing(0.3f);
+    sim.World.CreateBase(0, Receiver, 500, at, turn);
+    var s = Spawn(sim, 1);
+    int ticks = TicksToJump(sim, 1, Sector, 500);
+    var exit = sim.World.BaseExitsOf(Receiver)[0];
+    Vec3 dir = turn.Rotate(exit.Dir);
+    var rel = s.State.Pos - at - turn.Rotate(exit.Pos);
+    Check(
+        ticks == 300
+            && MathF.Abs(dir.Y) < 1e-3f
+            && (rel - dir * Dot(rel, dir)).Length() < 0.5f
+            && Dot(rel, dir) > World.ShipRadius
+            && Dot(s.State.Vel, dir) > 50f,
+        "a receiver on its side throws the ship out sideways, along its dish",
+        $"sideways arrival wrong (ticks {ticks}, dir {dir}, rel {rel}, vel {s.State.Vel})"
+    );
+    float hull = s.Health;
+    Run(sim, 1, 90);
+    Check(s.Alive && s.Health == hull, "and it flies clear", $"hit something ({hull} -> {s.Health})");
+
+    // Fly back into the lens: solid where the turned hull is.
+    s.State.Pos = at + turn.Rotate(exit.Pos) + dir * 40f;
+    s.State.Vel = dir * -60f;
+    Run(sim, 1, 60);
+    float depth = Dot(s.State.Pos - at - turn.Rotate(exit.Pos), dir);
+    Check(depth > -5f, "its lens is solid from the side it faces", $"flew into the turned hull (depth {depth:0.0})");
+}
+
+// ---- Over the network: the request, and who sees the flashes ------------------------------------------------------
+{
+    // Player 0 jumps from an empty sector to its garrison; player 1 is on the other team.
+    (int phases0, int depart1, int arrive1, bool started) Jump(bool fog, bool watcherNearby)
+    {
+        var sim = BootSim(fog: fog);
+        var hub = new ClientHub(
+            sim,
+            new SimServer.Backend.OpenAuthenticator(),
+            new SimServer.Backend.InMemoryPlayerDirectory(),
+            new SimServer.Backend.ReadyUpMatchmaker(autoStart: false),
+            "Test Arena",
+            Array.Empty<MapCatalogEntry>()
+        );
+        using var cts = new CancellationTokenSource();
+        var (mine, theirs) = (new FakeHubTransport(), new FakeHubTransport());
+        var transports = new[] { mine, theirs };
+        var ids = new int[2];
+        for (int i = 0; i < 2; i++)
+        {
+            _ = hub.HandleConnection(transports[i], cts.Token);
+            Feed(transports[i], HubFrames.Hello($"pilot{i}"));
+            Feed(transports[i], HubFrames.SetTeam((byte)i));
+            WelcomeMessage.TryParse(transports[i].WaitFor(Protocol.MsgWelcome), out var welcome);
+            ids[i] = welcome.ClientId;
+            Feed(transports[i], HubFrames.Spawn(FlightModel.ClassScout));
+        }
+        Pump(5);
+        var ship = Ship(sim, ids[0]);
+        Park(ship, EmptySector, default);
+        if (watcherNearby)
+            Park(Ship(sim, ids[1]), EmptySector, new Vec3(0f, 0f, -300f));
+        Feed(mine, HubFrames.Ripcord(Sector, sim.World.Bases.First(b => b.Team == 0).SectorId));
+        Pump(2);
+        bool started = ship.RipEndTick != 0;
+        ship.RipEndTick = sim.Tick + 3;
+        Pump(8);
+        Thread.Sleep(80); // the send loop flushes a moment later
+        var result = (Fx(mine).Count, Fx(theirs).Count(p => p == 0), Fx(theirs).Count(p => p == 1), started);
+        cts.Cancel();
+        return result;
+
+        void Feed(FakeHubTransport t, byte[] frame)
+        {
+            t.Feed(frame);
+            Thread.Sleep(50);
+        }
+        void Pump(int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                sim.Step();
+                hub.AfterStep();
+                Thread.Sleep(2);
+            }
+        }
+        static List<byte> Fx(FakeHubTransport t) =>
+            t.SentOf(Protocol.MsgRipcordFx).Select(f => RipcordFxMessage.Parse(f).Phase).ToList();
+    }
+
+    var away = Jump(fog: true, watcherNearby: false);
+    Check(away.started, "MsgRipcord starts a countdown through the hub", "the request never reached the sim");
+    Check(
+        away is { phases0: 2, depart1: 0, arrive1: 0 },
+        "under fog the pilot's team gets both flashes and an enemy elsewhere gets neither",
+        $"fogged flashes wrong ({away})"
+    );
+    var near = Jump(fog: true, watcherNearby: true);
+    Check(
+        near is { phases0: 2, depart1: 1, arrive1: 0 },
+        "an enemy beside the ship sees it leave, not where it lands",
+        $"witnessed flashes wrong ({near})"
+    );
+    var clear = Jump(fog: false, watcherNearby: false);
+    Check(
+        clear is { phases0: 2, depart1: 1, arrive1: 1 },
+        "without fog everyone gets both",
+        $"fog-off flashes wrong ({clear})"
+    );
 }
 
 // ---- 11. Determinism ------------------------------------------------------------------------------------------------------------------

@@ -126,6 +126,10 @@ public static class Frames
             Radius = world.BaseRadiusOf(b.BaseTypeId),
             Health = health,
             BaseTypeId = b.BaseTypeId,
+            RotX = b.Rot.X,
+            RotY = b.Rot.Y,
+            RotZ = b.Rot.Z,
+            RotW = b.Rot.W,
         };
 
     // A rock's ore fill as an integer percent 0-100, meaningful ONLY for Helium3 rocks; every other
@@ -839,7 +843,7 @@ public static class Frames
                 DebugNoFire = content.World.DebugNoFire,
                 // EyeballMultiplier stays server-side only — deliberately NOT streamed.
                 FogOfWar = content.World.FogOfWar,
-                RipcordMinDistance = content.World.Ripcord.MinDistance,
+                RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
             },
             Techs = content.Techs,
             Developments = content.Developments,

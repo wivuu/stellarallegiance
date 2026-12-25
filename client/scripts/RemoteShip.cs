@@ -244,6 +244,9 @@ public partial class RemoteShip : Node3D
 
     public void OnAuthoritative(Ship row, uint serverTick) => Push(row, serverTick);
 
+    // Forget the motion so far, so the next row places the ship instead of gliding it there (a ripcord jump).
+    public void ResetInterpolation() => _interp.Reset();
+
     // Newest raw authoritative sample (server instant + pose + wire velocity + local ang-velocity),
     // for the local predictor's TIME-ALIGNED ram obstacles. Delegates to the interpolator; returns
     // false before the first sample. See MotionInterpolator.TryGetLatest / ShipRenderer.ShipObstacles.

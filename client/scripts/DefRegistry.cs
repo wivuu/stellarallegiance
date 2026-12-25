@@ -64,6 +64,10 @@ public partial class DefRegistry : Node, IShipCostSource
     private WorldConfig _world = new();
     public bool FogOfWar => _world.FogOfWar;
 
+    // A receiver in the ship's own sector closer than this is never offered for a ripcord;
+    // negative = the server has ripcord turned off.
+    public float RipcordMinDistance => _world.Ripcord.MinDistance;
+
     // Apply the defs downloaded from the server (GameNetClient.ApplyDefs).
     public void Load(
         IReadOnlyList<ShipClassDef> ships,

@@ -261,19 +261,22 @@ public sealed partial class Simulation
         ulong arriveBase = target.IsBase ? target.Id : 0;
         ulong roll = s.ShipId ^ ((ulong)tick << 32);
         byte baseType = 0;
+        Quat turn = Quat.Identity;
         if (target.IsBase)
         {
             foreach (var b in World.Bases)
                 if (b.Id == target.Id)
-                    baseType = b.BaseTypeId;
+                    (baseType, turn) = (b.BaseTypeId, b.Rot);
             var exits = World.BaseExitsOf(baseType);
             if (World.BaseHullOf(baseType) is not null && exits.Length > 0)
             {
                 var exit = exits[(int)(MinefieldLayout.Hash01(roll, target.Id) * exits.Length)];
                 float reach = World.ShipHull(s.Class, s.IsPod) is World.ShipBody body ? body.BoundingRadius : 0f;
-                Vec3 start = target.Pos + exit.Pos + exit.Dir * MathF.Max(World.ShipRadius + _mech.WarpExitOffset, reach);
+                Vec3 dir = turn.Rotate(exit.Dir);
+                Vec3 start =
+                    target.Pos + turn.Rotate(exit.Pos) + dir * MathF.Max(World.ShipRadius + _mech.WarpExitOffset, reach);
                 // Something is parked in the way: come out further along.
-                return (LeastBlocked(i => start + exit.Dir * (i * cfg.ArrivalClearance)), exit.Dir, LaunchSpeed);
+                return (LeastBlocked(i => start + dir * (i * cfg.ArrivalClearance)), dir, LaunchSpeed);
             }
         }
 

@@ -158,6 +158,16 @@ public static class Protocol
 
     public static byte[] BuildChaff(Simulation.ChaffSim c) => Frames.ChaffOf(c).ToBytes();
 
+    public static byte[] BuildRipcordFx(ulong shipId, byte team, uint sector, Vec3 pos, byte phase) =>
+        new RipcordFxMessage
+        {
+            ShipId = shipId,
+            Team = team,
+            Sector = (ushort)sector,
+            Pos = pos,
+            Phase = phase,
+        }.ToBytes();
+
     public static byte[] BuildMineGone(ulong fieldId, byte mineIndex, byte reason, uint sector, Vec3 pos) =>
         new MineGoneMessage
         {

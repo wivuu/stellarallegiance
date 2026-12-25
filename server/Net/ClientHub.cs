@@ -949,6 +949,15 @@ public sealed partial class ClientHub
                     _sim.EnqueueSetAutopilot(client.Id, ap.Mode, ap.Kind, ap.Id, ap.Sector, ap.Pos);
                     break;
                 }
+                case Protocol.MsgRipcord:
+                {
+                    // Start / retarget / cancel a ripcord countdown. One-shot like MsgSetAutopilot: the sim
+                    // thread owns every rule and answers a refusal with a pilot notice.
+                    if (!RipcordMessage.TryParse(buffer.AsSpan(0, count), out var rip))
+                        break;
+                    _sim.EnqueueRipcord(client.Id, rip.Mode, rip.Sector);
+                    break;
+                }
                 case Protocol.MsgHangarIntent:
                 {
                     // A docked captain advertises (ClassId 0xFF retracts) the hull teammates may
@@ -1494,6 +1503,8 @@ public sealed partial class ClientHub
         public IReadOnlyList<Simulation.MissileSim> Missiles = System.Array.Empty<Simulation.MissileSim>();
         public byte[][]? ChaffFrames;
         public Dictionary<byte, HashSet<int>>? ChaffVisByTeam;
+        public byte[][]? RipcordFxFrames;
+        public Dictionary<byte, HashSet<int>>? RipcordFxVisByTeam;
         public byte[][]? MineGoneFrames;
         public List<byte[]>? ProbeGoneFrames;
         public List<byte[]>? SalvageGoneFrames;
@@ -1617,6 +1628,17 @@ public sealed partial class ClientHub
             for (int i = 0; i < _sim.Events.ChaffSpawned.Count; i++)
                 chaffFrames[i] = Protocol.BuildChaff(_sim.Events.ChaffSpawned[i]);
         }
+        // Ripcord flashes: one frame per end of each jump, gated per team below exactly like chaff.
+        byte[][]? ripcordFxFrames = null;
+        if (_sim.Events.RipcordFx.Count > 0)
+        {
+            ripcordFxFrames = new byte[_sim.Events.RipcordFx.Count][];
+            for (int i = 0; i < _sim.Events.RipcordFx.Count; i++)
+            {
+                var r = _sim.Events.RipcordFx[i];
+                ripcordFxFrames[i] = Protocol.BuildRipcordFx(r.shipId, r.team, r.sector, r.pos, r.phase);
+            }
+        }
         byte[][]? mineGoneFrames = null;
         if (_sim.Events.MineGone.Count > 0)
         {
@@ -1697,6 +1719,24 @@ public sealed partial class ClientHub
             }
         }
 
+        // The same precompute for ripcord flashes. The two ends of a jump are judged separately, so seeing a
+        // ship leave never gives away where it went.
+        Dictionary<byte, HashSet<int>>? ripcordFxVisByTeam = null;
+        if (fog && _sim.Events.RipcordFx.Count > 0)
+        {
+            var rs = _sim.Events.RipcordFx;
+            ripcordFxVisByTeam = new();
+            for (byte t = 0; t < TeamCount; t++)
+            {
+                HashSet<int>? vis = null;
+                for (int i = 0; i < rs.Count; i++)
+                    if (rs[i].team != t && _sim.IsPointVisibleToTeam(t, rs[i].sector, rs[i].pos))
+                        (vis ??= new()).Add(i);
+                if (vis != null)
+                    ripcordFxVisByTeam[t] = vis;
+            }
+        }
+
         // Live rock shrink (mining): the rocks whose ore/radius changed this step (World.RocksChangedThisStep,
         // cleared at the TOP of the next Step — read here, after Step). ON-CHANGE ONLY, no coarse keepalive:
         // the Welcome + MsgReveal static records already carry each rock's CURRENT radius/orePct, so a fresh
@@ -1718,6 +1758,8 @@ public sealed partial class ClientHub
             Missiles = missiles,
             ChaffFrames = chaffFrames,
             ChaffVisByTeam = chaffVisByTeam,
+            RipcordFxFrames = ripcordFxFrames,
+            RipcordFxVisByTeam = ripcordFxVisByTeam,
             MineGoneFrames = mineGoneFrames,
             ProbeGoneFrames = probeGoneFrames,
             SalvageGoneFrames = salvageGoneFrames,
@@ -1898,6 +1940,20 @@ public sealed partial class ClientHub
                 }
                 client.Out.SendLossy(OutFrame.Whole(ev.ChaffFrames[ci]));
             }
+
+        // Ripcord flashes: a team always gets its own, and an enemy's only at the end it can see.
+        if (ev.RipcordFxFrames is not null)
+            for (int ri = 0; ri < ev.RipcordFxFrames.Length; ri++)
+                if (
+                    !fog
+                    || _sim.Events.RipcordFx[ri].team == client.Team
+                    || (
+                        ev.RipcordFxVisByTeam is not null
+                        && ev.RipcordFxVisByTeam.TryGetValue(client.Team, out var rv)
+                        && rv.Contains(ri)
+                    )
+                )
+                    client.Out.SendLossy(OutFrame.Whole(ev.RipcordFxFrames[ri]));
 
         if (ev.MineGoneFrames is not null)
             foreach (var f in ev.MineGoneFrames)

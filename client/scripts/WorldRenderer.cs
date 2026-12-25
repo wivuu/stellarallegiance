@@ -752,6 +752,16 @@ public partial class WorldRenderer
         Log.Print($"[WorldRenderer] warp → sector {destSector} (old hidden, swap deferred under flash)");
     }
 
+    // IWarpDriver.PulseWarpFlash — the settle window alone releases the flash. A swap already pending keeps
+    // its own release.
+    public void PulseWarpFlash()
+    {
+        if (_pendingWarpSector is null)
+            BeginWarpSettle();
+        Warped?.Invoke();
+        SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Warp);
+    }
+
     // IWarpDriver.EnterSector — settle into a sector with no warp flash (a spawn or a home-reset): set the
     // local sector, repaint the environment, and refresh node visibility.
     public void EnterSector(uint sector)

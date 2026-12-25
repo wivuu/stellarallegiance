@@ -26,6 +26,9 @@ public partial class ProbeView : Node3D
     // server would resolve a hit. Falls back to the visual size when unauthored.
     public float HitRadius { get; private set; }
 
+    // > 0 = ships can ripcord to this probe (WeaponDef.ProbeRipcordMult).
+    public float RipcordMult { get; private set; }
+
     // Build the visual from the launching probe-kind WeaponDef (model only — probes have no trail).
     // A null def (shouldn't happen; defs precede any ship) falls back to the team-tinted puff.
     public void Initialize(Vector3 pos, byte team, WeaponDef? def)
@@ -34,6 +37,7 @@ public partial class ProbeView : Node3D
         Position = pos;
         float size = def is { ProbeModelSize: > 0f } ? def.ProbeModelSize : FallbackSize;
         HitRadius = def is { ProbeHitRadius: > 0f } ? def.ProbeHitRadius : size;
+        RipcordMult = def?.ProbeRipcordMult ?? 0f;
         AddChild(LoadHull(def?.ModelName, team, size));
     }
 

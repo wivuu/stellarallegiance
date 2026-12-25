@@ -18,6 +18,7 @@ using SimServer.Content;
 using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 using TestKit;
 
 int failures = 0;
@@ -176,7 +177,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
         br.ReadByte(); // aleph style
     }
     int nb = br.ReadUInt16();
-    br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
+    br.ReadBytes(nb * BaseStatic.Size);
     // RockStatic v32: 41-byte prefix + mining block (u8 class + f32 currentRadius + u8 orePct + f32 oreCapacity) = 51.
     long nr = br.ReadUInt32();
     br.ReadBytes((int)nr * 51);
@@ -895,7 +896,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             br.ReadByte(); // aleph style
         }
         int nb = br.ReadUInt16();
-        br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
+        br.ReadBytes(nb * BaseStatic.Size);
         long nr = br.ReadUInt32();
         for (long i = 0; i < nr; i++)
         {
@@ -911,7 +912,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         using var br = new BinaryReader(ms);
         br.ReadByte();
         int nb = br.ReadByte();
-        br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
+        br.ReadBytes(nb * BaseStatic.Size);
         int nr = br.ReadUInt16();
         for (int i = 0; i < nr; i++)
         {
@@ -2100,7 +2101,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         using var br = new BinaryReader(ms);
         br.ReadByte(); // MsgReveal
         int nb = br.ReadByte();
-        br.ReadBytes(nb * 34); // base-static record: +1 byte baseTypeId (v37)
+        br.ReadBytes(nb * BaseStatic.Size);
         int nr = br.ReadUInt16();
         br.ReadBytes(nr * 51); // RockStatic v32: 41 + mining block (class + currentRadius + orePct + oreCapacity)
         int na = br.ReadByte();

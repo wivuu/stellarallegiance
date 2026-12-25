@@ -1104,27 +1104,48 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             Log.Print($"[perf] remote ship {row.ShipId} (class {row.Class}) insert {perfMs}ms");
     }
 
+    // Whether the ship ripcorded between these two rows. The countdown must have been all but over: a ship that
+    // drifts through a gate mid-countdown changes sector too. Far beyond any ship's travel between rows.
+    private const byte RipcordLastSteps = 5; // 1 s, slack for lost snapshots
+    private const float RipcordJumpDist = 300f;
+
+    private static bool Ripcorded(Ship from, Ship to)
+    {
+        if (from.RipcordLeft is 0 or > RipcordLastSteps || to.RipcordLeft != 0)
+            return false;
+        var move = new Vector3(to.PosX - from.PosX, to.PosY - from.PosY, to.PosZ - from.PosZ);
+        return to.SectorId != from.SectorId || move.LengthSquared() > RipcordJumpDist * RipcordJumpDist;
+    }
+
     private void UpdateShip(Ship oldRow, Ship newRow)
     {
         if (!_nodes.TryGetValue(newRow.ShipId, out var node))
             return;
+        bool ripcorded = Ripcorded(oldRow, newRow);
         switch (node)
         {
             case PredictionController pc:
                 // Follow-authority autopilot: the server raises ShipFlagAutopilot while it's steering our
                 // ship. Switch prediction into/out of follow-authority mode on the edges and sync the HUD.
-                if (newRow.Autopilot != pc.AutopilotActive)
+                // A ripcord countdown is flown by the server too, so it follows authority the same way.
+                bool counting = ShipController.SyncRipcord(newRow.RipcordLeft, ripcorded);
+                if (newRow.Autopilot != pc.ServerAutopilot)
                 {
-                    pc.SetAutopilot(newRow.Autopilot);
+                    pc.ServerAutopilot = newRow.Autopilot;
                     ShipController.SyncApEngaged(newRow.Autopilot);
                 }
+                bool steered = newRow.Autopilot || counting;
+                if (steered != pc.AutopilotActive)
+                    pc.SetAutopilot(steered);
                 // A sector change on the LOCAL ship is a warp: hard-snap prediction to the new position (no
                 // spring easing across the discontinuity) and hand the cover→swap→reveal to the coordinator.
                 bool warped = newRow.SectorId != _sectors.LocalSector;
-                pc.OnAuthoritative(newRow, warped);
+                pc.OnAuthoritative(newRow, warped || ripcorded);
                 pc.SetMeta("sector", (int)newRow.SectorId);
                 if (warped)
                     _warp.BeginWarp(newRow.SectorId);
+                else if (ripcorded)
+                    _warp.PulseWarpFlash();
                 break;
             case RemoteShip rs:
                 // LastFireTick advanced → this ship fired since the last update we saw. Synthesize the bolt
@@ -1139,14 +1160,19 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 // Seen from outside, a ship going through a gate is drawn down its throat.
                 if (
                     newRow.SectorId != oldRow.SectorId
+                    && !ripcorded
                     && _ridingShipId != newRow.ShipId
                     && rs.SwallowedBy() is { } swallowed
                 )
                     _effects.SpawnEffect(swallowed, swallowed.Position, oldRow.SectorId);
+                if (ripcorded)
+                    rs.ResetInterpolation();
                 rs.OnAuthoritative(newRow, _clock.ServerTick);
                 _sectors.SetNodeSector(rs, newRow.SectorId); // a remote ship may have warped in/out
                 if (ridingWarp)
                     _warp.BeginWarp(newRow.SectorId);
+                else if (ripcorded && _ridingShipId == newRow.ShipId && LocalShip == null)
+                    _warp.PulseWarpFlash();
                 break;
         }
     }

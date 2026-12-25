@@ -176,7 +176,7 @@ public sealed partial class Simulation
                 if (b.SectorId != ship.SectorId || (!target && !beam))
                     continue;
                 bool hit = World.BaseHullOf(b.BaseTypeId) is not null
-                    ? BaseHullsRayEntry(b.Pos, b.BaseTypeId, mp, mv, World.ProjectileRadius, bestT, out float t)
+                    ? BaseHullsRayEntry(b, mp, mv, World.ProjectileRadius, bestT, out float t)
                     : FirstEntryTime(
                         mp,
                         mv,

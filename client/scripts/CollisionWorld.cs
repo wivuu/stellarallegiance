@@ -269,7 +269,8 @@ public sealed class CollisionWorld
                     row.Team,
                     faces,
                     defs.StationClassOfBaseType(row.BaseTypeId),
-                    DockRules.LargestFaceIndex(faces)
+                    DockRules.LargestFaceIndex(faces),
+                    row.Rot
                 ),
                 default,
                 0f

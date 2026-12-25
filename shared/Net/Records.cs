@@ -519,7 +519,7 @@ public partial struct TurretRecord
 
 // ---- World statics (Welcome + MsgReveal share these encodings — byte-identical, load-bearing) ----
 
-// One base (34 bytes).
+// One base (50 bytes).
 [WireRecord]
 public partial struct BaseStatic
 {
@@ -530,6 +530,12 @@ public partial struct BaseStatic
     public float Radius; // per-type radius
     public float Health; // live, or the team's remembered value under fog
     public byte BaseTypeId;
+
+    // How the station is turned in place, exact (both peers collide with the turned hull).
+    public float RotX;
+    public float RotY;
+    public float RotZ;
+    public float RotW;
 }
 
 // One asteroid (51 bytes). Radius is the immutable SPAWN radius; CurrentRadius the mined-down size.
@@ -648,5 +654,5 @@ public partial struct WorldConfigWire
     public bool DebugFreezeBrain;
     public bool DebugNoFire;
     public bool FogOfWar;
-    public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance
+    public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance; negative = ripcord is off on this server
 }
