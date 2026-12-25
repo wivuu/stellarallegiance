@@ -318,6 +318,7 @@ public partial class SectorEnvironment : Node3D
         _dustEffect.Enabled = true;
         _sun?.SetDust(dust);
         AlephView.SetDust(dust);
+        BuildSphere.SetDust(dust);
         _motes?.SetDust(dust);
     }
 
@@ -328,6 +329,7 @@ public partial class SectorEnvironment : Node3D
             (_dustEffect.Enabled, _dustEffect.Sector) = (false, null);
         _sun?.SetDust(null);
         AlephView.SetDust(null);
+        BuildSphere.SetDust(null);
         _motes?.SetDust(null);
     }
 

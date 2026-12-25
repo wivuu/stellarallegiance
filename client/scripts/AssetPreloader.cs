@@ -125,6 +125,7 @@ public partial class AssetPreloader : Node
 
         // Phase D: effect shaders that used to compile at first in-world spawn.
         BuildSphere.WarmShaders();
+        RockWaves.WarmShaders();
         ShieldSkin.WarmShaders();
         BoltModels.WarmShaders();
         MuzzleFlash.WarmShaders();

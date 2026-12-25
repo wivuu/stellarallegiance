@@ -179,7 +179,7 @@ win-condition bases die, so a destroyed outpost never ends the match.
   - `server/Sim/Simulation.Constructors.cs` — the drone (FSM Idle→ToRock→Aligning→Approaching→Sinking→Building, buy/charge, brain+steering, completion, orders, build-stream view)
   - `server/Sim/World.cs` — `BaseSite.BaseTypeId`, `_baseModels`/`BaseHullOf`/`BaseRadiusOf`/…, `CreateBase`, `ResetMatchBases`, `GarrisonCount`; `Simulation.cs` — `ApplyBaseDamage` win-condition, per-type collision sweep, `IsConstructorClass`
   - `server/Net/Protocol.cs` — `MsgBuildConstructor=14`, `MsgConstructorBuilds=25`, `MsgRockGone=27`/`BuildRockGone` (rock despawn), `BuildBaseReveal`, `WriteBaseStatic` (+baseTypeId/per-type radius); `server/Content/core/stations.yaml` (outpost) + `hulls.yaml` (constructor)
-  - `client/scripts/BuildSphere.cs` — the enveloping VFX; `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
+  - `client/scripts/BuildSphere.cs` — the enveloping VFX (preview: `FxShowcase --fx=build`); `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
   - `tests/ConstructorTest` — full loop, rock-class gate, win-condition, def flags
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
 - **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
@@ -1436,6 +1436,18 @@ charge runs out the skin burns away from the last hit outward. Client visual onl
   hull. Stock shields recharge under fire, so without that gap every hit would break it again. Tune the look with
   `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
   the ripples run over a faint ellipsoid around the pilot instead).
+
+### Rock Spray
+Chips and dust flying off an asteroid where a miner's laser cuts it (`RockSpray.Cutting`) or a constructor
+grinds its way in (`RockSpray.Grinding`). The chips are broken out of that asteroid's own model (its coarsest
+useful detail with a few sides cut off) and wear its textures and per-rock tint, so they match every rock type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `client/scripts/RockSpray.cs` — the chips, built once per asteroid model at startup, and the dust
+  - `client/scripts/MiningBeam.cs` / `client/scripts/world/ConstructionRenderer.cs` — where it is aimed
+  - `client/scripts/RockWaves.cs` — the rock's surface rippling around a laser's cut, within 150 units of the camera
+- **Related:** [[Rock Class / Ore (Mining)]], [[Miner (AI ore drone)]], [[VFX (Visual Effects)]]
+- **Notes:** Preview with `FxShowcase --fx=debris` (`--fx-by=drone`, `--fx-rock=carbon-hunk`).
 
 ### Hull Damage
 How battered a ship looks, client visual only. A hit on bare hull throws sparks and leaves a glowing spot; scorch marks

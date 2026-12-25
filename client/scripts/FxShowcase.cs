@@ -56,6 +56,11 @@ using StellarAllegiance.Shared;
 //                        its hull left at first) --fx-repair=0 (seconds until it starts being repaired; 0 = never)
 //                        --fx-shot=10 (damage of one shot) --fx-speed=0 (all fly forward) --fx-cloak=0..1
 //                        --fx-count=3 (ships) and --fx-view=inside to watch from its cockpit
+//   --fx=debris          no blast: a miner's laser cutting a rock, or a constructor grinding into it, with
+//                        --fx-by=laser|drone --fx-rock=he3-shard (assets/asteroids/asteroid-*.glb) --fx-dist=14
+//                        --fx-view=side|front
+//   --fx=build           no blast: a build sphere swallowing its rock until the base is there, sped up to 2 s of
+//                        sinking and 6 s of building, with --fx-rock=regolith-cobble --fx-dist=170
 //   --fx=bolts           no blast: the shots of every gun, read from server/Content/core/projectiles.yaml, with
 //                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
 //                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
@@ -84,6 +89,7 @@ public partial class FxShowcase : Node3D
     private int _hullShots;
     private DustStage? _dust;
     private BoltRange? _bolts;
+    private Action? _dig;
     private Camera3D _cam = null!;
     private bool _bench;
     private double _benchGpu;
@@ -168,6 +174,18 @@ public partial class FxShowcase : Node3D
             return;
         }
 
+        if (_kind == "debris")
+        {
+            BreakRock();
+            return;
+        }
+
+        if (_kind == "build")
+        {
+            RaiseBase();
+            return;
+        }
+
         // The ship that dies, and a bystander close enough to catch the blast's light.
         _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
         if (_kind == "sky")
@@ -220,6 +238,103 @@ public partial class FxShowcase : Node3D
         {
             _shieldShots = int.MaxValue;
             _shields[0].Break();
+        }
+    }
+
+    // The end of a base's construction, as ConstructionRenderer plays it.
+    private void RaiseBase()
+    {
+        const float outpost = 64f;
+        var (row, rock) = AddRock("regolith-cobble", 45f);
+        _cam.LookAtFromPosition(new Vector3(0.45f, 0.25f, 0.85f).Normalized() * Number("--fx-dist", 170f), Vector3.Zero);
+        AddShip("ic_fighter", 5.5f, _cam.GlobalTransform * new Vector3(-7f, -3f, -18f), 35f);
+        var sphere = new BuildSphere();
+        AddChild(sphere);
+        bool done = false;
+        _dig = () =>
+        {
+            if (done)
+                return;
+            float sunk = Mathf.Clamp((float)_age / 2f, 0f, 1f);
+            float built = Mathf.Clamp((float)(_age - 2.0) / 6f, 0f, 1f);
+            sphere.SetEnvelop(ConstructionRenderer.SphereRadius(built > 0f, built > 0f ? built : sunk, row.Radius, outpost));
+            ConstructionRenderer.Cover(sphere, built > 0f, built > 0f ? built : sunk);
+            NodeFx.DimNode(rock, Mathf.Clamp((built - 0.35f) / 0.60f, 0f, 1f));
+            if (built < 1f)
+                return;
+            done = true;
+            rock.Visible = false;
+            sphere.BeginFade();
+            if (GlbLoader.Load("res://assets/bases/ic_outpost.glb") is { } hull)
+            {
+                GlbLoader.NormalizeLongestAxis(hull, 2f * outpost);
+                AddChild(hull);
+            }
+        };
+    }
+
+    // A rock as the game draws it.
+    private (Asteroid Row, MeshInstance3D Rock) AddRock(string fallback, float radius)
+    {
+        GetTree().Root.Msaa3D = Viewport.Msaa.Msaa2X; // the game's default
+        string variant = "asteroid-" + _args.GetValueOrDefault("--fx-rock", fallback);
+        var row = new Asteroid
+        {
+            Variant = variant,
+            Radius = radius,
+            CurrentRadius = radius,
+            RockClass = (byte)(
+                variant.Split('-')[1] switch
+                {
+                    "carbon" => RockClass.Carbonaceous,
+                    "silicon" => RockClass.Silicon,
+                    "uranium" => RockClass.Uranium,
+                    "he3" => RockClass.Helium3,
+                    _ => RockClass.Regolith,
+                }
+            ),
+        };
+        var (mesh, authored, skin) = AsteroidRenderer.AsteroidMesh(variant);
+        var rock = new MeshInstance3D { Mesh = mesh, Scale = Vector3.One * (radius / authored) };
+        rock.SetSurfaceOverrideMaterial(0, skin); // no MaterialOverride: RockWaves takes that
+        AddChild(rock);
+        return (row, rock);
+    }
+
+    // A rock and the ship that works on it from its right.
+    private void BreakRock()
+    {
+        const float radius = 30f;
+        var (row, rock) = AddRock("he3-shard", radius);
+        Vector3 outward = new Vector3(0.75f, 0.15f, 0.65f).Normalized();
+        MeshRaycaster.IntersectMeshInstance(rock, outward * radius * 2f, Vector3.Zero, out Vector3 surface, out _);
+        bool laser = _args.GetValueOrDefault("--fx-by", "laser") == "laser";
+        var ship = AddShip(
+            laser ? "ic_miner" : "ic_constructor",
+            laser ? 6.5f : 7f,
+            surface + outward * (laser ? 14f : 2f),
+            0f
+        );
+        ship.LookAt(surface + outward * 100f, Vector3.Up); // LookAt aims -Z, a ship's nose is +Z
+        var side = outward.Cross(Vector3.Up).Normalized() * -1f;
+        _cam.LookAtFromPosition(
+            surface
+                + (
+                    outward * (_args.GetValueOrDefault("--fx-view") == "front" ? 2.5f : 0.9f) + side + Vector3.Up * 0.35f
+                ).Normalized() * Number("--fx-dist", 14f),
+            surface + outward * 2f
+        );
+        if (laser)
+        {
+            var beam = new MiningBeam();
+            AddChild(beam);
+            _dig = () => beam.UpdateBeam(ship.GlobalPosition - outward * 3f, row, Vector3.Zero, rock, _cam.GlobalPosition);
+        }
+        else
+        {
+            var spray = new RockSpray(RockSpray.Grinding);
+            AddChild(spray);
+            _dig = () => spray.Aim(row, rock, surface, outward);
         }
     }
 
@@ -604,7 +719,7 @@ public partial class FxShowcase : Node3D
         {
             _shieldShots = 0;
             _hullShots = 0;
-            if (_shields.Count == 0 && _bolts == null && _battered.Count == 0)
+            if (_shields.Count == 0 && _bolts == null && _battered.Count == 0 && _dig == null)
                 Ignite();
             _age = 0;
             return;
@@ -614,6 +729,7 @@ public partial class FxShowcase : Node3D
             FireAtShields();
         if (_battered.Count > 0)
             FireAtHulls(delta);
+        _dig?.Invoke();
 
         if (_bench)
         {
@@ -626,7 +742,7 @@ public partial class FxShowcase : Node3D
         }
         if (_outDir == null)
         {
-            if (_bolts == null && _age > (_station != null ? 16.0 : LoopSeconds))
+            if (_bolts == null && _dig == null && _age > (_station != null ? 16.0 : LoopSeconds))
             {
                 _victim.Visible = true;
                 if (_station != null)

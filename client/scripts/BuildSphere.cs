@@ -1,235 +1,209 @@
 using System;
 using Godot;
 
-// Client-only base-construction VFX (v37/v38): a spinning, greenish-blue, translucent multi-layer
-// glowing sphere that gradually envelops an asteroid while a constructor drone raises a base on it.
-// Driven by the MsgConstructorBuilds stream (WorldRenderer.NetUpdateConstructorBuilds) — one BuildSphere
-// per active build, keyed by rock id, positioned at the rock and grown via SetEnvelop each frame.
+// Client-only VFX: the shell of blue-green energy a base takes shape in. ConstructionRenderer creates one per
+// build once the drone starts sinking into its rock, and grows it out of the rock's middle until it has
+// swallowed the rock and is as big as the base will be.
 //
-// Lifecycle (v38): the sphere is created only once the drone begins SINKING into the rock (the meshes
-// intersect). A near-opaque inner CORE fades in (SetCover) to hide the drone as it embeds; the renderer
-// also hides the constructor mesh outright once the core covers it. When the build completes and the
-// finished base appears via the normal reveal path, BeginFade() dissolves the sphere over ~1.2 s,
-// revealing the usable base underneath, then it frees itself.
-//
-// The look is counter-rotating additive shells (outer wispy fresnel glow + inner banded energy field)
-// over an fbm-ish procedural shader, plus a mix-blended core, in the self-lit HDR family of ShieldSkin.
-public partial class BuildSphere : Node3D
+// It is ONE sphere. Its shader looks through the surface at two deeper layers, so the veins of light have
+// depth. Where the shell cuts through the rock it burns a bright seam. At first only veins, seam and rim show
+// (SetCover makes it solid, which hides the drone and the vanishing rock); at the end it burns away in
+// patches (BeginFade) and leaves the finished base.
+public partial class BuildSphere : MeshInstance3D
 {
-    // Greenish-blue construction energy (HDR, blooms past the glow threshold).
-    private static readonly Color Tint = new(0.25f, 1.0f, 0.8f);
+    private const float FadeSeconds = 1.8f;
 
-    private const float FadeSeconds = 1.2f;
+    // One shader and one material for every sphere, warmed by AssetPreloader: compiling on the first build
+    // would drop frames.
+    private static readonly ShaderMaterial Mat = new()
+    {
+        Shader = new Shader { Code = Code },
+        RenderPriority = 1, // over the fading rock, which has the same centre
+    };
+    private static readonly SphereMesh Ball = new()
+    {
+        Radius = 1f,
+        Height = 2f,
+        RadialSegments = 96,
+        Rings = 48,
+    };
 
-    // Shared noise/fresnel helpers for both the additive shells and the mix-blended core.
-    private const string NoiseHelpers = """
-        uniform vec4 tint : source_color;
-        uniform float energy;
-        uniform float u_t;      // ever-increasing time (seconds) for animation
-        uniform float band_dir; // +1 / -1 so shells counter-rotate
+    internal static void WarmShaders() => _ = Mat;
 
-        varying vec3 local_pos;
-        varying vec3 world_normal;
-        varying vec3 view_dir;
+    // The sector's dust, which hides a distant sphere as it hides the rocks.
+    public static void SetDust(DustVolumes.Sector? dust)
+    {
+        if (dust != null)
+            dust.FeedTo(Mat);
+        else
+            Mat.SetShaderParameter("dust_extinction", 0f);
+    }
 
-        void vertex() {
-            local_pos = VERTEX;
-            world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-            view_dir = normalize(CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
-        }
-
-        float hash(vec3 p) { return fract(sin(dot(p, vec3(17.1, 31.7, 53.3))) * 43758.5453); }
-        float vnoise(vec3 p) {
-            vec3 i = floor(p); vec3 f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            float n000 = hash(i + vec3(0,0,0)); float n100 = hash(i + vec3(1,0,0));
-            float n010 = hash(i + vec3(0,1,0)); float n110 = hash(i + vec3(1,1,0));
-            float n001 = hash(i + vec3(0,0,1)); float n101 = hash(i + vec3(1,0,1));
-            float n011 = hash(i + vec3(0,1,1)); float n111 = hash(i + vec3(1,1,1));
-            return mix(mix(mix(n000,n100,f.x), mix(n010,n110,f.x), f.y),
-                       mix(mix(n001,n101,f.x), mix(n011,n111,f.x), f.y), f.z);
-        }
-        """;
-
-    // Additive glow shell (fresnel rim + rotating energy bands).
-    private static readonly string ShellShader =
-        "shader_type spatial;\n"
-        + "render_mode unshaded, blend_add, cull_disabled, depth_draw_never;\n"
-        + "uniform float alpha;\n"
-        + NoiseHelpers
-        + """
-
-            void fragment() {
-                vec3 n = normalize(local_pos);
-                float fres = pow(1.0 - clamp(dot(normalize(world_normal), normalize(view_dir)), 0.0, 1.0), 2.0);
-                float t = u_t * band_dir;
-                float f = vnoise(n * 4.0 + vec3(0.0, t * 0.6, 0.0)) * 0.6
-                        + vnoise(n * 8.0 + vec3(t * 0.9, 0.0, 0.0)) * 0.4;
-                float bands = 0.5 + 0.5 * sin(n.y * 10.0 + t * 2.0 + f * 6.2831);
-                // Baseline (0.18) keeps the whole shell self-lit rather than only glowing at the fresnel rim.
-                float intensity = clamp(0.18 + fres * 0.7 + bands * 0.5 * f, 0.0, 1.0);
-                ALBEDO = tint.rgb;
-                EMISSION = tint.rgb * energy * intensity;
-                ALPHA = alpha * clamp(fres + bands * 0.4, 0.0, 1.0);
-            }
-            """;
-
-    // Mix-blended core: a near-solid inner shell whose opacity (cover) ramps up to hide the drone as it
-    // embeds. Front faces only (cull_back), so the near hemisphere occludes the drone behind it.
-    private static readonly string CoreShader =
-        "shader_type spatial;\n"
-        + "render_mode unshaded, blend_mix, cull_back, depth_draw_never;\n"
-        + "uniform float cover;\n"
-        + NoiseHelpers
-        + """
-
-            void fragment() {
-                vec3 n = normalize(local_pos);
-                float t = u_t * band_dir;
-                float f = vnoise(n * 3.5 + vec3(0.0, t * 0.5, 0.0)) * 0.6
-                        + vnoise(n * 7.0 + vec3(t * 0.7, 0.0, 0.0)) * 0.4;
-                float bands = 0.5 + 0.5 * sin(n.y * 8.0 + t * 1.6 + f * 6.2831);
-                ALBEDO = tint.rgb * (0.30 + 0.35 * bands);
-                EMISSION = tint.rgb * energy * (0.35 + 0.55 * f);
-                ALPHA = cover;
-            }
-            """;
-
-    // ONE compiled Shader per source, shared by every BuildSphere instance (uniforms live on the
-    // per-instance ShaderMaterials): compiling per spawn re-parsed the source on every build event,
-    // a visible frame hitch. AssetPreloader touches these at startup so even the first build is warm.
-    private static readonly Shader ShellShaderObj = new() { Code = ShellShader };
-    private static readonly Shader CoreShaderObj = new() { Code = CoreShader };
-
-    // Force the shared shaders to exist (and compile) now, off the gameplay path.
-    internal static void WarmShaders() => _ = (ShellShaderObj, CoreShaderObj);
-
-    // Base per-shell opacity (scaled by the fade envelope each frame).
-    private const float OuterAlpha = 0.10f;
-    private const float InnerAlpha = 0.16f;
-
-    private MeshInstance3D _outer = null!;
-    private MeshInstance3D _inner = null!;
-    private MeshInstance3D _core = null!;
-    private ShaderMaterial _outerMat = null!;
-    private ShaderMaterial _innerMat = null!;
-    private ShaderMaterial _coreMat = null!;
-    private float _radius; // current world-unit shell radius (eased toward _target)
-    private float _target; // desired shell radius (rockRadius * envelop)
-    private float _cover; // eased current core opacity
-    private float _coverTarget; // desired core opacity (0..1)
+    private float _radius; // in units, eased toward _target
+    private float _target;
+    private float _cover; // 0 = see-through, 1 = solid; eased toward _coverTarget
+    private float _coverTarget;
+    private float _seam = 1f;
+    private float _seamTarget = 1f;
     private bool _fading;
-    private float _fade; // 0 = full, 1 = gone
-    private double _age;
+    private float _fade; // 0 = whole, 1 = gone
+    private float _age;
 
     public override void _Ready()
     {
         Name = "BuildSphere";
-        // Render priority breaks the transparency-sort tie between these three concentric shells (they
-        // share an identical AABB center, so depth-sort alone is ambiguous and Godot's order flips with
-        // sub-pixel camera motion → visible flicker). Force a deterministic back-to-front draw: core
-        // (occluder) first, then the inner and outer additive glows on top of it. The band starts at 1
-        // (not 0) so all three also outrank the fading rock (default priority 0, same center) beneath them.
-        _outer = MakeShell(
-            ShellShaderObj,
-            radius: 1f,
-            energy: 6.0f,
-            bandDir: 1f,
-            OuterAlpha,
-            "alpha",
-            priority: 3,
-            out _outerMat
-        );
-        _inner = MakeShell(
-            ShellShaderObj,
-            radius: 0.82f,
-            energy: 8.0f,
-            bandDir: -1f,
-            InnerAlpha,
-            "alpha",
-            priority: 2,
-            out _innerMat
-        );
-        _core = MakeShell(CoreShaderObj, radius: 0.74f, energy: 3.5f, bandDir: 1f, 0f, "cover", priority: 1, out _coreMat);
-        AddChild(_core);
-        AddChild(_inner);
-        AddChild(_outer);
+        Mesh = Ball;
+        MaterialOverride = Mat;
+        CastShadow = ShadowCastingSetting.Off;
+        Scale = Vector3.One * 0.001f;
     }
 
-    private MeshInstance3D MakeShell(
-        Shader shader,
-        float radius,
-        float energy,
-        float bandDir,
-        float opacity,
-        string opacityParam,
-        int priority,
-        out ShaderMaterial mat
-    )
-    {
-        mat = new ShaderMaterial { Shader = shader, RenderPriority = priority };
-        mat.SetShaderParameter("tint", Tint);
-        mat.SetShaderParameter("energy", energy);
-        mat.SetShaderParameter("u_t", 0f);
-        mat.SetShaderParameter("band_dir", bandDir);
-        mat.SetShaderParameter(opacityParam, opacity);
-        return new MeshInstance3D
-        {
-            Mesh = new SphereMesh
-            {
-                Radius = radius,
-                Height = radius * 2f,
-                RadialSegments = 40,
-                Rings = 22,
-            },
-            MaterialOverride = mat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-    }
-
-    // Set the target shell radius in world units (rock radius × the current envelop fraction). Eased
-    // toward smoothly in _Process so the sphere grows rather than snapping between stream updates.
+    // The radius to grow to, in units. Eased, so it doesn't jump between updates from the server.
     public void SetEnvelop(float worldRadius) => _target = MathF.Max(0.001f, worldRadius);
 
-    // Set the core opacity target (0 = invisible core, 1 = fully hides the drone). Eased in _Process.
+    // How solid it is: 1 fully hides what is inside.
     public void SetCover(float cover) => _coverTarget = Mathf.Clamp(cover, 0f, 1f);
 
-    // Begin the dissolve: the sphere fades to nothing over FadeSeconds, then frees itself. Idempotent —
-    // the finished base has already appeared underneath via the normal reveal path.
-    public void BeginFade() => _fading = true;
+    // How bright the seam burns, 0 to 1. A rock that starts to vanish no longer has one, so take it down first.
+    public void SetSeam(float seam) => _seamTarget = Mathf.Clamp(seam, 0f, 1f);
+
+    // The base stands: burn away and free itself.
+    public void BeginFade()
+    {
+        _fading = true;
+        _seamTarget = 1f; // now it is the base that sticks through the shell
+    }
 
     public bool IsFading => _fading;
 
     public override void _Process(double delta)
     {
-        _age += delta;
-        float step = (float)Mathf.Min(1.0, delta * 3.0);
+        float dt = (float)delta;
+        _age += dt;
+        float step = Mathf.Min(1f, dt * 3f);
         _radius = Mathf.Lerp(_radius, _target, step);
         _cover = Mathf.Lerp(_cover, _coverTarget, step);
-
-        if (_fading)
+        _seam = Mathf.Lerp(_seam, _seamTarget, step);
+        if (_fading && (_fade += dt / FadeSeconds) >= 1f)
         {
-            _fade += (float)delta / FadeSeconds;
-            if (_fade >= 1f)
-            {
-                QueueFree();
-                return;
-            }
+            QueueFree();
+            return;
         }
-        float env = 1f - Mathf.Clamp(_fade, 0f, 1f); // fade envelope (1 → 0)
-
-        _outer.Scale = _inner.Scale = _core.Scale = Vector3.One * _radius;
-        float t = (float)_age;
-        _outerMat.SetShaderParameter("u_t", t);
-        _innerMat.SetShaderParameter("u_t", t);
-        _coreMat.SetShaderParameter("u_t", t);
-        _outerMat.SetShaderParameter("alpha", OuterAlpha * env);
-        _innerMat.SetShaderParameter("alpha", InnerAlpha * env);
-        _coreMat.SetShaderParameter("cover", _cover * env);
-
-        // Slow physical spin of the shells (in addition to the shader band motion).
-        _outer.RotateY((float)delta * 0.4f);
-        _inner.RotateY((float)delta * -0.6f);
-        _core.RotateY((float)delta * 0.3f);
+        Scale = Vector3.One * Mathf.Max(_radius, 0.001f);
+        SetInstanceShaderParameter("age", _age);
+        SetInstanceShaderParameter("cover", _cover);
+        SetInstanceShaderParameter("seam", _seam);
+        SetInstanceShaderParameter("fade", _fade);
     }
+
+    private const string Code =
+        """
+            shader_type spatial;
+            render_mode unshaded, blend_premul_alpha, cull_back, depth_draw_never, shadows_disabled;
+
+            instance uniform float age = 0.0; // seconds
+            instance uniform float cover = 0.0;
+            instance uniform float seam = 1.0;
+            instance uniform float fade = 0.0;
+            uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+
+            varying vec3 at;       // on the unit sphere
+            varying flat vec3 eye; // the camera, in the same space
+            varying float clear;   // the share of its light that gets through the sector's dust
+            """
+        + "\n"
+        + DustShaders.Extinction
+        + """
+
+            float hash(vec3 p) {
+                p = fract(p * 0.1031);
+                p += dot(p, p.zyx + 31.32);
+                return fract((p.x + p.y) * p.z);
+            }
+            float noise(vec3 p) {
+                p += 64.0;
+                vec3 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+                    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+                    f.z);
+            }
+            vec3 turn(vec3 p, float a) {
+                return vec3(cos(a) * p.x + sin(a) * p.z, p.y, cos(a) * p.z - sin(a) * p.x);
+            }
+
+            // Veins of light on a layer: .x is how bright, .y a soft cloud between them.
+            vec2 veins(vec3 p, float scale, float t) {
+                vec3 q = p * scale;
+                vec3 bend = vec3(noise(q * 0.8 + t * 0.21), noise(q * 0.8 + 17.0 - t * 0.17), noise(q * 0.8 + 41.0));
+                q += (bend - 0.5) * 2.6;
+                float wide = noise(q + t * 0.13);
+                float fine = noise(q * 2.3 - t * 0.2);
+                float line = 1.0 - abs(2.0 * mix(wide, fine, 0.3) - 1.0);
+                float strength = smoothstep(0.35, 0.75, noise(p * 2.1 - t * 0.35)); // they come and go
+                return vec2(pow(line, 14.0) * (0.25 + strength), wide * 0.65 + fine * 0.35);
+            }
+
+            void vertex() {
+                at = VERTEX;
+                eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+                clear = through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+            }
+
+            void fragment() {
+                vec3 p = normalize(at);
+                vec3 ray = normalize(p - eye);
+                float facing = clamp(-dot(p, ray), 0.0, 1.0);
+
+                // The surface, and two layers seen through it.
+                vec2 top = veins(turn(p, age * 0.05), 3.1, age);
+                float glow = top.x;
+                float cloud = top.y * 0.4;
+                for (int i = 0; i < 2; i++) {
+                    float r = i == 0 ? 0.86 : 0.66;
+                    float inside = facing * facing - 1.0 + r * r;
+                    if (inside <= 0.0)
+                        continue;
+                    vec3 deep = (p + ray * (facing - sqrt(inside))) / r;
+                    vec2 v = veins(turn(deep, age * (i == 0 ? -0.09 : 0.14)), i == 0 ? 2.6 : 2.0, age + 20.0 * float(i + 1));
+                    float edge = smoothstep(0.0, 0.12, inside);
+                    glow += v.x * edge * (i == 0 ? 0.45 : 0.25);
+                    cloud += v.y * edge * 0.3;
+                }
+
+                // A thin hoop of light runs from pole to pole, laying down the shell.
+                float height = dot(p, normalize(vec3(0.25, 1.0, 0.15)));
+                float sweep = height - (fract(age * 0.16) * 2.6 - 1.3);
+                float hoop = exp(-abs(sweep) * 70.0) + 0.22 * exp(-max(sweep, 0.0) * 9.0) * step(0.0, sweep);
+                hoop *= 0.35 + 0.9 * top.y;
+
+                // Where something solid sticks through the shell.
+                float depth = texture(depth_tex, SCREEN_UV).x;
+                vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+                float gap = (VERTEX.z - behind.z / behind.w) / length(MODEL_MATRIX[0].xyz);
+                float burn = exp(-max(gap, 0.0) * 42.0) + 0.3 * exp(-max(gap, 0.0) * 9.0);
+                burn *= seam * (0.55 + 0.9 * noise(p * 14.0 + age * 1.3));
+
+                float rim = pow(1.0 - facing, 3.0);
+                vec3 light = vec3(0.001, 0.012, 0.014) + vec3(0.004, 0.075, 0.07) * cloud * cloud * 1.6;
+                light *= 0.35 + 0.65 * facing;
+                light += mix(vec3(0.03, 0.75, 0.52), vec3(0.55, 1.5, 1.2), clamp(glow * glow, 0.0, 1.0)) * glow * 0.9;
+                light += vec3(0.06, 0.85, 0.66) * (rim * 0.7 + hoop * 0.8);
+                light += vec3(0.35, 1.7, 1.25) * burn;
+
+                float solid = max(cover, clamp(glow * 0.6 + rim * 0.5 + hoop * 0.4 + burn, 0.0, 1.0) * 0.9);
+                light *= mix(0.55, 1.0, cover);
+
+                // Burns away in patches, each with a hot edge.
+                if (fade > 0.0) {
+                    float patches = noise(p * 3.0 + 7.0) * 0.65 + noise(p * 9.0) * 0.35;
+                    float left = patches - mix(0.1, 0.95, fade);
+                    light = light * smoothstep(0.0, 0.03, left) + vec3(0.35, 1.7, 1.25) * exp(-abs(left) * 70.0) * smoothstep(0.0, 0.08, fade) * (1.0 - fade);
+                    solid *= smoothstep(0.0, 0.03, left);
+                }
+                ALBEDO = light * clear;
+                ALPHA = clamp(solid, 0.0, 1.0) * clear;
+            }
+            """;
 }

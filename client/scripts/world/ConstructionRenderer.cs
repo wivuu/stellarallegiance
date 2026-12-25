@@ -7,7 +7,7 @@ using StellarAllegiance.Shared;
 // Base construction (v37): one BuildSphere per rock a constructor is actively raising a base on, driven by
 // the MsgConstructorBuilds stream (NetUpdateConstructorBuilds). Keyed by rock id; created when the build
 // appears, grown by phase/progress, freed when the build drops out (base completes). Owns its BuildSphere /
-// ConstructorDebris nodes under the injected `_effects` container. Reaches the rocks (IAsteroidQuery-style,
+// RockSpray nodes under the injected `_effects` container. Reaches the rocks (IAsteroidQuery-style,
 // via AsteroidRenderer), the drones (IShipQuery), the collision world, the sector view, and the def
 // registry through injected seams. Implements IBuildQuery (CollisionSystem's build-contact gate +
 // TargetMarkers' rock-lock suppression) and IBuildRockSink (AsteroidRenderer.NetRemoveRock stashes a
@@ -53,9 +53,9 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
     private readonly Dictionary<ulong, BuildSphere> _buildSpheres = new();
     private readonly List<ulong> _buildSpherePrune = new(); // scratch
 
-    // Rock-spitting debris spray per active build, live only while the drone SINKS into the rock (phase 1).
-    private readonly Dictionary<ulong, ConstructorDebris> _constructorDebris = new();
-    private readonly List<ulong> _constructorDebrisPrune = new(); // scratch
+    // Chips and dust per active build, only while the drone SINKS into the rock (phase 1).
+    private readonly Dictionary<ulong, RockSpray> _grinding = new();
+    private readonly List<ulong> _grindingPrune = new(); // scratch
 
     // Last-known radius per active build's rock, so the sphere keeps growing after the rock despawns
     // mid-build (a finished base consumes its asteroid — the rock node is gone but the sphere lives on).
@@ -95,14 +95,14 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
     // keepalive after builds end so this drop is reliably seen despite lossy delivery.
     public void NetUpdateConstructorBuilds(List<ConstructorBuild> builds) => _constructorBuilds = builds;
 
-    // A world rebuild frees the BuildSphere/ConstructorDebris nodes via the coordinator's _effects sweep;
+    // A world rebuild frees the BuildSphere/RockSpray nodes via the coordinator's _effects sweep;
     // clear the id-keyed tracking so nothing dangles into the fresh world.
     public void Reset()
     {
         _buildSpheres.Clear();
         _buildSpherePrune.Clear();
-        _constructorDebris.Clear();
-        _constructorDebrisPrune.Clear();
+        _grinding.Clear();
+        _grindingPrune.Clear();
         _buildRockRadius.Clear();
         _constructorBuilds.Clear();
     }
@@ -130,8 +130,8 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
 
             var (sphere, worldR) = UpdateBuildSphereGeometry(b, node, rock);
             RegisterBuildSphereCollision(b, rock, worldR);
-            UpdateBuildSphereCover(sphere, b);
-            UpdateConstructorDebris(b, rock, sphere);
+            Cover(sphere, b.Phase >= 2, b.Progress);
+            UpdateGrinding(b, rock, node);
             LatchDroneHideForBuild(b);
             DissolveBuildRock(b, node);
         }
@@ -153,14 +153,14 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
                 NodeFx.DimNode(rockNode, 0f);
         }
         // A build that dropped out while still sinking (cancelled) leaves an orphaned debris spray — stop it.
-        _constructorDebrisPrune.Clear();
-        foreach (var kv in _constructorDebris)
+        _grindingPrune.Clear();
+        foreach (var kv in _grinding)
             if (!live.Contains(kv.Key))
-                _constructorDebrisPrune.Add(kv.Key);
-        foreach (var id in _constructorDebrisPrune)
+                _grindingPrune.Add(kv.Key);
+        foreach (var id in _grindingPrune)
         {
-            _constructorDebris[id].Stop();
-            _constructorDebris.Remove(id);
+            _grinding[id].Stop();
+            _grinding.Remove(id);
         }
     }
 
@@ -192,11 +192,14 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
         // rock wider than the base (still covered as it grows).
         float rockR = _buildRockRadius.TryGetValue(b.RockId, out var rr) ? rr : 2f;
         float baseR = _defs.GetBaseDef(BaseRenderer.DefaultBaseTypeId)?.Radius ?? BaseModelLoader.FallbackRadius;
-        float finalR = MathF.Max(rockR * 1.05f, baseR);
-        float worldR = b.Phase == 1 ? rockR * (0.05f + 0.50f * b.Progress) : Mathf.Lerp(rockR * 0.55f, finalR, b.Progress);
+        float worldR = SphereRadius(b.Phase >= 2, b.Progress, rockR, baseR);
         sphere.SetEnvelop(worldR);
         return (sphere, worldR);
     }
+
+    // FxShowcase plays a build with these two as well.
+    internal static float SphereRadius(bool building, float progress, float rockR, float baseR) =>
+        building ? Mathf.Lerp(rockR * 0.55f, MathF.Max(rockR * 1.05f, baseR), progress) : rockR * (0.05f + 0.50f * progress);
 
     // Solid barrier for local prediction: only in BUILDING (phase 2), when the shell grows PAST the (still-
     // solid) rock — matches the server's ResolveBuildSphereCollisions so the local ship bounces off the
@@ -215,34 +218,52 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
     // Core opacity: stay mostly TRANSLUCENT while the drone SINKS (so you watch the mesh slide down into the
     // rock), then ramp to opaque through the first half of BUILDING as the sphere swallows it. Continuous
     // across the phase seam (sink ends ≈0.35, build starts at 0.35).
-    private void UpdateBuildSphereCover(BuildSphere sphere, ConstructorBuild b)
+    internal static void Cover(BuildSphere sphere, bool building, float progress)
     {
-        sphere.SetCover(b.Phase == 1 ? b.Progress * 0.35f : Mathf.Clamp(0.35f + b.Progress * 1.4f, 0f, 1f));
+        sphere.SetCover(building ? Mathf.Clamp(0.35f + progress * 1.4f, 0f, 1f) : progress * 0.35f);
+        sphere.SetSeam(building && progress > 0.2f ? 0f : 1f); // gone before the rock starts to vanish at 0.35
     }
 
-    // Rock-spitting debris: while the drone grinds into the surface (phase 1) throw a continuous spray of
-    // rock chunks from the contact point, anchored on the still-visible drone (falling back to the sphere
-    // centre). The instant it embeds and hides (phase 2) stop the spray — the last chunks in flight settle
-    // out, then the node self-frees.
-    private void UpdateConstructorDebris(ConstructorBuild b, Asteroid? rock, BuildSphere sphere)
+    // While the drone grinds into the surface (phase 1), chips and dust fly from where it goes in. That stops
+    // the instant it has embedded (phase 2); what is still in flight finishes its way, then frees itself.
+    private void UpdateGrinding(ConstructorBuild b, Asteroid? rock, Node3D? node)
     {
-        if (b.Phase == 1 && rock is not null)
+        if (b.Phase == 1 && rock is not null && node is not null)
         {
-            if (!_constructorDebris.TryGetValue(b.RockId, out var debris))
+            if (!_ships.Nodes.TryGetValue(b.ShipId, out var drone) || !drone.Visible)
             {
-                debris = new ConstructorDebris();
-                _effects.AddChild(debris);
-                _constructorDebris[b.RockId] = debris;
+                if (_grinding.TryGetValue(b.RockId, out var idle))
+                    idle.Pause();
+                return;
             }
-            debris.GlobalPosition =
-                _ships.Nodes.TryGetValue(b.ShipId, out var dn) && dn.Visible ? dn.GlobalPosition : sphere.GlobalPosition;
-            _sectors.SetNodeSector(debris, rock.SectorId);
+            if (!_grinding.TryGetValue(b.RockId, out var spray))
+            {
+                spray = new RockSpray(RockSpray.Grinding);
+                _effects.AddChild(spray);
+                _grinding[b.RockId] = spray;
+            }
+            _sectors.SetNodeSector(spray, rock.SectorId);
+            // The drone's own position sinks below the surface: come back out along its way in.
+            Vector3 center = node.GlobalPosition;
+            Vector3 outward = (drone.GlobalPosition - center).Normalized();
+            if (outward == Vector3.Zero)
+                return;
+            var mesh = node as MeshInstance3D;
+            if (
+                mesh == null
+                || !MeshRaycaster.IntersectMeshInstance(
+                    mesh,
+                    center + outward * rock.CurrentRadius * 2f,
+                    center,
+                    out Vector3 surface,
+                    out _
+                )
+            )
+                surface = center + outward * rock.CurrentRadius;
+            spray.Aim(rock, mesh, surface, outward);
         }
-        else if (_constructorDebris.TryGetValue(b.RockId, out var debris))
-        {
-            debris.Stop(); // embedded/hidden — cut the spray
-            _constructorDebris.Remove(b.RockId); // stop tracking; it self-frees so we never touch a freed node
-        }
+        else if (_grinding.Remove(b.RockId, out var spray))
+            spray.Stop();
     }
 
     // Keep the mesh VISIBLE only while it SINKS (phase 1) so you watch it slide into the rock; the instant

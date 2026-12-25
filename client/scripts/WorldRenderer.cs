@@ -48,7 +48,7 @@ public partial class WorldRenderer
     // Mining-beam VFX (ShipFlagMining + MsgMinerTargets → the harvested rock). Built in _Ready.
     private MiningBeamRenderer _mining = null!;
 
-    // Base construction (v37): BuildSphere/ConstructorDebris VFX per active build (MsgConstructorBuilds) live
+    // Base construction (v37): BuildSphere/RockSpray VFX per active build (MsgConstructorBuilds) live
     // in ConstructionRenderer, built in _Ready. It also implements IBuildRockSink + IBuildQuery.
     private ConstructionRenderer _construction = null!;
 
@@ -614,7 +614,7 @@ public partial class WorldRenderer
         _probeRenderer.Clear(); // nodes freed by the _projectiles QueueFree sweep above
         _salvageRenderer.Clear(); // ditto — the next anchor-sector frame re-streams what's still there
         _minefield.Clear(); // chaff/minefield container nodes aren't in the group sweep above
-        _construction.Reset(); // BuildSphere/ConstructorDebris nodes freed by the _effects sweep above
+        _construction.Reset(); // BuildSphere/RockSpray nodes freed by the _effects sweep above
         TeamState.ClearConstructorStates(); // roster drops on rebuild; economy/research dicts persist
         Crew.Clear(); // ditto for the crew roster — the next MsgCrew re-streams it whole
         MatchStats.Clear(); // the scoreboard ledger is per-session; the server re-sends it after Welcome

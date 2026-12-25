@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 
 // Mining beams (client-only VFX). For every ship whose ShipFlagMining is set and whose mesh is visible,
@@ -56,7 +57,7 @@ public sealed class MiningBeamRenderer
         {
             if (node is not RemoteShip rs || !rs.IsMining || !rs.Visible)
                 continue;
-            if (MiningTargetRock(id, rs.GlobalPosition) is not (Vector3 rockCenter, float rockRadius, var rockMesh))
+            if (MiningTargetRock(id, rs.GlobalPosition) is not (var rock, Vector3 rockCenter, var rockMesh))
                 continue; // no known/visible rock — hold off (drop any stale beam in the prune below)
 
             if (!_miningBeams.TryGetValue(id, out var beam))
@@ -67,7 +68,7 @@ public sealed class MiningBeamRenderer
             }
             // Fire from the ship's weapon-hardpoint muzzle (not the hull centre); debris chips off the
             // rock's real mesh surface via rockMesh.
-            beam.UpdateBeam(rs.MiningMuzzleWorld(), rockCenter, rockRadius, rockMesh, camPos);
+            beam.UpdateBeam(rs.MiningMuzzleWorld(), rock, rockCenter, rockMesh, camPos);
         }
 
         // Prune beams whose ship stopped mining, hid, left, or lost its target rock.
@@ -88,31 +89,31 @@ public sealed class MiningBeamRenderer
             foreach (var id in _miningBeamPrune)
             {
                 if (_miningBeams.Remove(id, out var beam) && GodotObject.IsInstanceValid(beam))
-                    beam.QueueFree();
+                    beam.End();
             }
         }
     }
 
-    // The rock a mining ship is aiming at, as (center, current radius). Prefer the server-streamed exact
+    // The rock a mining ship is aiming at, with its center and node. Prefer the server-streamed exact
     // target (MsgMinerTargets) when that rock is known + in view; otherwise fall back to the nearest in-view
     // He3 rock so a pre-v33 server (or a not-yet-arrived frame) still shows a beam.
-    private (Vector3 Center, float Radius, MeshInstance3D? Node)? MiningTargetRock(ulong shipId, Vector3 fromPos)
+    private (Asteroid Rock, Vector3 Center, MeshInstance3D? Node)? MiningTargetRock(ulong shipId, Vector3 fromPos)
     {
         if (
             _minerTargetRock.TryGetValue(shipId, out ulong rockId)
             && _rocks.Nodes.TryGetValue(rockId, out var node)
             && _rocks.GetAsteroid(rockId) is { } rock
         )
-            return (node.GlobalPosition, rock.CurrentRadius, node as MeshInstance3D);
+            return (rock, node.GlobalPosition, node as MeshInstance3D);
         return NearestHe3Rock(fromPos);
     }
 
-    // The nearest visible He3 rock (with ore remaining) to `from`, as (center, current radius, node), or
+    // The nearest visible He3 rock (with ore remaining) to `from`, or
     // null if none is in view. The fallback aim when the streamed target rock isn't known/visible. The node
     // is handed to the beam so its chips ray off the rock's real mesh surface.
-    private (Vector3 Center, float Radius, MeshInstance3D? Node)? NearestHe3Rock(Vector3 from)
+    private (Asteroid Rock, Vector3 Center, MeshInstance3D? Node)? NearestHe3Rock(Vector3 from)
     {
-        (Vector3, float, MeshInstance3D?)? best = null;
+        (Asteroid, Vector3, MeshInstance3D?)? best = null;
         float bestSq = float.MaxValue;
         foreach (var (id, node) in _rocks.InView())
         {
@@ -124,7 +125,7 @@ public sealed class MiningBeamRenderer
             if (dSq < bestSq)
             {
                 bestSq = dSq;
-                best = (node.GlobalPosition, rock.CurrentRadius, node as MeshInstance3D);
+                best = (rock, node.GlobalPosition, node as MeshInstance3D);
             }
         }
         return best;

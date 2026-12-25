@@ -1,12 +1,11 @@
 using Godot;
+using StellarAllegiance.Net;
 
 // Client-only mining VFX: a thin additive emissive laser stretched from a mining ship to the
-// surface of the rock it's harvesting, plus spinning rock debris chipped off the impact point.
+// surface of the rock it's harvesting, plus the chips and dust it cuts loose there (RockSpray).
 //
-// Purely cosmetic — the server never streams a beam or a rock-id for the miner, so WorldRenderer
-// drives this off the ShipFlagMining bit alone (a flag-only endpoint heuristic that picks the
-// nearest in-view He3 rock). One MiningBeam is attached as a child of each actively-mining ship
-// and detached on the flag's falling edge (WorldRenderer.UpdateMiningBeams).
+// Purely cosmetic. One MiningBeam is attached as a child of each actively-mining ship and removed
+// when the ship stops mining (MiningBeamRenderer).
 //
 // The beam cylinder and the debris emitter are both positioned via GLOBAL transforms each frame,
 // so the rolling/moving parent ship never skews them. The debris system is proximity-gated: it is
@@ -24,11 +23,6 @@ public partial class MiningBeam : Node3D
     // (BoltModels) but pushed oranger so it reads as a cutting beam, not a bolt.
     private static readonly Color BeamColor = new(1f, 0.55f, 0.18f);
 
-    // He3 crystal tint: matches the He3 asteroid material texture (asteroid-gen shapefield.py
-    // "helium3" linear tone (0.30, 0.52, 0.57), converted to Godot sRGB space) so the debris
-    // reads as freshly-broken He3 crystal.
-    private static readonly Color DebrisColor = new(0.58f, 0.75f, 0.78f);
-
     // Spatial mining loop: attenuates with distance so only nearby listeners hear the cutter. Lives on
     // this beam node (a child of the mining ship), so it follows the ship and starts/stops with the
     // beam's own create/teardown on the ShipFlagMining edges (WorldRenderer.UpdateMiningBeams).
@@ -41,7 +35,7 @@ public partial class MiningBeam : Node3D
 
     // Lazily created the first time the camera comes within DebrisRange of the impact point, so
     // distant miners never allocate a particle system. Null until then.
-    private GpuParticles3D? _debris;
+    private RockSpray? _spray;
 
     public override void _Ready()
     {
@@ -99,15 +93,15 @@ public partial class MiningBeam : Node3D
     // point left the debris hanging in empty space off the silhouette. Falls back to that sphere point
     // when out of debris range (no cast) or on a mesh miss. Called every frame by WorldRenderer while
     // the ship's ShipFlagMining is set. `cameraPos` gates the proximity-only debris + mesh cast.
-    public void UpdateBeam(Vector3 from, Vector3 rockCenter, float rockRadius, MeshInstance3D? rockMesh, Vector3 cameraPos)
+    public void UpdateBeam(Vector3 from, Asteroid rock, Vector3 rockCenter, MeshInstance3D? rockMesh, Vector3 cameraPos)
     {
+        float rockRadius = rock.CurrentRadius;
         Vector3 toRock = rockCenter - from;
         float dist = toRock.Length();
         if (dist < 0.01f)
         {
             _beam.Visible = false;
-            if (_debris != null)
-                _debris.Emitting = false;
+            _spray?.Pause();
             return;
         }
         Vector3 dir = toRock / dist;
@@ -163,96 +157,25 @@ public partial class MiningBeam : Node3D
             {
                 surface = hit;
                 surfaceNormal = nrm.Dot(-dir) >= 0f ? nrm : -nrm;
+                RockWaves.Strike(rockMesh, GetInstanceId(), surface, surfaceNormal, cameraPos);
             }
-            _debris ??= BuildDebris();
-            _debris.Emitting = true;
-            // Position the emitter at the surface cut point and orient +Y along the outward surface
-            // normal so the chunks spray outward + tangentially off the face.
-            _debris.GlobalTransform = new Transform3D(new Basis(AlignUp(surfaceNormal)), surface);
+            if (_spray == null)
+                AddChild(_spray = new RockSpray(RockSpray.Cutting));
+            _spray.Aim(rock, rockMesh, surface, surfaceNormal);
         }
-        else if (_debris != null)
-        {
-            _debris.Emitting = false;
-        }
+        else
+            _spray?.Pause();
     }
 
-    // A rotation that maps local +Y onto `up` (unit). Godot's two-vector Quaternion constructor
-    // handles the general + antiparallel cases; guard the near-parallel degenerate to avoid NaNs.
-    private static Quaternion AlignUp(Vector3 up)
+    // The cut is over: remove the beam, but let the chips already in flight finish their way.
+    public void End()
     {
-        if (up.IsEqualApprox(Vector3.Up))
-            return Quaternion.Identity;
-        if (up.IsEqualApprox(Vector3.Down))
-            return new Quaternion(Vector3.Right, Mathf.Pi); // 180° flip about X
-        return new Quaternion(Vector3.Up, up);
-    }
-
-    // Build the proximity-gated debris system: small tumbling rock chunks (BoxMesh) plus a soft dust
-    // mote (SphereMesh) sprayed off the impact face, fading out over a short life. All local to this
-    // emitter, whose transform UpdateBeam re-points at the impact point each frame.
-    private GpuParticles3D BuildDebris()
-    {
-        var proc = new ParticleProcessMaterial
+        // On a sector change the ship is hidden, and its chips must not show up in the new sector.
+        if (_spray != null && IsVisibleInTree())
         {
-            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Point,
-            Direction = Vector3.Up, // emitter is oriented so +Y = outward surface normal
-            Spread = 75f, // wide fan → outward + tangential spray
-            InitialVelocityMin = 6f,
-            InitialVelocityMax = 16f,
-            Gravity = Vector3.Zero, // no gravity in space
-            AngularVelocityMin = -540f, // degrees/s tumble
-            AngularVelocityMax = 540f,
-            ScaleMin = 0.5f,
-            ScaleMax = 1.4f,
-            Color = DebrisColor,
-        };
-        // Fade the chunks out over their life (the "dust puff" read — alpha ramp instead of a
-        // separate node), from opaque stone to nothing.
-        var ramp = new Gradient();
-        ramp.SetColor(0, new Color(DebrisColor, 1f));
-        ramp.SetColor(1, new Color(DebrisColor, 0f));
-        proc.ColorRamp = new GradientTexture1D { Gradient = ramp };
-
-        // Chunk material: unshaded rock tint, VertexColorUseAsAlbedo so the per-particle color ramp
-        // (the alpha fade) modulates it. Transparency Alpha so the fade actually shows.
-        var chunkMat = new StandardMaterial3D
-        {
-            AlbedoColor = DebrisColor,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        };
-        var chunk = new BoxMesh { Size = new Vector3(0.35f, 0.35f, 0.35f), Material = chunkMat };
-        // A translucent dust mote drawn alongside each chunk for the airborne-grit look — same fade.
-        var dustMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(DebrisColor, 0.35f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        };
-        var dust = new SphereMesh
-        {
-            Radius = 0.18f,
-            Height = 0.36f,
-            RadialSegments = 6,
-            Rings = 3,
-            Material = dustMat,
-        };
-
-        var gp = new GpuParticles3D
-        {
-            Amount = 20,
-            Lifetime = 0.7,
-            Explosiveness = 0.1f,
-            OneShot = false,
-            ProcessMaterial = proc,
-            DrawPasses = 2, // must precede DrawPass2, which is out of bounds otherwise
-            DrawPass1 = chunk,
-            DrawPass2 = dust,
-            Emitting = false,
-        };
-        AddChild(gp);
-        return gp;
+            _spray.Reparent(GetParent().GetParent());
+            _spray.Stop();
+        }
+        QueueFree();
     }
 }

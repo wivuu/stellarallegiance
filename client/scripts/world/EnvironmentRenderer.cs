@@ -235,5 +235,6 @@ public sealed class EnvironmentRenderer
             return;
         MeshRaycaster.WarmMesh(mesh); // beam/impact traces BVH, else baked at first in-flight hit
         MeshExtremesOf(mesh); // shadow-occluder extreme verts (shared by every rock of the variant)
+        RockSpray.Warm(variant); // the chips broken out of it
     }
 }

@@ -145,6 +145,7 @@ public partial class EngineGlow : Node3D
         _smokeMotion = new Shader { Code = SmokeMotionCode };
         _smokeLook = NewSmokeLook(new Shader { Code = SmokeLookCode }, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f, 0f);
         DamageSmokeLook = NewSmokeLook(_smokeLook.Shader, 0.6f, 5.5f, 0.85f, 0.24f, 1f);
+        RockDustLook = NewSmokeLook(_smokeLook.Shader, 0.8f, 6f, 1f, 0.2f, 0.35f);
 
         static ShaderMaterial NewSmokeLook(Shader shader, float born, float grown, float opacity, float grey, float wispy)
         {
@@ -163,6 +164,9 @@ public partial class EngineGlow : Node3D
     // The same smoke rising from a damaged hull (HullDamage).
     internal static ShaderMaterial DamageSmokeLook { get; private set; } = null!;
 
+    // And the dust of rock being cut or ground (RockSpray).
+    internal static ShaderMaterial RockDustLook { get; private set; } = null!;
+
     // One sun per sector, so this moves only on a sector change.
     internal static void LightSmoke()
     {
@@ -171,6 +175,7 @@ public partial class EngineGlow : Node3D
         _smokeSun = Sun.SkyDirection;
         _smokeLook!.SetShaderParameter("sun_dir", _smokeSun);
         DamageSmokeLook.SetShaderParameter("sun_dir", _smokeSun);
+        RockDustLook.SetShaderParameter("sun_dir", _smokeSun);
     }
 
     public override void _Ready()
