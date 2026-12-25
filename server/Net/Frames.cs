@@ -44,6 +44,7 @@ public static class Frames
             // step) — not the end-of-tick pools: the owner reconciles against them and a remote
             // client replays that tick's fire gate on them (ShipResources' tick order).
             Pools = s.PoolsAtFire,
+            RipcordLeft = s.RipcordLeft,
         };
 
     public static MissileRecord MissileRecordOf(Simulation.MissileSim m) =>

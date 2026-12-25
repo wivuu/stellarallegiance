@@ -421,6 +421,17 @@ public sealed partial class Simulation
         public int ApDockDoor = -1; // sticky BaseDockFaces index for this engagement (-1 = unchosen)
         public uint ApDockPhaseTick; // tick of the last phase change (align/creep timeouts)
 
+        // ---- Ripcord (Simulation.Ripcord.cs) ----
+        public byte RipAskMode; // the request waiting for neutral controls (RipcordMessage.Mode*)...
+        public uint RipAskSector;
+        public uint RipAskUntil; // ...refused at this tick; 0 = no request waiting
+        public uint RipStartTick;
+        public uint RipEndTick; // the tick the ship jumps; 0 = not ripcording
+        public bool RipTargetIsBase; // the receiver: a base id or a probe id
+        public ulong RipTargetId;
+        public uint RipTargetSector; // where a replacement is looked for if it is lost
+        public byte RipcordLeft; // the ship record's countdown, 0.2 s steps
+
         // ---- Guided-missile launcher state (0 / false on hulls with no missile mount) ----
         public byte MissileAmmo; // rounds left in the rack (init = mount MagazineSize at spawn)
         public uint LastMissileTick; // last tick a missile launched (fire-cadence gate)
@@ -792,6 +803,8 @@ public sealed partial class Simulation
         foreach (var sc in content.StationCatalog)
             if (sc.BaseTypeId >= 0 && sc.BaseTypeId <= byte.MaxValue)
                 _stationClassByBaseType[(byte)sc.BaseTypeId] = sc.StationClass;
+        foreach (var bd in content.Bases)
+            _ripcordMultByBaseType[bd.BaseTypeId] = bd.RipcordMult;
 
         // Dispenser (chaff/mine/probe) WeaponDefs indexed by the cargo item they consume, + cargo
         // masses for the spawn-time payload check. Dispensers aren't mounted on hardpoints (D8).
@@ -1054,7 +1067,10 @@ public sealed partial class Simulation
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
             ShipResources.EnergyStep(ref s.Pools, in rs, input.Cloak, EnergyEnabled);
-            TryWarp(s);
+            if (TryWarp(s))
+                CancelRipcord(s, "Ripcord cancelled: you went through a gate.");
+            else
+                TryRipcordJump(s, tick);
         }
 
         // Chaff drifts (drag + expiry) before missiles resolve their aim, so a puff ejected this
@@ -1388,6 +1404,7 @@ public sealed partial class Simulation
                     continue;
                 if (ship.IsPod || ship.IsPig || !ship.Alive)
                     continue;
+                CancelRipcord(ship, "Ripcord cancelled.");
                 if (mode == 0)
                 {
                     ship.ApEngaged = false;
@@ -1405,6 +1422,7 @@ public sealed partial class Simulation
                 ship.ApDockDoor = -1;
                 ship.ApDockPhaseTick = tick;
             }
+            DrainRipcordQueue(tick); // Simulation.Ripcord.cs
             DrainMinerQueues(tick); // miner buys (Simulation.Mining.cs)
             DrainConstructorQueues(tick); // constructor buys (Simulation.Constructors.cs)
             DrainCommandOrders(); // commander orders for AI vessels (Simulation.Orders.cs)
@@ -2230,6 +2248,11 @@ public sealed partial class Simulation
         int slot = (int)(tick % InputRingSize);
         if (s.InputRingTick[slot] == tick)
             s.HeldInput = s.InputRing[slot];
+
+        if (s.RipAskUntil != 0)
+            TryStartRipcord(s, tick);
+        if (s.RipEndTick != 0)
+            return RipcordInput(s, tick); // Simulation.Ripcord.cs
 
         // Player autopilot: byte-identical to the pre-autopilot path when disengaged. Cruise-control
         // style — a significant manual flight input on the CURRENT held stick disengages instantly and

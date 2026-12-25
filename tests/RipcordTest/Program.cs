@@ -1,0 +1,575 @@
+// RipcordTest - the server side of ripcord (Simulation.Ripcord.cs): asking, picking a receiver, the
+// countdown and what ends it, and the arrival. Boots the real Simulation from the stock content with
+// PIGs/miners/shields/fog off; the ships under test sit in a sector that holds nothing else.
+
+using SimServer.Content;
+using SimServer.Sim;
+using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
+using static StellarAllegiance.Shared.Vec3;
+using GameAttribute = Allegiance.Factions.Model.GameAttribute;
+
+int failures = 0;
+void Check(bool cond, string pass, string fail)
+{
+    Console.WriteLine(cond ? $"PASS: {pass}" : $"FAIL: {fail}");
+    if (!cond)
+        failures++;
+}
+
+string stockPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "core.manifest.yaml");
+string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "world.yaml");
+
+const uint EmptySector = 999; // unregistered: no rocks, bases or gates
+const byte Receiver = 8; // the teleport receiver's base type
+const uint RipProbe = 34; // the ripcord probe dispenser (its tier-1 weapon id)
+const byte Sector = RipcordMessage.ModeSector;
+const byte Nearest = RipcordMessage.ModeNearest;
+const byte Cancel = RipcordMessage.ModeCancel;
+
+Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false)
+{
+    var c = ContentLoader.Load(stockPath, worldPath);
+    foreach (var t in new[] { "supremacy-1", "ripcord-1" })
+        c.Start.BaseTechs.Add(t);
+    tune?.Invoke(c);
+    var world = new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
+    var sim = new Simulation(world, c)
+    {
+        PigsEnabled = false,
+        MinersEnabled = false,
+        ShieldsEnabled = false,
+        FogEnabled = fog,
+        VisionSynchronous = fog,
+    };
+    sim.StartMatch();
+    return sim;
+}
+
+Simulation.ShipSim Spawn(
+    Simulation sim,
+    int client,
+    byte team = 0,
+    byte cls = FlightModel.ClassScout,
+    (uint, byte)[]? cargo = null,
+    (byte, ushort)[]? equipment = null
+)
+{
+    sim.EnqueueJoin(client, team, cls, cargo ?? [], 0, null, equipment);
+    sim.Step();
+    var s = sim.Ships.First(x => x.OwnerClientId == client);
+    Park(s, EmptySector, new Vec3(0f, 0f, 400f * client));
+    return s;
+}
+
+void Park(Simulation.ShipSim s, uint sector, Vec3 pos)
+{
+    s.SectorId = sector;
+    s.State.Pos = pos;
+    s.State.Vel = default;
+    s.State.Rot = Quat.Identity;
+    s.State.AngVel = default;
+}
+
+// Drop a ripcord probe at a point by letting a throwaway ship deploy it there.
+Simulation.ProbeSim Probe(Simulation sim, uint sector, Vec3 at, int client = 90)
+{
+    var s = Spawn(sim, client, cargo: [(7u, (byte)1)]);
+    Park(s, sector, at);
+    int before = sim.Probes.Count;
+    for (int i = 0; i < 200 && sim.Probes.Count == before; i++)
+    {
+        sim.EnqueueInput(client, 0, new ShipInputState { DropProbe = true });
+        sim.Step();
+    }
+    sim.EnqueueLeave(client);
+    sim.Step();
+    return sim.Probes[^1];
+}
+
+Simulation.ShipSim Ship(Simulation sim, int client) => sim.Ships.First(x => x.OwnerClientId == client);
+
+// Every notice the pilot got while stepping up to `max` ticks, stopping when `until` holds.
+List<string> Run(Simulation sim, int client, int max, Func<bool>? until = null)
+{
+    var notices = new List<string>();
+    for (int i = 0; i < max && !(until?.Invoke() ?? false); i++)
+    {
+        sim.Step();
+        notices.AddRange(sim.Events.PilotNotices.Where(n => n.ClientId == client).Select(n => n.Text));
+    }
+    return notices;
+}
+
+string Say(List<string> n) => n.Count == 0 ? "no notice" : string.Join(" | ", n);
+
+// Ticks from the step that starts the countdown to the step that lands the ship; -1 = it never landed.
+int TicksToJump(Simulation sim, int client, byte mode, uint sector, int max = 2000)
+{
+    sim.EnqueueRipcord(client, mode, sector);
+    sim.Step();
+    var s = Ship(sim, client);
+    if (s.RipEndTick == 0)
+        return -1;
+    for (int i = 1; i <= max; i++)
+    {
+        sim.Step();
+        if (sim.Events.RipcordFx.Any(f => f.shipId == s.ShipId && f.phase == RipcordFxMessage.PhaseArrive))
+            return i;
+        if (s.RipEndTick == 0)
+            return -1;
+    }
+    return -1;
+}
+
+float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+// ---- 1. Garrison: the countdown length, the drift, and the arrival out of a launch bay ----------------
+{
+    var sim = BootSim();
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    var s = Spawn(sim, 1);
+    s.State.Vel = new Vec3(0f, 0f, 40f);
+    sim.EnqueueRipcord(1, Sector, home.SectorId);
+    sim.Step();
+    Check(
+        s.RipEndTick - s.RipStartTick == 300 && s.RipcordLeft == 50 && s.SectorId == EmptySector,
+        "a scout's jump to a garrison takes 10 s (300 ticks), shown as 50 steps of 0.2 s",
+        $"start wrong (ticks {s.RipEndTick - s.RipStartTick}, left {s.RipcordLeft})"
+    );
+    uint end = s.RipEndTick;
+    bool falling = true;
+    byte last = s.RipcordLeft;
+    while (sim.Tick < end - 1)
+    {
+        sim.Step();
+        falling &= s.RipcordLeft <= last && s.RipcordLeft > 0;
+        last = s.RipcordLeft;
+    }
+    Check(
+        falling && last == 1 && s.SectorId == EmptySector,
+        "the countdown falls to its last step and the ship stays put until the end",
+        $"countdown wrong (falling {falling}, last {last}, sector {s.SectorId})"
+    );
+    Check(
+        s.State.Vel.Length() < 2f && s.State.AngVel.Length() > 0.01f,
+        "the ship brakes and turns slowly while it waits",
+        $"drift wrong (speed {s.State.Vel.Length():0.0}, spin {s.State.AngVel.Length():0.000})"
+    );
+    sim.Step();
+    var fx = sim.Events.RipcordFx;
+    Check(
+        fx.Count == 2
+            && fx[0].phase == RipcordFxMessage.PhaseDepart
+            && fx[0].sector == EmptySector
+            && fx[1].phase == RipcordFxMessage.PhaseArrive
+            && fx[1].sector == home.SectorId,
+        "the jump raises a flash at both ends",
+        $"flashes wrong ({fx.Count})"
+    );
+    float launch = sim.Content.World.Mechanics.LaunchSpeed;
+    var rel = s.State.Pos - home.Pos;
+    var exits = sim.World.BaseExitsOf(home.BaseTypeId);
+    bool onAxis = exits.Any(e =>
+        Dot(s.State.Vel, e.Dir) > launch * 0.99f
+        && (rel - e.Pos - e.Dir * Dot(rel - e.Pos, e.Dir)).Length() < 0.5f
+        && Dot(s.State.Rot.Rotate(new Vec3(0f, 0f, 1f)), e.Dir) > 0.999f
+    );
+    Check(
+        s.SectorId == home.SectorId && onAxis && s.RipEndTick == 0 && s.RipcordLeft == 0,
+        "it leaves a garrison bay along the exit at launch speed, nose first",
+        $"arrival wrong (sector {s.SectorId}, exits {exits.Length}, speed {s.State.Vel.Length():0.0}, on axis {onAxis})"
+    );
+    float hull = s.Health;
+    Run(sim, 1, 60);
+    Check(s.Alive && s.Health == hull, "and flies clear without touching anything", $"hit something ({hull} -> {s.Health})");
+}
+
+// ---- 2. Hull, target and team all set the length; the receiver's own exit ------------------------------
+{
+    var sim = BootSim(c => c.World.Ripcord.MinDistance = 0f);
+    uint sec = sim.World.Bases.First(b => b.Team == 0).SectorId;
+    Spawn(sim, 1, cls: FlightModel.ClassFighter);
+    int fighter = TicksToJump(sim, 1, Sector, sec);
+    Check(fighter == 270, "an Enh Fighter (0.9) takes 9 s", $"fighter took {fighter} ticks");
+
+    var at = new Vec3(0f, 5000f, 0f);
+    sim.World.CreateBase(0, Receiver, 500, at);
+    var s = Spawn(sim, 2);
+    int scout = TicksToJump(sim, 2, Sector, 500);
+    var exits = sim.World.BaseExitsOf(Receiver);
+    var rel = s.State.Pos - at;
+    Check(
+        scout == 300
+            && exits.Length == 1
+            && Dot(rel, exits[0].Dir) > Dot(exits[0].Pos, exits[0].Dir) + World.ShipRadius
+            && Dot(s.State.Vel, exits[0].Dir) > 50f,
+        "a teleport receiver throws the ship out of its dish",
+        $"receiver arrival wrong (ticks {scout}, exits {exits.Length}, rel {rel})"
+    );
+
+    Probe(sim, 501, default);
+    var p = Spawn(sim, 3);
+    int probe = TicksToJump(sim, 3, Sector, 501);
+    Check(probe == 450, "a probe takes 1.5 times as long (15 s)", $"probe took {probe} ticks");
+    float gap = (p.State.Pos - sim.Probes[^1].Pos).Length();
+    Check(
+        p.SectorId == 501 && p.State.Vel.Length() < 0.01f && gap > sim.Content.World.Ripcord.ArrivalStandoff,
+        $"and the ship appears beside it at rest ({gap:0} u away)",
+        $"probe arrival wrong (sector {p.SectorId}, speed {p.State.Vel.Length():0.0}, gap {gap:0.0})"
+    );
+}
+
+// ---- 3. Which receiver ------------------------------------------------------------------------------------
+{
+    var sim = BootSim();
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    Probe(sim, 500, new Vec3(0f, 3000f, 0f));
+    ulong receiver = sim.World.CreateBase(0, Receiver, 500, default);
+    var s = Spawn(sim, 1);
+    sim.EnqueueRipcord(1, Sector, 500);
+    sim.Step();
+    Check(
+        s.RipTargetIsBase && s.RipTargetId == receiver,
+        "in a sector with both, the base wins over the probe",
+        $"picked base={s.RipTargetIsBase} id={s.RipTargetId}"
+    );
+
+    // A second request retargets and starts over.
+    Run(sim, 1, 30);
+    uint firstStart = s.RipStartTick;
+    sim.EnqueueRipcord(1, Sector, home.SectorId);
+    sim.Step();
+    Check(
+        s.RipTargetSector == home.SectorId && s.RipStartTick > firstStart && s.RipEndTick == s.RipStartTick + 300,
+        "asking again mid-countdown retargets and restarts it",
+        $"retarget wrong (sector {s.RipTargetSector})"
+    );
+    // ...unless there is nothing there: the running countdown stands.
+    sim.EnqueueRipcord(1, Sector, 12345);
+    var none = Run(sim, 1, 1);
+    Check(
+        s.RipEndTick != 0 && s.RipTargetSector == home.SectorId && none.Any(n => n.Contains("No ripcord receiver")),
+        "a sector with no receiver is refused and leaves the countdown running",
+        $"empty sector wrong ({Say(none)})"
+    );
+
+    // Nearest: the ship's own sector first, but never a receiver it is already beside.
+    var n1 = Spawn(sim, 2);
+    Park(n1, home.SectorId, home.Pos + new Vec3(0f, 2000f, 0f));
+    sim.EnqueueRipcord(2, Nearest, 0);
+    sim.Step();
+    Check(
+        n1.RipTargetIsBase && n1.RipTargetId == home.Id,
+        "nearest picks the receiver in the ship's own sector",
+        $"nearest picked base={n1.RipTargetIsBase} id={n1.RipTargetId}"
+    );
+    var n2 = Spawn(sim, 3);
+    Park(n2, home.SectorId, home.Pos + new Vec3(0f, 800f, 0f));
+    sim.EnqueueRipcord(3, Nearest, 0);
+    sim.Step();
+    Check(
+        n2.RipEndTick != 0 && n2.RipTargetId == receiver,
+        "but not one closer than the minimum distance",
+        $"min-distance wrong (picked {n2.RipTargetId})"
+    );
+    sim.EnqueueRipcord(3, Sector, home.SectorId);
+    var near = Run(sim, 3, 1);
+    Check(near.Any(n => n.Contains("No ripcord receiver")), "naming that sector is refused too", Say(near));
+
+    // The other team's receivers don't count.
+    var foe = sim.World.Bases.First(b => b.Team == 1);
+    var spy = Spawn(sim, 4);
+    sim.EnqueueRipcord(4, Sector, foe.SectorId);
+    var enemy = Run(sim, 4, 1);
+    Check(spy.RipEndTick == 0 && enemy.Count == 1, "an enemy base is not a receiver", $"enemy base accepted ({Say(enemy)})");
+}
+
+// ---- 4. Nearest by route: fewer gates beats a quicker receiver ---------------------------------------------
+{
+    var sim = BootSim();
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    var foe = sim.World.Bases.First(b => b.Team == 1);
+    int hops = sim.World.SectorHops(foe.SectorId, home.SectorId);
+    var s = Spawn(sim, 1);
+    Probe(sim, foe.SectorId, foe.Pos + new Vec3(0f, 1500f, 0f));
+    Park(s, foe.SectorId, foe.Pos + new Vec3(0f, -1500f, 0f));
+    sim.EnqueueRipcord(1, Nearest, 0);
+    sim.Step();
+    Check(
+        hops > 0 && !s.RipTargetIsBase && s.RipTargetSector == foe.SectorId,
+        "nearest takes a probe here over a base through a gate",
+        $"route order wrong (hops {hops}, base {s.RipTargetIsBase}, sector {s.RipTargetSector})"
+    );
+}
+
+// ---- 5. Neutral controls ---------------------------------------------------------------------------------------
+{
+    var sim = BootSim();
+    uint sec = sim.World.Bases.First(b => b.Team == 0).SectorId;
+    var s = Spawn(sim, 1);
+    sim.EnqueueInput(1, 0, new ShipInputState { Thrust = 1f });
+    sim.EnqueueRipcord(1, Sector, sec);
+    var held = Run(sim, 1, 15);
+    Check(
+        s.RipEndTick == 0 && held.Count == 1 && held[0].Contains("Release the controls"),
+        "a request with the throttle held is refused, once",
+        $"held throttle: {Say(held)}"
+    );
+
+    // Let go a few ticks after asking: the request waited for it.
+    sim.EnqueueRipcord(1, Sector, sec);
+    sim.Step();
+    bool waiting = s.RipEndTick == 0;
+    sim.EnqueueInput(1, sim.Tick + 4, default);
+    var late = Run(sim, 1, 5);
+    Check(
+        waiting && s.RipEndTick != 0 && late.Count == 0,
+        "letting go just after asking still starts it",
+        $"late release: active {s.RipEndTick != 0}, {Say(late)}"
+    );
+
+    (string name, ShipInputState input)[] cancels =
+    [
+        ("throttle", new() { Thrust = 1f }),
+        ("reverse", new() { Thrust = -1f }),
+        ("yaw", new() { Yaw = 1f }),
+        ("pitch", new() { Pitch = -1f }),
+        ("roll", new() { Roll = 1f }),
+        ("strafe", new() { StrafeX = 1f }),
+        ("afterburner", new() { Boost = true }),
+        ("guns", new() { Firing = true }),
+        ("missiles", new() { Firing2 = true }),
+    ];
+    var missed = new List<string>();
+    foreach (var (name, input) in cancels)
+    {
+        sim.EnqueueInput(1, 0, default);
+        sim.EnqueueRipcord(1, Sector, sec);
+        Run(sim, 1, 5);
+        bool running = s.RipEndTick != 0;
+        sim.EnqueueInput(1, 0, input);
+        var n = Run(sim, 1, 1);
+        if (!running || s.RipEndTick != 0 || s.RipcordLeft != 0 || n is not ["Ripcord cancelled."])
+            missed.Add($"{name} ({Say(n)})");
+    }
+    Check(
+        missed.Count == 0,
+        "every flight control and trigger cancels it at once",
+        $"did not cancel: {string.Join(", ", missed)}"
+    );
+
+    sim.EnqueueInput(1, 0, default);
+    sim.EnqueueRipcord(1, Sector, sec);
+    Run(sim, 1, 2);
+    byte chaff = s.ChaffAmmo;
+    sim.EnqueueInput(1, 0, new ShipInputState { DropChaff = true });
+    s.Health -= 10f;
+    var ok = Run(sim, 1, 40);
+    Check(
+        s.RipEndTick != 0 && s.ChaffAmmo < chaff && ok.Count == 0,
+        "dropping counters and taking damage don't",
+        $"survival wrong (active {s.RipEndTick != 0}, chaff {chaff}->{s.ChaffAmmo}, {Say(ok)})"
+    );
+
+    sim.EnqueueRipcord(1, Cancel, 0);
+    var asked = Run(sim, 1, 2);
+    Check(s.RipEndTick == 0 && asked.Count == 1, "a cancel request ends it", Say(asked));
+
+    sim.EnqueueRipcord(1, Sector, sec);
+    Run(sim, 1, 2);
+    sim.EnqueueSetAutopilot(1, 1, 3, 0, EmptySector, new Vec3(0f, 0f, 5000f));
+    Run(sim, 1, 1);
+    bool byAutopilot = s.RipEndTick == 0 && s.ApEngaged;
+    sim.EnqueueRipcord(1, Sector, sec);
+    Run(sim, 1, 1);
+    Check(
+        byAutopilot && s.RipEndTick != 0 && !s.ApEngaged,
+        "autopilot and ripcord replace each other",
+        $"autopilot swap wrong ({byAutopilot}, active {s.RipEndTick != 0}, ap {s.ApEngaged})"
+    );
+
+    // A cloaked ship with the cloak key still latched: the countdown takes the cloak down.
+    ushort cloak = sim.Content.Equipment.First(e => e.Name == "Sig Cloak 1").EquipmentId;
+    var ghost = Spawn(sim, 2, cargo: [(3u, (byte)1)], equipment: [(EquipmentDef.SlotCloak, cloak)]);
+    sim.EnqueueInput(2, 0, new ShipInputState { Cloak = true });
+    Run(sim, 2, 60);
+    var hidden = ghost.Pools.Cloak;
+    sim.EnqueueRipcord(2, Sector, sec);
+    Run(sim, 2, 200);
+    Check(
+        hidden > 0 && ghost.RipEndTick != 0 && ghost.Pools.Cloak == 0,
+        "the cloak drops when the countdown starts",
+        $"cloak wrong (before {hidden}, during {ghost.Pools.Cloak}, active {ghost.RipEndTick != 0})"
+    );
+}
+
+// ---- 6. Who can't -------------------------------------------------------------------------------------------------
+{
+    var sim = BootSim();
+    uint sec = sim.World.Bases.First(b => b.Team == 0).SectorId;
+    var inter = Spawn(sim, 1, cls: 3);
+    sim.EnqueueRipcord(1, Sector, sec);
+    var n1 = Run(sim, 1, 2);
+    Check(inter.RipEndTick == 0 && n1 is ["This ship can't ripcord."], "an interceptor is refused", Say(n1));
+
+    var s = Spawn(sim, 2);
+    sim.EnqueueRipcord(2, Sector, sec);
+    Run(sim, 2, 2);
+    s.Health = 0f;
+    Run(sim, 2, 2);
+    var pod = Ship(sim, 2);
+    sim.EnqueueRipcord(2, Sector, sec);
+    var n2 = Run(sim, 2, 2);
+    Check(
+        pod.IsPod && pod.RipEndTick == 0 && n2 is ["An escape pod can't ripcord."],
+        "dying ends the countdown, and the escape pod is refused",
+        $"pod {pod.IsPod}, active {pod.RipEndTick != 0}, {Say(n2)}"
+    );
+
+    Spawn(sim, 3);
+    sim.RipcordEnabled = false;
+    sim.EnqueueRipcord(3, Nearest, 0);
+    var n3 = Run(sim, 3, 2);
+    Check(n3.Count == 1 && n3[0].Contains("disabled"), "the kill switch refuses everyone", Say(n3));
+}
+
+// ---- 7. Losing the receiver ------------------------------------------------------------------------------------------
+{
+    var sim = BootSim();
+    ulong id = sim.World.CreateBase(0, Receiver, 500, default);
+    Probe(sim, 500, new Vec3(0f, 3000f, 0f));
+    var s = Spawn(sim, 1);
+    sim.EnqueueRipcord(1, Sector, 500);
+    Run(sim, 1, 100);
+    sim.World.BaseHealth[sim.World.Bases.FindIndex(b => b.Id == id)] = 0f;
+    Run(sim, 1, 1);
+    Check(
+        !s.RipTargetIsBase && s.RipEndTick == s.RipStartTick + 450,
+        "a destroyed receiver hands over to the sector's probe, with the probe's longer countdown",
+        $"re-pick wrong (base {s.RipTargetIsBase}, ticks {s.RipEndTick - s.RipStartTick})"
+    );
+    sim.Probes[^1].ExpireAtTick = sim.Tick + 1;
+    var n = Run(sim, 1, 5);
+    Check(
+        s.RipEndTick == 0 && s.SectorId == EmptySector && n.Count == 1 && n[0].Contains("lost"),
+        "with nothing left there it stops",
+        $"target loss wrong ({Say(n)})"
+    );
+}
+
+// ---- 8. A gate on the way, and a missile on the tail ----------------------------------------------------------------------
+{
+    var sim = BootSim();
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    var gate = sim.World.Alephs.First(g => g.SectorId == home.SectorId);
+    var s = Spawn(sim, 1);
+    ulong id = sim.World.CreateBase(0, Receiver, 500, default);
+    sim.EnqueueRipcord(1, Sector, 500);
+    Run(sim, 1, 5);
+    Park(s, gate.SectorId, gate.Pos);
+    var n = Run(sim, 1, 1);
+    Check(
+        s.SectorId == gate.DestSectorId && s.RipEndTick == 0 && n.Count == 1 && n[0].Contains("gate"),
+        "drifting through a gate cancels it",
+        $"gate wrong (sector {s.SectorId}, active {s.RipEndTick != 0}, {Say(n)})"
+    );
+
+    // Same-sector jump, so the seeker would still find its target after it.
+    ulong here = sim.World.CreateBase(0, Receiver, EmptySector, new Vec3(0f, 9000f, 0f));
+    var prey = Spawn(sim, 2);
+    var foe = Spawn(sim, 3, team: 1);
+    Park(foe, EmptySector, new Vec3(0f, -9000f, 0f));
+    sim.EnqueueRipcord(2, Sector, EmptySector);
+    Run(sim, 2, 299);
+    var chaser = new Simulation.MissileSim
+    {
+        MissileId = 1_000_000,
+        OwnerShipId = foe.ShipId,
+        Team = 1,
+        WeaponId = 3,
+        SectorId = EmptySector,
+        Pos = prey.State.Pos + new Vec3(0f, -2000f, 0f),
+        Vel = new Vec3(0f, 100f, 0f),
+        TargetShipId = prey.ShipId,
+        ExpireAtTick = sim.Tick + 1000,
+    };
+    ((List<Simulation.MissileSim>)sim.Missiles).Add(chaser);
+    Run(sim, 2, 10, () => prey.RipEndTick == 0);
+    Check(
+        prey.State.Pos.Y > 8000f && chaser.TargetShipId == 0,
+        "a jump within the sector shakes off a missile",
+        $"missile wrong (y {prey.State.Pos.Y:0}, target {chaser.TargetShipId})"
+    );
+}
+
+// ---- 9. Crowded arrivals ---------------------------------------------------------------------------------------------------
+{
+    var sim = BootSim();
+    sim.World.CreateBase(0, Receiver, 500, default);
+    var probe = Probe(sim, 501, default);
+    for (int c = 1; c <= 4; c++)
+        Spawn(sim, c);
+    foreach (int c in new[] { 1, 2 })
+        sim.EnqueueRipcord(c, Sector, 500);
+    foreach (int c in new[] { 3, 4 })
+        sim.EnqueueRipcord(c, Sector, 501);
+    Run(sim, 1, 301);
+    float dish = (Ship(sim, 1).State.Pos - Ship(sim, 2).State.Pos).Length();
+    Run(sim, 3, 150);
+    float ring = (Ship(sim, 3).State.Pos - Ship(sim, 4).State.Pos).Length();
+    Check(
+        Enumerable.Range(1, 4).All(c => Ship(sim, c).SectorId >= 500 && Ship(sim, c).SectorId < 502)
+            && dish >= 25f
+            && ring >= 25f,
+        $"ships arriving together don't overlap ({dish:0} and {ring:0} u apart)",
+        $"overlap (dish {dish:0.0}, probe {ring:0.0})"
+    );
+}
+
+// ---- 10. Fog, a dropped pilot, the team bonus -----------------------------------------------------------------------------------
+{
+    var sim = BootSim(fog: true);
+    uint sec = sim.World.Bases.First(b => b.Team == 0).SectorId;
+    Spawn(sim, 1);
+    Check(TicksToJump(sim, 1, Sector, sec) == 300, "it works with fog of war on", "no jump under fog");
+
+    var off = BootSim();
+    var s = Spawn(off, 1);
+    off.EnqueueRipcord(1, Sector, off.World.Bases.First(b => b.Team == 0).SectorId);
+    Run(off, 1, 200);
+    off.EnqueueDetach(1, "token");
+    Run(off, 1, 101);
+    Check(
+        s.SectorId != EmptySector,
+        "a pilot who drops off mid-countdown still lands",
+        $"dropped pilot stuck (active {s.RipEndTick != 0})"
+    );
+}
+
+{
+    var sim = BootSim();
+    var attrs = sim.World.TeamAttributes(0).ToArray();
+    attrs[(int)GameAttribute.RipcordTime] = 0.5f;
+    sim.World.SetTeamAttributes(0, attrs);
+    Spawn(sim, 1);
+    int t = TicksToJump(sim, 1, Sector, sim.World.Bases.First(b => b.Team == 0).SectorId);
+    Check(t == 150, "a team ripcord-time bonus of 0.5 halves the countdown", $"team bonus gave {t} ticks");
+}
+
+// ---- 11. Determinism ------------------------------------------------------------------------------------------------------------------
+{
+    (Vec3, Quat) Once()
+    {
+        var sim = BootSim();
+        var s = Spawn(sim, 1);
+        sim.EnqueueRipcord(1, Nearest, 0);
+        Run(sim, 1, 320);
+        return (s.State.Pos, s.State.Rot);
+    }
+    var (a, b) = (Once(), Once());
+    Check(a.Equals(b), "two identical runs end bit-identical", $"runs differ ({a} vs {b})");
+}
+
+Console.WriteLine(failures == 0 ? "ALL RIPCORD TESTS PASSED" : $"{failures} FAILURE(S)");
+return failures == 0 ? 0 : 1;

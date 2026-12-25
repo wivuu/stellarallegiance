@@ -27,6 +27,9 @@ public sealed class StepEvents
     // Chaff puffs ejected this step (one-shot spawn broadcast; the client expires them locally).
     public readonly List<Simulation.ChaffSim> ChaffSpawned = new();
 
+    // A ripcord's two flashes, where the ship left and where it appeared (phase = RipcordFxMessage.Phase*).
+    public readonly List<(ulong shipId, byte team, uint sector, Vec3 pos, byte phase)> RipcordFx = new();
+
     // Single mines that popped: per-mine FX + aliveMask reconcile.
     public readonly List<(ulong fieldId, byte mineIndex, byte reason, uint sector, Vec3 pos)> MineGone = new();
 
@@ -89,6 +92,7 @@ public sealed class StepEvents
         LostContacts.Clear();
         MissileGone.Clear();
         ChaffSpawned.Clear();
+        RipcordFx.Clear();
         MineGone.Clear();
         MinefieldsChanged = false;
         ProbeGone.Clear();

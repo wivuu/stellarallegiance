@@ -20,7 +20,7 @@ public sealed partial class Simulation
     // stacking in a line. Server-authoritative RNG — clients read the result, never
     // reproduce it. The funnel discards heading; only raw speed carries through. ----
 
-    private void TryWarp(ShipSim s)
+    private bool TryWarp(ShipSim s)
     {
         foreach (var g in World.Alephs)
         {
@@ -53,21 +53,28 @@ public sealed partial class Simulation
             // pointed the way it's travelling instead of keeping its pre-warp heading.
             s.State.Rot = LookRotationZ(e);
             s.State.AngVel = default;
-            // Fog: immediately scout the rocks around the arrival point (same tick) so gate-exit
-            // surroundings reveal now instead of at the next 2 Hz vision boundary (Simulation.Vision.cs, F8).
-            WarpDiscoverRocks(s);
-            // Fog: a ship physically arriving in a sector reveals it (belt-and-braces — the gate
-            // discovery usually already did via both aleph endpoints). Immediate write is safe
-            // here, unlike DiscoveredRocks: the vision worker never reads DiscoveredSectors (only
-            // the lock-holding Welcome/reveal builders do), so no _warpRevealPending deferral.
-            if (FogEnabled && _teamVisions.TryGetValue(s.Team, out var wtv))
-                lock (wtv.DiscoverLock)
-                {
-                    if (wtv.DiscoveredSectors.Add(g.DestSectorId))
-                        wtv.RevealLogSectors.Add(g.DestSectorId);
-                }
-            return;
+            ArriveInSector(s);
+            return true;
         }
+        return false;
+    }
+
+    // What a ship that just appeared in its SectorId (gate or ripcord) shows its team, this same tick.
+    private void ArriveInSector(ShipSim s)
+    {
+        // Fog: immediately scout the rocks around the arrival point so the surroundings reveal now
+        // instead of at the next 2 Hz vision boundary (Simulation.Vision.cs, F8).
+        WarpDiscoverRocks(s);
+        // Fog: a ship physically arriving in a sector reveals it (belt-and-braces — the gate
+        // discovery usually already did via both aleph endpoints). Immediate write is safe
+        // here, unlike DiscoveredRocks: the vision worker never reads DiscoveredSectors (only
+        // the lock-holding Welcome/reveal builders do), so no _warpRevealPending deferral.
+        if (FogEnabled && _teamVisions.TryGetValue(s.Team, out var wtv))
+            lock (wtv.DiscoverLock)
+            {
+                if (wtv.DiscoveredSectors.Add(s.SectorId))
+                    wtv.RevealLogSectors.Add(s.SectorId);
+            }
     }
 
     // Everyone warps at the middle of the mouth. A player also warps on touching the funnel anywhere, inside

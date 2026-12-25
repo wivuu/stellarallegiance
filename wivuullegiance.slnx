@@ -56,6 +56,7 @@
     <Project Path="tests/ReloadTest/ReloadTest.csproj" />
     <Project Path="tests/RescueTest/RescueTest.csproj" />
     <Project Path="tests/ResourcePredictTest/ResourcePredictTest.csproj" />
+    <Project Path="tests/RipcordTest/RipcordTest.csproj" />
     <Project Path="tests/SalvageTest/SalvageTest.csproj" />
     <Project Path="tests/ScoreboardTest/ScoreboardTest.csproj" />
     <Project Path="tests/ServerUpdateTest/ServerUpdateTest.csproj" />
