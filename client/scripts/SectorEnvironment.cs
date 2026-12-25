@@ -194,6 +194,8 @@ public partial class SectorEnvironment : Node3D
     public override void _Process(double delta)
     {
         _dust.Tick();
+        if (_dustEffect != null)
+            _dustEffect.CoverCopy = AlephView.AnyOnScreen;
         _shadowAge += (float)delta;
         if (_shadowAge >= ShadowSeconds)
             DrawShadows();
@@ -315,6 +317,7 @@ public partial class SectorEnvironment : Node3D
         _dustEffect.Sector = dust;
         _dustEffect.Enabled = true;
         _sun?.SetDust(dust);
+        AlephView.SetDust(dust);
         _motes?.SetDust(dust);
     }
 
@@ -324,6 +327,7 @@ public partial class SectorEnvironment : Node3D
         if (_dustEffect != null)
             (_dustEffect.Enabled, _dustEffect.Sector) = (false, null);
         _sun?.SetDust(null);
+        AlephView.SetDust(null);
         _motes?.SetDust(null);
     }
 

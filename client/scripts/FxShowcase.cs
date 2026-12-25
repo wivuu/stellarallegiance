@@ -40,6 +40,9 @@ using StellarAllegiance.Shared;
 //                        --fx-aa=0|2|4 (MSAA, 2 by default as in the game) --fx-scale=1 (3D render scale)
 //                        --fx-density=1 --fx-brightness=1 (a map's `dust:` keys)
 //                        --fx-dust=0 (the same sector without dust, to see what the dust costs)
+//   --fx-gate=blue|brown with --fx=sky, sun or dust: put a warp gate in the picture, at
+//                        --fx-gate-at=x,y,distance (degrees off the middle of the view, and units away; 0,0,150)
+//                        --fx-gate-turn=20 (degrees its mouth is turned away from the camera)
 //   --fx=trail           no blast: a boosting ship (TrailFlight) flying past at game speed, with
 //                        --fx-model=ic_fighter (or any ship, or missile) --fx-length=5.5 --fx-team=0|1
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
@@ -128,10 +131,14 @@ public partial class FxShowcase : Node3D
             return;
         }
         if (_kind == "sky")
+        {
             FrameSky(cam);
+            AddGate();
+        }
         if (_kind == "sun")
         {
             FrameSun(cam);
+            AddGate();
             return;
         }
 
@@ -327,6 +334,7 @@ public partial class FxShowcase : Node3D
         _sky.SetSector(1, env);
         GetNode<SectorEnvironment>("SectorEnvironment").Apply(1, env, _dust.AddRocks());
         FrameDust();
+        AddGate();
         foreach (
             var (model, length, at) in new[]
             {
@@ -449,6 +457,7 @@ public partial class FxShowcase : Node3D
         env.SunSpecular = Number("--fx-specular", -1f);
         env.Bloom = Number("--fx-bloom", 1f);
         env.GodRays = Number("--fx-rays", 0f);
+        env.HasSun = true; // SectorEnvironment ignores the rest without it, and a zero direction keeps the light's
         env.HasSunColor = _args.ContainsKey("--fx-sun-color");
         (env.SunColorR, env.SunColorG, env.SunColorB) = (light.LightColor.R, light.LightColor.G, light.LightColor.B);
         if (Numbers("--fx-sun") is [var az, var el])
@@ -520,6 +529,27 @@ public partial class FxShowcase : Node3D
                 mesh.Position = Off(ex, ey) * 420f;
             }
         }
+    }
+
+    // A warp gate in front of the camera as it stands now.
+    private void AddGate()
+    {
+        if (!_args.TryGetValue("--fx-gate", out string? style))
+            return;
+        var at = Numbers("--fx-gate-at") is { Length: 3 } v ? v : [0f, 0f, 150f];
+        Vector3 ahead =
+            new Basis(Vector3.Up, Mathf.DegToRad(-at[0]))
+            * new Basis(Vector3.Right, Mathf.DegToRad(at[1]))
+            * Vector3.Forward;
+        Vector3 mouth = new Basis(Vector3.Up, Mathf.DegToRad(Number("--fx-gate-turn", 20f))) * -ahead;
+        AddChild(
+            new AlephView
+            {
+                Style = style == "brown" ? AlephStyle.Brown : AlephStyle.Blue,
+                Position = _cam.GlobalTransform * (ahead * at[2]),
+                Quaternion = new Quaternion(Vector3.Up, (_cam.GlobalBasis * mouth).Normalized()),
+            }
+        );
     }
 
     private void WatchSky(double delta)

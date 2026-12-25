@@ -6,7 +6,8 @@ using Godot;
 // before tonemapping and under the HUD.
 //
 // The glare measures how much of the disc is really visible from the depth buffer, so it shrinks and comes
-// back as a rock, station or ship crosses the sun, exactly along its outline. The exposure is worked out on
+// back as a rock, station or ship crosses the sun, exactly along its outline. Warp gates are not in that buffer:
+// AlephView works out how much their throats hide. The exposure is worked out on
 // the CPU (the sky needs it before the depth buffer exists) from the same rough spheres bolts are clipped by.
 public partial class SunGlare : MeshInstance3D
 {
@@ -27,6 +28,9 @@ public partial class SunGlare : MeshInstance3D
 
     // Angular radius of the disc in radians.
     public float DiscRadius { get; set; }
+
+    // Share of the disc that gets past the throats of warp gates, as of the last Track.
+    public float GatesClear { get; private set; } = 1f;
 
     private readonly ShaderMaterial _mat = new()
     {
@@ -81,6 +85,8 @@ public partial class SunGlare : MeshInstance3D
             inView = 1f - Mathf.SmoothStep(-0.1f, EdgeReach, outside / half.Length());
             if (inView > 0f && _world != null)
                 clear = _world.Bolts.SunVisibility(cam.GlobalPosition, Sun.SkyDirection);
+            GatesClear = inView > 0f ? AlephView.LightPast(cam.GlobalPosition, Sun.SkyDirection, DiscRadius) : 1f;
+            _mat.SetShaderParameter("gates_clear", GatesClear);
             _mat.SetShaderParameter("sun_at", at);
             _mat.SetShaderParameter("to_sun", Sun.SkyDirection);
             _mat.SetShaderParameter("half_view", half);
@@ -90,7 +96,7 @@ public partial class SunGlare : MeshInstance3D
         }
         Visible = inView > 0f;
 
-        float target = _strength * inView * clear;
+        float target = _strength * inView * clear * GatesClear;
         float seconds = target > _dazzle ? CloseSeconds : OpenSeconds;
         float next = Mathf.Lerp(target, _dazzle, Mathf.Exp(-delta / seconds));
         if (Mathf.Abs(next - target) < 0.002f)
@@ -118,6 +124,7 @@ public partial class SunGlare : MeshInstance3D
             uniform vec2 half_view = vec2(1.0);
             uniform float disc = 0.01;            // angular radius of the sun
             uniform float strength = 1.0;
+            uniform float gates_clear = 1.0;      // share of it that gets past the warp gates
             uniform float offscreen_clear = 1.0;  // used when no part of the disc is in the picture
 
             varying flat float v_clear;
@@ -135,7 +142,7 @@ public partial class SunGlare : MeshInstance3D
             		seen += step(textureLod(depth_tex, uv, 0.0).r, 0.0); // reversed depth: 0 = nothing drawn
             	}
             	v_clear = total > 0.0 ? seen / total : offscreen_clear;
-            	v_clear *= through_dust(CAMERA_POSITION_WORLD, to_sun);
+            	v_clear *= gates_clear * through_dust(CAMERA_POSITION_WORLD, to_sun);
             }
 
             // Light spread along one line through the sun: thin, brightest near the disc.

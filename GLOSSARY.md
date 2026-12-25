@@ -337,8 +337,9 @@ A dusty sector on screen. The streamed clouds are warped and torn by fractal noi
 sector, together with how much sunlight and skylight reaches each point of it; every frame, half-resolution rays
 are marched through that and stop at the depth buffer, so ships and rocks sink into the dust instead of being
 covered by it. Rocks and stations shade it through a sun-space map of their outlines. It is drawn before anything
-transparent, so engine glows, bolts and gates shine through it undimmed; the sun disc and its glare dim
-themselves (`DustShaders.Extinction`). `dust.amount` and `dust.opacity` set how thick it is and how
+transparent, so engine glows and bolts shine through it undimmed; the sun disc, its glare and warp gates dim
+themselves (`DustShaders.Extinction`). While a gate is on screen the dust is also drawn onto Godot's screen copy, which
+the gate's lens bends. `dust.amount` and `dust.opacity` set how thick it is and how
 far radar reaches through it, `dust.density` the drawn thickness alone. `dust.color`, the sun's keys and
 `dust.brightness` set how bright it is. Needs the RenderingDevice, like the nebula: no dust when headless.
 - **Frequency:** Common
@@ -357,7 +358,7 @@ far radar reaches through it, `dust.density` the drawn thickness alone. `dust.co
 What the sun does inside the camera: glare, aperture rays, lens reflections, and an exposure that closes down
 so stars and nebula fade while the sun is in view. One full-screen additive pass before tonemapping, under the
 HUD. It counts how much of the disc is uncovered in the depth buffer, so it follows the outline of whatever
-crosses the sun. Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
+crosses the sun; a warp gate's throat hides it too (`AlephView.LightPast`). Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/Sun.cs` — the disc; `client/scripts/SunGlare.cs` — the glare and the exposure
