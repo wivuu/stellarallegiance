@@ -551,6 +551,11 @@ else
             && !DockRules.ClassAllowed(shipyardMask, (byte)StationClassId.Garrison)
             && !DockRules.ClassAllowed(shipyardMask, DockRules.UnknownStationClass)
     );
+    Check(
+        "dockrules: a ripcord receiver has no bay, whatever the mask says",
+        !DockRules.ClassAllowed(0, (byte)StationClassId.Ripcord)
+            && !DockRules.ClassAllowed(1 << (int)StationClassId.Ripcord, (byte)StationClassId.Ripcord)
+    );
 
     // Two doors on the cube base: a big one carved into the +X face, a small one into −X.
     var bigDoor = SquareDoor(new Vec3(1, 0, 0), new Vec3(-1, 0, 0), 7f);

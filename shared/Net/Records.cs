@@ -42,7 +42,7 @@ public static class InputFlags
     public const byte Cloak = 64; // cloak engaged: a held LEVEL (the toggle latch), sent every tick; bit 128 is free
 }
 
-// One ship snapshot record (78 bytes). Position is raw f32 and rotation a 20-bit smallest-three
+// One ship snapshot record (79 bytes). Position is raw f32 and rotation a 20-bit smallest-three
 // quaternion (exact enough to render a remote hull off directly — see the Pos comment below);
 // rates/power/health are f16 (WireQuant), whose budget only feeds interpolation tangents and HUD;
 // the resource pools are exact (see Pools).
@@ -92,6 +92,7 @@ public partial struct ShipRecord
     public byte MineAmmo;
     public byte ProbeAmmo;
     public byte FuelPodAmmo;
+    public byte RipcordLeft; // ripcord countdown left, in 0.2 s steps (rounded up); 0 = not ripcording
 
     // The pools the FIRE PHASE of LastInputTick started with (after that tick's ammo step) — not the
     // end-of-tick pools (ShipResources' tick order). The owner reconciles its prediction ring against
@@ -643,4 +644,5 @@ public partial struct WorldConfigWire
     public bool DebugFreezeBrain;
     public bool DebugNoFire;
     public bool FogOfWar;
+    public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance
 }

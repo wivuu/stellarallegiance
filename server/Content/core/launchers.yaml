@@ -286,3 +286,15 @@ launchers:
     fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [probe-3]
+  # Ripcord Probe dispenser: listed after the EWS line, because the FIRST probe launcher names the
+  # cargo item a probe bay falls back to.
+  - id: ripcord-probe-dispenser-1
+    name: Ripcord Probe Dispenser
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: ripcord-probe-1
+    weapon-id: 34
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [ripcord-1]

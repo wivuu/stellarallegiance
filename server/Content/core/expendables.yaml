@@ -480,6 +480,25 @@ probes:
     hit-points: 25
     hit-radius: 4
     signature: 0.67
+  # Ripcord Probe — a deployed buoy ships can jump to (the ripcord ability). It shares the one probe
+  # dispenser with the EWS line, so a ship carries one or the other. It sees only its surroundings
+  # and lives a quarter as long. ripcord-multiplier omitted = world.yaml's ripcord.probe-multiplier.
+  - id: ripcord-probe-1
+    name: Ripcord Probe
+    description: Deployable jump point for friendly ships. Destructible; expires after 5 minutes.
+    cargo-id: 7
+    mass: 2
+    load-time: 5.5
+    charges-per-pack: 1
+    glyph: "◎"
+    model-name: ews-probe    # the EWS mesh for now
+    model-size: 8.0
+    lifespan: 300
+    sight-radius: 1200
+    hit-points: 25
+    hit-radius: 4
+    signature: 1.0
+    abilities: [ripcord]
 
 fuels:
   # Auxiliary afterburner fuel carried in the hold. Pure cargo (nothing is fired or deployed):

@@ -1684,6 +1684,10 @@
             "type": "integer",
             "description": "Runtime extension: how long a constructor drone holds nose-locked at the rock\u0027s standoff shell before creeping in to build THIS station, in seconds. Omit-when-default (serialized kebab-case as align-time-seconds); 0 resolves to the stock default at projection. Pairs with the inherited BuildTimeSeconds (how long the build sphere runs)."
           },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for ships jumping to this station (0.5 = twice as fast). Only valid with the ripcord ability; 0/omitted takes the world\u0027s ripcord.station-multiplier. Projected onto BaseDef.RipcordMult."
+          },
           "id": {
             "type": "string",
             "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
@@ -2586,6 +2590,10 @@
           "model-size": {
             "type": "number",
             "description": "Client visual normalization length for the probe model, in u (projected onto WeaponDef.ProbeModelSize). 0/omitted keeps the client\u0027s guard default."
+          },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for ships jumping to this probe. Only valid with the ripcord ability; 0/omitted takes the world\u0027s ripcord.probe-multiplier (projected onto WeaponDef.ProbeRipcordMult)."
           },
           "id": {
             "type": "string",

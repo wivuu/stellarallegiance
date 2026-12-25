@@ -837,6 +837,7 @@ public static class Frames
                 DebugNoFire = content.World.DebugNoFire,
                 // EyeballMultiplier stays server-side only — deliberately NOT streamed.
                 FogOfWar = content.World.FogOfWar,
+                RipcordMinDistance = content.World.Ripcord.MinDistance,
             },
             Techs = content.Techs,
             Developments = content.Developments,

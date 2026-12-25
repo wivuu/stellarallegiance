@@ -52,6 +52,7 @@ public static class Protocol
     public const byte MsgHangarIntent = HangarIntentMessage.MsgId;
     public const byte MsgCrewSeat = CrewSeatMessage.MsgId;
     public const byte MsgTurretInput = TurretInputMessage.MsgId;
+    public const byte MsgRipcord = RipcordMessage.MsgId;
 
     // ---- server -> client ----
     public const byte MsgWelcome = WelcomeMessage.MsgId;
@@ -88,6 +89,7 @@ public static class Protocol
     public const byte MsgCrew = CrewMessage.MsgId;
     public const byte MsgTurrets = TurretsMessage.MsgId;
     public const byte MsgServerNotice = ServerNoticeMessage.MsgId;
+    public const byte MsgRipcordFx = RipcordFxMessage.MsgId;
 
     // ---- MsgInput flags byte ----
     public const byte FlagFiring = InputFlags.Firing;

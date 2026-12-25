@@ -820,7 +820,7 @@ The pools entering tick T+1 are exactly the pools leaving tick T. Deterministic 
   - `server/Sim/Simulation.Firing.cs` — `TryFire`/`TryFireTurrets` gate each mount through `TrySpendShot`
   - `client/scripts/ResourceMirror.cs` — the client mirror (see [[Resource Mirror (client prediction)]])
   - `client/scripts/world/BoltRenderer.cs` — remote replay of step 4 off a row's `Pools`
-  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 78-byte record)
+  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 79-byte record)
   - `tests/AmmoEnergyTest`, `tests/ResourcePredictTest` — the determinism + derivation-invariant guards
 - **Related:** [[Energy Pool]], [[Ammo Pool & Ammo Pack]], [[Cloak]], [[Resource Mirror (client prediction)]], [[Flight Model]], [[Held-Input Replay]], [[Per-Ship Weapon Loadout (mount overrides)]]
 - **Notes:** Protocol 44 (`ShipRecord` 67 → 78 B). Shields are NOT in `ShipPools` — they're a separate,

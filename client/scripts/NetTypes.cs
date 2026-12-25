@@ -69,6 +69,7 @@ namespace StellarAllegiance.Net
         public byte MineAmmo; // mine fields left in the dispenser
         public byte ProbeAmmo; // recon probes left in the dispenser
         public byte FuelPodAmmo; // reserve fuel pods in the hold (auto-consumed when the tank empties mid-boost)
+        public byte RipcordLeft; // ripcord countdown left in 0.2 s steps (0 = not ripcording)
 
         // Energy / magazine / ammo-pack charges / cloak level (equipment PR), EXACT off the wire — the
         // pools the fire phase of LastInputTick STARTED with (after that tick's ammo step), not the

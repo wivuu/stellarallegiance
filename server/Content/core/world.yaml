@@ -168,6 +168,22 @@ salvage:
   lifetime-seconds: 180      # an uncollected item expires (sortie-scale litter, not permanent)
   max-items-per-sector: 64   # oldest expires first; keeps the per-sector frame's u8 count honest
 
+# Ripcord: the emergency jump. A pilot picks a sector, the server picks a receiver there (a station or
+# deployed probe with the ripcord ability), the ship drifts for a countdown, then appears at it.
+# Countdown = base-delay-seconds × the receiver's ripcord-multiplier (or the default for its kind
+# below) × the team's ripcord-time attribute. Server-side only, except min-distance (streamed).
+ripcord:
+  enabled: true              # false refuses every ripcord request
+  base-delay-seconds: 10
+  station-multiplier: 1.0    # stations that author no ripcord-multiplier
+  probe-multiplier: 1.5      # probes that author none: a probe is the slower, cheaper way in
+  min-distance: 1500         # u, a receiver in your own sector nearer than this is not offered
+  arrival-standoff: 60       # u from a probe the ship appears at
+  arrival-clearance: 25      # u of free space an arrival point needs
+  arrival-candidates: 12     # arrival points tried before taking the least-bad one (1..64)
+  spin-yaw: 0.12             # slow involuntary turn during the countdown, as stick input
+  spin-roll: 0.08
+
 # Map seeding: ONE shared default set per asteroid shape (field = shallow disc, belt = flattened
 # ring), applied to any sector by its declared `asteroids` kind, plus team-base placement — counts
 # derive from filled area, so density (spacing) is invariant to sector size — plus the ROCK-CLASS

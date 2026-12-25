@@ -1141,6 +1141,7 @@ public sealed class FrameApplier
             row.MineAmmo = rec.MineAmmo;
             row.ProbeAmmo = rec.ProbeAmmo;
             row.FuelPodAmmo = rec.FuelPodAmmo;
+            row.RipcordLeft = rec.RipcordLeft;
             row.ThreatLock = rec.ThreatLock;
             row.SectorId = rec.Sector;
             row.PosX = rec.Pos.X;

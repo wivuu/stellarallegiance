@@ -248,6 +248,19 @@ public partial struct TurretInputMessage
     public byte Flags; // TurretAim.FlagFiring
 }
 
+// Start or cancel a ripcord (the emergency jump to a team receiver). The server picks the target, runs
+// the countdown (ShipRecord.RipcordLeft) and moves the ship; it refuses with a chat notice.
+[WireMessage(20)]
+public partial struct RipcordMessage
+{
+    public byte Mode;
+    public uint Sector; // ModeSector: the sector to arrive in; otherwise 0
+
+    public const byte ModeCancel = 0;
+    public const byte ModeSector = 1; // the best receiver in Sector
+    public const byte ModeNearest = 2; // the nearest receiver by route
+}
+
 // ---- server -> client -------------------------------------------------------------------------
 
 // The handshake: version + identity + reconnect token + the world statics this client may see
@@ -608,4 +621,22 @@ public partial struct ServerNoticeMessage
 
     public const byte KindNone = 0;
     public const byte KindUpdatePending = 1;
+}
+
+// One-shot ripcord flash: sent once where the ship leaves and once where it arrives. Lossy and fog-gated
+// like MsgChaff — a missed one costs only the effect.
+[WireMessage(35)]
+public partial struct RipcordFxMessage
+{
+    public ulong ShipId;
+    public byte Team;
+    public ushort Sector;
+
+    [Wire(WireEnc.Pos)]
+    public Vec3 Pos;
+
+    public byte Phase;
+
+    public const byte PhaseDepart = 0;
+    public const byte PhaseArrive = 1;
 }

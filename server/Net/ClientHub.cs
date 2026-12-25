@@ -50,7 +50,7 @@ public sealed partial class ClientHub
     // cadence tick-to-tick; the per-ship bit is computed once per tick in AfterStep and keyed by
     // ShipId (the ships list is index-unstable — despawns compact it). MovingFullRateRadius
     // additionally promotes movers inside that radius to the FULL cadence (0 = off); a promoted
-    // mid->full mover costs ~+1.8 KB/s (78 B x 22.5 extra ticks/s). A handful of movers at mid (or
+    // mid->full mover costs ~+1.8 KB/s (79 B x 22.5 extra ticks/s). A handful of movers at mid (or
     // full) rate is negligible bandwidth; cross-sector movers stay coarse (radar blips).
     private static readonly float MovingEnterSpeed = EnvF("SIM_MOVING_SPEED_ENTER", 2.0f);
     private static readonly float MovingExitSpeed = EnvF("SIM_MOVING_SPEED_EXIT", 1.0f);

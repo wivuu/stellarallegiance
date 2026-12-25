@@ -1998,7 +1998,7 @@ public sealed partial class Simulation
         }
         else
             foreach (var b in World.Bases)
-                if (b.Team == s.Team)
+                if (b.Team == s.Team && HasBay(b))
                 {
                     basePos = b.Pos;
                     sector = b.SectorId;
@@ -2092,6 +2092,9 @@ public sealed partial class Simulation
     private readonly byte[] _stationClassByBaseType = new byte[256];
 
     private byte StationClassOfBaseType(byte typeId) => _stationClassByBaseType[typeId];
+
+    // Can an unrestricted hull launch from and dock at this base? False only for a ripcord receiver.
+    private bool HasBay(in World.BaseSite b) => DockRules.ClassAllowed(0, StationClassOfBaseType(b.BaseTypeId));
 
     // The hull's authored launch/dock restriction (ShipClassDef.LaunchClassMask); 0 = unrestricted.
     // Unknown classes (pods, raw test hulls) resolve 0, so every non-player path stays untouched.

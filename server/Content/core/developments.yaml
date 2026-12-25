@@ -413,3 +413,12 @@ developments:
     tech-only: true
     required-techs: [supremacy-adv, lt-booster-1, booster-3]
     granted-techs: [hvy-booster]
+  - id: dev-ripcord
+    name: Ripcord Relays
+    description: "Certify the Teleport Receiver station and the Ripcord Probe."
+    group: EQUIPMENT
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [ripcord-1]

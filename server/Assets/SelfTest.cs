@@ -171,6 +171,7 @@ public static class SelfTest
         // doors + launch exits so constructor-built forward bases can be docked/launched through. Same
         // structural checks as the garrison, radius-relative (a base may author fewer sub-hulls than the
         // garrison's 8, so only assert >= 2 — a real compound decomposition, not a single shrink-wrap).
+        // A ripcord receiver is the exception: no doors, and its one exit is where ships arrive.
         foreach (var bd in content.Bases)
         {
             byte t = bd.BaseTypeId;
@@ -183,7 +184,13 @@ public static class SelfTest
             Check($"world: base type {t} ({bd.Name}) hull loaded", world.BaseHullOf(t) is { Planes.Length: > 0 });
             Check($"world: base type {t} has compound sub-hulls (got {subs.Length}, expect >= 2)", subs.Length >= 2);
             Check($"world: base type {t} has >= 1 docking exit", exits.Length >= 1);
-            Check($"world: base type {t} has >= 1 dock door", doors.Length >= 1);
+            bool receiver = content.StationCatalog.Any(s =>
+                s.BaseTypeId == t && s.StationClass == (byte)StationClassId.Ripcord
+            );
+            if (receiver)
+                Check($"world: base type {t} is a ripcord receiver with no dock door", doors.Length == 0);
+            else
+                Check($"world: base type {t} has >= 1 dock door", doors.Length >= 1);
             for (int i = 0; i < exits.Length; i++)
             {
                 Approx($"world: base type {t} exit {i} axis is unit", exits[i].Dir.Length(), 1f, 1e-3f);

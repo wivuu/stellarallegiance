@@ -20,7 +20,7 @@
 #  loaded separately at boot (SIM_WORLD / --world overrides it).
 # =====================================================================
 
-version: "2026.09.27-equipment"
+version: "2026.12.25-ripcord"
 
 catalog:
   - hulls.yaml

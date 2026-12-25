@@ -37,6 +37,7 @@ public sealed class DefsApplier
             DebugNoFire = d.World.DebugNoFire,
             FogOfWar = d.World.FogOfWar,
         };
+        cfg.Ripcord.MinDistance = d.World.RipcordMinDistance;
         _defs.Load(
             d.Ships,
             d.Weapons,
