@@ -109,32 +109,39 @@ public partial class LoadoutPreview : SubViewportContainer
         };
         AddChild(_viewport);
 
-        // The sub-world needs its own lighting: cool ambient so the dark side stays
-        // readable, a warm key from camera-left, and a cyan rim from behind for the
-        // hologram-bay read.
         _cam = new Camera3D
         {
             Fov = Fov,
             Near = 0.1f,
             Far = 200f,
-            Environment = new Godot.Environment
-            {
-                AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = new Color(0.35f, 0.45f, 0.55f),
-                AmbientLightEnergy = 0.9f,
-            },
+            Environment = Ambient(),
         };
         _viewport.AddChild(_cam);
+        AddLights(_viewport);
 
+        PlaceCamera();
+    }
+
+    // The sub-world needs its own lighting: cool ambient so the dark side stays
+    // readable, a warm key from camera-left, and a cyan rim from behind for the
+    // hologram-bay read. PartPicture uses the same.
+    internal static Godot.Environment Ambient() =>
+        new()
+        {
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.35f, 0.45f, 0.55f),
+            AmbientLightEnergy = 0.9f,
+        };
+
+    internal static void AddLights(Node world)
+    {
         var key = new DirectionalLight3D { LightColor = new Color(1f, 0.92f, 0.8f), LightEnergy = 1.2f };
         key.RotationDegrees = new Vector3(-35f, 40f, 0f);
-        _viewport.AddChild(key);
+        world.AddChild(key);
 
         var rim = new DirectionalLight3D { LightColor = DesignTokens.TeamAccentBase, LightEnergy = 0.5f };
         rim.RotationDegrees = new Vector3(20f, 200f, 0f);
-        _viewport.AddChild(rim);
-
-        PlaceCamera();
+        world.AddChild(rim);
     }
 
     // Swap the previewed hull. Frees the old model, builds the new one at the origin via

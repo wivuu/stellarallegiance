@@ -1,10 +1,11 @@
-// The GLSL behind a dusty sector. Four steps, in the order they run:
+// The GLSL behind a dusty sector. The steps, in the order they run:
 //   Detail     once:       a small tiling 3D noise that breaks the clouds up close to the camera
 //   Density    per sector: the streamed clouds, warped and torn by fractal noise, into a 3D texture
 //   Light      per sector: how much sunlight and skylight reaches each point of that texture
 //   March      per frame:  half-resolution rays through the result, stopped by the depth buffer
 //   Denoise    per frame:  averages out the pattern March offsets its rays with
 //   Composite  per frame:  onto the full-resolution picture, following the edges in the depth buffer
+//   CoverCopy  per frame:  the same onto the copy of the picture that a warp gate's lens bends
 // The noise hashes integers, so every GPU grows the same clouds.
 public static class DustShaders
 {
@@ -353,8 +354,8 @@ public static class DustShaders
             void main() { gl_Position = vec4(vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1) * 4.0 - 1.0, 0.0, 1.0); }
             """;
 
-    // Blended as picture * a + rgb.
-    public const string Composite =
+    // The dust over one pixel of the full picture, which becomes picture * a + rgb.
+    private const string Upsample =
         FullDepth
         + View
         + """
@@ -362,11 +363,9 @@ public static class DustShaders
             layout(set = 0, binding = 0) uniform sampler2D dust;
             layout(set = 0, binding = 1) uniform sampler2D depth_half;
             layout(set = 0, binding = 2) uniform DEPTH_TEXTURE depth_tex;
-            layout(location = 0) out vec4 result;
-            void main() {
-                ivec2 at = ivec2(gl_FragCoord.xy);
+            vec4 dust_over(ivec2 at) {
                 float z = distance_of(texelFetch(depth_tex, at, 0).r);
-                vec2 h = gl_FragCoord.xy * 0.5 - 0.5;
+                vec2 h = (vec2(at) + 0.5) * 0.5 - 0.5;
                 ivec2 base = ivec2(floor(h));
                 vec2 f = h - vec2(base);
                 vec4 sum = vec4(0.0);
@@ -379,27 +378,59 @@ public static class DustShaders
                     sum += texelFetch(dust, q, 0) * w;
                     total += w;
                 }
-                result = sum / total;
+                return sum / total;
+            }
+
+            """;
+
+    public const string Composite =
+        Upsample
+        + """
+            layout(location = 0) out vec4 result;
+            void main() { result = dust_over(ivec2(gl_FragCoord.xy)); }
+            """;
+
+    // Godot copies the picture for hint_screen_texture before any dust is drawn.
+    public const string CoverCopy =
+        Upsample
+        + """
+            layout(local_size_x = 8, local_size_y = 8) in;
+            layout(rgba16f, set = 0, binding = 3) uniform restrict image2D picture;
+            void main() {
+                ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+                if (any(greaterThanEqual(at, push.size.xy))) return;
+                vec4 under = imageLoad(picture, at), over = dust_over(at);
+                imageStore(picture, at, vec4(under.rgb * over.a + over.rgb, under.a));
             }
             """;
 
-    // For Godot's own shaders: how much of the light from infinitely far along "dir" reaches "from". Meant for
-    // vertex(), a few samples per frame. Feed it with DustVolumes.Sector.FeedTo.
+    // For Godot's own shaders: how much of the light from infinitely far along "dir", or from a point, reaches
+    // "from". Meant for vertex(), a few samples per frame. Feed it with DustVolumes.Sector.FeedTo.
+    // March wears the clouds thinner with its fine detail; dust_left does the same with the detail's average.
     public const string Extinction = """
         uniform sampler3D dust_volume : filter_linear, repeat_disable;
         uniform vec3 dust_min;
         uniform vec3 dust_size = vec3(1.0);
         uniform float dust_extinction = 0.0;
-        float through_dust(vec3 from, vec3 dir) {
+        float dust_left(float density) {
+        	const float bite = 0.6 * (1.0 - 0.601);
+        	return clamp((density - bite * (1.0 - density * 0.55)) / (1.0 - bite * 0.7), 0.0, 1.0);
+        }
+        float through_dust_within(vec3 from, vec3 dir, float reach, int steps) {
         	if (dust_extinction <= 0.0) return 1.0;
         	vec3 t0 = (dust_min - from) / dir, t1 = (dust_min + dust_size - from) / dir;
         	vec3 lo = min(t0, t1), hi = max(t0, t1);
-        	float start = max(max(lo.x, lo.y), max(lo.z, 0.0)), end = min(min(hi.x, hi.y), hi.z);
+        	float start = max(max(lo.x, lo.y), max(lo.z, 0.0)), end = min(min(min(hi.x, hi.y), hi.z), reach);
         	if (end <= start) return 1.0;
         	float sum = 0.0;
-        	for (int i = 0; i < 40; i++)
-        		sum += textureLod(dust_volume, (from + dir * mix(start, end, (float(i) + 0.5) / 40.0) - dust_min) / dust_size, 0.0).r;
-        	return exp(-sum / 40.0 * (end - start) * dust_extinction);
+        	for (int i = 0; i < steps; i++)
+        		sum += dust_left(textureLod(dust_volume, (from + dir * mix(start, end, (float(i) + 0.5) / float(steps)) - dust_min) / dust_size, 0.0).r);
+        	return exp(-sum / float(steps) * (end - start) * dust_extinction);
+        }
+        float through_dust(vec3 from, vec3 dir) { return through_dust_within(from, dir, 1e6, 40); }
+        float through_dust_to(vec3 from, vec3 to) {
+        	float reach = max(distance(from, to), 0.001);
+        	return through_dust_within(from, (to - from) / reach, reach, 16);
         }
         """;
 }

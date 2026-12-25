@@ -43,10 +43,7 @@ public partial class PredictionController : Node3D
         public Vector3 Pos;
         public Vector3 Vel;
         public Vector3 Dir;
-        public float LifeSec;
-        public float BoltRadius; // client bolt-mesh dims from the firing weapon (0 = client default)
-        public float BoltLength;
-        public bool IsHeal; // ER Nanite healing gun → green tracer (WorldRenderer tints off this)
+        public WeaponDef Weapon; // the gun that fired it: flight life and look
     }
 
     private struct Entry
@@ -205,6 +202,7 @@ public partial class PredictionController : Node3D
     public bool TryGetPredictedPools(uint tick, out ShipPools pools) => _mirror.TryGetPredicted(tick, out pools);
 
     private uint _clientTick; // tick last passed to Step (HUD cooldown readout keys off it)
+    public uint PredictedTick { get; private set; } // the last tick Step ran, in server ticks
     private readonly List<PredictedShot> _shotsOut = new(); // reused per-Step fire output (0, 1, or twin bolts)
     private readonly List<Entry> _buffer = new();
 
@@ -495,7 +493,8 @@ public partial class PredictionController : Node3D
             System.Array.Resize(ref _mountLastFire, slots.Count);
         for (int i = 0; i < slots.Count; i++)
             if (
-                slots[i].weapon is { Kind: WeaponKind.Bolt } w
+                slots[i].weapon is { } w
+                && w.Kind.IsGun()
                 && FireCadence.MountFires(row.LastFireTick, _mountLastFire[i], w.FireIntervalTicks)
             )
                 _mountLastFire[i] = row.LastFireTick;
@@ -620,6 +619,7 @@ public partial class PredictionController : Node3D
     // wait for. The returned list is reused between calls; consume it before the next Step.
     public IReadOnlyList<PredictedShot> Step(ShipInputState input, uint clientTick)
     {
+        PredictedTick = clientTick;
         _shotsOut.Clear();
         _clientTick = clientTick;
         _prevState = _state;
@@ -716,10 +716,7 @@ public partial class PredictionController : Node3D
                     Pos = ShipMath.ToGodot(mp),
                     Vel = ShipMath.ToGodot(mv),
                     Dir = ShipMath.ToGodot(shotDir), // fired direction, for tracer orientation (not skewed by strafe)
-                    LifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt,
-                    BoltRadius = weapon.BoltRadius,
-                    BoltLength = weapon.BoltLength,
-                    IsHeal = weapon.IsHealing,
+                    Weapon = weapon,
                 }
             );
         }

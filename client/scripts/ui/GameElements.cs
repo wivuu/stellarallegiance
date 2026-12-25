@@ -15,6 +15,7 @@ public partial class LoadoutSlot : PanelContainer
     private Label _slot = null!;
     private Label _name = null!;
     private Label _stats = null!;
+    private PartPicture? _picture;
 
     public Color Accent = DesignTokens.TeamAccent;
 
@@ -73,9 +74,23 @@ public partial class LoadoutSlot : PanelContainer
         _slot.AddThemeColorOverride("font_color", Accent);
     }
 
-    public void Configure(string slotLabel, string name, string stats)
+    // `model` (a GLB path) puts a picture of the part at the card's right, behind the text so a long stat line
+    // never widens the card.
+    public void Configure(string slotLabel, string name, string stats, string? model = null)
     {
         EnsureBuilt();
+        _picture?.QueueFree();
+        _picture = null;
+        if (model != null)
+        {
+            _picture = new PartPicture(model)
+            {
+                SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            };
+            AddChild(_picture);
+            MoveChild(_picture, 0);
+        }
         _slot.Text = slotLabel;
         _name.Text = name;
         _stats.Text = stats;

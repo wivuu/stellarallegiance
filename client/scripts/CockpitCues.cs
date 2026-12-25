@@ -81,6 +81,34 @@ public sealed class HullCues
     }
 }
 
+// Whether one ship's shield counts as broken, for the world effects: it breaks when its charge runs out, and
+// is whole again only after recovering to RearmFrac. Stock shields recharge under fire, so without that gap a
+// ship being shot at would "break" again at every hit.
+public struct ShieldLatch
+{
+    public const float RearmFrac = 0.1f;
+
+    private bool _seeded;
+
+    public bool Broken { get; private set; }
+
+    // True on the update that breaks the shield. A first sight of an already empty one is not a break, and
+    // nothing is judged while the ship has no shield or its maximum is not known yet.
+    public bool Observe(float shield, float maxShield)
+    {
+        if (maxShield <= 0f)
+            return false;
+        bool down = shield <= maxShield * HullCues.ShieldDownFrac;
+        bool broke = down && !Broken && _seeded;
+        if (down)
+            Broken = true;
+        else if (shield >= maxShield * RearmFrac)
+            Broken = false;
+        _seeded = true;
+        return broke;
+    }
+}
+
 // Why the resource gate refused a cadence-ready gun shot — the HUD's NO ENRG / NO AMMO / LOADING.
 // Declared here (not in ResourceMirror.cs, its main consumer) because it is a plain, dependency-free
 // byte enum: keeping it in this file lets tests/CockpitCuesTest link ONE file for full ResourceCues

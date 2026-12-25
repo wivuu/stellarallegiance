@@ -445,9 +445,7 @@ public static class FactionsContentProjection
             // The Allegiance part model a DROPPED gun is drawn as (assets/parts/<name>.glb). Guns
             // have no in-flight mesh of their own — this is purely the salvage item's look.
             ModelName = w.ModelName ?? "",
-            // Client bolt-mesh dims come from the referenced projectile (0 = client default).
-            BoltRadius = (float)proj.BoltRadius,
-            BoltLength = (float)proj.BoltLength,
+            Look = ProjectBoltLook(proj.Bolt ?? new Factions.BoltLook()),
             // Stage-4 tech paths: the hangar arsenal's lock state (indices into the tech catalog).
             RequiredTechIdx = TechIdxArray(w.RequiredTechs, techIdx),
             // Weapon-tier succession (v43): the techs that retire this tier (hangar hides it once
@@ -460,8 +458,27 @@ public static class FactionsContentProjection
             // Launchers keep 0 — racks and dispensers feed from their magazine and the hold.
             EnergyPerShot = (float)w.EnergyPerShot,
             AmmoPerShot = (ushort)Math.Clamp(w.AmmoPerShot, 0, ushort.MaxValue),
+            BeamRange = (float)w.BeamRange,
+            BeamFullRange = (float)w.BeamFullRange,
         };
     }
+
+    private static BoltLookDef ProjectBoltLook(Factions.BoltLook look) =>
+        new()
+        {
+            Shape = (BoltShape)(byte)look.Shape,
+            Radius = (float)look.Radius,
+            Length = (float)look.Length,
+            Color = ParseColor(look.Color),
+            CoreColor = ParseColor(look.CoreColor),
+            Glow = (float)look.Glow,
+            Halo = (float)look.Halo,
+            Opacity = (float)look.Opacity,
+            Spin = (float)look.Spin,
+            Count = (byte)look.Count,
+            Thickness = (float)look.Thickness,
+            AfterImage = (float)look.AfterImage,
+        };
 
     // A launcher carrying a weapon id projects to a missile-kind WeaponDef: the ballistics come from
     // its referenced Missile expendable, the magazine/cadence/mass from the launcher. Seconds→ticks
@@ -538,7 +555,7 @@ public static class FactionsContentProjection
             def.ModelName = m.ModelName ?? "";
             def.TrailLifetime = (float)m.TrailLifetime;
             def.TrailScale = (float)m.TrailScale;
-            def.TrailColor = ParseTrailColor(m.TrailColor);
+            def.TrailColor = ParseColor(m.TrailColor);
             return def;
         }
 
@@ -609,9 +626,9 @@ public static class FactionsContentProjection
     // ArmDelay), so the runtime gate stays integer-deterministic for PIG replay.
     private static uint LoadTicks(double seconds) => seconds <= 0 ? 0u : (uint)Math.Round(seconds * FlightModel.TickRate);
 
-    // Authored trail tint: 8-digit RRGGBBAA verbatim, or 6-digit RRGGBB promoted to opaque (…FF).
+    // Authored trail or bolt tint: 8-digit RRGGBBAA verbatim, or 6-digit RRGGBB promoted to opaque (…FF).
     // CoreValidator already proved the string is 6/8-digit hex when present.
-    private static uint ParseTrailColor(string? hex)
+    private static uint ParseColor(string? hex)
     {
         if (string.IsNullOrEmpty(hex))
             return 0;

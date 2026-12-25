@@ -179,7 +179,7 @@ win-condition bases die, so a destroyed outpost never ends the match.
   - `server/Sim/Simulation.Constructors.cs` — the drone (FSM Idle→ToRock→Aligning→Approaching→Sinking→Building, buy/charge, brain+steering, completion, orders, build-stream view)
   - `server/Sim/World.cs` — `BaseSite.BaseTypeId`, `_baseModels`/`BaseHullOf`/`BaseRadiusOf`/…, `CreateBase`, `ResetMatchBases`, `GarrisonCount`; `Simulation.cs` — `ApplyBaseDamage` win-condition, per-type collision sweep, `IsConstructorClass`
   - `server/Net/Protocol.cs` — `MsgBuildConstructor=14`, `MsgConstructorBuilds=25`, `MsgRockGone=27`/`BuildRockGone` (rock despawn), `BuildBaseReveal`, `WriteBaseStatic` (+baseTypeId/per-type radius); `server/Content/core/stations.yaml` (outpost) + `hulls.yaml` (constructor)
-  - `client/scripts/BuildSphere.cs` — the enveloping VFX; `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
+  - `client/scripts/BuildSphere.cs` — the enveloping VFX (preview: `FxShowcase --fx=build`); `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
   - `tests/ConstructorTest` — full loop, rock-class gate, win-condition, def flags
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
 - **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
@@ -337,8 +337,9 @@ A dusty sector on screen. The streamed clouds are warped and torn by fractal noi
 sector, together with how much sunlight and skylight reaches each point of it; every frame, half-resolution rays
 are marched through that and stop at the depth buffer, so ships and rocks sink into the dust instead of being
 covered by it. Rocks and stations shade it through a sun-space map of their outlines. It is drawn before anything
-transparent, so engine glows, bolts and gates shine through it undimmed; the sun disc and its glare dim
-themselves (`DustShaders.Extinction`). `dust.amount` and `dust.opacity` set how thick it is and how
+transparent, so engine glows and bolts shine through it undimmed; the sun disc, its glare and warp gates dim
+themselves (`DustShaders.Extinction`). While a gate is on screen the dust is also drawn onto Godot's screen copy, which
+the gate's lens bends. `dust.amount` and `dust.opacity` set how thick it is and how
 far radar reaches through it, `dust.density` the drawn thickness alone. `dust.color`, the sun's keys and
 `dust.brightness` set how bright it is. Needs the RenderingDevice, like the nebula: no dust when headless.
 - **Frequency:** Common
@@ -357,7 +358,7 @@ far radar reaches through it, `dust.density` the drawn thickness alone. `dust.co
 What the sun does inside the camera: glare, aperture rays, lens reflections, and an exposure that closes down
 so stars and nebula fade while the sun is in view. One full-screen additive pass before tonemapping, under the
 HUD. It counts how much of the disc is uncovered in the depth buffer, so it follows the outline of whatever
-crosses the sun. Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
+crosses the sun; a warp gate's throat hides it too (`AlephView.LightPast`). Its strength follows `sun.energy`, its colour `sun.color`, its size `sun.size`.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/Sun.cs` — the disc; `client/scripts/SunGlare.cs` — the glare and the exposure
@@ -656,6 +657,7 @@ default, including a research-migrated one.
   - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment has no flight mass)
   - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats/signature bias), `TryResolveEquipment` (hangar request validation + tier migration)
   - `client/scripts/DefRegistry.cs` (`AllowedEquipment`/`HasEquipmentSlot`/`DefaultEquipmentId`/`EffectiveEquipment`), `ui/LoadoutState.cs`, `ui/ShipLoadout.Hangar.cs` — the hangar's E1 SHIELD / E2 AFTERBURNER / E3 CLOAK rows
+  - `client/scripts/ui/PartPicture.cs` — the picture of each part's model (`EquipmentDef.ModelName`, `client/assets/parts/`) on those rows
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord` (the `MsgSpawn` tail)
 - **Related:** [[Shield]], [[Energy Pool]], [[Cloak]], [[Weapon Tier Migration]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 44. The seven fields equipment replaced — hull `shield-capacity`/`-recharge`/
@@ -688,7 +690,7 @@ interaction.
   - `server/Sim/Simulation.cs` — `ApplyDamage` (single damage seam for all 7 sites), the end-of-Step recharge sweep (per-ship clamp-down), `ShieldsEnabled` test toggle
   - `server/Net/Protocol.cs` — shield f16 rides the ship record + `EquipmentDef`'s shield fields in `MsgDefs`
   - `client/scripts/DefRegistry.cs` — `MaxShield(team, classId, isPod, equipIds, teams)`, the client mirror of `ShieldCapacityFor`
-  - `client/scripts/SystemRing.cs` — cyan SHLD solid arc wrapping the HULL gauge; `client/scripts/ShieldFlash.cs` — hemisphere hit flash
+  - `client/scripts/SystemRing.cs` — cyan SHLD solid arc wrapping the HULL gauge; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
 - **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
@@ -894,6 +896,33 @@ Client-side synthetic representation of ballistic fire (bolts, cannon rounds); n
   - `shared/Defs.cs` — projectile speed/lifetime constants
 - **Related:** [[ShotResolution]], [[Client-Side Hit Sparks]]
 - **Notes:** No server Projectile table — the client synthesizes bolts (and intercepts hit sparks locally), while the server tracks ballistic hits in-memory; the native sim is the sole gameplay path.
+
+### Bolt Look
+How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles.yaml` (shape, size, two colors, glow, halo, opacity, spin, count, thickness), streamed as `WeaponDef.Look`. Shapes: `bolt` (smooth tracer), `twist` (strands wound around a thin core), `drill` (ridged round), `rings` (one or more hollow rings; the ER Nanite fires one per shot), `star` (short spinning star, the Mini-Gun), `beam` (a [[Beam Weapon]]'s line of light, with an `after-image`). Visual only: hits come from the projectile's speed and width.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Content/core/projectiles.yaml` — the looks, every key explained at the top
+  - `shared/Defs.cs` — `BoltLookDef`, `BoltShape` (append only)
+  - `client/scripts/world/BoltModels.cs` — builds one shared mesh and material per look; a new shape is a case here
+  - `client/scripts/BoltRange.cs` — preview without a server: `FxShowcase.tscn -- --fx=bolts --fx-view=fire`
+- **Related:** [[Projectile]], [[Client-Side Hit Sparks]], [[YAML Content Pipeline]]
+- **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
+
+### Beam Weapon
+A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Beam`); the Devastator's Rail Gun is the only one. The ray goes straight along the barrel for `beam-range` units, unmoved by the speed of either ship, and stops at the first rock, station, gate, probe or enemy ship. A ship it destroys doesn't stop it: the beam goes on through. Its damage is full up to `beam-full-range`, then drops evenly to nothing at `beam-range` (`WeaponRules.BeamPower`), and its light dissipates by the same rule. With `can-damage-base`, as on the Rail Gun, it damages the enemy stations it hits. Everything else is as for a bolt gun: mounts, cadence, energy and ammo, turrets, salvage (`WeaponRules.IsGun`).
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Sim/Simulation.Firing.cs` — `FireBolt`, the same cast with everything standing still; damage lands on the next tick
+  - `client/scripts/world/BoltRenderer.cs` — `FireBeam` (what the drawn beam meets), `DrawDueBeams` (other ships' beams wait until their ship is drawn where it fired)
+  - `client/scripts/BeamView.cs` — the line and its after-image: it stays where it was fired and fades over the look's `after-image` seconds
+  - `tests/BeamTest`
+- **Related:** [[Bolt Look]], [[Muzzle Flash]]
+- **Notes:** The lead marker for a beam only makes up for the target being drawn slightly in the past (`RemoteShip.DrawnMs`); there is no lag compensation on the server. Bots aim every gun as if it were a Gat.
+
+### Muzzle Flash
+The burst at a gun for every shot (`client/scripts/MuzzleFlash.cs`), spawned next to the bolt in `BoltRenderer`. It has no settings: colors, brightness and size come from the [[Bolt Look]] of the shot. It is a child of the ship, so it stays on the gun at any speed.
+- **Frequency:** Common
+- **Related:** [[Bolt Look]], [[Projectile]]
 
 ### ShotResolution
 In-memory, server-only ballistic hit record (target ship ID, impact position, time offset) — NOT a wire message (the old STDB `ShotResolution` table is gone).
@@ -1284,7 +1313,7 @@ Client-side extrapolation of ship state between server snapshots to reduce perce
 - **Notes:** Never blocks authority; server snapshot always wins. Remote poses lag by the interp delay, so a hard ship bump may still reconcile — the spring absorbs it; the win is never visibly interpenetrating another ship.
 
 ### Collision Sidecar (`.glb.simmodel`)
-A GLB's BUILT collision model — merged hull planes, hardpoints and compound `COL_` sub-hulls — stored beside it as `<name>.glb.simmodel` in the shared `.simmodel` format. It is the ONLY collision data a packaged client has: Godot's exporter replaces an imported `.glb` by its imported scene (only importer `keep` ships the raw file), so the bytes `SimModel.FromGlb` needs are never in a package. The sidecar stores the face planes `ConvexHull.Build` produced, float for float, so a decoded model resolves contacts bit-identically to one built from the GLB — and to the server, whose own hull cache is the same format (for the same GLB the two files are byte-identical).
+A GLB's BUILT collision model — merged hull planes, hardpoints and compound `COL_` sub-hulls — stored beside it as `<name>.glb.simmodel` in the shared `.simmodel` format. It is the ONLY collision data a packaged client has: Godot's exporter replaces an imported `.glb` by its imported scene (only importer `keep` ships the raw file), so the bytes `SimModel.FromGlb` needs are never in a package. The sidecar stores the face planes `ConvexHull.Build` produced, float for float, so a decoded model resolves contacts bit-identically to one built from the GLB — and to the server, whose own hull cache is the same format (for the same GLB bytes the two files are byte-identical; a packaged server's GLBs are stripped by `tools/glb-geometry`, so there only the key differs).
 - **Frequency:** Domain-specific (packaging / prediction parity)
 - **Key Files:**
   - `shared/Collision/SimModelCodec.cs` — the byte format (`Write` / `TryRead` / `KeyHash`; key = SHA-256 of the GLB + a non-identity pre-rotation)
@@ -1326,7 +1355,7 @@ Reusable snapshot-smoothing engine for any server-controlled streamed entity (re
   - `tests/InterpTest/` — offline harness: real interpolator + real wire quantizers + modelled clocks; the `current` rows are regression-gated, the `baseline` rows are the frozen pre-2026-09 path
   - `server/Net/ClientHub.cs` — AOI distance tiers + motion-based cadence promotion
 - **Related:** [[Render Timeline]], [[Client Prediction]], [[AOI (Area of Interest)]], [[MsgSnapshot]]
-- **Notes:** Wire velocity + LOCAL angular velocity (f16) ride every ship record; rotation extrapolation right-composes yaw→pitch→roll like `FlightModel.Step`. Ship records carry raw f32 position and a 20-bit smallest-three quaternion (`WireEnc.QuatFine`) because a remote hull renders straight off them: the old 0.25 u / 0.17° steps were a visible 20 Hz wobble up close.
+- **Notes:** Wire velocity + LOCAL angular velocity (f16) ride every ship record; rotation extrapolation right-composes yaw→pitch→roll like `FlightModel.Step`. Ship records carry raw f32 position and a 20-bit smallest-three quaternion (`WireEnc.QuatFine`) because a remote hull renders straight off them: the old 0.25 u / 0.17° steps were a visible 30 Hz wobble up close.
 
 ### Render Timeline
 The one playback clock every server-driven entity is rendered on (`MatchClock.RenderMs` / `ServerNowMs`). `RenderMs` advances once per frame by the frame delta Godot reports — under vsync with delta smoothing that is the display cadence, i.e. the instant the frame will be SHOWN — never by a raw `Time.GetTicksMsec()` read (integer ms, sampled whenever the CPU reaches a node: on a loaded machine that scheduling jitter rendered straight into remote ships as a per-frame kink of ~1.4 u at 150 u/s for 2 ms of jitter). `ServerNowMs` maps it onto the server tick axis through ONE offset observed per drained snapshot (`OnSnapshot(tick)` from `WorldRenderer.NetSetMatch`), seeded from the connect burst's freshest tick, converged fast during the first ~2 s (lobby) and thereafter rate-limited to ≤0.5 % so estimator motion can never be a step. The own ship already renders on the same delta-accumulated timeline (`ShipController` accumulator → `PredictionController.RenderAlpha`) and so do bolts (`ProjectileView._elapsed`), so the two-clocks split is gone. Relies on the frame delta being the presentation cadence, which Godot's delta smoothing (`application/run/delta_smoothing`, on by default) provides under vsync — `[interp-stats] delta_snap=NN%` reports whether that holds for a given run/display; with raw deltas the clock is exactly as jittery as the wall clock was (InterpTest `-raw` arms). Movie Maker mode (`--write-movie`/`--fixed-fps`) reports a fixed movie-time delta, so `WorldRenderer` feeds the clock measured wall time there instead.
@@ -1393,6 +1422,48 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 - **Related:** [[Projectile]], [[ShotResolution]], [[VFX]]
 - **Notes:** Client visual interception; server never deletes/reduces health client-side; friendly fire sparks too
 
+### Shield Skin
+What a [[Shield]] looks like: a second skin over the hull's own meshes, invisible until a bolt strikes it. Each hit
+ripples across the hull from the point of impact, with arcs that grow as the charge drops; when the
+charge runs out the skin burns away from the last hit outward. Client visual only.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ShieldSkin.cs` — skin, hits and break: shaders, impact point on the hull, light
+  - `client/scripts/CockpitCues.cs` (`ShieldLatch`) — when a shield counts as broken, and whole again
+  - `client/scripts/world/ShipRenderer.cs` — `TryHitShield`, `ObserveShield` (break + sound)
+  - `client/scripts/world/BoltRenderer.cs` — `CheckBoltImpacts`, which bolt strikes which ship
+- **Related:** [[Shield]], [[Client-Side Hit Sparks]], [[VFX]]
+- **Notes:** A broken shield stays broken until it is back to a tenth of its charge; until then hits spark on the
+  hull. Stock shields recharge under fire, so without that gap every hit would break it again. Tune the look with
+  `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
+  the ripples run over a faint ellipsoid around the pilot instead).
+
+### Rock Spray
+Chips and dust flying off an asteroid where a miner's laser cuts it (`RockSpray.Cutting`) or a constructor
+grinds its way in (`RockSpray.Grinding`). The chips are broken out of that asteroid's own model (its coarsest
+useful detail with a few sides cut off) and wear its textures and per-rock tint, so they match every rock type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `client/scripts/RockSpray.cs` — the chips, built once per asteroid model at startup, and the dust
+  - `client/scripts/MiningBeam.cs` / `client/scripts/world/ConstructionRenderer.cs` — where it is aimed
+  - `client/scripts/RockWaves.cs` — the rock's surface rippling around a laser's cut, within 150 units of the camera
+- **Related:** [[Rock Class / Ore (Mining)]], [[Miner (AI ore drone)]], [[VFX (Visual Effects)]]
+- **Notes:** Preview with `FxShowcase --fx=debris` (`--fx-by=drone`, `--fx-rock=carbon-hunk`).
+
+### Hull Damage
+How battered a ship looks, client visual only. A hit on bare hull throws sparks and leaves a glowing spot; scorch marks
+add up below 80% hull, smoke starts below 50%, and below 25% it thickens and the marks spark and smoulder. All of it
+fades as the hull is repaired.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/HullDamage.cs` — marks, embers, smoke, and where a hit meets the hull
+  - `client/scripts/HullHit.cs` — the flash and sparks of one hit
+  - `client/scripts/world/ShipRenderer.cs` — `HitHull`, `ObserveHull` (feeds it the snapshot's hull)
+- **Related:** [[Shield Skin]], [[Client-Side Hit Sparks]], [[VFX]]
+- **Notes:** A mark goes where a shot was just seen to land; damage with no visible hit (missiles, mines, the sector
+  edge, a ship first seen damaged) gets a place derived from the ship's id. It hangs under `ShipModel`, so first person
+  shows only the sparks. A cloaked ship doesn't smoke or smoulder. Tune the look with `FxShowcase --fx=damage`.
+
 ### VFX (Visual Effects)
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
@@ -1400,9 +1471,11 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
-  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun)
+  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields, `--fx=damage` at bare hulls)
   - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
-  - `client/scripts/HitFlash.cs` — hull damage flash
+  - `client/scripts/HitFlash.cs` — flash of a hit on a rock, station or probe, and of a healing shot
+  - `client/scripts/HullHit.cs` / `HullDamage.cs` — hits on a bare hull and lasting damage (see [[Hull Damage]])
+  - `client/scripts/ShieldSkin.cs` — shield hit ripples and break (see [[Shield Skin]])
   - `client/scripts/Sun.cs` / `SunGlare.cs` — the sun's disc, and what it does in the camera (see [[Sun Glare]])
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]
 - **Notes:** Hooked into AddBolt/DeleteShip collision checks; spatial audio tied to world position
@@ -1804,7 +1877,8 @@ package) and the launcher's **STABLE / BETA** preference (BETA = also GitHub pre
 containing `-`); a game server's equivalent is `SIM_UPDATE_PRERELEASE` (see [[Server Auto-Update]]).
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `.github/workflows/release.yml` (`prepare → package ×3 + package-server ×2 → server-image → publish`),
+  - `.github/workflows/release.yml` (`prepare → import → package ×3 + package-server ×2 → server-image → publish`; the client half is
+    `package-clients.yml`),
     `scripts/package-clients.ps1` / `scripts/package-server.ps1` (the packaging entry points, CI and local),
     `.github/workflows/package-dryrun.yml` / `server-update-dryrun.yml`
   - `launcher/Core/Update/VelopackUpdateService.cs` — `GithubSource`, or `--launcher-feed=<dir|url>` for a

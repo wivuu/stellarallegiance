@@ -91,10 +91,10 @@ instead, either set `SIM_AUTO_UPDATE=warn` explicitly and update by hand, or mou
 and `/var/tmp` as tmpfs (or volumes) rather than making the whole root writable, and accept that every
 update re-downloads without a persistent `/var/tmp/velopack` cache.
 
-**Disk footprint.** The server payload is small (~29 MB binary + ~185 MB of GLB assets), but a fresh
-container's first update is still a full ~200 MB download — there's nothing cached yet to diff against.
-Runtime disk settles around ~850 MB after that first update: the image itself, the extracted run
-directory, the new AppImage, and one cached package.
+**Disk footprint.** The server payload is small (~36 MB of binary and data + ~10 MB of models without textures).
+A fresh container's first update is a full ~25 MB download — there's nothing cached yet to diff against. A new
+container uses ~80 MB beside the image layers (the AppImage and the extracted run directory); an update adds
+the new AppImage and one cached package.
 
 ## Railway (two separate projects)
 
@@ -104,9 +104,12 @@ community can run one centralized lobby (or one per community) while members ind
 game servers. Both services honor Railway's injected `PORT`.
 
 Both Dockerfiles build from the **repo root** (`server/Dockerfile` needs it for the `shared/`
-project reference; `public-lobby/Dockerfile` matches for uniformity). `railway up` tars the git
-root and won't read a subdirectory config, so each service just sets `RAILWAY_DOCKERFILE_PATH` to
-point at its Dockerfile — no Root Directory setting needed.
+project reference; `public-lobby/Dockerfile` matches for uniformity). Each service sets
+`RAILWAY_DOCKERFILE_PATH` to point at its Dockerfile — no Root Directory setting needed.
+
+Deploy with the `aspire do` steps below, not a bare `railway up`: Railway refuses the whole repo as too
+large (326 MB was rejected on 2026-12-24). The deploy steps upload only the files that service's
+Dockerfile copies, and send the game server's models as collision geometry without textures.
 
 Give both services a **healthcheck** on `/health` (service Settings → Deploy → Healthcheck Path;
 each serves one on `PORT`). Railway then keeps the old deployment serving until the new one

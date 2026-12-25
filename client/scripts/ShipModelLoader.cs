@@ -55,6 +55,10 @@ public static class ShipModelLoader
     // telling it apart from the cosmetics parented beside it (glow, trail, beacons, barrels).
     public const string HullMeta = "ship_hull";
 
+    // Meta on the "ShipModel" container: the bare hull's box in the ship's own frame, taken before the glow,
+    // trail and beacons join it.
+    public const string ModelBoxMeta = "ModelBox";
+
     // The visual hull under a "ShipModel" container, without the cosmetics beside it.
     public static Node3D? HullOf(Node3D shipModel)
     {
@@ -93,7 +97,9 @@ public static class ShipModelLoader
         // `root` (identity transform), not `hull`: MeshAabb excludes the walk-root's OWN transform,
         // so measuring hull standalone would drop its GLB normalize-scale or the Scout placeholder's
         // root-level RotationDegrees. Ship-forward is local +Z ⇒ Z is length, X is width.
-        Vector3 size = GlbLoader.MeshWorldSize(root);
+        Aabb box = GlbLoader.MeshLocalAabb(root);
+        Vector3 size = box.Size;
+        root.SetMeta(ModelBoxMeta, box); // the shield is fitted to it
         root.SetMeta("ModelLength", size.Z);
         root.SetMeta("ModelWidth", size.X);
 

@@ -245,9 +245,9 @@ public sealed partial class Simulation
     // 2 = build. Sink progress is the physical EMBED DEPTH fraction (surface contact -> embed shell),
     // so the sphere's emergence tracks the hull actually descending; align/build progress are their
     // phase timers. Sim thread only.
-    public IReadOnlyList<(ulong ShipId, ulong RockId, byte Phase, float Progress)> ConstructorBuildsView()
+    public IReadOnlyList<(ulong ShipId, ulong RockId, byte Phase, float Progress, byte BaseTypeId)> ConstructorBuildsView()
     {
-        var rows = new List<(ulong, ulong, byte, float)>();
+        var rows = new List<(ulong, ulong, byte, float, byte)>();
         foreach (var c in _constructors)
         {
             if (c.Ship is not ShipSim s || c.TargetRockId == 0)
@@ -281,7 +281,7 @@ public sealed partial class Simulation
                 default:
                     continue; // Idle/ToRock/MoveTo: no build sphere yet
             }
-            rows.Add((s.ShipId, c.TargetRockId, phase, progress));
+            rows.Add((s.ShipId, c.TargetRockId, phase, progress, c.BuildStationTypeId));
         }
         return rows;
     }
@@ -762,11 +762,9 @@ public sealed partial class Simulation
     }
 
     // The current SOLID radius (world units) of a constructor's build sphere, or 0 when it has none this
-    // tick. Only the BUILDING phase grows the shell PAST the asteroid: the client (WorldRenderer
-    // .UpdateBuildSpheres phase 2) lerps it from rock·0.55 out to the finished base's footprint
-    // (finalR = max(rock·1.05, baseR)) as the base rises. The earlier phases keep the sphere inside the
-    // still-solid rock, which already bounces ships, so they need no separate barrier. This mirrors the
-    // client's phase-2 envelop formula exactly so the server bounce lands where the shell is drawn.
+    // tick. Only the BUILDING phase grows the shell PAST the asteroid (Collide.BuildSphereRadius, which the
+    // client draws with too). The earlier phases keep the sphere inside the still-solid rock, which already
+    // bounces ships, so they need no separate barrier.
     private float ConstructorBuildSphereRadius(ConstructorSlot slot)
     {
         if (slot.State != ConstructorState.Building)
@@ -774,11 +772,9 @@ public sealed partial class Simulation
         if (World.RockById(slot.TargetRockId) is not World.Rock rock)
             return 0f;
         float rockR = MathF.Max(2f, World.RockCurrentRadius(rock.Id));
-        float finalR = MathF.Max(rockR * 1.05f, World.BaseRadiusOf(slot.BuildStationTypeId));
         uint span = BuildTicksFor(slot.BuildStationTypeId);
         float progress = span > 0 ? MathF.Min(1f, (Tick - slot.PhaseStartTick) / (float)span) : 1f;
-        float lo = rockR * 0.55f;
-        return lo + (finalR - lo) * progress;
+        return Collide.BuildSphereRadius(rockR, World.BaseReachOf(slot.BuildStationTypeId), progress);
     }
 
     // Bounce a ship off every active build sphere in its sector (the solid, growing construction shell),

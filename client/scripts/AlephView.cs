@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Shared;
 
@@ -174,6 +175,26 @@ public partial class AlephView : Node3D
         }
     }
 
+    // The dust of the sector on screen, null for none. Every gate shown stands in it.
+    public static void SetDust(DustVolumes.Sector? dust)
+    {
+        if (dust == null && _starMesh == null)
+            return;
+        WarmShaders();
+        Feed((ShaderMaterial)_lensMesh!.Material);
+        foreach (var skin in _skins)
+        foreach (var mat in new[] { skin.Funnel, skin.Veil, skin.Motes, skin.Star })
+            Feed((ShaderMaterial)mat);
+
+        void Feed(ShaderMaterial mat)
+        {
+            if (dust != null)
+                dust.FeedTo(mat);
+            else
+                mat.SetShaderParameter("dust_extinction", 0f);
+        }
+    }
+
     public override void _Ready()
     {
         WarmShaders();
@@ -185,6 +206,12 @@ public partial class AlephView : Node3D
         AddLayer(_funnelMesh!, skin.Veil, Vector3.Zero);
         AddLayer(_moteMesh!, skin.Motes, Vector3.Zero);
         AddLayer(_starMesh!, skin.Star, starPos);
+
+        // For AnyOnScreen and LightPast.
+        var watch = new VisibleOnScreenNotifier3D { Aabb = _funnelMesh!.CustomAabb };
+        watch.ScreenEntered += () => _onScreen.Add(this);
+        watch.ScreenExited += () => _onScreen.Remove(this);
+        AddChild(watch);
 
         // Coloured spill from the star onto a ship passing close by.
         AddChild(
@@ -209,6 +236,77 @@ public partial class AlephView : Node3D
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 }
             );
+    }
+
+    // Whether any camera sees a gate.
+    public static bool AnyOnScreen => _onScreen.Count > 0;
+    private static readonly HashSet<AlephView> _onScreen = [];
+
+    public override void _ExitTree() => _onScreen.Remove(this);
+
+    // How much of a far-off light, a disc of this angular radius, comes past the solid throats of the gates on
+    // screen. The depth buffer does not know them, so SunGlare has to ask.
+    public static float LightPast(Vector3 eye, Vector3 dir, float disc)
+    {
+        const int rays = 12; // spread evenly over the disc, so that it is not cut off all at once
+        if (_onScreen.Count == 0)
+            return 1f;
+        Vector3 side = dir.Cross(Mathf.Abs(dir.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
+        Vector3 up = side.Cross(dir);
+        float past = 1f;
+        foreach (var gate in _onScreen)
+        {
+            Vector3 to = gate.GlobalPosition - eye;
+            float reach = OuterRadius * Depth + 4f;
+            float ahead = Mathf.Max(0f, to.Dot(dir));
+            if ((to - dir * ahead).Length() > reach + ahead * disc)
+                continue;
+            var local = gate.GlobalBasis.Orthonormalized().Transposed();
+            float sum = 0f;
+            for (int i = 0; i < rays; i++)
+            {
+                var (sin, cos) = Mathf.SinCos(i * 2.39996f);
+                Vector3 ray = dir + (side * cos + up * sin) * (disc * Mathf.Sqrt((i + 0.5f) / rays));
+                sum += PastThroat(local * -to, local * ray);
+            }
+            past *= sum / rays;
+        }
+        return past;
+    }
+
+    // The same for one ray in the gate's own frame, through the ring-shaped pieces of its wall.
+    private static float PastThroat(Vector3 from, Vector3 ray)
+    {
+        var wall = AlephShape.WallPoints;
+        float past = 1f;
+        for (int i = 1; i < wall.Length; i++)
+        {
+            // "wall" in the funnel shader, halfway along this piece.
+            float r = 0.022f + 0.978f * Mathf.Pow((i - 0.5f) / AlephShape.WallSteps, 1.85f);
+            float cover = 0.95f * (1f - Mathf.SmoothStep(0.2f, 0.5f, r));
+            if (cover <= 0f)
+                break;
+            var (ar, ah) = wall[i - 1];
+            var (br, bh) = wall[i];
+            // A cone: radius = k + m * height. Put the ray in and solve for the distance along it.
+            float m = (br - ar) / (bh - ah);
+            float k0 = ar + (from.Y - ah) * m;
+            float k1 = ray.Y * m;
+            float a = ray.X * ray.X + ray.Z * ray.Z - k1 * k1;
+            float b = from.X * ray.X + from.Z * ray.Z - k0 * k1;
+            float c = from.X * from.X + from.Z * from.Z - k0 * k0;
+            float root = b * b - a * c;
+            if (root < 0f || Mathf.Abs(a) < 1e-9f)
+                continue;
+            root = Mathf.Sqrt(root);
+            foreach (float t in (ReadOnlySpan<float>)[(-b - root) / a, (-b + root) / a])
+            {
+                float height = from.Y + ray.Y * t;
+                if (t > 0f && height >= ah && height < bh)
+                    past *= 1f - cover;
+            }
+        }
+        return past;
     }
 
     // One dust stream: where it sits around the spiral, and how wide, bright and long it is.
@@ -515,6 +613,7 @@ public partial class AlephView : Node3D
     private const string LensShader =
         "shader_type spatial;\n"
         + "render_mode unshaded, cull_disabled, blend_premul_alpha, depth_draw_never, shadows_disabled, fog_disabled;\n"
+        + DustShaders.Extinction
         + ShapeCode
         + """
 
@@ -525,9 +624,11 @@ public partial class AlephView : Node3D
             const float PINCH = 0.5; // extra reach at the axis, as a fraction of the radius
 
             varying vec2 disc; // place on the disc, 1 = the rim
+            varying flat float v_clear;
 
             void vertex() {
                 disc = VERTEX.xz / outer_radius;
+                v_clear = through_dust_to(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
             }
 
             // Where on screen the light arriving at this point of the disc comes from.
@@ -551,17 +652,18 @@ public partial class AlephView : Node3D
                 // Ripples running down the drain with the dust.
                 bend *= 1.0 + 0.14 * sin(TAU * 4.0 * (flow_at(r) + fract(TIME * FALL)));
                 bend *= smoothstep(1.0, 12.0, -VERTEX.z); // no jump as the camera passes through
+                bend *= v_clear; // the dust in front of the gate is in the picture too, and stays put
 
                 mat4 to_clip = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX;
                 vec2 uv = bent_uv(to_clip, bend, SCREEN_UV);
                 // A ship in FRONT of the gate must not smear into it (depth is reversed: larger is nearer).
-                // The four taps also catch the soft pixels along its outline.
-                vec2 px = 1.5 / VIEWPORT_SIZE;
-                float nearest = max(
-                    max(textureLod(depth_tex, uv + px, 0.0).r, textureLod(depth_tex, uv - px, 0.0).r),
-                    max(textureLod(depth_tex, uv + vec2(px.x, -px.y), 0.0).r,
-                        textureLod(depth_tex, uv + vec2(-px.x, px.y), 0.0).r));
-                if (nearest > FRAGCOORD.z)
+                // Every pixel of the 4x4 around it counts: a fin or an antenna can be one pixel wide, and the
+                // outline has soft pixels.
+                vec2 px = 1.0 / VIEWPORT_SIZE;
+                vec4 near4 = max(
+                    max(textureGather(depth_tex, uv + px), textureGather(depth_tex, uv - px)),
+                    max(textureGather(depth_tex, uv + vec2(px.x, -px.y)), textureGather(depth_tex, uv + vec2(-px.x, px.y))));
+                if (max(max(near4.x, near4.y), max(near4.z, near4.w)) > FRAGCOORD.z)
                     uv = SCREEN_UV;
 
                 // Red bends a little less than blue, which leaves a faint coloured fringe.
@@ -571,9 +673,9 @@ public partial class AlephView : Node3D
                     textureLod(screen_tex, uv, 0.0).g,
                     textureLod(screen_tex, uv + fringe, 0.0).b);
 
-                // Swap the straight view for the bent one rather than painting over it: sector dust may be
-                // in the picture already but is not in the screen copy, and an opaque disc would cut a hole
-                // in it. Cover only as much as the bent view is darker, then add what is still missing.
+                // Swap the straight view for the bent one rather than painting over it, which would lose the
+                // anti-aliased outlines the copy does not have. Cover only as much as the bent view is
+                // darker, then add what is still missing. The copy holds the sector's dust (DustEffect).
                 vec3 straight = textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
                 vec3 darker = max(straight - bent, 0.0) / max(straight, vec3(0.003));
                 float cover = max(darker.r, max(darker.g, darker.b));
@@ -585,6 +687,7 @@ public partial class AlephView : Node3D
     private const string FunnelShader =
         "shader_type spatial;\n"
         + "render_mode unshaded, cull_disabled, blend_premul_alpha, depth_draw_never, shadows_disabled;\n"
+        + DustShaders.Extinction
         + ShapeCode
         + """
 
@@ -599,6 +702,7 @@ public partial class AlephView : Node3D
             const float GRAIN_MEAN = 0.16;
 
             varying vec3 view_normal;
+            varying float v_clear;
 
             void vertex() {
                 float angle = UV.x * TAU;
@@ -608,6 +712,7 @@ public partial class AlephView : Node3D
                 vec3 around = funnel_point(angle + 0.02, s) - funnel_point(angle - 0.02, s);
                 p.y += veil * outer_radius * 0.11 * smoothstep(0.0, 0.5, s);
                 VERTEX = p;
+                v_clear = through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(p, 1.0)).xyz);
                 view_normal = (MODELVIEW_MATRIX * vec4(cross(along, around), 0.0)).xyz;
             }
 
@@ -653,17 +758,18 @@ public partial class AlephView : Node3D
                 light *= mix(1.0, mix(0.12, 0.6, s / 0.62) * mix(0.35, 1.5, hoop * hoop), inside);
                 light *= 1.0 + 0.9 * smoothstep(0.38, 0.55, s) * (1.0 - smoothstep(0.55, 0.85, s));
 
-                ALBEDO = dust_color(r) * light * 1.25;
+                ALBEDO = dust_color(r) * light * 1.25 * v_clear;
                 // Slight cover, so it still reads on a bright sky, and solid walls down the throat: seeing stars
                 // through them is what makes a tunnel look like a painted disc.
                 float wall = 0.95 * (1.0 - smoothstep(0.2, 0.5, r)) * smoothstep(1.0, 10.0, -VERTEX.z);
-                ALPHA = max(clamp(0.25 * light, 0.0, 0.4) * (1.0 - smoothstep(0.1, 0.5, r)), wall * (1.0 - veil));
+                ALPHA = max(clamp(0.25 * light, 0.0, 0.4) * (1.0 - smoothstep(0.1, 0.5, r)), wall * (1.0 - veil)) * v_clear;
             }
             """;
 
     private const string MoteShader =
         "shader_type spatial;\n"
         + "render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\n"
+        + DustShaders.Extinction
         + ShapeCode
         + """
 
@@ -690,6 +796,7 @@ public partial class AlephView : Node3D
                 fade *= smoothstep(0.0, 0.02, along) * smoothstep(1.0, 8.0, -centre.z);
                 float kept = size / drawn;
                 glow = mix(dust_color(r), mote_color, 0.6) * (COLOR.g * fade * kept * kept * 7.0);
+                glow *= through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(p, 1.0)).xyz);
 
                 POSITION = PROJECTION_MATRIX * centre;
             }
@@ -700,26 +807,30 @@ public partial class AlephView : Node3D
             }
             """;
 
-    private const string StarShader = """
-        shader_type spatial;
-        render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
+    private const string StarShader =
+        "shader_type spatial;\n"
+        + "render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;\n"
+        + DustShaders.Extinction
+        + """
 
-        uniform vec3 core_color;
-        uniform vec3 halo_color;
+            uniform vec3 core_color;
+            uniform vec3 halo_color;
+            varying flat float v_clear;
 
-        void vertex() {
-            // Face the camera.
-            MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-                INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-        }
+            void vertex() {
+                // Face the camera.
+                MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+                    INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+                v_clear = through_dust_to(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+            }
 
-        void fragment() {
-            float d = length(UV * 2.0 - 1.0);
-            float edge = clamp(1.0 - d, 0.0, 1.0);
-            float core = exp(-pow(d / 0.075, 2.0));
-            float halo = exp(-d / 0.16) * edge * edge;
-            float breathe = 1.0 + 0.06 * sin(TIME * TAU * 720.0 / 3600.0);
-            ALBEDO = (core_color * core + halo_color * halo) * breathe;
-        }
-        """;
+            void fragment() {
+                float d = length(UV * 2.0 - 1.0);
+                float edge = clamp(1.0 - d, 0.0, 1.0);
+                float core = exp(-pow(d / 0.075, 2.0));
+                float halo = exp(-d / 0.16) * edge * edge;
+                float breathe = 1.0 + 0.06 * sin(TIME * TAU * 720.0 / 3600.0);
+                ALBEDO = (core_color * core + halo_color * halo) * breathe * v_clear;
+            }
+            """;
 }

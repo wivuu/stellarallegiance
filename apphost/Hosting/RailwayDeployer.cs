@@ -73,8 +73,9 @@ public sealed record RailwayDeployRequest(
 
 // Port of scripts/deploy-railway-{lobby,server}.ps1: idempotent by project NAME (re-running updates the
 // existing Railway project instead of creating a duplicate listing), Dockerfile selected via
-// RAILWAY_DOCKERFILE_PATH because `railway up` tars the git root (honouring .railwayignore). Variables are
-// set with --skip-deploys BEFORE `railway up`, since every config commit on Railway rebuilds the last upload.
+// RAILWAY_DOCKERFILE_PATH. `railway up` sends a trimmed copy of the repo, not the checkout (RailwayUpload),
+// laid out like the repo root so the Dockerfiles build unchanged. Variables are set with --skip-deploys
+// BEFORE `railway up`, since every config commit on Railway rebuilds the last upload.
 public static class RailwayDeployer
 {
     public static async Task<string> DeployAsync(
@@ -124,6 +125,10 @@ public static class RailwayDeployer
             if (await LatestStableTagAsync(repoRoot, log, ct) is { } serverTag)
                 vars[RailwayTarget.ServerBuildVersionKey] = serverTag;
 
+        // Before anything changes on Railway: a file problem must not leave variables half-updated.
+        using var upload = await RailwayUpload.CreateAsync(target.Dockerfile, repoRoot, log, ct);
+        string[] up = ["up", upload.Directory, "--path-as-root", "-c"];
+
         if (request.DryRun)
         {
             log.LogInformation(
@@ -146,7 +151,7 @@ public static class RailwayDeployer
             log.LogInformation("Updating existing Railway project '{Project}' ({Id})", project, projectId);
             var scope = new[] { "-p", projectId, "-s", project, "-e", env };
             await SetVariablesAsync(vars, secretKeys, scope);
-            await Railway(["up", "-c", .. scope], "railway up failed");
+            await Railway([.. up, .. scope], "railway up failed");
         }
         else
         {
@@ -163,7 +168,7 @@ public static class RailwayDeployer
                 ["-s", project, "-e", env]
             );
             await Railway(["domain", "--service", project], "railway domain failed");
-            await Railway(["up", "-c", "--service", project], "railway up failed");
+            await Railway([.. up, "--service", project], "railway up failed");
             if (target.Kind == RailwayTargetKind.Lobby)
                 manualSteps = " " + RailwayTarget.LobbyFirstDeploySteps;
         }

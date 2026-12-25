@@ -1,4 +1,5 @@
 using Godot;
+using StellarAllegiance.Shared;
 
 // A single visual projectile bolt. Bolts are dumb, constant-velocity shots: their whole
 // trajectory is determined by the spawn pos+vel, so we FIRE AND FORGET — extrapolate that
@@ -57,9 +58,9 @@ public partial class ProjectileView : Node3D
     public bool ImpactAtExpiry { get; set; }
     public uint Sector { get; set; }
 
-    // True = this bolt is a healing (ER Nanite) tracer: the client tints the impact spark green and
-    // skips the shield-bubble flash (a heal bypasses the target's shield). Set once at spawn.
-    public bool IsHeal { get; set; }
+    // The gun that fired it. A healing gun's impact spark takes the bolt's color and never ripples a shield
+    // (a heal bypasses it). Set once at spawn.
+    public WeaponDef? Weapon { get; set; }
 
     public void Initialize(
         Vector3 pos,

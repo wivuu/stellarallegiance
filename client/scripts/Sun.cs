@@ -32,7 +32,6 @@ public partial class Sun : MeshInstance3D
         Mesh = _quad;
         MaterialOverride = _mat;
         CastShadow = ShadowCastingSetting.Off;
-        _mat.SetShaderParameter("energy", DiscEnergy);
         _glare = new SunGlare { Name = "Glare" };
         AddChild(_glare);
         _glare.Init(GetNodeOrNull<WorldRenderer>("../WorldRenderer"));
@@ -85,6 +84,8 @@ public partial class Sun : MeshInstance3D
             return;
         GlobalPosition = cam.GlobalPosition + SkyDirection * Distance;
         _glare.Track(cam, (float)delta);
+        // A gate's wall lets a twentieth through, and a twentieth of the disc is still white.
+        _mat.SetShaderParameter("energy", DiscEnergy * _glare.GatesClear);
     }
 
     // Limb darkening: a real star is dimmer and redder toward its edge.

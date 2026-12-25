@@ -13,7 +13,7 @@ public record Weapon : Part
     /// Energy drawn from the ship's <see cref="Hull.MaxEnergy"/> pool per shot; a shot the pool
     /// can't cover doesn't fire. 0 = free. Our guns fire at their own cadence, so the stock value
     /// keeps Allegiance's drain per SECOND: IGC energyPerShot × fire-interval-ticks ÷
-    /// (20 × IGC dtimeBurst). Must be &gt;= 0 and fit the pool of every hull that mounts it.
+    /// (30 × IGC dtimeBurst). Must be &gt;= 0 and fit the pool of every hull that mounts it.
     /// </summary>
     public double EnergyPerShot { get; set; }
 
@@ -40,8 +40,16 @@ public record Weapon : Part
     /// </summary>
     public uint? WeaponId { get; set; }
 
-    /// <summary>Server-side firing behaviour dispatch; today every weapon is a <see cref="RuntimeWeaponKind.Bolt"/>.</summary>
+    /// <summary>How a shot travels: <see cref="RuntimeWeaponKind.Bolt"/> flies, <see cref="RuntimeWeaponKind.Beam"/>
+    /// arrives at once.</summary>
     public RuntimeWeaponKind Kind { get; set; }
+
+    /// <summary>How far a beam reaches, in world units. Beam guns only; a bolt's reach is its speed times its life.</summary>
+    public double BeamRange { get; set; }
+
+    /// <summary>How far a beam keeps its full damage, in world units; from there it drops evenly to nothing at
+    /// <see cref="BeamRange"/>, and its light with it. Equal to the range = no drop.</summary>
+    public double BeamFullRange { get; set; }
 
     /// <summary>Tick-domain ballistics, authored directly to avoid seconds→tick rounding drift.</summary>
     public uint FireIntervalTicks { get; set; }

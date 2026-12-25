@@ -304,7 +304,7 @@ public partial class TurretController : Node
     {
         if (gun is null)
             return DefaultAimRange;
-        float r = gun.ProjectileSpeed * gun.ProjectileLifeTicks * FlightModel.Dt;
+        float r = gun.Reach();
         return r > 1f ? r : DefaultAimRange;
     }
 
@@ -320,7 +320,7 @@ public partial class TurretController : Node
         if (TurretStations.Find(_defs.GetHardpoints(seat.ClassId), seat.SeatIndex) is not { } hp)
             return null;
         var gun = _defs.GetWeapon(seat.WeaponId) ?? _defs.GetWeapon(hp.WeaponId);
-        return (hp, gun is { Kind: WeaponKind.Bolt } ? gun : null, seat.ShipId);
+        return (hp, gun is not null && gun.Kind.IsGun() ? gun : null, seat.ShipId);
     }
 
     private void Activate(ulong shipId, HardpointDef hp)
@@ -552,25 +552,13 @@ public partial class TurretController : Node
             TurretAim.SpreadBarrel(hp.Index)
         );
         Vector3 dir = ShipMath.ToGodot(shotDir);
-        // From the END of the barrel (pivot + aim × barrel length), not the pivot inside the mount, plus
-        // half the tracer's length: the mesh is centred on its position, so this puts the bolt's TAIL on
-        // the barrel tip instead of trailing it back through the gun toward our over-the-turret camera.
+        // From the END of the barrel (pivot + aim × barrel length), not the pivot inside the mount.
         // The same start every other client's rebuild of this shot uses (BoltRenderer.SpawnTurretBolt).
         Vector3 muzzle =
             t.Origin
             + t.Basis * new Vector3(hp.OffX, hp.OffY, hp.OffZ)
-            + fwdG.Normalized() * _world.Ships.TurretBarrelLength(shipId, hp)
-            + dir * BoltRenderer.BoltHalfLength(gun.BoltLength);
+            + fwdG.Normalized() * _world.Ships.TurretBarrelLength(shipId, hp);
         Vector3 vel = dir * gun.ProjectileSpeed + ShipRenderer.ShipVelocityOf(ridden);
-        _world.Bolts.SpawnLocalTurretBolt(
-            muzzle,
-            vel,
-            dir,
-            gun.ProjectileLifeTicks * FlightModel.Dt,
-            gun.BoltRadius,
-            gun.BoltLength,
-            gun.IsHealing,
-            shipId
-        );
+        _world.Bolts.SpawnLocalTurretBolt(muzzle, vel, dir, gun, shipId);
     }
 }

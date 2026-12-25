@@ -923,15 +923,7 @@ public partial class ShipController : Node
             // Skip local prediction while the server flies us; snapshots drive the render instead.
             if (!apActive)
                 foreach (var shot in pc.Step(_input, _predTick))
-                    _world.Bolts.SpawnLocalBolt(
-                        shot.Pos,
-                        shot.Vel,
-                        shot.Dir,
-                        shot.LifeSec,
-                        shot.BoltRadius,
-                        shot.BoltLength,
-                        shot.IsHeal
-                    );
+                    _world.Bolts.SpawnLocalBolt(shot.Pos, shot.Vel, shot.Dir, shot.Weapon);
         }
 
         // The accumulator's leftover fraction IS the render phase between the last two predicted

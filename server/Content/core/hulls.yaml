@@ -262,7 +262,7 @@ hulls:
       - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
 
   # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
-  # SRM Anti-Base rack (the ONLY can-damage-base weapon, so the bomber is the match-ender). IGC
+  # SRM Anti-Base rack (can-damage-base, so the bomber can end a match; so can the Devastator's Rail Gun). IGC
   # 2×0x1 + 2×0x4000. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
   - id: bomber
     name: Bomber
@@ -313,9 +313,9 @@ hulls:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
 
-  # Devastator (class-id 7): the Iron capital hull — four heavy PW AutoCans. IGC 0xc400 +
-  # 4×0xc000; the 0xc400 (SkyRip) mount is unauthored (ic_devastator.glb exposes exactly four HP_Weapon nodes,
-  # all bound to AutoCan 1). Gated behind BOTH heavy-class AND shipyard-dry (granted together by
+  # Devastator (class-id 7): the Iron capital hull — one Rail Gun on the centre line and four AutoCan
+  # turrets. IGC gave it four hull AutoCans (4×0xc000) and a SkyRip mount (0xc400, unauthored); three of the four
+  # HP_Weapon mounts of ic_devastator.glb start empty. Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
   # speed 62.5, armor 1200, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
   # rule gave 833.33, but our `thrust` field is an ACCELERATION (u/s²), and the rule only equals
@@ -333,8 +333,8 @@ hulls:
     name: Devastator
     glyph: "✦"
     role: ASSAULT
-    description: "The Iron capital hull — four heavy auto-cannons and a frame that shrugs off a squadron. The fleet's hammer."
-    model-name: ic_devastator   # res://assets/ships/ic_devastator.glb (4x HP_Weapon nodes -> 4x AutoCan)
+    description: "The Iron capital hull — a long-range rail gun, four turrets and a frame that shrugs off a squadron. The fleet's hammer."
+    model-name: ic_devastator   # res://assets/ships/ic_devastator.glb (4x HP_Weapon nodes)
     turret-model: large-turret   # client/assets/parts/large-turret.glb, drawn at a manned station
     model-length: 75    # full capital scale (≈ IGC length 225 at our ratio); base collision = ShipRadius sphere, ship-vs-ship = full model hull
     class-id: 7
@@ -350,7 +350,7 @@ hulls:
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 2500            # IGC
     energy-recharge-rate: 100   # IGC, per second
-    max-ammo: 3600              # IGC; shared by the four hull AutoCans and the four turret AutoCans
+    max-ammo: 3600              # IGC; feeds the four turret AutoCans
     allowed-parts:
       shield: [lrg-shield-1]    # IGC pmEquipment shield 0x4 (the Lrg Shield line, needs a Shipyard)
     preferred-parts: [lrg-shield-1]
@@ -359,21 +359,21 @@ hulls:
     vision-sphere-radius: 500
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
     price: 100           # IGC 4000 x0.875 (bomber anchor: IGC 400 -> our 350)
-    payload-capacity: 12 # 4x autocan (4) + 8 mine = 12
+    payload-capacity: 12 # rail gun (4) + 8 mine = 12
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     required-capabilities: [base]
     required-techs: [shipyard-1]   # both granted by shipyard-1 for now (should be heavy-class, shipyard-dry later)
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only
-    # The mesh carries HP_Weapon_0..3 (four hull mounts) — all four take the heavy PW AutoCan — and
+    # The mesh carries HP_Weapon_0..3 (four hull mounts) — the Rail Gun on the first, the rest empty — and
     # HP_Turret_0..3, bound below as the capital's four crew-served gun stations (see the header
     # note). Light_0..8 append. The mesh has no cockpit node, so the eye is authored: just ahead of the
     # bridge windows. Its one HP_Thruster_0 sits in the gap between the four engines, so the entries below
     # move it into the big port nozzle and add the other three (boosters glow smaller: the small pair).
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 12 }   # HP_Weapon_0 (PW AutoCan 1)
-      - { kind: weapon, index: 1, weapon-id: 12 }   # HP_Weapon_1 (PW AutoCan 1)
-      - { kind: weapon, index: 2, weapon-id: 12 }   # HP_Weapon_2 (PW AutoCan 1)
-      - { kind: weapon, index: 3, weapon-id: 12 }   # HP_Weapon_3 (PW AutoCan 1)
+      - { kind: weapon, index: 0, weapon-id: 33 }   # HP_Weapon_0, on the centre line at the bow (Rail Gun)
+      - { kind: weapon, index: 1, mount: gun }      # empty
+      - { kind: weapon, index: 2, mount: gun }      # empty
+      - { kind: weapon, index: 3, mount: gun }      # empty
       - { kind: turret, index: 0, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_0 — crew station T1, roof near the bow (PW AutoCan 1); heavy capital mount
       - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_1 — crew station T2, belly (PW AutoCan 1)
       - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # binds mesh HP_Turret_2 — crew station T3, port stern shoulder (PW AutoCan 1)

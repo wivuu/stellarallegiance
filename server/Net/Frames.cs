@@ -813,6 +813,7 @@ public static class Frames
                 RockId = rows[i].RockId,
                 Phase = rows[i].Phase,
                 Progress = rows[i].Progress,
+                BaseTypeId = rows[i].BaseTypeId,
             };
         return new ConstructorBuildsMessage { Builds = builds };
     }

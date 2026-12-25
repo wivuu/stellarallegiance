@@ -938,7 +938,12 @@ public partial class ShipLoadout : Control
             ushort equipmentId = e.EquipmentId;
             bool isEquipped = equipped == equipmentId;
             var row = new LoadoutSlot { Selected = isEquipped };
-            row.Configure(isEquipped ? "◆ EQUIPPED" : "+ EQUIP", e.Name.ToUpperInvariant(), EquipmentStatLine(e));
+            row.Configure(
+                isEquipped ? "◆ EQUIPPED" : "+ EQUIP",
+                e.Name.ToUpperInvariant(),
+                EquipmentStatLine(e),
+                PartPicture.PathOf(e.ModelName)
+            );
             row.Pressed += () =>
             {
                 _state.AssignEquipment(classId, slot, equipmentId);
@@ -997,7 +1002,8 @@ public partial class ShipLoadout : Control
         // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
         // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.
         string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {w.Damage:0}";
-        return $"{mag} · {rof:0.#}/s · {w.ProjectileSpeed:0} u/s";
+        string shot = w.Kind == WeaponKind.Beam ? $"BEAM {w.BeamRange:0} u" : $"{w.ProjectileSpeed:0} u/s";
+        return $"{mag} · {rof:0.#}/s · {shot}";
     }
 
     // Presentation flavor is authored per-hull and streamed (ShipClassDef.Glyph/Role/Description);

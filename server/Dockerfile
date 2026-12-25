@@ -48,16 +48,20 @@ RUN dotnet restore server/SimServer.csproj --use-current-runtime
 # to a release, and never pretends to be one.
 ARG VERSION
 
-# The sources PLUS the art GLBs the csproj links as Content (the sim's collision hulls +
-# docking hardpoints). publish copies them to /app/assets, so the runtime image needs no
-# separate asset copy. client/assets is also where the Godot client's canonical copy lives.
+# The art GLBs the csproj links as Content (the sim's collision hulls + docking hardpoints), reduced to
+# their geometry: the server never reads the textures, which are most of the size. The tool writes them to
+# client/assets, where the csproj looks, and publish copies them to /app/assets. The hulls come out
+# bit-identical to the ones clients build from the full files (tests/CollisionTest).
+COPY tools/glb-geometry/ tools/glb-geometry/
+COPY client/assets/bases art/bases
+COPY client/assets/asteroids art/asteroids
+COPY client/assets/ships art/ships
+RUN dotnet run -c Release --project tools/glb-geometry -- art client/assets
+
 COPY shared/ shared/
 COPY tools/wire-gen/ tools/wire-gen/
 COPY server/ server/
 COPY factions/ factions/
-COPY client/assets/bases client/assets/bases
-COPY client/assets/asteroids client/assets/asteroids
-COPY client/assets/ships client/assets/ships
 # -p:Version stamps the published binary's own version (GET /version, the AppImage's sq.version
 # once scripts/package-server.ps1 packs this /app tree) — passed as a plain MSBuild property, not
 # baked into the csproj, so a dev `docker build` with no VERSION still publishes cleanly. NEVER add
@@ -87,7 +91,7 @@ COPY --from=build /app /
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0 AS runtime
 WORKDIR /app
-# Carries the published binary, /app/assets (GLBs), and /app/sim-cache (warm hull cache).
+# Carries the published binary, /app/assets (geometry-only GLBs), and /app/sim-cache (warm hull cache).
 COPY --from=build /app ./
 
 # Binary game socket. Behind the hosting layer's TLS-terminating ingress (wss:// -> here).

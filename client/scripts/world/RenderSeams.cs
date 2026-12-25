@@ -65,7 +65,6 @@ public interface IRadarVisibility
 public interface IShipQuery
 {
     Dictionary<ulong, Node3D> Nodes { get; }
-    bool TryGetShield(ulong shipId, out float shield);
     PredictionController? LocalShip { get; }
     int Count { get; }
 }

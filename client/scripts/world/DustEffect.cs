@@ -13,6 +13,9 @@ public partial class DustEffect : CompositorEffect
     private static readonly StringName Raw = "raw";
     private static readonly StringName Smooth = "smooth";
     private static readonly StringName HalfDepth = "half_depth";
+    private static readonly StringName EngineContext = "render_buffers";
+    private static readonly StringName BackColour = "back_color";
+    private static readonly StringName Blur = "blur_0";
 
     private readonly RenderingDevice _rd = null!;
     private readonly DustVolumes _volumes = null!;
@@ -30,9 +33,11 @@ public partial class DustEffect : CompositorEffect
         public Rid March,
             MarchPipeline,
             Composite,
-            CompositePipeline;
+            CompositePipeline,
+            CoverCopy,
+            CoverCopyPipeline;
         public long CompositeFormat = -1;
-        public bool Works => March.IsValid && Composite.IsValid;
+        public bool Works => March.IsValid && Composite.IsValid && CoverCopy.IsValid;
     }
 
     // One view's bindings, good for as long as the textures behind them stay the same.
@@ -42,10 +47,15 @@ public partial class DustEffect : CompositorEffect
             Volume,
             March,
             Denoise,
-            Composite;
+            Composite,
+            Copy, // Godot's copy of the picture, and the bindings to draw on it; it can change on its own
+            CoverCopy;
     }
 
     public DustVolumes.Sector? Sector { get; set; }
+
+    // Dust on the screen copy too. Only a warp gate's lens reads that, so only while one is on screen.
+    public bool CoverCopy { get; set; }
 
     public DustEffect() { } // Godot needs one
 
@@ -75,6 +85,7 @@ public partial class DustEffect : CompositorEffect
     {
         var kit = new Kit();
         (kit.March, kit.MarchPipeline) = DustVolumes.Compute(_rd, head + DustShaders.March, "dust_march");
+        (kit.CoverCopy, kit.CoverCopyPipeline) = DustVolumes.Compute(_rd, head + DustShaders.CoverCopy, "dust_cover_copy");
         var glsl = new RDShaderSource
         {
             Language = RenderingDevice.ShaderLanguage.Glsl,
@@ -100,8 +111,10 @@ public partial class DustEffect : CompositorEffect
             {
                 _kits[0].March,
                 _kits[0].Composite,
+                _kits[0].CoverCopy,
                 _kits[1].March,
                 _kits[1].Composite,
+                _kits[1].CoverCopy,
                 _denoise,
                 _nearest,
                 _shadowMap,
@@ -156,6 +169,51 @@ public partial class DustEffect : CompositorEffect
         _rd.DrawListSetPushConstant(list, _push, (uint)_push.Length);
         _rd.DrawListDraw(list, false, 1, 3);
         _rd.DrawListEnd();
+
+        if (!CoverCopy || ScreenCopy(buffers) is not { IsValid: true } copy)
+            return;
+        list = _rd.ComputeListBegin();
+        _rd.ComputeListBindComputePipeline(list, kit.CoverCopyPipeline);
+        _rd.ComputeListBindUniformSet(list, CoverCopySet(kit, sets, copy, smooth, halfDepth), 0);
+        _rd.ComputeListSetPushConstant(list, _push, (uint)_push.Length);
+        _rd.ComputeListDispatch(list, (uint)(full.X + 7) / 8, (uint)(full.Y + 7) / 8, 1);
+        _rd.ComputeListEnd();
+    }
+
+    // What hint_screen_texture reads in this view. The names are Godot's own (render_scene_buffers_rd.h): it
+    // keeps a separate copy only while it scales the picture up. Should they ever change, gates bend an
+    // undusted picture again and nothing else breaks.
+    private static Rid ScreenCopy(RenderSceneBuffersRD buffers)
+    {
+        foreach (var name in new[] { BackColour, Blur })
+            if (buffers.HasTexture(EngineContext, name))
+            {
+                bool drawable =
+                    buffers.GetTextureFormat(EngineContext, name)
+                        is { Format: RenderingDevice.DataFormat.R16G16B16A16Sfloat } format
+                    && format.UsageBits.HasFlag(RenderingDevice.TextureUsageBits.StorageBit);
+                return drawable ? buffers.GetTextureSlice(EngineContext, name, 0, 0, 1, 1) : default;
+            }
+        return default;
+    }
+
+    private Rid CoverCopySet(Kit kit, Sets sets, Rid copy, Rid smooth, Rid halfDepth)
+    {
+        if (sets.Copy == copy && _rd.UniformSetIsValid(sets.CoverCopy))
+            return sets.CoverCopy;
+        if (_rd.UniformSetIsValid(sets.CoverCopy))
+            _rd.FreeRid(sets.CoverCopy);
+        sets.Copy = copy;
+        return sets.CoverCopy = _rd.UniformSetCreate(
+            [
+                DustVolumes.Sampled(0, _nearest, smooth),
+                DustVolumes.Sampled(1, _nearest, halfDepth),
+                DustVolumes.Sampled(2, _nearest, sets.Depth),
+                DustVolumes.Image(3, copy),
+            ],
+            kit.CoverCopy,
+            0
+        );
     }
 
     private Sets SetsFor(Kit kit, DustVolumes.Sector sector, Rid raw, Rid smooth, Rid halfDepth, Rid depth)
@@ -174,7 +232,7 @@ public partial class DustEffect : CompositorEffect
         {
             if (key != raw && _rd.UniformSetIsValid(old.Denoise))
                 continue;
-            foreach (var set in new[] { old.March, old.Denoise, old.Composite })
+            foreach (var set in new[] { old.March, old.Denoise, old.Composite, old.CoverCopy })
                 if (_rd.UniformSetIsValid(set))
                     _rd.FreeRid(set);
             _sets.Remove(key);

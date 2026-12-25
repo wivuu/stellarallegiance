@@ -79,6 +79,82 @@ public class ValidationTests
     }
 
     [Fact]
+    public void BadBoltLook_IsReported()
+    {
+        var core = new Core
+        {
+            Projectiles =
+            {
+                new Projectile
+                {
+                    Id = "bad-bolt",
+                    Bolt = new BoltLook
+                    {
+                        Radius = 0,
+                        Color = "#ff00ff",
+                        Count = 0,
+                    },
+                },
+                new Projectile { Id = "good-bolt", Bolt = new BoltLook() },
+            },
+        };
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains("radius"));
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains(" color"));
+        Assert.Contains(errors, e => e.Contains("bad-bolt") && e.Contains("count"));
+        Assert.DoesNotContain(errors, e => e.Contains("good-bolt"));
+    }
+
+    [Fact]
+    public void BeamGunAndBeamLook_MustGoTogether()
+    {
+        var beamLook = new Projectile
+        {
+            Id = "beam",
+            Bolt = new BoltLook { Shape = RuntimeBoltShape.Beam },
+        };
+        var core = new Core
+        {
+            Projectiles =
+            {
+                beamLook,
+                new Projectile { Id = "bolt" },
+            },
+            Weapons =
+            {
+                Gun("good", RuntimeWeaponKind.Beam, 500, "beam"),
+                Gun("full-past-range", RuntimeWeaponKind.Beam, 500, "beam", full: 501),
+                Gun("no-range", RuntimeWeaponKind.Beam, 0, "beam"),
+                Gun("bolt-look", RuntimeWeaponKind.Beam, 500, "bolt"),
+                Gun("beam-look", RuntimeWeaponKind.Bolt, 0, "beam"),
+                Gun("ranged-bolt", RuntimeWeaponKind.Bolt, 500, "bolt"),
+            },
+        };
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.DoesNotContain(errors, e => e.Contains("'good'") && e.Contains("beam"));
+        Assert.Contains(errors, e => e.Contains("'full-past-range'") && e.Contains("beam-full-range"));
+        Assert.Contains(errors, e => e.Contains("'no-range'") && e.Contains("beam-range"));
+        Assert.Contains(errors, e => e.Contains("'bolt-look'") && e.Contains("shape: beam"));
+        Assert.Contains(errors, e => e.Contains("'beam-look'") && e.Contains("shape: beam"));
+        Assert.Contains(errors, e => e.Contains("'ranged-bolt'") && e.Contains("beam-range"));
+
+        static Weapon Gun(string id, RuntimeWeaponKind kind, double range, string projectile, double? full = null) =>
+            new()
+            {
+                Id = id,
+                Name = id,
+                Kind = kind,
+                BeamRange = range,
+                BeamFullRange = full ?? range,
+                ProjectileId = projectile,
+            };
+    }
+
+    [Fact]
     public void UnknownObsoletedByTechReference_IsReported()
     {
         var core = new Core

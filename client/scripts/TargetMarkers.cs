@@ -1154,7 +1154,24 @@ public partial class TargetMarkers : Control
         // (gun.ProjectileSpeed·t), so overlaying the reticle on the lead circle is a hit; with no
         // target it sits at the gun's effective range just to show the aim line.
         float aimRange = sh.AimRange;
-        if (
+        if (gun.Kind == WeaponKind.Beam)
+        {
+            // A beam needs no lead for flight time, but the target is drawn a little in the past: aim at where it
+            // will be when the server fires the shot.
+            if (focusedShip != null)
+            {
+                double lateMs = System.Math.Max(sh.ShotTick, _world.ServerTick) * MatchClock.MsPerTick - focusedShip.DrawnMs;
+                float late = Mathf.Clamp((float)(lateMs / 1000.0), 0f, 1f);
+                Vector3 beamAt = focusedShip.GlobalPosition + focusedShip.Velocity * late;
+                float away = sh.Muzzle.DistanceTo(beamAt);
+                if (away <= gun.BeamRange)
+                {
+                    aimRange = away;
+                    MarkLead(beamAt);
+                }
+            }
+        }
+        else if (
             focusedShip != null
             && TryLead(
                 sh.Muzzle,
@@ -1169,19 +1186,22 @@ public partial class TargetMarkers : Control
         )
         {
             aimRange = gun.ProjectileSpeed * t;
-            if (!Cam.IsPositionBehind(aimPoint))
-            {
-                Vector2 lp = Cam.UnprojectPosition(aimPoint);
-                Vector2? targetSp = Cam.IsPositionBehind(focusedShip.GlobalPosition)
-                    ? null
-                    : Cam.UnprojectPosition(focusedShip.GlobalPosition);
-                _mk.LeadIndicator(targetSp, lp);
-            }
+            MarkLead(aimPoint);
         }
 
         Vector3 reticlePoint = sh.Muzzle + sh.Fwd * aimRange;
         if (!Cam.IsPositionBehind(reticlePoint))
             _mk.AimReticle(Cam.UnprojectPosition(reticlePoint), ClampTint());
+
+        void MarkLead(Vector3 at)
+        {
+            if (Cam.IsPositionBehind(at))
+                return;
+            Vector2? targetSp = Cam.IsPositionBehind(focusedShip.GlobalPosition)
+                ? null
+                : Cam.UnprojectPosition(focusedShip.GlobalPosition);
+            _mk.LeadIndicator(targetSp, Cam.UnprojectPosition(at));
+        }
     }
 
     // The ONE gunner-specific thing about the gunner's reticle: Warn while the mount is pinned against

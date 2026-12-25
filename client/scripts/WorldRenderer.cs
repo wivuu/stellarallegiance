@@ -48,7 +48,7 @@ public partial class WorldRenderer
     // Mining-beam VFX (ShipFlagMining + MsgMinerTargets → the harvested rock). Built in _Ready.
     private MiningBeamRenderer _mining = null!;
 
-    // Base construction (v37): BuildSphere/ConstructorDebris VFX per active build (MsgConstructorBuilds) live
+    // Base construction (v37): BuildSphere/RockSpray VFX per active build (MsgConstructorBuilds) live
     // in ConstructionRenderer, built in _Ready. It also implements IBuildRockSink + IBuildQuery.
     private ConstructionRenderer _construction = null!;
 
@@ -292,8 +292,6 @@ public partial class WorldRenderer
     // faint emissive rim so they read as menacing drones in-world (HUD highlights them too).
     private StandardMaterial3D _pigTeam0Mat = null!;
     private StandardMaterial3D _pigTeam1Mat = null!;
-    private StandardMaterial3D _projectileMat = null!;
-    private StandardMaterial3D _healBoltMat = null!; // green tracer for ER Nanite healing guns (IsHealing)
 
     private ShipController? _ship; // sibling; lazily resolved for the live latency readout
     private Starscape? _starscape; // sibling; repaints the backdrop as the local sector changes
@@ -425,27 +423,6 @@ public partial class WorldRenderer
             Emission = new Color(0.85f, 0.25f, 0.2f),
             EmissionEnergyMultiplier = 1.0f,
         };
-        // Bright unshaded tracers so shots read clearly against the dark sector.
-        // HDR emission (energy > 1) pushes them past the glow threshold so they bloom.
-        _projectileMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(1f, 0.9f, 0.4f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            EmissionEnabled = true,
-            Emission = new Color(1f, 0.85f, 0.35f),
-            EmissionEnergyMultiplier = 2.5f,
-        };
-        // ER Nanite healing tracer: a distinct green (chrome is cyan, teams are blue/red — a saturated
-        // heal-green reads as "friendly restorative" without colliding with either). Same recipe as
-        // the golden gun tracer, just retuned; bolt colour is hardcoded in the renderer like _projectileMat.
-        _healBoltMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.35f, 1f, 0.5f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            EmissionEnabled = true,
-            Emission = new Color(0.3f, 1f, 0.45f),
-            EmissionEnergyMultiplier = 2.5f,
-        };
 
         _defs = GetNode<DefRegistry>("../DefRegistry");
         _starscape = GetNodeOrNull<Starscape>("../Starscape");
@@ -503,8 +480,6 @@ public partial class WorldRenderer
         _bolts = new BoltRenderer(
             _projectiles,
             _defs,
-            _projectileMat,
-            _healBoltMat,
             _sectorView,
             _clip,
             _collisionWorld,
@@ -639,7 +614,7 @@ public partial class WorldRenderer
         _probeRenderer.Clear(); // nodes freed by the _projectiles QueueFree sweep above
         _salvageRenderer.Clear(); // ditto — the next anchor-sector frame re-streams what's still there
         _minefield.Clear(); // chaff/minefield container nodes aren't in the group sweep above
-        _construction.Reset(); // BuildSphere/ConstructorDebris nodes freed by the _effects sweep above
+        _construction.Reset(); // BuildSphere/RockSpray nodes freed by the _effects sweep above
         TeamState.ClearConstructorStates(); // roster drops on rebuild; economy/research dicts persist
         Crew.Clear(); // ditto for the crew roster — the next MsgCrew re-streams it whole
         MatchStats.Clear(); // the scoreboard ledger is per-session; the server re-sends it after Welcome
@@ -905,6 +880,7 @@ public partial class WorldRenderer
         }
 
         var boltT0 = PerfBuckets.Now();
+        _bolts.DrawDueBeams();
         _bolts.CheckBoltImpacts(delta);
         PerfBuckets.Add(PerfBuckets.Bolt, boltT0);
         var colT0 = PerfBuckets.Now();

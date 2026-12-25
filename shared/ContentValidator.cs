@@ -209,11 +209,18 @@ namespace StellarAllegiance.Shared
                     errors.Add($"{kind} weapon {w.WeaponId} (\"{w.Name}\") CargoId {w.CargoId} resolves to no cargo item");
             }
 
-            // A Bolt gun feeds from no hold — it has infinite ammo and nothing to load — so a
-            // non-zero load time on one is authored-in-the-wrong-place, not a balance choice.
-            if (w.Kind == WeaponKind.Bolt && w.ReloadTicks != 0)
+            if (w.Kind == WeaponKind.Beam && !(w.BeamRange > 0f))
+                errors.Add($"beam weapon {w.WeaponId} (\"{w.Name}\") has non-positive BeamRange {w.BeamRange}");
+            if (w.Kind == WeaponKind.Beam && !(w.BeamFullRange > 0f && w.BeamFullRange <= w.BeamRange))
                 errors.Add(
-                    $"bolt weapon {w.WeaponId} (\"{w.Name}\") has ReloadTicks {w.ReloadTicks} — guns feed from no cargo hold; author load-time on the expendable a launcher carries"
+                    $"beam weapon {w.WeaponId} (\"{w.Name}\") has BeamFullRange {w.BeamFullRange} — must be above 0 and at most its BeamRange {w.BeamRange}"
+                );
+
+            // A gun feeds from no hold — it has infinite ammo and nothing to load — so a
+            // non-zero load time on one is authored-in-the-wrong-place, not a balance choice.
+            if (w.Kind.IsGun() && w.ReloadTicks != 0)
+                errors.Add(
+                    $"gun {w.WeaponId} (\"{w.Name}\") has ReloadTicks {w.ReloadTicks} — guns feed from no cargo hold; author load-time on the expendable a launcher carries"
                 );
 
             // Missile-kind defs need a live guidance/lock stat block (belt-and-suspenders over
@@ -313,9 +320,9 @@ namespace StellarAllegiance.Shared
             // and the hold, so a cost there is authored in the wrong place.
             if (!(w.EnergyPerShot >= 0f))
                 errors.Add($"weapon {w.WeaponId} (\"{w.Name}\") has negative EnergyPerShot {w.EnergyPerShot}");
-            if (w.Kind != WeaponKind.Bolt && (w.EnergyPerShot != 0f || w.AmmoPerShot != 0))
+            if (!w.Kind.IsGun() && (w.EnergyPerShot != 0f || w.AmmoPerShot != 0))
                 errors.Add(
-                    $"{w.Kind} weapon {w.WeaponId} (\"{w.Name}\") has EnergyPerShot {w.EnergyPerShot} / AmmoPerShot {w.AmmoPerShot} — only guns (Bolt) draw energy or ammo"
+                    $"{w.Kind} weapon {w.WeaponId} (\"{w.Name}\") has EnergyPerShot {w.EnergyPerShot} / AmmoPerShot {w.AmmoPerShot} — only guns draw energy or ammo"
                 );
         }
 
@@ -721,9 +728,9 @@ namespace StellarAllegiance.Shared
                         if (!weaponIds.Contains(h.WeaponId))
                             errors.Add($"\"{ownerName}\" turret hardpoint references unknown WeaponId {h.WeaponId}");
                     }
-                    else if (tw.Kind != WeaponKind.Bolt || h.Mount != WeaponMountKind.Gun)
+                    else if (!tw.Kind.IsGun() || h.Mount != WeaponMountKind.Gun)
                         errors.Add(
-                            $"\"{ownerName}\" turret index {h.Index} ({h.Mount} mount) binds {h.WeaponId} (\"{tw.Name}\", {tw.Kind}) — a crew-served turret station mounts a gun (Bolt) on a Gun mount"
+                            $"\"{ownerName}\" turret index {h.Index} ({h.Mount} mount) binds {h.WeaponId} (\"{tw.Name}\", {tw.Kind}) — a crew-served turret station mounts a gun on a Gun mount"
                         );
                     continue;
                 }

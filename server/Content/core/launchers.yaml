@@ -98,8 +98,8 @@ launchers:
     required-capabilities: [base]
     required-techs: [quickfire-3]
 
-  # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the ONLY can-damage-base weapon line, so the
-  # bomber (the sole default carrier) is the match-ender. Bomber hp index 4 stays bound to weapon-id 5. ----
+  # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the ONLY can-damage-base launchers (the
+  # Rail Gun is the one such gun); the bomber is their sole default carrier. Bomber hp index 4 stays bound to weapon-id 5. ----
   # MAGAZINE SIZING RULE — ONE bomber-load must crack a garrison. A direct base hit deals
   # power x direct-hit-multiplier x the firing team's MissileDamage attribute (Iron x1.1), against a
   # garrison's max-armor x MaxArmorStation (Iron x1.15); bases never regenerate, so a sortie's hits

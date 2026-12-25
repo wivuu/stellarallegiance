@@ -35,6 +35,7 @@ public static class CoreValidator
         ValidateHullResources(result, core, partById);
         ValidateLaunchers(result, core);
         ValidateFuelAndCargo(result, core);
+        ValidateBoltLooks(result, core);
         ValidateCrossReferences(result, core, partIds, projectileIds, expendableIds, partById);
         ValidateStations(result, core, techIds, stationIds, droneIds);
         ValidateDevelopments(result, core);
@@ -536,6 +537,42 @@ public static class CoreValidator
         }
     }
 
+    // The client builds its bolt meshes straight from these numbers, so nonsense is refused here.
+    private static void ValidateBoltLooks(ValidationResult result, Core core)
+    {
+        foreach (var projectile in core.Projectiles)
+        {
+            if (projectile.Bolt is not { } look)
+                continue;
+            string ctx = $"projectile '{projectile.Id}' bolt";
+            if (!Enum.IsDefined(look.Shape))
+                result.Error($"{ctx} shape {(int)look.Shape} is not a known shape.");
+            InRange("radius", look.Radius, 0.01, 20);
+            InRange("length", look.Length, 0.01, 200);
+            InRange("glow", look.Glow, 0.01, 20);
+            InRange("halo", look.Halo, 1, 20);
+            InRange("opacity", look.Opacity, 0, 1);
+            InRange("spin", look.Spin, -30, 30);
+            InRange("count", look.Count, 1, 12);
+            InRange("thickness", look.Thickness, 0.01, 1);
+            InRange("after-image", look.AfterImage, 0.03, 10);
+            Color("color", look.Color);
+            Color("core-color", look.CoreColor);
+
+            void InRange(string key, double value, double min, double max)
+            {
+                if (!(value >= min && value <= max))
+                    result.Error($"{ctx} {key} {value} must be within {min}..{max}.");
+            }
+
+            void Color(string key, string? value)
+            {
+                if (value is not { Length: 6 } || !IsHexColor(value))
+                    result.Error($"{ctx} {key} '{value}' must be a 6-digit hex string (RRGGBB, no '#').");
+            }
+        }
+    }
+
     private static void ValidateCrossReferences(
         ValidationResult result,
         Core core,
@@ -589,6 +626,23 @@ public static class CoreValidator
                 result.Error($"weapon '{weapon.Id}' has negative energy-per-shot {weapon.EnergyPerShot}.");
             if (weapon.AmmoPerShot is < 0 or > ushort.MaxValue)
                 result.Error($"weapon '{weapon.Id}' ammo-per-shot {weapon.AmmoPerShot} must be within 0..65535.");
+            // A beam gun and a beam-shaped shot belong together, and only a beam has a range of its own.
+            if (weapon.Kind is not (RuntimeWeaponKind.Bolt or RuntimeWeaponKind.Beam))
+                result.Error($"weapon '{weapon.Id}' kind {weapon.Kind} is not a gun (bolt or beam).");
+            bool beam = weapon.Kind == RuntimeWeaponKind.Beam;
+            if (beam ? !(weapon.BeamRange is > 0 and <= 10000) : weapon.BeamRange != 0)
+                result.Error(
+                    $"weapon '{weapon.Id}' beam-range {weapon.BeamRange} is wrong: a beam gun needs one within 0..10000, any other gun has none."
+                );
+            if (beam ? !(weapon.BeamFullRange > 0 && weapon.BeamFullRange <= weapon.BeamRange) : weapon.BeamFullRange != 0)
+                result.Error(
+                    $"weapon '{weapon.Id}' beam-full-range {weapon.BeamFullRange} is wrong: a beam gun needs one above 0 and at most its beam-range, any other gun has none."
+                );
+            var shape = core.Projectiles.FirstOrDefault(p => p.Id == weapon.ProjectileId)?.Bolt?.Shape;
+            if (beam != (shape == RuntimeBoltShape.Beam))
+                result.Error(
+                    $"weapon '{weapon.Id}' is a {weapon.Kind} gun but projectile '{weapon.ProjectileId}' is drawn as {shape?.ToString() ?? "a plain bolt"}; a beam gun needs shape: beam, any other gun can't use it."
+                );
         }
         foreach (var launcher in core.Launchers)
             CheckRef(result, expendableIds, launcher.ExpendableId, $"launcher '{launcher.Id}' expendable-id");

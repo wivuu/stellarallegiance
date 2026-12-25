@@ -17,6 +17,12 @@ public partial class RemoteShip : Node3D
 {
     private readonly MotionInterpolator _interp = new(MotionInterpolator.Tunables.Default);
 
+    // The server tick of the first row this ship came with.
+    public uint FirstTick { get; private set; }
+
+    // The moment on the server's tick timeline (ms) this ship is drawn at: a little in the past.
+    public double DrawnMs => _clock.ServerNowMs - _interp.DelayMs;
+
     // How fast the smoothed Velocity eases toward the latest authoritative value, as
     // an exponential rate (1/s). ~16 → ~60 ms time constant: fast enough to feel
     // responsive, slow enough to bridge the gaps between snapshots smoothly.
@@ -274,6 +280,7 @@ public partial class RemoteShip : Node3D
 
         if (first)
         {
+            FirstTick = serverTick;
             // First sample: render at it until a pair exists to interpolate, and seed the
             // velocity so it eases from the real value rather than ramping from zero.
             _interp.Evaluate(_clock.ServerNowMs, out var p, out var q);

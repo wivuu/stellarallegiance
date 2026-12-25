@@ -151,6 +151,7 @@ public sealed class TeamStateStore
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;
     public const byte AttrMaxEnergy = 13;
+    public const byte AttrGunDamage = 21;
 
     // One dense multiplier table per team (every byte an AttrMod can carry), 1.0 = neutral. A float
     // array rather than a dictionary: the own-ship predictor reads it every tick.

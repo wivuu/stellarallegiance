@@ -52,6 +52,13 @@ bit-identical to what the server resolves. Idempotent (a sidecar whose key match
 removes sidecars whose GLB is gone, gitignored. Run by `scripts/package-clients.ps1` and
 `scripts/export-clients.ps1` right before the Godot export — never by hand for a release.
 
+### `glb-geometry/` — the game server's models without textures
+`dotnet run -c Release --project tools/glb-geometry -- <assets dir> <output dir>` copies every `.glb`, keeping
+only what the sim server reads: the node tree and the vertex positions, copied exactly. `server/Dockerfile` runs
+it before the publish, so the released AppImage and every server image carry a few MB of models instead of
+hundreds. Railway uploads use the same code before sending (`apphost/Hosting/RailwayUpload.cs`).
+`tests/CollisionTest` checks that every stripped model collides bit-identically to the full one.
+
 ### `launcher-stubgame/` — stand-in game for launcher tests
 A few-hundred-KB console app that lands where the real game sits inside a Velopack package, records how it
 was started (args + the launcher's env vars) and exits with a scripted code. Used only by

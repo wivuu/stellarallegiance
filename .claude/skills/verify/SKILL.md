@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Runtime-verify a change by driving the real server + Godot client headlessly and capturing screenshots/movies as evidence. Use after any nontrivial gameplay/sim/client change when requested - defer to manual verification otherwise.
+description: Runtime-verify a change by driving the real server + Godot client headlessly and capturing screenshots/movies as evidence. Use after any nontrivial gameplay/sim/client change when requested unless recently run effectively the same verification - defer to manual verification otherwise.
 ---
 
 # Verify a change end-to-end (server + client)

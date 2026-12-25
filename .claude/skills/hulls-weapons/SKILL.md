@@ -145,8 +145,8 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, devastator 5. Not validated again
 
 - **Win condition** (`shared/ContentValidator.cs` ~L330-348): at least one hull's *default* loadout must
   mount a `can-damage-base` weapon, else "bases can never be destroyed, matches can never end" and
-  boot fails. Today only the **SRM Anti-Base line (weapon-ids 5/22/23)** is `can-damage-base`, and
-  only the **bomber** mounts it (id 5) — do not strip it without giving another hull a base-cracker.
+  boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5), and
+  the **Rail Gun** (id 33), mounted by the **Devastator**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
   shield part needs a positive `regen-rate` (else it never comes back) and `recharge-delay >= 0`
   (0 = Allegiance's continuous regen); an afterburner part needs `max-thrust > 0` (refuses the

@@ -74,7 +74,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   cloak slot the hull actually has, tagged `E1 · SHIELD` / `E2 · AFTERBURNER` / `E3 · CLOAK`, the
   migrated part name or `— EMPTY —` plus a stat line, e.g. `STR 51 · REGEN 0.69/s · DELAY 0s`,
   `THRUST +36.7 · FUEL 1.22/s`, `CLOAK 62% · DRAIN 115/s`; hidden — not greyed — when the hull has no
-  slot of that kind at all), `ContactChip`, `ResourceReadout`, `RadarFrame`, `GunnerStrip`
+  slot of that kind at all; `Configure`'s `model` puts a `PartPicture` at the card's right), `PartPicture`
+  (a still picture of a part's 3D model, photographed once and kept), `ContactChip`, `ResourceReadout`, `RadarFrame`, `GunnerStrip`
   (the top-centre HUD strip a crew gunner sees while riding a captain's turret station — built from
   `RosterCells`; `SetMock(…)` renders it standalone in the gallery).
 - **Target pane** — `TargetPane` (flight HUD, bottom-left, docked right of the `Minimap` at exactly its

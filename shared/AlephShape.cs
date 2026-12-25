@@ -23,8 +23,11 @@ namespace StellarAllegiance.Shared
         // is fast enough to cross it between two ticks unnoticed.
         private const float Thickness = 4f;
 
-        // The wall from the star outward, as (radius, height) points.
+        // The wall from the star outward, as (radius, height) points. Point i stands at i / WallSteps on the way
+        // from the star to the rim, the shader's "s".
         private static readonly (float Radius, float Height)[] Wall = BuildWall();
+        public static ReadOnlySpan<(float Radius, float Height)> WallPoints => Wall;
+        public const int WallSteps = 24;
 
         // The farthest any part of the wall is from the gate's position.
         private const float Reach = OuterRadius * Depth + 4f;
@@ -57,11 +60,10 @@ namespace StellarAllegiance.Shared
         // Follows radius_at, wall_radius and funnel_point in AlephView's shader, less the slow waves.
         private static (float, float)[] BuildWall()
         {
-            const int steps = 24;
             var points = new System.Collections.Generic.List<(float, float)>();
-            for (int i = 0; i <= steps; i++)
+            for (int i = 0; i <= WallSteps; i++)
             {
-                float s = (float)i / steps;
+                float s = (float)i / WallSteps;
                 float r = 0.022f + 0.978f * MathF.Pow(s, 1.85f);
                 float t = Math.Clamp(s / 0.5f, 0f, 1f);
                 float bore = 0.05f + 0.16f * (t * t * (3f - 2f * t));

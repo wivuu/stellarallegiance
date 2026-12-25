@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Writes geometry-only copies of the game's models for the sim server, which reads only their shape.
+       server/Dockerfile runs it before the publish:
+
+           dotnet run -c Release - -project tools/glb-geometry - - <assets dir> <output dir>
+
+       GlbGeometry.cs is also compiled into apphost/ (Railway uploads) and tests/CollisionTest. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

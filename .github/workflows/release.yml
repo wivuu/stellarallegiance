@@ -11,15 +11,15 @@ name: Release
 # :latest image tag and are only offered to players who switched the launcher to the BETA channel.
 # Pre-release labels must be DOTTED (v1.2.0-rc.1, not -rc1): SemVer compares "rc10" < "rc2" as text.
 #
-#   prepare ──┬─► package (linux | macos | windows) ─────────────────┐
-#             └─► package-server (x64 | arm64) ──┬────────────────────┼─► publish
-#                                                └─► server-image ────┘
+#   prepare ──┬─► import ─► package (linux | macos | windows) ──┬─► upload (one per channel) ──┬─► publish
+#             └─► package-server (x64 | arm64) ─────────────────┤                              │
+#                                                               └─► server-image ──────────────┘
 #
 # A release only builds, packages and publishes; the one check it keeps is that the game's models were
 # imported and load. The update e2e tests are run by hand (package-dryrun.yml, server-update-dryrun.yml).
 #
 # Nothing becomes visible until `publish`: the release stays a draft while the OS/arch jobs run, and only
-# one job (publish) ever holds `contents: write` for longer than it takes to create that draft.
+# `prepare`, `upload` and `publish`, which build nothing, hold `contents: write`.
 on:
   push:
     tags:
@@ -33,7 +33,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GODOT_VERSION: 4.8.0
   REPO_URL: https://github.com/${{ github.repository }}
   DOTNET_NOLOGO: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -45,7 +44,7 @@ env:
 jobs:
   # ---------------------------------------------------------------------------------------------
   # Version, release notes and the DRAFT release. Creating the draft here (once) is what lets the
-  # three uploads in `publish` merge into it instead of racing to create it.
+  # parallel `upload` jobs merge into it instead of racing to create it.
   # ---------------------------------------------------------------------------------------------
   prepare:
     name: Prepare release
@@ -99,124 +98,21 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------------------------
-  # One Velopack package per OS: Game Launcher + Godot client. Host-OS only by necessity (macOS
-  # packages need codesign/pkgbuild; the launcher is NativeAOT on Windows + macOS). ALL of the real
-  # work is scripts/package-clients.ps1 — the same script a developer runs locally.
+  # One Velopack package per OS: Game Launcher + Godot client. The model import runs once and is shared by
+  # the three OS jobs (package-clients.yml).
   # ---------------------------------------------------------------------------------------------
   package:
-    name: Package (${{ matrix.name }})
+    name: Clients
     needs: prepare
-    runs-on: ${{ matrix.os }}
-    # The slowest OS (macOS: universal export + two AOT publishes) needs about 10 minutes. A headless Godot
-    # that never exits must not be allowed to sit on a runner for GitHub's default six hours.
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Linux, os: ubuntu-latest, channel: linux }
-          - { name: macOS, os: macos-latest, channel: osx }
-          - { name: Windows, os: windows-latest, channel: win }
-    defaults:
-      run:
-        shell: bash
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-      # Signing is optional and switched on purely by adding these secrets (docs/RELEASING.md).
-      MAC_APP_IDENTITY: ${{ secrets.MAC_APP_IDENTITY }}
-      MAC_INSTALL_IDENTITY: ${{ secrets.MAC_INSTALL_IDENTITY }}
-      MAC_NOTARY_PROFILE: ${{ secrets.MAC_NOTARY_PROFILE }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          # Single source of truth for the SDK: root global.json (>= 11.0.101, which also clears the
-          # Roslyn 5.9.0 floor tools/wire-gen needs). Bump it there, not here.
-          global-json-file: global.json
-
-      - name: Setup Godot
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: ${{ env.GODOT_VERSION }}
-          use-dotnet: true
-          include-templates: true
-          cache: true
-
-      # vpk needs a system zstd for delta packages — without it, it silently writes bsdiff deltas that the
-      # updater REJECTS (package-clients.ps1 refuses to run in that state) — and mksquashfs for the AppImage.
-      - name: Linux prerequisites
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y zstd squashfs-tools libfontconfig1
-
-      - name: macOS prerequisites
-        if: runner.os == 'macOS'
-        run: brew list zstd >/dev/null 2>&1 || brew install zstd
-
-      - name: Restore tools and client dependencies
-        run: |
-          dotnet tool restore
-          dotnet restore client/stellarallegiance.csproj
-
-      # Headless Godot can SIGSEGV (exit 139) during SHUTDOWN on the Windows runner after a successful
-      # build/import. Tolerate only that code here; the package script checks the real artifacts.
-      - name: Generate Godot C# solution
-        run: |
-          ec=0
-          godot --headless --path client --build-solutions --quit || ec=$?
-          echo "build-solutions exit: $ec"
-          if [ "$ec" -ne 0 ] && [ "$ec" -ne 139 ]; then exit "$ec"; fi
-
-      # .glb.import sidecars are gitignored, so a fresh checkout has NO imported assets. Without an
-      # explicit import pass the export packs un-imported GLBs and every model silently falls back to
-      # its procedural placeholder (spheres for bases) at runtime.
-      - name: Import assets
-        run: |
-          ec=0
-          godot --headless --path client --import || ec=$?
-          echo "import exit: $ec"
-          if [ "$ec" -ne 0 ] && [ "$ec" -ne 139 ]; then exit "$ec"; fi
-          test -f client/assets/bases/ic_garrison.glb.import || { echo "::error::GLB import produced no sidecars — exported client would ship placeholder meshes"; exit 1; }
-
-      - name: Download release notes
-        uses: actions/download-artifact@v8
-        with:
-          name: release-notes
-
-      # The previous full package is the base the DELTA is generated against. A first-ever Velopack
-      # release finds nothing (that is fine: it ships without a delta). Stable tags diff against the last
-      # stable release, pre-release tags against the last pre-release.
-      - name: Fetch the previous release (delta base)
-        run: |
-          mkdir -p "build/releases/${{ matrix.channel }}"
-          dotnet vpk download github --repoUrl "$REPO_URL" --channel "${{ matrix.channel }}" \
-            --outputDir "build/releases/${{ matrix.channel }}" --token "${{ secrets.GITHUB_TOKEN }}" \
-            ${{ needs.prepare.outputs.prerelease == 'true' && '--pre' || '' }} \
-            || echo "::notice::no previous Velopack release for '${{ matrix.channel }}' — shipping without a delta"
-
-      - name: Package ${{ matrix.name }}
-        shell: pwsh
-        run: ./scripts/package-clients.ps1 -Version $env:VERSION -ReleaseNotes notes.md -OutputDir "build/releases/${{ matrix.channel }}" -Ci
-
-      # Only THIS version's files travel on: the delta base fetched above is already on the last release.
-      - name: Drop the delta base
-        shell: pwsh
-        run: |
-          Get-ChildItem "build/releases/${{ matrix.channel }}" -Filter '*.nupkg' |
-            Where-Object { $_.Name -notlike "*-$env:VERSION-*" -and $_.Name -notlike "*-$env:VERSION.nupkg" } |
-            Remove-Item -Force -Verbose
-          Get-ChildItem "build/releases/${{ matrix.channel }}" | Format-Table Name, Length
-
-      - name: Upload ${{ matrix.name }} package
-        uses: actions/upload-artifact@v7
-        with:
-          name: velopack-${{ matrix.channel }}
-          path: build/releases/${{ matrix.channel }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/package-clients.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+      release: true
+    secrets: inherit
 
   # ---------------------------------------------------------------------------------------------
   # One Velopack package per server arch: the self-updating sim-server AppImage. Native runners only
@@ -368,26 +264,27 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   # ---------------------------------------------------------------------------------------------
-  # Attach every channel's package (3 desktop clients + 2 server arches, $CHANNELS below) to the
-  # draft release and publish it. `vpk upload github` sends only the NEW build's files (from
-  # assets.<channel>.json) plus a per-channel feed (releases.<channel>.json); the uploads run one
-  # after another, in one job, so nothing races.
+  # Attach each channel's package to the draft release, one job per channel: GitHub takes about 2 minutes
+  # per channel, so one after another they took 9. `vpk upload github` sends only the NEW build's files
+  # (from assets.<channel>.json) plus that channel's own feed (releases.<channel>.json). They cannot race:
+  # `prepare` already created the draft, and no file name is shared between channels.
   # ---------------------------------------------------------------------------------------------
-  publish:
-    name: Publish Release
+  upload:
+    name: Upload (${{ matrix.channel }})
     runs-on: ubuntu-latest
-    needs: [prepare, package, package-server, server-image]
+    needs: [prepare, package, package-server]
+    timeout-minutes: 30
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every Velopack channel this release publishes. server-linux-x64/arm64, NOT a shared "linux":
+        # Velopack feeds are per-channel and not filtered by package id (see scripts/package-server.ps1).
+        channel: [win, osx, linux, server-linux-x64, server-linux-arm64]
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VERSION: ${{ needs.prepare.outputs.version }}
-      # Every Velopack channel this release publishes: the three desktop client channels plus one per
-      # server arch. server-linux-x64/arm64, NOT a shared "linux" — Velopack feeds are per-channel and
-      # not filtered by package id, so the server channels must differ from each other and from the
-      # client's (see scripts/package-server.ps1). ONE list, used by both loops below, so adding a
-      # channel here can never update one loop and miss the other.
-      CHANNELS: "win osx linux server-linux-x64 server-linux-arm64"
+      CHANNEL: ${{ matrix.channel }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -399,36 +296,48 @@ jobs:
           # Roslyn 5.9.0 floor tools/wire-gen needs). Bump it there, not here.
           global-json-file: global.json
 
-      - name: Download packages
+      - name: Download package
         uses: actions/download-artifact@v8
         with:
+          name: velopack-${{ matrix.channel }}
           path: dist
-          pattern: velopack-*
 
+      # Re-running a failed upload must work: vpk refuses when the channel's feed file is already on the
+      # release, so clear whatever a previous attempt left behind first. RELEASES is the legacy feed file vpk
+      # adds for the `win` channel only.
+      - name: Remove assets from a previous attempt
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > attached
+          for f in dist/* $([ "$CHANNEL" = win ] && echo RELEASES); do
+            name=$(basename "$f")
+            if grep -qxF "$name" attached; then gh release delete-asset "$GITHUB_REF_NAME" "$name" -y; fi
+          done
+
+      - name: Upload package
+        run: |
+          dotnet tool restore
+          dotnet vpk upload github --repoUrl "$REPO_URL" --token "$GH_TOKEN" --outputDir dist \
+            --channel "$CHANNEL" --tag "$GITHUB_REF_NAME" --releaseName "$GITHUB_REF_NAME" --merge \
+            ${{ needs.prepare.outputs.prerelease == 'true' && '--pre' || '' }}
+
+  # ---------------------------------------------------------------------------------------------
+  # Everything is attached: write the release text and make the release public.
+  # ---------------------------------------------------------------------------------------------
+  publish:
+    name: Publish Release
+    runs-on: ubuntu-latest
+    needs: [prepare, upload, server-image]
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }} # no checkout for gh to read it from
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
       - name: Download release notes
         uses: actions/download-artifact@v8
         with:
           name: release-notes
-
-      # Re-running a failed publish must work: vpk refuses to upload when the channel's feed file is
-      # already on the release, so clear whatever a previous attempt left behind first.
-      - name: Remove assets from a previous attempt
-        run: |
-          for ch in $CHANNELS; do
-            for f in "dist/velopack-$ch"/*; do
-              gh release delete-asset "$GITHUB_REF_NAME" "$(basename "$f")" -y >/dev/null 2>&1 || true
-            done
-          done
-          gh release delete-asset "$GITHUB_REF_NAME" RELEASES -y >/dev/null 2>&1 || true
-
-      - name: Upload packages
-        run: |
-          dotnet tool restore
-          for ch in $CHANNELS; do
-            dotnet vpk upload github --repoUrl "$REPO_URL" --token "$GH_TOKEN" --outputDir "dist/velopack-$ch" \
-              --channel "$ch" --tag "$GITHUB_REF_NAME" --releaseName "$GITHUB_REF_NAME" --merge \
-              ${{ needs.prepare.outputs.prerelease == 'true' && '--pre' || '' }}
-          done
 
       # Body = the notes (hand-written or generated) + the downloads/self-hosting block. The block is
       # wrapped in markers so `prepare` can strip it again when a release is re-run.

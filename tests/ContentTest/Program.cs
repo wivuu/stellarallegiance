@@ -268,9 +268,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 33,
-    "loader projected guns + missile launchers + dispensers (12 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite] + 21 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 3 counter + 3 prox-mine + 3 ews-probe])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 33)"
+    stock.Weapons.Count == 34,
+    "loader projected guns + missile launchers + dispensers (13 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun] + 21 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 3 counter + 3 prox-mine + 3 ews-probe])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 34)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -365,7 +365,7 @@ Check(
     $"fighter default-cargo wrong ([{string.Join(",", fighterCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
-// Anti-base torpedo (weapon-id 5): the only weapon flagged CanDamageBase — a base is a lockable
+// Anti-base torpedo (weapon-id 5): the missile line flagged CanDamageBase — a base is a lockable
 // target only for a weapon carrying this flag (D3), and only this warhead applies damage to one.
 var torpedoW = stock.Weapons.First(w => w.WeaponId == 5);
 Check(
@@ -374,7 +374,7 @@ Check(
     $"torpedo weapon wrong (kind {torpedoW.Kind}, can-damage-base {torpedoW.CanDamageBase})"
 );
 
-// The SRM Anti-Base line (tiers 1/2/3 = weapon-ids 5/22/23) is the ONLY can-damage-base line —
+// The SRM Anti-Base line (tiers 1/2/3 = weapon-ids 5/22/23) is the ONLY can-damage-base missile line —
 // every other Missile-kind weapon (seeker/quickfire/dumbfire, all tiers) must NOT carry it.
 Check(
     stock
@@ -924,9 +924,46 @@ Check(
     $"gat-gun-2 required-tech wrong (idx [{string.Join(",", gatGun2.RequiredTechIdx)}], gat-2 idx {gat2Idx})"
 );
 
+// Bolt looks: the projectile's `bolt:` block reaches the WeaponDef (colors as RRGGBBAA), and one left out
+// still projects a drawable bolt.
+var gatLook = stock.Weapons.First(w => w.WeaponId == 0).Look;
+var naniteLook = stock.Weapons.First(w => w.WeaponId == 15).Look;
+Check(
+    gatLook.Shape == BoltShape.Bolt
+        && naniteLook.Shape == BoltShape.Rings
+        && naniteLook.Color == 0x2f9dffffu
+        && naniteLook.Count == 1
+        && naniteLook.Opacity < 1f
+        && stock
+            .Weapons.Where(w => w.Kind == WeaponKind.Bolt)
+            .All(w => w.Look is { Radius: > 0f, Length: > 0f, Glow: > 0f }),
+    "guns project their bolt look (Gat = bolt, ER Nanite = one see-through ring)",
+    $"bolt looks wrong (gat {gatLook}, nanite {naniteLook})"
+);
+
+// The Rail Gun is a beam: a range of its own, a beam look with an after-image, and no bolt has either.
+var rail = stock.Weapons.Single(w => w.Kind == WeaponKind.Beam);
+Check(
+    rail
+        is {
+            WeaponId: 33,
+            BeamRange: 1000f,
+            BeamFullRange: 600f,
+            SpreadRad: 0f,
+            Look: { Shape: BoltShape.Beam, AfterImage: 0.9f }
+        }
+        && rail.Reach() == 1000f
+        && stock.Weapons.Where(w => w.Kind.IsGun() && w.CanDamageBase).SequenceEqual(new[] { rail })
+        && stock
+            .Weapons.Where(w => w.Kind != WeaponKind.Beam)
+            .All(w => w.BeamRange == 0f && w.BeamFullRange == 0f && w.Look.Shape != BoltShape.Beam),
+    "Rail Gun projects as a beam (range 1000, full to 600, after-image 0.9 s) and is the only gun that damages bases; no other weapon has a beam range or look",
+    $"Rail Gun wrong (id {rail.WeaponId}, range {rail.BeamRange}, look {rail.Look})"
+);
+
 // ER Nanite (Phase 5): the healing gun line projects IsHealing=true (weapon-ids 15/16/17), heals
 // (positive projectile power), is NOT a base weapon, and tier 2/3 gate on nanite-2/nanite-3. A normal
-// gun (Gat 1) projects IsHealing=false. This is the flag the sim heal branch + client green tint read.
+// gun (Gat 1) projects IsHealing=false. This is the flag the sim heal branch + client heal spark read.
 var nanite1 = stock.Weapons.First(w => w.WeaponId == 15);
 var nanite3 = stock.Weapons.First(w => w.WeaponId == 17);
 ushort nanite3Idx = stock.TechIndexById["nanite-3"];
@@ -1122,7 +1159,7 @@ HullEquipment(5, "Constructor", new ushort[] { 3, 4, 5 }, new ushort[] { 3, NoEq
 HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushort>(), 0f, 0f, 0, 0f);
 
 // Gun per-shot costs (IGC drain per second at our cadence): the Gat / Mini-Gun / AutoCan lines draw 2
-// rounds per shot, the ER Nanite line 60 energy; racks and dispensers never draw either.
+// rounds per shot, the ER Nanite line 60 energy, the Rail Gun 250 (the Devastator's own recharge); racks and dispensers never draw either.
 Check(
     new uint[] { 0, 1, 2, 9, 10, 11, 12, 13, 14 }.All(id =>
         stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 2, EnergyPerShot: 0f }
@@ -1130,8 +1167,9 @@ Check(
         && new uint[] { 15, 16, 17 }.All(id =>
             stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 0, EnergyPerShot: 60f }
         )
-        && stock.Weapons.Where(w => w.Kind != WeaponKind.Bolt).All(w => w.AmmoPerShot == 0 && w.EnergyPerShot == 0f),
-    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 energy; launchers 0)",
+        && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 250f }
+        && stock.Weapons.Where(w => !w.Kind.IsGun()).All(w => w.AmmoPerShot == 0 && w.EnergyPerShot == 0f),
+    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 energy, Rail Gun 250; launchers 0)",
     $"per-shot costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.WeaponId}:{w.AmmoPerShot}a/{w.EnergyPerShot}e"))}])"
 );
 
@@ -2003,11 +2041,8 @@ var costlyRack = new WeaponDef
     AmmoPerShot = 1,
 };
 Check(
-    Flags(
-        EquipErrors(System.Array.Empty<ShipClassDef>(), SynthEquipment(), costlyRack),
-        "only guns (Bolt) draw energy or ammo"
-    ),
-    "validator flags a per-shot cost on a non-Bolt weapon",
+    Flags(EquipErrors(System.Array.Empty<ShipClassDef>(), SynthEquipment(), costlyRack), "only guns draw energy or ammo"),
+    "validator flags a per-shot cost on a weapon that isn't a gun",
     "validator missed a per-shot cost on a missile rack"
 );
 
