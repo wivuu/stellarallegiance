@@ -87,8 +87,8 @@ public partial class ShieldSkin : Node3D
         _rippleMat = NewMaterial(RippleShader);
         _breakMat = NewMaterial(BreakShader);
         _breakMat.SetShaderParameter("span", box.Size[(int)box.Size.MaxAxisIndex()]);
-        CoverMeshes(hull, toShip * hull.Transform);
-        _ellipsoid = NewLayer(Ellipsoid, new Transform3D(Basis.FromScale(_extents), Vector3.Zero));
+        CoverMeshes(this, hull, toShip * hull.Transform, _skin);
+        _ellipsoid = NewLayer(this, Ellipsoid, new Transform3D(Basis.FromScale(_extents), Vector3.Zero));
         _light = new OmniLight3D
         {
             LightColor = Tint,
@@ -108,17 +108,18 @@ public partial class ShieldSkin : Node3D
         return mat;
     }
 
-    // Hidden meshes are the GLB's collision parts.
-    private void CoverMeshes(Node3D node, Transform3D pose)
+    // Give `owner` a hidden layer over every mesh of a hull whose top node stands at `pose` in the owner's frame.
+    // Hidden meshes are the GLB's collision parts. HullDamage covers the hull the same way.
+    internal static void CoverMeshes(Node3D owner, Node3D node, Transform3D pose, List<MeshInstance3D> layers)
     {
         if (node is MeshInstance3D { Visible: true, Mesh: { } mesh })
-            _skin.Add(NewLayer(mesh, pose));
+            layers.Add(NewLayer(owner, mesh, pose));
         foreach (Node child in node.GetChildren())
             if (child is Node3D part)
-                CoverMeshes(part, pose * part.Transform);
+                CoverMeshes(owner, part, pose * part.Transform, layers);
     }
 
-    private MeshInstance3D NewLayer(Mesh mesh, Transform3D pose)
+    private static MeshInstance3D NewLayer(Node3D owner, Mesh mesh, Transform3D pose)
     {
         var layer = new MeshInstance3D
         {
@@ -133,7 +134,7 @@ public partial class ShieldSkin : Node3D
             Vector3 r = pose.Basis.Transposed()[row];
             layer.SetInstanceShaderParameter($"to_ship_{"xyz"[row]}", new Vector4(r.X, r.Y, r.Z, pose.Origin[row]));
         }
-        AddChild(layer);
+        owner.AddChild(layer);
         return layer;
     }
 
@@ -242,14 +243,19 @@ public partial class ShieldSkin : Node3D
         }
     }
 
-    private const string HeadCode = """
-        shader_type spatial;
-        render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
+    private const string HeadCode =
+        """
+            shader_type spatial;
+            render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
 
-        uniform vec3 tint : source_color;
-        uniform float reach;
-        uniform float cockpit = 0.0; // 1 = drawn around the pilot, who has to see through it
+            uniform vec3 tint : source_color;
+            uniform float reach;
+            uniform float cockpit = 0.0; // 1 = drawn around the pilot, who has to see through it
 
+            """ + SkinVertexCode;
+
+    // Every shader that draws on a layer needs this; it takes `skip_vertex_transform`.
+    internal const string SkinVertexCode = """
         // The mesh's pose in the ship's frame, by rows.
         instance uniform vec4 to_ship_x;
         instance uniform vec4 to_ship_y;
@@ -266,7 +272,7 @@ public partial class ShieldSkin : Node3D
         }
         """;
 
-    private const string NoiseCode = """
+    internal const string NoiseCode = """
 
         float hash(vec3 p) {
             p = fract(p * 0.3183099 + 0.1);

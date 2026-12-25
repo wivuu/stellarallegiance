@@ -1436,6 +1436,20 @@ charge runs out the skin burns away from the last hit outward. Client visual onl
   `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
   the ripples run over a faint ellipsoid around the pilot instead).
 
+### Hull Damage
+How battered a ship looks, client visual only. A hit on bare hull throws sparks and leaves a glowing spot; scorch marks
+add up below 80% hull, smoke starts below 50%, and below 25% it thickens and the marks spark and smoulder. All of it
+fades as the hull is repaired.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/HullDamage.cs` — marks, embers, smoke, and where a hit meets the hull
+  - `client/scripts/HullHit.cs` — the flash and sparks of one hit
+  - `client/scripts/world/ShipRenderer.cs` — `HitHull`, `ObserveHull` (feeds it the snapshot's hull)
+- **Related:** [[Shield Skin]], [[Client-Side Hit Sparks]], [[VFX]]
+- **Notes:** A mark goes where a shot was just seen to land; damage with no visible hit (missiles, mines, the sector
+  edge, a ship first seen damaged) gets a place derived from the ship's id. It hangs under `ShipModel`, so first person
+  shows only the sparks. A cloaked ship doesn't smoke or smoulder. Tune the look with `FxShowcase --fx=damage`.
+
 ### VFX (Visual Effects)
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
@@ -1443,9 +1457,10 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
-  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields)
+  - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields, `--fx=damage` at bare hulls)
   - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
-  - `client/scripts/HitFlash.cs` — hull damage flash
+  - `client/scripts/HitFlash.cs` — flash of a hit on a rock, station or probe, and of a healing shot
+  - `client/scripts/HullHit.cs` / `HullDamage.cs` — hits on a bare hull and lasting damage (see [[Hull Damage]])
   - `client/scripts/ShieldSkin.cs` — shield hit ripples and break (see [[Shield Skin]])
   - `client/scripts/Sun.cs` / `SunGlare.cs` — the sun's disc, and what it does in the camera (see [[Sun Glare]])
 - **Related:** [[Client-Side Hit Sparks]], [[SfxManager]]

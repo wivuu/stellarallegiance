@@ -143,12 +143,33 @@ public partial class EngineGlow : Node3D
         if (_smokeLook != null)
             return;
         _smokeMotion = new Shader { Code = SmokeMotionCode };
-        _smokeLook = new ShaderMaterial { Shader = new Shader { Code = SmokeLookCode } };
-        foreach (string map in new[] { "six_a", "six_b" })
-            _smokeLook.SetShaderParameter(map, GD.Load<TextureLayered>($"res://assets/fx/explosion_{map}.png"));
-        _smokeLook.SetShaderParameter("born", SmokeBorn);
-        _smokeLook.SetShaderParameter("grown", SmokeGrown);
-        _smokeLook.SetShaderParameter("opacity", SmokeOpacity);
+        _smokeLook = NewSmokeLook(new Shader { Code = SmokeLookCode }, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f);
+        DamageSmokeLook = NewSmokeLook(_smokeLook.Shader, 0.8f, 8f, 0.95f, 0.28f);
+
+        static ShaderMaterial NewSmokeLook(Shader shader, float born, float grown, float opacity, float grey)
+        {
+            var look = new ShaderMaterial { Shader = shader };
+            foreach (string map in new[] { "six_a", "six_b" })
+                look.SetShaderParameter(map, GD.Load<TextureLayered>($"res://assets/fx/explosion_{map}.png"));
+            look.SetShaderParameter("born", born);
+            look.SetShaderParameter("grown", grown);
+            look.SetShaderParameter("opacity", opacity);
+            look.SetShaderParameter("grey", grey);
+            return look;
+        }
+    }
+
+    // The same smoke rising from a damaged hull (HullDamage).
+    internal static ShaderMaterial DamageSmokeLook { get; private set; } = null!;
+
+    // One sun per sector, so this moves only on a sector change.
+    internal static void LightSmoke()
+    {
+        if (_smokeSun == Sun.SkyDirection)
+            return;
+        _smokeSun = Sun.SkyDirection;
+        _smokeLook!.SetShaderParameter("sun_dir", _smokeSun);
+        DamageSmokeLook.SetShaderParameter("sun_dir", _smokeSun);
     }
 
     public override void _Ready()
@@ -378,27 +399,45 @@ public partial class EngineGlow : Node3D
         var nozzles = new Vector4[MaxSmokeNozzles]; // where, and how big
         for (int i = 0; i < count; i++)
             nozzles[i] = new Vector4(Nozzles[i].X, Nozzles[i].Y, Nozzles[i].Z, NozzleRadius * NozzleScale(i));
+        // Trails side by side merge as they widen, so a ship with more nozzles needs fewer billows from each.
+        float billowing = 1f / Mathf.Sqrt(count);
+        var flow = new SmokeFlow(SmokeAmount * count, SmokeLifetime, SmokeSpeed, SmokeSpread, SmokeSwirl, billowing);
+        return NewSmoke(nozzles, count, flow, CoreColor, _smokeLook!);
+    }
+
+    // How smoke leaves its nozzles; speeds as in SmokeSpeed, SmokeSpread and SmokeSwirl.
+    internal readonly record struct SmokeFlow(
+        int Amount,
+        float Lifetime,
+        float Speed,
+        float Spread,
+        float Swirl,
+        float Billowing
+    );
+
+    // A smoke trail out of `nozzles` (place and radius), blown toward the emitter's -Z. Damaged hulls use it too.
+    internal static GpuParticles3D NewSmoke(Vector4[] nozzles, int count, SmokeFlow flow, Color tint, ShaderMaterial look)
+    {
         var motion = new ShaderMaterial { Shader = _smokeMotion };
         motion.SetShaderParameter("nozzles", nozzles);
         motion.SetShaderParameter("count", count);
-        // Trails side by side merge as they widen, so a ship with more nozzles needs fewer billows from each.
-        motion.SetShaderParameter("billowing", 1f / Mathf.Sqrt(count));
-        motion.SetShaderParameter("life_s", SmokeLifetime);
-        motion.SetShaderParameter("gap_s", SmokeLifetime / SmokeAmount);
-        motion.SetShaderParameter("speed", SmokeSpeed);
-        motion.SetShaderParameter("spread", SmokeSpread);
-        motion.SetShaderParameter("swirl", SmokeSwirl);
-        motion.SetShaderParameter("tint", CoreColor);
+        motion.SetShaderParameter("billowing", flow.Billowing);
+        motion.SetShaderParameter("life_s", flow.Lifetime);
+        motion.SetShaderParameter("gap_s", flow.Lifetime * count / flow.Amount);
+        motion.SetShaderParameter("speed", flow.Speed);
+        motion.SetShaderParameter("spread", flow.Spread);
+        motion.SetShaderParameter("swirl", flow.Swirl);
+        motion.SetShaderParameter("tint", tint);
         return new GpuParticles3D
         {
-            Amount = SmokeAmount * count,
-            Lifetime = SmokeLifetime,
+            Amount = flow.Amount,
+            Lifetime = flow.Lifetime,
             LocalCoords = false,
             ProcessMaterial = motion,
             DrawPass1 = new QuadMesh { Size = new Vector2(2f, 2f) }, // corners at ±1; the shader places them
-            MaterialOverride = _smokeLook,
+            MaterialOverride = look,
             FixedFps = 0, // Sample the moving nozzle every frame to reduce gaps at speed.
-            Emitting = false, // lit only while the afterburner is firing (see ApplyVisual)
+            Emitting = false, // until the owner says so
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             // Room for the whole trail, turns included: it must not vanish when the ship leaves the picture.
             // It still sorts by the ship, so the flame stays in front of it.
@@ -425,11 +464,7 @@ public partial class EngineGlow : Node3D
             _smokeShown = 1f - _smoke.Transparency;
             _smoke.SetInstanceShaderParameter("shown", _smokeShown);
         }
-        if (_smokeSun != Sun.SkyDirection) // one sun per sector, so this moves only on a sector change
-        {
-            _smokeSun = Sun.SkyDirection;
-            _smokeLook!.SetShaderParameter("sun_dir", _smokeSun);
-        }
+        LightSmoke();
 
         // Engine pitch rises with throttle; both loops fade in with their drive level
         // (boost only audible while the afterburner is lit).
@@ -637,6 +672,7 @@ public partial class EngineGlow : Node3D
         uniform float born;
         uniform float grown;
         uniform float opacity;
+        uniform float grey; // of the smoke itself, before the engine's tint
         instance uniform float shown = 1.0;
 
         varying flat vec4 mote;   // life so far, half width, opacity, where its billow tears first
@@ -696,7 +732,7 @@ public partial class EngineGlow : Node3D
             density *= mix(0.4, 1.0, smoothstep(5.0, 18.0, -VERTEX.z)); // thin under the pilot's own chase camera
 
             float lit = dot(mix(b, a.rgb, step(0.0, sun_in)), sun_in * sun_in);
-            vec3 smoke = mix(vec3(0.55), COLOR.rgb, 0.6) * (0.2 + 1.6 * lit * lit);
+            vec3 smoke = mix(vec3(grey), COLOR.rgb, 0.6) * (0.2 + 1.6 * lit * lit);
             vec3 jet = COLOR.rgb * 1.7;
             ALBEDO = mix(smoke, jet, exp(-t * 14.0));
             ALPHA = min(density, 1.0);

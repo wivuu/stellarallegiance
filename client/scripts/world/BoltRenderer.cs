@@ -736,9 +736,11 @@ public sealed class BoltRenderer
             _effects.SpawnEffect(new HitFlash { CoreColor = tint, EmissionColor = tint }, hit, _sectors.LocalSector);
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
         }
-        // Shield up on the struck ship → ripples across its hull + shield sound; otherwise the plain hull spark.
+        // Shield up on the struck ship → ripples across its hull + shield sound; otherwise sparks off the hull itself.
         else if (_ships.TryHitShield(shipId, hit, direction))
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 0.95f + GD.Randf() * 0.12f);
+        else if (_ships.HitHull(shipId, weapon, hit, direction) is { } struck)
+            ImpactSound(struck);
         else
             Spark(hit, _sectors.LocalSector);
     }
@@ -746,8 +748,11 @@ public sealed class BoltRenderer
     private void Spark(Vector3 at, uint sector)
     {
         _effects.SpawnEffect(new HitFlash(), at, sector);
-        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, at, pitch: 0.92f + GD.Randf() * 0.16f);
+        ImpactSound(at);
     }
+
+    private static void ImpactSound(Vector3 at) =>
+        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, at, pitch: 0.92f + GD.Randf() * 0.16f);
 
     // Does the segment a→b, `radius` thick, enter a ship's convex hull? If so, `hit` becomes the entry point.
     private static bool EntersHull(

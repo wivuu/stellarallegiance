@@ -63,6 +63,7 @@ public partial class AssetPreloader : Node
         // MaxLoadsInFlight for why the two must not overlap).
         ExplosionEffect.WarmShaders();
         EngineGlow.WarmShaders();
+        HullDamage.WarmShaders();
         ModelPaint.Warm();
 
         // Phase A: imported scenes on Godot's threaded loader (texture decode included). The
@@ -127,6 +128,7 @@ public partial class AssetPreloader : Node
         ShieldSkin.WarmShaders();
         BoltModels.WarmShaders();
         MuzzleFlash.WarmShaders();
+        HullHit.WarmShaders();
         BeamView.WarmShaders();
         BaseWreck.WarmShaders();
         AlephView.WarmShaders();

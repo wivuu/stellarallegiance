@@ -48,6 +48,11 @@ using StellarAllegiance.Shared;
 //   --fx=shield          no blast: three ships take fire on their shields and one of them loses it, with
 //                        --fx-model=ic_fighter --fx-length=5.5 for the middle one, --fx-break=1 (seconds until
 //                        its shield breaks) and --fx-view=inside to watch from its cockpit
+//   --fx=damage          no blast: three ships with battered hulls take fire on them, with
+//                        --fx-model=ic_fighter --fx-length=5.5 for the middle one, --fx-hull=0.2 (the share of
+//                        its hull left at first) --fx-repair=0 (seconds until it starts being repaired; 0 = never)
+//                        --fx-shot=10 (damage of one shot) --fx-speed=0 (all fly forward) --fx-cloak=0..1
+//                        --fx-count=3 (ships) and --fx-view=inside to watch from its cockpit
 //   --fx=bolts           no blast: the shots of every gun, read from server/Content/core/projectiles.yaml, with
 //                        --fx-bolt=nanite (only ids that start so) --fx-dist=14
 //                        --fx-view=side|quarter (standing still), first (fired from a cockpit) or
@@ -72,6 +77,8 @@ public partial class FxShowcase : Node3D
     private TrailFlight? _trail;
     private readonly List<ShieldSkin> _shields = [];
     private int _shieldShots;
+    private readonly List<(Node3D Ship, HullDamage Damage)> _battered = [];
+    private int _hullShots;
     private DustStage? _dust;
     private BoltRange? _bolts;
     private Camera3D _cam = null!;
@@ -148,6 +155,12 @@ public partial class FxShowcase : Node3D
             return;
         }
 
+        if (_kind == "damage")
+        {
+            BatterHulls();
+            return;
+        }
+
         // The ship that dies, and a bystander close enough to catch the blast's light.
         _victim = AddShip("ic_fighter", 5.5f, Vector3.Zero, 35f);
         if (_kind == "sky")
@@ -201,6 +214,63 @@ public partial class FxShowcase : Node3D
             _shieldShots = int.MaxValue;
             _shields[0].Break();
         }
+    }
+
+    private void BatterHulls()
+    {
+        GetTree().Root.Msaa3D = Viewport.Msaa.Msaa2X; // the game's default
+        float length = Number("--fx-length", 5.5f);
+        _victim = AddShip(_args.GetValueOrDefault("--fx-model", "ic_fighter"), length, Vector3.Zero, 35f);
+        var ships = new List<Node3D>
+        {
+            _victim,
+            AddShip("ic_bomber", 9.6f, new Vector3(-length - 8f, -2f, -6f), 35f),
+            AddShip("ic_scout", 4f, new Vector3(length + 4f, 2f, -2f), 35f),
+        };
+        for (int i = ships.Count; i < (int)Number("--fx-count", 3); i++)
+            ships.Add(AddShip("ic_fighter", 5.5f, new Vector3(i % 8 * 9 - 32, i / 8 * 6 - 12, -14f), 35f));
+        bool inside = _args.GetValueOrDefault("--fx-view") == "inside";
+        for (int i = 0; i < ships.Count; i++)
+        {
+            var damage = new HullDamage(ships[i].GetChild<Node3D>(0), GlbLoader.MeshLocalAabb(ships[i]), (ulong)i + 1);
+            ships[i].AddChild(damage);
+            damage.Observe(
+                i == 1 ? 0.65f
+                    : i == 2 ? 0.45f
+                    : Number("--fx-hull", 0.2f),
+                before: true
+            );
+            NodeFx.DimNode(ships[i], Number("--fx-cloak", 0f) * CloakFx.OtherMaxTransparency);
+            _battered.Add((ships[i], damage));
+        }
+        _cam.Reparent(_victim);
+        if (inside)
+        {
+            _cam.Position = new Vector3(0f, length * 0.08f, length * 0.1f);
+            _cam.RotationDegrees = new Vector3(0f, 180f, 0f); // a ship's nose is +Z
+            _victim.GetChild<Node3D>(0).Visible = false;
+            _battered[0].Damage.Visible = false; // as under a hidden ShipModel
+        }
+    }
+
+    // Shots land from the camera's side, five a second on the middle ship.
+    private void FireAtHulls(double delta)
+    {
+        foreach (var (ship, _) in _battered)
+            ship.Position += _victim.Basis.Z * (Number("--fx-speed", 0f) * (float)delta);
+        for (; _hullShots * 0.2 <= _age; _hullShots++)
+        {
+            Vector3 toCamera =
+                _args.GetValueOrDefault("--fx-view") == "inside"
+                    ? _victim.Basis.Z // from ahead
+                    : (_cam.GlobalPosition - _victim.GlobalPosition).Normalized();
+            var side = toCamera + new Vector3((float)GD.RandRange(-0.6, 0.6), (float)GD.RandRange(-0.6, 0.6), 0f);
+            var (ship, damage) = _battered[_hullShots % 5 is 1 or 2 ? _hullShots % 5 : 0];
+            damage.Hit(ship, ship.GlobalPosition + side * 0.5f, -side, Number("--fx-shot", 10f));
+        }
+        float repairAt = Number("--fx-repair", 0f);
+        if (repairAt > 0f && _age > repairAt)
+            _battered[0].Damage.Observe(Mathf.Min(Number("--fx-hull", 0.2f) + (float)(_age - repairAt) * 0.4f, 1f));
     }
 
     private void SetUpBench()
@@ -503,7 +573,8 @@ public partial class FxShowcase : Node3D
         if (_age < 0)
         {
             _shieldShots = 0;
-            if (_shields.Count == 0 && _bolts == null)
+            _hullShots = 0;
+            if (_shields.Count == 0 && _bolts == null && _battered.Count == 0)
                 Ignite();
             _age = 0;
             return;
@@ -511,6 +582,8 @@ public partial class FxShowcase : Node3D
         _age += delta;
         if (_shields.Count > 0)
             FireAtShields();
+        if (_battered.Count > 0)
+            FireAtHulls(delta);
 
         if (_bench)
         {

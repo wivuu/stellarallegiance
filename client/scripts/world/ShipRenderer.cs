@@ -212,6 +212,25 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         return true;
     }
 
+    // A shot passing through `at` along `direction` struck this ship's bare hull: show it there. Returns the spot
+    // on the surface, or null if the ship has no model to show it on.
+    public Vector3? HitHull(ulong shipId, WeaponDef? weapon, Vector3 at, Vector3 direction) =>
+        _nodes.TryGetValue(shipId, out var node)
+            ? HullDamage.Of(node, shipId, make: true)?.Hit(node, at, direction, weapon?.Damage ?? 0f)
+            : null;
+
+    // Take in a snapshot's hull for how damaged the ship looks. Pods only show the hits themselves.
+    private void ObserveHull(Ship row, bool firstSight)
+    {
+        if (row.IsPod || !_nodes.TryGetValue(row.ShipId, out var node))
+            return;
+        // The class's maximum, not the predictor's: that one is the health the ship had when it appeared.
+        if (!_defs.TryGetShipDef((byte)row.Class, out var def) || def.MaxHull <= 0f)
+            return;
+        float hull = Mathf.Clamp(row.Health / def.MaxHull, 0f, 1f);
+        HullDamage.Of(node, row.ShipId, make: HullDamage.Shows(hull))?.Observe(hull, firstSight);
+    }
+
     // Will one shot of `weapon` from `team`, with this much of its power left, destroy this ship, by its newest hull and shield?
     public bool WouldKill(ulong shipId, WeaponDef weapon, int team, float power) =>
         !weapon.IsHealing
@@ -480,6 +499,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _lastRow[row.ShipId] = row;
         InsertShip(row, local);
         ObserveShield(row);
+        ObserveHull(row, firstSight: true);
         RebuildTurretBarrels(); // the crew frame may have landed before this hull's first snapshot
     }
 
@@ -488,6 +508,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _lastRow[newRow.ShipId] = newRow;
         UpdateShip(oldRow, newRow);
         ObserveShield(newRow);
+        ObserveHull(newRow, firstSight: false);
     }
 
     public void NetDeleteShip(Ship row, byte reason)
