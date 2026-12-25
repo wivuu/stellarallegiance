@@ -69,7 +69,8 @@ public partial class BoltRange : Node3D
         {
             GlbLoader.NormalizeLongestAxis(fighter, 5.5f);
             AddChild(fighter);
-            foreach (var (_, at) in GlbLoader.FindHardpoints(fighter, "HP_Weapon_"))
+            // The mounts hulls.yaml puts guns on; HP_Weapon_2 is the missile rack under the belly.
+            foreach (var (_, at) in new[] { 0, 1, 3 }.SelectMany(i => GlbLoader.FindHardpoints(fighter, $"HP_Weapon_{i}")))
                 _muzzles.Add(fighter.Transform * at.Origin);
         }
         if (GlbLoader.Load("res://assets/ships/ic_bomber.glb") is { } bomber)
@@ -99,7 +100,7 @@ public partial class BoltRange : Node3D
         if (turn < GunSeconds * 0.5f)
             _cam.LookAtFromPosition(new Vector3(0f, 2.5f, -10f), TargetAt); // CameraRig.ChaseOffset
         else
-            _cam.LookAtFromPosition(new Vector3(-13f, 4f, 12f), new Vector3(0f, 0f, 30f));
+            _cam.LookAtFromPosition(new Vector3(-15f, 5f, -5f), new Vector3(0f, 0f, 15f));
         if (turn > GunSeconds - 0.4f) // let the last shots land before the next gun
         {
             _nextShot = _age;
@@ -116,7 +117,14 @@ public partial class BoltRange : Node3D
                 AddChild(bolt);
                 bolt.AddChild(BoltModels.New(look));
                 Vector3 dir = (TargetAt - muzzle).Normalized();
-                bolt.Initialize(muzzle, dir * speed, dir, (TargetAt.DistanceTo(muzzle) - 2.5f) / speed, 0);
+                bolt.Initialize(
+                    muzzle + dir * look.Length * 0.5f,
+                    dir * speed,
+                    dir,
+                    (TargetAt.DistanceTo(muzzle) - 2.5f) / speed,
+                    0
+                );
+                MuzzleFlash.Spawn(this, muzzle, dir, look);
             }
 
         // As BoltRenderer.CheckBoltImpacts does it: a heal sparks in its own color, the rest ripple the shield.
@@ -159,6 +167,7 @@ public partial class BoltRange : Node3D
                 bolt.AddChild(BoltModels.New(look));
                 var muzzle = new Vector3(side * 1.6f, -0.9f, 1.5f);
                 bolt.Initialize(muzzle, Vector3.Back * speed, Vector3.Back, Flight, 0);
+                MuzzleFlash.Spawn(this, muzzle, Vector3.Back, look);
             }
         }
         foreach (Node child in GetChildren())

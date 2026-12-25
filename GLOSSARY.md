@@ -906,6 +906,11 @@ How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles
 - **Related:** [[Projectile]], [[Client-Side Hit Sparks]], [[YAML Content Pipeline]]
 - **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
 
+### Muzzle Flash
+The burst at a gun for every shot (`client/scripts/MuzzleFlash.cs`), spawned next to the bolt in `BoltRenderer`. It has no settings: colors, brightness and size come from the [[Bolt Look]] of the shot. It is a child of the ship, so it stays on the gun at any speed.
+- **Frequency:** Common
+- **Related:** [[Bolt Look]], [[Projectile]]
+
 ### ShotResolution
 In-memory, server-only ballistic hit record (target ship ID, impact position, time offset) — NOT a wire message (the old STDB `ShotResolution` table is gone).
 - **Frequency:** Common

@@ -140,6 +140,14 @@ public sealed class BoltRenderer
                 ShotMaskLeadSec(),
                 weapon
             );
+            // On the hull as drawn, which trails the row the shot is rebuilt from.
+            if (_ships.Nodes.TryGetValue(row.ShipId, out var ship))
+                MuzzleFlash.Spawn(
+                    ship,
+                    new Vector3(hp.OffX, hp.OffY, hp.OffZ),
+                    new Vector3(hp.DirX, hp.DirY, hp.DirZ),
+                    weapon.Look
+                );
         }
     }
 
@@ -190,10 +198,8 @@ public sealed class BoltRenderer
         // The tracer starts at the END of the barrel (TurretBarrelView runs pivot → aim × length), not
         // at the pivot buried in the mount. Same line the server resolves (it fires from the pivot
         // along this aim); only the visible start moves out, by well under a tick of flight.
-        // The tracer mesh is CENTRED on its position, so the spawn point is a further half bolt length
-        // down the shot: the bolt's TAIL sits on the barrel tip and nothing trails back through the gun
-        // (glaring from the gunner's over-the-turret camera, where the tail poked out toward the lens).
-        Vec3 mp = pivot + fwd * _ships.TurretBarrelLength(row.ShipId, hp) + shotDir * BoltHalfLength(weapon);
+        float barrel = _ships.TurretBarrelLength(row.ShipId, hp);
+        Vec3 mp = pivot + fwd * barrel;
         Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
 
         AddBolt(
@@ -205,19 +211,40 @@ public sealed class BoltRenderer
             ShotMaskLeadSec(),
             weapon
         );
+        if (_ships.Nodes.TryGetValue(row.ShipId, out var ship))
+            MuzzleFlash.Spawn(
+                ship,
+                ShipMath.ToGodot(off + aimShipLocal * barrel),
+                ShipMath.ToGodot(aimShipLocal),
+                weapon.Look
+            );
     }
 
     // The LOCAL gunner's own turret prediction produced a shot (TurretController). Like SpawnLocalBolt
     // — no masking lead, the shot is already now-correct — but the owner is the CAPTAIN'S ship we ride,
     // so the tracer never sparks on the hull it left.
-    public void SpawnLocalTurretBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon, ulong ownerShipId) =>
+    public void SpawnLocalTurretBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon, ulong ownerShipId)
+    {
         AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, 0f, weapon);
+        FlashAt(_ships.RidingNode, pos, aimDir, weapon);
+    }
 
     // The LOCAL ship's fire prediction produced a shot this tick (ShipController). Same rendering as a
     // remote bolt, no masking lead (prediction is already now-correct).
-    public void SpawnLocalBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon) =>
+    public void SpawnLocalBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon)
+    {
         AddBolt(pos, vel, aimDir, _sectors.LocalSector, _ships.LocalShip?.ShipId ?? 0, 0f, weapon);
+        FlashAt(_ships.LocalShip, pos, aimDir, weapon);
+    }
 
+    // For shots that start on the hull as drawn this frame: `pos` and `dir` are in world space.
+    private static void FlashAt(Node3D? ship, Vector3 pos, Vector3 dir, WeaponDef weapon)
+    {
+        if (ship is not null)
+            MuzzleFlash.Spawn(ship, ship.ToLocal(pos), ship.GlobalBasis.Inverse() * dir, weapon.Look);
+    }
+
+    // `pos` is the muzzle.
     private void AddBolt(
         Vector3 pos,
         Vector3 vel,
@@ -233,7 +260,9 @@ public sealed class BoltRenderer
         pv.AddChild(BoltModels.New(weapon.Look));
         float lifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt;
         float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry);
-        pv.Initialize(pos, vel, aimDir, ttl, ownerShipId, leadSec);
+        // The mesh is centred on its position, so start it half a length down the shot: its tail leaves from the
+        // muzzle and nothing trails back through the gun.
+        pv.Initialize(pos + aimDir * weapon.Look.Length * 0.5f, vel, aimDir, ttl, ownerShipId, leadSec);
         // Carry the static-surface impact (if any) so the TTL-expiry cull sparks it (see CullTick).
         pv.ImpactPoint = impact;
         pv.ImpactAtExpiry = impactAtExpiry;
@@ -441,10 +470,6 @@ public sealed class BoltRenderer
         if (t > 0f && t < ttl)
             ttl = t;
     }
-
-    // Half the drawn bolt's length (the mesh is centred on the bolt's position) — what a spawn that must CLEAR
-    // a barrel adds beyond the muzzle.
-    public static float BoltHalfLength(WeaponDef weapon) => weapon.Look.Length * 0.5f;
 
     // This frame's visible bolt targets, gathered ONCE (one Visible + GlobalPosition read per target)
     // and then tested against every bolt in plain memory — reading them inside the per-bolt loop cost
