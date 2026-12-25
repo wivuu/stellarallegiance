@@ -143,10 +143,10 @@ public partial class EngineGlow : Node3D
         if (_smokeLook != null)
             return;
         _smokeMotion = new Shader { Code = SmokeMotionCode };
-        _smokeLook = NewSmokeLook(new Shader { Code = SmokeLookCode }, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f);
-        DamageSmokeLook = NewSmokeLook(_smokeLook.Shader, 0.8f, 8f, 0.95f, 0.28f);
+        _smokeLook = NewSmokeLook(new Shader { Code = SmokeLookCode }, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f, 0f);
+        DamageSmokeLook = NewSmokeLook(_smokeLook.Shader, 0.6f, 5.5f, 0.85f, 0.24f, 1f);
 
-        static ShaderMaterial NewSmokeLook(Shader shader, float born, float grown, float opacity, float grey)
+        static ShaderMaterial NewSmokeLook(Shader shader, float born, float grown, float opacity, float grey, float wispy)
         {
             var look = new ShaderMaterial { Shader = shader };
             foreach (string map in new[] { "six_a", "six_b" })
@@ -155,6 +155,7 @@ public partial class EngineGlow : Node3D
             look.SetShaderParameter("grown", grown);
             look.SetShaderParameter("opacity", opacity);
             look.SetShaderParameter("grey", grey);
+            look.SetShaderParameter("wispy", wispy);
             return look;
         }
     }
@@ -673,6 +674,7 @@ public partial class EngineGlow : Node3D
         uniform float grown;
         uniform float opacity;
         uniform float grey; // of the smoke itself, before the engine's tint
+        uniform float wispy; // 0 = a full trail, 1 = torn into wisps with gaps between them
         instance uniform float shown = 1.0;
 
         varying flat vec4 mote;   // life so far, half width, opacity, where its billow tears first
@@ -724,9 +726,10 @@ public partial class EngineGlow : Node3D
             vec3 at = vec3((cell.xy + 0.5 + p * 0.27) / 8.0, cell.z);
             vec4 a = texture(six_a, at, 1.0);
             vec3 b = texture(six_b, at, 1.0).rgb;
-            float cut = 0.03 + 0.4 * t * t + 0.1 * mote.w * t;
+            float cut = 0.03 + 0.4 * t * t + 0.1 * mote.w * t + wispy * (0.02 + 0.2 * mote.w);
             float billow = smoothstep(cut, cut + 0.7, a.a) * 1.7 * smoothstep(1.0, 0.7, max(abs(p.x), abs(p.y)));
             // A little haze between the billows holds the trail together.
+            streak *= 1.0 - 0.6 * wispy;
             float density = mix(streak * 0.23, billow + streak * 0.14, smoothstep(0.02, 0.25, t)) * mote.z;
             density *= smoothstep(0.4, 2.5, -VERTEX.z / mote.y); // gone before it can fill the camera
             density *= mix(0.4, 1.0, smoothstep(5.0, 18.0, -VERTEX.z)); // thin under the pilot's own chase camera

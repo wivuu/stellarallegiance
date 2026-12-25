@@ -25,6 +25,7 @@ public partial class HullDamage : Node3D
     private const float MatchSeconds = 0.5f; // how far apart a hit and the damage it did may be seen
     private const float HotSeconds = 0.5f; // glow of a hit by a small gun
     private const float SmokeRange = 900f; // units from the camera
+    private const float SmokeFullSpeed = 150f; // units per second
     private const float SparkRange = 400f;
     private const float CloakedBelow = 0.95f; // share of the hull still shown
 
@@ -71,6 +72,8 @@ public partial class HullDamage : Node3D
     private readonly Vector2[] _looks = new Vector2[MaxSpots]; // soot, glow
     private GpuParticles3D? _smoke;
     private float _smokeShown = -1f;
+    private Vector3 _lastPlace;
+    private float _speed;
     private float _hull = 1f;
     private int _owed; // marks still waiting for the hit that made them
     private float _owedFor;
@@ -297,7 +300,7 @@ public partial class HullDamage : Node3D
         }
         if (_dirty)
             Upload();
-        Smoke();
+        Smoke(dt);
         Spark(dt);
 
         // Nothing left to do: a whole hull that was hit, or repaired.
@@ -326,19 +329,26 @@ public partial class HullDamage : Node3D
             layer.Visible = count > 0;
     }
 
-    private void Smoke()
+    private void Smoke(float dt)
     {
+        // Eased, and a warp's jump counts as no more than full speed.
+        Vector3 place = GlobalPosition;
+        float speed = Mathf.Min(place.DistanceTo(_lastPlace) / Mathf.Max(dt, 1e-4f), SmokeFullSpeed);
+        _speed = Mathf.Lerp(_speed, speed, 1f - Mathf.Exp(-4f * dt));
+        _lastPlace = place;
         bool smoking = _hull < SmokeBelow && _marks.Count > 0 && _shown > CloakedBelow;
         if (smoking && _smoke == null)
         {
-            float vent = _markRadius * 0.45f;
+            float vent = _markRadius * 0.4f;
             var flow = new EngineGlow.SmokeFlow(
-                Amount: 110,
-                Lifetime: 1.5f,
-                Speed: 3f,
-                Spread: 1.5f,
-                Swirl: 9f,
-                Billowing: 1f
+                Amount: 100,
+                Lifetime: 1.8f,
+                // No up or down out here: it seeps out and spreads evenly. More swirl than this would push all
+                // the smoke of a ship that holds still the same way.
+                Speed: 0.5f,
+                Spread: 3f,
+                Swirl: 2.5f,
+                Billowing: 0.85f
             );
             var soot = new Color(0.05f, 0.045f, 0.04f);
             _smoke = EngineGlow.NewSmoke([new Vector4(0f, 0f, 0f, vent)], 1, flow, soot, EngineGlow.DamageSmokeLook);
@@ -352,8 +362,10 @@ public partial class HullDamage : Node3D
             _smoke.Transform = new Transform3D(ModelGeom.BasisFacingZ(-_marks[0].Outward), _marks[0].At);
         EngineGlow.LightSmoke();
         // Thin at first, thick near the end.
-        float shown = _shown * (_hull < CriticalBelow ? 1f : 0.4f);
-        if (shown != _smokeShown)
+        float shown = _shown * (_hull < CriticalBelow ? 1f : 0.5f);
+        // A fast ship draws the same smoke out over a longer trail: make up for some of that.
+        shown *= Mathf.Lerp(1f, 3f, _speed / SmokeFullSpeed);
+        if (Mathf.Abs(shown - _smokeShown) > 0.01f)
             _smoke.SetInstanceShaderParameter("shown", _smokeShown = shown);
     }
 
@@ -361,13 +373,13 @@ public partial class HullDamage : Node3D
     {
         if (_hull >= CriticalBelow || _marks.Count == 0 || (_nextSpark -= dt) > 0f)
             return;
-        _nextSpark = (float)GD.RandRange(0.35, 1.5);
+        _nextSpark = (float)GD.RandRange(1.2, 4.0);
         if (_shown <= CloakedBelow || !IsVisibleInTree())
             return;
         if (GetViewport().GetCamera3D() is not { } cam || cam.GlobalPosition.DistanceTo(GlobalPosition) > SparkRange)
             return;
         Mark mark = _marks[(int)(GD.Randi() % (uint)_marks.Count)];
-        HullHit.Spawn(this, mark.At, mark.Outward, Mathf.Clamp(_markRadius * 0.6f, 0.35f, 2f), flash: 0.25f);
+        HullHit.Spawn(this, mark.At, mark.Outward, Mathf.Clamp(_markRadius * 0.6f, 0.35f, 2f), flash: 0.15f);
     }
 
     // Soot darkens the hull underneath and the glow is added to it, hence premultiplied alpha.
