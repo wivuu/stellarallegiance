@@ -10,5 +10,7 @@
     <!-- The shared collision code the server sim and the Godot client both compile, so a
          pass here is the result on both sides (the client predicts the same bounce). -->
     <ProjectReference Include="../../shared/Shared.csproj" />
+    <!-- The Railway deploy's model stripper, compiled in rather than referenced: it needs no Aspire. -->
+    <Compile Include="../../apphost/Hosting/GlbGeometry.cs" Link="GlbGeometry.cs" />
   </ItemGroup>
 </Project>

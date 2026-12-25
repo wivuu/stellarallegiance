@@ -1821,7 +1821,8 @@ package) and the launcher's **STABLE / BETA** preference (BETA = also GitHub pre
 containing `-`); a game server's equivalent is `SIM_UPDATE_PRERELEASE` (see [[Server Auto-Update]]).
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `.github/workflows/release.yml` (`prepare → package ×3 + package-server ×2 → server-image → publish`),
+  - `.github/workflows/release.yml` (`prepare → import → package ×3 + package-server ×2 → server-image → publish`; the client half is
+    `package-clients.yml`),
     `scripts/package-clients.ps1` / `scripts/package-server.ps1` (the packaging entry points, CI and local),
     `.github/workflows/package-dryrun.yml` / `server-update-dryrun.yml`
   - `launcher/Core/Update/VelopackUpdateService.cs` — `GithubSource`, or `--launcher-feed=<dir|url>` for a
