@@ -91,10 +91,10 @@ instead, either set `SIM_AUTO_UPDATE=warn` explicitly and update by hand, or mou
 and `/var/tmp` as tmpfs (or volumes) rather than making the whole root writable, and accept that every
 update re-downloads without a persistent `/var/tmp/velopack` cache.
 
-**Disk footprint.** The server payload is small (~29 MB binary + ~185 MB of GLB assets), but a fresh
-container's first update is still a full ~200 MB download — there's nothing cached yet to diff against.
-Runtime disk settles around ~850 MB after that first update: the image itself, the extracted run
-directory, the new AppImage, and one cached package.
+**Disk footprint.** The server payload is small (~36 MB of binary and data + ~10 MB of models without textures).
+A fresh container's first update is a full ~25 MB download — there's nothing cached yet to diff against. A new
+container uses ~80 MB beside the image layers (the AppImage and the extracted run directory); an update adds
+the new AppImage and one cached package.
 
 ## Railway (two separate projects)
 

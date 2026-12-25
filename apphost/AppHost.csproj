@@ -20,5 +20,7 @@
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <!-- Strips the models a Railway upload carries (Hosting/RailwayUpload.cs). -->
+    <Compile Include="../tools/glb-geometry/GlbGeometry.cs" Link="Hosting/GlbGeometry.cs" />
   </ItemGroup>
 </Project>

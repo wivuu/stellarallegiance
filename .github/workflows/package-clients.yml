@@ -7,7 +7,8 @@ name: Package clients
 #
 # Godot's import of the models takes 9 minutes on Linux and 35 on the macOS runner (every texture is
 # compressed for both desktop and Apple GPUs), and the result is the same on every OS. So one Linux job does
-# it and the packaging jobs unpack its output.
+# it and the packaging jobs unpack its output. The output is kept for 90 days under a name that hashes
+# everything the import depends on, so a later run whose models did not change downloads it instead.
 on:
   workflow_call:
     inputs:
@@ -24,8 +25,10 @@ on:
         type: boolean
         default: false
 
+# The caller must grant both.
 permissions:
   contents: read
+  actions: read # find and download an earlier run's import
 
 env:
   GODOT_VERSION: 4.8.0
@@ -42,11 +45,31 @@ jobs:
     name: Import assets
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.find.outputs.artifact }}
+      run-id: ${{ steps.find.outputs.run-id || github.run_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The hash covers what Godot reads to import: the assets with their tracked .import settings, the texture
+      # import addon, the project settings and the Godot version. Only artifacts made by this repository's own
+      # branches and tags count: a pull request from a fork could upload one under the same name.
+      - name: Look for an earlier import of the same assets
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key=$({ echo "$GODOT_VERSION"; git ls-tree -r HEAD -- client/assets client/addons client/project.godot; } | sha256sum | cut -c1-16)
+          name="imported-assets-$key"
+          echo "artifact=$name" >> "$GITHUB_OUTPUT"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq \
+            '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "::notice::reusing $name from run $run"; else echo "::notice::no $name yet, importing"; fi
+
       - name: Setup .NET
+        if: steps.find.outputs.run-id == ''
         uses: actions/setup-dotnet@v6
         with:
           # Single source of truth for the SDK: root global.json (>= 11.0.101, which also clears the
@@ -54,6 +77,7 @@ jobs:
           global-json-file: global.json
 
       - name: Setup Godot
+        if: steps.find.outputs.run-id == ''
         uses: chickensoft-games/setup-godot@v2
         with:
           version: ${{ env.GODOT_VERSION }}
@@ -61,33 +85,38 @@ jobs:
           cache: true
 
       - name: Restore client dependencies
+        if: steps.find.outputs.run-id == ''
         run: dotnet restore client/stellarallegiance.csproj
 
       # .glb.import sidecars are gitignored, so a fresh checkout has NO imported assets. An export without
       # them packs un-imported GLBs, and every model silently falls back to its procedural placeholder
       # (spheres for bases) at runtime.
       - name: Import assets
+        if: steps.find.outputs.run-id == ''
         run: |
           godot --headless --path client --build-solutions --quit
           godot --headless --path client --import
           test -f client/assets/bases/ic_garrison.glb.import || { echo "::error::GLB import produced no sidecars — exported client would ship placeholder meshes"; exit 1; }
 
       # Everything the import generated: its output, plus the gitignored sidecars and extracted textures next
-      # to the models. Not .godot/mono (the C# build) or .godot/editor, which belong to this machine.
+      # to the models. Not .godot/mono (the C# build) or .godot/editor, which belong to this machine, nor
+      # uid_cache.bin, which also lists scenes and scripts that a later commit may have changed.
       - name: Pack the imported assets
+        if: steps.find.outputs.run-id == ''
         run: |
           git ls-files -z --others --ignored --exclude-standard -- client/assets > generated-files
-          tar -cf imported-assets.tar --null -T generated-files client/.godot/imported client/.godot/uid_cache.bin
+          tar -cf imported-assets.tar --null -T generated-files client/.godot/imported
           ls -lh imported-assets.tar
 
       - name: Upload the imported assets
+        if: steps.find.outputs.run-id == ''
         uses: actions/upload-artifact@v7
         with:
-          name: imported-assets
+          name: ${{ steps.find.outputs.artifact }}
           path: imported-assets.tar
           if-no-files-found: error
           compression-level: 1
-          retention-days: 1
+          retention-days: 90
 
   # ---------------------------------------------------------------------------------------------
   # One Velopack package per OS: Game Launcher + Godot client. Host-OS only by necessity (macOS
@@ -154,7 +183,9 @@ jobs:
       - name: Download the imported assets
         uses: actions/download-artifact@v8
         with:
-          name: imported-assets
+          name: ${{ needs.import.outputs.artifact }}
+          run-id: ${{ needs.import.outputs.run-id }}
+          github-token: ${{ github.token }}
 
       - name: Unpack the imported assets
         run: |
@@ -179,7 +210,7 @@ jobs:
             -o -name '*.s3tc.ctex' -o -name '*.astc.ctex' -o -name '*.etc2.ctex' \))
           if [ -n "$reimported" ]; then
             echo "$reimported" | head -20
-            echo "::error::Godot imported the models or textures above again instead of using the shared import"
+            echo "::error::Godot imported the models or textures above again instead of using the shared import (docs/RELEASING.md, 'The model import is shared')"
             exit 1
           fi
 

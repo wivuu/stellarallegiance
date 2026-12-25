@@ -8,9 +8,9 @@ rather than built from source. Installed clients and listed game servers then up
 "How game servers update" below for the server's half (`docs/adr/0005`).
 
 ```
-prepare ──┬─► import ─► package (linux | macos | windows) ───────┐
-          └─► package-server (x64 | arm64) ──┬───────────────────┼─► publish
-                                             └─► server-image ───┘
+prepare ──┬─► import ─► package (linux | macos | windows) ──┬─► upload (one per channel) ──┬─► publish
+          └─► package-server (x64 | arm64) ─────────────────┤                              │
+                                                            └─► server-image ──────────────┘
 ```
 
 ## Cutting a release
@@ -133,6 +133,11 @@ Tick its **game** box to also export and package the real game on all three OSes
 of packaging, so `package-clients.yml` runs it once on Linux and the three OS jobs unpack the result. A job
 fails if Godot imports a model or texture again, because that would quietly bring the old build times back.
 
+The result is kept for 90 days as the artifact `imported-assets-<hash>`. The hash covers the assets, their import
+settings, the texture addon, `project.godot` and the Godot version, so a release that changes none of them reuses
+the last import and skips about 10 minutes. If a run fails because Godot rejects a reused import, delete that
+artifact (on the page of the run named in the **Import assets** job) and re-run **all** jobs, which imports afresh.
+
 The two server scripts run on **any** Docker host, macOS included — the actual `dotnet publish` happens
 inside the SDK image (`server/Dockerfile`'s `publish-output` stage), so the produced `.AppImage` always
 matches the Docker *daemon's* architecture, not the host script's. Both need Docker plus `zstd` and
@@ -188,8 +193,8 @@ the GitHub UI if they bother you.)
 
 ## If a release run fails
 
-Fix forward and **re-run the failed jobs** — `publish` first deletes whatever assets a previous attempt
-uploaded, across all five channels (`win`, `osx`, `linux`, `server-linux-x64`, `server-linux-arm64`). If a
+Fix forward and **re-run the failed jobs** — each `upload` job first deletes whatever assets a previous
+attempt uploaded for its channel, one of five (`win`, `osx`, `linux`, `server-linux-x64`, `server-linux-arm64`). If a
 bad release did get published: delete the release (players on it keep playing; the launcher just stops
 offering it, and a server holds its current build — see `docs/adr/0005`'s restart-loop guard) and tag the
 next patch version. Do not re-tag the same version.

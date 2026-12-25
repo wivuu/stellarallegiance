@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using StellarAllegiance.Tools;
 
 namespace StellarAllegiance.AppHost.Hosting;
 

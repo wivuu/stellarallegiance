@@ -284,14 +284,7 @@ try {
     $containerIdBefore = (docker inspect -f '{{.Id}}' $Container).Trim()
     Wait-LogMatch $Container (StatePattern 'Applying' $v2) 120 "update-state Applying version=$v2" | Out-Null
 
-    $skip = (Get-ContainerLog $Container).Count # only count a Boot line that arrives AFTER Applying — v1's own Boot would also match a bare version-less search otherwise
-    $bootAgain = $false
-    $deadline = (Get-Date).AddSeconds(60)
-    while ((Get-Date) -lt $deadline) {
-        if ((@(Get-ContainerLog $Container | Select-Object -Skip $skip)) -match (StatePattern 'Boot' $v2)) { $bootAgain = $true; break }
-        Start-Sleep -Milliseconds 500
-    }
-    Assert $bootAgain "a second update-state Boot version=$v2 appeared after the update"
+    Wait-LogMatch $Container (StatePattern 'Boot' $v2) 60 "a second update-state Boot version=$v2 appeared after the update" | Out-Null
     Assert ((Get-RunningVersion $Port) -eq $v2) "GET /version = $v2 after the update"
     $containerIdAfter = (docker inspect -f '{{.Id}}' $Container).Trim()
     Assert ($containerIdAfter -eq $containerIdBefore) 'still the same container id — the relaunch happened INSIDE the container'

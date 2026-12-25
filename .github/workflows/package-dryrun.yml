@@ -13,12 +13,13 @@ name: Package dry-run (launcher e2e)
 # Runs only by hand; no pull request or release triggers it.
 #
 # Tick "game" to also export and package the REAL game on all three OSes through package-clients.yml, the
-# path a release takes. That adds about 25 minutes; the packages are thrown away.
+# path a release takes. That adds about 10 minutes, or 20 when the models changed since the
+# last import (package-clients.yml); the packages are thrown away.
 on:
   workflow_dispatch:
     inputs:
       game:
-        description: Also export and package the real game (about 25 minutes, publishes nothing)
+        description: Also export and package the real game (10 to 20 minutes, publishes nothing)
         type: boolean
         default: false
 
@@ -36,6 +37,9 @@ jobs:
   game:
     name: Real game
     if: inputs.game
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/package-clients.yml
     with:
       version: 99.0.0-dryrun.1 # above every release, so the delta against the newest one is built too

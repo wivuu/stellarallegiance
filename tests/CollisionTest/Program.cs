@@ -1021,8 +1021,8 @@ Console.WriteLine("simmodel codec (hull cache + client collision sidecars):");
 }
 
 // ---------------------------------------------------------------------------------------------
-// STRIPPED MODELS: a game server deployed to Railway gets its GLBs reduced to geometry
-// (apphost/Hosting/GlbGeometry.cs). Its hulls and hardpoints must stay bit-identical to the ones clients
+// STRIPPED MODELS: a packaged or deployed game server has its GLBs reduced to geometry
+// (tools/glb-geometry). Its hulls and hardpoints must stay bit-identical to the ones clients
 // build from the full file, or it would collide ships differently from what they predict.
 // ---------------------------------------------------------------------------------------------
 if (glbPath is not null)
@@ -1039,7 +1039,7 @@ if (glbPath is not null)
         foreach (string path in models)
         {
             byte[] full = File.ReadAllBytes(path);
-            byte[] stripped = StellarAllegiance.AppHost.Hosting.GlbGeometry.Strip(full, path);
+            byte[] stripped = StellarAllegiance.Tools.GlbGeometry.Strip(full, path);
             fullBytes += full.Length;
             strippedBytes += stripped.Length;
             byte[] expected = SimModelCodec.Encode(noKey, SimModel.FromGlb(full, path, pre));

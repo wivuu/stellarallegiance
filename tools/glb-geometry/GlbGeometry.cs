@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace StellarAllegiance.AppHost.Hosting;
+namespace StellarAllegiance.Tools;
 
 // Reduces a .glb to what the sim server reads from it (shared/Collision/GlbReader.cs): the node tree with its
 // names and transforms, and each mesh's vertex positions in their original order. Textures, materials, normals,
