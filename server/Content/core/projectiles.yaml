@@ -34,8 +34,8 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.10
-      length: 2.8
+      radius: 0.05
+      length: 3.2
       color: "ffc23d"
       core-color: "fff4d0"
       glow: 1
@@ -47,8 +47,8 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.11
-      length: 3.1
+      radius: 0.055
+      length: 3.5
       color: "ffae2b"
       core-color: "fff4d0"
       glow: 1.15
@@ -60,8 +60,8 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.12
-      length: 3.5
+      radius: 0.06
+      length: 3.9
       color: "ff9a1f"
       core-color: "fff4d0"
       glow: 1.3
@@ -75,8 +75,8 @@ projectiles:
     width: 1
     bolt:
       shape: star
-      radius: 0.27
-      length: 0.60
+      radius: 0.14
+      length: 1.30
       color: "12f5a4"
       core-color: "d6fff0"
       glow: 1
@@ -90,8 +90,8 @@ projectiles:
     width: 1
     bolt:
       shape: star
-      radius: 0.30
-      length: 0.65
+      radius: 0.15
+      length: 1.40
       color: "12f5a4"
       core-color: "d6fff0"
       glow: 1.15
@@ -105,8 +105,8 @@ projectiles:
     width: 1
     bolt:
       shape: star
-      radius: 0.33
-      length: 0.70
+      radius: 0.17
+      length: 1.55
       color: "12f5a4"
       core-color: "d6fff0"
       glow: 1.3
@@ -122,8 +122,8 @@ projectiles:
     width: 1
     bolt:
       shape: drill
-      radius: 0.22
-      length: 2.4
+      radius: 0.15
+      length: 2.6
       color: "ff4a1c"
       core-color: "ffd9a0"
       glow: 1
@@ -137,8 +137,8 @@ projectiles:
     width: 1
     bolt:
       shape: drill
-      radius: 0.24
-      length: 2.6
+      radius: 0.16
+      length: 2.8
       color: "ff4a1c"
       core-color: "ffd9a0"
       glow: 1.15
@@ -152,8 +152,8 @@ projectiles:
     width: 1
     bolt:
       shape: drill
-      radius: 0.27
-      length: 2.9
+      radius: 0.18
+      length: 3.1
       color: "ff4a1c"
       core-color: "ffd9a0"
       glow: 1.3
@@ -184,7 +184,7 @@ projectiles:
       opacity: 0
       spin: 1
       count: 1
-      thickness: 0.08
+      thickness: 0.06
   - id: nanite-bolt-2
     name: Nanite Bolt 2
     power: 93.8     # 187.5 HP/s × 15/30
@@ -201,7 +201,7 @@ projectiles:
       opacity: 0
       spin: 1.25
       count: 1
-      thickness: 0.08
+      thickness: 0.06
   - id: nanite-bolt-3
     name: Nanite Bolt 3
     power: 117.2    # 234.4 HP/s × 15/30
@@ -218,4 +218,4 @@ projectiles:
       opacity: 0
       spin: 1.5
       count: 1
-      thickness: 0.08
+      thickness: 0.06
