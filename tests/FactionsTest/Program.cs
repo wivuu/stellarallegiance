@@ -423,21 +423,21 @@ Check(
     $"stock bomber hardpoint wrong ({(bomberHull.Hardpoints.Count > 4 ? bomberHull.Hardpoints[4].WeaponId.ToString() : "missing")})"
 );
 
-// Devastator (Phase 4 capital hull, class-id 7): four heavy PW AutoCan mounts (weapon-id 12),
+// Devastator (Phase 4 capital hull, class-id 7): one Rail Gun (weapon-id 33) and three empty hull mounts,
 // tech-gated on shipyard-1 (the authored placeholder — heavy-class/shipyard-dry later, see hulls.yaml)
 // and base-gated on launch-station-classes: [shipyard] (2026-07-21 — launches from / docks at
 // shipyard-class stations only). ic_devastator.glb exposes exactly four HP_Weapon nodes.
 var devastator = stock.Hulls.Single(h => h.Id == "devastator");
-int devAutoCans = devastator.Hardpoints.Count(hp => hp.Kind == RuntimeHardpointKind.Weapon && hp.WeaponId == 12);
+var devGuns = devastator.Hardpoints.Where(hp => hp.Kind == RuntimeHardpointKind.Weapon).Select(hp => hp.WeaponId).ToList();
 Check(
     devastator.ClassId == 7
         && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 1200
-        && devAutoCans == 4
+        && devGuns.SequenceEqual(new uint?[] { 33, null, null, null })
         && devastator.RequiredTechs.Contains("shipyard-1")
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7, 4x PW AutoCan, gated on shipyard-1 + launch-station-classes [shipyard]",
-    $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, autocans {devAutoCans}, hp {devastator.ArmorHitPoints}, launch [{string.Join(",", devastator.LaunchStationClasses)}])"
+    "stock Devastator is class-id 7, one Rail Gun and three empty mounts, gated on shipyard-1 + launch-station-classes [shipyard]",
+    $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(
     stock.Hulls.Where(h => h.Id != "devastator").All(h => h.LaunchStationClasses.Count == 0),

@@ -391,7 +391,7 @@ public sealed class ResourceMirror
         int count = Math.Min(slots.Count, stamps.Length);
         for (int b = 0; b < count; b++)
         {
-            if (slots[b].weapon is not { Kind: WeaponKind.Bolt } w)
+            if (slots[b].weapon is not { } w || !w.Kind.IsGun())
                 continue; // empty/unbound mount, or a rack (fired by Firing2, not primary fire)
             if (cadence && !FireCadence.MountFires(tick, stamps[b], w.FireIntervalTicks))
                 continue;

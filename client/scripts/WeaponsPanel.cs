@@ -112,7 +112,7 @@ public partial class WeaponsPanel : Control
             return;
 
         // Primary = the first bolt gun (the Space/LMB weapon); everything else is a secondary row.
-        int primaryIdx = _weapons.FindIndex(w => w.Kind == WeaponKind.Bolt);
+        int primaryIdx = _weapons.FindIndex(w => w.Kind.IsGun());
         if (primaryIdx < 0)
             primaryIdx = 0; // pathological all-missile hull: still show something as primary
         WeaponDef primary = _weapons[primaryIdx];

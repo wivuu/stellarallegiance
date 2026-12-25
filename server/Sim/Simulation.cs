@@ -204,7 +204,7 @@ public sealed partial class Simulation
     {
         var m = cls < ClassMuzzles.Length ? ClassMuzzles[cls] : System.Array.Empty<Muzzle>();
         foreach (var mz in m)
-            if (WeaponDefs.TryGetValue(mz.WeaponId, out var wd) && wd.Kind == WeaponKind.Bolt && !wd.IsHealing)
+            if (WeaponDefs.TryGetValue(mz.WeaponId, out var wd) && wd.Kind.IsGun() && !wd.IsHealing)
                 return wd; // a healing gun (ER Nanite) is never a threat weapon — skip it
         return WeaponDefs[GameContent.ScoutWeaponId];
     }

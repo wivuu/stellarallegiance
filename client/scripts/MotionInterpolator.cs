@@ -142,6 +142,9 @@ public sealed class MotionInterpolator
         _gapEma = _t.FloorDelayMs / _t.GapDelayFactor;
     }
 
+    // How far behind the server clock this entity is drawn.
+    public double DelayMs => System.Math.Clamp(_gapEma * _t.GapDelayFactor, _t.FloorDelayMs, _t.MaxDelayMs);
+
     public bool HasSamples => _samples.Count > 0;
 
     // Newest raw wire velocity (consumers smooth it themselves, e.g. the lead reticle).
@@ -289,7 +292,7 @@ public sealed class MotionInterpolator
         // Adaptive: render ~GapDelayFactor smoothed gaps behind, clamped. The floor keeps nearby
         // full-rate entities crisp; the widened delay lets a coarse entity's two bracketing
         // samples straddle renderT so the curve bridges its ~500 ms gap instead of stalling.
-        double delay = System.Math.Clamp(_gapEma * _t.GapDelayFactor, _t.FloorDelayMs, _t.MaxDelayMs);
+        double delay = DelayMs;
         double renderT = serverNowMs - delay;
 
         EvaluateRaw(renderT, out var rawPos, out var rawRot);

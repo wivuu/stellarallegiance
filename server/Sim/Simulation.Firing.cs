@@ -44,7 +44,7 @@ public sealed partial class Simulation
         bool fired = false;
         for (byte barrel = 0; barrel < muzzles.Length; barrel++)
         {
-            if (!WeaponDefs.TryGetValue(WeaponIdAt(ship, barrel), out var w) || w.Kind != WeaponKind.Bolt)
+            if (!WeaponDefs.TryGetValue(WeaponIdAt(ship, barrel), out var w) || !w.Kind.IsGun())
                 continue; // empty/unbound mount, or a rack (fired by Firing2, not primary fire)
             ship.MountLastFire ??= new uint[muzzles.Length];
             if (!FireCadence.MountFires(tick, ship.MountLastFire[barrel], w.FireIntervalTicks))
@@ -101,7 +101,7 @@ public sealed partial class Simulation
             // The station's EFFECTIVE gun: the captain's resolved swap, else the authored one (the
             // same value AuthoredTurretIds(s.Class)[slot] carries — both read this hardpoint's def).
             uint wid = s.TurretWeaponIds is { } ids && slot < ids.Length ? ids[slot] : st.WeaponId;
-            if (!WeaponDefs.TryGetValue(wid, out var w) || w.Kind != WeaponKind.Bolt)
+            if (!WeaponDefs.TryGetValue(wid, out var w) || !w.Kind.IsGun())
                 continue; // an emptied / non-bolt station fires nothing
             if (!FireCadence.MountFires(tick, stamps[slot], w.FireIntervalTicks))
                 continue; // the server's cadence is the ONLY debounce — held input replays every tick
@@ -131,31 +131,49 @@ public sealed partial class Simulation
             AmmoEnabled ? w.AmmoPerShot : (ushort)0
         );
 
-    // Cast one bolt from a single muzzle: spawn it at the hardpoint, walk the spatial grid for the
+    // Cast one shot from a single muzzle: spawn it at the hardpoint, walk the spatial grid for the
     // first hull/base/rock it enters, and queue the damage at the impact tick. The bolt direction
     // is seeded by (ShipId, fire tick, barrel), so the client renders the same bolt from the same
     // muzzle and the per-barrel scatter agrees on both sides.
     // attackerClientId is the PILOT the hit is credited to: the ship's owner for the pilot's own
     // guns, the seated GUNNER for a crew-served turret (-1 = a PIG / nobody).
+    //
+    // A BEAM is the same cast with everything standing still: the ray covers its whole range in "time" 1, ignores
+    // the speed of its own ship and of its targets, and lands on the next tick, the earliest the ring allows.
+    // A beam that kills the ship it hits goes on through it to whatever is behind, losing power only with distance (BeamPower).
     private void FireBolt(ShipSim ship, uint tick, WeaponDef w, in Muzzle muzzle, byte barrel, int attackerClientId)
+    {
+        _beamKills.Clear();
+        while (CastShot(ship, tick, w, muzzle, barrel, attackerClientId) is { } killed)
+            _beamKills.Add(killed);
+    }
+
+    // The ships the beam being fired has already gone through.
+    private readonly HashSet<ulong> _beamKills = new();
+
+    // One cast to the first thing hit. Returns the ship a beam kills on the way, else null.
+    private ulong? CastShot(ShipSim ship, uint tick, WeaponDef w, in Muzzle muzzle, byte barrel, int attackerClientId)
     {
         Vec3 fwd = ship.State.Rot.Rotate(muzzle.Dir);
         Vec3 shotDir = FlightModel.SpreadDirection(fwd, w.SpreadRad, ship.ShipId, tick, barrel);
         Vec3 mp = ship.State.Pos + ship.State.Rot.Rotate(muzzle.Off);
-        Vec3 mv = shotDir * w.ProjectileSpeed + ship.State.Vel;
+        bool beam = w.Kind == WeaponKind.Beam;
+        Vec3 mv = beam ? shotDir * w.BeamRange : shotDir * w.ProjectileSpeed + ship.State.Vel;
 
-        float maxT = w.ProjectileLifeTicks * FlightModel.Dt;
+        float maxT = beam ? 1f : w.ProjectileLifeTicks * FlightModel.Dt;
         float bestT = maxT;
         ulong targetShip = 0;
         int targetBase = -1;
         ulong targetProbe = 0;
 
-        if (w.CanDamageBase)
+        // A bolt that can't damage bases passes through them; a beam always stops at one.
+        if (w.CanDamageBase || beam)
         {
             for (int i = 0; i < World.Bases.Count; i++)
             {
                 var b = World.Bases[i];
-                if (b.SectorId != ship.SectorId || b.Team == ship.Team)
+                bool target = w.CanDamageBase && b.Team != ship.Team;
+                if (b.SectorId != ship.SectorId || (!target && !beam))
                     continue;
                 bool hit = World.BaseHullOf(b.BaseTypeId) is not null
                     ? BaseHullsRayEntry(b.Pos, b.BaseTypeId, mp, mv, World.ProjectileRadius, bestT, out float t)
@@ -171,7 +189,7 @@ public sealed partial class Simulation
                 if (hit && t < bestT)
                 {
                     bestT = t;
-                    targetBase = i;
+                    targetBase = target ? i : -1;
                     targetShip = 0;
                 }
             }
@@ -185,7 +203,7 @@ public sealed partial class Simulation
             {
                 foreach (var s in shipsInCell)
                 {
-                    if (!s.Alive)
+                    if (!s.Alive || _beamKills.Contains(s.ShipId))
                         continue;
                     // A HEALING gun (ER Nanite) targets SAME-team ships (to heal them) and skips the
                     // shooter itself; a normal gun targets the ENEMY and skips friendlies. Enemy hits by
@@ -193,6 +211,7 @@ public sealed partial class Simulation
                     // never targets them here — the heal path can only ever resolve on a friendly.
                     if (w.IsHealing ? (s.Team != ship.Team || s.ShipId == ship.ShipId) : s.Team == ship.Team)
                         continue;
+                    Vec3 drift = beam ? default : s.State.Vel;
                     var body = World.ShipHull(s.Class, s.IsPod);
                     if (body is World.ShipBody sb)
                     {
@@ -202,9 +221,9 @@ public sealed partial class Simulation
                         // by using the bolt-relative velocity (mv − ship velocity), exactly as the
                         // sphere FirstEntryTime uses the relative velocity.
                         float br = sb.BoundingRadius + World.ProjectileRadius;
-                        if (!FirstEntryTime(mp, mv, s.State.Pos, s.State.Vel, br, bestT, out _))
+                        if (!FirstEntryTime(mp, mv, s.State.Pos, drift, br, bestT, out _))
                             continue;
-                        Vec3 vrel = mv - s.State.Vel;
+                        Vec3 vrel = mv - drift;
                         if (
                             HullRayEntry(
                                 sb.Hull,
@@ -228,7 +247,7 @@ public sealed partial class Simulation
                     else
                     {
                         float r = World.ShipRadius + World.ProjectileRadius;
-                        if (FirstEntryTime(mp, mv, s.State.Pos, s.State.Vel, r, bestT, out float t) && t < bestT)
+                        if (FirstEntryTime(mp, mv, s.State.Pos, drift, r, bestT, out float t) && t < bestT)
                         {
                             bestT = t;
                             targetShip = s.ShipId;
@@ -311,15 +330,26 @@ public sealed partial class Simulation
 
         if (targetShip != 0 || targetBase >= 0 || targetProbe != 0)
         {
-            uint resolveTicks = Math.Max(1u, (uint)MathF.Ceiling(bestT / FlightModel.Dt));
+            uint resolveTicks = beam ? 1u : Math.Max(1u, (uint)MathF.Ceiling(bestT / FlightModel.Dt));
             // GunDamage (v41): scale by the shooter team's faction multiplier. Applies to healing bolts
             // too — Iron's better guns heal harder (ApplyHeal reads this same Damage field as heal power),
             // consistent + simpler than a separate heal path. Bakes into PendingShot so the base-damage
             // path (ApplyBaseDamage via shot.Damage) inherits it as well.
             float dmg = w.Damage * TeamAttr(ship.Team, Allegiance.Factions.Model.GameAttribute.GunDamage);
+            if (beam)
+                dmg *= w.BeamPower(bestT * w.BeamRange);
             _shotRing[(tick + resolveTicks) % ShotRingSize]
                 .Add(new PendingShot(targetShip, targetBase, dmg, w.ShieldMult, targetProbe, w.IsHealing, attackerClientId));
+            if (
+                beam
+                && !w.IsHealing
+                && targetShip != 0
+                && _ships.TryGetValue(targetShip, out var hit)
+                && WeaponRules.Kills(dmg, w.ShieldMult, ShieldsEnabled ? hit.Shield : 0f, hit.Health)
+            )
+                return targetShip;
         }
+        return null;
     }
 
     // The BaseDef for a live base's type (garrison 0, outpost 1, …); null if the content has none.

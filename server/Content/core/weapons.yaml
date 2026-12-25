@@ -211,3 +211,20 @@ weapons:
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-3]
+
+  # ---- Rail Gun (weapon-id 33): the Devastator's single hull gun. Ours, not an Allegiance part ----
+  # kind: beam: the shot arrives at once, in a straight line, whatever the ship's own speed, and stops at the first
+  # rock, station or enemy within beam-range, or goes on through an enemy it destroys. How long it stays visible is after-image on its projectile.
+  - id: rail-gun-1
+    name: Rail Gun
+    weapon-id: 33
+    kind: beam
+    beam-range: 1000      # the Devastator's own vision cone
+    beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
+    mass: 4               # what the four AutoCans it replaced weighed
+    energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge
+    fire-interval-ticks: 75
+    projectile-id: rail-beam-1
+    model-name: autocan   # stand-in for dropped salvage until it has a model of its own
+    required-capabilities: [base]
+    required-techs: [shipyard-1]

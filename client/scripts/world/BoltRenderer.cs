@@ -33,6 +33,8 @@ public sealed class BoltRenderer
     // own hull; otherwise team-agnostic by design (friendly fire sparks too).
     private const float VisualHitRadius = 5f;
 
+    private const float ShotRadius = 1f; // World.ProjectileRadius: how thick the server's shots are
+
     // Smallest impact time we treat as "past the muzzle": a hit inside this window is the gun firing
     // from within/against the hull, and is killed silently rather than sparked on itself.
     private const float ImpactEps = 1e-3f;
@@ -43,6 +45,21 @@ public sealed class BoltRenderer
     // Every live bolt, all client-synthesized. Culled on TTL expiry (CullTick) or on visually striking a
     // ship (CheckBoltImpacts).
     private readonly List<ProjectileView> _bolts = new();
+
+    // Beams other ships fired, waiting until their ship is drawn where it was when it fired: remote hulls are
+    // drawn a little in the past, and a beam that stays in view would otherwise start beside its gun and miss
+    // the ship it hit.
+    private readonly List<PendingBeam> _pendingBeams = new();
+
+    private readonly record struct PendingBeam(
+        ulong ShipId,
+        uint FireTick,
+        uint Sector,
+        Vector3 Muzzle, // on the ship, in its own space
+        Vector3 LocalDir,
+        Vector3 Dir, // the shot itself, world space
+        WeaponDef Weapon
+    );
 
     // SpawnBoltFor's fired-barrel output, reused per call.
     private readonly List<byte> _firedScratch = new();
@@ -128,6 +145,21 @@ public sealed class BoltRenderer
                 continue; // (the gate only ever fires a bolt gun — this just narrows the nullable)
             Vec3 fwd = state.Rot.Rotate(new Vec3(hp.DirX, hp.DirY, hp.DirZ));
             Vec3 shotDir = FlightModel.SpreadDirection(fwd, weapon.SpreadRad, row.ShipId, row.LastFireTick, barrel);
+            if (weapon.Kind == WeaponKind.Beam)
+            {
+                _pendingBeams.Add(
+                    new(
+                        row.ShipId,
+                        row.LastFireTick,
+                        row.SectorId,
+                        new Vector3(hp.OffX, hp.OffY, hp.OffZ),
+                        new Vector3(hp.DirX, hp.DirY, hp.DirZ),
+                        ShipMath.ToGodot(shotDir),
+                        weapon
+                    )
+                );
+                continue;
+            }
             Vec3 mp = firePos + state.Rot.Rotate(new Vec3(hp.OffX, hp.OffY, hp.OffZ));
             Vec3 mv = shotDir * weapon.ProjectileSpeed + state.Vel;
 
@@ -199,6 +231,21 @@ public sealed class BoltRenderer
         // at the pivot buried in the mount. Same line the server resolves (it fires from the pivot
         // along this aim); only the visible start moves out, by well under a tick of flight.
         float barrel = _ships.TurretBarrelLength(row.ShipId, hp);
+        if (weapon.Kind == WeaponKind.Beam)
+        {
+            _pendingBeams.Add(
+                new(
+                    row.ShipId,
+                    fireTick,
+                    row.SectorId,
+                    ShipMath.ToGodot(off + aimShipLocal * barrel),
+                    ShipMath.ToGodot(aimShipLocal),
+                    ShipMath.ToGodot(shotDir),
+                    weapon
+                )
+            );
+            return;
+        }
         Vec3 mp = pivot + fwd * barrel;
         Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
 
@@ -225,7 +272,10 @@ public sealed class BoltRenderer
     // so the tracer never sparks on the hull it left.
     public void SpawnLocalTurretBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon, ulong ownerShipId)
     {
-        AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, 0f, weapon);
+        if (weapon.Kind == WeaponKind.Beam)
+            FireBeam(pos, aimDir, _sectors.LocalSector, ownerShipId, weapon);
+        else
+            AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, 0f, weapon);
         FlashAt(_ships.RidingNode, pos, aimDir, weapon);
     }
 
@@ -233,7 +283,11 @@ public sealed class BoltRenderer
     // remote bolt, no masking lead (prediction is already now-correct).
     public void SpawnLocalBolt(Vector3 pos, Vector3 vel, Vector3 aimDir, WeaponDef weapon)
     {
-        AddBolt(pos, vel, aimDir, _sectors.LocalSector, _ships.LocalShip?.ShipId ?? 0, 0f, weapon);
+        ulong shipId = _ships.LocalShip?.ShipId ?? 0;
+        if (weapon.Kind == WeaponKind.Beam)
+            FireBeam(pos, aimDir, _sectors.LocalSector, shipId, weapon);
+        else
+            AddBolt(pos, vel, aimDir, _sectors.LocalSector, shipId, 0f, weapon);
         FlashAt(_ships.LocalShip, pos, aimDir, weapon);
     }
 
@@ -243,6 +297,105 @@ public sealed class BoltRenderer
         if (ship is not null)
             MuzzleFlash.Spawn(ship, ship.ToLocal(pos), ship.GlobalBasis.Inverse() * dir, weapon.Look);
     }
+
+    // Once a frame: draw the remote beams whose ship has reached the moment it fired.
+    public void DrawDueBeams()
+    {
+        for (int i = 0; i < _pendingBeams.Count; i++)
+        {
+            var b = _pendingBeams[i];
+            bool gone = !_ships.Nodes.TryGetValue(b.ShipId, out var ship);
+            if (!gone && ship is RemoteShip remote && remote.DrawnMs < b.FireTick * MatchClock.MsPerTick)
+                continue;
+            _pendingBeams.RemoveAt(i--);
+            if (gone)
+                continue;
+            FireBeam(ship!.GlobalTransform * b.Muzzle, b.Dir, b.Sector, b.ShipId, b.Weapon, b.FireTick);
+            MuzzleFlash.Spawn(ship, b.Muzzle, b.LocalDir, b.Weapon.Look);
+        }
+    }
+
+    // A beam is over the moment it is fired: find what it meets, draw the line up to there and mark the hit. Like
+    // the server's cast it goes straight along `dir`, whatever the ship's speed, and passes through the ships the
+    // gun has no effect on. Cosmetic, like every shot here.
+    //
+    // It goes on through a ship it kills. For our own shot that is a forecast from the target's newest hull and
+    // shield. Another ship's beam is drawn late (`firedAt`), when its victims are already gone from view: whoever
+    // is still there stopped it, except a pod or ship that only appeared since.
+    private void FireBeam(
+        Vector3 muzzle,
+        Vector3 dir,
+        uint sector,
+        ulong ownerShipId,
+        WeaponDef weapon,
+        uint? firedAt = null
+    )
+    {
+        dir = dir.Normalized();
+        Vector3 ray = dir * weapon.BeamRange;
+        // Everything below is a fraction of the ray.
+        float reach = ClipBoltTtl(sector, muzzle, ray, 1f, out _, out bool spark);
+
+        if (sector == _sectors.LocalSector)
+        {
+            GatherBoltTargets();
+            if (!weapon.IsHealing)
+                foreach (var (c, r) in _probeTargets)
+                    spark |= Meets(c, r);
+            foreach (var c in _alephTargets)
+                if (Meets(c, AlephView.BlockRadius))
+                    spark = false; // a gate swallows it
+
+            int team = _ships.Nodes.TryGetValue(ownerShipId, out var owner) ? ShipRenderer.ShipTeamOf(owner) : -1;
+            _beamHits.Clear();
+            foreach (var (shipId, pose, _) in _shipTargets)
+            {
+                Node3D ship = _ships.Nodes[shipId];
+                if (
+                    shipId == ownerShipId
+                    || (ShipRenderer.ShipTeamOf(ship) == team) != weapon.IsHealing
+                    || (firedAt is { } tick && ship is RemoteShip late && late.FirstTick > tick)
+                    || (firedAt is not null && ship is PredictionController { IsPod: true })
+                )
+                    continue;
+                Vector3 at = ClosestPointOnSegment(muzzle, muzzle + ray, pose.Origin);
+                bool met = _ships.BigHull(shipId, 0f) is { } hull
+                    ? EntersHull(hull, pose, muzzle, muzzle + ray, ref at, ShotRadius)
+                    : pose.Origin.DistanceSquaredTo(at) <= VisualHitRadius * VisualHitRadius;
+                if (met)
+                    _beamHits.Add((SegmentTime(muzzle, ray, at), shipId));
+            }
+            _beamHits.Sort();
+            foreach (var (t, shipId) in _beamHits)
+            {
+                if (t >= reach)
+                    break;
+                StrikeShip(shipId, weapon, muzzle + ray * t, ray);
+                if (firedAt is null && _ships.WouldKill(shipId, weapon, team, weapon.BeamPower(t * weapon.BeamRange)))
+                    continue;
+                reach = t;
+                spark = false; // the ship showed it
+                break;
+            }
+        }
+
+        var beam = BeamView.New(muzzle, dir, Mathf.Max(weapon.BeamRange * reach, 0.01f), weapon);
+        _projectiles.AddChild(beam);
+        _sectors.SetNodeSector(beam, sector);
+        SfxManager.Instance?.PlayAt(SfxManager.SfxId.WeaponFire, muzzle, pitch: 0.55f + GD.Randf() * 0.05f);
+        if (spark)
+            Spark(muzzle + ray * reach, sector);
+
+        bool Meets(Vector3 centre, float radius)
+        {
+            float before = reach;
+            ClipSphere(muzzle, ray, centre, radius, ref reach);
+            return reach < before;
+        }
+    }
+
+    // FireBeam's ships on the line, reused per call.
+    private readonly List<(float At, ulong ShipId)> _beamHits = new();
 
     // `pos` is the muzzle.
     private void AddBolt(
@@ -535,25 +688,7 @@ public sealed class BoltRenderer
                     || c.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
                 )
                 {
-                    if (pv.Weapon is { IsHealing: true } heal)
-                    {
-                        // ER Nanite heal impact: a spark in the bolt's own color on the (same-team) ship it
-                        // restores; a heal bypasses shields, so it never ripples one even if it's up.
-                        Color tint = BoltModels.ColorOf(heal.Look.Color);
-                        _effects.SpawnEffect(new HitFlash { CoreColor = tint, EmissionColor = tint }, hit, localSector);
-                        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
-                    }
-                    // Shield up on the struck ship → ripples across its hull + shield sound; otherwise the
-                    // plain hull spark + impact sound. Both cosmetic/predicted.
-                    else if (_ships.TryHitShield(shipId, hit, pv.Velocity))
-                    {
-                        SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 0.95f + GD.Randf() * 0.12f);
-                    }
-                    else
-                    {
-                        _effects.SpawnEffect(new HitFlash(), hit, localSector);
-                        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 0.92f + GD.Randf() * 0.16f);
-                    }
+                    StrikeShip(shipId, pv.Weapon, hit, pv.Velocity);
                     pv.QueueFree();
                     _bolts.RemoveAt(i);
                     continue bolts;
@@ -567,8 +702,7 @@ public sealed class BoltRenderer
                 Vector3 hit = ClosestPointOnSegment(a, b, c);
                 if (c.DistanceSquaredTo(hit) <= r * r)
                 {
-                    _effects.SpawnEffect(new HitFlash(), hit, localSector);
-                    SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 0.92f + GD.Randf() * 0.16f);
+                    Spark(hit, localSector);
                     pv.QueueFree();
                     _bolts.RemoveAt(i);
                     continue bolts;
@@ -591,13 +725,44 @@ public sealed class BoltRenderer
         }
     }
 
-    // Does the segment a→b enter a ship's convex hull? If so, `hit` becomes the entry point.
-    private static bool EntersHull(ConvexHull hull, Transform3D pose, Vector3 a, Vector3 b, ref Vector3 hit)
+    // What a shot does where it meets a ship in the local sector. Cosmetic/predicted.
+    private void StrikeShip(ulong shipId, WeaponDef? weapon, Vector3 hit, Vector3 direction)
+    {
+        if (weapon is { IsHealing: true } heal)
+        {
+            // ER Nanite heal impact: a spark in the bolt's own color on the (same-team) ship it
+            // restores; a heal bypasses shields, so it never ripples one even if it's up.
+            Color tint = BoltModels.ColorOf(heal.Look.Color);
+            _effects.SpawnEffect(new HitFlash { CoreColor = tint, EmissionColor = tint }, hit, _sectors.LocalSector);
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
+        }
+        // Shield up on the struck ship → ripples across its hull + shield sound; otherwise the plain hull spark.
+        else if (_ships.TryHitShield(shipId, hit, direction))
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 0.95f + GD.Randf() * 0.12f);
+        else
+            Spark(hit, _sectors.LocalSector);
+    }
+
+    private void Spark(Vector3 at, uint sector)
+    {
+        _effects.SpawnEffect(new HitFlash(), at, sector);
+        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, at, pitch: 0.92f + GD.Randf() * 0.16f);
+    }
+
+    // Does the segment a→b, `radius` thick, enter a ship's convex hull? If so, `hit` becomes the entry point.
+    private static bool EntersHull(
+        ConvexHull hull,
+        Transform3D pose,
+        Vector3 a,
+        Vector3 b,
+        ref Vector3 hit,
+        float radius = 0f
+    )
     {
         Transform3D toShip = pose.AffineInverse();
         Vec3 from = ShipMath.ToShared(toShip * a);
         Vec3 along = ShipMath.ToShared(toShip.Basis * (b - a));
-        if (!hull.RayEntry(from, along, 1f, 0f, out float t))
+        if (!hull.RayEntry(from, along, 1f, radius, out float t))
             return false;
         hit = a + (b - a) * t;
         return true;
@@ -616,10 +781,7 @@ public sealed class BoltRenderer
             if (pv.Expired)
             {
                 if (pv.ImpactAtExpiry)
-                {
-                    _effects.SpawnEffect(new HitFlash(), pv.ImpactPoint, pv.Sector);
-                    SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, pv.ImpactPoint, pitch: 0.92f + GD.Randf() * 0.16f);
-                }
+                    Spark(pv.ImpactPoint, pv.Sector);
                 pv.QueueFree();
                 _bolts.RemoveAt(i);
             }
@@ -636,6 +798,10 @@ public sealed class BoltRenderer
         return a + ab * Mathf.Clamp((p - a).Dot(ab) / len2, 0f, 1f);
     }
 
-    // World rebuild: the bolt nodes are freed by the _projectiles QueueFree sweep; drop our tracking list.
-    public void Clear() => _bolts.Clear();
+    // World rebuild: the bolt nodes are freed by the _projectiles QueueFree sweep; drop our tracking lists.
+    public void Clear()
+    {
+        _bolts.Clear();
+        _pendingBeams.Clear();
+    }
 }

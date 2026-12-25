@@ -40,8 +40,16 @@ public record Weapon : Part
     /// </summary>
     public uint? WeaponId { get; set; }
 
-    /// <summary>Server-side firing behaviour dispatch; today every weapon is a <see cref="RuntimeWeaponKind.Bolt"/>.</summary>
+    /// <summary>How a shot travels: <see cref="RuntimeWeaponKind.Bolt"/> flies, <see cref="RuntimeWeaponKind.Beam"/>
+    /// arrives at once.</summary>
     public RuntimeWeaponKind Kind { get; set; }
+
+    /// <summary>How far a beam reaches, in world units. Beam guns only; a bolt's reach is its speed times its life.</summary>
+    public double BeamRange { get; set; }
+
+    /// <summary>How far a beam keeps its full damage, in world units; from there it drops evenly to nothing at
+    /// <see cref="BeamRange"/>, and its light with it. Equal to the range = no drop.</summary>
+    public double BeamFullRange { get; set; }
 
     /// <summary>Tick-domain ballistics, authored directly to avoid seconds→tick rounding drift.</summary>
     public uint FireIntervalTicks { get; set; }

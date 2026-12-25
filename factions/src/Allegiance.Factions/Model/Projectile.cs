@@ -51,6 +51,9 @@ public enum RuntimeBoltShape : byte
 
     /// <summary>A short star with its points around the line of flight and hardly any tail.</summary>
     Star,
+
+    /// <summary>A straight line of light from the gun to whatever it hit. Beam guns only.</summary>
+    Beam,
 }
 
 /// <summary>How one projectile is drawn (the <c>bolt:</c> block in projectiles.yaml).</summary>
@@ -89,4 +92,7 @@ public record BoltLook
 
     /// <summary>Thickness of a strand or ring, as a fraction of the radius (unused by the other shapes).</summary>
     public double Thickness { get; set; } = 0.2;
+
+    /// <summary>For a beam: how long it stays where it was fired, fading out, in seconds.</summary>
+    public double AfterImage { get; set; } = 0.5;
 }

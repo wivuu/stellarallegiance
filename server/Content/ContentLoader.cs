@@ -74,7 +74,7 @@ public static class ContentLoader
         var missing = new List<string>();
         foreach (var w in set.Weapons)
         {
-            if (w.Kind == WeaponKind.Bolt && string.IsNullOrEmpty(w.ModelName))
+            if (w.Kind.IsGun() && string.IsNullOrEmpty(w.ModelName))
                 missing.Add($"weapon {w.WeaponId} '{w.Name}'");
         }
         foreach (var c in set.CargoItems)

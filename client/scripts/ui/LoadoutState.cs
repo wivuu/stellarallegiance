@@ -154,7 +154,7 @@ public sealed class LoadoutState
     // (CoreValidator refuses a rack on a turret), so the filter is narrower than Compatible: a real
     // station (NonMountable = an unauthored mesh node, not a station) mounting a Bolt gun.
     public static bool TurretAccepts(HardpointDef hp, WeaponDef w) =>
-        hp.Kind == HardpointKind.Turret && hp.Mount != WeaponMountKind.NonMountable && w.Kind == WeaponKind.Bolt;
+        hp.Kind == HardpointKind.Turret && hp.Mount != WeaponMountKind.NonMountable && w.Kind.IsGun();
 
     // ---- Equipment (shield / afterburner / cloak slots; equipment PR) --------
     // One part per slot, picked from the hull's AllowedEquipment. Picks ride MsgSpawn as an

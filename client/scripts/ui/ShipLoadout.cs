@@ -997,7 +997,8 @@ public partial class ShipLoadout : Control
         // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
         // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.
         string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {w.Damage:0}";
-        return $"{mag} · {rof:0.#}/s · {w.ProjectileSpeed:0} u/s";
+        string shot = w.Kind == WeaponKind.Beam ? $"BEAM {w.BeamRange:0} u" : $"{w.ProjectileSpeed:0} u/s";
+        return $"{mag} · {rof:0.#}/s · {shot}";
     }
 
     // Presentation flavor is authored per-hull and streamed (ShipClassDef.Glyph/Role/Description);

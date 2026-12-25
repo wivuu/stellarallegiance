@@ -160,4 +160,10 @@ public enum RuntimeWeaponKind : byte
 
     /// <summary>A deployed decoy/chaff.</summary>
     Chaff,
+
+    /// <summary>A deployed vision probe.</summary>
+    Probe,
+
+    /// <summary>A gun whose shot arrives at once and ignores its ship's speed.</summary>
+    Beam,
 }

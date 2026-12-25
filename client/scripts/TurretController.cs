@@ -304,7 +304,7 @@ public partial class TurretController : Node
     {
         if (gun is null)
             return DefaultAimRange;
-        float r = gun.ProjectileSpeed * gun.ProjectileLifeTicks * FlightModel.Dt;
+        float r = gun.Reach();
         return r > 1f ? r : DefaultAimRange;
     }
 
@@ -320,7 +320,7 @@ public partial class TurretController : Node
         if (TurretStations.Find(_defs.GetHardpoints(seat.ClassId), seat.SeatIndex) is not { } hp)
             return null;
         var gun = _defs.GetWeapon(seat.WeaponId) ?? _defs.GetWeapon(hp.WeaponId);
-        return (hp, gun is { Kind: WeaponKind.Bolt } ? gun : null, seat.ShipId);
+        return (hp, gun is not null && gun.Kind.IsGun() ? gun : null, seat.ShipId);
     }
 
     private void Activate(ulong shipId, HardpointDef hp)

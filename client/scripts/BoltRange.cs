@@ -12,8 +12,17 @@ public partial class BoltRange : Node3D
 {
     public string Only = ""; // start of a projectile id; empty = all
 
+    // Beams are capital guns: a Devastator fires them, at a Bomber further off.
+    private static readonly Vector3 FarTargetAt = new(0f, 0f, 260f);
+    private Node3D? _fighter,
+        _capital,
+        _target;
+    private Vector3 _capitalMuzzle;
+    private float _beamRange = 1000f,
+        _beamFullRange = 1000f; // of the last beam gun in weapons.yaml
+
     // side and quarter: all of them standing still; first: fired from a cockpit; fire: a Fighter shoots each gun
-    // in turn at a Bomber, seen from behind it and then from the side.
+    // in turn at a Bomber (a Devastator the beams), seen from behind it and then from the side.
     public string View = "side";
     public float Distance = 14f;
 
@@ -35,6 +44,8 @@ public partial class BoltRange : Node3D
     {
         string path = ProjectSettings.GlobalizePath("res://").PathJoin("../server/Content/core/projectiles.yaml");
         _shots.AddRange(Read(path).Where(s => s.Id.StartsWith(Only, StringComparison.Ordinal)));
+        if (View != "fire")
+            _shots.RemoveAll(s => s.Look.Shape == BoltShape.Beam); // nothing in flight to look at
         GD.Print($"FX_BOLTS:{string.Join(", ", _shots.Select(s => s.Id))}");
         cam.Fov = 75f;
         _cam = cam;
@@ -69,15 +80,25 @@ public partial class BoltRange : Node3D
         {
             GlbLoader.NormalizeLongestAxis(fighter, 5.5f);
             AddChild(fighter);
+            _fighter = fighter;
             // The mounts hulls.yaml puts guns on; HP_Weapon_2 is the missile rack under the belly.
             foreach (var (_, at) in new[] { 0, 1, 3 }.SelectMany(i => GlbLoader.FindHardpoints(fighter, $"HP_Weapon_{i}")))
                 _muzzles.Add(fighter.Transform * at.Origin);
+        }
+        if (GlbLoader.Load("res://assets/ships/ic_devastator.glb") is { } capital)
+        {
+            GlbLoader.NormalizeLongestAxis(capital, 75f);
+            AddChild(capital);
+            _capital = capital;
+            foreach (var (_, at) in GlbLoader.FindHardpoints(capital, "HP_Weapon_0"))
+                _capitalMuzzle = capital.Transform * at.Origin;
         }
         if (GlbLoader.Load("res://assets/ships/ic_bomber.glb") is { } bomber)
         {
             GlbLoader.NormalizeLongestAxis(bomber, 9.6f);
             var target = new Node3D { Position = TargetAt, RotationDegrees = new Vector3(0f, 60f, 0f) };
             AddChild(target);
+            _target = target;
             target.AddChild(bomber);
             _shield = new ShieldSkin(bomber, GlbLoader.MeshLocalAabb(target));
             target.AddChild(_shield);
@@ -97,7 +118,25 @@ public partial class BoltRange : Node3D
 
         _age += delta;
         float turn = _age % GunSeconds;
-        if (turn < GunSeconds * 0.5f)
+        var (id, speed, look) = _shots[(int)(_age / GunSeconds) % _shots.Count];
+        bool beam = look.Shape == BoltShape.Beam;
+        if (_fighter is not null)
+            _fighter.Visible = !beam;
+        if (_capital is not null)
+            _capital.Visible = beam;
+        if (_target is not null)
+        {
+            _target.Position = beam ? FarTargetAt : TargetAt;
+            _target.Visible = !beam || turn < GunSeconds * 0.5f;
+        }
+        if (beam)
+        {
+            if (turn < GunSeconds * 0.5f)
+                _cam.LookAtFromPosition(new Vector3(0f, 34f, -120f), FarTargetAt);
+            else
+                _cam.LookAtFromPosition(new Vector3(-720f, 160f, 330f), new Vector3(0f, 0f, 500f)); // the whole range
+        }
+        else if (turn < GunSeconds * 0.5f)
             _cam.LookAtFromPosition(new Vector3(0f, 2.5f, -10f), TargetAt); // CameraRig.ChaseOffset
         else
             _cam.LookAtFromPosition(new Vector3(-15f, 5f, -5f), new Vector3(0f, 0f, 15f));
@@ -106,8 +145,29 @@ public partial class BoltRange : Node3D
             _nextShot = _age;
             return;
         }
-        var (id, speed, look) = _shots[(int)(_age / GunSeconds) % _shots.Count];
-        for (; _nextShot <= _age; _nextShot += _intervals.GetValueOrDefault(id, FireInterval))
+        // A beam gun is slow: one shot per camera, so its whole after-image shows in both.
+        float interval = beam ? GunSeconds * 0.5f : _intervals.GetValueOrDefault(id, FireInterval);
+        for (; _nextShot <= _age; _nextShot += interval)
+        {
+            if (beam)
+            {
+                Vector3 from = _capitalMuzzle;
+                Vector3 aim = (FarTargetAt - from).Normalized();
+                float reach = FarTargetAt.DistanceTo(from) - 2.5f;
+                var gun = new WeaponDef
+                {
+                    Look = look,
+                    BeamRange = _beamRange,
+                    BeamFullRange = _beamFullRange,
+                };
+                if (turn >= GunSeconds * 0.5f) // seen from the side it misses, to show where it dissipates
+                    aim = Vector3.Back;
+                AddChild(BeamView.New(from, aim, turn < GunSeconds * 0.5f ? reach : _beamRange, gun));
+                MuzzleFlash.Spawn(this, from, aim, look);
+                if (turn < GunSeconds * 0.5f)
+                    _shield?.Hit(from + aim * reach, aim, 0.8f);
+                continue;
+            }
             foreach (Vector3 muzzle in _muzzles)
             {
                 var bolt = new ProjectileView
@@ -126,6 +186,7 @@ public partial class BoltRange : Node3D
                 );
                 MuzzleFlash.Spawn(this, muzzle, dir, look);
             }
+        }
 
         // As BoltRenderer.CheckBoltImpacts does it: a heal sparks in its own color, the rest ripple the shield.
         void Land(ProjectileView bolt)
@@ -184,6 +245,10 @@ public partial class BoltRange : Node3D
             string[] pair = line.Split('#')[0].Split(':', 2);
             if (pair[0].Trim() == "fire-interval-ticks")
                 interval = float.Parse(pair[1], CultureInfo.InvariantCulture) * FlightModel.Dt;
+            else if (pair[0].Trim() == "beam-range")
+                _beamRange = float.Parse(pair[1], CultureInfo.InvariantCulture);
+            else if (pair[0].Trim() == "beam-full-range")
+                _beamFullRange = float.Parse(pair[1], CultureInfo.InvariantCulture);
             else if (pair[0].Trim() == "projectile-id")
                 _intervals[pair[1].Trim()] = interval;
         }
@@ -219,6 +284,7 @@ public partial class BoltRange : Node3D
                             Opacity = 1f,
                             Count = 3,
                             Thickness = 0.2f,
+                            AfterImage = 0.5f,
                         }
                     )
                 );
@@ -264,6 +330,9 @@ public partial class BoltRange : Node3D
                     break;
                 case "thickness":
                     look.Thickness = Num();
+                    break;
+                case "after-image":
+                    look.AfterImage = Num();
                     break;
             }
             shots[^1] = (id, speed, look);

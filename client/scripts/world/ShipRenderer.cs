@@ -212,6 +212,19 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         return true;
     }
 
+    // Will one shot of `weapon` from `team`, with this much of its power left, destroy this ship, by its newest hull and shield?
+    public bool WouldKill(ulong shipId, WeaponDef weapon, int team, float power) =>
+        !weapon.IsHealing
+        && team >= 0
+        && _nodes.TryGetValue(shipId, out var node)
+        && node is RemoteShip target
+        && WeaponRules.Kills(
+            weapon.Damage * power * _teams.TeamAttr((byte)team, TeamStateStore.AttrGunDamage),
+            weapon.ShieldMult,
+            _shield.TryGetValue(shipId, out var shield) && !shield.Latch.Broken ? shield.Charge : 0f,
+            target.Health
+        );
+
     // The collision hull of a ship that reaches further from its centre than `hitRadius`, or null.
     public ConvexHull? BigHull(ulong shipId, float hitRadius) =>
         _lastRow.TryGetValue(shipId, out var row)
@@ -882,7 +895,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             ?? (_turretGuns.TryGetValue(row.ShipId, out var guns) && slot < guns.Length ? guns[slot] : (uint?)null)
             ?? hp.WeaponId;
         var w = _defs.GetWeapon(id);
-        return w is { Kind: WeaponKind.Bolt } ? w : null;
+        return w is not null && w.Kind.IsGun() ? w : null;
     }
 
     // Re-derive every crewed ship's barrel views from the roster: one per MANNED station, nothing at an

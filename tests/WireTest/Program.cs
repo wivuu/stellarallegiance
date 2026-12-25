@@ -2578,6 +2578,7 @@ var synthDefs = new DefsMessage
                 Spin = -2f,
                 Count = 4,
                 Thickness = 0.125f,
+                AfterImage = 0.75f,
             },
             RequiredTechIdx = new ushort[] { 4 },
             IsHealing = false,
@@ -2587,6 +2588,8 @@ var synthDefs = new DefsMessage
             RoundMass = 4f,
             EnergyPerShot = 60f,
             AmmoPerShot = 2,
+            BeamRange = 1000f,
+            BeamFullRange = 600f,
         },
     },
     CargoItems = new List<CargoItemDef>
@@ -3072,7 +3075,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "7824AFDF15732370B1C3F390E23434A0FD1A49FCC4EF87118ECAD86833146285",
         ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
-        ["Defs.sha"] = "33412B400FFB73059F730DFC72AA5B54CEB6F202F22DA291BD5144667919B9E7",
+        ["Defs.sha"] = "2CCB567E72D158D8A9E0A3823F52AF1DF04CAE7C824814F85082159EF9C7517A",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

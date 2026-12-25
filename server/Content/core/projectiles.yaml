@@ -15,6 +15,8 @@
 #   shape       bolt  = smooth tracer            twist = thin core with strands wound around it
 #               drill = solid ridged round       rings = thin rings in a row, nothing inside them
 #               star  = short star with points around the line of flight, hardly any tail
+#               beam  = straight line from the gun to whatever it hit; for guns with `kind: beam` only, which use
+#                       radius, the colors, glow, halo and after-image (speed and width are not read)
 #   radius      of the body, units (rings: the largest ring)
 #   length      tail to nose, units (rings: last ring to first)
 #   color       RRGGBB: glow, strands, ridges, rings       core-color  RRGGBB: the hot middle
@@ -24,6 +26,7 @@
 #   spin        turns per second; keep spin x count under about 15, or it flickers instead of turning
 #   count       strands, ridges, rings or points
 #   thickness   of a strand or ring, as a fraction of radius
+#   after-image beam: seconds it stays where it was fired, fading out
 # Preview without a server (reads this file): godot --path client res://scenes/FxShowcase.tscn -- --fx=bolts --fx-view=fire
 projectiles:
   # ---- PW Gat Gun line (DPS ratio 1.00 / 1.25 / 1.5625 vs Gat 1) ----
@@ -34,7 +37,7 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.05
+      radius: 0.0625
       length: 3.2
       color: "ffc23d"
       core-color: "fff4d0"
@@ -47,7 +50,7 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.055
+      radius: 0.069
       length: 3.5
       color: "ffae2b"
       core-color: "fff4d0"
@@ -60,7 +63,7 @@ projectiles:
     width: 1
     bolt:
       shape: bolt
-      radius: 0.06
+      radius: 0.075
       length: 3.9
       color: "ff9a1f"
       core-color: "fff4d0"
@@ -219,3 +222,16 @@ projectiles:
       spin: 1.5
       count: 1
       thickness: 0.06
+
+  # ---- Rail Gun: the Devastator's beam (ours, not an Allegiance gun) ----
+  - id: rail-beam-1
+    name: Rail Beam 1
+    power: 600      # one shot every 2.5 s = 240 dmg/s
+    bolt:
+      shape: beam
+      radius: 0.4      # sized for a 75 u hull
+      color: "7a5cff"
+      core-color: "f0eaff"
+      glow: 1.2
+      halo: 7
+      after-image: 0.9

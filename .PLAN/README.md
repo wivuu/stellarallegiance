@@ -309,8 +309,9 @@ YAML, so it lands in the existing seams without rework.
   done, and only if still wanted: the F3 map, where the pane hides and the focused contact is still the
   one ship without a type caption (`if (f3 && !focused)`, `TargetMarkers.cs:1050` and `:1061`).
 - ✅ **[S] Different gun effects** (2026-12-25, issue #128) — every projectile authors its look in a `bolt:` block:
-  Gat gold tracers, blue-green spinning Mini-Gun stars, red drilling AutoCan, a blue ring per ER Nanite shot. Detail:
-  [`GLOSSARY.md` → *Bolt Look*](../GLOSSARY.md).
+  Gat gold tracers, blue-green spinning Mini-Gun stars, red drilling AutoCan, a blue ring per ER Nanite shot; plus
+  instant beam guns with an after-image, first used by the Devastator's Rail Gun. Detail:
+  [`GLOSSARY.md` → *Bolt Look*, *Beam Weapon*](../GLOSSARY.md).
 - ☐ **Salvage follow-ups** — hangar fold of salvaged guns into `LoadoutState` (keep-on-dock; today
   the hangar re-equips from `LoadoutState` and salvage is lost on dock); partial stack pickup;
   magazine cap + auto-reload from stowed same-rack stacks; PIG pickup; shootable items; salvage

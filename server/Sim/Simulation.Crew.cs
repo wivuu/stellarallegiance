@@ -220,7 +220,7 @@ public sealed partial class Simulation
         {
             if (
                 !WeaponDefs.TryGetValue(want, out var w)
-                || w.Kind != WeaponKind.Bolt
+                || !w.Kind.IsGun()
                 || !HardpointDef.MountAccepts(st[slot].Mount, w.Kind)
             )
             {

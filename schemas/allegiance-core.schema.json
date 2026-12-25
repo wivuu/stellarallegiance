@@ -653,9 +653,19 @@
               "bolt",
               "missile",
               "mine",
-              "chaff"
+              "chaff",
+              "probe",
+              "beam"
             ],
-            "description": "Server-side firing behaviour dispatch; today every weapon is a Bolt."
+            "description": "How a shot travels: Bolt flies, Beam arrives at once."
+          },
+          "beam-range": {
+            "type": "number",
+            "description": "How far a beam reaches, in world units. Beam guns only; a bolt\u0027s reach is its speed times its life."
+          },
+          "beam-full-range": {
+            "type": "number",
+            "description": "How far a beam keeps its full damage, in world units; from there it drops evenly to nothing at BeamRange, and its light with it. Equal to the range = no drop."
           },
           "fire-interval-ticks": {
             "type": "integer",
@@ -2961,7 +2971,8 @@
                   "twist",
                   "drill",
                   "rings",
-                  "star"
+                  "star",
+                  "beam"
                 ],
                 "description": "The kind of shot."
               },
@@ -3004,6 +3015,10 @@
               "thickness": {
                 "type": "number",
                 "description": "Thickness of a strand or ring, as a fraction of the radius (unused by the other shapes)."
+              },
+              "after-image": {
+                "type": "number",
+                "description": "For a beam: how long it stays where it was fired, fading out, in seconds."
               }
             },
             "description": "What a shot looks like in flight; folded into WeaponDef and streamed. Visual only: hits are resolved from speed and width. Null = a plain gold bolt.",

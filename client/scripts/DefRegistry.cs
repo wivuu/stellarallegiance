@@ -412,16 +412,15 @@ public partial class DefRegistry : Node, IShipCostSource
         return slots;
     }
 
-    // The effective reach of a ship's primary bolt weapon: how far a bolt travels before it's
-    // culled (ProjectileSpeed × ProjectileLifeTicks × Dt), resolved from the SAME first Bolt slot
+    // The effective reach of a ship's primary gun (WeaponRules.Reach), resolved from the SAME first gun slot
     // ResolveLocalGun/TryFire fire from — loadout-aware via `effectiveIds` (null = authored). The
     // HUD sits the aim reticle here so the crosshair marks the edge of your gun's range. Returns
     // `fallback` for a hull with no bolt gun (pod/unarmed/emptied) or before the defs stream in.
     public float BoltAimRange(byte classId, float fallback, uint[]? effectiveIds = null)
     {
         foreach (var (_, weapon) in SlotsForShip(classId, effectiveIds))
-            if (weapon?.Kind == WeaponKind.Bolt)
-                return weapon.ProjectileSpeed * weapon.ProjectileLifeTicks * FlightModel.Dt;
+            if (weapon is not null && weapon.Kind.IsGun())
+                return weapon.Reach();
         return fallback;
     }
 

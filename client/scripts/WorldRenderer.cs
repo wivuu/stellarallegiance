@@ -880,6 +880,7 @@ public partial class WorldRenderer
         }
 
         var boltT0 = PerfBuckets.Now();
+        _bolts.DrawDueBeams();
         _bolts.CheckBoltImpacts(delta);
         PerfBuckets.Add(PerfBuckets.Bolt, boltT0);
         var colT0 = PerfBuckets.Now();

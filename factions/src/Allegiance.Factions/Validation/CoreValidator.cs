@@ -555,6 +555,7 @@ public static class CoreValidator
             InRange("spin", look.Spin, -30, 30);
             InRange("count", look.Count, 1, 12);
             InRange("thickness", look.Thickness, 0.01, 1);
+            InRange("after-image", look.AfterImage, 0.03, 10);
             Color("color", look.Color);
             Color("core-color", look.CoreColor);
 
@@ -625,6 +626,23 @@ public static class CoreValidator
                 result.Error($"weapon '{weapon.Id}' has negative energy-per-shot {weapon.EnergyPerShot}.");
             if (weapon.AmmoPerShot is < 0 or > ushort.MaxValue)
                 result.Error($"weapon '{weapon.Id}' ammo-per-shot {weapon.AmmoPerShot} must be within 0..65535.");
+            // A beam gun and a beam-shaped shot belong together, and only a beam has a range of its own.
+            if (weapon.Kind is not (RuntimeWeaponKind.Bolt or RuntimeWeaponKind.Beam))
+                result.Error($"weapon '{weapon.Id}' kind {weapon.Kind} is not a gun (bolt or beam).");
+            bool beam = weapon.Kind == RuntimeWeaponKind.Beam;
+            if (beam ? !(weapon.BeamRange is > 0 and <= 10000) : weapon.BeamRange != 0)
+                result.Error(
+                    $"weapon '{weapon.Id}' beam-range {weapon.BeamRange} is wrong: a beam gun needs one within 0..10000, any other gun has none."
+                );
+            if (beam ? !(weapon.BeamFullRange > 0 && weapon.BeamFullRange <= weapon.BeamRange) : weapon.BeamFullRange != 0)
+                result.Error(
+                    $"weapon '{weapon.Id}' beam-full-range {weapon.BeamFullRange} is wrong: a beam gun needs one above 0 and at most its beam-range, any other gun has none."
+                );
+            var shape = core.Projectiles.FirstOrDefault(p => p.Id == weapon.ProjectileId)?.Bolt?.Shape;
+            if (beam != (shape == RuntimeBoltShape.Beam))
+                result.Error(
+                    $"weapon '{weapon.Id}' is a {weapon.Kind} gun but projectile '{weapon.ProjectileId}' is drawn as {shape?.ToString() ?? "a plain bolt"}; a beam gun needs shape: beam, any other gun can't use it."
+                );
         }
         foreach (var launcher in core.Launchers)
             CheckRef(result, expendableIds, launcher.ExpendableId, $"launcher '{launcher.Id}' expendable-id");

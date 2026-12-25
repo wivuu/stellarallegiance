@@ -458,6 +458,8 @@ public static class FactionsContentProjection
             // Launchers keep 0 — racks and dispensers feed from their magazine and the hold.
             EnergyPerShot = (float)w.EnergyPerShot,
             AmmoPerShot = (ushort)Math.Clamp(w.AmmoPerShot, 0, ushort.MaxValue),
+            BeamRange = (float)w.BeamRange,
+            BeamFullRange = (float)w.BeamFullRange,
         };
     }
 
@@ -475,6 +477,7 @@ public static class FactionsContentProjection
             Spin = (float)look.Spin,
             Count = (byte)look.Count,
             Thickness = (float)look.Thickness,
+            AfterImage = (float)look.AfterImage,
         };
 
     // A launcher carrying a weapon id projects to a missile-kind WeaponDef: the ballistics come from

@@ -121,7 +121,7 @@ public sealed partial class Simulation
         for (int b = 0; b < muzzles.Length; b++)
         {
             uint wid = WeaponIdAt(dead, b);
-            if (wid == HardpointDef.NoWeapon || !WeaponDefs.TryGetValue(wid, out var w) || w.Kind != WeaponKind.Bolt)
+            if (wid == HardpointDef.NoWeapon || !WeaponDefs.TryGetValue(wid, out var w) || !w.Kind.IsGun())
                 continue;
             if (Roll())
                 SpawnSalvage(dead, tick, SalvageKindPart, wid, 0);

@@ -896,7 +896,7 @@ Client-side synthetic representation of ballistic fire (bolts, cannon rounds); n
 - **Notes:** No server Projectile table — the client synthesizes bolts (and intercepts hit sparks locally), while the server tracks ballistic hits in-memory; the native sim is the sole gameplay path.
 
 ### Bolt Look
-How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles.yaml` (shape, size, two colors, glow, halo, opacity, spin, count, thickness), streamed as `WeaponDef.Look`. Shapes: `bolt` (smooth tracer), `twist` (strands wound around a thin core), `drill` (ridged round), `rings` (one or more hollow rings; the ER Nanite fires one per shot), `star` (short spinning star, the Mini-Gun). Visual only: hits come from the projectile's speed and width.
+How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles.yaml` (shape, size, two colors, glow, halo, opacity, spin, count, thickness), streamed as `WeaponDef.Look`. Shapes: `bolt` (smooth tracer), `twist` (strands wound around a thin core), `drill` (ridged round), `rings` (one or more hollow rings; the ER Nanite fires one per shot), `star` (short spinning star, the Mini-Gun), `beam` (a [[Beam Weapon]]'s line of light, with an `after-image`). Visual only: hits come from the projectile's speed and width.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Content/core/projectiles.yaml` — the looks, every key explained at the top
@@ -905,6 +905,17 @@ How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles
   - `client/scripts/BoltRange.cs` — preview without a server: `FxShowcase.tscn -- --fx=bolts --fx-view=fire`
 - **Related:** [[Projectile]], [[Client-Side Hit Sparks]], [[YAML Content Pipeline]]
 - **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
+
+### Beam Weapon
+A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Beam`); the Devastator's Rail Gun is the only one. The ray goes straight along the barrel for `beam-range` units, unmoved by the speed of either ship, and stops at the first rock, station, gate, probe or enemy ship. A ship it destroys doesn't stop it: the beam goes on through. Its damage is full up to `beam-full-range`, then drops evenly to nothing at `beam-range` (`WeaponRules.BeamPower`), and its light dissipates by the same rule. Everything else is as for a bolt gun: mounts, cadence, energy and ammo, turrets, salvage (`WeaponRules.IsGun`).
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Sim/Simulation.Firing.cs` — `FireBolt`, the same cast with everything standing still; damage lands on the next tick
+  - `client/scripts/world/BoltRenderer.cs` — `FireBeam` (what the drawn beam meets), `DrawDueBeams` (other ships' beams wait until their ship is drawn where it fired)
+  - `client/scripts/BeamView.cs` — the line and its after-image: it stays where it was fired and fades over the look's `after-image` seconds
+  - `tests/BeamTest`
+- **Related:** [[Bolt Look]], [[Muzzle Flash]]
+- **Notes:** The lead marker for a beam only makes up for the target being drawn slightly in the past (`RemoteShip.DrawnMs`); there is no lag compensation on the server. Bots aim every gun as if it were a Gat.
 
 ### Muzzle Flash
 The burst at a gun for every shot (`client/scripts/MuzzleFlash.cs`), spawned next to the bolt in `BoltRenderer`. It has no settings: colors, brightness and size come from the [[Bolt Look]] of the shot. It is a child of the ship, so it stays on the gun at any speed.

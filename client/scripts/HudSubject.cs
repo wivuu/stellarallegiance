@@ -107,6 +107,9 @@ public readonly record struct HudSubject
                 w
             );
 
+    // The server tick a shot fired now would leave on.
+    public uint ShotTick { get; init; }
+
     public bool IsGunner => Pilot is null;
 
     // The world point the aim reticle sits on. ONE expression, so the reticle, the system ring and the
@@ -138,7 +141,7 @@ public readonly record struct HudSubject
         WeaponDef? gun = null;
         Vector3 muzzle = t.Origin;
         foreach (var (hp, weapon) in defs.SlotsForShip(cls, loadout))
-            if (weapon?.Kind == WeaponKind.Bolt)
+            if (weapon is not null && weapon.Kind.IsGun())
             {
                 gun = weapon;
                 muzzle = t.Origin + t.Basis * new Vector3(hp.OffX, hp.OffY, hp.OffZ);
@@ -182,7 +185,8 @@ public readonly record struct HudSubject
             IsPod = local.IsPod,
             LoadoutIds = loadout,
             Gun = gun,
-            AimRange = gun is null ? DefaultAimRange : gun.ProjectileSpeed * gun.ProjectileLifeTicks * FlightModel.Dt,
+            ShotTick = local.PredictedTick,
+            AimRange = gun is null ? DefaultAimRange : gun.Reach(),
             Fuel = local.Fuel,
             MaxFuel = local.MaxFuel,
             AbPower = local.AbPower,
@@ -238,6 +242,7 @@ public readonly record struct HudSubject
             IsPod = false,
             LoadoutIds = null, // the captain's loadout isn't ours to read out; the SEAT's gun is
             Gun = seat.Gun,
+            ShotTick = TurretController.PredTick,
             AimRange = TurretController.AimRange,
             Fuel = hasRow ? row.Fuel : 0f,
             MaxFuel = maxFuel,

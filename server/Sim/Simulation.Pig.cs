@@ -727,7 +727,7 @@ public sealed partial class Simulation
         ushort cheapest = 0;
         for (int b = 0; b < muzzles.Length; b++)
         {
-            if (!WeaponDefs.TryGetValue(WeaponIdAt(s, b), out var w) || w.Kind != WeaponKind.Bolt)
+            if (!WeaponDefs.TryGetValue(WeaponIdAt(s, b), out var w) || !w.Kind.IsGun())
                 continue;
             if (w.AmmoPerShot == 0)
                 return false; // an energy / free gun: never dry
