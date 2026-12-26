@@ -329,6 +329,21 @@ public partial class ShipLoadout
         return panel;
     }
 
+    // The cargo lines the team may load. One whose dispenser is not researched is HIDDEN, like the arsenal's
+    // weapons: the server would refuse the hold and launch the default one.
+    private List<CargoItemDef> VisibleCargo()
+    {
+        byte team = Team;
+        return _defs
+            .AllCargoItems()
+            .FindAll(item =>
+                _defs.DispenserForCargo(item.CargoId) is not WeaponDef w
+                || Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
+            );
+    }
+
+    private bool IsProbeCargo(uint itemId) => _defs.DispenserForCargo(itemId) is { Kind: WeaponKind.Probe };
+
     private void RefreshCargoSection(List<CargoItemDef> items)
     {
         foreach (var child in _cargoList.GetChildren())
@@ -484,6 +499,15 @@ public partial class ShipLoadout
         if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         int cur = _state.GetCargoCount(classId, itemId);
+        // Every probe type shares the one bay, so loading one takes the others out.
+        List<(uint itemId, Label count, int had)> swapped = [];
+        if (delta > 0 && IsProbeCargo(itemId))
+            foreach ((uint other, Label label) in _cargoCounts)
+                if (other != itemId && IsProbeCargo(other) && _state.GetCargoCount(classId, other) is > 0 and int had)
+                {
+                    swapped.Add((other, label, had));
+                    _state.SetCargoCount(classId, other, 0);
+                }
         int want = Math.Clamp(cur + delta, 0, 12);
         // The per-kind charge total (packs × ChargesPerPack) rides a wire byte — never let the pack
         // count push past 255 charges (the hard 12-pack cap already covers sane pack sizes).
@@ -499,6 +523,12 @@ public partial class ShipLoadout
                 want = cur + Math.Max(0, canAdd);
         }
         _state.SetCargoCount(classId, itemId, want);
+        foreach ((uint other, Label label, int had) in swapped)
+        {
+            if (want == 0)
+                _state.SetCargoCount(classId, other, had); // the new one doesn't fit: keep what was there
+            label.Text = _state.GetCargoCount(classId, other).ToString("00");
+        }
         count.Text = want.ToString("00");
         RefreshPayload();
     }
