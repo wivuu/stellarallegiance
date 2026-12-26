@@ -451,6 +451,23 @@ internal sealed class MarkerDraw
         );
     }
 
+    // A dark plate behind a CenterBanner + CenterMeter at the same `yFrac`, for one that must stay readable
+    // over anything.
+    public void CenterPlate(Vector2 view, float yFrac, float width) =>
+        _ci.DrawRect(
+            new Rect2((view.X - width) * 0.5f, view.Y * yFrac - 19f, width, 41f),
+            new Color(DesignTokens.Void, 0.75f)
+        );
+
+    // A thin progress bar just under a CenterBanner at the same `yFrac`.
+    public void CenterMeter(Vector2 view, float yFrac, float frac, Color color)
+    {
+        const float width = 160f;
+        var at = new Vector2((view.X - width) * 0.5f, view.Y * yFrac + 10f);
+        _ci.DrawRect(new Rect2(at - Vector2.One, new Vector2(width + 2f, 5f)), new Color(DesignTokens.Void, 0.75f));
+        _ci.DrawRect(new Rect2(at, new Vector2(width * Mathf.Clamp(frac, 0f, 1f), 3f)), color);
+    }
+
     // A small mono caption drawn just to the right of an entity glyph (e.g. the destination
     // sector name beside a warp gate). Dimmer than the glyph so it annotates without competing.
     private void EntityLabel(Vector2 p, float r, Color color, string label)

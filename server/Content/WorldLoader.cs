@@ -123,6 +123,9 @@ public sealed class WorldDef
     /// <summary>Wreck-salvage drop/physics/pickup tuning (server-side only). Null -&gt; stock.</summary>
     public WorldSalvageDef? Salvage { get; set; }
 
+    /// <summary>Ripcord (emergency jump to a team receiver) tuning; only min-distance is streamed. Null -&gt; stock.</summary>
+    public WorldRipcordDef? Ripcord { get; set; }
+
     /// <summary>Map-seeding shape tuning: asteroid fields/belts + base placement. Null -&gt; stock.</summary>
     public WorldSeedingDef? Seeding { get; set; }
 
@@ -459,6 +462,48 @@ public sealed class WorldSalvageDef
 
     /// <summary>Per-sector item cap (1..255); the oldest item in a full sector expires to make room.</summary>
     public int? MaxItemsPerSector { get; set; }
+}
+
+/// <summary>
+/// Ripcord tuning, authored under <c>ripcord:</c> — the countdown before a ship jumps to a team
+/// receiver (a base or probe with the <c>ripcord</c> ability) and where it arrives. Optional fields
+/// fall back to stock values at projection (the shared <c>WorldRipcordTuning</c> initializers).
+/// Checked in <c>WorldLoader.ValidateRipcord</c>.
+/// </summary>
+public sealed class WorldRipcordDef
+{
+    /// <summary>Whether ships can ripcord at all; false refuses every request.</summary>
+    public bool? Enabled { get; set; }
+
+    /// <summary>Countdown in seconds, before the target's multiplier and the team's ripcord-time attribute — must be positive.</summary>
+    public double? BaseDelaySeconds { get; set; }
+
+    /// <summary>Countdown multiplier for a receiver station that authors no ripcord-multiplier — must be positive.</summary>
+    public double? StationMultiplier { get; set; }
+
+    /// <summary>Countdown multiplier for a receiver probe that authors no ripcord-multiplier — must be positive.</summary>
+    public double? ProbeMultiplier { get; set; }
+
+    /// <summary>A same-sector receiver nearer than this (world units) is not a target; 0 = no limit.</summary>
+    public double? MinDistance { get; set; }
+
+    /// <summary>Distance (world units) from a receiver probe at which the ship appears — must be positive.</summary>
+    public double? ArrivalStandoff { get; set; }
+
+    /// <summary>Room (world units) an arrival point needs around it, clear of rocks, bases and ships.</summary>
+    public double? ArrivalClearance { get; set; }
+
+    /// <summary>Arrival points tried before the least-bad one is taken (1..64).</summary>
+    public int? ArrivalCandidates { get; set; }
+
+    /// <summary>Radar-signature multiplier on a ship that has just arrived, for the half second of one vision sweep (1 = no spike; signature-max-mult caps it) — at least 1.</summary>
+    public double? ArrivalSignatureMult { get; set; }
+
+    /// <summary>Yaw stick input (-1..1) forced on the ship during the countdown.</summary>
+    public double? SpinYaw { get; set; }
+
+    /// <summary>Roll stick input (-1..1) forced on the ship during the countdown.</summary>
+    public double? SpinRoll { get; set; }
 }
 
 /// <summary>
@@ -862,6 +907,22 @@ public static class WorldLoader
         // Unconditional, like ValidateAi: the stock initializers satisfy every rule, so an omitted
         // `salvage:` block costs nothing and a bad sweep still refuses boot.
         ValidateSalvage(cfg.Salvage);
+        if (w.Ripcord is { } rc)
+        {
+            var t = cfg.Ripcord;
+            t.Enabled = rc.Enabled ?? t.Enabled;
+            t.BaseDelaySeconds = F(rc.BaseDelaySeconds, t.BaseDelaySeconds);
+            t.StationMultiplier = F(rc.StationMultiplier, t.StationMultiplier);
+            t.ProbeMultiplier = F(rc.ProbeMultiplier, t.ProbeMultiplier);
+            t.MinDistance = F(rc.MinDistance, t.MinDistance);
+            t.ArrivalStandoff = F(rc.ArrivalStandoff, t.ArrivalStandoff);
+            t.ArrivalClearance = F(rc.ArrivalClearance, t.ArrivalClearance);
+            t.ArrivalCandidates = rc.ArrivalCandidates ?? t.ArrivalCandidates;
+            t.ArrivalSignatureMult = F(rc.ArrivalSignatureMult, t.ArrivalSignatureMult);
+            t.SpinYaw = F(rc.SpinYaw, t.SpinYaw);
+            t.SpinRoll = F(rc.SpinRoll, t.SpinRoll);
+        }
+        ValidateRipcord(cfg.Ripcord);
         if (w.Seeding is { } se)
         {
             var t = cfg.Seeding;
@@ -1030,6 +1091,40 @@ public static class WorldLoader
             throw new InvalidDataException(
                 $"salvage.max-items-per-sector: must be in [1, 255] (got {t.MaxItemsPerSector})."
             );
+    }
+
+    // Same fail-fast posture as ValidateSalvage. A zero multiplier must not get through: on the
+    // projected defs 0 means "not a receiver", so it would silently switch the target off.
+    private static void ValidateRipcord(WorldRipcordTuning t)
+    {
+        void Positive(float v, string key)
+        {
+            if (!(v > 0f) || !float.IsFinite(v))
+                throw new InvalidDataException($"ripcord.{key}: must be > 0 (got {v}).");
+        }
+        void NotNegative(float v, string key)
+        {
+            if (!(v >= 0f) || !float.IsFinite(v))
+                throw new InvalidDataException($"ripcord.{key}: must be >= 0 (got {v}).");
+        }
+        void Stick(float v, string key)
+        {
+            if (!(MathF.Abs(v) <= 1f))
+                throw new InvalidDataException($"ripcord.{key}: must be in [-1, 1] (got {v}).");
+        }
+
+        Positive(t.BaseDelaySeconds, "base-delay-seconds");
+        Positive(t.StationMultiplier, "station-multiplier");
+        Positive(t.ProbeMultiplier, "probe-multiplier");
+        Positive(t.ArrivalStandoff, "arrival-standoff");
+        NotNegative(t.MinDistance, "min-distance");
+        NotNegative(t.ArrivalClearance, "arrival-clearance");
+        if (!(t.ArrivalSignatureMult >= 1f) || !float.IsFinite(t.ArrivalSignatureMult))
+            throw new InvalidDataException($"ripcord.arrival-signature-mult: must be >= 1 (got {t.ArrivalSignatureMult}).");
+        Stick(t.SpinYaw, "spin-yaw");
+        Stick(t.SpinRoll, "spin-roll");
+        if (t.ArrivalCandidates < 1 || t.ArrivalCandidates > 64)
+            throw new InvalidDataException($"ripcord.arrival-candidates: must be in [1, 64] (got {t.ArrivalCandidates}).");
     }
 
     // Project + validate an authored special-class weight block into the runtime SpecialWeights.

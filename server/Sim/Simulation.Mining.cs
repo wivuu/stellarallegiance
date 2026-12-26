@@ -456,7 +456,7 @@ public sealed partial class Simulation
                     if (slot.BasePinned && BaseIsAlive(slot.TargetBaseId))
                         break;
                     slot.BasePinned = false;
-                    slot.TargetBaseId = NearestFriendlyBase(s)?.Id ?? 0;
+                    slot.TargetBaseId = NearestDockableFriendlyBase(s)?.Id ?? 0;
                     break;
                 }
             }
@@ -576,7 +576,7 @@ public sealed partial class Simulation
         slot.ProspectFromEntry = false;
         slot.State = MinerState.ToBase;
         s.IsHarvesting = false; // no longer mining once it heads for the offload leg
-        slot.TargetBaseId = NearestFriendlyBase(s)?.Id ?? 0;
+        slot.TargetBaseId = NearestDockableFriendlyBase(s)?.Id ?? 0;
         // Fresh dock FSM for DockApproach (same reset an autopilot engage does).
         s.ApDockPhase = 0;
         s.ApDockDoor = -1;
@@ -605,31 +605,6 @@ public sealed partial class Simulation
             if (World.Bases[i].Id == id)
                 return World.BaseHealth[i] > 0f;
         return false;
-    }
-
-    // Nearest LIVE friendly base by route: fewest gate hops from the ship's sector first, then
-    // squared straight-line distance (same sector only — positions are sector-local), then base id.
-    private World.BaseSite? NearestFriendlyBase(ShipSim s)
-    {
-        World.BaseSite? best = null;
-        (int hops, float d2, ulong id) bestKey = default;
-        for (int i = 0; i < World.Bases.Count; i++)
-        {
-            var b = World.Bases[i];
-            if (b.Team != s.Team || World.BaseHealth[i] <= 0f)
-                continue;
-            int hops = World.SectorHops(s.SectorId, b.SectorId);
-            if (hops < 0)
-                continue; // unreachable through gates
-            float d2 = hops == 0 ? (b.Pos - s.State.Pos).LengthSquared() : 0f;
-            var key = (hops, d2, b.Id);
-            if (best is null || key.CompareTo(bestKey) < 0)
-            {
-                best = b;
-                bestKey = key;
-            }
-        }
-        return best;
     }
 
     // The next sweep leg of a prospecting miner: the nearest rock in the sector the team has NOT

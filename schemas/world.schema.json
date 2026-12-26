@@ -551,7 +551,7 @@
             "number",
             "null"
           ],
-          "description": "Distance from a gate's middle at which a ship warps. Players also warp on touching the funnel."
+          "description": "Distance from a gate\u0027s middle at which a ship warps. Players also warp on touching the funnel."
         },
         "warp-exit-offset": {
           "type": [
@@ -747,6 +747,93 @@
         }
       },
       "description": "Wreck-salvage drop/physics/pickup tuning (server-side only). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "ripcord": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether ships can ripcord at all; false refuses every request."
+        },
+        "base-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown in seconds, before the target\u0027s multiplier and the team\u0027s ripcord-time attribute \u2014 must be positive."
+        },
+        "station-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver station that authors no ripcord-multiplier \u2014 must be positive."
+        },
+        "probe-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver probe that authors no ripcord-multiplier \u2014 must be positive."
+        },
+        "min-distance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A same-sector receiver nearer than this (world units) is not a target; 0 = no limit."
+        },
+        "arrival-standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Distance (world units) from a receiver probe at which the ship appears \u2014 must be positive."
+        },
+        "arrival-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Room (world units) an arrival point needs around it, clear of rocks, bases and ships."
+        },
+        "arrival-candidates": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Arrival points tried before the least-bad one is taken (1..64)."
+        },
+        "arrival-signature-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radar-signature multiplier on a ship that has just arrived, for the half second of one vision sweep (1 = no spike; signature-max-mult caps it) \u2014 at least 1."
+        },
+        "spin-yaw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Yaw stick input (-1..1) forced on the ship during the countdown."
+        },
+        "spin-roll": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Roll stick input (-1..1) forced on the ship during the countdown."
+        }
+      },
+      "description": "Ripcord (emergency jump to a team receiver) tuning; only min-distance is streamed. Null -\u003E stock.",
       "additionalProperties": false
     },
     "seeding": {

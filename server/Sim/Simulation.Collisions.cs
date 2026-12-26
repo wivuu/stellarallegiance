@@ -120,44 +120,45 @@ public sealed partial class Simulation
     // Bounce a ship off a base: the loaded compound world hull if present, else the legacy radius
     // sphere. Runs through the shared Collide.SphereVsBody kernel over the authored sub-hulls (deepest
     // contact = one BounceShip), so an enemy base bounces exactly as the client predicts it.
-    private void ResolveBaseCollision(ShipSim s, Vec3 center, byte baseTypeId)
+    private void ResolveBaseCollision(ShipSim s, in World.BaseSite b)
     {
-        if (World.BaseHullOf(baseTypeId) is not null)
+        if (World.BaseHullOf(b.BaseTypeId) is not null)
         {
-            if (Collide.SphereVsBody(s.State.Pos, World.ShipRadius, BaseBody(center, baseTypeId), out Vec3 n, out float pen))
+            if (Collide.SphereVsBody(s.State.Pos, World.ShipRadius, BaseBody(b), out Vec3 n, out float pen))
                 BounceShip(s, n, pen);
         }
         else
-            ResolveStaticCollision(s, center, World.BaseRadiusOf(baseTypeId));
+            ResolveStaticCollision(s, b.Pos, World.BaseRadiusOf(b.BaseTypeId));
     }
 
-    // The base as a shared compound StaticBody at `center`: `BaseHull` is the merged shrink-wrap (kept
+    // The base as a shared compound StaticBody where it stands: `BaseHull` is the merged shrink-wrap (kept
     // non-null for the struct + broadphase parity), `BaseSubHulls` are the authored parts the kinematic
     // kernel actually resolves against. Team/discs are irrelevant to SphereVsBody (it never gates on
     // them — dock carve-out is handled by the caller), so a fixed team/the discs are passed for shape.
     // Callers guard World.BaseHull is not null first.
-    private Collide.StaticBody BaseBody(Vec3 center, byte baseTypeId) =>
+    private Collide.StaticBody BaseBody(in World.BaseSite b) =>
         Collide.StaticBody.BaseHull(
-            World.BaseHullOf(baseTypeId)!,
-            World.BaseSubHullsOf(baseTypeId),
-            center,
+            World.BaseHullOf(b.BaseTypeId)!,
+            World.BaseSubHullsOf(b.BaseTypeId),
+            b.Pos,
             0,
-            World.BaseDockFacesOf(baseTypeId),
-            StationClassOfBaseType(baseTypeId),
-            World.BaseLargestDockFaceOf(baseTypeId)
+            World.BaseDockFacesOf(b.BaseTypeId),
+            StationClassOfBaseType(b.BaseTypeId),
+            World.BaseLargestDockFaceOf(b.BaseTypeId),
+            b.Turn
         );
 
-    // Min-entry-t of a ray (mp + mv·t) across the base's authored sub-hulls (world-scaled, identity
-    // frame), the ray analogue of SphereVsBody: the CLOSEST sub-hull surface stops the bolt/missile, so
+    // Min-entry-t of a ray (mp + mv·t) across the base's authored sub-hulls (world-scaled, in the
+    // base's own frame), the ray analogue of SphereVsBody: the CLOSEST sub-hull surface stops the bolt/missile, so
     // a shot threading a gap between parts passes through exactly as the client renders it. Reuses
     // HullRayEntry per part; the caller's `bestT` plumbing still picks the closest target overall.
-    private bool BaseHullsRayEntry(Vec3 center, byte baseTypeId, Vec3 mp, Vec3 mv, float margin, float maxT, out float t)
+    private bool BaseHullsRayEntry(in World.BaseSite b, Vec3 mp, Vec3 mv, float margin, float maxT, out float t)
     {
         t = maxT;
         bool hit = false;
-        var subs = World.BaseSubHullsOf(baseTypeId);
+        var subs = World.BaseSubHullsOf(b.BaseTypeId);
         for (int i = 0; i < subs.Length; i++)
-            if (HullRayEntry(subs[i], center, Quat.Identity, 1f, mp, mv, margin, t, out float th) && th < t)
+            if (HullRayEntry(subs[i], b.Pos, b.Rot, 1f, mp, mv, margin, t, out float th) && th < t)
             {
                 t = th;
                 hit = true;

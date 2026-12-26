@@ -604,7 +604,7 @@ public partial class TargetMarkers : Control
         // is server-authoritative (WorldRenderer syncs it from ShipFlagAutopilot), so this fires for a
         // server-initiated disengage (arrival / target loss / override) as well as a voluntary one.
         bool apEngaged = ShipController.ApEngagedLocal;
-        if (_apPrevEngaged && !apEngaged)
+        if (_apPrevEngaged && !apEngaged && ShipController.RipcordLeft == 0) // a ripcord takes over from it
             _apToastUntil = Time.GetTicksMsec() / 1000.0 + ApToastSec;
         _apPrevEngaged = apEngaged;
     }
@@ -665,8 +665,12 @@ public partial class TargetMarkers : Control
         {
             DrawIncomingWarning(view);
             DrawLockWarning(view);
-            DrawAutopilotStatus(view);
+            if (!RipcordStatusShown)
+                DrawAutopilotStatus(view);
         }
+        // Shown over the F3 map as well: a right-click there is one of the ways to start it.
+        if (_world.Ships.LocalShip != null)
+            DrawRipcordStatus(view);
 
         // Pickup feedback, drawn last so the banner sits over every marker. Not gated on the own ship:
         // the gone frame can land the same tick the collector dies, and a toast that vanished mid-fade
@@ -869,8 +873,9 @@ public partial class TargetMarkers : Control
     private void DrawProbesPass(Vector2 view)
     {
         PredictionController? probeRef = _world.Ships.LocalShip;
-        foreach (var (pos, team) in _world.Probes.Visible())
+        foreach (var probe in _world.Probes.Visible())
         {
+            var (pos, team) = (probe.GlobalPosition, probe.Team);
             bool friendlyProbe = probeRef != null && team == probeRef.Team;
             bool beyondRange =
                 probeRef != null
@@ -885,7 +890,22 @@ public partial class TargetMarkers : Control
                 friendly: true,
                 hideOffScreen: friendlyProbe && beyondRange && !SectorOverview.Active
             );
+            if (friendlyProbe && probe.RipcordEnergy > 0f)
+                DrawRipcordCharge(probe, pos, probeRef!, view);
         }
+    }
+
+    // A ripcord probe's energy under its glyph, amber while it can't take the hull we fly.
+    private void DrawRipcordCharge(ProbeView probe, Vector3 pos, PredictionController ship, Vector2 view)
+    {
+        if (Cam.IsPositionBehind(pos))
+            return;
+        Vector2 at = Cam.UnprojectPosition(pos);
+        if (!new Rect2(Vector2.Zero, view).HasPoint(at))
+            return;
+        bool ready = _defs.TryGetShipDef((byte)ship.Class, out var hull) && probe.RipcordReady(hull.RipcordCost);
+        string text = $"RIPCORD {probe.RipcordCharge}%";
+        _mk.CenteredText(at, MarkerDraw.GlyphSize + 12f, text, 10, ready ? DesignTokens.Text2 : DesignTokens.Warn);
     }
 
     // Deployed minefields: a hazard-burst glyph over any visible field (own always; enemy once
@@ -1227,6 +1247,30 @@ public partial class TargetMarkers : Control
         {
             float alpha = Mathf.Clamp((float)((_apToastUntil - now) / ApToastSec), 0f, 1f); // fade out
             _mk.CenterBanner(view, 0.66f, "AUTOPILOT DISENGAGED", 13, new Color(DesignTokens.TeamAccent, alpha));
+        }
+    }
+
+    private static bool RipcordStatusShown =>
+        ShipController.RipcordLeft > 0
+        || (ShipController.RipcordToast.Length > 0 && Now - ShipController.RipcordToastAt < ApToastSec);
+    private static double Now => Time.GetTicksMsec() / 1000.0;
+
+    // Ripcord readout in the autopilot banner's place: the seconds left over a bar that fills toward the
+    // jump, or why it ended / didn't start, fading like the autopilot toast.
+    private void DrawRipcordStatus(Vector2 view)
+    {
+        const float yFrac = 0.66f;
+        if (ShipController.RipcordLeft is > 0 and var left)
+        {
+            int seconds = Mathf.CeilToInt(left * 0.2f);
+            _mk.CenterPlate(view, yFrac, 176f); // the third-person engine glow sits right behind it
+            _mk.CenterBanner(view, yFrac, $"◈  RIPCORD  {seconds}", 14, DesignTokens.TeamAccent);
+            _mk.CenterMeter(view, yFrac, 1f - left / (float)ShipController.RipcordTotal, DesignTokens.TeamAccent);
+        }
+        else if (RipcordStatusShown)
+        {
+            float alpha = 1f - (float)((Now - ShipController.RipcordToastAt) / ApToastSec);
+            _mk.CenterBanner(view, yFrac, ShipController.RipcordToast, 13, new Color(DesignTokens.Warn, alpha));
         }
     }
 

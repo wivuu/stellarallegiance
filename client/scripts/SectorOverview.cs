@@ -1,5 +1,6 @@
 using Godot;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
 // F3 sector overview: an orbiting tactical-map camera around the local sector.
@@ -1125,11 +1126,18 @@ public partial class SectorOverview : Node3D
     // Vector3.Zero. The existing kind-3 waypoint autopilot multi-hops gate-by-gate to that sector
     // (Simulation.AutopilotStep.CrossSector → World.NextGateTo) and TryWarp carries the transit,
     // then it arrives at the centre and disengages — no new autopilot/protocol kind required.
+    //
+    // A sector with a ripcord receiver the ship can jump to is ripcorded to instead.
     private void OrderOwnShipToSector(uint sector)
     {
+        _shipController ??= GetNodeOrNull<ShipController>("../ShipController");
+        if (_shipController?.CanRipcordTo(sector) == true)
+        {
+            _shipController.RequestRipcord(RipcordMessage.ModeSector, sector);
+            return;
+        }
         TargetMarkers.SetWaypoint(sector, Vector3.Zero);
         TargetMarkers.SetFocus(0);
-        _shipController ??= GetNodeOrNull<ShipController>("../ShipController");
         _shipController?.EngageAutopilot(); // no-op unless launched
     }
 

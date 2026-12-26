@@ -240,8 +240,9 @@ public static class Collide
             int team,
             DockFace[] faces,
             byte stationClass,
-            int largestDockFace
-        ) => new(merged, center, Quat.Identity, 1f, 0f, team, faces, subHulls, stationClass, largestDockFace);
+            int largestDockFace,
+            Quat? turn = null // the station turned in place; only for one with no docking doors
+        ) => new(merged, center, turn ?? Quat.Identity, 1f, 0f, team, faces, subHulls, stationClass, largestDockFace);
 
         public static StaticBody BaseSphere(Vec3 center, float radius, int team) =>
             new(null, center, Quat.Identity, 1f, radius, team, null, null);

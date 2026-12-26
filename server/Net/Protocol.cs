@@ -52,6 +52,7 @@ public static class Protocol
     public const byte MsgHangarIntent = HangarIntentMessage.MsgId;
     public const byte MsgCrewSeat = CrewSeatMessage.MsgId;
     public const byte MsgTurretInput = TurretInputMessage.MsgId;
+    public const byte MsgRipcord = RipcordMessage.MsgId;
 
     // ---- server -> client ----
     public const byte MsgWelcome = WelcomeMessage.MsgId;
@@ -88,6 +89,7 @@ public static class Protocol
     public const byte MsgCrew = CrewMessage.MsgId;
     public const byte MsgTurrets = TurretsMessage.MsgId;
     public const byte MsgServerNotice = ServerNoticeMessage.MsgId;
+    public const byte MsgRipcordFx = RipcordFxMessage.MsgId;
 
     // ---- MsgInput flags byte ----
     public const byte FlagFiring = InputFlags.Firing;
@@ -137,8 +139,8 @@ public static class Protocol
 
     public static void WriteMinefield(Span<byte> dst, Simulation.MineFieldSim f) => Frames.MinefieldRecordOf(f).Write(dst);
 
-    public static void WriteProbe(Span<byte> dst, Simulation.ProbeSim p, uint tick) =>
-        Frames.ProbeRecordOf(p, tick).Write(dst);
+    public static void WriteProbe(Span<byte> dst, Simulation.ProbeSim p, uint tick, float capacity) =>
+        Frames.ProbeRecordOf(p, tick, capacity).Write(dst);
 
     public static void WriteSalvage(Span<byte> dst, Simulation.SalvageSim it, uint tick) =>
         Frames.SalvageRecordOf(it, tick).Write(dst);
@@ -155,6 +157,16 @@ public static class Protocol
         }.ToBytes();
 
     public static byte[] BuildChaff(Simulation.ChaffSim c) => Frames.ChaffOf(c).ToBytes();
+
+    public static byte[] BuildRipcordFx(ulong shipId, byte team, uint sector, Vec3 pos, byte phase) =>
+        new RipcordFxMessage
+        {
+            ShipId = shipId,
+            Team = team,
+            Sector = (ushort)sector,
+            Pos = pos,
+            Phase = phase,
+        }.ToBytes();
 
     public static byte[] BuildMineGone(ulong fieldId, byte mineIndex, byte reason, uint sector, Vec3 pos) =>
         new MineGoneMessage
@@ -214,7 +226,6 @@ public static class Protocol
     public static byte[]? BuildRevealSlice(
         World world,
         Simulation.TeamVision vision,
-        IReadOnlyDictionary<ulong, int> rockIndex,
         int baseCur,
         int rockCur,
         int alephCur,
@@ -228,7 +239,6 @@ public static class Protocol
             .RevealSlice(
                 world,
                 vision,
-                rockIndex,
                 baseCur,
                 rockCur,
                 alephCur,

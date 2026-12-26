@@ -40,4 +40,16 @@ public record Probe : Expendable
     /// <summary>Client visual normalization length for the probe model, in u (projected onto
     /// WeaponDef.ProbeModelSize). 0/omitted keeps the client's guard default.</summary>
     public double ModelSize { get; set; }
+
+    /// <summary>Ripcord-countdown multiplier for ships jumping to this probe. Only valid with the
+    /// <c>ripcord</c> ability; 0/omitted takes the world's <c>ripcord.probe-multiplier</c>
+    /// (projected onto WeaponDef.ProbeRipcordMult).</summary>
+    public double RipcordMultiplier { get; set; }
+
+    /// <summary>Energy the probe holds for ripcords; each arriving ship takes its hull's ripcord-cost. It
+    /// deploys full. 0/omitted = it never runs out (projected onto WeaponDef.ProbeRipcordEnergy).</summary>
+    public double RipcordEnergy { get; set; }
+
+    /// <summary>Ripcord energy regained per second (projected onto WeaponDef.ProbeRipcordRecharge).</summary>
+    public double RipcordRecharge { get; set; }
 }

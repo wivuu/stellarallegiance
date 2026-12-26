@@ -44,6 +44,7 @@ public static class Frames
             // step) — not the end-of-tick pools: the owner reconciles against them and a remote
             // client replays that tick's fire gate on them (ShipResources' tick order).
             Pools = s.PoolsAtFire,
+            RipcordLeft = s.RipcordLeft,
         };
 
     public static MissileRecord MissileRecordOf(Simulation.MissileSim m) =>
@@ -78,7 +79,8 @@ public static class Frames
         return (ushort)Math.Min(left, ushort.MaxValue);
     }
 
-    public static ProbeRecord ProbeRecordOf(Simulation.ProbeSim p, uint tick) =>
+    // `capacity` = the probe def's ProbeRipcordEnergy. Rounded down, so 100 always means full.
+    public static ProbeRecord ProbeRecordOf(Simulation.ProbeSim p, uint tick, float capacity) =>
         new()
         {
             ProbeId = p.ProbeId,
@@ -87,6 +89,7 @@ public static class Frames
             Sector = (ushort)p.SectorId,
             Pos = p.Pos,
             TicksLeft = TicksLeft(p.ExpireAtTick, tick),
+            RipcordCharge = capacity > 0f ? (byte)Math.Clamp(100f * p.RipcordEnergy / capacity, 0f, 100f) : (byte)100,
         };
 
     public static SalvageRecord SalvageRecordOf(Simulation.SalvageSim it, uint tick) =>
@@ -125,6 +128,10 @@ public static class Frames
             Radius = world.BaseRadiusOf(b.BaseTypeId),
             Health = health,
             BaseTypeId = b.BaseTypeId,
+            RotX = b.Rot.X,
+            RotY = b.Rot.Y,
+            RotZ = b.Rot.Z,
+            RotW = b.Rot.W,
         };
 
     // A rock's ore fill as an integer percent 0-100, meaningful ONLY for Helium3 rocks; every other
@@ -338,7 +345,6 @@ public static class Frames
     public static RevealMessage? RevealSlice(
         World world,
         Simulation.TeamVision vision,
-        IReadOnlyDictionary<ulong, int> rockIndex,
         int baseCur,
         int rockCur,
         int alephCur,
@@ -372,8 +378,8 @@ public static class Frames
         }
         var rocks = new List<RockStatic>();
         for (int i = rockCur; i < rockEnd; i++)
-            if (rockIndex.TryGetValue(vision.RevealLogRocks[i], out int idx))
-                rocks.Add(RockStaticOf(world, world.Asteroids[idx]));
+            if (world.RockById(vision.RevealLogRocks[i]) is { } rock) // gone = a finished base used it up
+                rocks.Add(RockStaticOf(world, rock));
         var alephs = new List<AlephStatic>();
         for (int i = alephCur; i < alephEnd; i++)
         {
@@ -715,6 +721,7 @@ public static class Frames
                     Hold = hold,
                     TurretWeaponIds = s.TurretWeaponIds ?? sim.AuthoredTurretIds(s.Class),
                     EquipmentIds = sim.EffectiveEquipmentIds(s),
+                    ProbeCargoId = s.ProbeCargoId,
                 }
             );
         }
@@ -837,6 +844,7 @@ public static class Frames
                 DebugNoFire = content.World.DebugNoFire,
                 // EyeballMultiplier stays server-side only — deliberately NOT streamed.
                 FogOfWar = content.World.FogOfWar,
+                RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
             },
             Techs = content.Techs,
             Developments = content.Developments,

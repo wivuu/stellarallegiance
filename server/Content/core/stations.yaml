@@ -25,7 +25,7 @@ stations:
     # Fog-of-war vision: an unoccluded sphere the garrison contributes to its team from tick 0.
     vision-sphere-radius: 3600
     radar-signature: 2.5   # a base is seen from far away
-    abilities: [start, restart]
+    abilities: [start, restart]   # add `ripcord` to let ships jump to it (world.yaml ripcord:)
     research-slots: 1      # concurrent research orders this base can run (0 => 1 at projection)
     required-capabilities: [base]
     successor-station-id: garrison-str   # dev-upgrade-garrison swaps this base to Garrison (Str)
@@ -180,3 +180,26 @@ stations:
     radar-signature: 2.0
     research-slots: 1
     required-techs: [shipyard-dry]
+
+  # Teleport Receiver — a forward ripcord destination and nothing else: class ripcord has no bay, so no
+  # ship launches from it or docks at it (DockRules.ClassAllowed). Its GLB's one HP_DockingExit marker,
+  # at the lens of the dish, is where a ripcording ship appears and which way it leaves. The model points
+  # up; a constructor lays it on its side, the dish facing a random way in the sector's plane.
+  # ripcord-multiplier is omitted, so it takes world.yaml's ripcord.station-multiplier.
+  - id: teleport-receiver
+    name: Teleport Receiver
+    base-type-id: 8
+    class: ripcord
+    model-name: ic_teleport   # res://assets/bases/ic_teleport.glb
+    description: "A ripcord waypoint that pulls friendly ships across the map to a forward line."
+    radius: 38.3          # half the mesh's 76.55 length, so it draws at the size it was modelled
+    max-armor: 667        # as tough as an Outpost
+    vision-sphere-radius: 1800
+    radar-signature: 1.8
+    price: 350
+    align-time-seconds: 5
+    build-time-seconds: 60
+    build-on-rock-class: regolith
+    abilities: [ripcord]
+    required-capabilities: [base]
+    required-techs: [ripcord-1]

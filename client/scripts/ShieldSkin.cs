@@ -119,7 +119,7 @@ public partial class ShieldSkin : Node3D
                 CoverMeshes(owner, part, pose * part.Transform, layers);
     }
 
-    private static MeshInstance3D NewLayer(Node3D owner, Mesh mesh, Transform3D pose)
+    internal static MeshInstance3D NewLayer(Node3D owner, Mesh mesh, Transform3D pose)
     {
         var layer = new MeshInstance3D
         {

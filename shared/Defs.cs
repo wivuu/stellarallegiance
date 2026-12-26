@@ -241,6 +241,13 @@ namespace StellarAllegiance.Shared
         // sized per station by HardpointDef.TurretSize. Empty = a hull without stations. Display only.
         public string TurretModel = "";
 
+        // How slowly this hull ripcords (WorldRipcordTuning.DelaySeconds): 1 = the world's base delay, 2 =
+        // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the interceptor and the escape pod).
+        public float RipcordMult = 1f;
+
+        // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none.
+        public float RipcordCost;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -445,6 +452,17 @@ namespace StellarAllegiance.Shared
         // Beam guns only (0 for every other kind): how far the ray reaches, and how far it keeps full power, u.
         public float BeamRange;
         public float BeamFullRange;
+
+        // Probe dispensers only: the ripcord-time multiplier of the deployed probe (1 = the world's base
+        // delay). 0 = this probe is not a ripcord destination.
+        public float ProbeRipcordMult;
+
+        // ... and the energy it holds: each arrival takes the hull's ShipClassDef.RipcordCost, and it refills by
+        // ProbeRipcordRecharge a second. 0 = it never runs out.
+        public float ProbeRipcordEnergy;
+
+        [WireIgnore]
+        public float ProbeRipcordRecharge;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored
@@ -599,6 +617,10 @@ namespace StellarAllegiance.Shared
         // ShipClassDef.Paint, so upgrade tiers can share a mesh and still look different. Empty = the
         // mesh's own materials. Display only.
         public string Paint = "";
+
+        // Ripcord-time multiplier when a ship ripcords to this base (1 = the world's base delay).
+        // 0 = this base is not a ripcord destination.
+        public float RipcordMult;
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----
@@ -993,6 +1015,7 @@ namespace StellarAllegiance.Shared
         public WorldCombatTuning Combat = new();
         public WorldMechanicsTuning Mechanics = new();
         public WorldSalvageTuning Salvage = new();
+        public WorldRipcordTuning Ripcord = new(); // MinDistance alone streams (WorldConfigWire.RipcordMinDistance)
         public WorldSeedingTuning Seeding = new();
         public WorldMiningTuning Mining = new();
         public WorldConstructorTuning Constructor = new();
@@ -1169,6 +1192,29 @@ namespace StellarAllegiance.Shared
         // Per-sector item cap; the OLDEST item in a full sector expires to make room. Keeps a
         // massacre from flooding one sector and keeps the frame's u8 count honest.
         public int MaxItemsPerSector = 64;
+    }
+
+    // Ripcord tuning (world.yaml `ripcord:`): the emergency jump to a team receiver — a base or a
+    // deployed probe whose def carries a ripcord multiplier. Server-side only except MinDistance, which
+    // the client needs to offer the same targets. Durations stay in SECONDS; the sim converts to ticks.
+    public sealed class WorldRipcordTuning
+    {
+        public bool Enabled = true; // off = every ripcord request is refused
+        public float BaseDelaySeconds = 10f; // countdown before the multipliers (see DelaySeconds)
+        public float StationMultiplier = 1f; // a receiver base that authors no ripcord-multiplier
+        public float ProbeMultiplier = 1.5f; // a receiver probe that authors none
+        public float MinDistance = 1500f; // u, a same-sector target nearer than this is not offered
+        public float ArrivalStandoff = 60f; // u from a probe (or a base without an exit) the ship appears at
+        public float ArrivalClearance = 25f; // u free of rocks, bases and ships an arrival point needs
+        public int ArrivalCandidates = 12; // arrival points tried before taking the least-bad one
+        public float ArrivalSignatureMult = 8f; // radar-signature spike as a ship arrives, seen by one vision sweep (1 = none)
+        public float SpinYaw = 0.12f; // the countdown's slow involuntary turn, as a stick input 0..1
+        public float SpinRoll = 0.08f;
+
+        // THE countdown length: base delay × hull (ShipClassDef.RipcordMult) × target (BaseDef.RipcordMult or
+        // WeaponDef.ProbeRipcordMult) × the team's ripcord-time attribute.
+        public float DelaySeconds(float hullMult, float targetMult, float teamMult) =>
+            BaseDelaySeconds * hullMult * targetMult * teamMult;
     }
 
     // Map-seeding tuning (world.yaml `seeding:`): the ONE shared default set per asteroid shape

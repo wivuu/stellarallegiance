@@ -151,3 +151,6 @@ techs:
   - id: hvy-booster
     name: Hvy Booster
     description: "Heavy booster — a huge sprint for a thirsty burn."
+  - id: ripcord-1
+    name: Ripcord
+    description: "Teleport receivers and ripcord probes — forward points your ships can jump to."

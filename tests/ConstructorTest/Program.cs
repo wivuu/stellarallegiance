@@ -101,9 +101,11 @@ Check(
 // NO special rocks at all (specials skip garrison sectors, home-special-chance 0), so scenarios that
 // need a Carbonaceous rock must run on a real map — Kestrel Cross: 3 non-home sectors, each with one
 // hash-rolled C/S/U special (~70% of seeds hold a Carbonaceous one; the callers seed-scan).
-(Simulation sim, World world) NewMappedSim(ulong seed, bool fog = false)
+(Simulation sim, World world) NewMappedSim(ulong seed, bool fog = false, string? tech = null)
 {
     var c = ContentLoader.Load(manifest, worldPath);
+    if (tech is not null)
+        c.Start.BaseTechs.Add(tech);
     var maps = MapLoader.LoadAvailable(Path.Combine(AppContext.BaseDirectory, "content", "maps"), null);
     MapLoader.ApplyTo(MapLoader.Resolve(maps, "Kestrel Cross"), c.World);
     var world = new World(seed, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
@@ -976,6 +978,37 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         defaultioCarbEverySeed,
         "Brimstone Gambit's Defaultio guarantees a Carbonaceous special every seed (map special-weights)",
         $"Brimstone Defaultio failed to guarantee Carbonaceous ({brimDetail})"
+    );
+}
+
+// ---- A teleport receiver points up as modelled; built, it lies on its side facing a random way. ----------
+{
+    Vec3 BuiltDish(ulong seed)
+    {
+        const byte ReceiverType = 8;
+        var (sim, world) = NewMappedSim(seed, tech: "ripcord-1");
+        world.TeamStates[0].Credits = 100_000;
+        int before = world.Bases.Count;
+        sim.EnqueueConstructorBuy(0, ReceiverType, 0);
+        if (StepUntilLaunched(sim) is not Simulation.ShipSim drone || FindRock(world, RockClass.Regolith) is not ulong rock)
+            return default;
+        PlaceNear(sim, world, drone, rock);
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, drone.ShipId, targetKind: 2, targetId: rock, sector: 0, pos: default);
+        for (int i = 0; i < 6000 && world.Bases.Count == before; i++)
+            sim.Step();
+        return world.Bases.Count > before ? world.Bases[^1].Rot.Rotate(world.BaseExitsOf(ReceiverType)[0].Dir) : default;
+    }
+    var (one, again, other) = (BuiltDish(12345), BuiltDish(12345), BuiltDish(12346));
+    bool Sideways(Vec3 d) => MathF.Abs(d.Y) < 1e-3f && MathF.Abs(d.Length() - 1f) < 1e-3f;
+    Check(
+        Sideways(one) && Sideways(other),
+        "a teleport receiver is built with its dish facing sideways",
+        $"dish not sideways ({one}, {other})"
+    );
+    Check(
+        (one - other).Length() > 0.01f && one.Equals(again),
+        "each match turns it its own way, and the same match always the same way",
+        $"dish directions wrong ({one}, {again}, {other})"
     );
 }
 

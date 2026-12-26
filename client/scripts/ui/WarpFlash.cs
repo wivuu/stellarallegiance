@@ -20,10 +20,12 @@ public partial class WarpFlash : CanvasLayer
     // only once the flash is fully up) — the cover delay can't drift from the actual ramp this way.
     public const float RiseDur = 0.12f;
     private const float FallDur = 0.28f;
+    private const float QuickFallDur = 0.16f; // a ripcord's: the scene behind it is still bending into place
     private const float PeakAlpha = 0.9f;
 
     private ColorRect _rect = null!;
     private Tween? _tween;
+    private bool _quick;
 
     public override void _Ready()
     {
@@ -45,10 +47,17 @@ public partial class WarpFlash : CanvasLayer
     }
 
     // Raise the flash: alpha ramps 0 → peak and HOLDS there until Release(). Re-entrant — a second warp
-    // mid-flash just re-ramps from the current alpha and holds again.
-    public void Play()
+    // mid-flash just re-ramps from the current alpha and holds again. `atOnce` skips the ramp: a ripcord's
+    // JumpWarp has already whited the screen out.
+    public void Play(bool atOnce = false)
     {
         _tween?.Kill();
+        _quick = atOnce;
+        if (atOnce)
+        {
+            _rect.Color = _rect.Color with { A = PeakAlpha };
+            return;
+        }
         _tween = CreateTween();
         _tween
             .TweenProperty(_rect, "color:a", PeakAlpha, RiseDur)
@@ -62,6 +71,9 @@ public partial class WarpFlash : CanvasLayer
     {
         _tween?.Kill();
         _tween = CreateTween();
-        _tween.TweenProperty(_rect, "color:a", 0f, FallDur).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
+        _tween
+            .TweenProperty(_rect, "color:a", 0f, _quick ? QuickFallDur : FallDur)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(_quick ? Tween.EaseType.Out : Tween.EaseType.In);
     }
 }

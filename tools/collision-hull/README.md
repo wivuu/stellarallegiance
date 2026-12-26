@@ -225,6 +225,8 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
 - `client/assets/bases/ic_outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["ic_outpost"]`,
   `dock_fill=29.74` for its one open gallery) — sha256
   `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts
+- `client/assets/bases/ic_teleport.glb` (Teleport Receiver; no model preset, it has no docking doors) — sha256
+  `1708fb70fc810ac55da7da0c5eeb022f3f4884277ba378813809027f6414ac45`, 17 parts. The bowl stays open; the thin needles have no collision.
 
 keeping `tests/CollisionTest` (garrison: LongestAxis 121.558006 / BoundingRadius 61.72901 / 188
 merged planes / 8..512 sub-hulls) and `server --selftest` green. Any knob override breaks

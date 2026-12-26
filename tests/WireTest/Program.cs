@@ -95,13 +95,13 @@ string mapsDir = Path.Combine(AppContext.BaseDirectory, "content", "maps");
 Console.WriteLine("---- 1. fixed sizes + message ids ----");
 var sizePins = new (string, int, int)[]
 {
-    ("ShipRecord", ShipRecord.Size, 78),
+    ("ShipRecord", ShipRecord.Size, 79),
     ("ShipPools", ShipPools.Size, 11),
     ("EquipmentOverrideRecord", EquipmentOverrideRecord.Size, 3),
     ("MissileRecord", MissileRecord.Size, 35),
     ("MinefieldRecord", MinefieldRecord.Size, 41),
     ("ContactRecord", ContactRecord.Size, 28),
-    ("ProbeRecord", ProbeRecord.Size, 29),
+    ("ProbeRecord", ProbeRecord.Size, 30),
     ("SalvageRecord", SalvageRecord.Size, 29),
     ("RockUpdateRecord", RockUpdateRecord.Size, 13),
     ("MinerTargetRecord", MinerTargetRecord.Size, 16),
@@ -111,7 +111,7 @@ var sizePins = new (string, int, int)[]
     ("HoldItemRecord", HoldItemRecord.Size, 6),
     ("CrewSeatRecord", CrewSeatRecord.Size, 9),
     ("TurretRecord", TurretRecord.Size, 25),
-    ("BaseStatic", BaseStatic.Size, 34),
+    ("BaseStatic", BaseStatic.Size, 50),
     ("RockStatic", RockStatic.Size, 51),
     ("AlephStatic", AlephStatic.Size, 28),
     ("DustCloudWire", DustCloudWire.Size, 20),
@@ -119,7 +119,7 @@ var sizePins = new (string, int, int)[]
     ("HardpointDef", HardpointDef.Size, 39),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
-    ("WorldConfigWire", WorldConfigWire.Size, 12),
+    ("WorldConfigWire", WorldConfigWire.Size, 16),
     ("InputMessage", InputMessage.Size, 38),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
     ("OrderMessage", OrderMessage.Size, 34),
@@ -129,10 +129,12 @@ var sizePins = new (string, int, int)[]
     ("BuyMinerMessage", BuyMinerMessage.Size, 9),
     ("CrewSeatMessage", CrewSeatMessage.Size, 7),
     ("TurretInputMessage", TurretInputMessage.Size, 18),
+    ("RipcordMessage", RipcordMessage.Size, 6),
     ("MissileGoneMessage", MissileGoneMessage.Size, 18),
     ("ProbeGoneMessage", ProbeGoneMessage.Size, 18),
     ("MineGoneMessage", MineGoneMessage.Size, 19),
     ("ChaffMessage", ChaffMessage.Size, 28),
+    ("RipcordFxMessage", RipcordFxMessage.Size, 19),
     ("SalvageGoneMessage", SalvageGoneMessage.Size, 26),
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
@@ -174,6 +176,7 @@ var idPairs = new (string, byte, byte)[]
     ("HangarIntent", HangarIntentMessage.MsgId, 17),
     ("CrewSeat", CrewSeatMessage.MsgId, 18),
     ("TurretInput", TurretInputMessage.MsgId, 19),
+    ("Ripcord", RipcordMessage.MsgId, 20),
     ("Welcome", WelcomeMessage.MsgId, 1),
     ("YouAre", YouAreMessage.MsgId, 2),
     ("Snapshot", SnapshotMessage.MsgId, 3),
@@ -208,6 +211,7 @@ var idPairs = new (string, byte, byte)[]
     ("Crew", CrewMessage.MsgId, 32),
     ("Turrets", TurretsMessage.MsgId, 33),
     ("ServerNotice", ServerNoticeMessage.MsgId, 34),
+    ("RipcordFx", RipcordFxMessage.MsgId, 35),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -504,10 +508,11 @@ var probe = new Simulation.ProbeSim
     SectorId = 2,
     Pos = new Vec3(1.5f, -2.5f, 3.5f),
     ExpireAtTick = 100_000,
+    RipcordEnergy = 59.9f,
 };
 foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), (100_001, 0) })
 {
-    var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick).ToBytes());
+    var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick, 100f).ToBytes());
     Check(
         back.ProbeId == 501
             && back.Team == 1
@@ -516,7 +521,8 @@ foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), 
             && back.Pos.X == 1.5f
             && back.Pos.Y == -2.5f
             && back.Pos.Z == 3.5f
-            && back.TicksLeft == left,
+            && back.TicksLeft == left
+            && back.RipcordCharge == 59,
         $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left} (saturating)",
         $"ProbeRecord tick {tick}: ticksLeft {back.TicksLeft}"
     );
@@ -720,9 +726,6 @@ vision.RevealLogRocks.AddRange(world.Asteroids.Select(a => a.Id));
 vision.RevealLogRocks.Add(0xFFFF_FFFF_FFFF_0000UL); // unresolvable id: skipped, never wedges the cursor
 vision.RevealLogAlephs.AddRange(world.Alephs.Select(g => g.Id));
 vision.RevealLogSectors.AddRange(world.Sectors.Select(s => s.Id));
-var rockIndex = new Dictionary<ulong, int>();
-for (int i = 0; i < world.Asteroids.Count; i++)
-    rockIndex[world.Asteroids[i].Id] = i;
 {
     int bc = 0,
         rc = 0,
@@ -735,19 +738,7 @@ for (int i = 0; i < world.Asteroids.Count; i++)
         firstPassRocks = -1;
     while (true)
     {
-        var bytes = Protocol.BuildRevealSlice(
-            world,
-            vision,
-            rockIndex,
-            bc,
-            rc,
-            ac,
-            sc,
-            out int nb,
-            out int nr,
-            out int na,
-            out int ns
-        );
+        var bytes = Protocol.BuildRevealSlice(world, vision, bc, rc, ac, sc, out int nb, out int nr, out int na, out int ns);
         if (bytes is null)
         {
             Check(
@@ -1148,6 +1139,12 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
         "Defs (stock bundle): every catalog count + faction identity + equipment",
         "Defs counts"
     );
+    Check(
+        d.World.RipcordMinDistance == content.World.Ripcord.MinDistance
+            && d.Bases.Zip(content.Bases).All(p => p.First.RipcordMult == p.Second.RipcordMult),
+        "Defs: the ripcord multipliers and minimum distance survive the round-trip",
+        "Defs: ripcord fields"
+    );
     for (int i = 0; i < content.Ships.Count; i++)
     {
         var a = d.Ships[i];
@@ -1178,6 +1175,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.DefaultEquipment.SequenceEqual(c.DefaultEquipment)
                 && a.Paint == c.Paint
                 && a.TurretModel == c.TurretModel
+                && a.RipcordMult == c.RipcordMult
+                && a.RipcordCost == c.RipcordCost
             )
         )
         {
@@ -1212,6 +1211,9 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RoundMass == c.RoundMass
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
+                && a.ProbeRipcordMult == c.ProbeRipcordMult
+                && a.ProbeRipcordEnergy == c.ProbeRipcordEnergy
+                && a.ProbeRipcordRecharge == 0f
                 && a.MineSignature == 0f
                 && a.ProbeHitPoints == 0f
                 && a.ProbeSignature == 0f
@@ -1934,6 +1936,10 @@ var synthWelcome = new WelcomeMessage
             Radius = 120f,
             Health = 5000f,
             BaseTypeId = 0,
+            RotX = 0.1f,
+            RotY = 0.2f,
+            RotZ = 0.3f,
+            RotW = 0.9f,
         },
     },
     Rocks = new[]
@@ -1998,6 +2004,8 @@ RoundTrip(
 );
 var synthShips = ships.Select(Frames.ShipRecordOf).ToArray();
 
+synthShips[0].RipcordLeft = 42; // 8.4 s to go
+
 // Non-default pools on the first record, so the ShipRecord.hex / Snapshot goldens pin their bytes.
 synthShips[0].Pools = new ShipPools
 {
@@ -2044,7 +2052,7 @@ RoundTrip(
 );
 RoundTrip(
     "Probes (synthetic)",
-    new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10) } }.ToBytes(),
+    new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10, 100f) } }.ToBytes(),
     b => ProbesMessage.Parse(b),
     v => v.ToBytes()
 );
@@ -2245,6 +2253,7 @@ var synthLoadouts = new ShipLoadoutMessage
             },
             TurretWeaponIds = new uint[] { 0, 12 },
             EquipmentIds = new ushort[] { 1, 9, EquipmentDef.NoEquipment },
+            ProbeCargoId = 7,
         },
         // An equipment-only row (default guns, empty hold, no stations) — rides the same record.
         new ShipLoadoutRecord
@@ -2264,6 +2273,7 @@ RoundTrip("ShipLoadout (synthetic)", synthLoadouts.ToBytes(), b => ShipLoadoutMe
         back.Ships.Length == 2
             && back.Ships[0].EquipmentIds.SequenceEqual(new ushort[] { 1, 9, EquipmentDef.NoEquipment })
             && back.Ships[0].TurretWeaponIds.SequenceEqual(new uint[] { 0, 12 })
+            && back.Ships[0].ProbeCargoId == 7
             && back.Ships[1].ShipId == 2
             && back.Ships[1]
                 .EquipmentIds.SequenceEqual(new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 }),
@@ -2455,6 +2465,26 @@ RoundTrip(
     v => v.ToBytes()
 );
 
+RoundTrip(
+    "Ripcord (sector)",
+    new RipcordMessage { Mode = RipcordMessage.ModeSector, Sector = 3 }.ToBytes(),
+    b => RipcordMessage.Parse(b),
+    v => v.ToBytes()
+);
+RoundTrip(
+    "RipcordFx (arrive)",
+    new RipcordFxMessage
+    {
+        ShipId = 0x1122334455667788,
+        Team = 1,
+        Sector = 3,
+        Pos = new Vec3(100f, -250f, 1000f),
+        Phase = RipcordFxMessage.PhaseArrive,
+    }.ToBytes(),
+    b => RipcordFxMessage.Parse(b),
+    v => v.ToBytes()
+);
+
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
 {
@@ -2502,6 +2532,8 @@ var synthDefs = new DefsMessage
             DefaultEquipment = new ushort[] { 0, 1, EquipmentDef.NoEquipment },
             Paint = "stripes",
             TurretModel = "small-turret",
+            RipcordMult = 2f,
+            RipcordCost = 25f,
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2591,6 +2623,8 @@ var synthDefs = new DefsMessage
             AmmoPerShot = 2,
             BeamRange = 1000f,
             BeamFullRange = 600f,
+            ProbeRipcordMult = 1.5f,
+            ProbeRipcordEnergy = 100f,
         },
     },
     CargoItems = new List<CargoItemDef>
@@ -2637,6 +2671,7 @@ var synthDefs = new DefsMessage
             BuildRockClass = 255,
             SuccessorBaseTypeId = -1,
             Paint = "stripes",
+            RipcordMult = 0.5f,
         },
     },
     World = new WorldConfigWire
@@ -2647,6 +2682,7 @@ var synthDefs = new DefsMessage
         DebugFreezeBrain = false,
         DebugNoFire = true,
         FogOfWar = true,
+        RipcordMinDistance = 1500f,
     },
     Techs = new List<TechDef>
     {
@@ -2972,7 +3008,7 @@ Golden(
     new MinefieldsMessage { AnchorSector = 3, Fields = new[] { Frames.MinefieldRecordOf(field) } }.ToBytes()
 );
 Golden("Salvage.sha", new SalvageMessage { AnchorSector = 5, Items = new[] { Frames.SalvageRecordOf(item, 1) } }.ToBytes());
-Golden("Probes.sha", new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10) } }.ToBytes());
+Golden("Probes.sha", new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10, 100f) } }.ToBytes());
 Golden("ShipLoadout.sha", synthLoadouts.ToBytes());
 Golden("Crew.sha", synthCrew.ToBytes());
 Golden("Turrets.sha", synthTurrets.ToBytes());
@@ -3069,14 +3105,14 @@ static class Goldens
     public static readonly Dictionary<string, string> Table = new()
     {
         ["ShipRecord.hex"] =
-            "887766554433221100010007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A507855204A40E2010008E2010006AA0302010425529A44C0030233031100",
+            "887766554433221100010007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A507855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
         ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "7824AFDF15732370B1C3F390E23434A0FD1A49FCC4EF87118ECAD86833146285",
-        ["Snapshot.sha"] = "70900E9C55E5DF5914807D40C2D09E220D107C73038BEAD27244FD5A61FF335C",
-        ["Defs.sha"] = "2CCB567E72D158D8A9E0A3823F52AF1DF04CAE7C824814F85082159EF9C7517A",
+        ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
+        ["Snapshot.sha"] = "EB706F1F689979111EB1E67FAF9E1F655BC6D18797163A460192792FE636A190",
+        ["Defs.sha"] = "5CD3C2928EE678031B3A319A03A6C2814FBD6D933A74AC2A4AE2B1C142C9C2B6",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3084,8 +3120,8 @@ static class Goldens
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
-        ["Probes.sha"] = "37D850ABA44223163079AD407EF3ED07726567CFDCF710F15E311BC086D6CCA6",
-        ["ShipLoadout.sha"] = "161A5D72880A68941ADC729D42CFC1CB83BAD2A6F45703C07D62C731F57CCCDF",
+        ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
+        ["ShipLoadout.sha"] = "21C5652FA593C3C2AC5B244E759FDFCC0EFC7A19B49589BFFD1A63410E2A7918",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ServerNotice.hex"] = "220105312E322E33",

@@ -26,6 +26,33 @@ public partial class ProbeView : Node3D
     // server would resolve a hit. Falls back to the visual size when unauthored.
     public float HitRadius { get; private set; }
 
+    // > 0 = ships can ripcord to this probe (WeaponDef.ProbeRipcordMult).
+    public float RipcordMult { get; private set; }
+
+    // Its ripcord energy, 0..100 % of RipcordEnergy (0 = it needs none). The server re-sends it as it refills.
+    public byte RipcordCharge
+    {
+        get => _ripcordCharge;
+        set
+        {
+            _ripcordCharge = value;
+            if (_chargeGlow != null)
+                _chargeGlow.EmissionEnergyMultiplier = _fullGlow * Mathf.Lerp(MinGlow, 1f, value / 100f);
+        }
+    }
+
+    private byte _ripcordCharge = 100;
+
+    // This probe's own copy of the model's "Charge" material (the ripcord probe's lens), dimmed as it drains.
+    private const float MinGlow = 0.05f;
+    private StandardMaterial3D? _chargeGlow;
+    private float _fullGlow;
+
+    public float RipcordEnergy { get; private set; }
+
+    // Whether it can take a hull of this ripcord-cost now.
+    public bool RipcordReady(float cost) => RipcordEnergy <= 0f || RipcordCharge * 0.01f * RipcordEnergy >= cost;
+
     // Build the visual from the launching probe-kind WeaponDef (model only — probes have no trail).
     // A null def (shouldn't happen; defs precede any ship) falls back to the team-tinted puff.
     public void Initialize(Vector3 pos, byte team, WeaponDef? def)
@@ -34,7 +61,26 @@ public partial class ProbeView : Node3D
         Position = pos;
         float size = def is { ProbeModelSize: > 0f } ? def.ProbeModelSize : FallbackSize;
         HitRadius = def is { ProbeHitRadius: > 0f } ? def.ProbeHitRadius : size;
-        AddChild(LoadHull(def?.ModelName, team, size));
+        RipcordMult = def?.ProbeRipcordMult ?? 0f;
+        RipcordEnergy = def?.ProbeRipcordEnergy ?? 0f;
+        Node3D hull = LoadHull(def?.ModelName, team, size);
+        AddChild(hull);
+        TakeChargeGlow(hull);
+    }
+
+    private void TakeChargeGlow(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } part)
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                if (mesh.SurfaceGetMaterial(i) is StandardMaterial3D { ResourceName: "Charge" } glow)
+                {
+                    _chargeGlow = (StandardMaterial3D)glow.Duplicate();
+                    _fullGlow = glow.EmissionEnergyMultiplier;
+                    part.SetSurfaceOverrideMaterial(i, _chargeGlow);
+                    return;
+                }
+        foreach (Node child in node.GetChildren())
+            TakeChargeGlow(child);
     }
 
     public override void _Process(double delta)

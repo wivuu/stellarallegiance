@@ -39,6 +39,7 @@ public partial class SettingsDialog : Control
     private float _renderSnapshot;
     private UserPrefs.AntiAliasingMode _aaSnapshot;
     private UserPrefs.NebulaDetailLevel _nebulaSnapshot;
+    private bool _jumpSnapshot;
     private float _uiScaleSnapshot;
     private readonly Dictionary<string, float> _busSnapshot = new();
     private float _sensSnapshot;
@@ -53,6 +54,7 @@ public partial class SettingsDialog : Control
     private HSlider _renderSlider = null!;
     private SegmentedRow _aaRow = null!;
     private SegmentedRow _nebulaRow = null!;
+    private SegmentedRow _jumpRow = null!;
     private SegmentedRow _uiScaleRow = null!;
     private Label _uiScaleNote = null!;
     private readonly Dictionary<string, HSlider> _busSliders = new();
@@ -86,6 +88,7 @@ public partial class SettingsDialog : Control
         _renderSnapshot = UserPrefs.RenderScale;
         _aaSnapshot = UserPrefs.AntiAliasing;
         _nebulaSnapshot = UserPrefs.NebulaDetail;
+        _jumpSnapshot = UserPrefs.JumpDistortion;
         _uiScaleSnapshot = UserPrefs.UiScale;
         foreach (string bus in UserPrefs.AudioBuses)
             _busSnapshot[bus] = UserPrefs.GetBusVolume(bus);
@@ -339,6 +342,11 @@ public partial class SettingsDialog : Control
         );
         AddVideoRow(grid, "NEBULA DETAIL", MakeSubCaption("lower loads faster after joining"), _nebulaRow);
 
+        _jumpRow = MakeVideoSegmented(["OFF", "ON"], UserPrefs.JumpDistortion ? 1 : 0, i =>
+            UserPrefs.SetJumpDistortion(i == 1)
+        );
+        AddVideoRow(grid, "JUMP DISTORTION", MakeSubCaption("bends the view in a ripcord"), _jumpRow);
+
         // Discrete steps, not a slider: rescaling the UI mid-drag would move the slider under the cursor.
         _uiScaleRow = MakeVideoSegmented(
             Array.ConvertAll(UserPrefs.UiScaleOptions, s => s <= 0f ? "AUTO" : Pct(s)),
@@ -583,6 +591,8 @@ public partial class SettingsDialog : Control
             UserPrefs.SetAntiAliasing(_aaSnapshot);
         if (UserPrefs.NebulaDetail != _nebulaSnapshot)
             UserPrefs.SetNebulaDetail(_nebulaSnapshot);
+        if (UserPrefs.JumpDistortion != _jumpSnapshot)
+            UserPrefs.SetJumpDistortion(_jumpSnapshot);
         if (!Mathf.IsEqualApprox(UserPrefs.UiScale, _uiScaleSnapshot))
             UserPrefs.SetUiScale(_uiScaleSnapshot);
         foreach (var (bus, v) in _busSnapshot)
@@ -605,6 +615,7 @@ public partial class SettingsDialog : Control
         _renderSlider.Value = UserPrefs.DefaultRenderScale * 100;
         _aaRow.Select((int)UserPrefs.DefaultAntiAliasing);
         _nebulaRow.Select((int)UserPrefs.DefaultNebulaDetail);
+        _jumpRow.Select(UserPrefs.DefaultJumpDistortion ? 1 : 0);
         _uiScaleRow.Select(Array.IndexOf(UserPrefs.UiScaleOptions, UserPrefs.DefaultUiScale));
         foreach (string bus in UserPrefs.AudioBuses)
             _busSliders[bus].Value = UserPrefs.DefaultBusVolume(bus);

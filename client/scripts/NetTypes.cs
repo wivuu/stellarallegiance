@@ -69,6 +69,7 @@ namespace StellarAllegiance.Net
         public byte MineAmmo; // mine fields left in the dispenser
         public byte ProbeAmmo; // recon probes left in the dispenser
         public byte FuelPodAmmo; // reserve fuel pods in the hold (auto-consumed when the tank empties mid-boost)
+        public byte RipcordLeft; // ripcord countdown left in 0.2 s steps (0 = not ripcording)
 
         // Energy / magazine / ammo-pack charges / cloak level (equipment PR), EXACT off the wire — the
         // pools the fire phase of LastInputTick STARTED with (after that tick's ammo step), not the
@@ -142,6 +143,7 @@ namespace StellarAllegiance.Net
             PosY,
             PosZ;
         public ushort TicksLeft; // remaining lifespan at the time this frame was sent
+        public byte RipcordCharge; // ripcord energy left, percent
     }
 
     // One dropped wreck-salvage item, decoded from MsgSalvage (server/Net/Protocol.cs WriteSalvage).
@@ -176,6 +178,7 @@ namespace StellarAllegiance.Net
             PosZ;
         public float Health;
         public byte BaseTypeId; // v37: which base type (selects mesh/def)
+        public Quat Rot; // turned in place (a teleport receiver); identity for every station with doors
     }
 
     // A field asteroid (static, from Welcome). Variant is the GLB mesh name (cosmetic). Radius is the

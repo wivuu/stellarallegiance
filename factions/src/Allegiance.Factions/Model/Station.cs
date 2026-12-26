@@ -109,4 +109,11 @@ public record Station : Buildable
     /// inherited <see cref="Buildable.BuildTimeSeconds"/> (how long the build sphere runs).
     /// </summary>
     public int AlignTimeSeconds { get; set; }
+
+    /// <summary>
+    /// Ripcord-countdown multiplier for ships jumping to this station (0.5 = twice as fast). Only valid
+    /// with the <c>ripcord</c> ability; 0/omitted takes the world's <c>ripcord.station-multiplier</c>.
+    /// Projected onto BaseDef.RipcordMult.
+    /// </summary>
+    public double RipcordMultiplier { get; set; }
 }

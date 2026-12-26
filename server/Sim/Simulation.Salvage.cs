@@ -74,8 +74,12 @@ public sealed partial class Simulation
     // Dispenser KIND -> the tier-neutral cargo item id that feeds it. Built from _dispenserByCargo,
     // which only ever indexes tier-1 dispensers: tiers 2/3 author no cargo-id (they carry CargoId 0),
     // so reading WeaponDefs[ship.ChaffWeaponId].CargoId on an upgraded ship would yield 0. A dropped
-    // hold has to name the HANGAR row, and that row is tier-neutral — hence the reverse map.
+    // hold has to name the HANGAR row, and that row is tier-neutral — hence the reverse map. Chaff and
+    // mines only: probes come in several lines, so each ship remembers its own (ShipSim.ProbeCargoId).
     private readonly Dictionary<WeaponKind, uint> _cargoIdByKind = new();
+
+    // The first probe line in catalog order — what a ship without a loadout row is taken to carry.
+    private uint _firstProbeCargoId;
 
     // The single fuel cargo id (the one _fuelPerCharge key), or 0 when the content set has none.
     private readonly uint _fuelCargoId;
@@ -92,8 +96,10 @@ public sealed partial class Simulation
         {
             if (w.CargoId == 0 || _cargoIdByKind.ContainsKey(w.Kind))
                 continue;
-            if (w.Kind is WeaponKind.Chaff or WeaponKind.Mine or WeaponKind.Probe)
+            if (w.Kind is WeaponKind.Chaff or WeaponKind.Mine)
                 _cargoIdByKind[w.Kind] = w.CargoId;
+            else if (w.Kind == WeaponKind.Probe && _firstProbeCargoId == 0)
+                _firstProbeCargoId = w.CargoId;
         }
         foreach (var c in content.CargoItems)
             _cargoNameById[c.CargoId] = c.Name;
@@ -142,9 +148,9 @@ public sealed partial class Simulation
                     SpawnSalvage(dead, tick, kind, itemId, kind == SalvageKindPart ? (byte)0 : count);
             }
 
-        DropCargo(dead.ChaffAmmo, WeaponKind.Chaff);
-        DropCargo(dead.MineAmmo, WeaponKind.Mine);
-        DropCargo(dead.ProbeAmmo, WeaponKind.Probe);
+        DropCargo(dead.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
+        DropCargo(dead.MineAmmo, CargoIdOf(WeaponKind.Mine));
+        DropCargo(dead.ProbeAmmo, dead.ProbeCargoId);
         if (dead.FuelPodAmmo > 0 && _fuelCargoId != 0 && Roll())
             SpawnSalvage(dead, tick, SalvageKindCargo, _fuelCargoId, dead.FuelPodAmmo);
         // The ammo-pack charges still in the hold (a pack already loading was spent; the magazine
@@ -152,14 +158,17 @@ public sealed partial class Simulation
         if (dead.Pools.AmmoPacks > 0 && _ammoPackItem is { } ammoPack && Roll())
             SpawnSalvage(dead, tick, SalvageKindCargo, ammoPack.CargoId, dead.Pools.AmmoPacks);
 
-        void DropCargo(byte ammo, WeaponKind kind)
+        void DropCargo(byte ammo, uint cargoId)
         {
-            if (ammo == 0 || !_cargoIdByKind.TryGetValue(kind, out uint cargoId))
+            if (ammo == 0 || cargoId == 0)
                 return;
             if (Roll())
                 SpawnSalvage(dead, tick, SalvageKindCargo, cargoId, ammo);
         }
     }
+
+    // The cargo line feeding a chaff/mine dispenser; 0 = the content has none.
+    private uint CargoIdOf(WeaponKind kind) => _cargoIdByKind.TryGetValue(kind, out uint id) ? id : 0;
 
     // Place ONE item at the wreck, flung along a random unit vector at the authored eject speed ±
     // jitter (added to the wreck's own velocity, so a fast kill throws its loot downrange). The
@@ -321,7 +330,7 @@ public sealed partial class Simulation
                 continue;
             if (World.BaseHullOf(b.BaseTypeId) is not null)
             {
-                if (Collide.SphereVsBody(it.Pos, r, BaseBody(b.Pos, b.BaseTypeId), out Vec3 n, out float pen))
+                if (Collide.SphereVsBody(it.Pos, r, BaseBody(b), out Vec3 n, out float pen))
                     Collide.BounceBody(ref it.Pos, ref it.Vel, n, pen, restitution, out _);
             }
             else
@@ -617,6 +626,12 @@ public sealed partial class Simulation
             reason = _cargoNameById.ContainsKey(cargoId) ? "nothing uses it" : null;
             return false;
         }
+        // One probe bay: another line's probes wait in the hold until the ones aboard are spent.
+        if (w.Kind == WeaponKind.Probe && s.ProbeAmmo > 0 && s.ProbeCargoId != cargoId)
+        {
+            reason = "probe bay in use";
+            return false;
+        }
         if (PayloadUsed(s) + packCost > def.PayloadCapacity)
         {
             reason = "payload full";
@@ -643,8 +658,12 @@ public sealed partial class Simulation
         else if (w.Kind == WeaponKind.Probe)
         {
             s.ProbeAmmo = (byte)Math.Min(255, s.ProbeAmmo + it.Count);
-            if (s.ProbeWeaponId == 0)
+            if (s.ProbeCargoId != cargoId) // an empty bay takes whichever line comes aboard
+            {
                 s.ProbeWeaponId = w.WeaponId;
+                s.ProbeCargoId = cargoId;
+                Events.LoadoutsChanged = true; // the loadout row names the line for the owner's HUD
+            }
         }
         else
         {
@@ -716,9 +735,9 @@ public sealed partial class Simulation
                 used += w.Mass;
         }
 
-        used += HoldMass(s.ChaffAmmo, WeaponKind.Chaff);
-        used += HoldMass(s.MineAmmo, WeaponKind.Mine);
-        used += HoldMass(s.ProbeAmmo, WeaponKind.Probe);
+        used += HoldMass(s.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
+        used += HoldMass(s.MineAmmo, CargoIdOf(WeaponKind.Mine));
+        used += HoldMass(s.ProbeAmmo, s.ProbeCargoId);
         if (s.FuelPodAmmo > 0 && _fuelCargoId != 0)
             used += PackMass(_fuelCargoId, s.FuelPodAmmo);
         if (s.Pools.AmmoPacks > 0 && _ammoPackItem is { } ammoPack)
@@ -726,8 +745,7 @@ public sealed partial class Simulation
 
         return used;
 
-        float HoldMass(byte charges, WeaponKind kind) =>
-            charges > 0 && _cargoIdByKind.TryGetValue(kind, out uint cargoId) ? PackMass(cargoId, charges) : 0f;
+        float HoldMass(byte charges, uint cargoId) => charges > 0 && cargoId != 0 ? PackMass(cargoId, charges) : 0f;
     }
 
     // Payload cost of `charges` of a cargo line: whole packs (the hold stocks packs) × pack mass.

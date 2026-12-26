@@ -224,7 +224,7 @@ public sealed partial class Simulation
                 if (b.SectorId != mis.SectorId || b.Team == mis.Team)
                     continue; // friendly bases are non-colliding, matching bolts
                 bool bhit = World.BaseHullOf(b.BaseTypeId) is not null
-                    ? BaseHullsRayEntry(b.Pos, b.BaseTypeId, mp, vel, 0f, bestT, out float bt)
+                    ? BaseHullsRayEntry(b, mp, vel, 0f, bestT, out float bt)
                     : FirstEntryTime(mp, vel, b.Pos, default, World.BaseRadiusOf(b.BaseTypeId), bestT, out bt);
                 if (bhit && bt < bestT)
                 {

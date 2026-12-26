@@ -128,13 +128,32 @@ public static class FactionsContentProjection
             .Select(w => ProjectWeapon(w, projectileById, techIdx, weaponIdByPartId))
             .Concat(
                 core.Launchers.Where(l => l.WeaponId is not null)
-                    .Select(l => ProjectLauncher(l, missileById, mineById, chaffById, probeById, techIdx, weaponIdByPartId))
+                    .Select(l =>
+                        ProjectLauncher(
+                            l,
+                            missileById,
+                            mineById,
+                            chaffById,
+                            probeById,
+                            techIdx,
+                            weaponIdByPartId,
+                            world.Ripcord
+                        )
+                    )
             )
             .ToList();
 
         var bases = core
             .Stations.Where(s => s.BaseTypeId is not null)
-            .Select(s => ProjectBase(s, SuccessorBaseType(s.SuccessorStationId), rackWeaponIds, world.Turret.DefaultSlewDeg))
+            .Select(s =>
+                ProjectBase(
+                    s,
+                    SuccessorBaseType(s.SuccessorStationId),
+                    rackWeaponIds,
+                    world.Turret.DefaultSlewDeg,
+                    world.Ripcord
+                )
+            )
             .ToList();
 
         // AllExpendables() iterates Missiles→Mines→Chaffs→Probes→Fuels→AmmoPacks in list order —
@@ -343,6 +362,8 @@ public static class FactionsContentProjection
             ModelLength = (float)h.ModelLength,
             Paint = h.Paint ?? "",
             TurretModel = h.TurretModel ?? "",
+            RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
+            RipcordCost = (float)h.RipcordCost,
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -496,7 +517,8 @@ public static class FactionsContentProjection
         IReadOnlyDictionary<string, Factions.Chaff> chaffById,
         IReadOnlyDictionary<string, Factions.Probe> probeById,
         IReadOnlyDictionary<string, ushort> techIdx,
-        IReadOnlyDictionary<string, uint> weaponIdByPartId
+        IReadOnlyDictionary<string, uint> weaponIdByPartId,
+        WorldRipcordTuning ripcord
     )
     {
         // Stage-4 tech paths: launcher lock state, same rule as guns (indices into the tech catalog).
@@ -609,6 +631,13 @@ public static class FactionsContentProjection
             def.ProbeSignature = Sig(pr.Signature);
             def.ProbeHitRadius = (float)pr.HitRadius;
             def.ProbeModelSize = (float)pr.ModelSize;
+            def.ProbeRipcordMult = RipcordMult(
+                pr.Abilities.Contains(Factions.ExpendableAbility.Ripcord),
+                pr.RipcordMultiplier,
+                ripcord.ProbeMultiplier
+            );
+            def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
+            def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
             return def;
         }
 
@@ -657,11 +686,19 @@ public static class FactionsContentProjection
             AmmoPerCharge = e is Factions.AmmoPack a ? (ushort)Math.Clamp(a.AmmoPerCharge, 0, ushort.MaxValue) : (ushort)0,
         };
 
+    // A hull's or receiver's ripcord multiplier: its own, else the default; 0 = it can't ripcord / isn't
+    // a receiver.
+    private static float RipcordMult(bool capable, double authored, float fallback) =>
+        !capable ? 0f
+        : authored > 0 ? (float)authored
+        : fallback;
+
     private static BaseDef ProjectBase(
         Factions.Station s,
         short successorBaseTypeId,
         IReadOnlySet<uint> rackWeaponIds,
-        double defaultSlewDeg
+        double defaultSlewDeg,
+        WorldRipcordTuning ripcord
     ) =>
         new()
         {
@@ -683,6 +720,11 @@ public static class FactionsContentProjection
             BuildRockClass = ParseRockClass(s.BuildOnRockClass),
             SuccessorBaseTypeId = successorBaseTypeId, // v39: the base-type this base upgrades into (-1 = none)
             Paint = s.Paint ?? "",
+            RipcordMult = RipcordMult(
+                s.Abilities.Contains(Factions.StationAbility.Ripcord),
+                s.RipcordMultiplier,
+                ripcord.StationMultiplier
+            ),
         };
 
     // Parse a kebab-case RockClass name ("regolith") to its byte; 255 (unset) for null/empty/unknown.

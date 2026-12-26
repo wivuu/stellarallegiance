@@ -421,6 +421,18 @@ public sealed partial class Simulation
         public int ApDockDoor = -1; // sticky BaseDockFaces index for this engagement (-1 = unchosen)
         public uint ApDockPhaseTick; // tick of the last phase change (align/creep timeouts)
 
+        // ---- Ripcord (Simulation.Ripcord.cs) ----
+        public byte RipAskMode; // the request waiting for neutral controls (RipcordMessage.Mode*)...
+        public uint RipAskSector;
+        public uint RipAskUntil; // ...refused at this tick; 0 = no request waiting
+        public uint RipStartTick;
+        public uint RipEndTick; // the tick the ship jumps; 0 = not ripcording
+        public bool RipTargetIsBase; // the receiver: a base id or a probe id
+        public ulong RipTargetId;
+        public uint RipTargetSector; // where a replacement is looked for if it is lost
+        public byte RipcordLeft; // the ship record's countdown, 0.2 s steps
+        public uint RipArriveTick; // when it last came out of a jump; 0 = never this sortie
+
         // ---- Guided-missile launcher state (0 / false on hulls with no missile mount) ----
         public byte MissileAmmo; // rounds left in the rack (init = mount MagazineSize at spawn)
         public uint LastMissileTick; // last tick a missile launched (fire-cadence gate)
@@ -445,6 +457,10 @@ public sealed partial class Simulation
         public byte ProbeAmmo;
         public uint LastProbeTick;
         public uint ProbeWeaponId;
+
+        // The cargo line those probes came from. Several probe lines share the ONE bay (EWS, ripcord), and
+        // a researched tier's def carries no CargoId, so the ship has to remember it.
+        public uint ProbeCargoId;
 
         // ---- Fuel-pod reserve (0 on hulls carrying no fuel cargo). No dispenser/weapon and no
         // input: a charge auto-consumes in Pass A when the tank empties while boost is held. ----
@@ -788,6 +804,8 @@ public sealed partial class Simulation
         foreach (var sc in content.StationCatalog)
             if (sc.BaseTypeId >= 0 && sc.BaseTypeId <= byte.MaxValue)
                 _stationClassByBaseType[(byte)sc.BaseTypeId] = sc.StationClass;
+        foreach (var bd in content.Bases)
+            _ripcordMultByBaseType[bd.BaseTypeId] = bd.RipcordMult;
 
         // Dispenser (chaff/mine/probe) WeaponDefs indexed by the cargo item they consume, + cargo
         // masses for the spawn-time payload check. Dispensers aren't mounted on hardpoints (D8).
@@ -1050,7 +1068,10 @@ public sealed partial class Simulation
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
             ShipResources.EnergyStep(ref s.Pools, in rs, input.Cloak, EnergyEnabled);
-            TryWarp(s);
+            if (TryWarp(s))
+                CancelRipcord(s, "Ripcord cancelled: you went through a gate.");
+            else
+                TryRipcordJump(s, tick);
         }
 
         // Chaff drifts (drag + expiry) before missiles resolve their aim, so a puff ejected this
@@ -1179,7 +1200,7 @@ public sealed partial class Simulation
                 continue;
             if (b.Team != s.Team)
             {
-                ResolveBaseCollision(s, b.Pos, b.BaseTypeId); // enemy base: fully solid hull
+                ResolveBaseCollision(s, b); // enemy base: fully solid hull
                 continue;
             }
             if (ResolveOwnBaseDock(s, b, tick))
@@ -1209,7 +1230,7 @@ public sealed partial class Simulation
         ushort mask = LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class);
         if (!DockRules.ClassAllowed(mask, StationClassOfBaseType(b.BaseTypeId)))
         {
-            ResolveBaseCollision(s, b.Pos, b.BaseTypeId);
+            ResolveBaseCollision(s, b);
             return false;
         }
         Vec3 d = s.State.Pos - b.Pos;
@@ -1240,15 +1261,7 @@ public sealed partial class Simulation
             // sub-hulls, resolved through the shared Collide.SphereVsBody kernel so the client
             // predicts the identical bounce (same contact-selection rule — deepest wins). A
             // partless base collapses to the single merged hull, matching the old behaviour.
-            if (
-                Collide.SphereVsBody(
-                    s.State.Pos,
-                    World.ShipRadius,
-                    BaseBody(b.Pos, b.BaseTypeId),
-                    out Vec3 bn,
-                    out float bpen
-                )
-            )
+            if (Collide.SphereVsBody(s.State.Pos, World.ShipRadius, BaseBody(b), out Vec3 bn, out float bpen))
                 BounceShip(s, bn, bpen);
             return false;
         }
@@ -1384,6 +1397,7 @@ public sealed partial class Simulation
                     continue;
                 if (ship.IsPod || ship.IsPig || !ship.Alive)
                     continue;
+                CancelRipcord(ship, "Ripcord cancelled.");
                 if (mode == 0)
                 {
                     ship.ApEngaged = false;
@@ -1401,6 +1415,7 @@ public sealed partial class Simulation
                 ship.ApDockDoor = -1;
                 ship.ApDockPhaseTick = tick;
             }
+            DrainRipcordQueue(tick); // Simulation.Ripcord.cs
             DrainMinerQueues(tick); // miner buys (Simulation.Mining.cs)
             DrainConstructorQueues(tick); // constructor buys (Simulation.Constructors.cs)
             DrainCommandOrders(); // commander orders for AI vessels (Simulation.Orders.cs)
@@ -1799,10 +1814,11 @@ public sealed partial class Simulation
                 s.MineAmmo = charges;
                 s.MineWeaponId = w.WeaponId;
             }
-            else if (w.Kind == WeaponKind.Probe)
+            else if (w.Kind == WeaponKind.Probe && charges > 0) // an empty line must not unseat the other probe line
             {
                 s.ProbeAmmo = charges;
                 s.ProbeWeaponId = w.WeaponId;
+                s.ProbeCargoId = cargoId;
             }
         }
     }
@@ -1812,7 +1828,8 @@ public sealed partial class Simulation
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon the mount's TYPE accepts (HardpointDef.MountAccepts — a gun mount takes
     // guns, a missile mount takes racks, an untyped mount takes either; dispensers never mount); every
-    // cargo id must be dispenser, fuel or ammo cargo; and the EFFECTIVE mount mass + hold mass must fit
+    // cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
+    // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
     // loadout (null mounts = class default guns, null equipment = the hull's DefaultEquipment) — only
@@ -1929,6 +1946,7 @@ public sealed partial class Simulation
         for (int i = 0; i < effective.Length; i++)
             if (WeaponDefs.TryGetValue(effective[i], out var wm))
                 used += wm.Mass;
+        uint probeCargo = 0; // the probe line this request loads: a ship has one probe bay
         foreach (var (cargoId, count) in cargo)
         {
             bool isFuel = _fuelPerCharge.ContainsKey(cargoId);
@@ -1951,6 +1969,24 @@ public sealed partial class Simulation
             {
                 Log.SpawnAmmoCargoOnAmmolessHull(_log, cargoId, cls);
                 return (null, fallbackCargo, null);
+            }
+            if (wantCargo && count > 0 && _dispenserByCargo.TryGetValue(cargoId, out var disp))
+            {
+                foreach (ushort t in disp.RequiredTechIdx)
+                    if (ts is null || t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
+                    {
+                        Log.SpawnCargoTechLocked(_log, cargoId, team);
+                        return (null, fallbackCargo, null);
+                    }
+                if (disp.Kind == WeaponKind.Probe)
+                {
+                    if (probeCargo != 0 && probeCargo != cargoId)
+                    {
+                        Log.SpawnTwoProbeCargoes(_log, probeCargo, cargoId);
+                        return (null, fallbackCargo, null);
+                    }
+                    probeCargo = cargoId;
+                }
             }
             used += count * (_cargoMass.TryGetValue(cargoId, out var m) ? m : 0f);
         }
@@ -1998,7 +2034,7 @@ public sealed partial class Simulation
         }
         else
             foreach (var b in World.Bases)
-                if (b.Team == s.Team)
+                if (b.Team == s.Team && HasBay(b))
                 {
                     basePos = b.Pos;
                     sector = b.SectorId;
@@ -2042,6 +2078,7 @@ public sealed partial class Simulation
             AbPower = 0f,
         };
         s.LastFireTick = 0;
+        s.RipArriveTick = 0;
         s.MountLastFire = null; // per-mount cadence gates restart with the fresh LastFireTick
         s.FuelLoadEndTick = 0; // a pod half-loaded at the old sortie's end is not still loading
         s.AmmoLoadEndTick = 0; // nor an ammo pack (FillPools resets it too; a fresh hull starts idle)
@@ -2092,6 +2129,9 @@ public sealed partial class Simulation
     private readonly byte[] _stationClassByBaseType = new byte[256];
 
     private byte StationClassOfBaseType(byte typeId) => _stationClassByBaseType[typeId];
+
+    // Can an unrestricted hull launch from and dock at this base? False only for a ripcord receiver.
+    private bool HasBay(in World.BaseSite b) => DockRules.ClassAllowed(0, StationClassOfBaseType(b.BaseTypeId));
 
     // The hull's authored launch/dock restriction (ShipClassDef.LaunchClassMask); 0 = unrestricted.
     // Unknown classes (pods, raw test hulls) resolve 0, so every non-player path stays untouched.
@@ -2202,6 +2242,11 @@ public sealed partial class Simulation
         int slot = (int)(tick % InputRingSize);
         if (s.InputRingTick[slot] == tick)
             s.HeldInput = s.InputRing[slot];
+
+        if (s.RipAskUntil != 0)
+            TryStartRipcord(s, tick);
+        if (s.RipEndTick != 0)
+            return RipcordInput(s, tick); // Simulation.Ripcord.cs
 
         // Player autopilot: byte-identical to the pre-autopilot path when disengaged. Cruise-control
         // style — a significant manual flight input on the CURRENT held stick disengages instantly and

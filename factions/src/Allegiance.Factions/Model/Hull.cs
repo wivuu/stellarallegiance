@@ -65,7 +65,8 @@ public record Hull : Buildable
     /// <summary>Legacy Core ripcord (emergency warp) departure speed (not currently used by the runtime).</summary>
     public double RipcordSpeed { get; set; }
 
-    /// <summary>Legacy Core ripcord (emergency warp) money cost (not currently used by the runtime).</summary>
+    /// <summary>Energy this hull takes out of a ripcord probe when it jumps to one (Probe.RipcordEnergy); bigger
+    /// hulls take more. 0/omitted = none. Projected onto <c>ShipClassDef.RipcordCost</c>.</summary>
     public double RipcordCost { get; set; }
 
     /// <summary>
@@ -246,6 +247,13 @@ public record Hull : Buildable
     /// <c>ShipClassDef.LaunchClassMask</c>.
     /// </summary>
     public List<StationClass> LaunchStationClasses { get; set; } = new();
+
+    /// <summary>
+    /// Ripcord-countdown multiplier for this hull (2 = twice as long), on top of the target's own
+    /// multiplier. 0/omitted = 1. A hull that can't ripcord carries the <c>no-ripcord</c> ability
+    /// instead. Projected onto <c>ShipClassDef.RipcordMult</c>.
+    /// </summary>
+    public double RipcordMultiplier { get; set; }
 
     // ---- Removed keys (TOMBSTONES) --------------------------------------------------------------
     // The shield and afterburner stats moved from the hull onto the equipment parts (equipment.yaml:

@@ -239,7 +239,7 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // Equipment PR: the 12 EQUIPMENT research devs append after them (indices 27-38 — the Sm / Med / Lrg
 // Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-26 stable.
 Check(
-    content.Developments.Count == 39
+    content.Developments.Count == 40
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -272,8 +272,9 @@ Check(
         && content.Developments[35].Id == "dev-lt-booster-1"
         && content.Developments[36].Id == "dev-lt-booster-2"
         && content.Developments[37].Id == "dev-crs-booster"
-        && content.Developments[38].Id == "dev-hvy-booster",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster)",
+        && content.Developments[38].Id == "dev-hvy-booster"
+        && content.Developments[39].Id == "dev-ripcord",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 

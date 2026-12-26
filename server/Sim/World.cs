@@ -86,7 +86,25 @@ public sealed class World
 
     // BaseTypeId selects the base's mesh/def/collision (0 = garrison; forward bases built by
     // constructors carry their station's type). Match-start garrisons are always type 0.
-    public readonly record struct BaseSite(ulong Id, byte Team, uint SectorId, Vec3 Pos, byte BaseTypeId = 0);
+    // Turn: how the station is turned in place, null = as modelled (every base with docking doors; the
+    // door test works in the base's own frame).
+    public readonly record struct BaseSite(
+        ulong Id,
+        byte Team,
+        uint SectorId,
+        Vec3 Pos,
+        byte BaseTypeId = 0,
+        Quat? Turn = null
+    )
+    {
+        public Quat Rot => Turn ?? Quat.Identity;
+    }
+
+    // A station that points up as modelled, laid on its side and turned to `turn01` (0..1) of a full circle
+    // in the sector's plane.
+    public static Quat SideFacing(float turn01) =>
+        Quat.FromRotationVector(new Vec3(0f, turn01 * MathF.Tau, 0f))
+        * Quat.FromRotationVector(new Vec3(MathF.PI * 0.5f, 0f, 0f));
 
     // Variant/Rot* are cosmetic only (the sim ignores them) but are drawn from the same DetRng
     // sequence the module uses, so they ride along to the client via the Welcome frame instead
@@ -1274,10 +1292,10 @@ public sealed class World
     // Bases index stays valid (BaseHealth/ResearchByBase are appended in lockstep). Returns the new
     // base id. Sim-thread only (called from the constructor build completion). The caller re-resolves
     // team unlocks (the new base type may grant capabilities) and reveals it to the owning team.
-    public ulong CreateBase(byte team, byte baseTypeId, uint sectorId, Vec3 pos)
+    public ulong CreateBase(byte team, byte baseTypeId, uint sectorId, Vec3 pos, Quat? turn = null)
     {
         ulong id = _nextBaseId++;
-        Bases.Add(new BaseSite(id, team, sectorId, pos, baseTypeId));
+        Bases.Add(new BaseSite(id, team, sectorId, pos, baseTypeId, turn));
         BaseHealth.Add(BaseMaxHealthOf(baseTypeId, team)); // per-type hull × team factor (v41)
         ResearchByBase.Add(new BaseResearchState());
         return id;

@@ -13,7 +13,11 @@ using StellarAllegiance.Shared;
 public interface IWarpDriver
 {
     // Local ship warped to `destSector`: hide the old sector hard and arm the deferred cover→swap→reveal.
-    void BeginWarp(uint destSector);
+    // `ripcord` picks its look and sound over the gate's.
+    void BeginWarp(uint destSector, bool ripcord = false);
+
+    // A jump WITHIN the local sector (ripcord): the same flash, with nothing to swap under it.
+    void PulseWarpFlash();
 
     // Abandon an in-flight warp (a spawn/respawn/reconnect/home-reset supersedes it).
     void AbandonWarp();

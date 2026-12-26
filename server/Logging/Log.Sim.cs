@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace SimServer;
 
 // Sim-layer log messages: Simulation (1400–1409), World (1410), salvage (1411–1414), crew
-// (1415–1419), equipment + ammo spawn validation (1420–1422). See Log.Server.cs for the map.
+// (1415–1419), equipment + cargo spawn validation (1420–1424). See Log.Server.cs for the map.
 internal static partial class Log
 {
     [LoggerMessage(EventId = 1401, Level = LogLevel.Information, Message = "match started")]
@@ -160,4 +160,18 @@ internal static partial class Log
         Message = "spawn cargo {CargoId} is ammo but class {Cls} has no magazine — using authored loadout"
     )]
     public static partial void SpawnAmmoCargoOnAmmolessHull(ILogger logger, uint cargoId, byte cls);
+
+    [LoggerMessage(
+        EventId = 1423,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {CargoId} is tech-locked for team {Team} — using authored loadout"
+    )]
+    public static partial void SpawnCargoTechLocked(ILogger logger, uint cargoId, byte team);
+
+    [LoggerMessage(
+        EventId = 1424,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {First} and {Second} both need the one probe bay — using authored loadout"
+    )]
+    public static partial void SpawnTwoProbeCargoes(ILogger logger, uint first, uint second);
 }

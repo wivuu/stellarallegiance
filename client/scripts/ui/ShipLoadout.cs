@@ -498,7 +498,7 @@ public partial class ShipLoadout : Control
         }
 
         // Same for the cargo hold — its items are streamed defs too.
-        List<CargoItemDef> cargoItems = _defs.AllCargoItems();
+        List<CargoItemDef> cargoItems = VisibleCargo(); // research can add a line
         if (cargoItems.Count != _builtCargoCount)
         {
             _builtCargoCount = cargoItems.Count;
@@ -641,7 +641,7 @@ public partial class ShipLoadout : Control
         // Rebuild the cargo rows for THIS hull (fuel rows only exist on fuel-modeled hulls),
         // then relabel — RefreshCargoSection already seeds per-class counts, so the loop is
         // just the legacy relabel for any row it kept.
-        RefreshCargoSection(_defs.AllCargoItems());
+        RefreshCargoSection(VisibleCargo());
         foreach ((uint itemId, Label count) in _cargoCounts)
             count.Text = _state.GetCargoCount(classId, itemId).ToString("00"); // counts are per-class
 

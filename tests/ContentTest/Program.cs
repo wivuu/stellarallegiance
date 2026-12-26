@@ -268,9 +268,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 34,
-    "loader projected guns + missile launchers + dispensers (13 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun] + 21 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 3 counter + 3 prox-mine + 3 ews-probe])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 34)"
+    stock.Weapons.Count == 35,
+    "loader projected guns + missile launchers + dispensers (13 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun] + 22 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 3 counter + 3 prox-mine + 3 ews-probe + ripcord probe])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 35)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -447,18 +447,18 @@ Check(
 
 // Cargo items: the seeker lost its cargo-id (missiles aren't hold consumables — payload can't fit
 // mass-4 seekers), so the hold lists the real consumables — proximity-mine (2) + sensor-decoy
-// (3) + recon-probe (4) + fuel-pod (5, the fuels: section) + ammo pack (6, the ammo-packs: section,
+// (3) + recon-probe (4) + ripcord-probe (7) + fuel-pod (5, the fuels: section) + ammo pack (6, the ammo-packs: section,
 // appended after fuels so the cargo catalog order is stable).
 Check(
-    stock.CargoItems.Count == 5
-        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 3, 4, 5, 6 })
+    stock.CargoItems.Count == 6
+        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 3, 4, 7, 5, 6 })
         && stock.CargoItems.First(c => c.CargoId == 2).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Glyph.Length > 0
         && stock.CargoItems.First(c => c.CargoId == 4).Mass == 2f
         && stock.CargoItems.First(c => c.CargoId == 4).ChargesPerPack == 2
         && stock.CargoItems.First(c => c.CargoId == 4).Glyph.Length > 0,
-    "loader projected cargo items from expendables in catalog order (mine + decoy + probe + fuel pod + ammo pack)",
+    "loader projected cargo items from expendables in catalog order (mine + decoy + probe + ripcord probe + fuel pod + ammo pack)",
     $"cargo items wrong (count {stock.CargoItems.Count}, ids {string.Join(",", stock.CargoItems.Select(c => c.CargoId).OrderBy(id => id))})"
 );
 
@@ -829,12 +829,13 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 42
-        && stock.TechIndexById.Count == 42
+    stock.Techs.Count == 43
+        && stock.TechIndexById.Count == 43
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
-        && stock.TechIndexById["hvy-booster"] == 41,
-    "loader projected 42 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41)",
+        && stock.TechIndexById["hvy-booster"] == 41
+        && stock.TechIndexById["ripcord-1"] == 42,
+    "loader projected 43 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -849,26 +850,26 @@ Check(
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
 );
 Check(
-    stock.Developments.Count == 39 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 39 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38)",
+    stock.Developments.Count == 40 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 40 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
 
-// Station catalog (Phase 4): 8 entries, ALL runtime bases — garrison type 0, outpost type 1,
+// Station catalog (Phase 4): 9 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
-// shipyard-dry (6), outpost-hvy (7). The outpost carries build-on-rock-class Regolith and is NOT a
+// shipyard-dry (6), outpost-hvy (7) and the teleport receiver (8). The outpost carries build-on-rock-class Regolith and is NOT a
 // win-condition base.
 var runtimeStations = stock.StationCatalog.Where(s => s.BaseTypeId >= 0).ToList();
 var garrisonCat = stock.StationCatalog.First(s => s.Id == "garrison");
 var outpostCat = stock.StationCatalog.First(s => s.Id == "outpost");
 Check(
-    stock.StationCatalog.Count == 8
-        && runtimeStations.Count == 8
+    stock.StationCatalog.Count == 9
+        && runtimeStations.Count == 9
         && garrisonCat.ResearchSlots == 1
         && outpostCat.BaseTypeId == 1
         && outpostCat.BuildRockClass == (byte)RockClass.Regolith,
-    "station catalog has 8 runtime stations (garrison slots 1 + outpost type 1 on Regolith)",
+    "station catalog has 9 runtime stations (garrison slots 1 + outpost type 1 on Regolith)",
     $"station catalog wrong (count {stock.StationCatalog.Count}, runtime {runtimeStations.Count}, "
         + $"outpost type {outpostCat.BaseTypeId} rockClass {outpostCat.BuildRockClass})"
 );
@@ -905,6 +906,138 @@ Check(
     $"supremacy/shipyard wrong (supremacy type {supremacyCat.BaseTypeId} slots {supremacyCat.ResearchSlots}, "
         + $"shipyard type {shipyardCat.BaseTypeId} rockClass {shipyardCat.BuildRockClass})"
 );
+
+// Ripcord: which defs are destinations, and how slow each is. 0 = not a destination, so the outpost and
+// the EWS probe must stay at 0; the receiver and the ripcord probe take world.yaml's default for their kind.
+{
+    var receiver = stock.Bases.First(b => b.BaseTypeId == 8);
+    var receiverCat = stock.StationCatalog.First(s => s.BaseTypeId == 8);
+    var ripProbe = stock.Weapons.First(w => w.WeaponId == 34);
+    var rip = stock.World.Ripcord;
+    Check(
+        receiver.RipcordMult == rip.StationMultiplier
+            && receiver.ModelName == "ic_teleport"
+            && !receiver.WinCondition
+            && receiverCat.StationClass == (byte)StationClassId.Ripcord
+            && receiverCat.BuildRockClass == (byte)RockClass.Regolith
+            && receiver.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 1
+            && receiver.Hardpoints.All(h => h.Kind != HardpointKind.DockingEntrance),
+        "teleport receiver is a buildable ripcord base with one arrival exit and no door",
+        $"receiver wrong (mult {receiver.RipcordMult}, class {receiverCat.StationClass}, rock {receiverCat.BuildRockClass})"
+    );
+    Check(
+        stock.Bases.Where(b => b.RipcordMult > 0f).Select(b => b.BaseTypeId).Order().SequenceEqual(new byte[] { 8 }),
+        "the receiver is the only ripcord station (the garrisons are not)",
+        $"ripcord stations wrong [{string.Join(",", stock.Bases.Where(b => b.RipcordMult > 0f).Select(b => b.Name))}]"
+    );
+    Check(
+        ripProbe is { Kind: WeaponKind.Probe, CargoId: 7 }
+            && ripProbe.ProbeRipcordMult == rip.ProbeMultiplier
+            && stock.Weapons.Count(w => w.ProbeRipcordMult > 0f) == 1,
+        "the ripcord probe is the only probe ships can jump to",
+        $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
+    );
+    Check(
+        stock
+            .Ships.Where(s => s.RipcordMult == 0f)
+            .Select(s => s.ClassId)
+            .SequenceEqual(new byte[] { 3, GameContent.PodClassId }),
+        "only the interceptor and the escape pod can't ripcord",
+        $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
+    );
+
+    Check(
+        ripProbe is { ProbeSignature: 5f, ProbeLifespanSec: 120f }
+            && stock.Ships.All(s => s.RadarSignature < ripProbe.ProbeSignature)
+            && stock.Bases.All(b => b.RadarSignature < ripProbe.ProbeSignature),
+        "the ripcord probe is louder on radar than any ship or station, and lives two minutes",
+        $"ripcord probe signature {ripProbe.ProbeSignature}, lifespan {ripProbe.ProbeLifespanSec}"
+    );
+
+    // Energy: what each hull takes out of a ripcord probe grows with its size, and a full probe takes any of them.
+    string costs = string.Join(
+        " ",
+        new byte[] { 0, 1, 6, 2, 7 }.Select(id => stock.Ships.First(s => s.ClassId == id).RipcordCost.ToString("0"))
+    );
+    Check(
+        costs == "25 35 40 60 100" && ripProbe is { ProbeRipcordEnergy: 100f, ProbeRipcordRecharge: 1f },
+        "ripcord energy: scout 25, enh fighter 35, adv fighter 40, bomber 60, devastator 100 of a probe's 100",
+        $"ripcord energy wrong [{costs}] of {ripProbe.ProbeRipcordEnergy} at {ripProbe.ProbeRipcordRecharge}/s"
+    );
+
+    // Seconds to rip, per hull: to a base / to a probe. A probe is always the slower target.
+    string Delays(byte cls)
+    {
+        float hull = stock.Ships.First(s => s.ClassId == cls).RipcordMult;
+        return $"{rip.DelaySeconds(hull, receiver.RipcordMult, 1f):0.#}/{rip.DelaySeconds(hull, ripProbe.ProbeRipcordMult, 1f):0.#}";
+    }
+    string delays = string.Join(" ", new byte[] { 0, 1, 6, 2, 7 }.Select(Delays));
+    Check(
+        delays == "10/15 9/13.5 8/12 10/15 20/30",
+        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 9/13.5, adv fighter 8/12, devastator 20/30",
+        $"ripcord delays wrong [{delays}]"
+    );
+    Check(
+        rip.DelaySeconds(2f, 1.5f, 0.5f) == 15f,
+        "the ripcord countdown multiplies hull, target and team",
+        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 0.5f)})"
+    );
+
+    // Values that differ from stock, so a key that failed to parse can't hide behind a default.
+    var tuned = WorldLoader
+        .Project(
+            ServerYaml.Deserialize<WorldDef>(
+                "ripcord:\n  enabled: false\n  base-delay-seconds: 4\n  station-multiplier: 2\n  probe-multiplier: 3\n"
+                    + "  min-distance: 5\n  arrival-standoff: 6\n  arrival-clearance: 7\n  arrival-candidates: 8\n"
+                    + "  spin-yaw: 0.5\n  spin-roll: -0.5\n  arrival-signature-mult: 9\n"
+            )
+        )
+        .Ripcord;
+    Check(
+        tuned
+            is {
+                Enabled: false,
+                BaseDelaySeconds: 4f,
+                StationMultiplier: 2f,
+                ProbeMultiplier: 3f,
+                MinDistance: 5f,
+                ArrivalStandoff: 6f,
+                ArrivalClearance: 7f,
+                ArrivalCandidates: 8,
+                ArrivalSignatureMult: 9f,
+                SpinYaw: 0.5f,
+                SpinRoll: -0.5f,
+            },
+        "every world.yaml ripcord key reaches the tuning",
+        "a world.yaml ripcord key was dropped"
+    );
+    foreach (
+        string bad in new[]
+        {
+            "base-delay-seconds: 0",
+            "probe-multiplier: 0",
+            "arrival-candidates: 0",
+            "arrival-signature-mult: 0.5",
+            "spin-yaw: 2",
+        }
+    )
+    {
+        string refusal = "";
+        try
+        {
+            WorldLoader.Project(ServerYaml.Deserialize<WorldDef>($"ripcord:\n  {bad}\n"));
+        }
+        catch (InvalidDataException e)
+        {
+            refusal = e.Message;
+        }
+        Check(
+            refusal.StartsWith("ripcord." + bad.Split(':')[0]),
+            $"world.yaml ripcord refuses {bad}",
+            $"world.yaml ripcord {bad} was not refused by name ('{refusal}')"
+        );
+    }
+}
 
 // The bomber ShipClassDef still PROJECTS — tech gating is availability (UnlockedClasses), not
 // projection: the def must exist so a researched hull can spawn/render once its tech lands.
@@ -1175,7 +1308,7 @@ Check(
 
 // Equipment research: 12 tech-only EQUIPMENT devs appended at 27-38, each granting its same-named
 // tech (Lrg Shields cost 300, the rest 150; build-time = price ÷ 5).
-var equipDevs = stock.Developments.Skip(27).ToList();
+var equipDevs = stock.Developments.Skip(27).Take(12).ToList();
 string[] equipDevIds =
 {
     "dev-sm-shield-2",

@@ -684,7 +684,12 @@ public sealed partial class Simulation
             RetireConstructor(slot);
             return;
         }
-        ulong baseId = World.CreateBase(slot.Team, slot.BuildStationTypeId, rock.SectorId, rock.Pos);
+        // A teleport receiver lies on its side, its dish facing a random way in the sector's plane.
+        Quat? turn =
+            StationClassOfBaseType(slot.BuildStationTypeId) == (byte)StationClassId.Ripcord
+                ? World.SideFacing(MinefieldLayout.Hash01(rock.Id ^ ((ulong)tick << 32), World.Seed))
+                : null;
+        ulong baseId = World.CreateBase(slot.Team, slot.BuildStationTypeId, rock.SectorId, rock.Pos, turn);
         // The base consumes the asteroid: despawn the rock so nothing remains under/around the finished
         // base (the build sphere, at full envelop + opaque, hides the swap; the client fades the rock
         // out under it — see World.RemoveRock / MsgRockGone). The STRUCTURAL removal mutates the rock

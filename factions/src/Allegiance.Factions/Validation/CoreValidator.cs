@@ -118,6 +118,14 @@ public static class CoreValidator
             Tombstone(hull.ShieldCapacity, "shield-capacity", "the shield part's max-strength");
             Tombstone(hull.ShieldRecharge, "shield-recharge", "the shield part's regen-rate");
             Tombstone(hull.ShieldDelay, "shield-delay", "the shield part's recharge-delay");
+            if (hull.RipcordMultiplier < 0)
+                result.Error($"hull '{hull.Id}' ripcord-multiplier must be > 0 (got {hull.RipcordMultiplier}).");
+            else if (hull.RipcordMultiplier > 0 && hull.Abilities.Contains(HullAbility.NoRipcord))
+                result.Error($"hull '{hull.Id}' authors ripcord-multiplier but carries 'no-ripcord' — drop one.");
+            if (hull.RipcordCost < 0)
+                result.Error($"hull '{hull.Id}' ripcord-cost must be >= 0 (got {hull.RipcordCost}).");
+            else if (hull.RipcordCost > 0 && hull.Abilities.Contains(HullAbility.NoRipcord))
+                result.Error($"hull '{hull.Id}' authors ripcord-cost but carries 'no-ripcord' — drop one.");
             // launch-station-classes only gates runtime spawns/docks; on a non-runtime hull it can
             // never take effect, which is always an authoring mistake (keyword typos already fail
             // at YAML enum parse).
@@ -223,6 +231,7 @@ public static class CoreValidator
             }
             // Default cargo hold: each entry must resolve to a known expendable that carries a
             // cargo-id (a hangar-stockable consumable), and its mass counts against the budget.
+            int probeLines = 0;
             foreach (var load in hull.DefaultCargo)
             {
                 if (!expendableById.TryGetValue(load.Item, out var item))
@@ -243,6 +252,10 @@ public static class CoreValidator
                 if (item is AmmoPack && load.Count > 0 && hull.MaxAmmo <= 0)
                     result.Error(
                         $"hull '{hull.Id}' default-cargo carries ammo packs ('{load.Item}') but has no magazine (max-ammo <= 0)."
+                    );
+                if (item is Probe && load.Count > 0 && ++probeLines == 2)
+                    result.Error(
+                        $"hull '{hull.Id}' default-cargo carries two kinds of probe — a ship has one probe dispenser, so stock one."
                     );
                 defaultPayload += Math.Max(0, load.Count) * item.Mass;
             }
@@ -649,7 +662,23 @@ public static class CoreValidator
 
         // Probes.
         foreach (var probe in core.Probes)
+        {
             CheckRef(result, projectileIds, probe.ProjectileId, $"probe '{probe.Id}' projectile-id");
+            CheckRipcord(
+                result,
+                $"probe '{probe.Id}'",
+                probe.RipcordMultiplier,
+                probe.Abilities.Contains(ExpendableAbility.Ripcord)
+            );
+            if (probe.RipcordEnergy < 0 || probe.RipcordRecharge < 0)
+                result.Error(
+                    $"probe '{probe.Id}' ripcord-energy and ripcord-recharge must be >= 0 (got {probe.RipcordEnergy}, {probe.RipcordRecharge})."
+                );
+            else if (probe.RipcordEnergy > 0 && !probe.Abilities.Contains(ExpendableAbility.Ripcord))
+                result.Error($"probe '{probe.Id}' authors ripcord-energy without the 'ripcord' ability.");
+            else if (probe.RipcordRecharge > 0 && probe.RipcordEnergy == 0)
+                result.Error($"probe '{probe.Id}' authors ripcord-recharge without ripcord-energy to refill.");
+        }
     }
 
     private static void ValidateStations(
@@ -668,7 +697,24 @@ public static class CoreValidator
             CheckRef(result, droneIds, station.ConstructionDroneId, $"station '{station.Id}' construction-drone-id");
             if (station.ResearchSlots < 0)
                 result.Error($"station '{station.Id}' research-slots must be >= 0 (got {station.ResearchSlots}).");
+            CheckRipcord(
+                result,
+                $"station '{station.Id}'",
+                station.RipcordMultiplier,
+                station.Abilities.Contains(StationAbility.Ripcord)
+            );
         }
+    }
+
+    // ripcord-multiplier: 0/omitted = the world default, so only a real value needs the ability.
+    private static void CheckRipcord(ValidationResult result, string owner, double multiplier, bool hasAbility)
+    {
+        if (multiplier < 0)
+            result.Error($"{owner} ripcord-multiplier must be > 0 (got {multiplier}).");
+        else if (multiplier > 0 && !hasAbility)
+            result.Error(
+                $"{owner} authors ripcord-multiplier without the 'ripcord' ability — ships could never jump to it."
+            );
     }
 
     private static void ValidateDevelopments(ValidationResult result, Core core)

@@ -14,11 +14,13 @@ public static class DockRules
     // hull never docks at an unknown-class base; unrestricted hulls don't care.
     public const byte UnknownStationClass = 255;
 
-    // May a hull with this launch-class mask use a base of this station class? Mask 0 =
-    // unrestricted. The mask carries bits 0..15 (ushort); UnknownStationClass falls out via the
-    // `< 16` guard.
+    // May a hull with this launch-class mask use a base of this station class? A ripcord receiver has
+    // no bay (its one exit marker is the arrival point), so nothing launches from or docks at it.
+    // Otherwise mask 0 = unrestricted. The mask carries bits 0..15 (ushort); UnknownStationClass falls
+    // out via the `< 16` guard.
     public static bool ClassAllowed(ushort launchClassMask, byte stationClass) =>
-        launchClassMask == 0 || (stationClass < 16 && (launchClassMask & (1 << stationClass)) != 0);
+        stationClass != (byte)StationClassId.Ripcord
+        && (launchClassMask == 0 || (stationClass < 16 && (launchClassMask & (1 << stationClass)) != 0));
 
     // The base's largest docking door by rectangle area (Eu*Ev; the 4x constant factor cancels).
     // Tie -> lowest index; -1 for a null/empty array. Plain float compare over the shared

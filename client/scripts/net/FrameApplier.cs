@@ -364,6 +364,13 @@ public sealed class FrameApplier
                 _world.Minefields.NetSpawnChaff(m.Id, m.Team, m.Sector, m.Pos, m.Vel, m.WeaponId);
                 break;
             }
+            case RipcordFxMessage.MsgId:
+            {
+                var m = RipcordFxMessage.Parse(f);
+                var at = new Vector3(m.Pos.X, m.Pos.Y, m.Pos.Z);
+                _world.Ships.NetRipcordFx(m.ShipId, m.Sector, at, m.Phase == RipcordFxMessage.PhaseArrive);
+                break;
+            }
             case RevealMessage.MsgId:
                 ApplyReveal(RevealMessage.Parse(f));
                 break;
@@ -555,7 +562,9 @@ public sealed class FrameApplier
                     : new (byte kind, uint itemId, byte count)[s.Hold.Length];
             for (int i = 0; i < s.Hold.Length; i++)
                 hold[i] = (s.Hold[i].Kind, s.Hold[i].ItemId, s.Hold[i].Count);
-            table.Add(new ShipRenderer.LoadoutRow(s.ShipId, s.WeaponIds, hold, s.TurretWeaponIds, s.EquipmentIds));
+            table.Add(
+                new ShipRenderer.LoadoutRow(s.ShipId, s.WeaponIds, hold, s.TurretWeaponIds, s.EquipmentIds, s.ProbeCargoId)
+            );
         }
         _world.Ships.NetShipLoadouts(table, LocalShipId);
     }
@@ -629,6 +638,7 @@ public sealed class FrameApplier
                 PosY = rec.Pos.Y,
                 PosZ = rec.Pos.Z,
                 TicksLeft = rec.TicksLeft,
+                RipcordCharge = rec.RipcordCharge,
             };
             _probes.Rows[rec.ProbeId] = row;
             _probes.Mark(rec.ProbeId);
@@ -912,6 +922,7 @@ public sealed class FrameApplier
             PosZ = b.Pos.Z,
             Health = b.Health,
             BaseTypeId = b.BaseTypeId,
+            Rot = new Quat(b.RotX, b.RotY, b.RotZ, b.RotW),
         };
 
     // A rock seen for the first time already carries its shrunk size, so the renderer/collision spawn
@@ -1141,6 +1152,7 @@ public sealed class FrameApplier
             row.MineAmmo = rec.MineAmmo;
             row.ProbeAmmo = rec.ProbeAmmo;
             row.FuelPodAmmo = rec.FuelPodAmmo;
+            row.RipcordLeft = rec.RipcordLeft;
             row.ThreatLock = rec.ThreatLock;
             row.SectorId = rec.Sector;
             row.PosX = rec.Pos.X;

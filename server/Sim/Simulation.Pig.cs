@@ -740,7 +740,8 @@ public sealed partial class Simulation
     }
 
     // The nearest LIVE friendly base this hull may DOCK at (its launch-station-classes gate): fewest
-    // gate hops, then straight-line distance in-sector, then base id — NearestFriendlyBase's order.
+    // gate hops from the ship's sector, then squared straight-line distance (same sector only —
+    // positions are sector-local), then base id. Miners offload at this one too.
     private World.BaseSite? NearestDockableFriendlyBase(ShipSim s)
     {
         ushort mask = LaunchClassMaskFor(s.Class);
@@ -1123,7 +1124,7 @@ public sealed partial class Simulation
             else
             {
                 foreach (var b in World.Bases)
-                    if (b.Team == me.Team)
+                    if (b.Team == me.Team && HasBay(b))
                     {
                         // Door geometry + hull present: the same 3-phase dock maneuver miners and
                         // the player autopilot fly (Transit→Align→Creep straight down the door
@@ -1207,7 +1208,7 @@ public sealed partial class Simulation
     private uint? TeamBaseSector(byte team)
     {
         foreach (var b in World.Bases)
-            if (b.Team == team)
+            if (b.Team == team && HasBay(b))
                 return b.SectorId;
         return null;
     }

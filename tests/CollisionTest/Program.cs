@@ -551,6 +551,11 @@ else
             && !DockRules.ClassAllowed(shipyardMask, (byte)StationClassId.Garrison)
             && !DockRules.ClassAllowed(shipyardMask, DockRules.UnknownStationClass)
     );
+    Check(
+        "dockrules: a ripcord receiver has no bay, whatever the mask says",
+        !DockRules.ClassAllowed(0, (byte)StationClassId.Ripcord)
+            && !DockRules.ClassAllowed(1 << (int)StationClassId.Ripcord, (byte)StationClassId.Ripcord)
+    );
 
     // Two doors on the cube base: a big one carved into the +X face, a small one into −X.
     var bigDoor = SquareDoor(new Vec3(1, 0, 0), new Vec3(-1, 0, 0), 7f);
@@ -720,6 +725,55 @@ else
                 $"ic_shipyard.glb: one authored launch exit",
                 yard.Hardpoints.Count(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)) == 1
             );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// REAL ic_teleport.glb (the Teleport Receiver): no docking doors, one arrival point at the lens
+// centre facing out of the dish, and a bowl whose collision stays open along that axis.
+// ---------------------------------------------------------------------------------------------
+{
+    string? receiver = null;
+    foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+    {
+        var d = new DirectoryInfo(start);
+        for (int up = 0; up < 8 && d is not null; up++, d = d.Parent)
+        {
+            string cand = Path.Combine(d.FullName, "client", "assets", "bases", "ic_teleport.glb");
+            if (File.Exists(cand))
+                receiver = cand;
+        }
+    }
+    if (receiver is null)
+        Console.WriteLine("  [SKIP] ic_teleport.glb not found — skipping receiver check");
+    else
+    {
+        // Authored frame: the dish opens along +Z, and one mesh unit is one world unit.
+        var dish = SimModel.FromGlb(File.ReadAllBytes(receiver), receiver);
+        Check(
+            $"ic_teleport.glb: compound sub-hulls baked (got {dish.Hulls.Count})",
+            dish.Hulls.Count >= 8 && dish.Hulls.Count <= 512
+        );
+        Check(
+            $"ic_teleport.glb: drawn at the modelled size (longest axis {dish.LongestAxis:0.##})",
+            MathF.Abs(dish.LongestAxis - 76.55f) < 0.05f
+        );
+        Check("ic_teleport.glb: no docking doors", DockFaceParser.Build(dish.Hardpoints, 1f).Length == 0);
+        var exits = dish.Hardpoints.Where(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)).ToArray();
+        Check($"ic_teleport.glb: one arrival point (got {exits.Length})", exits.Length == 1);
+        if (exits.Length == 1)
+        {
+            Vec3 lens = exits[0].Pos;
+            Vec3 launch = Vec3.Normalize(exits[0].Forward * -1f); // a node's forward points back into the bay
+            Check("ic_teleport.glb: ships leave along the dish axis", launch.Z > 0.999f);
+            bool Hits(Vec3 p, float r) => dish.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+            bool clear = true;
+            for (float t = CollisionConfig.ShipRadius + 1.5f; t <= 60f; t += 0.5f)
+                clear &= !Hits(lens + launch * t, CollisionConfig.ShipRadius);
+            Check("ic_teleport.glb: the way out of the dish is clear", clear);
+            Check("ic_teleport.glb: the lens floor is solid", Hits(lens - launch * 4f, 0.1f));
+            Check("ic_teleport.glb: the bowl wall is solid", Hits(new Vec3(27f, 0f, 36f), 0.5f));
         }
     }
 }

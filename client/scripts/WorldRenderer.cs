@@ -181,6 +181,9 @@ public partial class WorldRenderer
     // first spawn/respawn (InsertShip) or F3 overview view changes (SetViewSector) — those aren't warps.
     public event Action? Warped;
 
+    // Whether the warp Warped announces is a ripcord rather than a gate.
+    public bool WarpIsRipcord { get; private set; }
+
     // Raised once the warped-into sector has finished loading (its rock inserts have quiesced, or a
     // safety cap elapsed). The Hud clears the WarpFlash on this so the destination is revealed only when
     // it's actually populated, never mid-load. Warp/settle timing is driven in _Process (TickWarpSettle).
@@ -739,8 +742,9 @@ public partial class WorldRenderer
     // old-sector node renders at new-sector coordinates. The heavy repaint + reveal is DEFERRED to Phase B
     // in _Process, fired once the WarpFlash has ramped to peak. A re-warp while a swap is pending just
     // re-hides for the newer sector and re-arms the cover timer.
-    public void BeginWarp(uint destSector)
+    public void BeginWarp(uint destSector, bool ripcord = false)
     {
+        WarpIsRipcord = ripcord;
         _localSector = destSector;
         HideForWarp(destSector);
         _pendingWarpSector = destSector;
@@ -748,8 +752,19 @@ public partial class WorldRenderer
         _warpSettling = false;
         _warpCoverAtSec = Time.GetTicksMsec() / 1000.0 + WarpCoverDelay;
         Warped?.Invoke(); // raise (and HOLD) the flash; released once the destination loads
-        SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Warp); // Allegiance's jump, with the flash
+        SfxManager.Instance?.PlayCockpit(ripcord ? SfxManager.SfxId.RipcordJump : SfxManager.SfxId.Warp); // with the flash
         Log.Print($"[WorldRenderer] warp → sector {destSector} (old hidden, swap deferred under flash)");
+    }
+
+    // IWarpDriver.PulseWarpFlash — the settle window alone releases the flash. A swap already pending keeps
+    // its own release.
+    public void PulseWarpFlash()
+    {
+        WarpIsRipcord = true;
+        if (_pendingWarpSector is null)
+            BeginWarpSettle();
+        Warped?.Invoke();
+        SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.RipcordJump);
     }
 
     // IWarpDriver.EnterSector — settle into a sector with no warp flash (a spawn or a home-reset): set the
@@ -784,6 +799,7 @@ public partial class WorldRenderer
         {
             _warpSettling = false;
             WarpSettled?.Invoke();
+            _shipRenderer.RevealRipcordArrival();
         }
     }
 

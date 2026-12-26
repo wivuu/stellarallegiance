@@ -66,6 +66,90 @@ var stock = CoreSerializer.Load(stockManifest);
 var stockVr = CoreValidator.Validate(stock);
 Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle invalid: {string.Join("; ", stockVr.Errors)}");
 
+// Ripcord authoring rules, each tried on the stock bundle and undone again.
+{
+    void Refuses(string rule, string expect, Action apply, Action undo)
+    {
+        apply();
+        var errors = CoreValidator.Validate(stock).Errors;
+        undo();
+        Check(
+            errors.Count == 1 && errors[0].Contains(expect),
+            $"CoreValidator refuses {rule}",
+            $"{rule}: expected one error with '{expect}', got [{string.Join("; ", errors)}]"
+        );
+    }
+    var outpost = stock.Stations.First(s => s.Id == "outpost");
+    var receiver = stock.Stations.First(s => s.Id == "teleport-receiver");
+    var ewsProbe = stock.Probes.First(p => p.Id == "ews-probe-1");
+    var scoutHold = stock.Hulls.First(h => h.DefaultCargo.Any(l => l.Item == "ews-probe-1"));
+    Refuses(
+        "a station ripcord-multiplier without the ability",
+        "without the 'ripcord' ability",
+        () => outpost.RipcordMultiplier = 2,
+        () => outpost.RipcordMultiplier = 0
+    );
+    Refuses(
+        "a probe ripcord-multiplier without the ability",
+        "without the 'ripcord' ability",
+        () => ewsProbe.RipcordMultiplier = 2,
+        () => ewsProbe.RipcordMultiplier = 0
+    );
+    Refuses(
+        "a negative ripcord-multiplier",
+        "ripcord-multiplier must be > 0",
+        () => receiver.RipcordMultiplier = -1,
+        () => receiver.RipcordMultiplier = 0
+    );
+    var lifepod = stock.Hulls.First(h => h.Id == "pod");
+    Refuses(
+        "a ripcord-multiplier on a no-ripcord hull",
+        "carries 'no-ripcord'",
+        () => lifepod.RipcordMultiplier = 2,
+        () => lifepod.RipcordMultiplier = 0
+    );
+    Refuses(
+        "a negative hull ripcord-multiplier",
+        "ripcord-multiplier must be > 0",
+        () => lifepod.RipcordMultiplier = -1,
+        () => lifepod.RipcordMultiplier = 0
+    );
+    Refuses(
+        "a ripcord-cost on a no-ripcord hull",
+        "authors ripcord-cost",
+        () => lifepod.RipcordCost = 10,
+        () => lifepod.RipcordCost = 0
+    );
+    Refuses(
+        "ripcord-energy without the ability",
+        "without the 'ripcord' ability",
+        () => ewsProbe.RipcordEnergy = 100,
+        () => ewsProbe.RipcordEnergy = 0
+    );
+    Refuses(
+        "a ripcord-recharge with nothing to refill",
+        "without ripcord-energy",
+        () => ewsProbe.RipcordRecharge = 1,
+        () => ewsProbe.RipcordRecharge = 0
+    );
+    double payload = scoutHold.PayloadCapacity;
+    int lines = scoutHold.DefaultCargo.Count;
+    Refuses(
+        "two kinds of probe in one default hold",
+        "two kinds of probe",
+        () =>
+        {
+            scoutHold.PayloadCapacity = 1000; // so the payload rule can't be what refuses it
+            scoutHold.DefaultCargo.Add(new() { Item = "ripcord-probe-1", Count = 1 });
+        },
+        () =>
+        {
+            scoutHold.PayloadCapacity = payload;
+            scoutHold.DefaultCargo.RemoveAt(lines);
+        }
+    );
+}
+
 var scout = stock.Hulls.Single(h => h.Id == "scout");
 Check(
     scout.ClassId == 0
