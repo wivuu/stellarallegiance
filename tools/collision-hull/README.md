@@ -230,6 +230,10 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
   `dock_fill=30.5` plus `dock_fill_enclosed` for its one open gallery, whose walls slope. `seal_gap=1.5` stops
   the exterior flood at openings narrower than that, because slits in the art lead into its lower blade; without
   it the blade bakes as a shell with an open belly, and the four validations still pass.
+- `client/assets/bases/ic_tactical.glb` (Tactical Center; `MODEL_PRESETS["ic_tactical"]`) — sha256
+  `0ba777bfb522512611a17b0e7a6897309299b9ebee7ac4913eb256c6da9318eb`, 25 parts.
+  `dock_fill=41.1` plus `dock_fill_enclosed` for its one open gallery, whose walls slope. `threshold=0.05`, because
+  the base 0.1 put an invisible wall between the tower's foot and the hangar.
 - `client/assets/bases/ic_teleport.glb` (Teleport Receiver; no model preset, it has no docking doors) — sha256
   `1708fb70fc810ac55da7da0c5eeb022f3f4884277ba378813809027f6414ac45`, 17 parts. The bowl stays open; the thin needles have no collision.
 

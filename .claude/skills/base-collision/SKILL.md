@@ -55,6 +55,8 @@ sha256 `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, **26 
 `ic_expansion.glb` (Expansion, sha256 `28eac725c8f6ba193709475c7eef04e2695e2ae7f236c8cf6d2e3a47bb4b372e`, **15 parts**) uses `dock_fill=30.5`, `dock_fill_enclosed` and
 `seal_gap=1.5`: slits in the art lead into its lower blade, which otherwise bakes hollow with an open belly
 while all four validations pass. Probe a point deep inside each big part of a new station in CollisionTest.
+`ic_tactical.glb` (Tactical Center, sha256 `0ba777bfb522512611a17b0e7a6897309299b9ebee7ac4913eb256c6da9318eb`, **25 parts**) uses `threshold=0.05`, `dock_fill=41.1` and
+`dock_fill_enclosed`: the base 0.1 threshold put an invisible wall between its tower's foot and the hangar.
 The server's `.simmodel` sidecar cache self-heals on SHA change.
 
 ## What the base bake produces

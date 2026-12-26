@@ -766,6 +766,51 @@ if (glbPath is not null)
 }
 
 // ---------------------------------------------------------------------------------------------
+// REAL ic_tactical.glb (the Tactical Center): one gallery under a slanted pylon, in at the green mouth
+// and out at the red one, baked solid, with open air between the hangar and the parts above it.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "ic_tactical.glb");
+    // Authored frame: +Z is up and ships leave along +Y; one mesh unit is one world unit.
+    var station = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_tactical.glb: compound sub-hulls baked (got {station.Hulls.Count})", station.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_tactical.glb: drawn at the modelled size (longest axis {station.LongestAxis:0.##})",
+        MathF.Abs(station.LongestAxis - 125.16f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(station.Hardpoints, 1f).Length;
+    Check($"ic_tactical.glb: one docking door (got {doorCount})", doorCount == 1);
+    var exits = station.Hardpoints.Where(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)).ToArray();
+    Check($"ic_tactical.glb: one launch point (got {exits.Length})", exits.Length == 1);
+    bool Hits(Vec3 p, float r) => station.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    if (exits.Length == 1)
+    {
+        Vec3 launch = Vec3.Normalize(exits[0].Forward * -1f); // a node's forward points back into the bay
+        Check("ic_tactical.glb: ships leave out of the red mouth", launch.Y > 0.999f);
+        bool clear = true;
+        for (float t = CollisionConfig.ShipRadius + 1.5f; t <= 90f; t += 0.5f)
+            clear &= !Hits(exits[0].Pos + launch * t, CollisionConfig.ShipRadius);
+        Check("ic_tactical.glb: the way out is clear", clear);
+        Check("ic_tactical.glb: the gallery is solid", Hits(exits[0].Pos - launch * 15f, 0.1f));
+    }
+    Vec3[] inside =
+    [
+        new(0f, -25f, 12f), // wedge, upper shell
+        new(0f, -25f, -0.5f), // wedge, lower shell
+        new(0f, 30f, 10.5f), // neck
+        new(20f, 34f, -1f), // pylon
+        new(0f, 52.8f, 25f), // tower above the collar
+        new(0f, 52.8f, -4f), // tower below it
+    ];
+    Check("ic_tactical.glb: hull, neck, pylon and tower are solid", inside.All(p => Hits(p, 0.1f)));
+    Check(
+        "ic_tactical.glb: the air under the wedge, the neck and the tower is open",
+        !Hits(new Vec3(0f, -25f, -10f), 3f) && !Hits(new Vec3(0f, 30f, -5f), 3f) && !Hits(new Vec3(-2f, 52.8f, -18f), 3f)
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // REAL ic_teleport.glb (the Teleport Receiver): no docking doors, one arrival point at the lens
 // centre facing out of the dish, and a bowl whose collision stays open along that axis.
 // ---------------------------------------------------------------------------------------------

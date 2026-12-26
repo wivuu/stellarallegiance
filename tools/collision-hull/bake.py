@@ -789,6 +789,10 @@ MODEL_PRESETS = {
     # matching plane at the red mouth. Slits under 1 unit wide lead into its lower blade, which baked as
     # a shell with an open belly until seal_gap closed them.
     "ic_expansion": dict(dock_fill=30.5, dock_fill_enclosed=True, seal_gap=1.5),
+    # Tactical: one open gallery with sloped walls, 41.1 units from the green mouth's face plane to the
+    # matching plane at the red mouth. The base 0.1 threshold bridged the open air between the tower's
+    # foot and the hangar.
+    "ic_tactical": dict(threshold=0.05, dock_fill=41.1, dock_fill_enclosed=True),
 }
 
 
