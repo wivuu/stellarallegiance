@@ -24,7 +24,7 @@ Core deterministic physics system shared between server and client for ship move
 - **Key Files:** 
   - `shared/FlightModel.cs` — deterministic physics (shared across server/client); also the canonical `Vec3.Dot/Normalize/NormalizeOrZero/NormalizeOr` and `MathUtil.Clamp1` helpers (single copies since 2026-09-09 — never re-add private duplicates, they must stay bit-identical)
   - `client/scripts/PredictionController.cs` — client-side input prediction and reconciliation
-  - `server/Sim/Simulation.cs` — authoritative server simulation loop (30 Hz tick); partial family: `.Firing.cs` (TryFire/ResolveDueShots/base damage), `.Missiles.cs`, `.Collisions.cs`, `.Warp.cs`, `.Vision.cs`, `.Pig.cs`, `.Constructors.cs`, `.Mining.cs`, `.Orders.cs`, `.Research.cs`, `.Scoring.cs`, `.Mines.cs`, `.Chaff.cs`, `.Probes.cs`, `.Avoidance.cs`
+  - `server/Sim/Simulation.cs` — authoritative server simulation loop (30 Hz tick); partial family: `.Firing.cs` (TryFire/ResolveDueShots/base damage), `.Missiles.cs`, `.Collisions.cs`, `.Warp.cs`, `.Vision.cs`, `.Pig.cs`, `.Constructors.cs`, `.Mining.cs`, `.Orders.cs`, `.Research.cs`, `.Scoring.cs`, `.Mines.cs`, `.Chaff.cs`, `.Probes.cs`, `.Avoidance.cs`, `.Ripcord.cs`
   - `client/scripts/GameNetClient.cs` — connection lifecycle, Send API, socket I/O; frame application lives in `client/scripts/net/FrameApplier.cs` (per-message handlers + streamed state) and `client/scripts/net/DefsApplier.cs` (MsgDefs → DefRegistry mirror)
 - **Related:** [[SimTick]], [[Held-Input Replay]]
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
@@ -122,6 +122,30 @@ Server-side hands-off navigation for player ships (protocol v30), reusing the PI
 - **Related:** [[Flight Model]], [[PigBrain]], [[Client Prediction]], [[SimTick]]
 - **Notes:** Follow-authority (not client-replicated steering) because bit-identical target/fog/rock state client-side is impossible; input latency is irrelevant hands-off, only smoothness matters. The engaged flag broadcasts to all viewers (shared record scratch — accepted v1 leak). ~~Cross-sector routing is single-hop only~~ (multi-hop since Stage-4 mining: the `CrossSector` leg routes via `World.NextGateTo`). *Deferred: enemy-ghost tracking through fog; reuse for constructors.*
 
+### Ripcord
+The jump (default **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
+gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
+multiplier. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
+`min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
+(a base 1, a probe 1.5 unless it authors its own) × the team's `RipcordTime` attribute.
+- **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
+  trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
+- **Receiver lost:** another in the same sector takes over and the countdown can only get longer; with none, it cancels.
+- **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
+  chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.
+- **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod) and every computer-flown ship.
+- **Receivers:** both garrison tiers, the **Teleport Receiver** station (base type 8, class `ripcord`, no launching or
+  docking: `DockRules.ClassAllowed`) and the Ripcord Probe (cargo 7). `dev-ripcord` unlocks the last two.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Ripcord.cs` — request, target pick, countdown, arrival; `server/Content/core/world.yaml` `ripcord:` — tuning
+  - `shared/Defs.cs` — the countdown formula and `RipcordMult`/`ProbeRipcordMult`; `shared/Net/Messages.cs` — `RipcordMessage` (client → server), `RipcordFxMessage` (fog-gated: a viewer is told only of the end it can see); `ShipRecord.RipcordLeft` — countdown in 0.2 s steps
+  - `client/scripts/ShipController.cs` — R, cancel, `CanRipcordTo`; `client/scripts/TargetMarkers.cs` — the HUD countdown
+  - `client/scripts/RipcordFx.cs` — charge sparks, the collapse into a point, the arrival; `client/scripts/ui/JumpWarp.cs` — the screen bend (setting JUMP DISTORTION); preview with `FxShowcase --fx=ripcord --fx-view=leave|arrive|probe|chase|pilot`
+  - `tests/RipcordTest`; live: `--ripcord-test` (cancel, jump within a sector, jump home) and `--receiver-test` (`ShipController.ReceiverTest.cs`: research, build a receiver, jump to it, jump to a probe; about 6 minutes)
+- **Related:** [[Autopilot / AutoSteer]], [[Recon Probe]], [[Constructor (AI base-builder drone) & per-type Bases]], [[Cloak]], [[World Tuning Blocks]]
+- **Notes:** Protocol 48. Inputs are stamped a few ticks ahead, so a request waits up to 1/3 s for neutral controls before it is refused. No `_rng` draw anywhere in it.
+
 ### Rock Class / Ore (Mining)
 Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` (Carbonaceous / Silicon / Uranium / Helium3, append-only in `shared/Defs.cs`) chosen by a **per-sector deterministic selection pass** — per-rock derived hashes (`Mix(seed, rock.Id)`), never extra draws on the shared world `DetRng` stream, so pinned-seed layouts stay byte-identical (guard-tested golden). Only **Helium-3** is harvestable: each He3 rock rolls an ore capacity (radius-cubed volume factor × world/map richness knobs) and **shrinks volume-proportionally** as it's mined down to a floor fraction, through the single seam `World.SetOreRemaining` (recomputes `CurrentRadius`, re-scales the collision body, flags the change). Live shrink streams as `MsgRockUpdate` (on-change only; fog on → per-team, discovered rocks only); Welcome/Reveal rock statics carry class + current radius + ore % so late joiners are never stale. **A rock's mesh/texture now reflects its class**: after the class pass, `World.AssignVariants` overwrites each rock's cosmetic `Variant` with one from that class's pool (`AsteroidShapes.VariantForClass`, keyed on the same per-rock `OreMix` hash — never the shared RNG, so positions stay byte-stable), and the rare **special** rocks (Carbonaceous/Silicon/Uranium — not He3) are landmark-**oversized** by `SpecialRockRadiusMult` (stock 3×). Each of the 5 classes owns a pool of `tools/asteroid-gen` variants sharing that class's PBR "kind" (He3 = pale-cyan crystal, Regolith = dull grey-brown dust, Uranium = green-steel, Silicon = tan, Carbonaceous = charcoal). The client stays dumb (loads the streamed variant name); the server's collision hull keys off the same class-derived `Variant`, so hull and visual match.
 - **Frequency:** Domain-specific
@@ -174,6 +198,8 @@ parallel `BaseHealth`/`ResearchByBase` are APPEND-ONLY so indices never shift). 
 the owning team's fog reveal log (fog-off: a broadcast `BuildBaseReveal`). **Win condition reworked**: a
 per-type `WinCondition` flag (the `start` ability, garrison-only) — a team loses only when ALL its
 win-condition bases die, so a destroyed outpost never ends the match.
+**A Teleport Receiver is built on its side**: `World.SideFacing` turns the model so its dish faces a random direction in the
+sector plane, picked when construction finishes. `BaseSite` carries that rotation, and collision, fire and arrivals follow it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Constructors.cs` — the drone (FSM Idle→ToRock→Aligning→Approaching→Sinking→Building, buy/charge, brain+steering, completion, orders, build-stream view)
@@ -396,8 +422,11 @@ and drops a probe just ahead of the ship, granting its team an unoccluded vision
     sphere viewer into `Simulation.Vision.cs`'s `CaptureVisionInput` (no new worker code path)
   - `server/Net/Protocol.cs` — `MsgProbes=18` (owner-team-only, minefield-style cadence), `MsgProbeGone=19`
   - `client/scripts/ProbeView.cs` — stationary GLB visual (`assets/probes/<ModelName>.glb`), team-tinted fallback
-- **Related:** [[Fog of War (Team Vision)]], [[Minefield]], [[Chaff]], [[Expendables]]
-- **Notes:** Proto v23: `WeaponKind.Probe` dispenser, ammo/cadence rides the same D6/D9 seam as chaff/mine
+- **Related:** [[Fog of War (Team Vision)]], [[Minefield]], [[Chaff]], [[Expendables]], [[Ripcord]]
+- **Notes:** Proto v23: `WeaponKind.Probe` dispenser, ammo/cadence rides the same D6/D9 seam as chaff/mine.
+  Two lines share the ONE probe bay, the EWS Probe and the Ripcord Probe (a [[Ripcord]] receiver). A ship
+  carries one or the other (`ShipSim.ProbeCargoId`, `ShipLoadoutRecord.ProbeCargoId`): a spawn asking for
+  both falls back to the hull's default hold, and the hangar swaps one for the other.
 
 ### Salvage (dropped items)
 The Allegiance treasure loop. When a combat hull dies, every piece it still carried rolls
@@ -995,7 +1024,7 @@ Server-driven content authoring: gameplay/balance values (hulls, weapons, techs,
 - **Notes:** Patchless runtime streaming; no client fallback (client holds authority until defs load)
 
 ### World Tuning Blocks
-Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (collision damage + boundary hazard), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). NEVER streamed — no protocol impact.
+Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (collision damage + boundary hazard), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `ripcord:` (countdown, target multipliers, arrival spacing, drift; its `min-distance` is the one value here that IS streamed), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). Not streamed (except `ripcord.min-distance`) — no protocol impact.
 - **Frequency:** Common (any sim-balance sweep)
 - **Key Files:**
   - `server/Content/core/world.yaml` — authored values (stock = documented defaults); standalone, not a manifest fragment

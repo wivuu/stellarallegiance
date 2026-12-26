@@ -177,22 +177,11 @@ YAML, so it lands in the existing seams without rework.
     players either undock or at least one player joins as a gunner (take control of a turret).
     *Note: `Simulation.Pig.cs` has **no** suite and every existing suite sets `PigsEnabled=false`
     for determinism — this is the first work to land on that surface.*
-- ☐ **Ripcord** — allows specific types of ships (with the ability) to jump to a specific location
-  in a sector after a brief, configurable, delay.
-  - When the player picks the sector to teleport to, the ship will pick a ripcordable device (either
-    a probe or a teleport base) in that sector.
-  - The player yields control of the ship, and is exposed/vulnerable to damage for a length of time
-    based on yaml config + a configurable target multiplier (i.e. probes take longer to ripcord to).
-  - While preparing to ripcord, display a visual countdown and very slowly list/spin in a circle
-    until the countdown reaches zero, then transport instantly.
-  - If the player interrupts the autopilot-ripcord (thrust, fire, steer etc), control is yielded
-    back and the countdown cancels.
-  - Show a visual flash as the user leaves and enters the sector via teleport/ripcord.
-  - Should server-force a decloak the instant a ship ripcords (Allegiance drops the cloak on
-    ripcord, `cloakIGC.cpp`) — not wired: the equipment PR (2026-09-27) shipped the cloak toggle
-    itself but not this interaction, since Ripcord doesn't exist yet either.
-  - *Ripcord is warp-with-a-countdown-and-an-interrupt, and `Simulation.Warp.cs` has no dedicated
-    suite — a warp-transition suite is the natural precursor.*
+- ✅ **Ripcord** (issue #95, PR #132, protocol 48) — a countdown jump to a garrison, a Teleport Receiver or a
+  ripcord probe, scaled per hull and per target. It drops the cloak, and any control input cancels it. Suite:
+  `tests/RipcordTest`. Detail: [`GLOSSARY.md` → *Ripcord*](../GLOSSARY.md).
+  - ☐ The ripcord probe still wears the EWS probe's model.
+  - ☐ Voice lines wait for the decision on issue #105.
 - ☐ **[M] Per-ship part restrictions** — let YAML flexibly restrict which guns and missile racks fit
   which ships, e.g. scouts can't carry bomber missiles and the nanite is scout-only. Today the
   weapon's CATEGORY is the only gate (`HardpointDef.MountAccepts`, `shared/Defs.cs:97`: any gun fits
@@ -462,8 +451,8 @@ when someone pushes a version tag — which is also the moment the fleet begins 
   misinforms.
 - ☐ **[M] The two real coverage holes** — `Simulation.Pig.cs` has no suite at all (every existing
   suite sets `PigsEnabled=false` for determinism, and PIGs default OFF via `SIM_PIGS`), and
-  `Simulation.Warp.cs` has no dedicated suite. Both are precursors to named roadmap items above (the
-  PIG bomber launch gate; Ripcord). Separately, ~48.5k lines of Godot client C# have no automated
+  `Simulation.Warp.cs` has no dedicated suite. The first is the precursor to a named roadmap item
+  above (the PIG bomber launch gate). Separately, ~48.5k lines of Godot client C# have no automated
   coverage of any kind — only 8 client files are linked into any suite.
 - ☐ **Known accepted risk, not a bug** — a release does not run the launcher or server update e2e. If
   either updater breaks, installed copies stay on that version until reinstalled by hand. Run

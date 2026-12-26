@@ -39,6 +39,7 @@ table blindly after edits):
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
 | 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo) | launchers | 0 |
+| 34 | ripcord-probe dispenser (cargo-id 7; shares the one probe bay with the EWS line, and must stay listed AFTER it, because the first probe launcher names the default line) | launchers | 0 |
 
 Tier-2/3 ids (18–32) are the appended higher tiers of each line, chained via
 `obsoleted-by-techs`/`successor-part-id`; dispenser tiers 2/3 carry no `cargo-id` (spawn resolution
@@ -127,7 +128,7 @@ Every armed hull must satisfy, or the server **refuses to boot**
 sum(mounted weapon/launcher mass)  +  sum(default-cargo count × expendable mass)   ≤   payload-capacity
 ```
 
-Stock expendable masses: prox-mine 1, counter 1, ews-probe 2, fuel-pod 1, mrm-seeker 4,
+Stock expendable masses: prox-mine 1, counter 1, ews-probe 2, ripcord-probe 2, fuel-pod 1, mrm-seeker 4,
 mrm-quickfire 3, srm-dumbfire 4, srm-anti-base 6 (only the `default-cargo`-dispensed items count here —
 magazine ammo rides free inside its launcher). Fuel pods additionally require the hull to model fuel
 (`max-fuel > 0`) — authoring them on a fuel-less hull refuses boot. When you add or up-mass a weapon, **either raise `payload-capacity` to keep
@@ -180,6 +181,13 @@ base enters only through the **largest docking door** (side doors stay small-shi
 reject) + `ResolveOwnBaseDock` (dock). An unknown keyword fails YAML enum parse at boot; authoring it
 on a hull with no `class-id` is a `CoreValidator` error. Distinct from `required-techs` (team-wide
 unlock) — this gates WHERE, not WHETHER.
+
+## Ripcord (`ripcord-multiplier`)
+
+A hull's `ripcord-multiplier` scales its ripcord countdown: `ripcord.base-delay-seconds` (world.yaml, 10 s) × hull ×
+target × team attribute. Omitted = 1. Stock values are Allegiance's per-hull seconds ÷ 10: scout and bomber 1.0, enh
+fighter 0.9, adv fighter 0.8, devastator 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod), and
+authoring both fails boot. GLOSSARY "Ripcord".
 
 ## Verify
 
