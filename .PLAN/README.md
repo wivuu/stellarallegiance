@@ -180,7 +180,6 @@ YAML, so it lands in the existing seams without rework.
 - ✅ **Ripcord** (issue #95, PR #132, protocol 48) — a countdown jump to a garrison, a Teleport Receiver or a
   ripcord probe, scaled per hull and per target. It drops the cloak, and any control input cancels it. Suite:
   `tests/RipcordTest`. Detail: [`GLOSSARY.md` → *Ripcord*](../GLOSSARY.md).
-  - ☐ The ripcord probe still wears the EWS probe's model.
   - ☐ Voice lines wait for the decision on issue #105.
 - ☐ **[M] Per-ship part restrictions** — let YAML flexibly restrict which guns and missile racks fit
   which ships, e.g. scouts can't carry bomber missiles and the nanite is scout-only. Today the

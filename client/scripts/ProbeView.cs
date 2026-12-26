@@ -30,7 +30,24 @@ public partial class ProbeView : Node3D
     public float RipcordMult { get; private set; }
 
     // Its ripcord energy, 0..100 % of RipcordEnergy (0 = it needs none). The server re-sends it as it refills.
-    public byte RipcordCharge { get; set; } = 100;
+    public byte RipcordCharge
+    {
+        get => _ripcordCharge;
+        set
+        {
+            _ripcordCharge = value;
+            if (_chargeGlow != null)
+                _chargeGlow.EmissionEnergyMultiplier = _fullGlow * Mathf.Lerp(MinGlow, 1f, value / 100f);
+        }
+    }
+
+    private byte _ripcordCharge = 100;
+
+    // This probe's own copy of the model's "Charge" material (the ripcord probe's lens), dimmed as it drains.
+    private const float MinGlow = 0.05f;
+    private StandardMaterial3D? _chargeGlow;
+    private float _fullGlow;
+
     public float RipcordEnergy { get; private set; }
 
     // Whether it can take a hull of this ripcord-cost now.
@@ -46,7 +63,24 @@ public partial class ProbeView : Node3D
         HitRadius = def is { ProbeHitRadius: > 0f } ? def.ProbeHitRadius : size;
         RipcordMult = def?.ProbeRipcordMult ?? 0f;
         RipcordEnergy = def?.ProbeRipcordEnergy ?? 0f;
-        AddChild(LoadHull(def?.ModelName, team, size));
+        Node3D hull = LoadHull(def?.ModelName, team, size);
+        AddChild(hull);
+        TakeChargeGlow(hull);
+    }
+
+    private void TakeChargeGlow(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } part)
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                if (mesh.SurfaceGetMaterial(i) is StandardMaterial3D { ResourceName: "Charge" } glow)
+                {
+                    _chargeGlow = (StandardMaterial3D)glow.Duplicate();
+                    _fullGlow = glow.EmissionEnergyMultiplier;
+                    part.SetSurfaceOverrideMaterial(i, _chargeGlow);
+                    return;
+                }
+        foreach (Node child in node.GetChildren())
+            TakeChargeGlow(child);
     }
 
     public override void _Process(double delta)

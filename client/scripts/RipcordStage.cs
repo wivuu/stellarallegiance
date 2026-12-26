@@ -24,6 +24,7 @@ public partial class RipcordStage : Node3D
     private Node3D _hull = null!;
     private Aabb _box;
     private RipcordCharge _charge = null!;
+    private ProbeView? _probe;
     private JumpWarp? _warp;
     private WarpFlash? _flash;
     private Vector3 _exit; // where the ship comes out, and which way
@@ -65,10 +66,13 @@ public partial class RipcordStage : Node3D
         if (View == "probe")
         {
             _exit = There;
-            var probe = GlbLoader.Load("res://assets/probes/ews-probe.glb")!;
-            GlbLoader.NormalizeLongestAxis(probe, 4f);
-            probe.Position = There + new Vector3(-9f, -2f, -7f);
-            AddChild(probe);
+            _probe = new ProbeView();
+            AddChild(_probe);
+            _probe.Initialize(
+                There + new Vector3(-7f, -2f, -3f),
+                0,
+                new WeaponDef { ModelName = "ripcord-probe", ProbeModelSize = 7f }
+            );
         }
         else
         {
@@ -148,6 +152,8 @@ public partial class RipcordStage : Node3D
 
     private void Arrive()
     {
+        if (_probe != null)
+            _probe.RipcordCharge = 10; // as after a big ship
         var burst = RipcordBurst.Create(_box.Size.Z, bay: _speed > 20f);
         AddChild(burst);
         burst.Position = _ship.Position;

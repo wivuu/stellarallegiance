@@ -491,8 +491,8 @@ probes:
     load-time: 5.5
     charges-per-pack: 1
     glyph: "◎"
-    model-name: ews-probe    # the EWS mesh for now
-    model-size: 8.0
+    model-name: ripcord-probe
+    model-size: 7.004        # its box, not its reach: the three leaf tips sweep a circle 8 u across
     lifespan: 300
     sight-radius: 1200
     hit-points: 25
