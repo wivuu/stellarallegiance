@@ -7,7 +7,7 @@ using StellarAllegiance.Shared.Net;
 // --receiver-test: plays the whole ripcord path of a normal match as the commander, logging each step: research
 // Ripcord Relays, scout the next sector for a rock, buy a constructor and send it there, ripcord to the finished
 // receiver, then rearm with a ripcord probe, drop it in the third sector and ripcord to that. The autopilot does
-// the flying. Written for the default three-sector map; about 6 minutes at the stock prices and times.
+// the flying, the trips home included: a garrison takes no ripcord. Written for the default three-sector map; about 6 minutes at the stock prices and times.
 // --receiver-test=probe does only the probe part (about 1 minute); the server's content must own ripcord-1 already.
 public partial class ShipController
 {
@@ -74,7 +74,7 @@ public partial class ShipController
                 Next($"picked rock {rock.AsteroidId}, going home");
                 break;
             case 3:
-                if (Jumped(_receiverTestHome))
+                if (Flown(_receiverTestHome))
                     Next("home");
                 break;
             case 4 when _defs!.GetDevelopment(DevIndex()) is { } done && done.GrantedTechIdx.All(Owned):
@@ -96,7 +96,7 @@ public partial class ShipController
                 if (_receiverTestShip == 0)
                     _receiverTestHome = sector; // --receiver-test=probe starts here
                 if (sector != _receiverTestHome)
-                    Jumped(_receiverTestHome);
+                    Flown(_receiverTestHome);
                 else if (pc.ShipId == _receiverTestShip && _receiverTestRetry <= 0)
                 {
                     _receiverTestRetry = 20;
@@ -115,7 +115,7 @@ public partial class ShipController
                 Next("probe down, going home");
                 break;
             case 10:
-                if (Jumped(_receiverTestHome))
+                if (Flown(_receiverTestHome))
                     Next("home");
                 break;
             case 11 when _receiverTestClock > 5:
@@ -139,6 +139,17 @@ public partial class ShipController
         }
 
         void FlyTo(uint to) => _net!.SetAutopilot(1, 3, 0, to, Vector3.Zero);
+
+        // Let the autopilot fly there; true once we are there.
+        bool Flown(uint to)
+        {
+            if (sector != to && _receiverTestRetry <= 0)
+            {
+                _receiverTestRetry = 20;
+                FlyTo(to);
+            }
+            return sector == to;
+        }
 
         // Ask until the countdown runs; true once we are there.
         bool Jumped(uint to)

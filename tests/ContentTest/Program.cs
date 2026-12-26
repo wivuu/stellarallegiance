@@ -926,8 +926,8 @@ Check(
         $"receiver wrong (mult {receiver.RipcordMult}, class {receiverCat.StationClass}, rock {receiverCat.BuildRockClass})"
     );
     Check(
-        stock.Bases.Where(b => b.RipcordMult > 0f).Select(b => b.BaseTypeId).Order().SequenceEqual(new byte[] { 0, 4, 8 }),
-        "ripcord stations are the two garrison tiers and the receiver",
+        stock.Bases.Where(b => b.RipcordMult > 0f).Select(b => b.BaseTypeId).Order().SequenceEqual(new byte[] { 8 }),
+        "the receiver is the only ripcord station (the garrisons are not)",
         $"ripcord stations wrong [{string.Join(",", stock.Bases.Where(b => b.RipcordMult > 0f).Select(b => b.Name))}]"
     );
     Check(

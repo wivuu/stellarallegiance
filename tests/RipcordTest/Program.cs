@@ -29,11 +29,15 @@ const byte Sector = RipcordMessage.ModeSector;
 const byte Nearest = RipcordMessage.ModeNearest;
 const byte Cancel = RipcordMessage.ModeCancel;
 
-Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false)
+Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false, bool garrisons = true)
 {
     var c = ContentLoader.Load(stockPath, worldPath);
     foreach (var t in new[] { "supremacy-1", "ripcord-1" })
         c.Start.BaseTechs.Add(t);
+    // No stock garrison takes a ripcord, but the ability is content: give it to them here, so the tests have a
+    // receiver with launch bays. Section 0 checks the stock rule.
+    foreach (var b in c.Bases.Where(b => b.BaseTypeId is 0 or 4))
+        b.RipcordMult = garrisons ? c.World.Ripcord.StationMultiplier : 0f;
     tune?.Invoke(c);
     var world = new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
     var sim = new Simulation(world, c)
@@ -125,6 +129,32 @@ int TicksToJump(Simulation sim, int client, byte mode, uint sector, int max = 20
 }
 
 float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+// ---- 0. Without the ability a garrison is never a destination -------------------------------------------
+{
+    var sim = BootSim(garrisons: false);
+    uint home = sim.World.Bases.First(b => b.Team == 0).SectorId;
+    var s = Spawn(sim, 1);
+    sim.EnqueueRipcord(1, Nearest, 0);
+    var nearest = Run(sim, 1, 5);
+    sim.EnqueueRipcord(1, Sector, home);
+    var named = Run(sim, 1, 5);
+    Check(
+        s.RipEndTick == 0
+            && nearest.Contains("No ripcord receiver in reach.")
+            && named.Contains("No ripcord receiver in that sector."),
+        "a garrison without the ripcord ability is refused, nearest or by sector",
+        $"garrison was offered ({Say(nearest)}; {Say(named)})"
+    );
+    ulong receiver = sim.World.CreateBase(0, Receiver, home, new Vec3(0f, 5000f, 0f));
+    sim.EnqueueRipcord(1, Nearest, 0);
+    sim.Step();
+    Check(
+        s.RipEndTick != 0 && s.RipTargetIsBase && s.RipTargetId == receiver,
+        "and a receiver beside it is the one picked",
+        $"picked {s.RipTargetId}, wanted {receiver}"
+    );
+}
 
 // ---- 1. Garrison: the countdown length, the drift, and the arrival out of a launch bay ----------------
 {

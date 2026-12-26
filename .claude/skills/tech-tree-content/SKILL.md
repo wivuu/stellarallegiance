@@ -42,9 +42,9 @@ server/Content/core/*.yaml            authored bundle (manifest-driven, kebab-ca
   system (`AttributeResolver`, developments' `attributes:`) is now wired into the sim
   (`Simulation.cs`, gated by an `AttributesEnabled` kill-switch for tests).
 - **Ripcord receivers**: a station or probe becomes one with `abilities: [ripcord]`; its `ripcord-multiplier` replaces
-  the default for its kind in world.yaml's `ripcord:` block. Stock: both garrison tiers, `teleport-receiver`
-  (base-type-id 8, `class: ripcord` = no launching or docking) and `ripcord-probe-1` (cargo-id 7). `dev-ripcord` grants
-  the `ripcord-1` tech that unlocks the last two. GLOSSARY "Ripcord".
+  the default for its kind in world.yaml's `ripcord:` block. Stock: `teleport-receiver`
+  (base-type-id 8, `class: ripcord` = no launching or docking) and `ripcord-probe-1` (cargo-id 7), not the garrisons.
+  `dev-ripcord` grants the `ripcord-1` tech that unlocks both. GLOSSARY "Ripcord".
 - **Development `group:`** is a free-text cluster label the Research tab groups nodes by — not
   wire data, purely a client display grouping. Stock values: `SHIPS`, `UPGRADES`, `WEAPONS`, and
   `EQUIPMENT` (the shield/afterburner/cloak research lines in `developments.yaml`, each `tech-only:

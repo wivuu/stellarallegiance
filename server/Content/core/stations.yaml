@@ -25,7 +25,7 @@ stations:
     # Fog-of-war vision: an unoccluded sphere the garrison contributes to its team from tick 0.
     vision-sphere-radius: 3600
     radar-signature: 2.5   # a base is seen from far away
-    abilities: [start, restart, ripcord]   # ripcord = ships can jump to it (world.yaml ripcord:)
+    abilities: [start, restart]   # add `ripcord` to let ships jump to it (world.yaml ripcord:)
     research-slots: 1      # concurrent research orders this base can run (0 => 1 at projection)
     required-capabilities: [base]
     successor-station-id: garrison-str   # dev-upgrade-garrison swaps this base to Garrison (Str)
@@ -47,7 +47,7 @@ stations:
     max-armor: 2500        # IGC Garrison (Str) 25000 x0.1 kept-magnitude
     vision-sphere-radius: 4500
     radar-signature: 2.5
-    abilities: [start, restart, ripcord]   # still the win-condition base
+    abilities: [start, restart]   # still the win-condition base
     research-slots: 1
     required-techs: [garrison-str]
 

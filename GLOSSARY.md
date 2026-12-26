@@ -142,15 +142,16 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
 - **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
   chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.
 - **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod) and every computer-flown ship.
-- **Receivers:** both garrison tiers, the **Teleport Receiver** station (base type 8, class `ripcord`, no launching or
-  docking: `DockRules.ClassAllowed`) and the Ripcord Probe (cargo 7). `dev-ripcord` unlocks the last two.
+- **Receivers:** the **Teleport Receiver** station (base type 8, class `ripcord`, no launching or docking:
+  `DockRules.ClassAllowed`) and the Ripcord Probe (cargo 7), both unlocked by `dev-ripcord`. Any station becomes one
+  with `ripcord` in its `abilities` (`stations.yaml`); the garrisons don't have it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Ripcord.cs` — request, target pick, countdown, arrival; `server/Content/core/world.yaml` `ripcord:` — tuning
   - `shared/Defs.cs` — the countdown formula and `RipcordMult`/`ProbeRipcordMult`; `shared/Net/Messages.cs` — `RipcordMessage` (client → server), `RipcordFxMessage` (fog-gated: a viewer is told only of the end it can see); `ShipRecord.RipcordLeft` — countdown in 0.2 s steps
   - `client/scripts/ShipController.cs` — R, cancel, `CanRipcordTo`; `client/scripts/TargetMarkers.cs` — the HUD countdown
   - `client/scripts/RipcordFx.cs` — charge sparks, the collapse into a point, the arrival; `client/scripts/ui/JumpWarp.cs` — the screen bend (setting JUMP DISTORTION); preview with `FxShowcase --fx=ripcord --fx-view=leave|arrive|probe|chase|pilot`
-  - `tests/RipcordTest`; live: `--ripcord-test` (cancel, jump within a sector, jump home) and `--receiver-test` (`ShipController.ReceiverTest.cs`: research, build a receiver, jump to it, jump to a probe; about 6 minutes)
+  - `tests/RipcordTest`; live: `--ripcord-test` (cancel, jump within a sector, jump home; needs content whose garrison has the `ripcord` ability) and `--receiver-test` (`ShipController.ReceiverTest.cs`: research, build a receiver, jump to it, jump to a probe; about 6 minutes)
 - **Related:** [[Autopilot / AutoSteer]], [[Recon Probe]], [[Constructor (AI base-builder drone) & per-type Bases]], [[Cloak]], [[World Tuning Blocks]]
 - **Notes:** Protocol 48. Inputs are stamped a few ticks ahead, so a request waits up to 1/3 s for neutral controls before it is refused. No `_rng` draw anywhere in it.
 

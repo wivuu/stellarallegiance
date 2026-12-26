@@ -177,7 +177,7 @@ YAML, so it lands in the existing seams without rework.
     players either undock or at least one player joins as a gunner (take control of a turret).
     *Note: `Simulation.Pig.cs` has **no** suite and every existing suite sets `PigsEnabled=false`
     for determinism — this is the first work to land on that surface.*
-- ✅ **Ripcord** (issue #95, PR #132, protocol 48) — a countdown jump to a garrison, a Teleport Receiver or a
+- ✅ **Ripcord** (issue #95, PR #132, protocol 48) — a countdown jump to a Teleport Receiver or a
   ripcord probe, scaled per hull and per target. It drops the cloak, and any control input cancels it. Suite:
   `tests/RipcordTest`. Detail: [`GLOSSARY.md` → *Ripcord*](../GLOSSARY.md).
   - ☐ Voice lines wait for the decision on issue #105.

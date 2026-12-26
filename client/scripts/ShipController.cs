@@ -218,7 +218,8 @@ public partial class ShipController : Node
     }
 
     // --ripcord-test: fly clear of the home base, start a ripcord and cancel it, ripcord back to the base (a
-    // jump within the sector), then go through the nearest gate and ripcord home again (a jump between sectors), logging each step.
+    // jump within the sector), then go through the nearest gate and ripcord home again (a jump between sectors),
+    // logging each step. The server's content must give the garrison the `ripcord` ability; the stock one has none.
     private bool _ripcordTest;
     private int _ripcordTestStep; // 0 fly clear, 1 first countdown, 2 to the gate, 3 settle, 4 second countdown, 5 done
     private double _ripcordTestClock;
