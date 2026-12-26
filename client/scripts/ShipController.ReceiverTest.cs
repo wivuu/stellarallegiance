@@ -7,7 +7,8 @@ using StellarAllegiance.Shared.Net;
 // --receiver-test: plays the whole ripcord path of a normal match as the commander, logging each step: research
 // Ripcord Relays, scout the next sector for a rock, buy a constructor and send it there, ripcord to the finished
 // receiver, then rearm with a ripcord probe, drop it in the third sector and ripcord to that. The autopilot does
-// the flying. Written for the default three-sector map; about 5 minutes at the stock prices and times.
+// the flying. Written for the default three-sector map; about 6 minutes at the stock prices and times.
+// --receiver-test=probe does only the probe part (about 1 minute); the server's content must own ripcord-1 already.
 public partial class ShipController
 {
     private const byte ReceiverBaseType = 8;
@@ -23,9 +24,26 @@ public partial class ShipController
     private ulong _receiverTestRock;
     private ulong _receiverTestShip;
     private uint _receiverTestHome;
+    private Vector3? _receiverTestLookAt;
 
     private bool ReceiverTestDropsProbe => _receiverTest && _receiverTestStep == 9;
     private bool ReceiverTestCarriesProbe => _receiverTest && _receiverTestStep >= 7;
+
+    // What AutoInput flies during the test: nothing (the autopilot does), except the probe drop and the last look.
+    private ShipInputState ReceiverTestInput()
+    {
+        if (_receiverTestLookAt is not { } at || _world.Ships.LocalShip is not { } ship)
+            return new ShipInputState { DropProbe = ReceiverTestDropsProbe };
+        var (p, q) = (ship.GlobalPosition, ship.GlobalBasis.GetRotationQuaternion());
+        return AutoSteer.SteerToPoint(
+            new Vec3(p.X, p.Y, p.Z),
+            new Quat(q.X, q.Y, q.Z, q.W),
+            new Vec3(at.X, at.Y, at.Z),
+            turnGain: 3f,
+            thrustWhenFacing: 0f,
+            avoid: (_, dir) => dir
+        );
+    }
 
     private void TickReceiverTest(PredictionController pc, double delta)
     {
@@ -75,6 +93,8 @@ public partial class ShipController
                 }
                 break;
             case 7 when _receiverTestClock > 5:
+                if (_receiverTestShip == 0)
+                    _receiverTestHome = sector; // --receiver-test=probe starts here
                 if (sector != _receiverTestHome)
                     Jumped(_receiverTestHome);
                 else if (pc.ShipId == _receiverTestShip && _receiverTestRetry <= 0)
@@ -100,7 +120,11 @@ public partial class ShipController
                 break;
             case 11 when _receiverTestClock > 5:
                 if (Jumped(ReceiverTestProbe))
-                    Next($"arrived at the probe, {(MyProbe() is { } p ? Gap(p) : "which is gone")}. DONE");
+                    Next($"arrived at the probe, {(MyProbe() is { } p ? Gap(p) : "which is gone")}");
+                break;
+            case 12 when _receiverTestClock > 1 && MyProbe() is { } used:
+                _receiverTestLookAt = used.GlobalPosition; // turn around and look at it
+                Next($"the probe is at {used.RipcordCharge}% energy. DONE");
                 break;
         }
 

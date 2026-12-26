@@ -45,4 +45,11 @@ public record Probe : Expendable
     /// <c>ripcord</c> ability; 0/omitted takes the world's <c>ripcord.probe-multiplier</c>
     /// (projected onto WeaponDef.ProbeRipcordMult).</summary>
     public double RipcordMultiplier { get; set; }
+
+    /// <summary>Energy the probe holds for ripcords; each arriving ship takes its hull's ripcord-cost. It
+    /// deploys full. 0/omitted = it never runs out (projected onto WeaponDef.ProbeRipcordEnergy).</summary>
+    public double RipcordEnergy { get; set; }
+
+    /// <summary>Ripcord energy regained per second (projected onto WeaponDef.ProbeRipcordRecharge).</summary>
+    public double RipcordRecharge { get; set; }
 }

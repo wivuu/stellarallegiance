@@ -26,7 +26,7 @@ public sealed class ProbeRenderer : IProbeQuery
     private readonly Dictionary<ulong, ProbeView> _probes = new();
 
     // Scratch reused by Visible() so the per-frame HUD marker pass allocates nothing.
-    private readonly List<(Vector3 Pos, byte Team)> _probeScratch = new();
+    private readonly List<ProbeView> _probeScratch = new();
 
     public ProbeRenderer(Node3D container, DefRegistry defs, SectorView sectors, CollisionWorld collision, IEffectSink fx)
     {
@@ -42,13 +42,17 @@ public sealed class ProbeRenderer : IProbeQuery
 
     public void NetUpsert(Probe row)
     {
-        if (_probes.ContainsKey(row.ProbeId))
-            return; // stationary — nothing to update on a resend
+        if (_probes.TryGetValue(row.ProbeId, out var known))
+        {
+            known.RipcordCharge = row.RipcordCharge; // stationary: nothing else changes on a resend
+            return;
+        }
         Vector3 pos = new(row.PosX, row.PosY, row.PosZ);
         var def = _defs.GetWeapon(row.WeaponId);
         var pv = new ProbeView { Name = $"Probe_{row.ProbeId}" };
         _container.AddChild(pv);
         pv.Initialize(pos, row.Team, def);
+        pv.RipcordCharge = row.RipcordCharge;
         _sectors.SetNodeSector(pv, row.SectorId);
         _probes[row.ProbeId] = pv;
         // Solid body for the local ship's collision prediction (bounce matches the server's
@@ -91,12 +95,12 @@ public sealed class ProbeRenderer : IProbeQuery
     // set is already owner-team-only plus radar-detected enemy probes, so whatever's here is exactly
     // "deployed by us or nearby and detected" — the marker pass draws it straight, tinted by each probe's
     // owning team. Returns a shared scratch list — read it immediately.
-    public List<(Vector3 Pos, byte Team)> Visible()
+    public List<ProbeView> Visible()
     {
         _probeScratch.Clear();
         foreach (var node in _probes.Values)
             if (node.Visible)
-                _probeScratch.Add((node.GlobalPosition, node.Team));
+                _probeScratch.Add(node);
         return _probeScratch;
     }
 

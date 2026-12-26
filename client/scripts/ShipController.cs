@@ -137,9 +137,14 @@ public partial class ShipController : Node
         && _defs.TryGetShipDef(pc.IsPod ? GameContent.PodClassId : (byte)pc.Class, out var def)
         && def.RipcordMult > 0f;
 
+    // What this hull takes out of a probe it ripcords to.
+    private float RipcordCost(PredictionController pc) =>
+        _defs != null && _defs.TryGetShipDef((byte)pc.Class, out var def) ? def.RipcordCost : 0f;
+
     // Whether a right-click on this sector means "ripcord there": the hull can, and the team has a live
     // receiver in it (one in the ship's own sector must be far enough away). The server decides for real.
-    public bool CanRipcordTo(uint sector)
+    // `ready` leaves out the probes that lack the energy for this hull right now.
+    public bool CanRipcordTo(uint sector, bool ready = false)
     {
         if (_world.Ships.LocalShip is not { } pc || !HullCanRipcord(pc))
             return false;
@@ -159,6 +164,7 @@ public partial class ShipController : Node
             if (
                 probe.Team == pc.Team
                 && probe.RipcordMult > 0f
+                && (!ready || probe.RipcordReady(RipcordCost(pc)))
                 && SectorView.InSector(probe, sector)
                 && FarEnough(probe.Position)
             )
@@ -167,7 +173,7 @@ public partial class ShipController : Node
     }
 
     // Ask the server for a ripcord. It waits a moment for the controls to be let go, and answers a refusal
-    // on the chat line; the two reasons known here show on the HUD at once.
+    // on the chat line; the reasons known here show on the HUD at once.
     public void RequestRipcord(byte mode, uint sector = 0)
     {
         if (_world.Ships.LocalShip is not { } pc)
@@ -181,6 +187,11 @@ public partial class ShipController : Node
         }
         else if (BreaksRipcord(_input))
             ShowRipcordToast("RELEASE CONTROLS TO RIPCORD");
+        else if (mode == RipcordMessage.ModeSector && CanRipcordTo(sector) && !CanRipcordTo(sector, ready: true))
+        {
+            ShowRipcordToast("RIPCORD PROBE RECHARGING");
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
+        }
     }
 
     private void CancelRipcord(PredictionController pc)
@@ -438,6 +449,11 @@ public partial class ShipController : Node
             }
             if (a == "--receiver-test") // ShipController.ReceiverTest.cs
                 _autoFly = _receiverTest = true;
+            if (a == "--receiver-test=probe")
+            {
+                _autoFly = _receiverTest = true;
+                _receiverTestStep = 7;
+            }
             // Ram-prediction measurement harness: fly autofly, but chase + ram the nearest visible remote
             // ship so the local predictor repeatedly resolves genuine ship-vs-ship contacts (two same-team
             // autofly clients on the default weave never touch). Implies the autofly join/spawn flow.
@@ -1438,7 +1454,7 @@ public partial class ShipController : Node
         // autopilot, whose obstacle-avoidance treats the solid aleph as a barrier and orbits its mouth
         // without ever entering the warp-trigger radius) plows the ship straight through the mouth.
         if (RipcordTestHandsOff)
-            return new ShipInputState { DropProbe = ReceiverTestDropsProbe };
+            return _receiverTest ? ReceiverTestInput() : default;
         if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)
         {
             var gates = _world.Alephs.Visible();

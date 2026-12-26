@@ -638,6 +638,7 @@ public sealed class FrameApplier
                 PosY = rec.Pos.Y,
                 PosZ = rec.Pos.Z,
                 TicksLeft = rec.TicksLeft,
+                RipcordCharge = rec.RipcordCharge,
             };
             _probes.Rows[rec.ProbeId] = row;
             _probes.Mark(rec.ProbeId);

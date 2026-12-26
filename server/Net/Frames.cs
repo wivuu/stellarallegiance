@@ -79,7 +79,8 @@ public static class Frames
         return (ushort)Math.Min(left, ushort.MaxValue);
     }
 
-    public static ProbeRecord ProbeRecordOf(Simulation.ProbeSim p, uint tick) =>
+    // `capacity` = the probe def's ProbeRipcordEnergy. Rounded down, so 100 always means full.
+    public static ProbeRecord ProbeRecordOf(Simulation.ProbeSim p, uint tick, float capacity) =>
         new()
         {
             ProbeId = p.ProbeId,
@@ -88,6 +89,7 @@ public static class Frames
             Sector = (ushort)p.SectorId,
             Pos = p.Pos,
             TicksLeft = TicksLeft(p.ExpireAtTick, tick),
+            RipcordCharge = capacity > 0f ? (byte)Math.Clamp(100f * p.RipcordEnergy / capacity, 0f, 100f) : (byte)100,
         };
 
     public static SalvageRecord SalvageRecordOf(Simulation.SalvageSim it, uint tick) =>

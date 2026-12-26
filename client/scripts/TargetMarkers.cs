@@ -873,8 +873,9 @@ public partial class TargetMarkers : Control
     private void DrawProbesPass(Vector2 view)
     {
         PredictionController? probeRef = _world.Ships.LocalShip;
-        foreach (var (pos, team) in _world.Probes.Visible())
+        foreach (var probe in _world.Probes.Visible())
         {
+            var (pos, team) = (probe.GlobalPosition, probe.Team);
             bool friendlyProbe = probeRef != null && team == probeRef.Team;
             bool beyondRange =
                 probeRef != null
@@ -889,7 +890,22 @@ public partial class TargetMarkers : Control
                 friendly: true,
                 hideOffScreen: friendlyProbe && beyondRange && !SectorOverview.Active
             );
+            if (friendlyProbe && probe.RipcordEnergy > 0f)
+                DrawRipcordCharge(probe, pos, probeRef!, view);
         }
+    }
+
+    // A ripcord probe's energy under its glyph, amber while it can't take the hull we fly.
+    private void DrawRipcordCharge(ProbeView probe, Vector3 pos, PredictionController ship, Vector2 view)
+    {
+        if (Cam.IsPositionBehind(pos))
+            return;
+        Vector2 at = Cam.UnprojectPosition(pos);
+        if (!new Rect2(Vector2.Zero, view).HasPoint(at))
+            return;
+        bool ready = _defs.TryGetShipDef((byte)ship.Class, out var hull) && probe.RipcordReady(hull.RipcordCost);
+        string text = $"RIPCORD {probe.RipcordCharge}%";
+        _mk.CenteredText(at, MarkerDraw.GlyphSize + 12f, text, 10, ready ? DesignTokens.Text2 : DesignTokens.Warn);
     }
 
     // Deployed minefields: a hazard-burst glyph over any visible field (own always; enemy once

@@ -14,7 +14,7 @@ public static class Wire
     // One bump per PR to master (a release), never per commit: master ships 47; this branch's step is
     // 48 (ripcord) — ShipRecord.RipcordLeft, RipcordMessage, RipcordFxMessage, ShipClassDef.RipcordMult,
     // WeaponDef.ProbeRipcordMult, BaseDef.RipcordMult, WorldConfigWire.RipcordMinDistance, ShipLoadoutRecord.ProbeCargoId,
-    // BaseStatic.Rot*.
+    // BaseStatic.Rot*, ShipClassDef.RipcordCost, WeaponDef.ProbeRipcordEnergy, ProbeRecord.RipcordCharge.
     public const byte ProtocolVersion = 48;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT" — not on a team). It

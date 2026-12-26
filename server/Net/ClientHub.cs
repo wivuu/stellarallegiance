@@ -2376,7 +2376,7 @@ public sealed partial class ClientHub
         return buf;
     }
 
-    // Build the per-team MsgProbes frame: [18][u8 count] + count x 29-B records. The frame is the
+    // Build the per-team MsgProbes frame: [18][u8 count] + count x 30-B records. The frame is the
     // team's COMPLETE visible probe set (all sectors — a probe is a strategic team asset, not anchor-
     // sector scoped like a minefield), so the client reconciles by omission (ApplyProbes drops any
     // probe absent from the frame). A team sees: its OWN probes always, PLUS enemy probes it can
@@ -2406,7 +2406,7 @@ public sealed partial class ClientHub
         {
             if (!ShouldSend(probes[i]))
                 continue;
-            Protocol.WriteProbe(buf.AsSpan(dst, Protocol.ProbeRecordSize), probes[i], tick);
+            Protocol.WriteProbe(buf.AsSpan(dst, Protocol.ProbeRecordSize), probes[i], tick, _sim.RipcordCapacity(probes[i]));
             dst += Protocol.ProbeRecordSize;
             written++;
         }

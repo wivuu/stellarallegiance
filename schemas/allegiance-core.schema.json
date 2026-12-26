@@ -140,7 +140,7 @@
           },
           "ripcord-cost": {
             "type": "number",
-            "description": "Legacy Core ripcord (emergency warp) money cost (not currently used by the runtime)."
+            "description": "Energy this hull takes out of a ripcord probe when it jumps to one (Probe.RipcordEnergy); bigger hulls take more. 0/omitted = none. Projected onto ShipClassDef.RipcordCost."
           },
           "max-ammo": {
             "type": "integer",
@@ -2598,6 +2598,14 @@
           "ripcord-multiplier": {
             "type": "number",
             "description": "Ripcord-countdown multiplier for ships jumping to this probe. Only valid with the ripcord ability; 0/omitted takes the world\u0027s ripcord.probe-multiplier (projected onto WeaponDef.ProbeRipcordMult)."
+          },
+          "ripcord-energy": {
+            "type": "number",
+            "description": "Energy the probe holds for ripcords; each arriving ship takes its hull\u0027s ripcord-cost. It deploys full. 0/omitted = it never runs out (projected onto WeaponDef.ProbeRipcordEnergy)."
+          },
+          "ripcord-recharge": {
+            "type": "number",
+            "description": "Ripcord energy regained per second (projected onto WeaponDef.ProbeRipcordRecharge)."
           },
           "id": {
             "type": "string",

@@ -245,6 +245,9 @@ namespace StellarAllegiance.Shared
         // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the interceptor and the escape pod).
         public float RipcordMult = 1f;
 
+        // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none.
+        public float RipcordCost;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -453,6 +456,13 @@ namespace StellarAllegiance.Shared
         // Probe dispensers only: the ripcord-time multiplier of the deployed probe (1 = the world's base
         // delay). 0 = this probe is not a ripcord destination.
         public float ProbeRipcordMult;
+
+        // ... and the energy it holds: each arrival takes the hull's ShipClassDef.RipcordCost, and it refills by
+        // ProbeRipcordRecharge a second. 0 = it never runs out.
+        public float ProbeRipcordEnergy;
+
+        [WireIgnore]
+        public float ProbeRipcordRecharge;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored

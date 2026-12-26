@@ -363,6 +363,7 @@ public static class FactionsContentProjection
             Paint = h.Paint ?? "",
             TurretModel = h.TurretModel ?? "",
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
+            RipcordCost = (float)h.RipcordCost,
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -635,6 +636,8 @@ public static class FactionsContentProjection
                 pr.RipcordMultiplier,
                 ripcord.ProbeMultiplier
             );
+            def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
+            def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
             return def;
         }
 

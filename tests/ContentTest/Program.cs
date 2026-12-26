@@ -946,6 +946,17 @@ Check(
         $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
     );
 
+    // Energy: what each hull takes out of a ripcord probe grows with its size, and a full probe takes any of them.
+    string costs = string.Join(
+        " ",
+        new byte[] { 0, 1, 6, 2, 7 }.Select(id => stock.Ships.First(s => s.ClassId == id).RipcordCost.ToString("0"))
+    );
+    Check(
+        costs == "25 35 40 60 100" && ripProbe is { ProbeRipcordEnergy: 100f, ProbeRipcordRecharge: 1f },
+        "ripcord energy: scout 25, enh fighter 35, adv fighter 40, bomber 60, devastator 100 of a probe's 100",
+        $"ripcord energy wrong [{costs}] of {ripProbe.ProbeRipcordEnergy} at {ripProbe.ProbeRipcordRecharge}/s"
+    );
+
     // Seconds to rip, per hull: to a base / to a probe. A probe is always the slower target.
     string Delays(byte cls)
     {

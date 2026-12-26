@@ -65,7 +65,8 @@ public record Hull : Buildable
     /// <summary>Legacy Core ripcord (emergency warp) departure speed (not currently used by the runtime).</summary>
     public double RipcordSpeed { get; set; }
 
-    /// <summary>Legacy Core ripcord (emergency warp) money cost (not currently used by the runtime).</summary>
+    /// <summary>Energy this hull takes out of a ripcord probe when it jumps to one (Probe.RipcordEnergy); bigger
+    /// hulls take more. 0/omitted = none. Projected onto <c>ShipClassDef.RipcordCost</c>.</summary>
     public double RipcordCost { get; set; }
 
     /// <summary>

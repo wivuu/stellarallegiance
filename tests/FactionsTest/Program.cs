@@ -114,6 +114,24 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         () => lifepod.RipcordMultiplier = -1,
         () => lifepod.RipcordMultiplier = 0
     );
+    Refuses(
+        "a ripcord-cost on a no-ripcord hull",
+        "authors ripcord-cost",
+        () => lifepod.RipcordCost = 10,
+        () => lifepod.RipcordCost = 0
+    );
+    Refuses(
+        "ripcord-energy without the ability",
+        "without the 'ripcord' ability",
+        () => ewsProbe.RipcordEnergy = 100,
+        () => ewsProbe.RipcordEnergy = 0
+    );
+    Refuses(
+        "a ripcord-recharge with nothing to refill",
+        "without ripcord-energy",
+        () => ewsProbe.RipcordRecharge = 1,
+        () => ewsProbe.RipcordRecharge = 0
+    );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
     Refuses(

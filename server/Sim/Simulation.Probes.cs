@@ -31,6 +31,7 @@ public sealed partial class Simulation
         public uint SectorId;
         public Vec3 Pos;
         public uint ExpireAtTick; // deploy tick + WeaponDef.ProjectileLifeTicks (ProbeLifespanSec × TickRate)
+        public float RipcordEnergy; // left for ripcords (WeaponDef.ProbeRipcordEnergy; deploys full, refills in StepProbes)
         public float Health; // remaining hit points (seeded from WeaponDef.ProbeHitPoints; 0 = invulnerable)
     }
 
@@ -67,6 +68,7 @@ public sealed partial class Simulation
                 SectorId = ship.SectorId,
                 Pos = pos,
                 ExpireAtTick = tick + w.ProjectileLifeTicks,
+                RipcordEnergy = w.ProbeRipcordEnergy,
                 Health = w.ProbeHitPoints, // 0 = authored-invulnerable (no combat target this deploy)
             }
         );
@@ -112,7 +114,7 @@ public sealed partial class Simulation
         return false;
     }
 
-    // Expire probes past their lifespan. Fixed index-loop order (like StepMines) keeps this
+    // Refill ripcord energy and expire probes past their lifespan. Fixed index-loop order (like StepMines) keeps this
     // replay-deterministic; removal-safe so a client's next (possibly empty) MsgProbes reconciles.
     private void StepProbes(uint tick)
     {
@@ -120,7 +122,14 @@ public sealed partial class Simulation
         {
             var p = _probes[i];
             if (tick < p.ExpireAtTick)
+            {
+                if (WeaponDefs.TryGetValue(p.WeaponId, out var w) && p.RipcordEnergy < w.ProbeRipcordEnergy)
+                    p.RipcordEnergy = MathF.Min(
+                        p.RipcordEnergy + w.ProbeRipcordRecharge * FlightModel.Dt,
+                        w.ProbeRipcordEnergy
+                    );
                 continue;
+            }
             _probes.RemoveAt(i);
             i--;
             Events.ProbeGone.Add((p.ProbeId, 0, p.Team, p.SectorId, p.Pos));

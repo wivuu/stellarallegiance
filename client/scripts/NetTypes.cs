@@ -143,6 +143,7 @@ namespace StellarAllegiance.Net
             PosY,
             PosZ;
         public ushort TicksLeft; // remaining lifespan at the time this frame was sent
+        public byte RipcordCharge; // ripcord energy left, percent
     }
 
     // One dropped wreck-salvage item, decoded from MsgSalvage (server/Net/Protocol.cs WriteSalvage).

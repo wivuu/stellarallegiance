@@ -130,6 +130,10 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
 (a base 1, a probe 1.5 unless it authors its own) × the team's `RipcordTime` attribute.
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
+- **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
+  for bigger ships (scout 25 … devastator 100), and it refills by `ripcord-recharge` a second. A probe without enough is
+  passed over, or refused with the wait. A running countdown reserves its share, so a later ship can't take it. Bases need none.
+  `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker.
 - **Receiver lost:** another in the same sector takes over and the countdown can only get longer; with none, it cancels.
 - **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
   chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.

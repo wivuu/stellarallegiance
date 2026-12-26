@@ -189,6 +189,10 @@ target × team attribute. Omitted = 1. Stock values are Allegiance's per-hull se
 fighter 0.9, adv fighter 0.8, devastator 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod), and
 authoring both fails boot. GLOSSARY "Ripcord".
 
+`ripcord-cost` is the energy a jump takes out of a ripcord PROBE, by hull size (scout 25, enh fighter 35, adv fighter 40,
+bomber 60, devastator 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a
+second (expendables.yaml). A hull that costs more than a full probe can never jump to one. Bases need no energy.
+
 ## Verify
 
 ```sh

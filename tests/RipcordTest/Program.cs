@@ -700,7 +700,75 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     );
 }
 
-// ---- 11. Determinism ------------------------------------------------------------------------------------------------------------------
+// ---- 11. Probe energy -----------------------------------------------------------------------------------------------------------------
+{
+    // One jump takes the hull's cost and the probe refills by itself.
+    var sim = BootSim();
+    var probe = Probe(sim, 501, default);
+    Spawn(sim, 1);
+    TicksToJump(sim, 1, Sector, 501);
+    float after = probe.RipcordEnergy;
+    Run(sim, 1, 300);
+    float later = probe.RipcordEnergy;
+    Run(sim, 1, 600);
+    Check(
+        MathF.Abs(after - 75f) < 0.1f && MathF.Abs(later - 85f) < 0.1f && probe.RipcordEnergy == 100f,
+        "a scout takes 25 of a probe's 100 energy, and it refills at 1 a second to 100",
+        $"energy wrong (after {after}, 10 s later {later}, 30 s later {probe.RipcordEnergy})"
+    );
+}
+{
+    // Ships that cost 60: one fits, the energy a countdown will take is spoken for, and a cancel gives it back.
+    var sim = BootSim(c => c.Ships.First(x => x.ClassId == FlightModel.ClassScout).RipcordCost = 60f);
+    var probe = Probe(sim, 501, default);
+    for (int c = 1; c <= 2; c++)
+        Spawn(sim, c);
+    string Ask(int c)
+    {
+        sim.EnqueueRipcord(c, Sector, 501);
+        return Say(Run(sim, c, 1));
+    }
+    string first = Ask(1),
+        second = Ask(2);
+    Check(
+        first == "no notice" && Ship(sim, 1).RipEndTick != 0 && Ship(sim, 2).RipEndTick == 0 && second.Contains("in 20 s"),
+        "a probe can't promise the same energy twice: the second ship is told 20 s",
+        $"reservation wrong ({first} / {second})"
+    );
+    sim.EnqueueRipcord(1, Cancel, 0);
+    sim.Step();
+    Check(
+        Ask(2) == "no notice" && Ship(sim, 2).RipEndTick != 0,
+        "a cancelled countdown frees the energy it had claimed",
+        "still refused after the cancel"
+    );
+    Run(sim, 2, 460);
+    float left = probe.RipcordEnergy;
+    string drained = Ask(1);
+    Check(
+        Ship(sim, 2).SectorId == 501 && left < 60f && drained.Contains("recharging"),
+        $"a drained probe ({left:0}) refuses the next ship until it refills",
+        $"drained probe wrong (energy {left}, {drained})"
+    );
+    sim.EnqueueRipcord(1, Nearest, 0);
+    sim.Step();
+    var s = Ship(sim, 1);
+    Check(
+        s.RipEndTick != 0 && s.RipTargetIsBase,
+        "nearest passes over a drained probe",
+        $"nearest took the drained probe (base {s.RipTargetIsBase}, end {s.RipEndTick})"
+    );
+}
+{
+    var sim = BootSim(c => c.Ships.First(x => x.ClassId == FlightModel.ClassScout).RipcordCost = 101f);
+    Probe(sim, 501, default);
+    Spawn(sim, 1);
+    sim.EnqueueRipcord(1, Sector, 501);
+    string big = Say(Run(sim, 1, 1));
+    Check(big.Contains("can't hold enough"), "a ship that needs more than a full probe is told so", $"got: {big}");
+}
+
+// ---- 12. Determinism ------------------------------------------------------------------------------------------------------------------
 {
     (Vec3, Quat) Once()
     {

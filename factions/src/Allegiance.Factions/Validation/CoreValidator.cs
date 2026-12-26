@@ -122,6 +122,10 @@ public static class CoreValidator
                 result.Error($"hull '{hull.Id}' ripcord-multiplier must be > 0 (got {hull.RipcordMultiplier}).");
             else if (hull.RipcordMultiplier > 0 && hull.Abilities.Contains(HullAbility.NoRipcord))
                 result.Error($"hull '{hull.Id}' authors ripcord-multiplier but carries 'no-ripcord' — drop one.");
+            if (hull.RipcordCost < 0)
+                result.Error($"hull '{hull.Id}' ripcord-cost must be >= 0 (got {hull.RipcordCost}).");
+            else if (hull.RipcordCost > 0 && hull.Abilities.Contains(HullAbility.NoRipcord))
+                result.Error($"hull '{hull.Id}' authors ripcord-cost but carries 'no-ripcord' — drop one.");
             // launch-station-classes only gates runtime spawns/docks; on a non-runtime hull it can
             // never take effect, which is always an authoring mistake (keyword typos already fail
             // at YAML enum parse).
@@ -666,6 +670,14 @@ public static class CoreValidator
                 probe.RipcordMultiplier,
                 probe.Abilities.Contains(ExpendableAbility.Ripcord)
             );
+            if (probe.RipcordEnergy < 0 || probe.RipcordRecharge < 0)
+                result.Error(
+                    $"probe '{probe.Id}' ripcord-energy and ripcord-recharge must be >= 0 (got {probe.RipcordEnergy}, {probe.RipcordRecharge})."
+                );
+            else if (probe.RipcordEnergy > 0 && !probe.Abilities.Contains(ExpendableAbility.Ripcord))
+                result.Error($"probe '{probe.Id}' authors ripcord-energy without the 'ripcord' ability.");
+            else if (probe.RipcordRecharge > 0 && probe.RipcordEnergy == 0)
+                result.Error($"probe '{probe.Id}' authors ripcord-recharge without ripcord-energy to refill.");
         }
     }
 

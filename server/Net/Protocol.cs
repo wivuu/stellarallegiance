@@ -139,8 +139,8 @@ public static class Protocol
 
     public static void WriteMinefield(Span<byte> dst, Simulation.MineFieldSim f) => Frames.MinefieldRecordOf(f).Write(dst);
 
-    public static void WriteProbe(Span<byte> dst, Simulation.ProbeSim p, uint tick) =>
-        Frames.ProbeRecordOf(p, tick).Write(dst);
+    public static void WriteProbe(Span<byte> dst, Simulation.ProbeSim p, uint tick, float capacity) =>
+        Frames.ProbeRecordOf(p, tick, capacity).Write(dst);
 
     public static void WriteSalvage(Span<byte> dst, Simulation.SalvageSim it, uint tick) =>
         Frames.SalvageRecordOf(it, tick).Write(dst);

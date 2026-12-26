@@ -70,6 +70,8 @@
 #   Ripcord: ripcord-multiplier scales this hull's countdown, on top of the target's own multiplier (a
 #   probe takes longer than a base) and world.yaml's base-delay-seconds; 0/omitted = 1. The values are
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
+#   ripcord-cost is the energy a jump takes out of a ripcord PROBE (expendables.yaml ripcord-energy; bases
+#   need none), by hull size: scout 25, enh fighter 35, adv fighter 40, bomber 60, devastator 100.
 hulls:
   # Scout (class-id 0): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
   - id: scout
@@ -105,6 +107,7 @@ hulls:
     payload-capacity: 12 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 5 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
+    ripcord-cost: 25
     required-capabilities: [base]
     # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
@@ -201,6 +204,7 @@ hulls:
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.9   # IGC ripcord time 9 s
+    ripcord-cost: 35
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
@@ -254,6 +258,7 @@ hulls:
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.8   # IGC ripcord time 8 s
+    ripcord-cost: 40
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
@@ -304,6 +309,7 @@ hulls:
     payload-capacity: 20 # 2x gat + 2x autocan (4) + anti-base rack (4) = 8; + 8 mine + 1 decoy = 17 -> 3 free
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
+    ripcord-cost: 60
     required-capabilities: [base]
     required-techs: [bomber]
     # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
@@ -370,6 +376,7 @@ hulls:
     payload-capacity: 12 # rail gun (4) + 8 mine = 12
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
+    ripcord-cost: 100         # a full ripcord probe
     required-capabilities: [base]
     required-techs: [shipyard-1]   # both granted by shipyard-1 for now (should be heavy-class, shipyard-dry later)
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only

@@ -499,6 +499,8 @@ probes:
     hit-radius: 4
     signature: 1.0
     abilities: [ripcord]
+    ripcord-energy: 100      # each ship arriving takes its hull's ripcord-cost (hulls.yaml): 4 scouts, or 1 devastator
+    ripcord-recharge: 1      # energy per second, so an empty probe is full again in 100 s
 
 fuels:
   # Auxiliary afterburner fuel carried in the hold. Pure cargo (nothing is fired or deployed):

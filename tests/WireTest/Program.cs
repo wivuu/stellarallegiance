@@ -101,7 +101,7 @@ var sizePins = new (string, int, int)[]
     ("MissileRecord", MissileRecord.Size, 35),
     ("MinefieldRecord", MinefieldRecord.Size, 41),
     ("ContactRecord", ContactRecord.Size, 28),
-    ("ProbeRecord", ProbeRecord.Size, 29),
+    ("ProbeRecord", ProbeRecord.Size, 30),
     ("SalvageRecord", SalvageRecord.Size, 29),
     ("RockUpdateRecord", RockUpdateRecord.Size, 13),
     ("MinerTargetRecord", MinerTargetRecord.Size, 16),
@@ -508,10 +508,11 @@ var probe = new Simulation.ProbeSim
     SectorId = 2,
     Pos = new Vec3(1.5f, -2.5f, 3.5f),
     ExpireAtTick = 100_000,
+    RipcordEnergy = 59.9f,
 };
 foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), (100_001, 0) })
 {
-    var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick).ToBytes());
+    var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick, 100f).ToBytes());
     Check(
         back.ProbeId == 501
             && back.Team == 1
@@ -520,7 +521,8 @@ foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), 
             && back.Pos.X == 1.5f
             && back.Pos.Y == -2.5f
             && back.Pos.Z == 3.5f
-            && back.TicksLeft == left,
+            && back.TicksLeft == left
+            && back.RipcordCharge == 59,
         $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left} (saturating)",
         $"ProbeRecord tick {tick}: ticksLeft {back.TicksLeft}"
     );
@@ -1189,6 +1191,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.Paint == c.Paint
                 && a.TurretModel == c.TurretModel
                 && a.RipcordMult == c.RipcordMult
+                && a.RipcordCost == c.RipcordCost
             )
         )
         {
@@ -1224,6 +1227,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
+                && a.ProbeRipcordEnergy == c.ProbeRipcordEnergy
+                && a.ProbeRipcordRecharge == 0f
                 && a.MineSignature == 0f
                 && a.ProbeHitPoints == 0f
                 && a.ProbeSignature == 0f
@@ -2062,7 +2067,7 @@ RoundTrip(
 );
 RoundTrip(
     "Probes (synthetic)",
-    new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10) } }.ToBytes(),
+    new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10, 100f) } }.ToBytes(),
     b => ProbesMessage.Parse(b),
     v => v.ToBytes()
 );
@@ -2543,6 +2548,7 @@ var synthDefs = new DefsMessage
             Paint = "stripes",
             TurretModel = "small-turret",
             RipcordMult = 2f,
+            RipcordCost = 25f,
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2633,6 +2639,7 @@ var synthDefs = new DefsMessage
             BeamRange = 1000f,
             BeamFullRange = 600f,
             ProbeRipcordMult = 1.5f,
+            ProbeRipcordEnergy = 100f,
         },
     },
     CargoItems = new List<CargoItemDef>
@@ -3016,7 +3023,7 @@ Golden(
     new MinefieldsMessage { AnchorSector = 3, Fields = new[] { Frames.MinefieldRecordOf(field) } }.ToBytes()
 );
 Golden("Salvage.sha", new SalvageMessage { AnchorSector = 5, Items = new[] { Frames.SalvageRecordOf(item, 1) } }.ToBytes());
-Golden("Probes.sha", new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10) } }.ToBytes());
+Golden("Probes.sha", new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(probe, 10, 100f) } }.ToBytes());
 Golden("ShipLoadout.sha", synthLoadouts.ToBytes());
 Golden("Crew.sha", synthCrew.ToBytes());
 Golden("Turrets.sha", synthTurrets.ToBytes());
@@ -3120,7 +3127,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "EB706F1F689979111EB1E67FAF9E1F655BC6D18797163A460192792FE636A190",
-        ["Defs.sha"] = "441EC1FECB0DC12DE2718B1D4D0C105DA67D7F5A0389C33295B3B43ECF849492",
+        ["Defs.sha"] = "5CD3C2928EE678031B3A319A03A6C2814FBD6D933A74AC2A4AE2B1C142C9C2B6",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3128,7 +3135,7 @@ static class Goldens
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
-        ["Probes.sha"] = "37D850ABA44223163079AD407EF3ED07726567CFDCF710F15E311BC086D6CCA6",
+        ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
         ["ShipLoadout.sha"] = "21C5652FA593C3C2AC5B244E759FDFCC0EFC7A19B49589BFFD1A63410E2A7918",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",

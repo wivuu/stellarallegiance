@@ -29,6 +29,13 @@ public partial class ProbeView : Node3D
     // > 0 = ships can ripcord to this probe (WeaponDef.ProbeRipcordMult).
     public float RipcordMult { get; private set; }
 
+    // Its ripcord energy, 0..100 % of RipcordEnergy (0 = it needs none). The server re-sends it as it refills.
+    public byte RipcordCharge { get; set; } = 100;
+    public float RipcordEnergy { get; private set; }
+
+    // Whether it can take a hull of this ripcord-cost now.
+    public bool RipcordReady(float cost) => RipcordEnergy <= 0f || RipcordCharge * 0.01f * RipcordEnergy >= cost;
+
     // Build the visual from the launching probe-kind WeaponDef (model only — probes have no trail).
     // A null def (shouldn't happen; defs precede any ship) falls back to the team-tinted puff.
     public void Initialize(Vector3 pos, byte team, WeaponDef? def)
@@ -38,6 +45,7 @@ public partial class ProbeView : Node3D
         float size = def is { ProbeModelSize: > 0f } ? def.ProbeModelSize : FallbackSize;
         HitRadius = def is { ProbeHitRadius: > 0f } ? def.ProbeHitRadius : size;
         RipcordMult = def?.ProbeRipcordMult ?? 0f;
+        RipcordEnergy = def?.ProbeRipcordEnergy ?? 0f;
         AddChild(LoadHull(def?.ModelName, team, size));
     }
 
