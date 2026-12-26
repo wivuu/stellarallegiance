@@ -215,7 +215,7 @@ public partial class ShipController : Node
     private Vector3 _ripcordTestPos;
     private byte _ripcordTestLeft;
     private bool _ripcordTestCancelled;
-    private bool RipcordTestHandsOff => _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
+    private bool RipcordTestHandsOff => _receiverTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
 
     private void TickRipcordTest(PredictionController pc, double delta)
     {
@@ -436,6 +436,8 @@ public partial class ShipController : Node
                 _autoFly = true;
                 _ripcordTest = true;
             }
+            if (a == "--receiver-test") // ShipController.ReceiverTest.cs
+                _autoFly = _receiverTest = true;
             // Ram-prediction measurement harness: fly autofly, but chase + ram the nearest visible remote
             // ship so the local predictor repeatedly resolves genuine ship-vs-ship contacts (two same-team
             // autofly clients on the default weave never touch). Implies the autofly join/spawn flow.
@@ -722,6 +724,8 @@ public partial class ShipController : Node
         TickRipcord(pc);
         if (_ripcordTest)
             TickRipcordTest(pc, delta);
+        if (_receiverTest)
+            TickReceiverTest(pc, delta);
         TickCloak(pc, delta);
 
         UpdateAdaptiveLead();
@@ -797,6 +801,9 @@ public partial class ShipController : Node
                 _spawnRequest = ShipClass.Bomber;
         }
 
+        if (_receiverTest && !hasShip && _receiverTestStep > 0)
+            _spawnRequest ??= ShipClass.Scout; // docked to rearm
+
         if (_spawnPending)
         {
             _spawnRetry -= delta;
@@ -850,6 +857,7 @@ public partial class ShipController : Node
                 // DropProbe in AutoInput to deploy (cargo-ids: 2 mine, 3 decoy, 4 recon-probe).
                 var hold =
                     _cloakTest ? CloakTestHold()
+                    : ReceiverTestCarriesProbe ? [(RipcordProbeCargo, (byte)1)]
                     : _autoFly ? new (uint cargoId, byte count)[] { (2u, (byte)3), (3u, (byte)1), (4u, (byte)1) }
                     : LoadoutState.Shared.CargoFor((byte)cls);
                 // v36: carry the hangar sidebar's launch-base pick (0 = server default; the
@@ -1430,7 +1438,7 @@ public partial class ShipController : Node
         // autopilot, whose obstacle-avoidance treats the solid aleph as a barrier and orbits its mouth
         // without ever entering the warp-trigger radius) plows the ship straight through the mouth.
         if (RipcordTestHandsOff)
-            return default;
+            return new ShipInputState { DropProbe = ReceiverTestDropsProbe };
         if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)
         {
             var gates = _world.Alephs.Visible();
