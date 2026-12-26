@@ -52,6 +52,9 @@ the open bay; `dock_fill=26.0, dock_fill_enclosed, dock_fill_door=1` fills only 
 at the mouth instead of flying through. `ic_outpost.glb` (Outpost / Outpost Hvy, sha256 `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, **10 parts**) does the same for its one gallery with `dock_fill=29.74`. `ic_supremacy.glb` (Supremacy / Adv Supremacy,
 sha256 `7171a166e884acf5a346a76306dfae5307368a33169d0a11fecebac8cca3093f`, **26 parts**) uses `dock_fill=47.5` plus
 `dock_fill_enclosed`, which keeps the fill inside its gallery's sloped (trapezoid) walls.
+`ic_expansion.glb` (Expansion, sha256 `28eac725c8f6ba193709475c7eef04e2695e2ae7f236c8cf6d2e3a47bb4b372e`, **15 parts**) uses `dock_fill=30.5`, `dock_fill_enclosed` and
+`seal_gap=1.5`: slits in the art lead into its lower blade, which otherwise bakes hollow with an open belly
+while all four validations pass. Probe a point deep inside each big part of a new station in CollisionTest.
 The server's `.simmodel` sidecar cache self-heals on SHA change.
 
 ## What the base bake produces

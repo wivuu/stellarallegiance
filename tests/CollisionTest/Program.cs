@@ -730,6 +730,42 @@ else
 }
 
 // ---------------------------------------------------------------------------------------------
+// REAL ic_expansion.glb (the Expansion station): one gallery, in at the green mouth and out at the red
+// one, baked solid like every other station's, and an open gap between its two blades.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "ic_expansion.glb");
+    // Authored frame: +Z is up and ships leave along -Y; one mesh unit is one world unit.
+    var station = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_expansion.glb: compound sub-hulls baked (got {station.Hulls.Count})", station.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_expansion.glb: drawn at the modelled size (longest axis {station.LongestAxis:0.##})",
+        MathF.Abs(station.LongestAxis - 125.2f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(station.Hardpoints, 1f).Length;
+    Check($"ic_expansion.glb: one docking door (got {doorCount})", doorCount == 1);
+    var exits = station.Hardpoints.Where(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)).ToArray();
+    Check($"ic_expansion.glb: one launch point (got {exits.Length})", exits.Length == 1);
+    bool Hits(Vec3 p, float r) => station.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    if (exits.Length == 1)
+    {
+        Vec3 launch = Vec3.Normalize(exits[0].Forward * -1f); // a node's forward points back into the bay
+        Check("ic_expansion.glb: ships leave out of the red mouth", launch.Y < -0.999f);
+        bool clear = true;
+        for (float t = CollisionConfig.ShipRadius + 1.5f; t <= 90f; t += 0.5f)
+            clear &= !Hits(exits[0].Pos + launch * t, CollisionConfig.ShipRadius);
+        Check("ic_expansion.glb: the way out is clear past the blades", clear);
+        Check("ic_expansion.glb: the gallery is solid", Hits(exits[0].Pos - launch * 15f, 0.1f));
+    }
+    Check("ic_expansion.glb: the gap between the blades is open", !Hits(new Vec3(4.4f, -45f, 7.2f), 2f));
+    Check(
+        "ic_expansion.glb: both blades are solid",
+        Hits(new Vec3(4.4f, -45f, 20f), 0.5f) && Hits(new Vec3(4.4f, -45f, -8f), 0.5f)
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // REAL ic_teleport.glb (the Teleport Receiver): no docking doors, one arrival point at the lens
 // centre facing out of the dish, and a bowl whose collision stays open along that axis.
 // ---------------------------------------------------------------------------------------------

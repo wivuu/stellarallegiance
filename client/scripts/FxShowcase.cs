@@ -273,6 +273,7 @@ public partial class FxShowcase : Node3D
             "ic_supremacy" => 62.15f,
             "ic_shipyard" => 111.35f,
             "ic_teleport" => 38.3f,
+            "ic_expansion" => 62.6f,
             _ => 64f,
         };
         string path = $"res://assets/bases/{model}.glb";
