@@ -136,6 +136,9 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
   `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker;
   `ProbeView` dims the lens of `ripcord-probe.glb` (its `Charge` material) with it.
 - **Receiver lost:** another in the same sector takes over and the countdown can only get longer; with none, it cancels.
+- **Probe trade-off:** a ripcord probe is loud (`signature` 5, more than any ship or station) and lives only 2 minutes.
+- **Radar spike:** an arriving ship's radar signature is `arrival-signature-mult` (8) times as loud for one vision sweep
+  (0.5 s), then normal at once. See [[Radar Signature (dynamic pipeline)]].
 - **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
   chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.
 - **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod) and every computer-flown ship.
@@ -311,7 +314,7 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 ### Radar Signature (dynamic pipeline)
 A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
 composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult, rails) × (1 − cloaking)`. Firing (guns/missiles, decaying window)
+boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking)`. Firing (guns/missiles, decaying window)
 and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
 (regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
 the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a

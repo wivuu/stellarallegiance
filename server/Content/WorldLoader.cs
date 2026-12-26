@@ -496,6 +496,9 @@ public sealed class WorldRipcordDef
     /// <summary>Arrival points tried before the least-bad one is taken (1..64).</summary>
     public int? ArrivalCandidates { get; set; }
 
+    /// <summary>Radar-signature multiplier on a ship that has just arrived, for the half second of one vision sweep (1 = no spike; signature-max-mult caps it) — at least 1.</summary>
+    public double? ArrivalSignatureMult { get; set; }
+
     /// <summary>Yaw stick input (-1..1) forced on the ship during the countdown.</summary>
     public double? SpinYaw { get; set; }
 
@@ -915,6 +918,7 @@ public static class WorldLoader
             t.ArrivalStandoff = F(rc.ArrivalStandoff, t.ArrivalStandoff);
             t.ArrivalClearance = F(rc.ArrivalClearance, t.ArrivalClearance);
             t.ArrivalCandidates = rc.ArrivalCandidates ?? t.ArrivalCandidates;
+            t.ArrivalSignatureMult = F(rc.ArrivalSignatureMult, t.ArrivalSignatureMult);
             t.SpinYaw = F(rc.SpinYaw, t.SpinYaw);
             t.SpinRoll = F(rc.SpinRoll, t.SpinRoll);
         }
@@ -1115,6 +1119,8 @@ public static class WorldLoader
         Positive(t.ArrivalStandoff, "arrival-standoff");
         NotNegative(t.MinDistance, "min-distance");
         NotNegative(t.ArrivalClearance, "arrival-clearance");
+        if (!(t.ArrivalSignatureMult >= 1f) || !float.IsFinite(t.ArrivalSignatureMult))
+            throw new InvalidDataException($"ripcord.arrival-signature-mult: must be >= 1 (got {t.ArrivalSignatureMult}).");
         Stick(t.SpinYaw, "spin-yaw");
         Stick(t.SpinRoll, "spin-roll");
         if (t.ArrivalCandidates < 1 || t.ArrivalCandidates > 64)

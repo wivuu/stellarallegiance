@@ -182,6 +182,8 @@ ripcord:
   arrival-standoff: 60       # u from a probe the ship appears at
   arrival-clearance: 25      # u of free space an arrival point needs
   arrival-candidates: 12     # arrival points tried before taking the least-bad one (1..64)
+  arrival-signature-mult: 8  # radar spike as a ship arrives: half a second, one vision sweep (1 = none;
+                             # signature-max-mult caps it)
   spin-yaw: 0.12             # slow involuntary turn during the countdown, as stick input
   spin-roll: 0.08
 

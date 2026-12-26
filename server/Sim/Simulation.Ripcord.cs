@@ -291,6 +291,7 @@ public sealed partial class Simulation
         s.State.AngVel = default;
         s.State.AbPower = 0f;
         ClearRipcord(s);
+        s.RipArriveTick = tick; // a spike on enemy radar (CaptureVisionInput)
         BreakMissileHomingOn(s.ShipId);
         ArriveInSector(s);
 

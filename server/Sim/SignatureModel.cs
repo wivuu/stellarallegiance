@@ -4,7 +4,7 @@ namespace SimServer.Sim;
 // computed from its contributors (fog plan, dynamic-signature WP). Pure static with no
 // Simulation/World references so it unit-tests standalone (tests/FogTest):
 //
-//   effSig = clamp( (base + bias) × fireMult × boostMult × shieldMult × dustMult,
+//   effSig = clamp( (base + bias) × fireMult × boostMult × shieldMult × dustMult × ripcordMult,
 //                   (base + bias) × MinMult, (base + bias) × MaxMult ) × (1 − cloaking)
 //
 // Neutral-by-default invariant: every knob at 1.0 (bias 0, no cloak) reproduces the pre-pipeline
@@ -25,7 +25,8 @@ public readonly record struct SignatureKnobs(
     float ShieldMult,
     float DustMult,
     float MinMult,
-    float MaxMult
+    float MaxMult,
+    float RipcordMult = 1f // world.yaml ripcord.arrival-signature-mult
 );
 
 // One ship's per-tick contributor values. BaseSig comes from the class def and Bias from the ship
@@ -40,7 +41,8 @@ public readonly record struct SignatureInputs(
     float AbPower, // afterburner ramp 0..1 (FlightModel)
     bool HasShield, // a shield part is EQUIPPED (capacity > 0), regardless of the current pool
     float DustCoverage, // 0..1 dust density at the ship's position (0 = clear space)
-    float Cloaking = 0f // 0..1 fraction the cloak hides (ShipResources.CloakFraction of the live level)
+    float Cloaking = 0f, // 0..1 fraction the cloak hides (ShipResources.CloakFraction of the live level)
+    bool JustRipcorded = false // it jumped in since the last vision sweep
 );
 
 public static class SignatureModel
@@ -75,7 +77,10 @@ public static class SignatureModel
         // Dust cover: scaled by local density (<1 knob = hiding in a cloud makes you quieter).
         float dustMult = 1f + (k.DustMult - 1f) * Math.Clamp(i.DustCoverage, 0f, 1f);
 
-        float sig = baseSig * fireMult * boostMult * shieldMult * dustMult;
+        // A ripcord arrival is a flash on radar. No decay: one sweep sees it, always at full strength.
+        float ripcordMult = i.JustRipcorded ? k.RipcordMult : 1f;
+
+        float sig = baseSig * fireMult * boostMult * shieldMult * dustMult * ripcordMult;
         float clamped = Math.Clamp(sig, baseSig * k.MinMult, baseSig * k.MaxMult);
 
         // The cloak hides a fraction of whatever the rails let through (content keeps MaxCloaking

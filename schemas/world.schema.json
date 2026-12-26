@@ -811,6 +811,13 @@
           ],
           "description": "Arrival points tried before the least-bad one is taken (1..64)."
         },
+        "arrival-signature-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radar-signature multiplier on a ship that has just arrived, for the half second of one vision sweep (1 = no spike; signature-max-mult caps it) \u2014 at least 1."
+        },
         "spin-yaw": {
           "type": [
             "number",

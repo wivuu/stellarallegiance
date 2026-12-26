@@ -1207,6 +1207,7 @@ namespace StellarAllegiance.Shared
         public float ArrivalStandoff = 60f; // u from a probe (or a base without an exit) the ship appears at
         public float ArrivalClearance = 25f; // u free of rocks, bases and ships an arrival point needs
         public int ArrivalCandidates = 12; // arrival points tried before taking the least-bad one
+        public float ArrivalSignatureMult = 8f; // radar-signature spike as a ship arrives, seen by one vision sweep (1 = none)
         public float SpinYaw = 0.12f; // the countdown's slow involuntary turn, as a stick input 0..1
         public float SpinRoll = 0.08f;
 

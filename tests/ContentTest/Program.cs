@@ -946,6 +946,14 @@ Check(
         $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
     );
 
+    Check(
+        ripProbe is { ProbeSignature: 5f, ProbeLifespanSec: 120f }
+            && stock.Ships.All(s => s.RadarSignature < ripProbe.ProbeSignature)
+            && stock.Bases.All(b => b.RadarSignature < ripProbe.ProbeSignature),
+        "the ripcord probe is louder on radar than any ship or station, and lives two minutes",
+        $"ripcord probe signature {ripProbe.ProbeSignature}, lifespan {ripProbe.ProbeLifespanSec}"
+    );
+
     // Energy: what each hull takes out of a ripcord probe grows with its size, and a full probe takes any of them.
     string costs = string.Join(
         " ",
@@ -981,7 +989,7 @@ Check(
             ServerYaml.Deserialize<WorldDef>(
                 "ripcord:\n  enabled: false\n  base-delay-seconds: 4\n  station-multiplier: 2\n  probe-multiplier: 3\n"
                     + "  min-distance: 5\n  arrival-standoff: 6\n  arrival-clearance: 7\n  arrival-candidates: 8\n"
-                    + "  spin-yaw: 0.5\n  spin-roll: -0.5\n"
+                    + "  spin-yaw: 0.5\n  spin-roll: -0.5\n  arrival-signature-mult: 9\n"
             )
         )
         .Ripcord;
@@ -996,13 +1004,23 @@ Check(
                 ArrivalStandoff: 6f,
                 ArrivalClearance: 7f,
                 ArrivalCandidates: 8,
+                ArrivalSignatureMult: 9f,
                 SpinYaw: 0.5f,
                 SpinRoll: -0.5f,
             },
         "every world.yaml ripcord key reaches the tuning",
         "a world.yaml ripcord key was dropped"
     );
-    foreach (string bad in new[] { "base-delay-seconds: 0", "probe-multiplier: 0", "arrival-candidates: 0", "spin-yaw: 2" })
+    foreach (
+        string bad in new[]
+        {
+            "base-delay-seconds: 0",
+            "probe-multiplier: 0",
+            "arrival-candidates: 0",
+            "arrival-signature-mult: 0.5",
+            "spin-yaw: 2",
+        }
+    )
     {
         string refusal = "";
         try

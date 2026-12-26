@@ -431,6 +431,7 @@ public sealed partial class Simulation
         public ulong RipTargetId;
         public uint RipTargetSector; // where a replacement is looked for if it is lost
         public byte RipcordLeft; // the ship record's countdown, 0.2 s steps
+        public uint RipArriveTick; // when it last came out of a jump; 0 = never this sortie
 
         // ---- Guided-missile launcher state (0 / false on hulls with no missile mount) ----
         public byte MissileAmmo; // rounds left in the rack (init = mount MagazineSize at spawn)
@@ -2077,6 +2078,7 @@ public sealed partial class Simulation
             AbPower = 0f,
         };
         s.LastFireTick = 0;
+        s.RipArriveTick = 0;
         s.MountLastFire = null; // per-mount cadence gates restart with the fresh LastFireTick
         s.FuelLoadEndTick = 0; // a pod half-loaded at the old sortie's end is not still loading
         s.AmmoLoadEndTick = 0; // nor an ammo pack (FillPools resets it too; a fresh hull starts idle)

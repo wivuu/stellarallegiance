@@ -322,7 +322,8 @@ public sealed partial class Simulation
             ShieldMult: Content.World.ShieldSignatureMult,
             DustMult: Content.World.DustSignatureMult,
             MinMult: Content.World.SignatureMinMult,
-            MaxMult: Content.World.SignatureMaxMult
+            MaxMult: Content.World.SignatureMaxMult,
+            RipcordMult: Content.World.Ripcord.ArrivalSignatureMult
         );
         _ghostTimeoutTicks = (uint)
             MathF.Round((Content.World.FogGhostTimeout > 0f ? Content.World.FogGhostTimeout : 120f) * FlightModel.TickRate);
@@ -561,7 +562,10 @@ public sealed partial class Simulation
                     s.State.AbPower,
                     ShieldsEnabled && ShieldCapacityFor(s) > 0f, // per ship: an emptied slot flies quieter
                     DustCoverageAt(s.SectorId, s.State.Pos),
-                    ShipResources.CloakFraction(s.Pools.Cloak) // the pools entering this tick
+                    ShipResources.CloakFraction(s.Pools.Cloak), // the pools entering this tick
+                    // Vision runs before the tick's jumps, so exactly one sweep falls in this window.
+                    s.RipArriveTick != 0
+                        && tick - s.RipArriveTick <= VisionEvery
                 ),
                 _sigKnobs
             );

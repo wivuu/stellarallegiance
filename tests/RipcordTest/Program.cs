@@ -587,6 +587,39 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     Check(t == 150, "a team ripcord-time bonus of 0.5 halves the countdown", $"team bonus gave {t} ticks");
 }
 
+// An arrival is a flash on enemy radar: one vision sweep, whenever it falls between two sweeps, then nothing.
+{
+    // Ticks an enemy fighter 1000 u off sees the scout in the 3 s after it jumped in.
+    int Seen(float mult, int phase)
+    {
+        var sim = BootSim(c => c.World.Ripcord.ArrivalSignatureMult = mult, fog: true);
+        Probe(sim, EmptySector, default);
+        var enemy = Spawn(sim, 2, team: 1, cls: FlightModel.ClassFighter);
+        var s = Spawn(sim, 1);
+        Park(s, sim.World.Bases.First(b => b.Team == 0).SectorId, new Vec3(0f, 3000f, 0f));
+        Run(sim, 1, phase);
+        Park(enemy, EmptySector, new Vec3(0f, 0f, 1000f)); // its back to the probe: only its radar sphere counts
+        if (TicksToJump(sim, 1, Sector, EmptySector) < 0)
+            return -1;
+        int seen = 0;
+        for (int i = 0; i < 90; i++)
+        {
+            sim.Step();
+            if (sim.VisionFor(1)!.VisibleEnemyShips.Contains(s.ShipId))
+                seen++;
+        }
+        return seen;
+    }
+    string spikes = string.Join(" ", new[] { 0, 1, 5, 9, 14 }.Select(p => Seen(8f, p)));
+    Check(
+        spikes == "15 15 15 15 15",
+        "a ship ripcording in shows on enemy radar for exactly half a second, whatever the timing",
+        $"arrival spike seen for [{spikes}] ticks"
+    );
+    int none = Seen(1f, 0);
+    Check(none == 0, "without the spike the same arrival goes unseen", $"unspiked arrival seen for {none} ticks");
+}
+
 // ---- A receiver lying on its side (as constructors build it): arrival and collision turn with it --------------
 {
     var sim = BootSim();

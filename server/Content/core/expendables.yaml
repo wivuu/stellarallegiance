@@ -481,11 +481,11 @@ probes:
     hit-radius: 4
     signature: 0.67
   # Ripcord Probe — a deployed buoy ships can jump to (the ripcord ability). It shares the one probe
-  # dispenser with the EWS line, so a ship carries one or the other. It sees only its surroundings
-  # and lives a quarter as long. ripcord-multiplier omitted = world.yaml's ripcord.probe-multiplier.
+  # dispenser with the EWS line, so a ship carries one or the other. It sees only its surroundings,
+  # lives two minutes and shines on enemy radar: a way in for one push, not a lasting base. ripcord-multiplier omitted = world.yaml's ripcord.probe-multiplier.
   - id: ripcord-probe-1
     name: Ripcord Probe
-    description: Deployable jump point for friendly ships. Destructible; expires after 5 minutes.
+    description: Deployable jump point for friendly ships. Easily detected and destructible; expires after 2 minutes.
     cargo-id: 7
     mass: 2
     load-time: 5.5
@@ -493,11 +493,11 @@ probes:
     glyph: "◎"
     model-name: ripcord-probe
     model-size: 7.004        # its box, not its reach: the three leaf tips sweep a circle 8 u across
-    lifespan: 300
+    lifespan: 120
     sight-radius: 1200
     hit-points: 25
     hit-radius: 4
-    signature: 1.0
+    signature: 5.0           # louder than any ship or station (EWS probe 1, garrison 2.5, devastator 3.5)
     abilities: [ripcord]
     ripcord-energy: 100      # each ship arriving takes its hull's ripcord-cost (hulls.yaml): 4 scouts, or 1 devastator
     ripcord-recharge: 1      # energy per second, so an empty probe is full again in 100 s
