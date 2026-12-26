@@ -100,8 +100,8 @@ part's `EquipmentId` is its position in that order — append within a section, 
   (so the default is always buildable the moment the hull is — a research-locked preferred part is
   skipped, never handed out free). A researched tier then migrates that default live at spawn — no
   YAML change needed when a new tier lands.
-- **No payload cost, no flight-mass cost.** `mass` in `equipment.yaml` is a hangar DISPLAY number
-  only — equipment never counts against `payload-capacity` and never changes a ship's `mass`.
+- **No payload cost, but it weighs.** Equipment never counts against `payload-capacity`; its `mass` does
+  add to the ship's flight mass (with guns, missiles and packs), × world.yaml `load-mass-scale`.
 - **Energy + ammo pools** are hull fields, not equipment: `max-energy`/`energy-recharge-rate`
   (drawn by energy guns and a cloak) and `max-ammo` (drawn by ammo guns, refilled by ammo packs)
   live in `hulls.yaml` beside `allowed-parts`. A cloak slot needs `max-energy > 0` — boot refuses

@@ -155,7 +155,7 @@ Check(
     scout.ClassId == 0
         && scout.Mass == 48
         && scout.Speed == 173.3
-        && scout.Thrust == 40
+        && scout.Thrust == 30
         && scout.MaxTurnRates.Yaw == 50
         && scout.ArmorHitPoints == 69
         && scout.DriftYawDeg == 5
@@ -292,7 +292,7 @@ Check(
         && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
-        && booster1 is { MaxThrust: 36.6667, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
+        && booster1 is { MaxThrust: 1320, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.625, OnRate: 0.25, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
     "stock equipment catalog: 9 shields, 7 afterburners, 1 cloak with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",

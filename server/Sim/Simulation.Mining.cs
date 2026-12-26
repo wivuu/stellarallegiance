@@ -811,7 +811,7 @@ public sealed partial class Simulation
                 point,
                 stopDistance,
                 stats.MaxSpeed,
-                stats.Accel,
+                AccelNow(s),
                 stats.BackMult,
                 PigTurnGain,
                 ApBrakeMargin,

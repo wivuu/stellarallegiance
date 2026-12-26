@@ -135,6 +135,7 @@ mechanics:
   warp-exit-jitter: 0.02     # per-axis random spread on the exit cone
   paycheck-seconds: 60       # between flat per-team credit paychecks (amount = faction income)
   dock-radius-frac: 0.9      # dock when within this fraction of your OWN base radius
+  load-mass-scale: 1.2       # how much guns, missiles, equipment and packs weigh in flight, × their authored mass (hull mass is IGC × 1.2 too); 0 = every ship flies at its bare hull mass
   launch-speed: 64           # u/s catapult out of the docking-exit hardpoint on spawn
   rescue-radius-mult: 4      # pod pickup distance, × ship collision radius
   pod-eject-speed: 90        # u/s initial fling (decays to the pod's max speed)

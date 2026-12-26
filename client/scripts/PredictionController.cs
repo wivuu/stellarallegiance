@@ -380,6 +380,8 @@ public partial class PredictionController : Node3D
     // Hull class (for the HUD's missile-mount / ammo lookup). Set from the authoritative row.
     public ShipClass Class => _class;
     public float Speed => _state.Vel.Length();
+    public float Mass => _state.Mass;
+    public float MaxSpeed => _hasStats ? _stats.MaxSpeed : 0f;
 
     // Predicted velocity (u/s, Godot space). Read by TargetMarkers so the lead
     // indicator solves the intercept in the shooter's frame (the muzzle inherits
@@ -847,7 +849,11 @@ public partial class PredictionController : Node3D
         float posErr = ShipMath.Distance(auth.Pos, _buffer[idx].Predicted.Pos);
         float rotErr = ShipMath.AngleBetween(auth.Rot, _buffer[idx].Predicted.Rot);
 
-        if (posErr <= PosTolerance && rotErr <= RotTolerance)
+        // The server saw this ship get lighter (a missile or a mine gone) at tick N: the ticks predicted
+        // since flew the old mass, so replay them even though the pose at N agrees. Not a misprediction.
+        bool massChanged = row.Mass != _buffer[idx].Predicted.Mass;
+        bool poseGood = posErr <= PosTolerance && rotErr <= RotTolerance;
+        if (poseGood && !massChanged)
         {
             // Prediction good — retire acknowledged history, and resync the pod reserve against the
             // acked tick so a server-side disagreement can't persist: the delta between the count
@@ -872,9 +878,12 @@ public partial class PredictionController : Node3D
 
         // Diverged: re-base onto authority at N, then replay buffered inputs after N — pod
         // consumption re-derives from the authoritative count + fuel exactly like the live path.
-        ReconcileCount++;
-        LastReconcileError = posErr;
-        if (InterpStats.Enabled && posErr > WindowMaxReconcileErr)
+        if (!poseGood)
+        {
+            ReconcileCount++;
+            LastReconcileError = posErr;
+        }
+        if (InterpStats.Enabled && !poseGood && posErr > WindowMaxReconcileErr)
             WindowMaxReconcileErr = posErr; // window peak for [predict-stats] (zeroed by the Hud each report)
 
         var replay = _buffer.GetRange(idx + 1, _buffer.Count - (idx + 1));

@@ -300,7 +300,7 @@ public static class FactionsContentProjection
                 break;
             case Factions.Afterburner booster:
                 def.Slot = EquipmentDef.SlotAfterburner;
-                def.AbAccel = (float)booster.MaxThrust; // hull-thrust-scale extra accel (IGC maxThrust / 30)
+                def.AbThrust = (float)booster.MaxThrust; // a force: IGC maxThrust × 1.2, the hull mass scale
                 def.AbOnRate = (float)booster.OnRate;
                 def.AbOffRate = (float)booster.OffRate;
                 def.FuelDrain = (float)booster.FuelConsumption; // fuel/s while engaged
@@ -399,7 +399,7 @@ public static class FactionsContentProjection
             DriftYawDeg = (float)h.DriftYawDeg,
             DriftPitchDeg = (float)h.DriftPitchDeg,
             // The hull's tank + in-flight regen (both hull stats; the equipped booster part's
-            // AbAccel / on-off rates / FuelDrain come in per ship via ShipStats.FromDef(hull, part)).
+            // AbThrust / on-off rates / FuelDrain come in per ship via ShipStats.FromDef(hull, part)).
             MaxFuel = (float)h.MaxFuel,
             AbFuelRecharge = (float)h.AbFuelRecharge,
             Hardpoints = h.Hardpoints.Select(hp => ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg)).ToList(),

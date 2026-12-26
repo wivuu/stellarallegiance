@@ -29,6 +29,30 @@ Core deterministic physics system shared between server and client for ship move
 - **Related:** [[SimTick]], [[Held-Input Replay]]
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
 
+### Flight Mass
+What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries.
+More weight means slower acceleration and turning, never a lower top speed (drag follows the same mass).
+Firing or dropping something makes the ship lighter from the next tick.
+- **Key Files:**
+  - `server/Sim/Simulation.Salvage.cs` — `FlightMass`; `Simulation.cs` — recomputed at the end of Pass A
+  - `server/Content/core/world.yaml` — `mechanics.load-mass-scale` (0 = every ship flies at its bare hull mass)
+  - `shared/Net/Records.cs` — `ShipRecord.Mass`, a half; the server rounds to the same half before integrating
+  - `client/scripts/PredictionController.cs` — a changed mass replays the unacknowledged ticks
+- **Related:** [[Flight Model]], [[Payload]], [[Equipment (per-ship slots)]]
+- **Notes:** An afterburner's `max-thrust` is a FORCE, so a booster pushes a light hull harder. Steering code
+  brakes with `AccelNow(ship)`, not `Stats.Accel`.
+
+### Held Throttle / Vector Lock
+Allegiance's engine controls, beside W/S (full / reverse while held). The held throttle keeps a set share of
+top speed (10% notches, presets, match target speed); vector lock coasts, keeping the ship's velocity while it
+turns. Side-on above about half speed the engine can't cancel all the drag, so the speed bleeds down to that.
+- **Key Files:**
+  - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
+  - `shared/FlightModel.cs` — `ShipInputState.VectorLock` (`InputFlags` bit 128); the throttle is plain `Thrust`
+  - `client/scripts/InputBindings.cs` — `ApplyAllegianceKeys`, the Allegiance key layout
+  - `server/Sim/Simulation.cs` — `ApAwaitNeutral`: a throttle held while engaging autopilot is not an override
+- **Related:** [[Flight Model]], [[Autopilot / AutoSteer]], [[Ripcord]]
+
 ### SimTick
 Server's authoritative 30 Hz simulation loop that drives all gameplay state updates.
 - **Frequency:** Very common
@@ -680,7 +704,7 @@ also carry Sm Shield 2/3 once researched. `preferred-parts` (Allegiance's `prefe
 each slot's STATIC default: the first listed part the slot allows whose `required-techs` the hull
 ITSELF already requires (`EquipmentResolver.StaticDefault`, Allegiance's `TryToBuyParts` — a
 research-locked part is never handed out free); a researched tier then migrates the default live (see
-[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload and never changes flight mass —
+[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but does add to the [[Flight Mass]] —
 `mass` is purely a hangar display number. Equipment ids are the part's position in the streamed
 catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-15, 16); append within a section, never
 reorder. **Wire omission rule:** a ship with no `MsgShipLoadout` row flies its hull's literal
@@ -858,7 +882,7 @@ The pools entering tick T+1 are exactly the pools leaving tick T. Deterministic 
   - `server/Sim/Simulation.Firing.cs` — `TryFire`/`TryFireTurrets` gate each mount through `TrySpendShot`
   - `client/scripts/ResourceMirror.cs` — the client mirror (see [[Resource Mirror (client prediction)]])
   - `client/scripts/world/BoltRenderer.cs` — remote replay of step 4 off a row's `Pools`
-  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 79-byte record)
+  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 81-byte record)
   - `tests/AmmoEnergyTest`, `tests/ResourcePredictTest` — the determinism + derivation-invariant guards
 - **Related:** [[Energy Pool]], [[Ammo Pool & Ammo Pack]], [[Cloak]], [[Resource Mirror (client prediction)]], [[Flight Model]], [[Held-Input Replay]], [[Per-Ship Weapon Loadout (mount overrides)]]
 - **Notes:** Protocol 44 (`ShipRecord` 67 → 78 B). Shields are NOT in `ShipPools` — they're a separate,

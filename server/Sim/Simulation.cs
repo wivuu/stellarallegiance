@@ -409,6 +409,10 @@ public sealed partial class Simulation
         // ShipFlagAutopilot so the owning client suspends its own-ship prediction. The target is one of
         // {ship, base, rock, waypoint} — resolved each tick in AutopilotStep by ApKind.
         public bool ApEngaged;
+
+        // Engaged with a control still held (the held throttle): it doesn't count as taking over until the
+        // controls have gone neutral once.
+        public bool ApAwaitNeutral;
         public byte ApKind; // 0 ship, 1 base, 2 rock, 3 waypoint (matches MsgSetAutopilot kind)
         public ulong ApTargetId; // target entity id (ship / base / rock); 0 for waypoint
         public uint ApWaypointSector; // waypoint's sector (ApKind==3); 0 / ignored for entity kinds
@@ -1068,6 +1072,9 @@ public sealed partial class Simulation
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
             ShipResources.EnergyStep(ref s.Pools, in rs, input.Cloak, EnergyEnabled);
+            // What this tick fired or dropped makes the ship lighter from the next one. The record sends
+            // this value, so the owner's prediction integrates that tick with the same mass.
+            s.State.Mass = FlightMass(s);
             if (TryWarp(s))
                 CancelRipcord(s, "Ripcord cancelled: you went through a gate.");
             else
@@ -1405,6 +1412,8 @@ public sealed partial class Simulation
                 }
                 if (kind > 3)
                     continue;
+                if (!ship.ApEngaged)
+                    ship.ApAwaitNeutral = ManualOverride(ship.HeldInput);
                 ship.ApEngaged = true;
                 ship.ApKind = kind;
                 ship.ApTargetId = id;
@@ -1682,6 +1691,7 @@ public sealed partial class Simulation
         s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
         // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
         SeedDispenserAmmo(s, hold);
+        s.State.Mass = FlightMass(s); // now that the racks and the hold are full
         // Crew-served turret aim/fire state (v42): allocated for EVERY hull that authors stations,
         // crewed or not — a PIG bomber simply never has a gunner holding fire — so Pass A never has
         // to test for them. Each station starts at its rest pose (TurretAim.Rest of its zenith).
@@ -2255,7 +2265,9 @@ public sealed partial class Simulation
         // disengages).
         if (!s.ApEngaged)
             return s.HeldInput;
-        if (ManualOverride(s.HeldInput))
+        if (!ManualOverride(s.HeldInput))
+            s.ApAwaitNeutral = false;
+        else if (!s.ApAwaitNeutral)
         {
             s.ApEngaged = false;
             return s.HeldInput;
@@ -2359,7 +2371,7 @@ public sealed partial class Simulation
                 point,
                 stopDistance,
                 stats.MaxSpeed,
-                stats.Accel,
+                AccelNow(s),
                 stats.BackMult,
                 PigTurnGain,
                 margin,
@@ -2518,9 +2530,9 @@ public sealed partial class Simulation
         // TorqueMultiplier (0.5) times turnTorque/mass — i.e. the slew cap FlightModel.Integrate applies
         // while docking (speed ~ 0). Targeting this floor means the integrator can always out-decelerate
         // the sqrt profile, so the actual angular velocity is arrested AT the null, never past it.
-        float angAccelPitch = 0.5f * stats.TorquePitchRad / stats.Mass;
-        float angAccelYaw = 0.5f * stats.TorqueYawRad / stats.Mass;
-        float angAccelRoll = 0.5f * stats.TorqueRollRad / stats.Mass;
+        float angAccelPitch = 0.5f * stats.TorquePitchRad / s.State.Mass;
+        float angAccelYaw = 0.5f * stats.TorqueYawRad / s.State.Mass;
+        float angAccelRoll = 0.5f * stats.TorqueRollRad / s.State.Mass;
 
         DockFace f = faces[SelectDockDoor(s, eb, faces)];
         Vec3 doorW = eb.Pos + f.Center; // door face plane, world space (identity-oriented base)
@@ -2749,7 +2761,7 @@ public sealed partial class Simulation
             float vAllow = AutoSteer.MaxArrestableSpeed(
                 MathF.Max(0f, distP - ApDockDescentMargin),
                 stats.MaxSpeed,
-                stats.Accel,
+                AccelNow(s),
                 stats.BackMult
             );
             float throttle = MathF.Min(ApDockDescentMaxThrottle, vAllow / stats.MaxSpeed);
@@ -2802,7 +2814,7 @@ public sealed partial class Simulation
                 float vAllow = AutoSteer.MaxArrestableSpeed(
                     MathF.Max(0f, distToGoal - ApBrakeMargin),
                     stats.MaxSpeed,
-                    stats.Accel,
+                    AccelNow(s),
                     stats.BackMult
                 );
                 float throttle = MathF.Min(1f, vAllow / stats.MaxSpeed);
@@ -2818,7 +2830,7 @@ public sealed partial class Simulation
                     goal,
                     0f,
                     stats.MaxSpeed,
-                    stats.Accel,
+                    AccelNow(s),
                     stats.BackMult,
                     PigTurnGain,
                     ApBrakeMargin,

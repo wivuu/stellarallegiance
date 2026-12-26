@@ -1197,11 +1197,7 @@ public sealed class FrameApplier
                 LocalFuelPodAmmo = rec.FuelPodAmmo;
                 LocalThreatLock = rec.ThreatLock;
             }
-            // Mass isn't on the wire: re-derive from the LOADED def (the same content the server
-            // seeds from), so a YAML-overridden mass matches server authority. Equipment never
-            // changes flight mass, so the hull's is every ship's. No compile-time fallback — by the
-            // time ship snapshots arrive the MsgDefs frame has been applied.
-            row.Mass = _defs.HullMass((byte)row.Class, row.IsPod);
+            row.Mass = rec.Mass; // hull plus load, as the server flies it
 
             _seenThisSnapshot.Add(rec.ShipId);
             if (prev is null)

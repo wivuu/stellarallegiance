@@ -70,6 +70,7 @@ public partial struct InputMessage
                 | (s.DropMine ? InputFlags.DropMine : 0)
                 | (s.DropProbe ? InputFlags.DropProbe : 0)
                 | (s.Cloak ? InputFlags.Cloak : 0)
+                | (s.VectorLock ? InputFlags.VectorLock : 0)
             ),
             LockTargetId = s.LockTargetId,
         };
@@ -90,6 +91,7 @@ public partial struct InputMessage
             DropMine = (Flags & InputFlags.DropMine) != 0,
             DropProbe = (Flags & InputFlags.DropProbe) != 0,
             Cloak = (Flags & InputFlags.Cloak) != 0,
+            VectorLock = (Flags & InputFlags.VectorLock) != 0,
             LockTargetId = LockTargetId,
         };
 }

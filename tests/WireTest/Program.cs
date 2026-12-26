@@ -95,7 +95,7 @@ string mapsDir = Path.Combine(AppContext.BaseDirectory, "content", "maps");
 Console.WriteLine("---- 1. fixed sizes + message ids ----");
 var sizePins = new (string, int, int)[]
 {
-    ("ShipRecord", ShipRecord.Size, 79),
+    ("ShipRecord", ShipRecord.Size, 81),
     ("ShipPools", ShipPools.Size, 11),
     ("EquipmentOverrideRecord", EquipmentOverrideRecord.Size, 3),
     ("MissileRecord", MissileRecord.Size, 35),
@@ -240,8 +240,9 @@ Check(
         && InputFlags.DropChaff == 8
         && InputFlags.DropMine == 16
         && InputFlags.DropProbe == 32
-        && InputFlags.Cloak == 64,
-    "InputFlags bits pinned (incl. Cloak = 64)",
+        && InputFlags.Cloak == 64
+        && InputFlags.VectorLock == 128,
+    "InputFlags bits pinned (incl. Cloak = 64, VectorLock = 128)",
     "input flag bits moved"
 );
 Check(
@@ -249,7 +250,8 @@ Check(
         && Protocol.MsgSnapshot == SnapshotMessage.MsgId
         && Protocol.ShipFlagMining == ShipFlags.Mining
         && Protocol.FlagBoost == InputFlags.Boost
-        && Protocol.FlagCloak == InputFlags.Cloak,
+        && Protocol.FlagCloak == InputFlags.Cloak
+        && Protocol.FlagVectorLock == InputFlags.VectorLock,
     "the server Protocol facade aliases the shared constants",
     "Protocol facade drift"
 );
@@ -1255,7 +1257,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.MaxStrength == p.Second.MaxStrength
             && p.First.RegenRate == p.Second.RegenRate
             && p.First.RechargeDelaySec == p.Second.RechargeDelaySec
-            && p.First.AbAccel == p.Second.AbAccel
+            && p.First.AbThrust == p.Second.AbThrust
             && p.First.AbOnRate == p.Second.AbOnRate
             && p.First.AbOffRate == p.Second.AbOffRate
             && p.First.FuelDrain == p.Second.FuelDrain
@@ -1575,6 +1577,15 @@ Console.WriteLine("---- 5. client->server layouts ----");
             && !noCloak.ToInput().Cloak,
         "Input: Cloak maps to bit 64 alone, both directions",
         "Input cloak bit"
+    );
+    var vlockOnly = InputMessage.From(1, new ShipInputState { VectorLock = true });
+    Check(
+        vlockOnly.Flags == InputFlags.VectorLock
+            && vlockOnly.ToInput().VectorLock
+            && !vlockOnly.ToInput().Cloak
+            && !back.VectorLock,
+        "Input: VectorLock maps to bit 128 alone, both directions",
+        "Input vector lock bit"
     );
 }
 {
@@ -2005,6 +2016,7 @@ RoundTrip(
 var synthShips = ships.Select(Frames.ShipRecordOf).ToArray();
 
 synthShips[0].RipcordLeft = 42; // 8.4 s to go
+synthShips[0].Mass = 57.59375f; // a loaded hull, exact in a half
 
 // Non-default pools on the first record, so the ShipRecord.hex / Snapshot goldens pin their bytes.
 synthShips[0].Pools = new ShipPools
@@ -2765,7 +2777,7 @@ var synthDefs = new DefsMessage
             Mass = 2f,
             RequiredTechIdx = new ushort[] { 2 },
             ObsoletedByTechIdx = Array.Empty<ushort>(),
-            AbAccel = 36.6667f,
+            AbThrust = 1320f,
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 1.2221f,
@@ -3105,14 +3117,14 @@ static class Goldens
     public static readonly Dictionary<string, string> Table = new()
     {
         ["ShipRecord.hex"] =
-            "887766554433221100010007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A507855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
+            "887766554433221100010007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
         ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
-        ["Snapshot.sha"] = "EB706F1F689979111EB1E67FAF9E1F655BC6D18797163A460192792FE636A190",
-        ["Defs.sha"] = "5CD3C2928EE678031B3A319A03A6C2814FBD6D933A74AC2A4AE2B1C142C9C2B6",
+        ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
+        ["Defs.sha"] = "E9A7998A3F16DF8DC54E56B7E1764BFC6A455A0C42F30210E71282E414A2948F",
         ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

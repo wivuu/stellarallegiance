@@ -231,9 +231,8 @@ namespace StellarAllegiance.Shared
         // made it a body-local rate — server and client switch together.)
         public Vec3 AngVel;
 
-        // Per-instance actual mass (from the synced Ship row). Equals the class
-        // baseline (ShipStats.Mass) today; future cargo/upgrades may differ. A
-        // value <= 0 means "unset" and Integrate falls back to the class baseline.
+        // Per-instance actual mass: the hull plus what it carries (Simulation.FlightMass), from the
+        // synced Ship row. A value <= 0 means "unset" and Integrate falls back to the class baseline.
         public float Mass;
 
         // Afterburner power ramp, 0..1. Persisted/synced like AngVel so the server's
@@ -286,6 +285,11 @@ namespace StellarAllegiance.Shared
         // Rides the input ring / HeldInput replay untouched by Integrate; ShipResources.EnergyStep
         // reads it as cloakHeld on both peers.
         public bool Cloak;
+
+        // Vector lock (coast) — a held LEVEL like Cloak. The engine only cancels drag, so the ship keeps
+        // its velocity while the pilot turns; turned side-on above about half speed (SideMult) it can't cancel
+        // all of it, and the speed bleeds down to that, as in Allegiance. Strafe, reverse and a burning afterburner override it.
+        public bool VectorLock;
     }
 
     // A hull's flight feel: the human-authored "nine knobs + afterburner" (top block)
@@ -385,8 +389,8 @@ namespace StellarAllegiance.Shared
         // Build the ShipStats from a hull's authored flight block plus its EQUIPPED afterburner part —
         // the SINGLE path both server authority and client prediction take, so identical defs and
         // identical equipment drive identical flight on both sides (the content bundle is the one
-        // source of truth). The part supplies the boost: AbAccel (extra forward accel on the hull's
-        // Accel scale), its power ramps and the FuelDrain per second of burn. null = no afterburner
+        // source of truth). The part supplies the boost: AbThrust (a FORCE, so the same booster pushes a
+        // light hull harder), its power ramps and the FuelDrain per second of burn. null = no afterburner
         // (an emptied slot, or a hull without one): all four 0, so Integrate never boosts. The TANK
         // stays the hull's (MaxFuel / AbFuelRecharge), so a hull whose slot is emptied keeps its fuel
         // untouched. No default argument on purpose: every caller decides which part the ship carries.
@@ -402,7 +406,7 @@ namespace StellarAllegiance.Shared
                 hull.DriftPitchDeg,
                 hull.SideMult,
                 hull.BackMult,
-                afterburner?.AbAccel ?? 0f,
+                afterburner is null ? 0f : afterburner.AbThrust / hull.Mass,
                 afterburner?.AbOnRate ?? 0f,
                 afterburner?.AbOffRate ?? 0f,
                 hull.MaxFuel,
@@ -552,7 +556,10 @@ namespace StellarAllegiance.Shared
             Vec3 backward = forward * -1f;
 
             // --- Step 2: drag (defines terminal speed). drag = vel·(1−f)/ttv. ---
-            Vec3 drag = s.Vel * (st.OneMinusDrag / ttv);
+            // Drag follows the ACTUAL mass, as in Allegiance: a loaded ship accelerates slower but still
+            // reaches MaxSpeed. The precomputed factor covers the bare hull.
+            float oneMinusDrag = instMass == st.Mass ? st.OneMinusDrag : 1f - MathDet.Exp(-(thrust * ttv) / st.MaxSpeed);
+            Vec3 drag = s.Vel * (oneMinusDrag / ttv);
 
             // --- Step 3: afterburner power ramp + fold into drag. ---
             // Fuel gates entry (read pre-tick, so a tick that empties the tank still fires the
@@ -611,6 +618,10 @@ namespace StellarAllegiance.Shared
             if (manual)
             {
                 localThrust = new Vec3(i.StrafeX * thrust, i.StrafeY * thrust, i.Thrust * thrust);
+            }
+            else if (i.VectorLock && !afterburning)
+            {
+                localThrust = rot.Conjugate().Rotate(drag);
             }
             else
             {

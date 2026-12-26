@@ -386,6 +386,12 @@ public sealed class WorldMechanicsDef
     /// <summary>Dock when within this fraction of your OWN base radius.</summary>
     public double? DockRadiusFrac { get; set; }
 
+    /// <summary>
+    /// How much a ship's load weighs in flight: the authored mass of its guns, missiles, equipment and cargo
+    /// packs × this, added to the hull's mass. 0 = every ship flies at its bare hull mass.
+    /// </summary>
+    public double? LoadMassScale { get; set; }
+
     /// <summary>Catapult speed out of the docking-exit hardpoint on spawn, u/s.</summary>
     public double? LaunchSpeed { get; set; }
 
@@ -877,6 +883,7 @@ public static class WorldLoader
             t.WarpExitJitter = F(me.WarpExitJitter, t.WarpExitJitter);
             t.PaycheckSeconds = F(me.PaycheckSeconds, t.PaycheckSeconds);
             t.DockRadiusFrac = F(me.DockRadiusFrac, t.DockRadiusFrac);
+            t.LoadMassScale = F(me.LoadMassScale, t.LoadMassScale);
             t.LaunchSpeed = F(me.LaunchSpeed, t.LaunchSpeed);
             t.RescueRadiusMult = F(me.RescueRadiusMult, t.RescueRadiusMult);
             t.PodEjectSpeed = F(me.PodEjectSpeed, t.PodEjectSpeed);

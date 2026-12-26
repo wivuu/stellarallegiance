@@ -5,7 +5,7 @@
 #
 #   Iron Coalition combat roster (Phase 2, PCore014.igc). Flight stats are the --iron-slice
 #   anchor-translation (plan Adaptation §3): IGC Enh Fighter ↔ our fighter (mass ×1.2, speed ×0.8333,
-#   thrust ×0.03333, hitPoints ×0.342857). side/back-mult come straight from IGC. The resource pools —
+#   thrust ÷ IGC mass, hitPoints ×0.342857). side/back-mult come straight from IGC. The resource pools —
 #   max-energy / energy-recharge-rate / max-ammo / max-fuel — are raw IGC values (the per-shot gun costs
 #   and the booster drains are translated instead, see weapons.yaml / equipment.yaml). Fields the IGC
 #   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
@@ -84,7 +84,7 @@ hulls:
     class-id: 0
     mass: 48
     speed: 173.3
-    thrust: 40
+    thrust: 30   # IGC thrust ÷ IGC mass, as on every hull: 1200 ÷ 40
     max-turn-rates: { yaw: 50, pitch: 50, roll: 50 }
     strafe-thrust-multiplier: 0.5   # IGC sideMult
     reverse-thrust-multiplier: 0.25 # IGC backMult
@@ -133,7 +133,7 @@ hulls:
     class-id: 3
     mass: 24
     speed: 75
-    thrust: 10
+    thrust: 15
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 1.0   # IGC sideMult
     reverse-thrust-multiplier: 1.0  # IGC backMult
@@ -182,8 +182,8 @@ hulls:
     speed: 100
     thrust: 25
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
-    strafe-thrust-multiplier: 0.5   # fighter-family value (side/back-mult isn't in the --iron-slice translation)
-    reverse-thrust-multiplier: 0.5  # fighter-family value
+    strafe-thrust-multiplier: 0.85   # IGC sideMult
+    reverse-thrust-multiplier: 0.85  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
     max-fuel: 17          # IGC; 17 ÷ 1.2221 ≈ 13.9 s on Booster 1
@@ -234,8 +234,8 @@ hulls:
     speed: 100
     thrust: 25
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
-    strafe-thrust-multiplier: 0.5   # fighter-family value (side/back-mult isn't in the --iron-slice translation)
-    reverse-thrust-multiplier: 0.5  # fighter-family value
+    strafe-thrust-multiplier: 1.0   # IGC sideMult
+    reverse-thrust-multiplier: 1.0  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
     max-fuel: 20          # IGC; 20 ÷ 1.2221 ≈ 16.4 s on Booster 1 (≈ 7.1 s on the Hvy Booster)
@@ -287,7 +287,7 @@ hulls:
     class-id: 2
     mass: 60
     speed: 50
-    thrust: 25
+    thrust: 15
     max-turn-rates: { yaw: 20, pitch: 20, roll: 20 }
     strafe-thrust-multiplier: 0.5   # IGC sideMult
     reverse-thrust-multiplier: 0.5  # IGC backMult

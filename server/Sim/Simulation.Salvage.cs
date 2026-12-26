@@ -748,6 +748,25 @@ public sealed partial class Simulation
         float HoldMass(byte charges, uint cargoId) => charges > 0 && cargoId != 0 ? PackMass(cargoId, charges) : 0f;
     }
 
+    // The mass a ship flies with: its hull plus the parts, missiles and packs it still carries, on the
+    // hull mass scale (world.yaml load-mass-scale; 0 = the bare hull). Rounded to the wire's half
+    // precision, so the server integrates the very number the record sends.
+    private float FlightMass(ShipSim s)
+    {
+        float hull = s.Stats.Mass;
+        if (s.IsPod || _mech.LoadMassScale <= 0f)
+            return hull;
+        float load =
+            PayloadUsed(s) + (s.ShieldPart?.Mass ?? 0f) + (s.AfterburnerPart?.Mass ?? 0f) + (s.CloakPart?.Mass ?? 0f);
+        // PayloadUsed counts a whole rack; its missiles are the weight, and fired ones are gone.
+        if (MissileMountFor(s) is (_, WeaponDef rack) && rack.MagazineSize > 0)
+            load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / rack.MagazineSize));
+        return WireQuant.UnpackHalf(WireQuant.PackHalf(hull + load * _mech.LoadMassScale));
+    }
+
+    // Forward acceleration at the ship's current mass — what the steering code must brake with.
+    private static float AccelNow(ShipSim s) => s.State.Mass > 0f ? s.Stats.Thrust / s.State.Mass : s.Stats.Accel;
+
     // Payload cost of `charges` of a cargo line: whole packs (the hold stocks packs) × pack mass.
     private float PackMass(uint cargoId, byte charges)
     {

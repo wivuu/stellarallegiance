@@ -185,12 +185,19 @@ public partial class ShipController : Node
             ShowRipcordToast("THIS SHIP CAN'T RIPCORD");
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
         }
-        else if (BreaksRipcord(_input))
+        else if (Released() && BreaksRipcord(_input))
             ShowRipcordToast("RELEASE CONTROLS TO RIPCORD");
         else if (mode == RipcordMessage.ModeSector && CanRipcordTo(sector) && !CanRipcordTo(sector, ready: true))
         {
             ShowRipcordToast("RIPCORD PROBE RECHARGING");
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
+        }
+
+        // The held throttle would break the countdown; only the keys still down after this do.
+        bool Released()
+        {
+            ReleaseControls();
+            return true;
         }
     }
 
@@ -297,6 +304,8 @@ public partial class ShipController : Node
     private const float MouseReturnPerSec = 8f; // how fast the virtual stick eases back to center
     private float _mouseSens = DefaultMouseSens;
     private bool _mouseInvert;
+    private bool _stickHold; // the mouse stick stays where you leave it (Allegiance) instead of easing back
+    private bool _stickCurve; // squared response for the mouse stick and the gamepad
     private bool _sensFromEnv,
         _invertFromEnv; // STDB_MOUSE_* env override present — pin the value, ignore prefs
     private Vector2 _mouseDelta; // captured-cursor motion accumulated since last sample
@@ -341,6 +350,7 @@ public partial class ShipController : Node
         && a.DropChaff == b.DropChaff
         && a.DropMine == b.DropMine
         && a.DropProbe == b.DropProbe
+        && a.VectorLock == b.VectorLock
         && a.Cloak == b.Cloak // else a toggle wouldn't send until the keepalive, a second late
         && a.LockTargetId == b.LockTargetId;
 
@@ -448,6 +458,8 @@ public partial class ShipController : Node
                 _autoFly = true;
                 _ripcordTest = true;
             }
+            if (a == "--throttle-test") // ShipController.Throttle.cs
+                _autoFly = _throttleTest = true;
             if (a == "--receiver-test") // ShipController.ReceiverTest.cs
                 _autoFly = _receiverTest = true;
             if (a == "--receiver-test=probe")
@@ -580,6 +592,8 @@ public partial class ShipController : Node
             _mouseSens = DefaultMouseSens * UserPrefs.MouseSensMultiplier;
         if (!_invertFromEnv)
             _mouseInvert = UserPrefs.MouseInvertY;
+        _stickHold = UserPrefs.StickHold;
+        _stickCurve = UserPrefs.StickCurve;
     }
 
     // Called by the HUD spawn menu. Picks the class to spawn; the actual reducer
@@ -644,6 +658,7 @@ public partial class ShipController : Node
             return false; // not launched — nothing to steer
         if (!ResolveEngageTarget(out byte kind, out ulong id, out uint sector, out Vector3 pos))
             return false;
+        ReleaseControls();
         _net?.SetAutopilot(1, kind, id, sector, pos);
         ApEngagedLocal = true;
         return true;
@@ -732,11 +747,16 @@ public partial class ShipController : Node
             ApEngagedLocal = false; // no ship (death / pre-spawn) → autopilot can't be engaged
             ResetRipcord();
             _cloakLatched = false; // … and nothing to cloak
+            HeldThrottle = 0f;
+            VectorLockOn = false;
             return;
         }
         if (!_hadShip)
             AnchorFreshShip();
 
+        if (_throttleTest)
+            TickThrottleTest(pc, delta);
+        TickThrottle(pc);
         TickAutopilotAndBoost(pc);
         TickRipcord(pc);
         if (_ripcordTest)
@@ -744,6 +764,7 @@ public partial class ShipController : Node
         if (_receiverTest)
             TickReceiverTest(pc, delta);
         TickCloak(pc, delta);
+        TickRumble(pc);
 
         UpdateAdaptiveLead();
         if (Native)
@@ -949,6 +970,10 @@ public partial class ShipController : Node
         _lastSentInput = default;
         _lastSentTick = 0;
         ApEngagedLocal = false; // a fresh launch starts hands-on
+        HeldThrottle = 0f;
+        VectorLockOn = false;
+        _stickYaw = _stickPitch = 0f;
+        _rumbleHealth = 0f;
         ResetRipcord();
         _cloakLatched = false; // … and uncloaked (the server launches every ship with the cloak off)
         _cloakTestEngaged = false;
@@ -985,7 +1010,7 @@ public partial class ShipController : Node
         // Gate on a captured cursor too: freeing the mouse (Esc → command mode, or the escape
         // menu) means the pilot isn't flying, so a held Shift shouldn't keep the burner lit.
         bool boost =
-            (_autoFly && !RipcordTestHandsOff)
+            (_autoFly && !RipcordTestHandsOff && !_throttleTest)
             || (
                 Input.MouseMode == Input.MouseModeEnum.Captured
                 && !Chat.Capturing
@@ -1148,15 +1173,16 @@ public partial class ShipController : Node
 
     private void TickDivergenceDebug(PredictionController pc)
     {
-        // T5 divergence injection (debug). Press P to force a misprediction and
+        // T5 divergence injection (debug). Press Ctrl+P to force a misprediction and
         // watch reconciliation snap + re-sim back; autofly fires one self-test.
         // Debug-build only so release exports never expose the key.
-        bool perturb = OS.IsDebugBuild() && !Chat.Capturing && Input.IsPhysicalKeyPressed(Key.P);
+        bool perturb =
+            OS.IsDebugBuild() && !Chat.Capturing && Input.IsKeyPressed(Key.Ctrl) && Input.IsPhysicalKeyPressed(Key.P);
         if (perturb && !_perturbHeld)
             pc.InjectDivergence(new Vector3(25f, 0f, 0f));
         _perturbHeld = perturb;
 
-        if (_autoFly && !_combatTest && !_strafeTest && !_selfTestDone && _stepsSinceSpawn >= 100)
+        if (_autoFly && !_combatTest && !_strafeTest && !_throttleTest && !_selfTestDone && _stepsSinceSpawn >= 100)
         {
             pc.InjectDivergence(new Vector3(25f, 0f, 0f));
             _selfTestDone = true;
@@ -1231,6 +1257,8 @@ public partial class ShipController : Node
             || Scoreboard.PostMatchActive
         )
             return;
+
+        HandleThrottleInput(@event);
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
@@ -1310,9 +1338,13 @@ public partial class ShipController : Node
             Vector2 md = m / ZoomView.Magnification;
             _stickYaw = Mathf.Clamp(_stickYaw - md.X * _mouseSens, -1f, 1f);
             _stickPitch = Mathf.Clamp(_stickPitch + (_mouseInvert ? -md.Y : md.Y) * _mouseSens, -1f, 1f);
-            float ret = Mathf.Exp(-MouseReturnPerSec * (float)delta);
-            _stickYaw *= ret;
-            _stickPitch *= ret;
+            // While something else flies the ship a stick at rest must not creep into an override.
+            if (!_stickHold || ApEngagedLocal || RipcordLeft > 0)
+            {
+                float ret = Mathf.Exp(-MouseReturnPerSec * (float)delta);
+                _stickYaw *= ret;
+                _stickPitch *= ret;
+            }
         }
         else
         {
@@ -1320,18 +1352,28 @@ public partial class ShipController : Node
             _stickPitch = 0f;
         }
 
+        HeldStick = _stickHold ? new Vector2(-_stickYaw, _mouseInvert ? -_stickPitch : _stickPitch) : Vector2.Zero;
+
+        float yaw = Mathf.Clamp(Curve(Input.GetAxis("yaw_right", "yaw_left")) + StickAxis(_stickYaw), -1f, 1f);
+        float roll = Curve(Input.GetAxis("roll_left", "roll_right")); // roll right / left
+        if (Input.IsActionPressed("roll_modifier")) // turning rolls instead, to the same side
+        {
+            roll = Mathf.Clamp(roll - yaw, -1f, 1f);
+            yaw = 0f;
+        }
+
         return new ShipInputState
         {
-            // Thrust is now a THROTTLE: W = full forward throttle (commands MaxSpeed),
-            // S = weak reverse. Yaw/Pitch/Roll are commanded turn-RATE fractions.
+            // Thrust is a THROTTLE: W = full forward throttle (commands MaxSpeed), S = weak
+            // reverse; the held throttle joins in afterwards (TickThrottle). Yaw/Pitch/Roll are commanded turn-RATE fractions.
             // Rebindable via the InputMap (InputBindings). GetAxis(negative, positive) reproduces
             // the old Axis(pos, neg) signs; analog gamepad axes feed through for free.
             Thrust = Input.GetAxis("thrust_back", "thrust_forward"), // forward throttle / reverse
             StrafeX = Input.GetAxis("strafe_left", "strafe_right"), // strafe right / left
             StrafeY = Input.GetAxis("strafe_down", "strafe_up"), // strafe up / down
-            Yaw = Mathf.Clamp(Input.GetAxis("yaw_right", "yaw_left") + _stickYaw, -1f, 1f),
-            Pitch = Mathf.Clamp(Input.GetAxis("pitch_down", "pitch_up") + _stickPitch, -1f, 1f),
-            Roll = Input.GetAxis("roll_left", "roll_right"), // roll right / left
+            Yaw = yaw,
+            Pitch = Mathf.Clamp(Curve(Input.GetAxis("pitch_down", "pitch_up")) + StickAxis(_stickPitch), -1f, 1f),
+            Roll = roll,
             Firing = Input.IsActionPressed("fire_primary") || (look && Input.IsMouseButtonPressed(MouseButton.Left)),
             // Secondary (missile) fire: the fire_secondary action, or RMB while mouse-look owns the
             // cursor — the same capture gate the LMB primary uses so a right-click on a menu never
@@ -1358,6 +1400,8 @@ public partial class ShipController : Node
         // deterministic hit/damage/death check.
         if (_combatTest)
             return new ShipInputState { Thrust = 1f, Firing = true };
+        if (_throttleTest)
+            return ThrottleTestInput();
 
         // Ram test harness (--ram-test): chase a MOVING remote ship and ride onto it so the local
         // predictor repeatedly resolves a real ship-vs-ship contact — the ram-time-alignment work needs

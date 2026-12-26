@@ -4,7 +4,7 @@
 # hull allowed Sm Shield 1 carries Sm Shield 2/3 once researched. Its `preferred-parts` pick each
 # slot's default: the first listed part the slot allows whose required-techs the hull itself already
 # requires (Allegiance's TryToBuyParts rule — a research-locked part is never handed out free).
-# Equipment costs NO payload and does not change flight mass; `mass` is display-only. Each part
+# Equipment costs NO payload, but `mass` makes the ship heavier in flight (world.yaml load-mass-scale). Each part
 # projects to a runtime EquipmentDef whose id is its position in this file's order — shields, then
 # afterburners, then cloaks (0-8, 9-15, 16) — so APPEND within a section, never reorder.
 #
@@ -13,9 +13,9 @@
 #     hull-point factor: our Enh Fighter's 120 armor / the IGC Enh Fighter's 350), so shields keep
 #     their IGC share of a ship's toughness. No recharge-delay is authored: 0 = Allegiance's
 #     continuous regen (the shield recovers even under fire).
-#   - afterburners: max-thrust = IGC maxThrust ÷ 30 — the SAME rule that gives hull `thrust` (IGC
-#     thrust ÷ 30), so boosted top speed = speed × (1 + max-thrust ÷ thrust) keeps Allegiance's
-#     ratio (shipIGC.cpp:2940-2990). fuel-consumption = the IGC fuelConsumption coefficient × IGC
+#   - afterburners: max-thrust = IGC maxThrust × 1.2 — a FORCE on our hull mass scale (hull mass = IGC
+#     mass × 1.2), so the same booster pushes a light hull harder. Boosted top speed = speed × (1 +
+#     max-thrust ÷ (mass × thrust)), Allegiance's ratio (shipIGC.cpp:2940-2990). fuel-consumption = the IGC fuelConsumption coefficient × IGC
 #     maxThrust = fuel/second at full burn; tanks (hulls.yaml max-fuel) are raw IGC values.
 #   - cloak: energy-consumption and max-cloaking are raw IGC values (the hull energy pools are raw
 #     too). Signature × (1 − cloaking) at full cloak.
@@ -146,7 +146,7 @@ afterburners:
     description: "A fuel based booster rocket with medium efficiency and medium thrust."
     model-name: booster
     mass: 2
-    max-thrust: 36.6667        # IGC 1100 ÷ 30
+    max-thrust: 1320           # IGC 1100 × 1.2
     fuel-consumption: 1.2221   # 0.001111 × 1100 fuel/s
     on-rate: 0.5
     off-rate: 2
@@ -158,7 +158,7 @@ afterburners:
     description: "A fuel based booster rocket 20% more efficient than Booster 1."
     model-name: booster
     mass: 2
-    max-thrust: 40             # IGC 1200 ÷ 30
+    max-thrust: 1440           # IGC 1200 × 1.2
     fuel-consumption: 1.0666   # 0.0008888 × 1200 fuel/s
     on-rate: 0.5
     off-rate: 2
@@ -171,7 +171,7 @@ afterburners:
     description: "A fuel based booster rocket 35% more efficient than Booster 1."
     model-name: booster
     mass: 2
-    max-thrust: 43.3333        # IGC 1300 ÷ 30
+    max-thrust: 1560           # IGC 1300 × 1.2
     fuel-consumption: 0.9388   # 0.00072215 × 1300 fuel/s
     on-rate: 0.5
     off-rate: 2
@@ -185,7 +185,7 @@ afterburners:
     description: "A fuel based booster rocket with high efficiency, medium acceleration and low thrust."
     model-name: lt-booster
     mass: 2
-    max-thrust: 18.3333        # IGC 550 ÷ 30
+    max-thrust: 660            # IGC 550 × 1.2
     fuel-consumption: 0.22     # 0.0004 × 550 fuel/s
     on-rate: 0.5
     off-rate: 2
@@ -198,7 +198,7 @@ afterburners:
     description: "A fuel based booster rocket with more efficiency and thrust than the Lt Booster 1."
     model-name: lt-booster
     mass: 2
-    max-thrust: 21.6667        # IGC 650 ÷ 30
+    max-thrust: 780            # IGC 650 × 1.2
     fuel-consumption: 0.195    # 0.0003 × 650 fuel/s
     on-rate: 0.5
     off-rate: 2
@@ -212,7 +212,7 @@ afterburners:
     description: "A fuel based booster rocket with high efficiency, low acceleration and medium thrust."
     model-name: crs-booster
     mass: 2
-    max-thrust: 25             # IGC 750 ÷ 30
+    max-thrust: 900            # IGC 750 × 1.2
     fuel-consumption: 0.3      # 0.0004 × 750 fuel/s
     on-rate: 0.25
     off-rate: 2
@@ -227,7 +227,7 @@ afterburners:
     description: "A fuel based booster rocket with 50% more thrust than Booster 1."
     model-name: hvy-booster
     mass: 2
-    max-thrust: 66.6667        # IGC 2000 ÷ 30
+    max-thrust: 2400           # IGC 2000 × 1.2
     fuel-consumption: 2.8      # 0.0014 × 2000 fuel/s
     on-rate: 1
     off-rate: 2
