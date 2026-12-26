@@ -226,7 +226,6 @@ public static class Protocol
     public static byte[]? BuildRevealSlice(
         World world,
         Simulation.TeamVision vision,
-        IReadOnlyDictionary<ulong, int> rockIndex,
         int baseCur,
         int rockCur,
         int alephCur,
@@ -240,7 +239,6 @@ public static class Protocol
             .RevealSlice(
                 world,
                 vision,
-                rockIndex,
                 baseCur,
                 rockCur,
                 alephCur,

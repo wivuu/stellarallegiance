@@ -345,7 +345,6 @@ public static class Frames
     public static RevealMessage? RevealSlice(
         World world,
         Simulation.TeamVision vision,
-        IReadOnlyDictionary<ulong, int> rockIndex,
         int baseCur,
         int rockCur,
         int alephCur,
@@ -379,8 +378,8 @@ public static class Frames
         }
         var rocks = new List<RockStatic>();
         for (int i = rockCur; i < rockEnd; i++)
-            if (rockIndex.TryGetValue(vision.RevealLogRocks[i], out int idx))
-                rocks.Add(RockStaticOf(world, world.Asteroids[idx]));
+            if (world.RockById(vision.RevealLogRocks[i]) is { } rock) // gone = a finished base used it up
+                rocks.Add(RockStaticOf(world, rock));
         var alephs = new List<AlephStatic>();
         for (int i = alephCur; i < alephEnd; i++)
         {

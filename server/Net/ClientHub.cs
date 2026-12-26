@@ -208,22 +208,6 @@ public sealed partial class ClientHub
     private readonly List<Client> _dispatchList = new(256);
     private readonly CancellationTokenSource _shutdownCts = new();
 
-    // Rock id -> Asteroids-list index, built once (asteroids are immutable after world-gen) so a fog
-    // reveal slice resolves its rock ids in O(1) instead of scanning the whole asteroid list per frame.
-    private IReadOnlyDictionary<ulong, int>? _rockIndexById;
-
-    private IReadOnlyDictionary<ulong, int> RockIndexById()
-    {
-        if (_rockIndexById == null)
-        {
-            var map = new Dictionary<ulong, int>(_sim.World.Asteroids.Count);
-            for (int i = 0; i < _sim.World.Asteroids.Count; i++)
-                map[_sim.World.Asteroids[i].Id] = i;
-            _rockIndexById = map;
-        }
-        return _rockIndexById;
-    }
-
     private readonly Simulation _sim;
 
     // Pluggable backends (server/Backend/Backends.cs): connect-time auth, player directory,
@@ -438,12 +422,11 @@ public sealed partial class ClientHub
     public string SelectedMap => _selectedMap;
 
     // Wired to Simulation.OnMatchStart — the sim just swapped in the selected map's world at match
-    // start. Drop the world-derived rock index and re-Welcome every connected client so they rebuild
-    // their arena to the new geometry (same world-rebuild path a reconnect Welcome uses). Runs on the
+    // start. Re-Welcome every connected client so they rebuild their
+    // arena to the new geometry (same world-rebuild path a reconnect Welcome uses). Runs on the
     // sim thread inside StartMatch, before AfterStep streams the first Active snapshot.
     public void OnMatchStart()
     {
-        _rockIndexById = null;
         // The sim just wiped its ledger (Simulation.ResetMatchStats), so the name/team memo starts
         // over too — last match's leavers must not haunt the new board.
         _pilotIdentity.Clear();
@@ -1886,7 +1869,6 @@ public sealed partial class ClientHub
                 var rf = Protocol.BuildRevealSlice(
                     _sim.World,
                     vision,
-                    RockIndexById(),
                     client.RevealBaseCur,
                     client.RevealRockCur,
                     client.RevealAlephCur,

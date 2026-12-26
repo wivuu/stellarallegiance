@@ -726,9 +726,6 @@ vision.RevealLogRocks.AddRange(world.Asteroids.Select(a => a.Id));
 vision.RevealLogRocks.Add(0xFFFF_FFFF_FFFF_0000UL); // unresolvable id: skipped, never wedges the cursor
 vision.RevealLogAlephs.AddRange(world.Alephs.Select(g => g.Id));
 vision.RevealLogSectors.AddRange(world.Sectors.Select(s => s.Id));
-var rockIndex = new Dictionary<ulong, int>();
-for (int i = 0; i < world.Asteroids.Count; i++)
-    rockIndex[world.Asteroids[i].Id] = i;
 {
     int bc = 0,
         rc = 0,
@@ -741,19 +738,7 @@ for (int i = 0; i < world.Asteroids.Count; i++)
         firstPassRocks = -1;
     while (true)
     {
-        var bytes = Protocol.BuildRevealSlice(
-            world,
-            vision,
-            rockIndex,
-            bc,
-            rc,
-            ac,
-            sc,
-            out int nb,
-            out int nr,
-            out int na,
-            out int ns
-        );
+        var bytes = Protocol.BuildRevealSlice(world, vision, bc, rc, ac, sc, out int nb, out int nr, out int na, out int ns);
         if (bytes is null)
         {
             Check(

@@ -923,17 +923,41 @@ Vec3 AtAngle(float dist, float angleDeg)
         return null;
     }
 
-    var rockIndex = new Dictionary<ulong, int>();
-    for (int i = 0; i < sim.World.Asteroids.Count; i++)
-        rockIndex[sim.World.Asteroids[i].Id] = i;
     var welcome = Protocol.BuildWelcome(1, 0, sim.World, sim.Tick, Array.Empty<byte>(), fog: false, vision: null);
-    var reveal = Protocol.BuildRevealSlice(sim.World, tv, rockIndex, 0, 0, 0, 0, out _, out _, out _, out _);
+    var reveal = Protocol.BuildRevealSlice(sim.World, tv, 0, 0, 0, 0, out _, out _, out _, out _);
     var wRec = WelcomeRock(welcome, seen.Id);
     var rRec = reveal is null ? null : RevealRock(reveal, seen.Id);
     Check(
         wRec is not null && rRec is not null && wRec.AsSpan().SequenceEqual(rRec),
         "a discovered rock's static record is byte-identical in a fog-off Welcome and a MsgReveal slice (shared WriteRockStatic)",
         "the Welcome and Reveal rock static records diverged"
+    );
+}
+
+// A finished base uses up its asteroid. Rocks revealed after that must still resolve: a position looked up
+// before the removal is off by one, or past the end of the list for the last rock (a server crash).
+{
+    var sim = BootSim(7);
+    var tv = Vision(sim, 0);
+    ulong gone = sim.World.Asteroids[0].Id;
+    var last = sim.World.Asteroids[^1];
+    var middle = sim.World.Asteroids[sim.World.Asteroids.Count / 2];
+    int from = tv.RevealLogRocks.Count;
+    ulong[] SliceIds()
+    {
+        var m = Frames.RevealSlice(sim.World, tv, 0, from, 0, 0, out _, out _, out _, out _);
+        return m!.Value.Rocks.Select(r => r.Id).ToArray();
+    }
+    tv.RevealLogRocks.Add(last.Id);
+    SliceIds(); // the lookup is built while every rock is still there
+    sim.World.RemoveRock(gone);
+    tv.RevealLogRocks.Add(middle.Id);
+    tv.RevealLogRocks.Add(gone);
+    var ids = SliceIds();
+    Check(
+        ids.SequenceEqual(new[] { last.Id, middle.Id }),
+        "rocks revealed after a base used up an asteroid are the right ones, and the used-up one is skipped",
+        $"reveal after a removal gave [{string.Join(",", ids)}]"
     );
 }
 
@@ -1993,10 +2017,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
 
     // A reveal slice from a fresh (zero) sector cursor must carry the destination sector record.
-    var rockIndex = new Dictionary<ulong, int>();
-    for (int i = 0; i < sim.World.Asteroids.Count; i++)
-        rockIndex[sim.World.Asteroids[i].Id] = i;
-    var rf = Protocol.BuildRevealSlice(sim.World, tv2, rockIndex, 0, 0, 0, 0, out _, out _, out _, out int nextSector);
+    var rf = Protocol.BuildRevealSlice(sim.World, tv2, 0, 0, 0, 0, out _, out _, out _, out int nextSector);
     Check(
         rf is not null && nextSector == tv2.RevealLogSectors.Count && nextSector >= 1,
         "BuildRevealSlice emits the newly-revealed sector(s) and advances the sector cursor to the log end",
@@ -2091,9 +2112,6 @@ Vec3 AtAngle(float dist, float angleDeg)
     const int total = 600;
     for (int i = 0; i < total; i++)
         tv.RevealLogRocks.Add(world.AddRockForTest(EmptySector, new Vec3(i, 0, 0), 10f).Id);
-    var rockIndex = new Dictionary<ulong, int>();
-    for (int i = 0; i < world.Asteroids.Count; i++)
-        rockIndex[world.Asteroids[i].Id] = i;
 
     (int b, int r, int a, int s) RevealCounts(byte[] frame)
     {
@@ -2113,19 +2131,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         return (nb, nr, na, ns);
     }
 
-    var f1 = Protocol.BuildRevealSlice(
-        world,
-        tv,
-        rockIndex,
-        0,
-        0,
-        0,
-        0,
-        out int nb1,
-        out int nr1,
-        out int na1,
-        out int nsx1
-    );
+    var f1 = Protocol.BuildRevealSlice(world, tv, 0, 0, 0, 0, out int nb1, out int nr1, out int na1, out int nsx1);
     var c1 = RevealCounts(f1!);
     Check(
         c1.r == Protocol.RevealMaxRocks && nr1 == Protocol.RevealMaxRocks,
@@ -2133,19 +2139,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         "the first reveal slice was not capped / count != body"
     );
 
-    var f2 = Protocol.BuildRevealSlice(
-        world,
-        tv,
-        rockIndex,
-        nb1,
-        nr1,
-        na1,
-        nsx1,
-        out int nb2,
-        out int nr2,
-        out int na2,
-        out int nsx2
-    );
+    var f2 = Protocol.BuildRevealSlice(world, tv, nb1, nr1, na1, nsx1, out int nb2, out int nr2, out int na2, out int nsx2);
     var c2 = RevealCounts(f2!);
     Check(
         c2.r == total - Protocol.RevealMaxRocks && nr2 == total,
@@ -2153,7 +2147,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         "the reveal remainder did not stream correctly"
     );
 
-    var f3 = Protocol.BuildRevealSlice(world, tv, rockIndex, nb2, nr2, na2, nsx2, out _, out _, out _, out _);
+    var f3 = Protocol.BuildRevealSlice(world, tv, nb2, nr2, na2, nsx2, out _, out _, out _, out _);
     Check(
         f3 is null,
         "once the cursor reaches the log end, BuildRevealSlice returns null (caught up)",
