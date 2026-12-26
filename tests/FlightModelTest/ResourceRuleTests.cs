@@ -63,7 +63,7 @@ static class ResourceRuleTests
         EquipmentId = 9,
         Slot = EquipmentDef.SlotAfterburner,
         Name = "Booster 1",
-        AbAccel = 36.6667f,
+        AbThrust = 1320f,
         AbOnRate = 0.5f,
         AbOffRate = 2f,
         FuelDrain = 1.2221f,
@@ -594,14 +594,14 @@ static class ResourceRuleTests
         var withAb = ShipStats.FromDef(hull, Booster);
         var noAb = ShipStats.FromDef(hull, null);
         Check(
-            withAb.AbAccel == Booster.AbAccel
+            withAb.AbAccel == Booster.AbThrust / hull.Mass
                 && withAb.AbOnRate == Booster.AbOnRate
                 && withAb.AbOffRate == Booster.AbOffRate
                 && withAb.FuelDrain == Booster.FuelDrain
-                && withAb.AbThrust == hull.Mass * Booster.AbAccel
+                && MathF.Abs(withAb.AbThrust - Booster.AbThrust) < 0.01f
                 && withAb.MaxFuel == hull.MaxFuel
                 && withAb.FuelRecharge == hull.AbFuelRecharge,
-            "FromDef(hull, part): AbAccel / ramps / FuelDrain from the part; MaxFuel + recharge from the hull",
+            "FromDef(hull, part): AbThrust / ramps / FuelDrain from the part; MaxFuel + recharge from the hull",
             "FromDef(hull, part) fields"
         );
         Check(

@@ -77,7 +77,10 @@ public partial class SystemRing : Control
         float AmmoLoadFrac,
         bool HasCloak,
         float CloakLevel,
-        bool CloakEngaged
+        bool CloakEngaged,
+        float Throttle = 0f,
+        bool VectorLock = false,
+        Vector2 Stick = default
     );
 
     // Wired up by the Hud (which already resolves these siblings).
@@ -157,7 +160,10 @@ public partial class SystemRing : Control
             s.AmmoLoadFrac,
             s.HasCloak,
             s.CloakLevel,
-            s.CloakEngaged
+            s.CloakEngaged,
+            s.Pilot is null ? 0f : ShipController.HeldThrottle,
+            s.Pilot is not null && ShipController.VectorLockOn,
+            s.Pilot is null ? Vector2.Zero : ShipController.HeldStick
         );
 
     public override void _Draw()
@@ -291,6 +297,22 @@ public partial class SystemRing : Control
                 $"CLK {Mathf.RoundToInt(local.CloakLevel * 100f)}%",
                 ramping ? Pulsed(clkColor) : clkColor
             );
+        }
+
+        // Held throttle, or vector lock in its place while the engine only holds the course: under the CLK
+        // line on a hull that has one.
+        Vector2 throttleAt = c + new Vector2(0f, ShieldRadius + (local.HasCloak ? 42f : 26f));
+        if (local.VectorLock)
+            DrawCentered(throttleAt, "VECTOR LOCK", Pulsed(DesignTokens.Warn));
+        else if (local.Throttle > 0f)
+            DrawCentered(throttleAt, $"THR {Mathf.RoundToInt(local.Throttle * 100f)}%", DesignTokens.TeamAccent);
+
+        // Where a mouse stick that stays put is resting: the turn it commands, as a dot inside the ring.
+        if (local.Stick != Vector2.Zero)
+        {
+            Vector2 dot = c + local.Stick * InnerRadius;
+            DrawLine(c, dot, new Color(DesignTokens.TeamAccent, 0.25f), 1f, true);
+            DrawCircle(dot, 2.5f, DesignTokens.TeamAccent);
         }
 
         // Fuel-pod reserve under the FUEL tag (predicted count — drops the instant one is committed

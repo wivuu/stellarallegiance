@@ -581,6 +581,13 @@
           ],
           "description": "Dock when within this fraction of your OWN base radius."
         },
+        "load-mass-scale": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How much a ship\u0027s load weighs in flight: the authored mass of its guns, missiles, equipment and cargo packs \u00D7 this, added to the hull\u0027s mass. 0 = every ship flies at its bare hull mass."
+        },
         "launch-speed": {
           "type": [
             "number",

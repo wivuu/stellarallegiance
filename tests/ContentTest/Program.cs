@@ -1152,7 +1152,7 @@ Check(
 );
 
 // Stats are the IGC floats through the hull/gun translation rules (equipment.yaml header): shields
-// strength AND regen × 12/35 (0.342857), boosters max-thrust = IGC ÷ 30 and fuel/s = coefficient ×
+// strength AND regen × 12/35 (0.342857), boosters max-thrust = IGC × 1.2 and fuel/s = coefficient ×
 // maxThrust, the cloak raw. Only the part's own slot block is populated.
 static bool Near(float actual, double expected) => Math.Abs(actual - expected) < 1e-3;
 var sm1 = eq[0];
@@ -1165,26 +1165,26 @@ Check(
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
-        && eq.Take(9).All(e => e.AbAccel == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
+        && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
     "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s, continuous regen; Lrg Shield 3 1606.97 at 13.71/s), other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];
 var hvyBooster = eq[15];
 Check(
-    Near(booster1.AbAccel, 1100 / 30.0)
+    Near(booster1.AbThrust, 1100 * 1.2)
         && Near(booster1.FuelDrain, 0.001111 * 1100)
         && booster1.AbOnRate == 0.5f
         && booster1.AbOffRate == 2f
         && booster1.ModelName == "booster"
-        && Near(hvyBooster.AbAccel, 2000 / 30.0)
+        && Near(hvyBooster.AbThrust, 2000 * 1.2)
         && Near(hvyBooster.FuelDrain, 0.0014 * 2000)
         && hvyBooster.AbOnRate == 1f
-        && Near(eq[CrsBooster].AbAccel, 750 / 30.0)
+        && Near(eq[CrsBooster].AbThrust, 750 * 1.2)
         && eq[CrsBooster].AbOnRate == 0.25f
         && eq.Skip(9).Take(7).All(e => e.MaxStrength == 0f && e.RegenRate == 0f && e.EnergyDrain == 0f),
-    "equipment afterburners: max-thrust = IGC ÷ 30 (Booster 1 36.667, Hvy 66.667), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
-    $"booster stats wrong (b1 {booster1.AbAccel}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbAccel}/{hvyBooster.FuelDrain})"
+    "equipment afterburners: max-thrust = IGC × 1.2 (Booster 1 1320, Hvy 2400), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
+    $"booster stats wrong (b1 {booster1.AbThrust}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbThrust}/{hvyBooster.FuelDrain})"
 );
 var sigCloak = eq[16];
 Check(
@@ -1197,7 +1197,7 @@ Check(
         && sigCloak.RequiredTechIdx.Length == 0
         && sigCloak.SucceededById == NoEq
         && sigCloak.MaxStrength == 0f
-        && sigCloak.AbAccel == 0f,
+        && sigCloak.AbThrust == 0f,
     "Sig Cloak 1: 115 energy/s, max-cloaking 0.625, 0.25/s ramps, mass 3, no tech gate, top tier",
     $"cloak stats wrong (drain {sigCloak.EnergyDrain}, max {sigCloak.MaxCloaking}, on/off {sigCloak.OnRate}/{sigCloak.OffRate})"
 );
@@ -1435,7 +1435,7 @@ EquipmentDef[] SynthEquipment() =>
             EquipmentId = 1,
             Slot = EquipmentDef.SlotAfterburner,
             Name = "Booster",
-            AbAccel = 30f,
+            AbThrust = 1080f,
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 1f,
@@ -1445,7 +1445,7 @@ EquipmentDef[] SynthEquipment() =>
             EquipmentId = 2,
             Slot = EquipmentDef.SlotAfterburner,
             Name = "Lt Booster",
-            AbAccel = 15f,
+            AbThrust = 540f,
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 0.2f,

@@ -233,12 +233,6 @@ public partial class DefRegistry : Node, IShipCostSource
         return true;
     }
 
-    // A ship's flight MASS — the hull's authored Mass (pod-aware). Equipment is display-mass only
-    // (it never changes flight mass), so this is the same value every per-ship Stats carries; the
-    // snapshot row doesn't stream it. 0 until the def arrives.
-    public float HullMass(byte classId, bool isPod) =>
-        _ships.TryGetValue(isPod ? PodClassId : classId, out var d) ? d.Mass : 0f;
-
     // ---- Equipment (equipment PR; empty until MsgDefs lands — callers guard) ----
 
     public EquipmentDef? GetEquipment(ushort equipmentId) => _equipment.TryGetValue(equipmentId, out var e) ? e : null;

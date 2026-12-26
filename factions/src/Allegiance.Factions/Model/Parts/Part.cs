@@ -9,8 +9,8 @@ public abstract record Part : Buildable
 {
     /// <summary>
     /// Mass of the part. A mounted gun or launcher counts it against the hull's payload capacity;
-    /// for EQUIPMENT (shield / afterburner / cloak) it is display-only — equipment costs no payload
-    /// and does not change flight mass.
+    /// for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass
+    /// makes the ship heavier in flight.
     /// </summary>
     public double Mass { get; set; }
 

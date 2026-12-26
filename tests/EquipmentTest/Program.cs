@@ -227,6 +227,27 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     );
 }
 
+// ---- 1b. Flight mass: the hull plus its guns, racks, equipment and packs; fired missiles are gone ---
+{
+    var sim = BootSim(3);
+    var s = Spawn(sim, 1, 0, ClassFighter, mounts: new (byte, uint)[] { (2, 3u) }); // Seekers on the rack
+    float hull = Hull(sim, ClassFighter).Mass;
+    float full = s.State.Mass;
+    byte rounds = s.MissileAmmo;
+    s.MissileAmmo = 0;
+    sim.Step();
+    Check(
+        rounds > 0 && full > hull && s.State.Mass < full && s.State.Mass > hull && s.Stats.Mass == hull,
+        $"a loaded Fighter flies at {full} on a {hull} hull, and at {s.State.Mass} with the rack empty",
+        $"flight mass wrong (hull {hull}, full {full}, empty rack {s.State.Mass}, {rounds} rounds)"
+    );
+    Check(
+        WireQuant.UnpackHalf(WireQuant.PackHalf(s.State.Mass)) == s.State.Mass,
+        "the flight mass survives the wire exactly",
+        $"mass {s.State.Mass} is not a half"
+    );
+}
+
 // ---- 2. Flight stats come from the equipped booster ----------------------------------------------
 {
     var sim = BootSim(3);
@@ -236,7 +257,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     Check(
         ReferenceEquals(boosted.AfterburnerPart, b1)
             && boosted.Stats.Equals(ShipStats.FromDef(hull, b1))
-            && boosted.Stats.AbAccel == b1.AbAccel
+            && boosted.Stats.AbAccel == b1.AbThrust / hull.Mass
             && boosted.Stats.FuelDrain == b1.FuelDrain
             && boosted.Stats.MaxFuel == hull.MaxFuel,
         $"s.Stats == ShipStats.FromDef(hull, {b1.Name}) field for field (the part's boost, the hull's tank)",

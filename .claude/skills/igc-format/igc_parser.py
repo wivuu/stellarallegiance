@@ -536,7 +536,7 @@ def iron_slice_report(data):
 # not measured against an existing our-side item, since shields/cloaks/afterburners/packs don't exist
 # on our side yet):
 #   shield      : yaml regen/max = raw rateRegen/maxStrength x 0.342857 (same multiplier both fields).
-#   afterburner : yaml max-thrust = maxThrust / 30 (accel units); yaml fuel-consumption =
+#   afterburner : yaml max-thrust = maxThrust x 1.2 (a force); yaml fuel-consumption =
 #                 fuelConsumption x maxThrust (IGC fuelConsumption is a fuel/thrust ratio, so this
 #                 recovers fuel burned per second at full burn). A NEGATIVE maxThrust (reverse/retro
 #                 thrust, e.g. "Retro Booster") has no our-side analogue -- flagged, not translated.
@@ -546,7 +546,7 @@ def iron_slice_report(data):
 #                 cAmmoPerShot. Ammo must land on a whole unit, so both the exact value and its
 #                 ceiling are printed; energy is left fractional.
 _EQ_SHIELD_MULT = 0.342857
-_EQ_THRUST_DIV = 30.0
+_EQ_THRUST_MULT = 1.2
 _EQ_GUN_FI_TICKS_PER_SEC = 40.0
 _EQ_GUN_COST_TICKS_PER_SEC = 20.0
 
@@ -573,7 +573,7 @@ def iron_equipment_report(data):
     print(f"IRON COALITION EQUIPMENT  (civ {civ['civID']}, core faction {civ['name']!r})")
     print("Cross-check for YAML authoring: raw IGC values -> yaml-translated values.")
     print(f"  shield regen/max        x {_EQ_SHIELD_MULT}")
-    print(f"  afterburner max-thrust  = maxThrust / {_EQ_THRUST_DIV:.0f}")
+    print(f"  afterburner max-thrust  = maxThrust x {_EQ_THRUST_MULT}")
     print(f"  afterburner fuel/s      = fuelConsumption x maxThrust  (full-burn fuel per second)")
     print(f"  gun cost/shot           = IGC_cost x fire_interval_ticks / ({_EQ_GUN_COST_TICKS_PER_SEC:.0f} x dtimeBurst),"
           f" fire_interval_ticks = round(dtimeBurst x {_EQ_GUN_FI_TICKS_PER_SEC:.0f})")
@@ -594,7 +594,7 @@ def iron_equipment_report(data):
               f"  -> yaml {tr_regen} / {tr_max}")
 
     # ---------------- AFTERBURNERS ----------------
-    print("\n================= AFTERBURNERS (yaml max-thrust = maxThrust/30, fuel/s = fcon x maxThrust) =================")
+    print("\n================= AFTERBURNERS (yaml max-thrust = maxThrust x 1.2, fuel/s = fcon x maxThrust) =================")
     for p in sorted((p for p in parts if p.get('equipmentType')==7), key=lambda x:x['partID']):
         line=(f"  {p['name']:<14} [partID {p['partID']:>4}  succ {pname_of(p['succ'])}]"
               f"  raw fcon {p['fuelConsumption']:.6f}  maxThrust {p['maxThrust']:.1f}"
@@ -602,7 +602,7 @@ def iron_equipment_report(data):
         if p['maxThrust'] < 0:
             print(line + "  ** negative maxThrust (reverse/retro) -> NOT PORTED **")
         else:
-            tr_thrust=round(p['maxThrust']/_EQ_THRUST_DIV,3)
+            tr_thrust=round(p['maxThrust']*_EQ_THRUST_MULT,3)
             tr_fuel=round(p['fuelConsumption']*p['maxThrust'],3)
             print(line + f"  -> yaml max-thrust {tr_thrust}  fuel-consumption {tr_fuel}")
 

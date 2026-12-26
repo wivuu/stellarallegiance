@@ -217,8 +217,8 @@ YAML, so it lands in the existing seams without rework.
   60-at-8/s-after-3s); the Lt Interceptor has NO shield slot at all (IGC `pmEquipment` 0); boosters
   are much stronger and now finite (Enh Fighter boosted top speed ~140 → ~247 u/s), with no in-flight
   fuel regen (`ab-fuel-recharge: 0` everywhere — Allegiance never refuels in flight). Resolved
-  model/runtime mismatches: afterburner `max-thrust` = IGC maxThrust ÷ 30, the same scale as hull
-  `thrust`; `fuel-consumption` = fuel/second at full burn; the shield's `recharge-delay` is a runtime
+  model/runtime mismatches: afterburner `max-thrust` = IGC maxThrust × 1.2, a force on the hull
+  mass scale; `fuel-consumption` = fuel/second at full burn; the shield's `recharge-delay` is a runtime
   extension (0 = Allegiance's continuous regen). Mechanics + file map:
   [`GLOSSARY.md` → *Equipment (per-ship slots)*](../GLOSSARY.md), *Shield*.
   - Not done: no hangar part-mesh preview yet (`ui/LoadoutPreview.cs` covers hulls/guns, not

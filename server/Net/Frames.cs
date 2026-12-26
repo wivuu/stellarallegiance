@@ -30,6 +30,7 @@ public static class Frames
             AngVel = s.State.AngVel,
             AbPower = s.State.AbPower,
             Fuel = s.State.Fuel,
+            Mass = s.State.Mass,
             Health = s.Health,
             Shield = s.Shield,
             LastInputTick = s.LastInputTick,

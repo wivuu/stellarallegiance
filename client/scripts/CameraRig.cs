@@ -152,6 +152,10 @@ public partial class CameraRig : Camera3D
             return;
         }
 
+        // A pilot whose wheel is the throttle zooms no more; toggle_view still switches the view.
+        if (!riding && (@event.IsActionPressed("throttle_up") || @event.IsActionPressed("throttle_down")))
+            return;
+
         switch (@event)
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown }:

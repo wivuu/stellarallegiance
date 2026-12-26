@@ -27,8 +27,16 @@ public static class InputBindings
     // the old ShipController.Axis(pos, neg) sign conventions (see ReadInput).
     public static readonly Action[] All =
     {
-        new("thrust_forward", "Throttle Up", Category.Flight),
-        new("thrust_back", "Throttle Down / Reverse", Category.Flight),
+        new("thrust_forward", "Full Throttle (Hold)", Category.Flight),
+        new("thrust_back", "Reverse (Hold)", Category.Flight),
+        new("throttle_up", "Held Throttle +10%", Category.Flight),
+        new("throttle_down", "Held Throttle -10%", Category.Flight),
+        new("throttle_zero", "Held Throttle Off", Category.Flight),
+        new("throttle_third", "Held Throttle 1/3", Category.Flight),
+        new("throttle_two_thirds", "Held Throttle 2/3", Category.Flight),
+        new("throttle_full", "Held Throttle Full", Category.Flight),
+        new("match_speed", "Match Target Speed", Category.Flight),
+        new("vector_lock", "Vector Lock (Coast)", Category.Flight),
         new("strafe_left", "Strafe Left", Category.Flight),
         new("strafe_right", "Strafe Right", Category.Flight),
         new("strafe_up", "Strafe Up", Category.Flight),
@@ -39,6 +47,7 @@ public static class InputBindings
         new("pitch_down", "Pitch Down", Category.Flight),
         new("roll_left", "Roll Left", Category.Flight),
         new("roll_right", "Roll Right", Category.Flight),
+        new("roll_modifier", "Turn Rolls While Held", Category.Flight),
         new("fire_primary", "Fire Primary", Category.Combat),
         new("fire_secondary", "Fire Secondary / Missile", Category.Combat),
         new("afterburner", "Afterburner", Category.Combat),
@@ -53,9 +62,6 @@ public static class InputBindings
         new("scope_zoom_in", "Scope / Zoom In", Category.View),
         new("scope_zoom_out", "Scope Zoom Out", Category.View),
     };
-
-    // Low deadzone so an analog flight stick uses most of its throw (buttons/keys ignore this).
-    private const float Deadzone = 0.2f;
 
     private static Dictionary<string, List<InputEvent>>? _defaults;
     private static bool _initialized;
@@ -156,6 +162,57 @@ public static class InputBindings
             ResetToDefault(a.Id);
     }
 
+    // The gamepad dead zone setting changed: every action carries its own copy.
+    public static void ApplyDeadzone()
+    {
+        EnsureInit();
+        foreach (Action a in All)
+            InputMap.ActionSetDeadzone(a.Id, UserPrefs.PadDeadzone);
+    }
+
+    // Allegiance's keyboard and mouse layout; gamepad bindings go back to the defaults. Its chords and the
+    // keys our menus own have no counterpart here, so ripcord is plain R and the probe sits on B. The primary
+    // trigger has no key: the left button always fires in flight.
+    public static void ApplyAllegianceKeys()
+    {
+        EnsureInit();
+        var keys = new Dictionary<string, InputEvent[]>
+        {
+            ["thrust_forward"] = [K(Key.Tab)],
+            ["throttle_up"] = [K(Key.Equal), Wheel(MouseButton.WheelUp)],
+            ["throttle_down"] = [K(Key.Minus), Wheel(MouseButton.WheelDown)],
+            ["strafe_up"] = [K(Key.W)],
+            ["strafe_down"] = [K(Key.X)],
+            ["fire_primary"] = [],
+            ["fire_secondary"] = [],
+            ["afterburner"] = [K(Key.Space)],
+            ["drop_chaff"] = [K(Key.Z)],
+            ["drop_mine"] = [K(Key.C)],
+            ["drop_probe"] = [K(Key.B)],
+            ["toggle_cloak"] = [K(Key.G)],
+            ["cycle_target"] = [K(Key.F)],
+            ["engage_autopilot"] = [K(Key.P)],
+            ["scope_zoom_in"] = [K(Key.KpAdd), K(Key.Apostrophe)],
+            ["scope_zoom_out"] = [K(Key.KpSubtract), K(Key.Semicolon)],
+            ["throttle_third"] = [],
+            ["throttle_two_thirds"] = [],
+        };
+        foreach (Action a in All)
+        {
+            var events = CloneDefaults(a.Id);
+            if (keys.TryGetValue(a.Id, out var own))
+            {
+                events.RemoveAll(e => DeviceClass(e) == "kbm");
+                events.InsertRange(0, own);
+            }
+            RegisterEvents(a.Id, events);
+            Persist(a.Id, events);
+        }
+
+        static InputEvent K(Key k) => new InputEventKey { PhysicalKeycode = k };
+        static InputEvent Wheel(MouseButton b) => new InputEventMouseButton { ButtonIndex = b };
+    }
+
     // ---- Snapshot / revert (for the settings dialog CANCEL) ------------------
 
     public static Dictionary<string, string[]> SnapshotOverrides()
@@ -208,7 +265,7 @@ public static class InputBindings
     private static void RegisterEvents(string action, List<InputEvent> events)
     {
         if (!InputMap.HasAction(action))
-            InputMap.AddAction(action, Deadzone);
+            InputMap.AddAction(action, UserPrefs.PadDeadzone); // keys and buttons ignore it
         InputMap.ActionEraseEvents(action);
         foreach (InputEvent e in events)
             InputMap.ActionAddEvent(action, e);
@@ -306,7 +363,17 @@ public static class InputBindings
         {
             case InputEventKey k:
                 Key pk = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-                string s = OS.GetKeycodeString(pk);
+                string s = pk switch
+                {
+                    Key.Bracketleft => "[",
+                    Key.Bracketright => "]",
+                    Key.Semicolon => ";",
+                    Key.Apostrophe => "'",
+                    Key.Backslash => "\\",
+                    Key.Minus => "-",
+                    Key.Equal => "=",
+                    _ => OS.GetKeycodeString(pk),
+                };
                 return string.IsNullOrEmpty(s) ? null : s.ToUpperInvariant();
             case InputEventMouseButton m:
                 return m.ButtonIndex switch
@@ -314,6 +381,8 @@ public static class InputBindings
                     MouseButton.Left => "LMB",
                     MouseButton.Right => "RMB",
                     MouseButton.Middle => "MMB",
+                    MouseButton.WheelUp => "WHEEL UP",
+                    MouseButton.WheelDown => "WHEEL DOWN",
                     _ => $"MOUSE {(int)m.ButtonIndex}",
                 };
             case InputEventJoypadButton jb:
@@ -365,6 +434,17 @@ public static class InputBindings
         Ax("roll_right", JoyAxis.RightX, 1f);
         K("roll_left", Key.Q);
         Ax("roll_left", JoyAxis.RightX, -1f);
+
+        // The held throttle and its companions. No pad defaults: every button is taken.
+        K("throttle_up", Key.Bracketright);
+        K("throttle_down", Key.Bracketleft);
+        K("throttle_zero", Key.Backspace);
+        K("throttle_third", Key.Semicolon);
+        K("throttle_two_thirds", Key.Apostrophe);
+        K("throttle_full", Key.Backslash);
+        K("match_speed", Key.M);
+        K("vector_lock", Key.L);
+        K("roll_modifier", Key.Alt);
 
         // Combat.
         K("fire_primary", Key.Space);
