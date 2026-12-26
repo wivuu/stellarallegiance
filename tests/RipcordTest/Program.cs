@@ -529,6 +529,34 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     );
 }
 
+// A probe left in front of the bay is not rammed at launch speed.
+{
+    var sim = BootSim();
+    sim.World.CreateBase(0, Receiver, 500, default);
+    var exit = sim.World.BaseExitsOf(Receiver)[0];
+    var clean = Spawn(sim, 1);
+    TicksToJump(sim, 1, Sector, 500);
+    Vec3 usual = clean.State.Pos;
+    sim.EnqueueLeave(1);
+    sim.Step();
+    foreach (float out_ in new[] { 0f, 40f })
+    {
+        var probe = Probe(sim, 500, usual);
+        probe.Pos = usual + exit.Dir * out_; // it drops behind the ship that lays it
+        var s = Spawn(sim, 2);
+        float hull = s.Health;
+        int ticks = TicksToJump(sim, 2, Sector, 500);
+        Run(sim, 2, 60);
+        Check(
+            ticks > 0 && s.Health == hull && sim.Probes.Contains(probe),
+            $"a probe {out_:0} u out from where ships appear is not rammed",
+            $"rammed the probe {out_:0} u out (ticks {ticks}, hull {hull} -> {s.Health})"
+        );
+        sim.EnqueueLeave(2);
+        sim.Step();
+    }
+}
+
 // ---- 10. Fog, a dropped pilot, the team bonus -----------------------------------------------------------------------------------
 {
     var sim = BootSim(fog: true);

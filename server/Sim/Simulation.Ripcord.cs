@@ -276,7 +276,7 @@ public sealed partial class Simulation
                 Vec3 start =
                     target.Pos + turn.Rotate(exit.Pos) + dir * MathF.Max(World.ShipRadius + _mech.WarpExitOffset, reach);
                 // Something is parked in the way: come out further along.
-                return (LeastBlocked(i => start + dir * (i * cfg.ArrivalClearance)), dir, LaunchSpeed);
+                return (LeastBlocked(i => start + dir * (i * cfg.ArrivalClearance), dir * LaunchSpeed), dir, LaunchSpeed);
             }
         }
 
@@ -284,20 +284,26 @@ public sealed partial class Simulation
         float r = radius + World.ShipRadius + cfg.ArrivalStandoff;
         Vec3 center = target.Pos;
         int first = (int)(MinefieldLayout.Hash01(roll, target.Id) * cfg.ArrivalCandidates);
-        Vec3 pos = LeastBlocked(i =>
-            ClampInsideSector(center + SpherePoint((first + i) % cfg.ArrivalCandidates, cfg.ArrivalCandidates) * r, sector)
+        Vec3 pos = LeastBlocked(
+            i =>
+                ClampInsideSector(
+                    center + SpherePoint((first + i) % cfg.ArrivalCandidates, cfg.ArrivalCandidates) * r,
+                    sector
+                ),
+            default
         );
         return (pos, NormalizeOr(pos - center, new Vec3(0f, 0f, 1f)), 0f);
 
-        // The first candidate with the authored clearance, else the one with the most room.
-        Vec3 LeastBlocked(Func<int, Vec3> candidate)
+        // The first candidate with the authored clearance, else the one with the most room. `ahead` = what
+        // the ship covers in its first second.
+        Vec3 LeastBlocked(Func<int, Vec3> candidate, Vec3 ahead)
         {
             Vec3 best = candidate(0);
             float bestGap = float.NegativeInfinity;
             for (int i = 0; i < cfg.ArrivalCandidates; i++)
             {
                 Vec3 p = candidate(i);
-                float gap = ArrivalGap(s, p, sector, arriveBase);
+                float gap = ArrivalGap(s, p, ahead, sector, arriveBase);
                 if (gap >= cfg.ArrivalClearance)
                     return p;
                 if (gap > bestGap)
@@ -325,8 +331,9 @@ public sealed partial class Simulation
     }
 
     // Free space around an arrival point: the gap from the ship's collision sphere to the nearest ship,
-    // rock, base (except the one it arrives at) or gate mouth.
-    private float ArrivalGap(ShipSim s, Vec3 p, uint sector, ulong arriveBase)
+    // rock, base (except the one it arrives at) or gate mouth. A probe also counts anywhere on the way out:
+    // one left in front of a bay would be rammed at launch speed.
+    private float ArrivalGap(ShipSim s, Vec3 p, Vec3 ahead, uint sector, ulong arriveBase)
     {
         float gap = float.PositiveInfinity;
         void Near(Vec3 center, float radius) => gap = MathF.Min(gap, (center - p).Length() - radius - World.ShipRadius);
@@ -337,6 +344,12 @@ public sealed partial class Simulation
                     o.State.Pos,
                     World.ShipHull(o.Class, o.IsPod) is World.ShipBody body ? body.BoundingRadius : World.ShipRadius
                 );
+        foreach (var probe in _probes)
+            if (probe.SectorId == sector)
+            {
+                float along = ahead.LengthSquared() > 0f ? Dot(probe.Pos - p, ahead) / ahead.LengthSquared() : 0f;
+                Near(probe.Pos - ahead * Math.Clamp(along, 0f, 1f), RipcordProbeRadius(probe.ProbeId));
+            }
         foreach (var b in World.Bases)
             if (b.SectorId == sector && b.Id != arriveBase)
                 Near(b.Pos, World.BaseRadiusOf(b.BaseTypeId));
