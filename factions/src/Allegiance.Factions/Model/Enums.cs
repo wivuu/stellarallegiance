@@ -9,7 +9,7 @@ public enum GameAttribute
     /// <summary>Multiplier on top speed.</summary>
     MaxSpeed,
 
-    /// <summary>Multiplier on forward thrust/acceleration.</summary>
+    /// <summary>Multiplier on engine and afterburner thrust (acceleration).</summary>
     Thrust,
 
     /// <summary>Multiplier on turning speed.</summary>
@@ -42,16 +42,16 @@ public enum GameAttribute
     /// <summary>Multiplier on sensor/scan detection range.</summary>
     ScanRange,
 
-    /// <summary>Multiplier on detectability (how far away this team's units are seen).</summary>
+    /// <summary>Stealth: DIVIDES how far away this team's ships, stations, probes and mines are seen. Above 1 = harder to see.</summary>
     Signature,
 
     /// <summary>Multiplier on a ship's maximum energy pool (the hull's max-energy), which feeds energy guns and the cloak.</summary>
     MaxEnergy,
 
-    /// <summary>Multiplier on projectile travel speed.</summary>
+    /// <summary>Multiplier on the shot speed of guns that use ammo, and so on their range.</summary>
     AmmoSpeed,
 
-    /// <summary>Multiplier on how long projectiles/missiles survive before expiring.</summary>
+    /// <summary>Multiplier on how long the shots of guns that use energy last, and so on their range.</summary>
     EnergyLifespan,
 
     /// <summary>Multiplier on missile turning speed.</summary>
@@ -60,13 +60,13 @@ public enum GameAttribute
     /// <summary>Multiplier on mining extraction speed.</summary>
     MiningRate,
 
-    /// <summary>Multiplier on ore yield per mining action.</summary>
+    /// <summary>Multiplier on the credits paid for the ore a miner brings home.</summary>
     MiningYield,
 
     /// <summary>Multiplier on cargo capacity for mined ore.</summary>
     MiningCapacity,
 
-    /// <summary>Multiplier on ripcord (emergency warp) activation time.</summary>
+    /// <summary>Multiplier on ripcord (emergency warp) speed: the countdown is DIVIDED by it, as in Allegiance.</summary>
     RipcordTime,
 
     /// <summary>Multiplier on gun weapon damage.</summary>

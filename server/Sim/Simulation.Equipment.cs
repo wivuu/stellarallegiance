@@ -7,7 +7,7 @@ namespace SimServer.Sim;
 //   - EQUIPMENT: a ship's shield / afterburner / cloak (one EquipmentDef per slot). Resolved at spawn
 //     (ResolveLoadout validates + tier-migrates a hangar pick; drones and pods fly their class
 //     default) and applied by ApplyEquipment, which also derives what the parts drive: the per-ship
-//     flight stats (ShipStats.FromDef(hull, afterburner)) and the radar-signature bias. Equipment
+//     flight stats (ShipStats.FromDef(hull, afterburner, team multipliers)) and the radar-signature bias. Equipment
 //     costs no payload and never changes in flight.
 //   - SHIELDS: the equipped shield part × the team's MaxShieldShip / ShieldRegenerationShip
 //     attributes, read LIVE (a research change applies at once; the end-of-tick sweep clamps a pool
@@ -71,7 +71,7 @@ public sealed partial class Simulation
         s.ShieldPart = PartIn(EquipmentDef.SlotShield);
         s.AfterburnerPart = PartIn(EquipmentDef.SlotAfterburner);
         s.CloakPart = PartIn(EquipmentDef.SlotCloak);
-        s.Stats = StatsFor(hull, s.AfterburnerPart);
+        s.Stats = StatsFor(hull, s.AfterburnerPart, s.Team);
         s.SigBias =
             hull.SignatureBias
             + (s.ShieldPart?.Signature ?? 0f)

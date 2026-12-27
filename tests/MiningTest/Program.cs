@@ -1308,6 +1308,36 @@ void StepAndCollect(Simulation sim)
     );
 }
 
+// ---- 17b. MiningYield: the same load of ore pays more. ----
+{
+    // Credits for the first load brought home.
+    int FirstPay(float yield)
+    {
+        var w = MakeWorld(90210, FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f));
+        var sim = new Simulation(w, content);
+        sim.StartMatch();
+        var attrs = new float[Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length];
+        Array.Fill(attrs, 1f);
+        attrs[(int)Allegiance.Factions.Model.GameAttribute.MiningYield] = yield;
+        w.SetTeamAttributes(0, attrs);
+        int before = w.TeamStates[0].Credits;
+        for (int i = 0; i < 1650; i++)
+        {
+            sim.Step();
+            if (w.TeamStates[0].Credits != before)
+                return w.TeamStates[0].Credits - before;
+        }
+        return 0;
+    }
+    int plain = FirstPay(1f),
+        rich = FirstPay(1.5f);
+    Check(
+        plain > 0 && MathF.Abs(rich - plain * 1.5f) <= 1f,
+        $"mining yield +50% pays half as much again for the same load ({plain} -> {rich})",
+        $"yield pay {plain} -> {rich}"
+    );
+}
+
 // ---- 18. Claims: two miners split rocks (rule a); miners > eligible rocks ⇒ they double up. ----
 {
     var cfg = FieldConfig(LoopMining(), seeding: LoopSeeding(4), radius: 500f);

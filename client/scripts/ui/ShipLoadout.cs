@@ -510,6 +510,7 @@ public partial class ShipLoadout : Control
         _topReadout.Text = $"CREDITS {_world.TeamState.Credits(team)}   ·   PING {_ship.PingMs, 3:0} ms";
         RefreshLaunchGate(team);
         RefreshShipCardStates(team);
+        RefreshTeamBoosts(team);
 
         // Re-pull the CommandSidebar only when the friendly-base set actually changed.
         long sig = ComputeBaseSig(team);
@@ -526,6 +527,25 @@ public partial class ShipLoadout : Control
         // (or a callsign resolved — _crewDirty, raised by the lobby-roster event).
         if (_world.Crew.Version != _crewSig || _crewDirty)
             RefreshCrewViews();
+    }
+
+    // The multipliers the numbers on show were built with: finished research moves them while the hangar is open.
+    private (float Hull, float Speed, float Shot, float Life) _shownBoosts = (1f, 1f, 1f, 1f);
+
+    private void RefreshTeamBoosts(byte team)
+    {
+        var teams = _world.TeamState;
+        var now = (
+            teams.TeamAttr(team, TeamStateStore.AttrMaxArmorShip),
+            teams.TeamAttr(team, TeamStateStore.AttrMaxSpeed),
+            teams.TeamAttr(team, TeamStateStore.AttrAmmoSpeed),
+            teams.TeamAttr(team, TeamStateStore.AttrEnergyLifespan)
+        );
+        if (now == _shownBoosts || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
+            return;
+        _shownBoosts = now;
+        RefreshStatBars(def);
+        RefreshLoadoutViews();
     }
 
     // Cheap order-independent signature of this team's known bases (id + alive) so the sidebar
@@ -630,7 +650,6 @@ public partial class ShipLoadout : Control
         (string _, string role, string desc) = FlavorOf(classId);
         _roleLabel.Text = role;
         _nameLabel.Text = def.Name.ToUpperInvariant();
-        _hullLabel.Text = $"CLASS HULL\n{def.MaxHull:0} HP";
         _descLabel.Text = desc;
 
         RefreshStatBars(def);
@@ -651,9 +670,13 @@ public partial class ShipLoadout : Control
     }
 
     // Normalize each stat against the biggest hull in the buildable set so the bars
-    // compare ships, not absolutes. SIGNATURE is mass as a sensor-loudness proxy.
+    // compare ships, not absolutes. SIGNATURE is mass as a sensor-loudness proxy. The numbers are what the
+    // team flies, research included; a multiplier lifts every hull alike, so the bars don't need it.
     private void RefreshStatBars(ShipClassDef def)
     {
+        float hull = def.MaxHull * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxArmorShip);
+        float speed = def.MaxSpeed * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxSpeed);
+        _hullLabel.Text = $"CLASS HULL\n{hull:0} HP";
         float maxSpeed = 1f,
             maxHull = 1f,
             maxCap = 1f,
@@ -668,8 +691,8 @@ public partial class ShipLoadout : Control
         float cap = def.PayloadCapacity;
         Span<(float frac, string text)> vals =
         [
-            (def.MaxSpeed / maxSpeed, $"{def.MaxSpeed:0} u/s"),
-            (def.MaxHull / maxHull, $"{def.MaxHull:0}"),
+            (def.MaxSpeed / maxSpeed, $"{speed:0} u/s"),
+            (def.MaxHull / maxHull, $"{hull:0}"),
             (cap / maxCap, $"{cap:0}"),
             (def.Mass / maxMass, $"{def.Mass:0} t"),
         ];
@@ -996,8 +1019,9 @@ public partial class ShipLoadout : Control
     // DefRegistry.MigrateWeaponTier; see that method for the predicate-by-predicate rationale.
     private uint MigrateTier(uint weaponId, byte team) => _defs.MigrateWeaponTier(weaponId, team, _world);
 
-    private static string WeaponStatLine(WeaponDef w)
+    private string WeaponStatLine(WeaponDef w)
     {
+        w = _defs.TeamGun(Team, w, _world.TeamState);
         float rof = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
         // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
         // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.

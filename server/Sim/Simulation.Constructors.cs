@@ -546,7 +546,7 @@ public sealed partial class Simulation
         // with the hull's (empty) pools — they fly no guns.
         ApplyEquipment(s, null);
         s.State.Mass = s.Stats.Mass;
-        s.Health = HullFor(s.Class);
+        s.Health = HullFor(s);
         FillPools(s);
         _ships[s.ShipId] = s;
         _order.Add(s);

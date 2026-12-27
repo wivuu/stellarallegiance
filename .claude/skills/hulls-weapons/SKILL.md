@@ -185,7 +185,7 @@ unlock) — this gates WHERE, not WHETHER.
 ## Ripcord (`ripcord-multiplier`)
 
 A hull's `ripcord-multiplier` scales its ripcord countdown: `ripcord.base-delay-seconds` (world.yaml, 10 s) × hull ×
-target × team attribute. Omitted = 1. Stock values are Allegiance's per-hull seconds ÷ 10: scout and bomber 1.0, enh
+target ÷ team attribute. Omitted = 1. Stock values are Allegiance's per-hull seconds ÷ 10: scout and bomber 1.0, enh
 fighter 0.9, adv fighter 0.8, devastator 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod), and
 authoring both fails boot. GLOSSARY "Ripcord".
 

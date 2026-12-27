@@ -187,7 +187,11 @@ public sealed partial class Simulation
                 Vec3 to = ap - mis.Pos;
                 float d = to.Length();
                 if (d > 1e-4f)
-                    dir = TurnToward(dir, to * (1f / d), w.MissileTurnRateRad * dt);
+                {
+                    float turn =
+                        w.MissileTurnRateRad * TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileTurnRate);
+                    dir = TurnToward(dir, to * (1f / d), turn * dt);
+                }
             }
             float newSpeed = speed + w.MissileAccel * dt;
             if (w.MissileMaxSpeed > 0f && newSpeed > w.MissileMaxSpeed)

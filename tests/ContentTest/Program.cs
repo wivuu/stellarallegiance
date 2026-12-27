@@ -829,13 +829,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 43
-        && stock.TechIndexById.Count == 43
+    stock.Techs.Count == 48
+        && stock.TechIndexById.Count == 48
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
-        && stock.TechIndexById["ripcord-1"] == 42,
-    "loader projected 43 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42)",
+        && stock.TechIndexById["ripcord-1"] == 42
+        && stock.TechIndexById["ship-shield-1"] == 47,
+    "loader projected 48 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -850,11 +851,38 @@ Check(
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
 );
 Check(
-    stock.Developments.Count == 40 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 40 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39)",
+    stock.Developments.Count == 50 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 50 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
+
+// Stat boosts (#137): per tier, what each multiplies. Tier 1 opens with the Supremacy, tier 2 with its Adv
+// upgrade and tier 1. Only tier 1 grants a tech.
+var boosts = new (string id, string attrs)[]
+{
+    ("missile-damage", "22x1.1"),
+    ("ripcord-speed", "20x1.15"),
+    ("ship-hull", "8x1.1"),
+    ("ship-sensors", "11x1.1"),
+    ("ship-shield", "9x1.1 10x1.1"),
+};
+string BoostRow(DevelopmentDef d) =>
+    $"{d.Price}/{d.BuildTimeSeconds}s {(d.TechOnly ? "tech-only " : "")}"
+    + $"needs {string.Join("+", d.RequiredTechIdx.Select(t => stock.Techs[t].Id))} "
+    + $"grants [{string.Join("+", d.GrantedTechIdx.Select(t => stock.Techs[t].Id))}] "
+    + string.Join(" ", d.Attributes.Select(m => $"{m.Attr}x{m.Mult}"));
+foreach (var (id, attrs) in boosts)
+{
+    string one = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-1"));
+    string two = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-2"));
+    Check(
+        one == $"120/24s needs supremacy-1 grants [{id}-1] {attrs}"
+            && two == $"150/30s needs supremacy-adv+{id}-1 grants [] {attrs}",
+        $"stat boost {id}: two tiers of {attrs}",
+        $"stat boost {id} wrong: 1 = {one}; 2 = {two}"
+    );
+}
 
 // Station catalog (Phase 4): 9 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
@@ -978,9 +1006,9 @@ Check(
         $"ripcord delays wrong [{delays}]"
     );
     Check(
-        rip.DelaySeconds(2f, 1.5f, 0.5f) == 15f,
-        "the ripcord countdown multiplies hull, target and team",
-        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 0.5f)})"
+        rip.DelaySeconds(2f, 1.5f, 2f) == 15f,
+        "the ripcord countdown multiplies hull and target, and divides by the team's ripcord speed",
+        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 2f)})"
     );
 
     // Values that differ from stock, so a key that failed to parse can't hide behind a default.

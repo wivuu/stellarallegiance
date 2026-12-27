@@ -18,7 +18,7 @@ namespace SimServer.Sim;
 public sealed partial class Simulation
 {
     public const uint TickHz = (uint)FlightModel.TickRate;
-    private const int ShotRingSize = 64; // > max ProjectileLifeTicks
+    private const int ShotRingSize = 128; // > max ProjectileLifeTicks, with every range upgrade researched
 
     public const byte PodClass = 255; // reserved "class" selecting the Pod flight profile
 
@@ -49,11 +49,11 @@ public sealed partial class Simulation
     // Instance lookups built from Content in the ctor (were static-from-GameContent before the
     // Stage-1 content pipeline). WeaponDefs is keyed by WeaponId (a muzzle's hardpoint names the
     // weapon it fires); ShipDefs by ClassId; _stats memoizes the flight profile per (class, equipped
-    // afterburner) derived from the loaded defs, so a YAML-overridden ship flies the authored numbers
+    // afterburner, team multipliers) derived from the loaded defs, so a YAML-overridden ship flies the authored numbers
     // on BOTH sides.
     private readonly Dictionary<uint, WeaponDef> WeaponDefs;
     private readonly Dictionary<byte, ShipClassDef> ShipDefs;
-    private readonly Dictionary<(byte cls, ushort afterburnerId), ShipStats> _stats = new();
+    private readonly Dictionary<(byte cls, ushort afterburnerId, FlightBoost boost), ShipStats> _stats = new();
 
     // A weapon muzzle in LOCAL ship space — the offset the bolt spawns at and the forward it
     // fires along. Single-sourced from the authored ShipClassDef hardpoints so the server's
@@ -123,13 +123,12 @@ public sealed partial class Simulation
         return table;
     }
 
-    // Spawn hull for a class, read straight from its def (was a duplicate switch). An unknown class
-    // falls back to the Scout hull, matching the old default.
-    private float HullFor(byte cls) =>
-        ShipDefs.TryGetValue(cls, out var d) ? d.MaxHull : ShipDefs[FlightModel.ClassScout].MaxHull;
+    // A ship's full hull: its def's (a pod's own; an unknown class reads as the Scout) × its team's MaxArmorShip.
+    private float HullFor(ShipSim s) =>
+        HullDefFor(s).MaxHull * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip);
 
     // The class def a ship's HULL stats come from — pools, vision, signature, default equipment, the
-    // flight block. Unknown class falls back to the Scout def, mirroring HullFor. A pod flies the Pod
+    // flight block. Unknown class falls back to the Scout def. A pod flies the Pod
     // def (no slots, no pools), so every hull rule resolves the SAME effective class. The per-ship
     // shield and afterburner come from the EQUIPPED parts instead (Simulation.Equipment.cs).
     private ShipClassDef HullDefFor(byte cls) => ShipDefs.TryGetValue(cls, out var d) ? d : ShipDefs[FlightModel.ClassScout];
@@ -186,8 +185,7 @@ public sealed partial class Simulation
     {
         if (power <= 0f)
             return;
-        float max = HullFor(s.IsPod ? GameContent.PodClassId : s.Class);
-        s.Health = MathF.Min(s.Health + power, max);
+        s.Health = MathF.Min(s.Health + power, HullFor(s));
     }
 
     // The EFFECTIVE weapon id at a ship's weapon-hardpoint barrel: the spawn-validated override
@@ -234,15 +232,17 @@ public sealed partial class Simulation
     }
 
     // Flight stats for a hull + its EQUIPPED afterburner (null = none), derived from the LOADED defs
-    // via the SAME path the client takes (ShipStats.FromDef(hull, afterburner)) — so server authority
-    // and client prediction integrate bit-identically. Memoized per (class, afterburner id): a
-    // handful of combinations per match. Read through ShipSim.Stats (set once by ApplyEquipment), so
-    // every consumer flies the ship's real booster, never the class default.
-    private ShipStats StatsFor(ShipClassDef hull, EquipmentDef? afterburner)
+    // via the SAME path the client takes (ShipStats.FromDef(hull, afterburner, boost)) — so server authority
+    // and client prediction integrate bit-identically. Memoized per (class, afterburner id, team
+    // multipliers): a handful of combinations per match. Read through ShipSim.Stats (set by ApplyEquipment
+    // and again when research changes the multipliers), so every consumer flies the ship's real booster,
+    // never the class default.
+    private ShipStats StatsFor(ShipClassDef hull, EquipmentDef? afterburner, byte team)
     {
-        var key = (hull.ClassId, afterburner?.EquipmentId ?? EquipmentDef.NoEquipment);
+        var boost = FlightBoostFor(team);
+        var key = (hull.ClassId, afterburner?.EquipmentId ?? EquipmentDef.NoEquipment, boost);
         if (!_stats.TryGetValue(key, out var st))
-            _stats[key] = st = ShipStats.FromDef(hull, afterburner);
+            _stats[key] = st = ShipStats.FromDef(hull, afterburner, boost);
         return st;
     }
 
@@ -278,8 +278,9 @@ public sealed partial class Simulation
         // migrated); null = the class's DefaultEquipment — every drone and pod, and any pilot who
         // launched the defaults unmigrated (MountWeaponIds' "null = authored" fast path: no wire row).
         // Fixed for the sortie. ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
-        // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart)
-        // — all set once by ApplyEquipment, so no consumer re-resolves the class default.
+        // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart, the
+        // team's multipliers) — all set by ApplyEquipment, so no consumer re-resolves the class default.
+        // Only Stats changes in flight, when research moves the multipliers (ApplyTeamAttributes).
         public ushort[]? EquipmentIds;
         public EquipmentDef? ShieldPart;
         public EquipmentDef? AfterburnerPart;
@@ -834,12 +835,8 @@ public sealed partial class Simulation
         // cargo display names). Must run AFTER the two loops above, which it reads.
         _fuelCargoId = InitSalvageIndexes(content);
 
-        // PIG lead-prediction constants off the scout gun (all server weapons share these today).
-        var pigShot = WeaponDefs[GameContent.ScoutWeaponId];
-        PigShotSpeed = pigShot.ProjectileSpeed;
-        PigShotLifeTicks = pigShot.ProjectileLifeTicks;
-        PigShotSpeedSq = PigShotSpeed * PigShotSpeed;
-        PigMaxLead = PigShotLifeTicks * FlightModel.Dt;
+        // PIG lead prediction off the scout gun (all server weapons share these today).
+        _pigGun = WeaponDefs[GameContent.ScoutWeaponId];
 
         PigsEnabled = (System.Environment.GetEnvironmentVariable("SIM_PIGS") ?? "") is "1" or "true";
         _shotRing = new List<PendingShot>[ShotRingSize];
@@ -1480,7 +1477,7 @@ public sealed partial class Simulation
         foreach (var ring in _shotRing)
             ring.Clear();
         // Fresh economy each match: reset every team to its starting credits + base unlocks. SEEDED
-        // BEFORE ResetMatchBases (v41): the team attr cache resolves off the freshly-seeded OwnedTechs,
+        // BEFORE ResetMatchBases (v41): the team attr cache resolves off the freshly cleared CompletedDevs,
         // so ResetMatchBases stamps base health with the correct Iron ×1.15 station-armor factor.
         World.SeedEconomy(Content.Start);
         // Fresh scoreboard too — StartMatch is the ONLY place the ledger clears, so a finished
@@ -1538,19 +1535,27 @@ public sealed partial class Simulation
     private static readonly int AttrCount = System.Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length;
 
     // The team's resolved multiplier for one attribute (1.0 when unseeded/disabled). ALL consumption
-    // (gun/missile damage, station armor, signature, mining) goes through this single accessor.
+    // goes through this single accessor.
     private float TeamAttr(byte team, Allegiance.Factions.Model.GameAttribute a) => World.TeamAttr(team, (int)a);
 
+    // The team's flight multipliers, for ShipStats.FromDef. The client builds the same value from the
+    // streamed vector (TeamStateStore.FlightBoostOf).
+    private FlightBoost FlightBoostFor(byte team) =>
+        new(
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxSpeed),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.Thrust),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.TurnRate),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.TurnTorque)
+        );
+
     // Rebuild every team's resolved multiplier cache = faction base-attributes × each COMPLETED
-    // development (a dev counts as completed when the team owns all its granted techs — the same proxy
-    // MaybePreUpgradeSpawnedBase uses). Uses the library AttributeResolver so the multiplicative combine
-    // has ONE implementation. Called at match start (fresh economy ⇒ faction-base only) and on research
-    // completion. MaxEnergy / MaxShieldShip / ShieldRegenerationShip are read LIVE per ship (the
-    // equipment PR: ResourceStatsFor / ShieldCapacityFor), so a recompute reaches every flying ship on
-    // the next tick, and Frames.TeamState streams the cache so clients resolve the same maxima.
-    // INTENTIONALLY UNCONSUMED (resolved into the cache but no sim consumer): MaxShieldStation (no
-    // station-shield model). A mid-match dev that changed MaxArmorStation would NOT retro-rescale live
-    // base health (slice devs carry no attributes — noted).
+    // development (TeamState.CompletedDevs). Uses the library AttributeResolver so the multiplicative
+    // combine has ONE implementation. Called at match start (nothing completed yet ⇒ the faction's own) and
+    // on research completion. Almost everything reads the cache live, so a change reaches flying ships on
+    // the next tick; the values that are stored instead are brought up to date by ApplyTeamAttributes.
+    // Frames.TeamState streams the cache so clients resolve the same numbers.
+    // NOTHING READS THESE YET: the station shield and station regeneration attributes (stations have no
+    // shields and don't repair themselves) and DevelopmentCost / DevelopmentTime.
     private void RecomputeTeamAttributes()
     {
         if (!AttributesEnabled)
@@ -1559,17 +1564,59 @@ public sealed partial class Simulation
             return;
         }
         var faction = Content.Catalog.Factions.Single();
-        var devs = Content.Catalog.Developments;
+        var devs = Content.Catalog.Developments; // same order as Content.Developments, which CompletedDevs indexes
         foreach (var (team, ts) in World.TeamStates)
         {
-            bool Completed(Allegiance.Factions.Model.Development d) =>
-                d.GrantedTechs.Count > 0 && d.GrantedTechs.All(t => ts.OwnedTechs.Contains(t));
-            var resolved = Allegiance.Factions.Resolution.AttributeResolver.Resolve(faction, devs.Where(Completed));
+            var resolved = Allegiance.Factions.Resolution.AttributeResolver.Resolve(
+                faction,
+                devs.Where((_, i) => ts.CompletedDevs.Contains((ushort)i))
+            );
             var arr = new float[AttrCount];
             for (int i = 0; i < arr.Length; i++)
                 arr[i] = (float)resolved.Get((Allegiance.Factions.Model.GameAttribute)i);
+            float shipArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip);
+            float stationArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation);
             World.SetTeamAttributes(team, arr);
+            ApplyTeamAttributes(team, shipArmor, stationArmor);
         }
+    }
+
+    // Bring what is already in play up to a team's new multipliers: each ship's flight profile, and the hull
+    // of its ships and stations. Hulls keep their FRACTION, as in Allegiance: an undamaged ship stays
+    // undamaged, a half-dead one stays half dead. `oldShipArmor` / `oldStationArmor` = the multipliers the
+    // current hulls were scaled with.
+    private void ApplyTeamAttributes(byte team, float oldShipArmor, float oldStationArmor)
+    {
+        static float Rescale(float health, float oldMax, float newMax) =>
+            oldMax > 0f ? MathF.Min(health / oldMax, 1f) * newMax : health;
+
+        foreach (var s in _order)
+        {
+            if (s.Team != team)
+                continue;
+            var hull = HullDefFor(s);
+            s.Stats = StatsFor(hull, s.AfterburnerPart, team);
+            if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip) != oldShipArmor)
+                s.Health = Rescale(s.Health, hull.MaxHull * oldShipArmor, HullFor(s));
+        }
+
+        if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation) == oldStationArmor)
+            return;
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            if (b.Team != team)
+                continue;
+            float oldMax = World.BaseMaxHealthOf(b.BaseTypeId) * oldStationArmor;
+            float newMax = World.BaseMaxHealthOf(b.BaseTypeId, team);
+            World.BaseHealth[i] = Rescale(World.BaseHealth[i], oldMax, newMax);
+            // What each team last saw scales too, or a station nobody has hit would look damaged to an enemy.
+            foreach (var tv in _teamVisions.Values)
+                lock (tv.DiscoverLock)
+                    if (tv.LastKnownBaseHealth.TryGetValue(b.Id, out float known))
+                        tv.LastKnownBaseHealth[b.Id] = Rescale(known, oldMax, newMax);
+        }
+        Events.BasesChanged = true;
     }
 
     // -> Lobby. Tears down every match entity (DespawnMatchEntities — already done at the Ended latch
@@ -1674,7 +1721,7 @@ public sealed partial class Simulation
         ApplyEquipment(s, equipIds);
         s.State.Mass = s.Stats.Mass;
         s.State.Fuel = s.Stats.MaxFuel; // dock-refill: dock despawns, relaunch = full tank
-        s.Health = HullFor(cls);
+        s.Health = HullFor(s);
         s.Shield = ShieldsEnabled ? ShieldCapacityFor(s) : 0f; // full shield at spawn; relaunch = full recharge
         s.ShieldDamageTick = 0;
         s.MountWeaponIds = mountIds;
@@ -2996,7 +3043,6 @@ public sealed partial class Simulation
             Kind = ShipKind.Pod,
             IsPig = dead.IsPig,
             Alive = true,
-            Health = HullFor(GameContent.PodClassId),
             LastInputTick = tick,
             State = new ShipState
             {
@@ -3011,6 +3057,7 @@ public sealed partial class Simulation
         // signature bias and flight profile. Its pools are the Pod def's too — empty (no energy, no
         // magazine, no packs: the wreck's hold never rides the pod).
         ApplyEquipment(pod, null);
+        pod.Health = HullFor(pod);
         pod.State.Mass = pod.Stats.Mass;
         pod.State.Fuel = pod.Stats.MaxFuel; // 0 today; content-driven if pods ever get boost
         pod.Shield = ShieldCapacityFor(pod); // 0: the pod def carries no shield part

@@ -862,6 +862,18 @@ vision.RevealLogSectors.AddRange(world.Sectors.Select(s => s.Id));
         "TeamState unsorted"
     );
 
+    // Finished research streams as sorted development indices, whatever order it finished in.
+    st0.CompletedDevs.UnionWith([12, 3, 40]);
+    Check(
+        TeamStateMessage
+            .Parse(Protocol.BuildTeamState(sim))
+            .Teams.First(t => t.Team == 0)
+            .CompletedDevs.SequenceEqual(new ushort[] { 3, 12, 40 }),
+        "TeamState: CompletedDevs = the finished developments, sorted",
+        "TeamState completed devs"
+    );
+    st0.CompletedDevs.Clear();
+
     // Attributes = the NON-NEUTRAL entries of the sim's resolved cache (World.TeamAttr), sorted by
     // attribute byte, bit-exact — the stock Iron GAS block (MaxEnergy ×1.2 among it) is live after
     // StartMatch on every team.
@@ -2087,6 +2099,7 @@ var synthTeamState = new TeamStateMessage
             UnlockedClasses = new byte[] { 0, 1, 3 },
             OwnedTechs = new ushort[] { 4, 9, 300 },
             OwnedCaps = new byte[] { 2 },
+            CompletedDevs = new ushort[] { 0, 40, 300 },
             DiscoveredRockClasses = 0x1F,
             MinerCount = 2,
             MinerCap = 4,
@@ -2101,6 +2114,7 @@ var synthTeamState = new TeamStateMessage
             UnlockedClasses = Array.Empty<byte>(),
             OwnedTechs = Array.Empty<ushort>(),
             OwnedCaps = Array.Empty<byte>(),
+            CompletedDevs = Array.Empty<ushort>(),
             DiscoveredRockClasses = 0xFF,
             MinerCount = 0,
             MinerCap = 4,
@@ -2119,10 +2133,12 @@ RoundTrip("TeamState (synthetic)", synthTeamState.ToBytes(), b => TeamStateMessa
             && back.Teams[0].Attributes.SequenceEqual(synthTeamState.Teams[0].Attributes)
             && BitConverter.SingleToInt32Bits(back.Teams[0].Attributes[1].Mult) == BitConverter.SingleToInt32Bits(1.2f)
             && back.Teams[0].BuildQueueLimit == 4
+            && back.Teams[0].CompletedDevs.SequenceEqual(synthTeamState.Teams[0].CompletedDevs)
+            && back.Teams[1].CompletedDevs.Length == 0
             && back.Teams[1].Team == 1
             && back.Teams[1].Attributes.Length == 0
             && back.Teams[1].DiscoveredRockClasses == 0xFF,
-        "TeamState (synthetic): per-team Attributes round-trip exactly, an empty list included",
+        "TeamState (synthetic): per-team Attributes and CompletedDevs round-trip exactly, empty lists included",
         "TeamState synthetic attributes"
     );
 }
@@ -3125,7 +3141,7 @@ static class Goldens
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
         ["Defs.sha"] = "E9A7998A3F16DF8DC54E56B7E1764BFC6A455A0C42F30210E71282E414A2948F",
-        ["TeamState.sha"] = "A7556A65E310C2F0D26F2FF7BD03EF7A03E9B4FFD75BE0CAF81D2CF2F1C85FF1",
+        ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
         ["MatchStats.sha"] = "BE3A951973FEA7F5A5D911BA99AA79E2DB1E46A2DCD40A6E1B134C252DACC5EE",

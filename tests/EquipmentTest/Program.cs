@@ -256,7 +256,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var boosted = Spawn(sim, 1, 0, ClassFighter);
     Check(
         ReferenceEquals(boosted.AfterburnerPart, b1)
-            && boosted.Stats.Equals(ShipStats.FromDef(hull, b1))
+            && boosted.Stats.Equals(ShipStats.FromDef(hull, b1, FlightBoost.None))
             && boosted.Stats.AbAccel == b1.AbThrust / hull.Mass
             && boosted.Stats.FuelDrain == b1.FuelDrain
             && boosted.Stats.MaxFuel == hull.MaxFuel,
@@ -267,7 +267,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var noAb = Spawn(sim, 2, 0, ClassFighter, equipment: [(SlotAb, NoEq)], cargo: [(FuelCargo, 2)]);
     Check(
         noAb.AfterburnerPart is null
-            && noAb.Stats.Equals(ShipStats.FromDef(hull, null))
+            && noAb.Stats.Equals(ShipStats.FromDef(hull, null, FlightBoost.None))
             && noAb.Stats.AbThrust == 0f
             && noAb.State.Fuel == hull.MaxFuel
             && noAb.FuelPodAmmo == 2,
@@ -357,7 +357,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var lt = Try([(SlotAb, ltb1.EquipmentId)]);
     Check(
         ReferenceEquals(lt.AfterburnerPart, ltb1)
-            && lt.Stats.Equals(ShipStats.FromDef(intHull, ltb1))
+            && lt.Stats.Equals(ShipStats.FromDef(intHull, ltb1, FlightBoost.None))
             && IdsAre(lt.EquipmentIds, NoEq, ltb1.EquipmentId, NoEq),
         "with its tech owned the same Lt Booster pick flies: part, per-ship stats and override ids",
         $"researched pick wrong (part {lt.AfterburnerPart?.Name}, ids {Ids(lt.EquipmentIds)})"

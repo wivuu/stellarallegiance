@@ -725,7 +725,7 @@ public sealed class FrameApplier
             _world.Minefields.NetMinefieldGone(id);
     }
 
-    // Per-team economy (credits/score) + owned techs/caps + the resolved stat multipliers. Low-rate —
+    // Per-team economy (credits/score) + owned techs/caps + finished research + the resolved stat multipliers. Low-rate —
     // the renderer holds the latest snapshot for the HUD, the chat slash-commands and the own-ship
     // resource predictor (which derives its energy maximum from the exact attribute bits) to read.
     private void ApplyTeamState(TeamStateMessage m)
@@ -747,7 +747,8 @@ public sealed class FrameApplier
                     t.MinerCount,
                     t.MinerCap,
                     t.BuildQueueLimit,
-                    attrs
+                    attrs,
+                    t.CompletedDevs
                 )
             );
         }

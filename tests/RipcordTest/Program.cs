@@ -610,11 +610,11 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 {
     var sim = BootSim();
     var attrs = sim.World.TeamAttributes(0).ToArray();
-    attrs[(int)GameAttribute.RipcordTime] = 0.5f;
+    attrs[(int)GameAttribute.RipcordTime] = 2f;
     sim.World.SetTeamAttributes(0, attrs);
     Spawn(sim, 1);
     int t = TicksToJump(sim, 1, Sector, sim.World.Bases.First(b => b.Team == 0).SectorId);
-    Check(t == 150, "a team ripcord-time bonus of 0.5 halves the countdown", $"team bonus gave {t} ticks");
+    Check(t == 150, "a team ripcord-time multiplier of 2 halves the countdown", $"team bonus gave {t} ticks");
 }
 
 // An arrival is a flash on enemy radar: one vision sweep, whenever it falls between two sweeps, then nothing.

@@ -122,7 +122,7 @@ public readonly record struct HudSubject
     public static HudSubject? Resolve(WorldRenderer world, DefRegistry defs)
     {
         if (world.Ships.LocalShip is { } local)
-            return ForPilot(local, defs);
+            return ForPilot(local, defs, world.TeamState);
         if (!TurretController.Active || TurretController.Seat is not { } seat)
             return null;
         if (world.Ships.RidingNode is not { } ridden)
@@ -130,7 +130,7 @@ public readonly record struct HudSubject
         return ForGunner(world, defs, ridden, seat);
     }
 
-    private static HudSubject ForPilot(PredictionController local, DefRegistry defs)
+    private static HudSubject ForPilot(PredictionController local, DefRegistry defs, TeamStateStore teams)
     {
         byte cls = local.IsPod ? DefRegistry.PodClassId : (byte)local.Class;
         uint[]? loadout = local.IsPod ? null : local.LoadoutIds;
@@ -143,7 +143,7 @@ public readonly record struct HudSubject
         foreach (var (hp, weapon) in defs.SlotsForShip(cls, loadout))
             if (weapon is not null && weapon.Kind.IsGun())
             {
-                gun = weapon;
+                gun = defs.TeamGun(local.Team, weapon, teams);
                 muzzle = t.Origin + t.Basis * new Vector3(hp.OffX, hp.OffY, hp.OffZ);
                 break;
             }

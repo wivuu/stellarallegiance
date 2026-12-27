@@ -393,26 +393,40 @@ namespace StellarAllegiance.Shared
         // light hull harder), its power ramps and the FuelDrain per second of burn. null = no afterburner
         // (an emptied slot, or a hull without one): all four 0, so Integrate never boosts. The TANK
         // stays the hull's (MaxFuel / AbFuelRecharge), so a hull whose slot is emptied keeps its fuel
-        // untouched. No default argument on purpose: every caller decides which part the ship carries.
-        public static ShipStats FromDef(ShipClassDef hull, EquipmentDef? afterburner) =>
-            Create(
-                hull.MaxSpeed,
-                hull.Accel,
+        // untouched. `boost` = the team's flight multipliers (research); FlightBoost.None flies the hull as
+        // authored. No default arguments on purpose: every caller decides what the ship carries.
+        public static ShipStats FromDef(ShipClassDef hull, EquipmentDef? afterburner, in FlightBoost boost)
+        {
+            // Create derives torque from rate² / drift, so the drift takes up whatever part of the torque
+            // boost the faster turn rate doesn't already account for.
+            float drift = boost.TurnRate * boost.TurnRate / boost.TurnTorque;
+            return Create(
+                hull.MaxSpeed * boost.Speed,
+                hull.Accel * boost.Thrust,
                 hull.Mass,
-                hull.RateYawDeg,
-                hull.RatePitchDeg,
-                hull.RateRollDeg,
-                hull.DriftYawDeg,
-                hull.DriftPitchDeg,
+                hull.RateYawDeg * boost.TurnRate,
+                hull.RatePitchDeg * boost.TurnRate,
+                hull.RateRollDeg * boost.TurnRate,
+                hull.DriftYawDeg * drift,
+                hull.DriftPitchDeg * drift,
                 hull.SideMult,
                 hull.BackMult,
-                afterburner is null ? 0f : afterburner.AbThrust / hull.Mass,
+                afterburner is null ? 0f : afterburner.AbThrust * boost.Thrust / hull.Mass,
                 afterburner?.AbOnRate ?? 0f,
                 afterburner?.AbOffRate ?? 0f,
                 hull.MaxFuel,
                 afterburner?.FuelDrain ?? 0f,
                 hull.AbFuelRecharge
             );
+        }
+    }
+
+    // A team's flight multipliers (GameAttribute MaxSpeed / Thrust / TurnRate / TurnTorque), 1 = as authored.
+    // Server and client build it from the same streamed f32s, so a boosted ship still predicts exactly.
+    // Thrust covers the engine and the afterburner, as in Allegiance.
+    public readonly record struct FlightBoost(float Speed, float Thrust, float TurnRate, float TurnTorque)
+    {
+        public static readonly FlightBoost None = new(1f, 1f, 1f, 1f);
     }
 
     public static class FlightModel

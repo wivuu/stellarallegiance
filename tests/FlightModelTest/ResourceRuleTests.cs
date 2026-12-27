@@ -591,8 +591,8 @@ static class ResourceRuleTests
     static void FromDefWithAfterburner()
     {
         var hull = Hull();
-        var withAb = ShipStats.FromDef(hull, Booster);
-        var noAb = ShipStats.FromDef(hull, null);
+        var withAb = ShipStats.FromDef(hull, Booster, FlightBoost.None);
+        var noAb = ShipStats.FromDef(hull, null, FlightBoost.None);
         Check(
             withAb.AbAccel == Booster.AbThrust / hull.Mass
                 && withAb.AbOnRate == Booster.AbOnRate
@@ -622,7 +622,8 @@ static class ResourceRuleTests
         // Each peer builds its OWN def instances (the server from YAML, the client from MsgDefs): the
         // same hull + the same equipped part must give the same stats bit for bit, with or without it.
         Check(
-            BitEqual(ShipStats.FromDef(Hull(), Booster), withAb) && BitEqual(ShipStats.FromDef(Hull(), null), noAb),
+            BitEqual(ShipStats.FromDef(Hull(), Booster, FlightBoost.None), withAb)
+                && BitEqual(ShipStats.FromDef(Hull(), null, FlightBoost.None), noAb),
             "FromDef(hull, part) is bit-identical across independently built def copies (with and without the part)",
             "FromDef not bit-identical across def copies"
         );

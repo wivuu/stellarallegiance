@@ -7,6 +7,8 @@
 // build-pipeline counting + progress, ClearConstructorStates (roster drops, economy persists), spawn gate,
 // and the team attribute vector (known/unknown, exact multipliers, full-replace semantics).
 
+using StellarAllegiance.Shared;
+
 int failures = 0;
 void Check(bool cond, string label)
 {
@@ -193,6 +195,32 @@ Check(
     s.TeamAttr(3, TeamStateStore.AttrMaxShieldShip) == 1f && s.TeamAttr(3, TeamStateStore.AttrMaxEnergy) == 0.9f,
     "re-Apply replaces the vector wholesale (a dropped entry returns to neutral, a lowered one applies)"
 );
+
+// ---- Stat upgrades: the flight multipliers, and the developments a team has finished ------------------
+Check(s.FlightBoostOf(4) == FlightBoost.None, "an unknown team flies its hulls as authored");
+s.Apply(
+    new TeamStateStore.TeamStateSnapshot(
+        3,
+        0,
+        0,
+        Array.Empty<byte>(),
+        Attributes: new (byte, float)[]
+        {
+            (TeamStateStore.AttrMaxSpeed, 1.05f),
+            (TeamStateStore.AttrThrust, 1.1f),
+            (TeamStateStore.AttrTurnRate, 1.2f),
+            (TeamStateStore.AttrTurnTorque, 1.21f),
+        },
+        CompletedDevs: new ushort[] { 4, 40 }
+    )
+);
+Check(s.FlightBoostOf(3) == new FlightBoost(1.05f, 1.1f, 1.2f, 1.21f), "FlightBoostOf picks the four flight attributes");
+Check(
+    s.HasCompleted(3, 40) && !s.HasCompleted(3, 5) && !s.HasCompleted(2, 40) && s.CompletedDevs(3).Count == 2,
+    "finished developments are kept per team"
+);
+s.Apply(new TeamStateStore.TeamStateSnapshot(3, 0, 0, Array.Empty<byte>()));
+Check(!s.HasCompleted(3, 40), "a new match's empty list clears the finished developments");
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");
 return failures == 0 ? 0 : 1;
