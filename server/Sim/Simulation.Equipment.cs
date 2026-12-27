@@ -5,8 +5,8 @@ namespace SimServer.Sim;
 
 // Equipment, energy and ammo (equipment PR) — the per-ship seams the rest of the sim reads:
 //   - EQUIPMENT: a ship's shield / afterburner / cloak (one EquipmentDef per slot). Resolved at spawn
-//     (ResolveLoadout validates + tier-migrates a hangar pick; drones and pods fly their class
-//     default) and applied by ApplyEquipment, which also derives what the parts drive: the per-ship
+//     (ResolveLoadout validates + tier-migrates a hangar pick, and tier-migrates a combat drone's
+//     class default; pods fly theirs as authored) and applied by ApplyEquipment, which also derives what the parts drive: the per-ship
 //     flight stats (ShipStats.FromDef(hull, afterburner)) and the radar-signature bias. Equipment
 //     costs no payload and never changes in flight.
 //   - SHIELDS: the equipped shield part × the team's MaxShieldShip / ShieldRegenerationShip
@@ -60,8 +60,8 @@ public sealed partial class Simulation
     // ---- Equip -----------------------------------------------------------------------------------
 
     // Equip a ship: resolve its three parts from `ids` (ResolveLoadout's validated, tier-migrated
-    // spawn pick, SlotCount entries; null = the effective class's DefaultEquipment, which every drone
-    // and pod flies), then derive what the parts drive — the per-ship flight stats (the afterburner;
+    // spawn pick, SlotCount entries; null = the effective class's DefaultEquipment, which every pod
+    // flies), then derive what the parts drive — the per-ship flight stats (the afterburner;
     // the TANK stays the hull's) and the radar bias (hull + each part's signature; stock parts author
     // none). Pod-aware: a pod resolves the Pod def, which has no slots, so it carries nothing.
     private void ApplyEquipment(ShipSim s, ushort[]? ids)

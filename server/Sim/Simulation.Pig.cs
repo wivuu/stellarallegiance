@@ -434,13 +434,18 @@ public sealed partial class Simulation
         // -2..2 vertical fan keyed by slot.
         float fan = ((slot.PigId % 5) - 2f) * (World.ShipRadius * 2.5f);
         s.State.Pos += new Vec3(0f, fan, 0f);
-        // Drones fly their class's DefaultEquipment as authored (no hangar, no tier migration): the
-        // default booster's flight stats and the parts' signature bias. The shield pool still starts
-        // at 0 and regenerates (drones have always launched unshielded).
-        ApplyEquipment(s, null);
+        // Drones launch like a player's quick-launch: the class's authored loadout, with every gun,
+        // rack and part at the tier the team has researched. Nothing researched = the authored loadout
+        // exactly. The shield pool still starts at 0 and regenerates (drones have always launched
+        // unshielded).
+        var (mountIds, hold, equipIds) = ResolveLoadout(slot.Team, slot.Class, null, []);
+        ApplyEquipment(s, equipIds);
         s.State.Mass = s.Stats.Mass;
         s.Health = HullFor(slot.Class);
-        if (MissileMountFor(slot.Class) is (_, WeaponDef mw)) // missile-armed pigs spawn with a full rack
+        s.MountWeaponIds = mountIds;
+        if (HasLoadoutRow(s))
+            Events.LoadoutsChanged = true; // clients draw a drone's upgraded guns from its loadout row
+        if (MissileMountFor(s) is (_, WeaponDef mw)) // missile-armed pigs spawn with a full rack
             s.MissileAmmo = mw.MagazineSize;
         // Drones carry the hull's authored hold too — same seam player spawns fall back to, so
         // `default-cargo` means one thing across both spawn paths and a drone's dispenser tier
@@ -449,7 +454,7 @@ public sealed partial class Simulation
         // never holds Boost, so the seeded charges are inert until the AI learns to dispense (or
         // until wrecks drop what they were carrying). It is seeded anyway so the authored data and
         // the sim agree; a drone silently flying an empty hold was the inconsistency.
-        SeedDispenserAmmo(s, DefaultCargoFor(slot.Class));
+        SeedDispenserAmmo(s, hold);
         // Full energy + magazine (a relaunch after a rearm run is a fresh hull, so this IS the rearm).
         RefreshMinAmmoPerShot(s);
         FillPools(s);
@@ -1082,7 +1087,7 @@ public sealed partial class Simulation
         // (Firing2) only once LOCKED — launches no longer require a lock (players may dumbfire),
         // so the AI must gate itself or it sprays unguided rounds the moment it's in range.
         // Ammo/cooldown gates in TryFireMissile do the rest — no evasion, minimal AI (Stage 3).
-        bool hasRack = MissileMountFor(me.Class) is not null;
+        bool hasRack = MissileMountFor(me) is not null;
         // Space launches out beyond the rack's own cadence: hold fire until PigMissileHoldTicks have
         // elapsed since the last one (LastMissileTick == 0 => never fired, so the first shot is free).
         bool missileReady = me.LastMissileTick == 0 || tick - me.LastMissileTick >= PigMissileHoldTicks;
@@ -1271,7 +1276,7 @@ public sealed partial class Simulation
         // UpdateLock uses server-side.
         bool firing2 = false;
         ulong lockTargetId = 0;
-        if (MissileMountFor(me.Class) is (_, WeaponDef mw) && mw.CanDamageBase)
+        if (MissileMountFor(me) is (_, WeaponDef mw) && mw.CanDamageBase)
         {
             lockTargetId = baseLockId;
             firing2 = me.Locked && (dist - radius) <= mw.LockRange;
