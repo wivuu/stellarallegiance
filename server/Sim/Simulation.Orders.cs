@@ -209,7 +209,11 @@ public sealed partial class Simulation
     )
     {
         void Notice(string text) => Events.OrderNotices.Add((cid, text));
-        void Directive(string text) => Events.OrderDirectives.Add((team, issuer, text));
+        void Directive(string text)
+        {
+            if (cid != AiNoClient) // the AI commander's own drone orders would flood the chat (AiTellTeam)
+                Events.OrderDirectives.Add((team, issuer, text));
+        }
 
         string subjectName = DescribeAi(ship, null);
         switch (targetKind)

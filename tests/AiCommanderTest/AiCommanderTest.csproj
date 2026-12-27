@@ -11,6 +11,7 @@
          SimServer pulls its assembly only — its Main is never invoked (mirrors tests/AutopilotTest). -->
     <ProjectReference Include="../../shared/Shared.csproj" />
     <ProjectReference Include="../../server/SimServer.csproj" />
+    <ProjectReference Include="../TestKit/TestKit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

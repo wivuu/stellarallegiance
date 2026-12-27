@@ -142,6 +142,7 @@ dotnet run    --project server -c Release -- --port 8090   # run the server dire
 | `--port N` | `SIM_PORT` | `sim-port` | Listen port (default 8090). |
 | `--secret PW` | `SIM_SECRET` | `sim-secret` | Require a shared-secret password in every client Hello (open if unset). |
 | `--autostart` | `SIM_AUTOSTART=1` | `sim-autostart` | Skip the lobby ready-up; run a perpetual match (bots/benchmarking). |
+| `--ai-commanders` | `SIM_AI_COMMANDERS=1` | — | Let the AI command every team, also those with players on them. Works while AI drones are on (`SIM_PIGS=1` or `/pigs on`). The host can switch it in chat: `/aicommanders on\|off`. |
 | `--seed N` | — | — | World generation seed. |
 
 The client reads `SIM_SECRET` (to send the password) and `PILOT_NAME` (lobby name) from the

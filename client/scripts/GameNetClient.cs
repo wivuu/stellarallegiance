@@ -72,11 +72,14 @@ public partial class GameNetClient : Node, INetClientHost
     public bool IsHost => HostId >= 0 && HostId == LocalClientId;
     public string SelectedMap => _frames.SelectedMap;
 
-    // Per-team commanders (v34, MsgLobbyState tail). -1 = side empty/unknown. The commander is the
+    // Per-team commanders (v34, MsgLobbyState tail). -1 = side empty/unknown, or run by the AI. The commander is the
     // only pilot whose orders AI vessels execute; everyone else's are advisory.
     public int CommanderIdOf(byte team) => _frames.CommanderIdOf(team);
 
     public bool IsCommander => MyTeam < TeamCount && CommanderIdOf(MyTeam) == LocalClientId;
+
+    // A side with a pilot on it (us) has a commander unless the server gave every side to the AI.
+    public bool AiCommandsMyTeam => MyTeam < TeamCount && CommanderIdOf(MyTeam) < 0;
 
     // Available maps (from MsgMapList, sent once after Defs). Read by the Lobby sector pane + map
     // picker; MapListChanged fires when it arrives.

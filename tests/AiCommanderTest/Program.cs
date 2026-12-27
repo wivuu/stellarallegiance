@@ -12,14 +12,22 @@
 //      until the attack time, and wins against a side that doesn't fight back.
 //   4. Researched guns reach drones on a side WITH a pilot too; nothing researched = factory guns.
 //   5. A drone's pod finds its way home across more than one gate (it holds the drone's slot).
+//   6. AiCommandersForAll: it runs sides with pilots too, at once, only while PIGs are on; their chat
+//      hears about attacks, not every drone order; switching it off gives them their side back.
+//   7. The hub with that switch: only the host may flip it, pilots can't command meanwhile, and the
+//      roster shows who does.
 //
 // Pass --trace [--seed N] to print every AI decision with its match time instead of running the checks.
 
 using System.Linq;
 using Microsoft.Extensions.Logging;
+using SimServer.Backend;
 using SimServer.Content;
+using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
+using TestKit;
 
 int failures = 0;
 void Check(bool cond, string pass, string fail)
@@ -357,6 +365,157 @@ if (trace)
         $"{sim.World.SectorHops(far, home)} gate(s)"
     );
     Check(pod != 0 && arrived, "a drone's pod flies home across two gates", $"pod {pod} never reached its home sector");
+}
+
+// ---- 6. Every side, also those with pilots ----
+{
+    var (off, offPiloted) = Boot(12345, pigs: false);
+    offPiloted[Ai] = true;
+    off.AiCommandersForAll = true;
+    JoinIdleHuman(off);
+    bool ranWithoutPigs = false;
+    for (int i = 0; i < Ticks(5); i++)
+    {
+        off.Step();
+        ranWithoutPigs |= off.AiCommands(Human) || off.AiCommands(Ai);
+    }
+    Check(!ranWithoutPigs, "every side, PIGs off: no AI commander", "ran with PIGs off");
+
+    // Fog off, so it knows the enemy base from the start and the first wave only waits for the clock.
+    const float attackAfter = 60;
+    var (sim, piloted) = Boot(12345, fog: false, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
+    piloted[Ai] = true;
+    sim.AiCommandersForAll = true;
+    JoinIdleHuman(sim);
+    int minersBefore = sim.MinerCount(Human);
+    var told = new List<(byte Team, string Issuer, string Text)>();
+    int waves = 0,
+        mostOrders = 0;
+    bool[] attacking = [false, false];
+    void StepFor(float seconds)
+    {
+        for (int i = 0; i < Ticks(seconds); i++)
+        {
+            sim.Step();
+            told.AddRange(sim.Events.OrderDirectives);
+            mostOrders = Math.Max(mostOrders, sim.PigOrdersView().Count);
+            foreach (byte team in new[] { Human, Ai })
+            {
+                waves += sim.AiAttacking(team) != attacking[team] ? 1 : 0;
+                attacking[team] = sim.AiAttacking(team);
+            }
+        }
+    }
+
+    StepFor(0.2f); // one brain tick at 5 Hz
+    Check(
+        sim.AiCommands(Human) && sim.AiCommands(Ai),
+        "every side: it takes the sides with pilots at once",
+        $"after a brain tick: {sim.AiCommands(Human)}, {sim.AiCommands(Ai)}"
+    );
+    StepFor(attackAfter - 5);
+    Check(
+        mostOrders > 0 && told.Count == 0,
+        "the pilots' chat doesn't get its drone orders",
+        $"{mostOrders} order(s) at most, chat: {string.Join(" | ", told.Take(3))}"
+    );
+    StepFor(60);
+    Check(
+        sim.MinerCount(Human) > minersBefore,
+        "it runs the economy of a side with a pilot",
+        $"{sim.MinerCount(Human)} miner(s), {minersBefore} at the start"
+    );
+    Check(
+        waves > 0 && told.Count == waves && told.All(d => d.Issuer == Simulation.AiCommanderName),
+        "the pilots hear when an attack starts or ends",
+        $"{waves} start(s) and end(s), chat: {string.Join(" | ", told)}"
+    );
+
+    sim.AiCommandersForAll = false;
+    StepFor(0.2f);
+    Check(
+        !sim.AiCommands(Human) && !sim.AiCommands(Ai) && sim.PigOrdersView().Count == 0,
+        "switched off: sides with pilots get command back, without its orders",
+        $"{sim.AiCommands(Human)}, {sim.AiCommands(Ai)}, {sim.PigOrdersView().Count} order(s) left"
+    );
+}
+
+// ---- 7. The hub: who may switch it, and who commands meanwhile ----
+{
+    var (sim, _) = Boot(12345, pigs: false);
+    var hub = new ClientHub(
+        sim,
+        new OpenAuthenticator(),
+        new InMemoryPlayerDirectory(),
+        new ReadyUpMatchmaker(autoStart: false),
+        "Test Arena",
+        []
+    );
+    using var link = new CancellationTokenSource();
+    FakeHubTransport Join(string name, byte team)
+    {
+        var t = new FakeHubTransport();
+        _ = hub.HandleConnection(t, link.Token);
+        t.Feed(HubFrames.Hello(name));
+        t.WaitFor(LobbyStateMessage.MsgId);
+        t.Feed(HubFrames.SetTeam(team));
+        Until(() => Commanders(t)[team] >= 0);
+        return t;
+    }
+    bool Until(Func<bool> condition)
+    {
+        for (int i = 0; i < 500 && !condition(); i++)
+            Thread.Sleep(10);
+        return condition();
+    }
+    int[] Commanders(FakeHubTransport t) =>
+        [.. LobbyStateMessage.Parse(t.SentOf(LobbyStateMessage.MsgId).Last()).Teams.Select(x => x.Commander)];
+    bool Heard(FakeHubTransport t, string text) =>
+        Until(() => t.SentOf(ChatRelayMessage.MsgId).Any(f => ChatRelayMessage.Parse(f).Text.Contains(text)));
+    void Say(FakeHubTransport t, string text) => t.Feed(new ChatMessage { Scope = 0, Text = text }.ToBytes());
+
+    var host = Join("ace", Human);
+    var guest = Join("bo", Ai);
+    Until(() => Commanders(host).All(c => c >= 0));
+    int[] pilots = Commanders(host);
+
+    Say(guest, "/aicommanders on");
+    Check(
+        Heard(guest, "Only the host") && !sim.AiCommandersForAll,
+        "a pilot who isn't the host can't give the teams to the AI",
+        $"switched by a guest: {sim.AiCommandersForAll}"
+    );
+    int rosters = guest.SentOf(LobbyStateMessage.MsgId).Count;
+    Say(host, "/aicommanders on");
+    Check(
+        Heard(guest, "turned ON by ace")
+            && guest.WaitFor(LobbyStateMessage.MsgId, rosters + 1) is not null // the roster sent after the switch
+            && sim.AiCommandersForAll
+            && Commanders(guest).SequenceEqual(pilots),
+        "the host can, and with PIGs off the pilots stay in command",
+        $"on: {sim.AiCommandersForAll}, commanders: {string.Join(",", Commanders(guest))}"
+    );
+    Say(host, "/pigs on");
+    Check(
+        Until(() => Commanders(guest).All(c => c == -1)),
+        "with PIGs on, no pilot commands",
+        $"commanders: {string.Join(",", Commanders(guest))}"
+    );
+    host.Feed(new BuyMinerMessage().ToBytes());
+    Check(
+        Heard(host, "The AI commander runs your team"),
+        "a pilot's purchase is refused, with the reason",
+        "no refusal in the chat"
+    );
+    Say(host, "/commander bo");
+    Check(Heard(host, "The AI commands every team"), "command can't be handed off meanwhile", "no answer to /commander");
+    Say(host, "/aicommanders off");
+    Check(
+        Until(() => Commanders(guest).SequenceEqual(pilots)),
+        "switched off: the same pilots command again",
+        $"commanders: {string.Join(",", Commanders(guest))}, before: {string.Join(",", pilots)}"
+    );
+    link.Cancel();
 }
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");

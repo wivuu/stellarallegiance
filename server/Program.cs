@@ -96,7 +96,7 @@ static int GenSchemas(string[] args)
 // accumulator and fans out AOI snapshots after each step. The server is the SINGLE authority
 // and also hosts the lobby (team/ready) — clients connect directly by ip:port, download all
 // content from the server, and never talk to any database.
-//   Usage: dotnet run [--port 8090] [--seed N] [--secret PW] [--autostart] [--content manifest.yaml] [--world world.yaml]
+//   Usage: dotnet run [--port 8090] [--seed N] [--secret PW] [--autostart] [--ai-commanders] [--content manifest.yaml] [--world world.yaml]
 // Listen port: PORT (PaaS like Railway inject it and route their HTTPS edge to it) wins, then
 // SIM_PORT (compose/self-host), else the 8090 default. A --port flag below overrides all of these.
 int port =
@@ -128,6 +128,10 @@ string secret = Environment.GetEnvironmentVariable("SIM_SECRET") ?? "";
 // iteration). Off by default: a real game readies up in the lobby.
 bool autoStart = (Environment.GetEnvironmentVariable("SIM_AUTOSTART") ?? "") is "1" or "true";
 
+// Let the AI command every team, also those with players on them (while PIGs are on). Off by default:
+// it only runs teams without players. The host can switch it live with /aicommanders on|off.
+bool aiCommanders = (Environment.GetEnvironmentVariable("SIM_AI_COMMANDERS") ?? "") is "1" or "true";
+
 // Per-server content (Stage-1 content pipeline, canonical Allegiance.Factions format). Content is
 // authored ENTIRELY in YAML — there is no compile-in content. By DEFAULT the server loads the bundle
 // shipped next to the binary (content/core/core.manifest.yaml in the output folder, resolved
@@ -158,6 +162,8 @@ for (int i = 0; i < args.Length; i++)
 {
     if (args[i] == "--autostart")
         autoStart = true;
+    if (args[i] == "--ai-commanders")
+        aiCommanders = true;
     if (i >= args.Length - 1)
         continue;
     if (args[i] == "--port")
@@ -334,7 +340,9 @@ var world = new World(
     content.Bases,
     loggerFactory.CreateLogger<World>()
 );
-var sim = new Simulation(world, content, loggerFactory.CreateLogger<Simulation>());
+var sim = new Simulation(world, content, loggerFactory.CreateLogger<Simulation>()) { AiCommandersForAll = aiCommanders };
+if (aiCommanders)
+    Log.AiCommandersOn(log, sim.PigsEnabled ? "" : " PIGs are off: it starts once they are on (SIM_PIGS=1 or /pigs on).");
 var hub = new ClientHub(sim, auth, players, matchmaker, mapName, mapCatalog, loggerFactory.CreateLogger<ClientHub>());
 
 // Lobby integration: the sim polls the matchmaker to leave the lobby, and tells the hub when

@@ -117,7 +117,8 @@ ai:
 
 # AI commander: runs a side with no pilots while PIGs are on (/pigs on, or SIM_PIGS=1). It scouts,
 # buys miners, builds bases, researches and sends its drones to defend and attack, under the same
-# prices and limits as a human commander. It hands over the moment a player joins the side.
+# prices and limits as a human commander. It hands over the moment a player joins the side, unless the
+# server gives it every side (--ai-commanders, SIM_AI_COMMANDERS=1, or /aicommanders on).
 ai-commander:
   think-seconds: 2             # between decisions; at most one purchase each time
   takeover-seconds: 15         # a side must stay empty this long first (a dropped player keeps the credits)

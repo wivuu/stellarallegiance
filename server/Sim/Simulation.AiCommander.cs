@@ -6,8 +6,9 @@ using static StellarAllegiance.Shared.Vec3;
 namespace SimServer.Sim;
 
 // ================================================================================================
-// The AI commander: runs a side with NO PILOTS while PIGs are on. Every think it places constructors,
-// opens mining sectors, makes at most one purchase and assigns its drones. It acts through the same
+// The AI commander: runs a side with NO PILOTS while PIGs are on, or every side when the server says so
+// (AiCommandersForAll). Every think it places constructors, opens mining sectors, makes at most one
+// purchase and assigns its drones. It acts through the same
 // Enqueue* seams the hub uses for a human commander, so prices, tech gates, queue limits and caps all
 // apply to it unchanged.
 //
@@ -25,7 +26,16 @@ public sealed partial class Simulation
     // lock and then _qLock (RosterSnapshot), so the reverse order here could deadlock.
     public Func<byte, bool>? TeamHasPilot;
 
-    private const string AiCommanderName = "AI Commander";
+    // Let the AI command EVERY side, also those with pilots, who then only fly. Default OFF; set at boot
+    // by --ai-commanders / SIM_AI_COMMANDERS, live by the host's /aicommanders (network thread, hence
+    // volatile). It changes nothing while PIGs are off: see AiCommandsEverySide.
+    public volatile bool AiCommandersForAll;
+
+    // Is command out of the pilots' hands right now? The hub asks this before it lets a pilot command, so
+    // turning PIGs off gives them their side back.
+    public bool AiCommandsEverySide => AiCommandersForAll && PigsEnabled;
+
+    public const string AiCommanderName = "AI Commander";
     private const int AiNoClient = -1; // orders and research need an issuer; notices to -1 go nowhere
     private const int AiFirstMiners = 2; // the income everything else waits for
     private const int AiPointsPerSweep = 3; // points a scout visits before it moves to another sector
@@ -77,10 +87,11 @@ public sealed partial class Simulation
             return;
         // The same "drones are live" gate PigBrainStep uses, plus the hub's roster.
         bool available = TeamHasPilot is not null && PigsEnabled && _clientInfo.Count > 0;
+        bool everySide = AiCommandersForAll;
         for (byte team = 0; team < NumTeams; team++)
         {
             var cmd = _aiCommanders[team];
-            if (!available || TeamHasPilot!(team))
+            if (!available || (!everySide && TeamHasPilot!(team)))
             {
                 StandDownAiCommander(team, cmd);
                 continue;
@@ -88,7 +99,8 @@ public sealed partial class Simulation
             cmd.EmptySince ??= tick;
             if (!cmd.InCommand)
             {
-                if (tick - cmd.EmptySince.Value < SecondsToTicks(AiTuning.TakeoverSeconds))
+                // The wait is for a dropped pilot to come back; with every side the AI's, there is none.
+                if (!everySide && tick - cmd.EmptySince.Value < SecondsToTicks(AiTuning.TakeoverSeconds))
                     continue;
                 cmd.InCommand = true;
                 Events.AiCommandChanges.Add((team, true));
@@ -575,6 +587,7 @@ public sealed partial class Simulation
             cmd.Attacking = false;
             cmd.NextAttackTick = tick + SecondsToTicks(AiTuning.AttackCooldownSeconds);
             Log.AiCommanderDecision(_log, team, "break off the attack and regroup");
+            AiTellTeam(team, "The attack is over, regroup");
             return null;
         }
         if (
@@ -586,8 +599,13 @@ public sealed partial class Simulation
             return null;
         cmd.Attacking = true;
         Log.AiCommanderDecision(_log, team, $"attack the base in {World.SectorName(site.SectorId)}");
+        AiTellTeam(team, $"Attack the {World.SectorName(site.SectorId)} base, escort our bomber");
         return target;
     }
+
+    // A gold commander line for the pilots on an AI-run side. Only attacks are worth one: its drones get
+    // new orders every few seconds, so ApplyPigCommandOrder doesn't announce those.
+    private void AiTellTeam(byte team, string text) => Events.OrderDirectives.Add((team, AiCommanderName, text));
 
     // A known enemy base: one the match is decided by if possible, then the nearest by gates.
     private World.BaseSite? AiAttackTarget(byte team, World.BaseSite garrison)
