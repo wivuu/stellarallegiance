@@ -951,6 +951,7 @@ public sealed partial class Simulation
             // Ships spawn only into a live match. The hub already refuses a MsgSpawn outside Active;
             // this also stops a join or respawn queued just before the latch landing in the Ended hold.
             ProcessRespawns(tick);
+            AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
@@ -1466,6 +1467,7 @@ public sealed partial class Simulation
         ResolveTeamUnlocks();
         SeedMinerSlots(Tick); // one free miner slot per team, on the fresh economy + world
         DespawnAllConstructors(); // constructors are bought, never seeded — clear any from a prior match
+        ResetAiCommanders(Tick);
         ClearAllCrew(); // no hangar crew survives a match start (Simulation.Crew.cs)
         ResetVision(); // clear/reseed per-team fog vision, drain any in-flight compute (Simulation.Vision.cs)
         Events.TeamStateChanged = true;

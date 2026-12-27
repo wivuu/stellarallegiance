@@ -467,6 +467,72 @@
       "description": "PIG drone AI \u002B server-side navigation/docking tuning (never streamed). Null -\u003E stock values.",
       "additionalProperties": false
     },
+    "ai-commander": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "think-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds between decisions; it makes at most one purchase per decision. Must be \u003E 0."
+        },
+        "takeover-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a side must stay empty before the AI runs it, so a brief disconnect keeps its credits."
+        },
+        "target-miners": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Miners it works up to (mining.max-miners-per-team still caps the fleet)."
+        },
+        "max-outposts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Forward bases (garrison-class stations a constructor can build) it raises. 0 = none."
+        },
+        "reinforce-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before a lost drone relaunches on an AI-run side."
+        },
+        "attack-after-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Match time in seconds before its first attack wave; its bomber stays home until then."
+        },
+        "attack-min-drones": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Live scouts and fighters needed to start an attack wave."
+        },
+        "attack-cooldown-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds it regroups after a wave loses its bomber."
+        }
+      },
+      "description": "AI commander tuning: how a side with no pilots is run while PIGs are on (never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
     "combat": {
       "type": [
         "object",

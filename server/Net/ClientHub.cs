@@ -348,6 +348,9 @@ public sealed partial class ClientHub
         // Order directives name player attack-targets by pilot; the directory is concurrent, so
         // the sim thread may read it directly.
         _sim.PlayerNameOf = players.NameOf;
+        // A side with no pilots is the AI commander's to run (while PIGs are on). The sim asks outside
+        // its queue lock, so this never nests against RosterSnapshot's lobby-then-sim order.
+        _sim.TeamHasPilot = team => _lobby.CommanderOf(team) >= 0;
         RegisterStreams();
 
         if (SnapshotWorkers > 0)
@@ -1331,9 +1334,11 @@ public sealed partial class ClientHub
     private void SystemTo(Client client, string text) =>
         client.Out.SendReliable(OutFrame.Whole(Protocol.BuildChatRelay(0, _lobby.TeamOf(client.Id), "★", text)));
 
-    private void SystemAll(Client origin, string text)
+    private void SystemAll(Client origin, string text) => SystemAll(_lobby.TeamOf(origin.Id), text);
+
+    private void SystemAll(byte team, string text)
     {
-        var frame = Protocol.BuildChatRelay(0, _lobby.TeamOf(origin.Id), "★", text);
+        var frame = Protocol.BuildChatRelay(0, team, "★", text);
         foreach (var c in _clients.Values)
             c.Out.SendReliable(OutFrame.Whole(frame));
     }
@@ -1565,6 +1570,11 @@ public sealed partial class ClientHub
             byte[] BuildDirectiveFrame() => Protocol.BuildChatRelay(2, team, issuer, msg);
             SendToTeam(team, BuildDirectiveFrame);
         }
+
+        // The AI commander taking or handing back a side: both sides hear it (the other side now has a
+        // real opponent, or a human one).
+        foreach (var (team, inCommand) in _sim.Events.AiCommandChanges)
+            SystemAll(team, $"AI commander {(inCommand ? "is now running" : "has handed over")} {_teamNames[team]}.");
     }
 
     // Build every one-shot event frame this tick might send, ONCE, before any client is touched, and

@@ -1012,6 +1012,7 @@ namespace StellarAllegiance.Shared
         // only sees their results). The field initializers below ARE the stock values: projection only
         // overrides the knobs an author actually wrote, so an omitted block or field means "stock".
         public WorldAiTuning Ai = new();
+        public WorldAiCommanderTuning AiCommander = new();
         public WorldCombatTuning Combat = new();
         public WorldMechanicsTuning Mechanics = new();
         public WorldSalvageTuning Salvage = new();
@@ -1022,6 +1023,21 @@ namespace StellarAllegiance.Shared
         public WorldBuildTuning Build = new();
         public WorldScoringTuning Scoring = new();
         public WorldTurretTuning Turret = new();
+    }
+
+    // AI commander tuning (world.yaml `ai-commander:`): the server-side stand-in that runs a side with
+    // no pilots while PIGs are on (Simulation.AiCommander.cs). Server-side only — never streamed. The
+    // initializers ARE the stock values; durations are seconds (the sim converts to ticks).
+    public sealed class WorldAiCommanderTuning
+    {
+        public float ThinkSeconds = 2f; // between decisions; at most one purchase per decision
+        public float TakeoverSeconds = 15f; // a side must stay empty this long before the AI runs it
+        public int TargetMiners = 3; // miners it works up to (mining.max-miners-per-team still caps it)
+        public int MaxOutposts = 2; // forward bases it builds
+        public float ReinforceSeconds = 30f; // before a lost drone relaunches on an AI-run side
+        public float AttackAfterSeconds = 480f; // match time before its first attack wave
+        public int AttackMinDrones = 3; // live scouts + fighters needed to start a wave
+        public float AttackCooldownSeconds = 120f; // regroup time after a wave loses its bomber
     }
 
     // PIG drone AI tuning (world.yaml `ai:`). Server-side only — clients never simulate

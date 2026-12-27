@@ -115,6 +115,19 @@ ai:
   dock-facing-dot: 0.995       # Align -> Creep: nose-onto-door facing threshold
   dock-roll-tol: 0.10          # Align -> Creep: |localUp.X| roll-alignment tolerance
 
+# AI commander: runs a side with no pilots while PIGs are on (/pigs on, or SIM_PIGS=1). It scouts,
+# buys miners, builds bases, researches and sends its drones to defend and attack, under the same
+# prices and limits as a human commander. It hands over the moment a player joins the side.
+ai-commander:
+  think-seconds: 2             # between decisions; at most one purchase each time
+  takeover-seconds: 15         # a side must stay empty this long first (a dropped player keeps the credits)
+  target-miners: 3             # miners it works up to (mining.max-miners-per-team still caps it)
+  max-outposts: 2              # forward bases it builds
+  reinforce-seconds: 30        # before a lost drone relaunches on its side
+  attack-after-seconds: 480    # match time before the first attack wave; the bomber stays home until then
+  attack-min-drones: 3         # live scouts + fighters needed to start a wave
+  attack-cooldown-seconds: 120 # regroup time after a wave loses its bomber
+
 # Collision damage + sector-boundary hazard (kinematics stay in the shared CollisionConfig —
 # the client predicts bounces; damage is server-only).
 combat:
