@@ -234,6 +234,53 @@ static class Program
             }
         }
 
+        // 3b. Weight: a ship at 1.5x its hull mass gathers speed slower but reaches the same MaxSpeed.
+        {
+            var bare = new ShipState { Rot = Quat.Identity, Mass = scout.Mass };
+            var loaded = new ShipState { Rot = Quat.Identity, Mass = scout.Mass * 1.5f };
+            var full = new ShipInputState { Thrust = 1f };
+            float early = 0f;
+            for (int t = 0; t < 2000; t++)
+            {
+                bare = FlightModel.Integrate(bare, full, scout);
+                loaded = FlightModel.Integrate(loaded, full, scout);
+                if (t == 29)
+                    early = loaded.Vel.Length() / bare.Vel.Length();
+            }
+            float top = loaded.Vel.Length();
+            if (early < 0.6f || early > 0.75f || MathF.Abs(top - bare.Vel.Length()) > 0.5f)
+            {
+                Console.WriteLine($"FAIL: loaded ship — {early:0.00}x the speed after 1 s, terminal {top:R}");
+                failures++;
+            }
+            else
+                Console.WriteLine($"PASS: weight — {early:0.00}x the speed after 1 s, same terminal speed {top:R}");
+        }
+
+        // 3c. Vector lock: velocity holds through a turn (below the SideMult limit); strafe and the afterburner override it.
+        {
+            var s = new ShipState { Rot = Quat.Identity, Vel = new Vec3(0f, 0f, 45f) };
+            var turn = new ShipInputState { VectorLock = true, Yaw = 1f };
+            for (int t = 0; t < 60; t++)
+                s = FlightModel.Integrate(s, turn, Fighter);
+            float drift = (s.Vel - new Vec3(0f, 0f, 45f)).Length();
+            float turned = AngleDeg(Quat.Identity, s.Rot);
+            var strafed = FlightModel.Integrate(s, turn with { StrafeX = 1f }, Fighter);
+            var boosted = FlightModel.Integrate(s, turn with { Boost = true }, Fighter);
+            if (
+                drift > 0.01f
+                || turned < 45f
+                || (strafed.Vel - s.Vel).Length() < 0.1f
+                || (boosted.Vel - s.Vel).Length() < 0.1f
+            )
+            {
+                Console.WriteLine($"FAIL: vector lock — velocity moved {drift:R}, turned {turned:0}°");
+                failures++;
+            }
+            else
+                Console.WriteLine($"PASS: vector lock — velocity held ({drift:R}) through a {turned:0}° turn");
+        }
+
         // 4. Afterburner overspeed (feel #5): holding Boost ramps AbPower and
         //    raises the equilibrium to MaxSpeed*(1 + AbThrust/Thrust), then bleeds
         //    off when released. Tested on the Fighter — the only hull with an

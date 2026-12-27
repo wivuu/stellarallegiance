@@ -15,6 +15,10 @@ public static class UserPrefs
     private const string InputSection = "input";
     private const string MouseSensKey = "mouse_sens_mult";
     private const string InvertYKey = "invert_y";
+    private const string StickHoldKey = "stick_hold";
+    private const string StickCurveKey = "stick_curve";
+    private const string PadDeadzoneKey = "pad_deadzone";
+    private const string RumbleKey = "rumble";
     private const string ViewSection = "view";
     private const string FirstPersonKey = "first_person";
     private const string DisplaySection = "display";
@@ -35,6 +39,10 @@ public static class UserPrefs
     // Defaults the settings dialog's RESTORE DEFAULTS lands on.
     public const float DefaultMouseSensMultiplier = 1f;
     public const bool DefaultMouseInvertY = false;
+    public const bool DefaultStickHold = false;
+    public const bool DefaultStickCurve = false;
+    public const float DefaultPadDeadzone = 0.2f;
+    public const bool DefaultRumble = true;
     public const bool DefaultFirstPersonView = true;
 
     // Raised at the end of every setter so live consumers (ShipController mouse feel, the server
@@ -195,6 +203,38 @@ public static class UserPrefs
     public static void SetMouseInvertY(bool v)
     {
         Cfg.SetValue(InputSection, InvertYKey, v);
+        Save();
+        Changed?.Invoke();
+    }
+
+    // Whether the mouse stick stays where you leave it (Allegiance) instead of easing back to center.
+    public static bool StickHold => (bool)Cfg.GetValue(InputSection, StickHoldKey, DefaultStickHold);
+
+    // Squared stick response (mouse and gamepad): finer near the center, still full at the edge.
+    public static bool StickCurve => (bool)Cfg.GetValue(InputSection, StickCurveKey, DefaultStickCurve);
+
+    // Gamepad vibration on hits and on lighting the afterburner.
+    public static bool Rumble => (bool)Cfg.GetValue(InputSection, RumbleKey, DefaultRumble);
+
+    // How far a gamepad stick or trigger moves before it counts. InputBindings applies it to every action.
+    public static float PadDeadzone =>
+        Mathf.Clamp((float)(double)Cfg.GetValue(InputSection, PadDeadzoneKey, (double)DefaultPadDeadzone), 0.02f, 0.5f);
+
+    public static void SetStickHold(bool v) => SetInput(StickHoldKey, v);
+
+    public static void SetStickCurve(bool v) => SetInput(StickCurveKey, v);
+
+    public static void SetRumble(bool v) => SetInput(RumbleKey, v);
+
+    public static void SetPadDeadzone(float v)
+    {
+        SetInput(PadDeadzoneKey, Mathf.Clamp(v, 0.02f, 0.5f));
+        InputBindings.ApplyDeadzone();
+    }
+
+    private static void SetInput(string key, Variant v)
+    {
+        Cfg.SetValue(InputSection, key, v);
         Save();
         Changed?.Invoke();
     }

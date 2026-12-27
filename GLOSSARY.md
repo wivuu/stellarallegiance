@@ -29,6 +29,30 @@ Core deterministic physics system shared between server and client for ship move
 - **Related:** [[SimTick]], [[Held-Input Replay]]
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
 
+### Flight Mass
+What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries.
+More weight means slower acceleration and turning, never a lower top speed (drag follows the same mass).
+Firing or dropping something makes the ship lighter from the next tick.
+- **Key Files:**
+  - `server/Sim/Simulation.Salvage.cs` — `FlightMass`; `Simulation.cs` — recomputed at the end of Pass A
+  - `server/Content/core/world.yaml` — `mechanics.load-mass-scale` (0 = every ship flies at its bare hull mass)
+  - `shared/Net/Records.cs` — `ShipRecord.Mass`, a half; the server rounds to the same half before integrating
+  - `client/scripts/PredictionController.cs` — a changed mass replays the unacknowledged ticks
+- **Related:** [[Flight Model]], [[Payload]], [[Equipment (per-ship slots)]]
+- **Notes:** An afterburner's `max-thrust` is a FORCE, so a booster pushes a light hull harder. Steering code
+  brakes with `AccelNow(ship)`, not `Stats.Accel`.
+
+### Held Throttle / Vector Lock
+Allegiance's engine controls, beside W/S (full / reverse while held). The held throttle keeps a set share of
+top speed (10% notches, presets, match target speed); vector lock coasts, keeping the ship's velocity while it
+turns. Side-on above about half speed the engine can't cancel all the drag, so the speed bleeds down to that.
+- **Key Files:**
+  - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
+  - `shared/FlightModel.cs` — `ShipInputState.VectorLock` (`InputFlags` bit 128); the throttle is plain `Thrust`
+  - `client/scripts/InputBindings.cs` — `ApplyAllegianceKeys`, the Allegiance key layout
+  - `server/Sim/Simulation.cs` — `ApAwaitNeutral`: a throttle held while engaging autopilot is not an override
+- **Related:** [[Flight Model]], [[Autopilot / AutoSteer]], [[Ripcord]]
+
 ### SimTick
 Server's authoritative 30 Hz simulation loop that drives all gameplay state updates.
 - **Frequency:** Very common
@@ -127,7 +151,7 @@ The jump (default **R**, or right-click a sector on the minimap). The pilot name
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
-(a base 1, a probe 1.5 unless it authors its own) × the team's `RipcordTime` attribute.
+(a base 1, a probe 1.5 unless it authors its own) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
 - **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
@@ -315,7 +339,9 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 ### Radar Signature (dynamic pipeline)
 A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
 composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking)`. Firing (guns/missiles, decaying window)
+boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking) ÷ team Signature`. The team attribute
+divides, as in Allegiance (Iron's 0.85 = seen from 18% farther), and also applies to the team's stations, probes and
+minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]). Firing (guns/missiles, decaying window)
 and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
 (regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
 the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a
@@ -680,7 +706,7 @@ also carry Sm Shield 2/3 once researched. `preferred-parts` (Allegiance's `prefe
 each slot's STATIC default: the first listed part the slot allows whose `required-techs` the hull
 ITSELF already requires (`EquipmentResolver.StaticDefault`, Allegiance's `TryToBuyParts` — a
 research-locked part is never handed out free); a researched tier then migrates the default live (see
-[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload and never changes flight mass —
+[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but does add to the [[Flight Mass]] —
 `mass` is purely a hangar display number. Equipment ids are the part's position in the streamed
 catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-15, 16); append within a section, never
 reorder. **Wire omission rule:** a ship with no `MsgShipLoadout` row flies its hull's literal
@@ -858,7 +884,7 @@ The pools entering tick T+1 are exactly the pools leaving tick T. Deterministic 
   - `server/Sim/Simulation.Firing.cs` — `TryFire`/`TryFireTurrets` gate each mount through `TrySpendShot`
   - `client/scripts/ResourceMirror.cs` — the client mirror (see [[Resource Mirror (client prediction)]])
   - `client/scripts/world/BoltRenderer.cs` — remote replay of step 4 off a row's `Pools`
-  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 79-byte record)
+  - `shared/Net/Records.cs` — `ShipRecord.Pools` (the snapshot from step 2, 81-byte record)
   - `tests/AmmoEnergyTest`, `tests/ResourcePredictTest` — the determinism + derivation-invariant guards
 - **Related:** [[Energy Pool]], [[Ammo Pool & Ammo Pack]], [[Cloak]], [[Resource Mirror (client prediction)]], [[Flight Model]], [[Held-Input Replay]], [[Per-Ship Weapon Loadout (mount overrides)]]
 - **Notes:** Protocol 44 (`ShipRecord` 67 → 78 B). Shields are NOT in `ShipPools` — they're a separate,
@@ -1137,6 +1163,10 @@ The team investment tree: a commander spends credits at a friendly base to resea
 `heavy-ordnance` is researched). Per-base research runs in configurable slots plus one on-deck queue
 slot; credits deduct at start and at queue-reservation; cancel refunds 100%. State encodes
 startTick+duration — the client derives live progress from ServerTick.
+What a team has finished is kept in its own right (`TeamState.CompletedDevs`, streamed as
+`TeamStateRecord.CompletedDevs`), not read off the owned techs. That is what lets a **stat boost** (the
+ENHANCEMENTS group: `attributes:`, not `tech-only`) count although its second tier grants no tech, and
+keeps it from being bought twice.
 **Research is scoped per base FAMILY:** a development is researched at the base family whose
 tech/capability unlocks it — guns/missiles at the Supremacy, the starter lines (Mini-Gun/Mine/
 Counter/Nanite/Bomber, gated only on `base`) at the Garrison, single-scope upgrades at their
@@ -1160,32 +1190,38 @@ development started at the wrong family (mirrored derivation — keep the two in
 ---
 
 ### Team Attribute Vector (`TeamStateRecord.Attributes`)
-How team-wide stat multipliers (Allegiance's `GameAttribute`s — `MaxEnergy`, `MaxShieldShip`,
-`ShieldRegenerationShip`, gun/missile damage, sensors, …) reach the CLIENT, not just the sim.
+The team-wide stat multipliers (Allegiance's `GameAttribute`s) and how they reach both the sim and the CLIENT.
 `Simulation.RecomputeTeamAttributes` resolves faction base × completed developments into
-`World.TeamAttr` at match start and on every research completion (pre-existing); the equipment PR adds
-the wire half: `TeamStateRecord.Attributes` streams only the NON-NEUTRAL entries (`AttrMod[]`, sorted
-by attribute byte, != 1.0), exact f32, on the existing low-rate team-state stream. This closes the
-loop for [[Equipment (per-ship slots)]] and [[Shield]]: every EFFECTIVE maximum (a hull's live
-`MaxEnergy`, a ship's live shield strength/regen) is read from ONE shared function on both peers, off
+`World.TeamAttr` at match start and on every research completion. `TeamStateRecord.Attributes` streams
+only the NON-NEUTRAL entries (`AttrMod[]`, sorted by attribute byte, != 1.0), exact f32, on the low-rate
+team-state stream. Every effective value is then computed by ONE shared function on both peers, off
 the SAME bits — the client is never guessing a multiplier from local defs.
+
+| Attribute | What it multiplies | Rule |
+| --- | --- | --- |
+| MaxSpeed, Thrust, TurnRate, TurnTorque | the flight profile (Thrust: engine and afterburner) | `FlightBoost` into `ShipStats.FromDef` |
+| MaxArmorShip, MaxArmorStation | full hull; hulls in play keep their fraction when it changes | `HullFor` / `DefRegistry.MaxHull`, `BaseMaxHealthOf` |
+| MaxShieldShip, ShieldRegenerationShip, MaxEnergy | the ship's pools | [[Shield]], [[Energy Pool]] |
+| AmmoSpeed, EnergyLifespan | shot speed of ammo guns, shot life or beam length of energy guns: both mean range | `WeaponRules.Boosted`, via `TeamGun` on each side |
+| GunDamage, MissileDamage, MissileTurnRate | damage, seeker turn rate | server |
+| ScanRange | sight of ships, stations and probes | server ([[Fog of War]]) |
+| Signature | DIVIDES how far off the team's ships, stations, probes and mines are seen: above 1 = stealthier | server ([[Radar Signature (dynamic pipeline)]]) |
+| MiningRate, MiningYield, MiningCapacity | harvest speed, credits per load, hold size | server |
+| RipcordTime | DIVIDES the countdown | `WorldRipcordTuning.DelaySeconds` |
+
+Not read by anything yet: the station shield and station regeneration attributes, and DevelopmentCost / DevelopmentTime.
 - **Frequency:** Domain-specific (streams only while a team owns a non-neutral attribute)
 - **Key Files:**
   - `shared/Net/Records.cs` — `TeamStateRecord.Attributes` (`AttrMod[]`, required — an array element, not `[WireOptional]`)
-  - `server/Sim/Simulation.cs` — `RecomputeTeamAttributes`, `TeamAttr(team, attribute)` (the live read `ShieldCapacityFor`/`ResourceStatsFor` and the client-mirrored accessors both ultimately trace to)
+  - `server/Sim/Simulation.cs` — `RecomputeTeamAttributes`, `ApplyTeamAttributes` (brings the ships and stations in play up to a change), `TeamAttr(team, attribute)` (the live read everything traces to)
   - `server/Net/Frames.cs` — fills the team-state row's `Attributes` tail
-  - `client/scripts/world/TeamStateStore.cs` — `TeamAttr(team, attr)`, `HasAttributes(team)`, the wire-byte consts (`AttrMaxShieldShip=9`, `AttrShieldRegenerationShip=10`, `AttrMaxEnergy=13`)
+  - `client/scripts/world/TeamStateStore.cs` — `TeamAttr(team, attr)`, `FlightBoostOf(team)`, `HasAttributes(team)`, the wire-byte consts (`Attr…`)
   - `shared/Defs.cs` — `AttrMod`; the factions model's `GameAttribute` enum (APPEND-ONLY — the wire byte IS the list index)
-  - `tests/TeamStateStoreTest` — wire + store coverage
+  - `tests/TeamBoostTest` — what each multiplier does in the sim; `tests/TeamStateStoreTest` — the client store
 - **Related:** [[Tech Paths / Research]], [[Equipment (per-ship slots)]], [[Shield]], [[Energy Pool]]
-- **Notes:** Protocol 44. Only 9 of 25 `GameAttribute`s are consumed by a live reader today (MaxEnergy,
-  MaxShieldShip and ShieldRegenerationShip newly, plus the 6 that already had one); see
-  `.PLAN/README.md` → *Stat-boost research* for the rest. `TeamStateStore.HasAttributes(team)` gates
-  the client's own-ship resource predictor — it waits for the first attribute frame rather than
-  assuming 1.0 neutral, since a guessed multiplier would gate shots the server refuses (or allow ones
-  it gates) until corrected. A stat-only development that grants no tech still needs a marker tech for
-  `Simulation.cs`'s "completed" check (`GrantedTechs.Count > 0`, `Simulation.cs:1439`) to see it as
-  done — recorded as an open gotcha, not yet fixed.
+- **Notes:** `TeamStateStore.HasAttributes(team)` gates the client's own-ship flight and resource
+  prediction: it waits for the first attribute frame rather than assuming 1.0 neutral, since a guessed
+  multiplier would fly a different ship than the server's (or gate shots the server allows) until corrected.
 
 ---
 

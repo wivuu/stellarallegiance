@@ -330,7 +330,8 @@ public sealed partial class Simulation
 
     private void OffloadMiner(ShipSim s, World.BaseSite b, uint tick)
     {
-        int pay = (int)MathF.Round(s.Ore * _mining.CreditsPerOreUnit);
+        float yield = TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.MiningYield);
+        int pay = (int)MathF.Round(s.Ore * _mining.CreditsPerOreUnit * yield);
         if (pay > 0 && World.TeamStates.TryGetValue(s.Team, out var ts))
         {
             ts.Credits += pay;
@@ -411,7 +412,7 @@ public sealed partial class Simulation
                     // boundary; shields absorb first) → abandon the field and bring the cargo home.
                     // Fires once per sortie: GoHome leaves this case, and ToBase never re-enters
                     // mining. Docking despawns the drone; the relaunch spawns at full health.
-                    if (s.Health < _mining.RetreatHealthFrac * HullFor(s.Class))
+                    if (s.Health < _mining.RetreatHealthFrac * HullFor(s))
                     {
                         Events.MinerNotices.Add((slot.Team, "Miner damaged — returning to base."));
                         GoHome(slot, s, remember: true);
@@ -471,7 +472,7 @@ public sealed partial class Simulation
     {
         bool full = s.Ore >= MinerOreCapacity(s) - 1e-3f;
         // Same retreat/offload guards as the mining legs.
-        if (s.Health < _mining.RetreatHealthFrac * HullFor(s.Class))
+        if (s.Health < _mining.RetreatHealthFrac * HullFor(s))
         {
             Events.MinerNotices.Add((slot.Team, "Miner damaged — returning to base."));
             GoHome(slot, s, remember: false);
@@ -762,7 +763,7 @@ public sealed partial class Simulation
         // with the hull's (empty) pools — they fly no guns.
         ApplyEquipment(s, null);
         s.State.Mass = s.Stats.Mass;
-        s.Health = HullFor(s.Class);
+        s.Health = HullFor(s);
         FillPools(s);
         _ships[s.ShipId] = s;
         _order.Add(s);
@@ -811,7 +812,7 @@ public sealed partial class Simulation
                 point,
                 stopDistance,
                 stats.MaxSpeed,
-                stats.Accel,
+                AccelNow(s),
                 stats.BackMult,
                 PigTurnGain,
                 ApBrakeMargin,

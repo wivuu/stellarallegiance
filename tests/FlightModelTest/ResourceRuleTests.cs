@@ -63,7 +63,7 @@ static class ResourceRuleTests
         EquipmentId = 9,
         Slot = EquipmentDef.SlotAfterburner,
         Name = "Booster 1",
-        AbAccel = 36.6667f,
+        AbThrust = 1320f,
         AbOnRate = 0.5f,
         AbOffRate = 2f,
         FuelDrain = 1.2221f,
@@ -591,17 +591,17 @@ static class ResourceRuleTests
     static void FromDefWithAfterburner()
     {
         var hull = Hull();
-        var withAb = ShipStats.FromDef(hull, Booster);
-        var noAb = ShipStats.FromDef(hull, null);
+        var withAb = ShipStats.FromDef(hull, Booster, FlightBoost.None);
+        var noAb = ShipStats.FromDef(hull, null, FlightBoost.None);
         Check(
-            withAb.AbAccel == Booster.AbAccel
+            withAb.AbAccel == Booster.AbThrust / hull.Mass
                 && withAb.AbOnRate == Booster.AbOnRate
                 && withAb.AbOffRate == Booster.AbOffRate
                 && withAb.FuelDrain == Booster.FuelDrain
-                && withAb.AbThrust == hull.Mass * Booster.AbAccel
+                && MathF.Abs(withAb.AbThrust - Booster.AbThrust) < 0.01f
                 && withAb.MaxFuel == hull.MaxFuel
                 && withAb.FuelRecharge == hull.AbFuelRecharge,
-            "FromDef(hull, part): AbAccel / ramps / FuelDrain from the part; MaxFuel + recharge from the hull",
+            "FromDef(hull, part): AbThrust / ramps / FuelDrain from the part; MaxFuel + recharge from the hull",
             "FromDef(hull, part) fields"
         );
         Check(
@@ -622,7 +622,8 @@ static class ResourceRuleTests
         // Each peer builds its OWN def instances (the server from YAML, the client from MsgDefs): the
         // same hull + the same equipped part must give the same stats bit for bit, with or without it.
         Check(
-            BitEqual(ShipStats.FromDef(Hull(), Booster), withAb) && BitEqual(ShipStats.FromDef(Hull(), null), noAb),
+            BitEqual(ShipStats.FromDef(Hull(), Booster, FlightBoost.None), withAb)
+                && BitEqual(ShipStats.FromDef(Hull(), null, FlightBoost.None), noAb),
             "FromDef(hull, part) is bit-identical across independently built def copies (with and without the part)",
             "FromDef not bit-identical across def copies"
         );

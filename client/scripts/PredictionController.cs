@@ -380,16 +380,17 @@ public partial class PredictionController : Node3D
     // Hull class (for the HUD's missile-mount / ammo lookup). Set from the authoritative row.
     public ShipClass Class => _class;
     public float Speed => _state.Vel.Length();
+    public float Mass => _state.Mass;
+    public float MaxSpeed => _hasStats ? _stats.MaxSpeed : 0f;
 
     // Predicted velocity (u/s, Godot space). Read by TargetMarkers so the lead
     // indicator solves the intercept in the shooter's frame (the muzzle inherits
     // ship velocity, per Step's mv = fwd*ProjectileSpeed + Vel).
     public Vector3 Velocity => ShipMath.ToGodot(_state.Vel);
 
-    // Authoritative hull (T8). Spawn is full health, so the first row also gives
-    // us the class max for a "cur/max" HUD readout.
+    // Authoritative hull (T8). MaxHealth is the class's hull × the team's MaxArmorShip attribute.
     public float Health { get; private set; }
-    public float MaxHealth { get; private set; }
+    public float MaxHealth => _teams is not null ? _defs.MaxHull(Team, (byte)_class, IsPod, _teams) : 0f;
 
     // Regenerating energy shield, synced from the authoritative snapshot each tick. MaxShield is the
     // EQUIPPED shield part's strength × the team's MaxShieldShip attribute (equipment PR; a pod flies
@@ -565,7 +566,6 @@ public partial class PredictionController : Node3D
         Team = row.Team;
         Kind = row.Kind;
         Health = row.Health;
-        MaxHealth = row.Health;
         Shield = row.Shield;
         _class = row.Class;
         _defs = defs;
@@ -590,7 +590,7 @@ public partial class PredictionController : Node3D
         // fallback: until the def lands _hasStats is false and Step holds authority instead of
         // flying stale numbers (defs arrive in the initial snapshot, before spawn, so this is
         // effectively always ready here).
-        _hasStats = defs.TryGetStats((byte)row.Class, row.IsPod, null, out _stats);
+        _hasStats = defs.TryGetStats(row.Team, (byte)row.Class, row.IsPod, null, teams, out _stats);
         _launchClassMask = defs.LaunchClassMask(row.IsPod ? DefRegistry.PodClassId : (byte)row.Class);
         _predFuelPods = row.FuelPodAmmo;
         _predFuelLoadEnd = 0; // a fresh ship launches with a loaded tank, nothing in the loader
@@ -623,12 +623,12 @@ public partial class PredictionController : Node3D
         _shotsOut.Clear();
         _clientTick = clientTick;
         _prevState = _state;
-        // Re-pull stats from the registry each tick (a cheap cached lookup) so a runtime
-        // retune of this class's ShipClassDef — or a swapped afterburner part — flows into
+        // Re-pull stats from the registry each tick (a cheap cached lookup) so finished research, a
+        // runtime retune of this class's ShipClassDef or a swapped afterburner part flows into
         // prediction with no respawn, and stays in step with the server, which reads the same
         // defs. If a def hasn't loaded yet, don't predict on missing data: hold the last
         // authoritative state until it arrives (no baked-tuning fallback).
-        if (_defs.TryGetStats((byte)_class, IsPod, _equipIds, out var st))
+        if (_teams is not null && _defs.TryGetStats(Team, (byte)_class, IsPod, _equipIds, _teams, out var st))
         {
             _stats = st;
             _hasStats = true;
@@ -703,6 +703,7 @@ public partial class PredictionController : Node3D
             var (hp, weapon) = slots[barrel];
             if (weapon is null)
                 continue; // (the gate only ever fires a bolt gun — this just narrows the nullable)
+            weapon = _defs.TeamGun(Team, weapon, _teams!);
             _lastFireTick = clientTick;
             Vector3 fwdG = _renderedRot * new Vector3(hp.DirX, hp.DirY, hp.DirZ);
             Vector3 offG = _renderedRot * new Vector3(hp.OffX, hp.OffY, hp.OffZ);
@@ -847,7 +848,11 @@ public partial class PredictionController : Node3D
         float posErr = ShipMath.Distance(auth.Pos, _buffer[idx].Predicted.Pos);
         float rotErr = ShipMath.AngleBetween(auth.Rot, _buffer[idx].Predicted.Rot);
 
-        if (posErr <= PosTolerance && rotErr <= RotTolerance)
+        // The server saw this ship get lighter (a missile or a mine gone) at tick N: the ticks predicted
+        // since flew the old mass, so replay them even though the pose at N agrees. Not a misprediction.
+        bool massChanged = row.Mass != _buffer[idx].Predicted.Mass;
+        bool poseGood = posErr <= PosTolerance && rotErr <= RotTolerance;
+        if (poseGood && !massChanged)
         {
             // Prediction good — retire acknowledged history, and resync the pod reserve against the
             // acked tick so a server-side disagreement can't persist: the delta between the count
@@ -872,9 +877,12 @@ public partial class PredictionController : Node3D
 
         // Diverged: re-base onto authority at N, then replay buffered inputs after N — pod
         // consumption re-derives from the authoritative count + fuel exactly like the live path.
-        ReconcileCount++;
-        LastReconcileError = posErr;
-        if (InterpStats.Enabled && posErr > WindowMaxReconcileErr)
+        if (!poseGood)
+        {
+            ReconcileCount++;
+            LastReconcileError = posErr;
+        }
+        if (InterpStats.Enabled && !poseGood && posErr > WindowMaxReconcileErr)
             WindowMaxReconcileErr = posErr; // window peak for [predict-stats] (zeroed by the Hud each report)
 
         var replay = _buffer.GetRange(idx + 1, _buffer.Count - (idx + 1));

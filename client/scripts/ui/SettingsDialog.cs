@@ -44,6 +44,10 @@ public partial class SettingsDialog : Control
     private readonly Dictionary<string, float> _busSnapshot = new();
     private float _sensSnapshot;
     private bool _invertSnapshot;
+    private bool _stickHoldSnapshot;
+    private bool _stickCurveSnapshot;
+    private bool _rumbleSnapshot;
+    private float _deadzoneSnapshot;
     private string _nameSnapshot = "";
 
     // Live control refs so RESTORE DEFAULTS can drive what's on screen (their change
@@ -60,6 +64,10 @@ public partial class SettingsDialog : Control
     private readonly Dictionary<string, HSlider> _busSliders = new();
     private HSlider _sensSlider = null!;
     private CheckButton _invert = null!;
+    private CheckButton _stickHold = null!;
+    private CheckButton _stickCurve = null!;
+    private CheckButton _rumble = null!;
+    private HSlider _deadzoneSlider = null!;
     private LineEdit _callsign = null!;
 
     private readonly List<RailTab> _tabs = new();
@@ -94,6 +102,10 @@ public partial class SettingsDialog : Control
             _busSnapshot[bus] = UserPrefs.GetBusVolume(bus);
         _sensSnapshot = UserPrefs.MouseSensMultiplier;
         _invertSnapshot = UserPrefs.MouseInvertY;
+        _stickHoldSnapshot = UserPrefs.StickHold;
+        _stickCurveSnapshot = UserPrefs.StickCurve;
+        _rumbleSnapshot = UserPrefs.Rumble;
+        _deadzoneSnapshot = UserPrefs.PadDeadzone;
         _nameSnapshot = UserPrefs.PilotName;
         _bindSnapshot = InputBindings.SnapshotOverrides();
 
@@ -435,20 +447,32 @@ public partial class SettingsDialog : Control
         _sensSlider = FindSlider(sensRow);
         page.AddChild(sensRow);
 
-        // Composed inline rather than via UiKit.MakeToggle — that puts the label inside the
-        // CheckButton, the wrong shape for a settings row (label left, bare switch right).
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        var text = new VBoxContainer();
-        text.AddThemeConstantOverride("separation", 1);
-        text.AddChild(UiKit.MakeLabel("INVERT Y-AXIS", UiKit.TextStyle.Label, DesignTokens.TextHi));
-        text.AddChild(UiKit.MakeLabel("mouse pitch", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        row.AddChild(text);
-        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _invert = new CheckButton { ButtonPressed = UserPrefs.MouseInvertY, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        _invert.Toggled += on => UserPrefs.SetMouseInvertY(on);
-        row.AddChild(_invert);
-        page.AddChild(row);
+        _invert = AddToggle("INVERT Y-AXIS", "mouse pitch", UserPrefs.MouseInvertY, UserPrefs.SetMouseInvertY);
+        _stickHold = AddToggle(
+            "HOLD MOUSE STICK",
+            "the stick stays where you leave it instead of centering, as in Allegiance",
+            UserPrefs.StickHold,
+            UserPrefs.SetStickHold
+        );
+        _stickCurve = AddToggle(
+            "FINE CENTER",
+            "gentler response near the center, for mouse and gamepad",
+            UserPrefs.StickCurve,
+            UserPrefs.SetStickCurve
+        );
+        var deadzoneRow = UiKit.MakeSliderRow(
+            "GAMEPAD DEAD ZONE",
+            0.02,
+            0.5,
+            0.01,
+            UserPrefs.PadDeadzone,
+            v => UserPrefs.SetPadDeadzone((float)v),
+            readout: true,
+            format: v => $"{v * 100:0}%"
+        );
+        _deadzoneSlider = FindSlider(deadzoneRow);
+        page.AddChild(deadzoneRow);
+        _rumble = AddToggle("GAMEPAD RUMBLE", "hits and afterburner", UserPrefs.Rumble, UserPrefs.SetRumble);
 
         // Key bindings — one KeybindRow per rebindable InputMap action, grouped by category. Click a
         // row's button to rebind; RESTORE DEFAULTS / CANCEL cover these alongside the mouse controls.
@@ -461,11 +485,48 @@ public partial class SettingsDialog : Control
                 DesignTokens.TextDim
             )
         );
+        var presets = new HBoxContainer();
+        presets.AddThemeConstantOverride("separation", 10);
+        presets.AddChild(
+            UiKit.MakeButton("STANDARD KEYS", () => ApplyKeys(InputBindings.ResetAll), ButtonVariant.Secondary)
+        );
+        presets.AddChild(
+            UiKit.MakeButton("ALLEGIANCE KEYS", () => ApplyKeys(InputBindings.ApplyAllegianceKeys), ButtonVariant.Secondary)
+        );
+        page.AddChild(presets);
         AddBindGroup(page, "FLIGHT", InputBindings.Category.Flight);
         AddBindGroup(page, "COMBAT", InputBindings.Category.Combat);
         AddBindGroup(page, "VIEW", InputBindings.Category.View);
 
         return page;
+
+        // Composed here rather than via UiKit.MakeToggle — that puts the label inside the
+        // CheckButton, the wrong shape for a settings row (label left, bare switch right).
+        CheckButton AddToggle(string title, string note, bool on, Action<bool> set)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 10);
+            var text = new VBoxContainer();
+            text.AddThemeConstantOverride("separation", 1);
+            text.AddChild(UiKit.MakeLabel(title, UiKit.TextStyle.Label, DesignTokens.TextHi));
+            text.AddChild(UiKit.MakeLabel(note, UiKit.TextStyle.Data, DesignTokens.TextDim));
+            row.AddChild(text);
+            row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            var check = new CheckButton { ButtonPressed = on, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            check.Toggled += v => set(v);
+            row.AddChild(check);
+            page.AddChild(row);
+            return check;
+        }
+
+        void ApplyKeys(Action preset)
+        {
+            _capturingRow?.SetCapturing(false);
+            _capturingRow = null;
+            preset();
+            foreach (var r in _bindRows)
+                r.Refresh();
+        }
     }
 
     private void AddBindGroup(Control page, string title, InputBindings.Category cat)
@@ -599,6 +660,10 @@ public partial class SettingsDialog : Control
             UserPrefs.SetBusVolume(bus, v);
         UserPrefs.SetMouseSensMultiplier(_sensSnapshot);
         UserPrefs.SetMouseInvertY(_invertSnapshot);
+        UserPrefs.SetStickHold(_stickHoldSnapshot);
+        UserPrefs.SetStickCurve(_stickCurveSnapshot);
+        UserPrefs.SetRumble(_rumbleSnapshot);
+        UserPrefs.SetPadDeadzone(_deadzoneSnapshot);
         UserPrefs.SetPilotName(_nameSnapshot);
         InputBindings.RestoreOverrides(_bindSnapshot);
         Close();
@@ -621,6 +686,10 @@ public partial class SettingsDialog : Control
             _busSliders[bus].Value = UserPrefs.DefaultBusVolume(bus);
         _sensSlider.Value = UserPrefs.DefaultMouseSensMultiplier;
         _invert.ButtonPressed = UserPrefs.DefaultMouseInvertY; // assigning emits Toggled on change
+        _stickHold.ButtonPressed = UserPrefs.DefaultStickHold;
+        _stickCurve.ButtonPressed = UserPrefs.DefaultStickCurve;
+        _rumble.ButtonPressed = UserPrefs.DefaultRumble;
+        _deadzoneSlider.Value = UserPrefs.DefaultPadDeadzone;
         InputBindings.ResetAll();
         foreach (var r in _bindRows)
             r.Refresh();

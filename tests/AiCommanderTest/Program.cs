@@ -268,6 +268,7 @@ if (trace)
         "booster-2",
         "lt-booster-1",
         "ripcord-1",
+        "ripcord-speed-1",
         "heavy-class",
     ];
     string wasted = string.Join(", ", pilotOnly.Where(t => ts.OwnedTechs.Contains(t)));

@@ -177,6 +177,11 @@ public sealed class World
         public TechSet OwnedTechs = new();
         public CapabilitySet OwnedCapabilities = new();
 
+        // Developments this team has finished researching, as indices into Content.Developments. Kept apart
+        // from OwnedTechs because a stat upgrade may grant no tech at all, and because a tech can also come
+        // from a station. Grows in Simulation.CompleteResearch; a fresh match starts empty.
+        public HashSet<ushort> CompletedDevs = new();
+
         // Hull ClassIds this team may currently build, resolved from OwnedTechs/OwnedCapabilities via
         // BuildableResolver (Simulation.ResolveTeamUnlocks, refreshed at match start). The spawn gate
         // checks membership here; the wire snapshot (Protocol.BuildTeamState) streams it so the client
@@ -1098,6 +1103,7 @@ public sealed class World
             team.Score = 0;
             team.OwnedTechs = start.BaseTechs.Clone();
             team.OwnedCapabilities = start.BaseCapabilities.Clone();
+            team.CompletedDevs.Clear();
             // Miners start authorized only where the team already lives: its garrison sector(s).
             team.AuthorizedMiningSectors.Clear();
             foreach (var b in Bases)

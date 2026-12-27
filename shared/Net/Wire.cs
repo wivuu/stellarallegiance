@@ -11,11 +11,9 @@ public static class Wire
     // The layouts themselves are the attributed types in Messages.cs / Records.cs (+ the content
     // defs in ../Defs.cs); tools/wire-gen generates the codecs and tests/WireTest pins the goldens.
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
-    // One bump per PR to master (a release), never per commit: master ships 47; this branch's step is
-    // 48 (ripcord) — ShipRecord.RipcordLeft, RipcordMessage, RipcordFxMessage, ShipClassDef.RipcordMult,
-    // WeaponDef.ProbeRipcordMult, BaseDef.RipcordMult, WorldConfigWire.RipcordMinDistance, ShipLoadoutRecord.ProbeCargoId,
-    // BaseStatic.Rot*, ShipClassDef.RipcordCost, WeaponDef.ProbeRipcordEnergy, ProbeRecord.RipcordCharge.
-    public const byte ProtocolVersion = 48;
+    // One bump per PR to master (a release), never per commit: master is at 49; this branch's step is
+    // 50 (stat boosts) — TeamStateRecord.CompletedDevs, and flight and shots follow the team's multipliers.
+    public const byte ProtocolVersion = 50;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT" — not on a team). It
     // travels on the wire anywhere a team byte does and never indexes a real team array.

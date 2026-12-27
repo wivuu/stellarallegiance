@@ -372,6 +372,8 @@ public sealed partial class Simulation
             var dev = Content.Developments[d];
             if (dev.Price >= bestPrice || running.Contains((ushort)d) || !offered.Contains(dev.Id))
                 continue;
+            if (ts.CompletedDevs.Contains((ushort)d))
+                continue; // a finished stat upgrade stays on offer, but the sim refuses to run it twice
             if (HostFor(dev) is not ulong hostId)
                 continue;
             best = ((ushort)d, hostId);
@@ -399,11 +401,11 @@ public sealed partial class Simulation
     }
 
     // Does a development make this side's drones stronger? It grants a tier they migrate to at launch,
-    // or a team-wide stat boost. Everything else (hulls, nanite guns, mines, ripcord, ...) only helps
-    // pilots, and an AI-run side has none.
+    // or a team-wide stat boost (drones never ripcord, so that one doesn't count). Everything else
+    // (hulls, nanite guns, mines, ...) only helps pilots, and an AI-run side has none.
     private bool AiHelpsDrones(DevelopmentDef dev)
     {
-        if (dev.Attributes.Length > 0)
+        if (Array.Exists(dev.Attributes, a => a.Attr != (byte)GameAttribute.RipcordTime))
             return true;
         _aiDroneTierTechs ??= AiDroneTierTechs();
         foreach (ushort t in dev.GrantedTechIdx)

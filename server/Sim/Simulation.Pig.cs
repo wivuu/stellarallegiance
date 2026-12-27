@@ -138,13 +138,8 @@ public sealed partial class Simulation
         ApDockRollTol = t.DockRollTol;
     }
 
-    // Lead solving uses the drone's primary weapon (all server weapons share these). Instance
-    // readonly (assigned in the Simulation ctor from the loaded WeaponDefs) since the content is now
-    // resolved at boot, not at static-init; the array lookup is still paid once, not per call.
-    private readonly float PigShotSpeed; // scout gun muzzle speed, e.g. 200 u/s
-    private readonly uint PigShotLifeTicks; // scout bolt lifespan in ticks, e.g. 16
-    private readonly float PigShotSpeedSq;
-    private readonly float PigMaxLead;
+    // The gun drones solve their lead with: the scout gun (all server weapons share its shot speed and life).
+    private readonly WeaponDef _pigGun;
 
     private enum PigState : byte
     {
@@ -448,7 +443,7 @@ public sealed partial class Simulation
         var (mountIds, hold, equipIds) = ResolveLoadout(slot.Team, slot.Class, null, []);
         ApplyEquipment(s, equipIds);
         s.State.Mass = s.Stats.Mass;
-        s.Health = HullFor(slot.Class);
+        s.Health = HullFor(s);
         s.MountWeaponIds = mountIds;
         if (HasLoadoutRow(s))
             Events.LoadoutsChanged = true; // clients draw a drone's upgraded guns from its loadout row
@@ -1053,7 +1048,7 @@ public sealed partial class Simulation
         float turnGain = PigTurnGainMin + (PigTurnGainMax - PigTurnGainMin) * skill;
         float leadFrac = PigLeadFracMin + (PigLeadFracMax - PigLeadFracMin) * skill;
 
-        Vec3 leadPoint = PigLead(myPos, myVel, tgtPos, tgtVel, out bool haveLead);
+        Vec3 leadPoint = PigLead(me.Team, myPos, myVel, tgtPos, tgtVel, out bool haveLead);
         Vec3 aimPoint = tgtPos + (leadPoint - tgtPos) * leadFrac;
         aimPoint += PigAimWobble(aimPoint - myPos, pigId, tick, skill);
         Vec3 desiredDir = NormalizeOr(aimPoint - myPos, myRot.Rotate(new Vec3(0f, 0f, 1f)));
@@ -1164,15 +1159,16 @@ public sealed partial class Simulation
     }
 
     // Constant-velocity intercept in the shooter's frame (mirror of the client's TryLead).
-    private Vec3 PigLead(Vec3 shooterPos, Vec3 shooterVel, Vec3 targetPos, Vec3 targetVel, out bool haveLead)
+    private Vec3 PigLead(byte team, Vec3 shooterPos, Vec3 shooterVel, Vec3 targetPos, Vec3 targetVel, out bool haveLead)
     {
         haveLead = false;
+        var gun = TeamGun(team, _pigGun);
         Vec3 dvec = targetPos - shooterPos;
         Vec3 vrel = targetVel - shooterVel;
-        float a = PigShotSpeedSq - vrel.LengthSquared();
+        float a = gun.ProjectileSpeed * gun.ProjectileSpeed - vrel.LengthSquared();
         float b = 2f * Dot(dvec, vrel);
         float c = dvec.LengthSquared();
-        float maxLead = PigMaxLead;
+        float maxLead = gun.ProjectileLifeTicks * FlightModel.Dt;
 
         float t;
         if (MathF.Abs(a) < 1e-3f)

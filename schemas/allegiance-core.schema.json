@@ -689,7 +689,7 @@
           },
           "mass": {
             "type": "number",
-            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) it is display-only \u2014 equipment costs no payload and does not change flight mass."
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
           },
           "signature": {
             "type": "number",
@@ -859,7 +859,7 @@
           },
           "mass": {
             "type": "number",
-            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) it is display-only \u2014 equipment costs no payload and does not change flight mass."
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
           },
           "signature": {
             "type": "number",
@@ -1026,7 +1026,7 @@
           },
           "mass": {
             "type": "number",
-            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) it is display-only \u2014 equipment costs no payload and does not change flight mass."
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
           },
           "signature": {
             "type": "number",
@@ -1181,7 +1181,7 @@
           },
           "max-thrust": {
             "type": "number",
-            "description": "Extra forward acceleration at full power, in u/s\u00B2 on the HULL-THRUST scale (IGC maxThrust \u00F7 30 \u2014 the same rule that turns IGC hull thrust into Thrust). Not a multiplier: boosted top speed = speed \u00D7 (1 \u002B max-thrust \u00F7 thrust), Allegiance\u0027s ratio (shipIGC.cpp:2940-2990). Must be \u003E 0 \u2014 a negative-thrust (retro) booster is refused."
+            "description": "Extra forward FORCE at full power (IGC maxThrust \u00D7 1.2, the hull mass scale): it adds max-thrust \u00F7 mass to the hull\u0027s acceleration, Thrust. Boosted top speed = speed \u00D7 (1 \u002B max-thrust \u00F7 (mass \u00D7 thrust)), Allegiance\u0027s ratio (shipIGC.cpp:2940-2990). Must be \u003E 0 \u2014 a negative-thrust (retro) booster is refused."
           },
           "on-rate": {
             "type": "number",
@@ -1193,7 +1193,7 @@
           },
           "mass": {
             "type": "number",
-            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) it is display-only \u2014 equipment costs no payload and does not change flight mass."
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
           },
           "signature": {
             "type": "number",
@@ -1370,7 +1370,7 @@
           },
           "mass": {
             "type": "number",
-            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) it is display-only \u2014 equipment costs no payload and does not change flight mass."
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
           },
           "signature": {
             "type": "number",

@@ -725,7 +725,7 @@ public sealed class FrameApplier
             _world.Minefields.NetMinefieldGone(id);
     }
 
-    // Per-team economy (credits/score) + owned techs/caps + the resolved stat multipliers. Low-rate —
+    // Per-team economy (credits/score) + owned techs/caps + finished research + the resolved stat multipliers. Low-rate —
     // the renderer holds the latest snapshot for the HUD, the chat slash-commands and the own-ship
     // resource predictor (which derives its energy maximum from the exact attribute bits) to read.
     private void ApplyTeamState(TeamStateMessage m)
@@ -747,7 +747,8 @@ public sealed class FrameApplier
                     t.MinerCount,
                     t.MinerCap,
                     t.BuildQueueLimit,
-                    attrs
+                    attrs,
+                    t.CompletedDevs
                 )
             );
         }
@@ -1197,11 +1198,7 @@ public sealed class FrameApplier
                 LocalFuelPodAmmo = rec.FuelPodAmmo;
                 LocalThreatLock = rec.ThreatLock;
             }
-            // Mass isn't on the wire: re-derive from the LOADED def (the same content the server
-            // seeds from), so a YAML-overridden mass matches server authority. Equipment never
-            // changes flight mass, so the hull's is every ship's. No compile-time fallback — by the
-            // time ship snapshots arrive the MsgDefs frame has been applied.
-            row.Mass = _defs.HullMass((byte)row.Class, row.IsPod);
+            row.Mass = rec.Mass; // hull plus load, as the server flies it
 
             _seenThisSnapshot.Add(rec.ShipId);
             if (prev is null)

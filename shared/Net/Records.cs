@@ -39,10 +39,11 @@ public static class InputFlags
     public const byte DropChaff = 8;
     public const byte DropMine = 16;
     public const byte DropProbe = 32;
-    public const byte Cloak = 64; // cloak engaged: a held LEVEL (the toggle latch), sent every tick; bit 128 is free
+    public const byte Cloak = 64; // cloak engaged: a held LEVEL (the toggle latch), sent every tick
+    public const byte VectorLock = 128; // vector lock: a held LEVEL too. The byte is now full
 }
 
-// One ship snapshot record (79 bytes). Position is raw f32 and rotation a 20-bit smallest-three
+// One ship snapshot record (81 bytes). Position is raw f32 and rotation a 20-bit smallest-three
 // quaternion (exact enough to render a remote hull off directly — see the Pos comment below);
 // rates/power/health are f16 (WireQuant), whose budget only feeds interpolation tangents and HUD;
 // the resource pools are exact (see Pools).
@@ -77,6 +78,11 @@ public partial struct ShipRecord
 
     [Wire(WireEnc.Half)]
     public float Fuel;
+
+    // Flight mass: the hull plus what it carries. The server rounds its own value to a half first, so
+    // the owner's prediction integrates the exact mass the server does.
+    [Wire(WireEnc.Half)]
+    public float Mass;
 
     [Wire(WireEnc.Half)]
     public float Health;
@@ -348,6 +354,11 @@ public partial struct TeamStateRecord
     public ushort[] OwnedTechs; // indices into the streamed tech catalog (sorted)
 
     public byte[] OwnedCaps; // CapabilityId bytes (sorted)
+
+    // Developments the team has finished, as indices into the streamed development catalog (sorted). A stat
+    // upgrade may grant no tech, so OwnedTechs alone can't tell a finished one from an available one.
+    [WireCount(WireWidth.U16)]
+    public ushort[] CompletedDevs;
     public byte DiscoveredRockClasses; // RockClass bitmask; 0xFF when fog is off
     public byte MinerCount;
     public byte MinerCap;

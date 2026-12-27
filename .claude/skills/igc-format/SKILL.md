@@ -60,7 +60,7 @@ to names via a global partID→name map).
 Translation rules used by `--iron-equipment` (content-author picks for a slice with no existing our-side item
 to anchor against, unlike the HULL/GUN/STATION anchors in `_A` above — eyeball/adjust per line):
 - **shield**: yaml `regen`/`max` = raw `rateRegen`/`maxStrength` × **0.342857** (same multiplier, both fields).
-- **afterburner**: yaml `max-thrust` = `maxThrust` ÷ **30**; yaml `fuel-consumption` = `fuelConsumption` ×
+- **afterburner**: yaml `max-thrust` = `maxThrust` × **1.2** (a force on the hull mass scale); yaml `fuel-consumption` = `fuelConsumption` ×
   `maxThrust` (recovers fuel burned per second at full burn, since IGC's `fuelConsumption` is a fuel/thrust
   ratio). A **negative** `maxThrust` (reverse/retro thrust, e.g. "Retro Booster") has no our-side analogue —
   flagged `NOT PORTED` rather than translated.

@@ -245,6 +245,7 @@ public sealed partial class Simulation
         public uint Sector;
         public Vec3 Pos;
         public float Health;
+        public float Sig; // base radar signature (BaseDef.RadarSignature)
     }
 
     private struct TargetSnap
@@ -511,6 +512,11 @@ public sealed partial class Simulation
         _visionResult = null;
     }
 
+    // A signature after its owner team's Signature attribute, which DIVIDES it as in Allegiance (shipIGC.h:357):
+    // above 1 is harder to see, Iron's 0.85 easier. It covers all a team owns: ships, stations, probes, mines.
+    private float TeamSignature(byte team, float sig) =>
+        sig / TeamAttr(team, Allegiance.Factions.Model.GameAttribute.Signature);
+
     // ---- Input snapshot (sim thread) -------------------------------------------------------------
     private void CaptureVisionInput(uint tick)
     {
@@ -530,7 +536,8 @@ public sealed partial class Simulation
                 continue;
             var def = VisionDefFor(s);
             Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-            float sphere = def.VisionSphereRadius;
+            float scan = TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
+            float sphere = def.VisionSphereRadius * scan;
             _inViewers.Add(
                 new ViewerSnap
                 {
@@ -538,7 +545,7 @@ public sealed partial class Simulation
                     Sector = s.SectorId,
                     Pos = s.State.Pos,
                     Fwd = fwd,
-                    ConeLength = def.VisionConeLength,
+                    ConeLength = def.VisionConeLength * scan,
                     ConeCos = MathF.Cos(def.VisionConeAngleDeg * (MathF.PI / 180f)),
                     SphereRadius = sphere,
                     EyeballRadius = sphere * _eyeballMult,
@@ -569,10 +576,6 @@ public sealed partial class Simulation
                 ),
                 _sigKnobs
             );
-            // Signature (v41): the ship's detectability scales by its team's faction multiplier (Iron
-            // ×0.85 = quieter). Vision-only consumer — never touches sim state, so the fog-off byte path
-            // is unaffected (fog-off ignores reveal entirely).
-            sig *= TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.Signature);
             _inTargets.Add(
                 new TargetSnap
                 {
@@ -582,13 +585,14 @@ public sealed partial class Simulation
                     Sector = s.SectorId,
                     Pos = s.State.Pos,
                     Fwd = fwd,
-                    Sig = sig,
+                    Sig = TeamSignature(s.Team, sig),
                 }
             );
         }
 
         var bdef = BaseDef0();
         float baseSphere = bdef?.VisionSphereRadius ?? 0f;
+        float baseSig = (bdef != null && bdef.RadarSignature > 0f) ? bdef.RadarSignature : 1f;
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
@@ -604,6 +608,7 @@ public sealed partial class Simulation
                     Sector = b.SectorId,
                     Pos = b.Pos,
                     Health = health,
+                    Sig = TeamSignature(b.Team, baseSig),
                 }
             );
             // Only an ALIVE base is a VIEWER — a destroyed base stops watching its surroundings.
@@ -614,7 +619,7 @@ public sealed partial class Simulation
                         Team = b.Team,
                         Sector = b.SectorId,
                         Pos = b.Pos,
-                        SphereRadius = baseSphere,
+                        SphereRadius = baseSphere * TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
                     }
                 );
         }
@@ -635,7 +640,7 @@ public sealed partial class Simulation
                     Fwd = default,
                     ConeLength = 0f,
                     ConeCos = 1f,
-                    SphereRadius = pw.ProbeSightRadius,
+                    SphereRadius = pw.ProbeSightRadius * TeamAttr(p.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
                     EyeballRadius = 0f,
                 }
             );
@@ -649,7 +654,7 @@ public sealed partial class Simulation
                     Team = p.Team,
                     Sector = p.SectorId,
                     Pos = p.Pos,
-                    Sig = pw.ProbeSignature > 0f ? pw.ProbeSignature : 1f,
+                    Sig = TeamSignature(p.Team, pw.ProbeSignature > 0f ? pw.ProbeSignature : 1f),
                 }
             );
         }
@@ -670,7 +675,10 @@ public sealed partial class Simulation
                     Team = f.Team,
                     Sector = f.SectorId,
                     Pos = f.Center,
-                    Sig = WeaponDefs.TryGetValue(f.WeaponId, out var mw) && mw.MineSignature > 0f ? mw.MineSignature : 1f,
+                    Sig = TeamSignature(
+                        f.Team,
+                        WeaponDefs.TryGetValue(f.WeaponId, out var mw) && mw.MineSignature > 0f ? mw.MineSignature : 1f
+                    ),
                 }
             );
         }
@@ -679,9 +687,6 @@ public sealed partial class Simulation
     // ---- Compute (worker thread OR inline; reads snapshot + immutable rock grid + quiescent sets) --
     private VisionComputeResult ComputeVision()
     {
-        var bdef = BaseDef0();
-        float baseSig = (bdef != null && bdef.RadarSignature > 0f) ? bdef.RadarSignature : 1f;
-
         var res = new VisionComputeResult();
         foreach (byte team in _inTeams)
         {
@@ -719,7 +724,7 @@ public sealed partial class Simulation
             // target: re-scouting it records the captured health (0), so stale memory shows it destroyed.
             foreach (var bt in _inBaseTargets)
             {
-                ClassifyTarget(team, bt.Sector, bt.Pos, baseSig, 0UL, out bool baseRadar, out _);
+                ClassifyTarget(team, bt.Sector, bt.Pos, bt.Sig, 0UL, out bool baseRadar, out _);
                 if (!baseRadar)
                     continue;
                 tr.BaseHealth.Add((bt.Id, bt.Health));
@@ -1233,7 +1238,10 @@ public sealed partial class Simulation
             if (!vw.Alive || vw.Team != team || vw.SectorId != s.SectorId)
                 continue;
             float er =
-                VisionDefFor(vw).VisionSphereRadius * _eyeballMult * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
+                VisionDefFor(vw).VisionSphereRadius
+                * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange)
+                * _eyeballMult
+                * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
             if (er > 0f && (s.State.Pos - vw.State.Pos).LengthSquared() <= er * er)
                 return true;
         }
@@ -1248,6 +1256,7 @@ public sealed partial class Simulation
         if (!FogEnabled)
             return true; // fog off → everything is visible
 
+        float scan = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange);
         foreach (var s in _order)
         {
             if (!s.Alive || s.Team != team || s.SectorId != sector)
@@ -1258,11 +1267,11 @@ public sealed partial class Simulation
             // Dust between this viewer and the point contracts its sphere + cone (1 when no dust).
             float dust = DustVisionMult(sector, s.State.Pos, pos);
 
-            float sr = def.VisionSphereRadius * dust;
+            float sr = def.VisionSphereRadius * scan * dust;
             if (sr > 0f && d2 <= sr * sr && !SegmentBlockedByRock(sector, s.State.Pos, pos, 0UL, _pointCellBuf))
                 return true;
 
-            float cl = def.VisionConeLength * dust;
+            float cl = def.VisionConeLength * scan * dust;
             if (cl > 0f && d2 <= cl * cl)
             {
                 float len = MathF.Sqrt(d2);
@@ -1286,7 +1295,7 @@ public sealed partial class Simulation
                 continue;
             if (!WeaponDefs.TryGetValue(p.WeaponId, out var pw))
                 continue;
-            float pr = pw.ProbeSightRadius * DustVisionMult(sector, p.Pos, pos);
+            float pr = pw.ProbeSightRadius * scan * DustVisionMult(sector, p.Pos, pos);
             if (
                 pr > 0f
                 && (pos - p.Pos).LengthSquared() <= pr * pr
@@ -1296,7 +1305,7 @@ public sealed partial class Simulation
         }
 
         var bdef = BaseDef0();
-        float baseR = bdef?.VisionSphereRadius ?? 0f;
+        float baseR = (bdef?.VisionSphereRadius ?? 0f) * scan;
         if (baseR > 0f)
             for (int i = 0; i < World.Bases.Count; i++)
             {
@@ -1331,7 +1340,8 @@ public sealed partial class Simulation
             return;
         if (!_teamVisions.TryGetValue(s.Team, out var tv))
             return;
-        float range = VisionDefFor(s).VisionSphereRadius;
+        float range =
+            VisionDefFor(s).VisionSphereRadius * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
         if (range <= 0f)
             return;
         var grid = World.RockGrid(s.SectorId);

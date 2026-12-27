@@ -829,13 +829,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 43
-        && stock.TechIndexById.Count == 43
+    stock.Techs.Count == 48
+        && stock.TechIndexById.Count == 48
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
-        && stock.TechIndexById["ripcord-1"] == 42,
-    "loader projected 43 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42)",
+        && stock.TechIndexById["ripcord-1"] == 42
+        && stock.TechIndexById["ship-shield-1"] == 47,
+    "loader projected 48 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -850,11 +851,38 @@ Check(
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
 );
 Check(
-    stock.Developments.Count == 40 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 40 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39)",
+    stock.Developments.Count == 50 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 50 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
+
+// Stat boosts (#137): per tier, what each multiplies. Tier 1 opens with the Supremacy, tier 2 with its Adv
+// upgrade and tier 1. Only tier 1 grants a tech.
+var boosts = new (string id, string attrs)[]
+{
+    ("missile-damage", "22x1.1"),
+    ("ripcord-speed", "20x1.15"),
+    ("ship-hull", "8x1.1"),
+    ("ship-sensors", "11x1.1"),
+    ("ship-shield", "9x1.1 10x1.1"),
+};
+string BoostRow(DevelopmentDef d) =>
+    $"{d.Price}/{d.BuildTimeSeconds}s {(d.TechOnly ? "tech-only " : "")}"
+    + $"needs {string.Join("+", d.RequiredTechIdx.Select(t => stock.Techs[t].Id))} "
+    + $"grants [{string.Join("+", d.GrantedTechIdx.Select(t => stock.Techs[t].Id))}] "
+    + string.Join(" ", d.Attributes.Select(m => $"{m.Attr}x{m.Mult}"));
+foreach (var (id, attrs) in boosts)
+{
+    string one = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-1"));
+    string two = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-2"));
+    Check(
+        one == $"120/24s needs supremacy-1 grants [{id}-1] {attrs}"
+            && two == $"150/30s needs supremacy-adv+{id}-1 grants [] {attrs}",
+        $"stat boost {id}: two tiers of {attrs}",
+        $"stat boost {id} wrong: 1 = {one}; 2 = {two}"
+    );
+}
 
 // Station catalog (Phase 4): 9 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
@@ -978,9 +1006,9 @@ Check(
         $"ripcord delays wrong [{delays}]"
     );
     Check(
-        rip.DelaySeconds(2f, 1.5f, 0.5f) == 15f,
-        "the ripcord countdown multiplies hull, target and team",
-        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 0.5f)})"
+        rip.DelaySeconds(2f, 1.5f, 2f) == 15f,
+        "the ripcord countdown multiplies hull and target, and divides by the team's ripcord speed",
+        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 2f)})"
     );
 
     // Values that differ from stock, so a key that failed to parse can't hide behind a default.
@@ -1152,7 +1180,7 @@ Check(
 );
 
 // Stats are the IGC floats through the hull/gun translation rules (equipment.yaml header): shields
-// strength AND regen × 12/35 (0.342857), boosters max-thrust = IGC ÷ 30 and fuel/s = coefficient ×
+// strength AND regen × 12/35 (0.342857), boosters max-thrust = IGC × 1.2 and fuel/s = coefficient ×
 // maxThrust, the cloak raw. Only the part's own slot block is populated.
 static bool Near(float actual, double expected) => Math.Abs(actual - expected) < 1e-3;
 var sm1 = eq[0];
@@ -1165,26 +1193,26 @@ Check(
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
-        && eq.Take(9).All(e => e.AbAccel == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
+        && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
     "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s, continuous regen; Lrg Shield 3 1606.97 at 13.71/s), other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];
 var hvyBooster = eq[15];
 Check(
-    Near(booster1.AbAccel, 1100 / 30.0)
+    Near(booster1.AbThrust, 1100 * 1.2)
         && Near(booster1.FuelDrain, 0.001111 * 1100)
         && booster1.AbOnRate == 0.5f
         && booster1.AbOffRate == 2f
         && booster1.ModelName == "booster"
-        && Near(hvyBooster.AbAccel, 2000 / 30.0)
+        && Near(hvyBooster.AbThrust, 2000 * 1.2)
         && Near(hvyBooster.FuelDrain, 0.0014 * 2000)
         && hvyBooster.AbOnRate == 1f
-        && Near(eq[CrsBooster].AbAccel, 750 / 30.0)
+        && Near(eq[CrsBooster].AbThrust, 750 * 1.2)
         && eq[CrsBooster].AbOnRate == 0.25f
         && eq.Skip(9).Take(7).All(e => e.MaxStrength == 0f && e.RegenRate == 0f && e.EnergyDrain == 0f),
-    "equipment afterburners: max-thrust = IGC ÷ 30 (Booster 1 36.667, Hvy 66.667), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
-    $"booster stats wrong (b1 {booster1.AbAccel}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbAccel}/{hvyBooster.FuelDrain})"
+    "equipment afterburners: max-thrust = IGC × 1.2 (Booster 1 1320, Hvy 2400), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
+    $"booster stats wrong (b1 {booster1.AbThrust}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbThrust}/{hvyBooster.FuelDrain})"
 );
 var sigCloak = eq[16];
 Check(
@@ -1197,7 +1225,7 @@ Check(
         && sigCloak.RequiredTechIdx.Length == 0
         && sigCloak.SucceededById == NoEq
         && sigCloak.MaxStrength == 0f
-        && sigCloak.AbAccel == 0f,
+        && sigCloak.AbThrust == 0f,
     "Sig Cloak 1: 115 energy/s, max-cloaking 0.625, 0.25/s ramps, mass 3, no tech gate, top tier",
     $"cloak stats wrong (drain {sigCloak.EnergyDrain}, max {sigCloak.MaxCloaking}, on/off {sigCloak.OnRate}/{sigCloak.OffRate})"
 );
@@ -1435,7 +1463,7 @@ EquipmentDef[] SynthEquipment() =>
             EquipmentId = 1,
             Slot = EquipmentDef.SlotAfterburner,
             Name = "Booster",
-            AbAccel = 30f,
+            AbThrust = 1080f,
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 1f,
@@ -1445,7 +1473,7 @@ EquipmentDef[] SynthEquipment() =>
             EquipmentId = 2,
             Slot = EquipmentDef.SlotAfterburner,
             Name = "Lt Booster",
-            AbAccel = 15f,
+            AbThrust = 540f,
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 0.2f,

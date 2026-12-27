@@ -88,7 +88,7 @@ public partial class RemoteShip : Node3D
     // Authoritative instance mass off the Ship row — the local ship's ship-ship collision
     // prediction weights its impulse share by it, matching the server's ResolveShipImpulse.
     public float Mass { get; private set; }
-    public float MaxHealth => _defs != null && _defs.TryGetShipDef((byte)Class, out var d) ? d.MaxHull : 0f;
+    public float MaxHealth => _defs != null && _teams != null ? _defs.MaxHull(Team, (byte)Class, IsPod, _teams) : 0f;
     public float MaxShield =>
         _defs != null && _teams != null ? _defs.MaxShield(Team, (byte)Class, IsPod, _equipIds, _teams) : 0f;
     private DefRegistry _defs = null!;
@@ -126,13 +126,9 @@ public partial class RemoteShip : Node3D
     // toggle LATCH in Hud.cs, not the level: nothing streams a latch bit for a hull that isn't ours).
     private bool _cloakAudible;
 
-    // Swap the ship's effective equipment (a loadout row landed / was dropped): re-derive what the
-    // parts drive on this node — the throttle proxy's top speed and whether it has a booster at all.
-    public void SetEquipment(ushort[]? ids)
-    {
-        _equipIds = ids;
-        RefreshFlightProxy();
-    }
+    // Swap the ship's effective equipment (a loadout row landed / was dropped). What the parts drive on
+    // this node (the throttle proxy, the shield maximum) is derived from it live.
+    public void SetEquipment(ushort[]? ids) => _equipIds = ids;
 
     // Stop driving the cloak shimmer: the node is being faded out (fog lost contact) and the fade owns
     // every mesh's transparency from here.
@@ -140,10 +136,11 @@ public partial class RemoteShip : Node3D
 
     // Cosmetic throttle-proxy inputs (engine glow) from the ship's flight stats — its EQUIPPED
     // afterburner decides whether the synthesized plume may light. A missing def just leaves the
-    // harmless defaults until it lands — no baked tuning on the client.
+    // harmless defaults until it lands — no baked tuning on the client. Run each frame: the team's
+    // multipliers can arrive, or change with research, at any time.
     private void RefreshFlightProxy()
     {
-        if (_defs != null && _defs.TryGetStats((byte)Class, IsPod, _equipIds, out var s))
+        if (_defs != null && _teams != null && _defs.TryGetStats(Team, (byte)Class, IsPod, _equipIds, _teams, out var s))
         {
             _maxSpeed = s.MaxSpeed;
             _canBoost = s.AbThrust > 0f;
@@ -232,7 +229,6 @@ public partial class RemoteShip : Node3D
         // client. Pod-aware so a pod's proxy reads against its slow cap. Starts on the hull's
         // default equipment; ShipRenderer pushes a loadout row's parts via SetEquipment.
         _equipIds = null;
-        RefreshFlightProxy();
         _burnCooldown = (float)GD.RandRange(1.0, 3.0); // stagger drones' first burst roll
         _interp.StatsId = row.ShipId; // fidelity-instrumentation bucket key (no-op unless InterpStats.Enabled)
         Push(row, clock.ServerTick);
@@ -310,6 +306,7 @@ public partial class RemoteShip : Node3D
         // and PIGs get synthesized turn-bursts.
         if (_engine != null)
         {
+            RefreshFlightProxy();
             Vector3 fwd = (Quaternion * Vector3.Back).Normalized(); // ship-local +Z forward
             float throttle = Velocity.Dot(fwd) / _maxSpeed;
             // Boost-less hulls (Scout/Bomber/Pod) never light an afterburner, even at top

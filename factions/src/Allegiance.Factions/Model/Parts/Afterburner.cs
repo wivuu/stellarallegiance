@@ -16,9 +16,9 @@ public record Afterburner : Part
     public double FuelConsumption { get; set; }
 
     /// <summary>
-    /// Extra forward acceleration at full power, in u/s² on the HULL-THRUST scale (IGC
-    /// <c>maxThrust</c> ÷ 30 — the same rule that turns IGC hull thrust into <see cref="Hull.Thrust"/>).
-    /// Not a multiplier: boosted top speed = speed × (1 + max-thrust ÷ thrust), Allegiance's ratio
+    /// Extra forward FORCE at full power (IGC <c>maxThrust</c> × 1.2, the hull mass scale): it adds
+    /// max-thrust ÷ mass to the hull's acceleration, <see cref="Hull.Thrust"/>.
+    /// Boosted top speed = speed × (1 + max-thrust ÷ (mass × thrust)), Allegiance's ratio
     /// (shipIGC.cpp:2940-2990). Must be &gt; 0 — a negative-thrust (retro) booster is refused.
     /// </summary>
     public double MaxThrust { get; set; }

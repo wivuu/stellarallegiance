@@ -227,6 +227,27 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     );
 }
 
+// ---- 1b. Flight mass: the hull plus its guns, racks, equipment and packs; fired missiles are gone ---
+{
+    var sim = BootSim(3);
+    var s = Spawn(sim, 1, 0, ClassFighter, mounts: new (byte, uint)[] { (2, 3u) }); // Seekers on the rack
+    float hull = Hull(sim, ClassFighter).Mass;
+    float full = s.State.Mass;
+    byte rounds = s.MissileAmmo;
+    s.MissileAmmo = 0;
+    sim.Step();
+    Check(
+        rounds > 0 && full > hull && s.State.Mass < full && s.State.Mass > hull && s.Stats.Mass == hull,
+        $"a loaded Fighter flies at {full} on a {hull} hull, and at {s.State.Mass} with the rack empty",
+        $"flight mass wrong (hull {hull}, full {full}, empty rack {s.State.Mass}, {rounds} rounds)"
+    );
+    Check(
+        WireQuant.UnpackHalf(WireQuant.PackHalf(s.State.Mass)) == s.State.Mass,
+        "the flight mass survives the wire exactly",
+        $"mass {s.State.Mass} is not a half"
+    );
+}
+
 // ---- 2. Flight stats come from the equipped booster ----------------------------------------------
 {
     var sim = BootSim(3);
@@ -235,8 +256,8 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var boosted = Spawn(sim, 1, 0, ClassFighter);
     Check(
         ReferenceEquals(boosted.AfterburnerPart, b1)
-            && boosted.Stats.Equals(ShipStats.FromDef(hull, b1))
-            && boosted.Stats.AbAccel == b1.AbAccel
+            && boosted.Stats.Equals(ShipStats.FromDef(hull, b1, FlightBoost.None))
+            && boosted.Stats.AbAccel == b1.AbThrust / hull.Mass
             && boosted.Stats.FuelDrain == b1.FuelDrain
             && boosted.Stats.MaxFuel == hull.MaxFuel,
         $"s.Stats == ShipStats.FromDef(hull, {b1.Name}) field for field (the part's boost, the hull's tank)",
@@ -246,7 +267,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var noAb = Spawn(sim, 2, 0, ClassFighter, equipment: [(SlotAb, NoEq)], cargo: [(FuelCargo, 2)]);
     Check(
         noAb.AfterburnerPart is null
-            && noAb.Stats.Equals(ShipStats.FromDef(hull, null))
+            && noAb.Stats.Equals(ShipStats.FromDef(hull, null, FlightBoost.None))
             && noAb.Stats.AbThrust == 0f
             && noAb.State.Fuel == hull.MaxFuel
             && noAb.FuelPodAmmo == 2,
@@ -336,7 +357,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     var lt = Try([(SlotAb, ltb1.EquipmentId)]);
     Check(
         ReferenceEquals(lt.AfterburnerPart, ltb1)
-            && lt.Stats.Equals(ShipStats.FromDef(intHull, ltb1))
+            && lt.Stats.Equals(ShipStats.FromDef(intHull, ltb1, FlightBoost.None))
             && IdsAre(lt.EquipmentIds, NoEq, ltb1.EquipmentId, NoEq),
         "with its tech owned the same Lt Booster pick flies: part, per-ship stats and override ids",
         $"researched pick wrong (part {lt.AfterburnerPart?.Name}, ids {Ids(lt.EquipmentIds)})"

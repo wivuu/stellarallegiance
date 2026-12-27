@@ -190,6 +190,28 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
     );
 }
 
+// ---- 2b. A held throttle doesn't cancel the autopilot it was engaged under -------------------------
+{
+    var sim = BootSim(seed: 2);
+    var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout);
+    PlaceAt(ship, EmptySector, new Vec3(0f, 0f, 0f));
+    sim.EnqueueInput(1, tick: 0, input: new ShipInputState { Thrust = 0.8f });
+    sim.Step();
+    sim.EnqueueSetAutopilot(1, mode: 1, kind: 3, id: 0, sector: EmptySector, pos: new Vec3(0f, 0f, 500f));
+    for (int i = 0; i < 5; i++) // the throttle's last inputs are still on their way
+        sim.Step();
+    bool kept = ship.ApEngaged;
+    sim.EnqueueInput(1, tick: 0, input: default);
+    sim.Step();
+    sim.EnqueueInput(1, tick: 0, input: new ShipInputState { Thrust = 0.8f });
+    sim.Step();
+    Check(
+        kept && !ship.ApEngaged,
+        "held throttle: engaging under it holds; throttle after a neutral stick takes over",
+        $"held throttle: engaged after engage={kept}, after a fresh throttle={ship.ApEngaged}"
+    );
+}
+
 // ---- 3. Enemy-ship follow: close to standoff, keep station, never fire ------------------------------
 {
     var sim = BootSim(seed: 3);
@@ -209,7 +231,7 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
     // two robust properties — engaged throughout + closed to the band — not a frozen final gap.)
     bool stayedEngaged = true;
     float minGap = float.PositiveInfinity;
-    for (int i = 0; i < 300; i++)
+    for (int i = 0; i < 600; i++)
     {
         PlaceAt(enemy, EmptySector, enemyPos); // hold the target still (isolate the follow geometry)
         sim.Step();

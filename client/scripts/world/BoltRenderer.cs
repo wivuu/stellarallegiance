@@ -14,6 +14,7 @@ public sealed class BoltRenderer
 {
     private readonly Node3D _projectiles;
     private readonly DefRegistry _defs;
+    private readonly TeamStateStore _teams; // range research decides how fast and far a team's shots go
     private readonly SectorView _sectors;
     private readonly ClipCache _clip;
     private readonly CollisionWorld _collisionWorld;
@@ -67,6 +68,7 @@ public sealed class BoltRenderer
     public BoltRenderer(
         Node3D projectiles,
         DefRegistry defs,
+        TeamStateStore teams,
         SectorView sectors,
         ClipCache clip,
         CollisionWorld collisionWorld,
@@ -80,6 +82,7 @@ public sealed class BoltRenderer
     {
         _projectiles = projectiles;
         _defs = defs;
+        _teams = teams;
         _sectors = sectors;
         _clip = clip;
         _collisionWorld = collisionWorld;
@@ -143,6 +146,7 @@ public sealed class BoltRenderer
             var (hp, weapon) = slots[barrel];
             if (weapon is null)
                 continue; // (the gate only ever fires a bolt gun — this just narrows the nullable)
+            weapon = _defs.TeamGun(row.Team, weapon, _teams);
             Vec3 fwd = state.Rot.Rotate(new Vec3(hp.DirX, hp.DirY, hp.DirZ));
             Vec3 shotDir = FlightModel.SpreadDirection(fwd, weapon.SpreadRad, row.ShipId, row.LastFireTick, barrel);
             if (weapon.Kind == WeaponKind.Beam)
@@ -192,6 +196,7 @@ public sealed class BoltRenderer
     // observed advance is exactly one shot.
     public void SpawnTurretBolt(Ship row, HardpointDef hp, WeaponDef weapon, Vec3 aimShipLocal, uint fireTick)
     {
+        weapon = _defs.TeamGun(row.Team, weapon, _teams);
         var state = ShipMath.StateFromRow(row);
         Vec3 off = new Vec3(hp.OffX, hp.OffY, hp.OffZ);
         Vec3 fwd,

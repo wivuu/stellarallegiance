@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using StellarAllegiance.Shared;
 
 // Per-team economy + research + build/constructor state, mirrored from MsgTeamState / MsgResearchState /
 // MsgConstructorState. Pure client-side view state (dicts + queries) — no scene nodes, no per-frame work.
@@ -26,7 +27,8 @@ public sealed class TeamStateStore
     // wire decoder builds a named record instead of threading ten positional args. OwnedTechs/OwnedCaps
     // null == "none this frame"; DiscoveredRockClasses defaults to all-known. Attributes = the team's
     // resolved stat multipliers as (GameAttribute byte, multiplier) — the record's non-neutral entries,
-    // exact f32; null == none (every attribute neutral).
+    // exact f32; null == none (every attribute neutral). CompletedDevs = the developments it has finished,
+    // as indices into DefRegistry.AllDevelopments; null == none.
     public readonly record struct TeamStateSnapshot(
         byte Team,
         int Credits,
@@ -38,7 +40,8 @@ public sealed class TeamStateStore
         int MinerCount = 0,
         int MinerCap = 0,
         int BuildQueueLimit = 0,
-        (byte Attr, float Mult)[]? Attributes = null
+        (byte Attr, float Mult)[]? Attributes = null,
+        ushort[]? CompletedDevs = null
     );
 
     // Per-base research orders at OUR team's bases (MsgResearchState reconciles by omission — an absent
@@ -95,6 +98,10 @@ public sealed class TeamStateStore
     private readonly Dictionary<byte, HashSet<ushort>> _teamOwnedTechs = new();
     private readonly Dictionary<byte, HashSet<byte>> _teamOwnedCaps = new();
 
+    // Developments each team has finished researching. A stat upgrade may grant no tech, so this can't be
+    // read off the owned techs.
+    private readonly Dictionary<byte, HashSet<ushort>> _teamCompletedDevs = new();
+
     // Discovered-rock-class bitmask per team (MsgTeamState tail, v42). Gates constructor-base cards in the
     // Build tab exactly like the server's TryBuyConstructor rock gate.
     private readonly Dictionary<byte, byte> _teamRockClasses = new();
@@ -134,6 +141,12 @@ public sealed class TeamStateStore
         if (s.OwnedCaps is not null)
             foreach (byte c in s.OwnedCaps)
                 capSet.Add(c);
+        if (!_teamCompletedDevs.TryGetValue(s.Team, out var devSet))
+            _teamCompletedDevs[s.Team] = devSet = new HashSet<ushort>();
+        devSet.Clear();
+        if (s.CompletedDevs is not null)
+            foreach (ushort d in s.CompletedDevs)
+                devSet.Add(d);
         // The attribute vector is a full replace too: an attribute the frame leaves out is back to neutral.
         if (!_teamAttrs.TryGetValue(s.Team, out var attrs))
             _teamAttrs[s.Team] = attrs = new float[AttrSlots];
@@ -148,9 +161,17 @@ public sealed class TeamStateStore
     // GameAttribute wire bytes the client resolves effective maxima from. They mirror the factions
     // library's GameAttribute enum ids (APPEND-ONLY there, so these never move); shared/AttrMod carries
     // the byte, and ResearchTab.AttrName names the same ids.
+    public const byte AttrMaxSpeed = 0;
+    public const byte AttrThrust = 1;
+    public const byte AttrTurnRate = 2;
+    public const byte AttrTurnTorque = 3;
+    public const byte AttrMaxArmorStation = 4;
+    public const byte AttrMaxArmorShip = 8;
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;
     public const byte AttrMaxEnergy = 13;
+    public const byte AttrAmmoSpeed = 14;
+    public const byte AttrEnergyLifespan = 15;
     public const byte AttrGunDamage = 21;
 
     // One dense multiplier table per team (every byte an AttrMod can carry), 1.0 = neutral. A float
@@ -169,6 +190,12 @@ public sealed class TeamStateStore
     // HasAttributes first).
     public float TeamAttr(byte team, byte attr) => _teamAttrs.TryGetValue(team, out var a) ? a[attr] : 1f;
 
+    // The team's flight multipliers for ShipStats.FromDef: the client half of Simulation.FlightBoostFor.
+    public FlightBoost FlightBoostOf(byte team) =>
+        _teamAttrs.TryGetValue(team, out var a)
+            ? new(a[AttrMaxSpeed], a[AttrThrust], a[AttrTurnRate], a[AttrTurnTorque])
+            : FlightBoost.None;
+
     // Miners the team currently fields / the per-team cap (server-authoritative, from MsgTeamState).
     public int MinerCount(byte team) => _teamMiners.TryGetValue(team, out var m) ? m.Count : 0;
 
@@ -181,6 +208,12 @@ public sealed class TeamStateStore
         !_teamRockClasses.TryGetValue(team, out var mask) || (mask & (1 << rockClass)) != 0;
 
     public bool OwnsTech(byte team, ushort techIdx) => _teamOwnedTechs.TryGetValue(team, out var s) && s.Contains(techIdx);
+
+    public bool HasCompleted(byte team, ushort devIndex) =>
+        _teamCompletedDevs.TryGetValue(team, out var s) && s.Contains(devIndex);
+
+    public IReadOnlyCollection<ushort> CompletedDevs(byte team) =>
+        _teamCompletedDevs.TryGetValue(team, out var s) ? s : Array.Empty<ushort>();
 
     public bool OwnsCap(byte team, byte cap) => _teamOwnedCaps.TryGetValue(team, out var s) && s.Contains(cap);
 

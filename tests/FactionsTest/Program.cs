@@ -66,7 +66,7 @@ var stock = CoreSerializer.Load(stockManifest);
 var stockVr = CoreValidator.Validate(stock);
 Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle invalid: {string.Join("; ", stockVr.Errors)}");
 
-// Ripcord authoring rules, each tried on the stock bundle and undone again.
+// Ripcord and stat-upgrade authoring rules, each tried on the stock bundle and undone again.
 {
     void Refuses(string rule, string expect, Action apply, Action undo)
     {
@@ -132,6 +132,27 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         () => ewsProbe.RipcordRecharge = 1,
         () => ewsProbe.RipcordRecharge = 0
     );
+    var hull2 = stock.Developments.First(d => d.Id == "dev-ship-hull-2");
+    Refuses(
+        "a tech-only development that grants nothing",
+        "is tech-only but grants nothing",
+        () => hull2.TechOnly = true,
+        () => hull2.TechOnly = false
+    );
+    Refuses(
+        "a development attribute of 0",
+        "must be > 0",
+        () => hull2.Attributes[GameAttribute.Signature] = 0,
+        () => hull2.Attributes.Remove(GameAttribute.Signature)
+    );
+    var factionAttributes = stock.Factions.Single().BaseAttributes;
+    double signature = factionAttributes[GameAttribute.Signature];
+    Refuses(
+        "a faction attribute of 0",
+        "must be > 0",
+        () => factionAttributes[GameAttribute.Signature] = 0,
+        () => factionAttributes[GameAttribute.Signature] = signature
+    );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
     Refuses(
@@ -155,7 +176,7 @@ Check(
     scout.ClassId == 0
         && scout.Mass == 48
         && scout.Speed == 173.3
-        && scout.Thrust == 40
+        && scout.Thrust == 30
         && scout.MaxTurnRates.Yaw == 50
         && scout.ArmorHitPoints == 69
         && scout.DriftYawDeg == 5
@@ -292,7 +313,7 @@ Check(
         && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
-        && booster1 is { MaxThrust: 36.6667, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
+        && booster1 is { MaxThrust: 1320, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.625, OnRate: 0.25, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
     "stock equipment catalog: 9 shields, 7 afterburners, 1 cloak with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
