@@ -331,7 +331,8 @@ Check(
         && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
         && mineW.BlastPower == 60f
-        && mineW.ProjectileLifeTicks == 1800
+        && mineW.ProjectileLifeTicks == 450
+        && mineW.MineEndurance == 300f
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
@@ -344,11 +345,12 @@ Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 4800f
         && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProjectileLifeTicks == 36000
+        && probeW.ProbeLifeTicks() == 36000
+        && !probeW.IsArmedProbe()
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
-    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProjectileLifeTicks}, cargo {probeW.CargoId}, model {probeW.ModelName})"
+    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProbeLifeTicks()}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
 
 // Fighter default consumable hold, authored order: 2x sensor-decoy (cargo-id 3) then 1 fuel pod
@@ -691,6 +693,77 @@ Check(
     }
     Check(refused, "a negative turret.default-slew-deg refuses to load", "a negative turret.default-slew-deg loaded");
     File.Delete(sweptPath);
+}
+
+// Ordnance that no stock weapon uses yet (issue #136), authored into a copy of the bundle: a gun whose shot explodes
+// and ignores the ship's speed, a rack that fires a salvo, and an armed probe.
+{
+    string core = Path.GetDirectoryName(stockPath)!,
+        copy = Path.Combine(AppContext.BaseDirectory, "content", "ordnance");
+    foreach (string from in Directory.GetFiles(core, "*.yaml", SearchOption.AllDirectories))
+    {
+        string to = Path.Combine(copy, Path.GetRelativePath(core, from));
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to, overwrite: true);
+    }
+    void Author(string file, string entry, string lines)
+    {
+        string path = Path.Combine(copy, file);
+        string yaml = File.ReadAllText(path);
+        if (!yaml.Contains($"- id: {entry}\n"))
+            throw new InvalidOperationException($"{file} has no {entry}");
+        File.WriteAllText(path, yaml.Replace($"- id: {entry}\n", $"- id: {entry}\n{lines}"));
+    }
+    Author(
+        "projectiles.yaml",
+        "gat-bolt-1",
+        "    blast-power: 11.25\n    blast-radius: 10\n    ignore-ship-velocity: true\n"
+    );
+    Author("launchers.yaml", "seeker-rack-1", "    launch-count: 5\n");
+    Author("expendables.yaml", "mrm-seeker-1", "    dispersion: 0.5\n");
+    Author(
+        "expendables.yaml",
+        "ews-probe-1",
+        "    projectile-id: gat-bolt-1\n    burst-time: 0.2\n    dispersion: 0.01\n    accuracy: 0.9\n    ammo: -1\n    arm-delay: 5\n"
+            + "    abilities: [shoot-ships, shoot-missiles, shoot-stations]\n"
+    );
+    // The probe takes its shot's flight time from the projectile, which guns author in ticks of their own.
+    string shots = Path.Combine(copy, "projectiles.yaml");
+    File.WriteAllText(shots, File.ReadAllText(shots).Replace("- id: gat-bolt-1\n", "- id: gat-bolt-1\n    lifespan: 2\n"));
+
+    var weapons = ContentLoader.Load(Path.Combine(copy, "core.manifest.yaml"), worldPath).Weapons;
+    var gun = weapons.First(w => w.WeaponId == 0);
+    var rack = weapons.First(w => w.WeaponId == 3);
+    var tower = weapons.First(w => w.WeaponId == 8);
+    Check(
+        gun is { BlastPower: 11.25f, BlastRadius: 10f, IgnoreShipVelocity: true } && gun.Explodes(),
+        "a projectile's blast and ignore-ship-velocity reach the gun that fires it",
+        $"gun: blast {gun.BlastPower} r {gun.BlastRadius}, ignores speed {gun.IgnoreShipVelocity}"
+    );
+    Check(
+        rack is { LaunchCount: 5, SpreadRad: 0.5f },
+        "a rack's launch-count and its missile's dispersion reach the rack",
+        $"rack: {rack.LaunchCount} at once, spread {rack.SpreadRad}"
+    );
+    Check(
+        tower.IsArmedProbe()
+            && tower is { Damage: 10f, ProjectileSpeed: 200f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
+            && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
+            && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
+            && tower.DamageVs.SequenceEqual(gun.DamageVs)
+            && tower.ProbeLifeTicks() == 36000,
+        "a probe with a projectile is armed: its gun, timing and targets come through",
+        $"probe: damage {tower.Damage}, speed {tower.ProjectileSpeed}, life {tower.ProjectileLifeTicks}, every {tower.ProbeFireTicks}, "
+            + $"arms in {tower.ProbeArmTicks}, accuracy {tower.ProbeAccuracy}, ammo {tower.ProbeAmmo}, targets {tower.ProbeTargets}"
+    );
+    var plain = stock.Weapons;
+    Check(
+        plain.All(w => w.LaunchCount == 1 && !w.IgnoreShipVelocity && !w.IsArmedProbe())
+            && plain.Where(w => w.Kind is WeaponKind.Bolt or WeaponKind.Beam).All(w => !w.Explodes()),
+        "no stock weapon has any of it yet",
+        "a stock weapon explodes, fires a salvo, ignores its ship's speed or is an armed probe"
+    );
+    Directory.Delete(copy, recursive: true);
 }
 Check(
     devastatorTurrets.Count == 4

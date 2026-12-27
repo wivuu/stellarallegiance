@@ -546,7 +546,8 @@ public partial struct ConstructorStateMessage
 [WireMessage(27)]
 public partial struct RockGoneMessage
 {
-    public ulong[] RockIds;
+    public ulong[] RockIds; // used up by a finished base: they fade out under it
+    public ulong[] BrokenIds; // shot apart: they blow up
 }
 
 // Full per-ship loadout table, reconcile-by-omission (an absent ship flies its authored loadout and
@@ -641,4 +642,15 @@ public partial struct RipcordFxMessage
 
     public const byte PhaseDepart = 0;
     public const byte PhaseArrive = 1;
+}
+
+// The shots armed probes near this client fired this tick, all in the sector it is in. Lossy and sent whether or
+// not it can see the probe: fire coming in is no secret. The client draws each one with the spread seed the server
+// rolled it from (the probe's id, this tick, barrel 0).
+[WireMessage(36)]
+public partial struct ProbeShotsMessage
+{
+    public uint Tick;
+    public ushort Sector;
+    public ProbeShotRecord[] Shots;
 }

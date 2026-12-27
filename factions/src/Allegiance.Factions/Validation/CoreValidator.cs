@@ -35,6 +35,7 @@ public static class CoreValidator
         ValidateHullResources(result, core, partById);
         ValidateLaunchers(result, core);
         ValidateFuelAndCargo(result, core);
+        ValidateProjectiles(result, core);
         ValidateBoltLooks(result, core);
         ValidateDamageTable(result, core);
         ValidateMountFamilies(result, core);
@@ -450,6 +451,11 @@ public static class CoreValidator
                     result.Error($"{ctx} missile '{missile.Id}' needs blast-power > 0.");
                 if (missile.BlastRadius <= 0)
                     result.Error($"{ctx} missile '{missile.Id}' needs blast-radius > 0.");
+                CheckTarget(missile, missile.HitRadius);
+                if (!(missile.Dispersion >= 0 && missile.Dispersion < Math.PI / 2))
+                    result.Error(
+                        $"{ctx} missile '{missile.Id}' dispersion {missile.Dispersion} must be within 0..pi/2 (radians)."
+                    );
                 if (missile.DirectHitMultiplier <= 0)
                     result.Error($"{ctx} missile '{missile.Id}' needs direct-hit-multiplier > 0.");
                 if (!string.IsNullOrEmpty(missile.TrailColor) && !IsHexColor(missile.TrailColor))
@@ -469,6 +475,8 @@ public static class CoreValidator
                     result.Error($"{ctx} mine '{mine.Id}' needs cloud-radius > 0 (scatter + lethal sphere radius).");
                 if (mine.Power <= 0)
                     result.Error($"{ctx} mine '{mine.Id}' needs power > 0 (damage/sec at reference speed).");
+                if (!(mine.Endurance >= 0))
+                    result.Error($"{ctx} mine '{mine.Id}' has negative endurance.");
                 if (mine.ArmDelay < 0)
                     result.Error($"{ctx} mine '{mine.Id}' has negative arm-delay.");
                 if (mine.ArmDelay >= mine.Lifespan)
@@ -497,18 +505,28 @@ public static class CoreValidator
                     result.Error($"{ctx} probe '{probe.Id}' needs lifespan > 0.");
                 if (string.IsNullOrEmpty(probe.ModelName))
                     result.Error($"{ctx} probe '{probe.Id}' needs model-name set.");
-                if (probe.HitPoints > 0 && probe.HitRadius <= 0)
-                    result.Error($"{ctx} probe '{probe.Id}' with hit-points needs hit-radius > 0.");
-                if (probe.HitPoints < 0 || probe.HitRadius < 0 || probe.ModelSize < 0 || probe.Signature < 0)
-                    result.Error(
-                        $"{ctx} probe '{probe.Id}' hit-points/hit-radius/model-size/signature must not be negative."
-                    );
+                CheckTarget(probe, probe.HitRadius);
+                if (probe.ModelSize < 0 || probe.Signature < 0)
+                    result.Error($"{ctx} probe '{probe.Id}' model-size/signature must not be negative.");
             }
             else
             {
                 result.Error(
                     $"{ctx} expendable-id '{launcher.ExpendableId}' must resolve to a missile, mine, chaff, or probe."
                 );
+            }
+            bool rack = missilesById.ContainsKey(launcher.ExpendableId ?? "");
+            if (launcher.LaunchCount < 0 || launcher.LaunchCount > Math.Max(1, rack ? launcher.Amount : 1))
+                result.Error(
+                    $"{ctx} launch-count {launcher.LaunchCount} is wrong: a missile rack fires 1 up to its whole magazine at once, anything else 1."
+                );
+
+            void CheckTarget(Expendable shot, double hitRadius)
+            {
+                if (!(shot.HitPoints >= 0 && hitRadius >= 0))
+                    result.Error($"{ctx} '{shot.Id}' hit-points and hit-radius must not be negative.");
+                if (shot.HitPoints > 0 && hitRadius <= 0)
+                    result.Error($"{ctx} '{shot.Id}' with hit-points needs hit-radius > 0.");
             }
         }
     }
@@ -550,6 +568,50 @@ public static class CoreValidator
             if (expendable.LoadTime < 0)
                 result.Error($"expendable '{expendable.Id}' has negative load-time.");
         }
+    }
+
+    // A shot that explodes needs both halves of the explosion.
+    private static void ValidateProjectiles(ValidationResult result, Core core)
+    {
+        foreach (var shot in core.Projectiles)
+            if (!(shot.BlastPower >= 0 && shot.BlastRadius >= 0) || (shot.BlastPower > 0) != (shot.BlastRadius > 0))
+                result.Error(
+                    $"projectile '{shot.Id}' blast-power {shot.BlastPower} and blast-radius {shot.BlastRadius} go together: both above 0, or neither."
+                );
+    }
+
+    // An armed probe: a projectile, something to shoot it at, and the numbers a gun needs.
+    private static void ValidateProbeGun(ValidationResult result, Core core, Probe probe)
+    {
+        string ctx = $"probe '{probe.Id}'";
+        bool aims =
+            probe.Abilities.Contains(ExpendableAbility.ShootShips)
+            || probe.Abilities.Contains(ExpendableAbility.ShootMissiles)
+            || probe.Abilities.Contains(ExpendableAbility.ShootStations);
+        if (string.IsNullOrEmpty(probe.ProjectileId))
+        {
+            if (aims || probe.Abilities.Contains(ExpendableAbility.ShootOnlyTarget))
+                result.Error($"{ctx} has a shoot ability but no projectile-id to shoot with.");
+            return;
+        }
+        if (!aims)
+            result.Error($"{ctx} has a projectile-id but none of shoot-ships, shoot-missiles and shoot-stations.");
+        if (!(probe.BurstTime > 0))
+            result.Error($"{ctx} needs burst-time > 0 (seconds between its shots).");
+        if (probe.Ammo is 0 or < -1)
+            result.Error($"{ctx} ammo {probe.Ammo} is wrong: a number of shots, or -1 for endless.");
+        if (!(probe.Accuracy >= 0 && probe.Accuracy <= 1))
+            result.Error($"{ctx} accuracy {probe.Accuracy} must be within 0..1.");
+        if (!(probe.Dispersion >= 0 && probe.Dispersion < Math.PI / 2))
+            result.Error($"{ctx} dispersion {probe.Dispersion} must be within 0..pi/2 (radians).");
+        if (!(probe.ArmDelay >= 0))
+            result.Error($"{ctx} has negative arm-delay.");
+        if (core.Projectiles.FirstOrDefault(p => p.Id == probe.ProjectileId) is not { } shot)
+            return; // the dangling reference is reported with the others
+        if (!(shot.Speed > 0 && shot.Lifespan > 0))
+            result.Error($"{ctx} projectile '{shot.Id}' needs speed > 0 and lifespan > 0.");
+        if (shot.Bolt?.Shape == RuntimeBoltShape.Beam)
+            result.Error($"{ctx} projectile '{shot.Id}' is a beam, and only a beam gun can fire one.");
     }
 
     // The client builds its bolt meshes straight from these numbers, so nonsense is refused here.
@@ -729,7 +791,12 @@ public static class CoreValidator
                 result.Error(
                     $"weapon '{weapon.Id}' beam-full-range {weapon.BeamFullRange} is wrong: a beam gun needs one above 0 and at most its beam-range, any other gun has none."
                 );
-            var shape = core.Projectiles.FirstOrDefault(p => p.Id == weapon.ProjectileId)?.Bolt?.Shape;
+            var shot = core.Projectiles.FirstOrDefault(p => p.Id == weapon.ProjectileId);
+            if (shot?.BlastPower > 0 && (beam || weapon.IsHealing))
+                result.Error(
+                    $"weapon '{weapon.Id}' fires projectile '{shot.Id}', which explodes; a beam or healing gun can't."
+                );
+            var shape = shot?.Bolt?.Shape;
             if (beam != (shape == RuntimeBoltShape.Beam))
                 result.Error(
                     $"weapon '{weapon.Id}' is a {weapon.Kind} gun but projectile '{weapon.ProjectileId}' is drawn as {shape?.ToString() ?? "a plain bolt"}; a beam gun needs shape: beam, any other gun can't use it."
@@ -742,6 +809,7 @@ public static class CoreValidator
         foreach (var probe in core.Probes)
         {
             CheckRef(result, projectileIds, probe.ProjectileId, $"probe '{probe.Id}' projectile-id");
+            ValidateProbeGun(result, core, probe);
             CheckRipcord(
                 result,
                 $"probe '{probe.Id}'",

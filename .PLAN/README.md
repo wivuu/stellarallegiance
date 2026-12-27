@@ -260,6 +260,11 @@ YAML, so it lands in the existing seams without rework.
   table in `server/Content/core/damage.yaml`: what each weapon does to each kind of hull, shield, station and
   probe, repairs included. Suite: `tests/DamageTest`. Detail:
   [`GLOSSARY.md` → *Damage Table*](../GLOSSARY.md).
+- ✅ **Ordnance mechanics** (2026-12-27, issue #136, protocol 51) — minefields wear out, missiles can be shot down, and
+  Anti-Base missiles break rocks. Built, tested and waiting for the weapons that use them (#139–#142): gun shots that
+  explode or ignore their ship's speed, missile salvos and probes that shoot. Suites: `tests/OrdnanceTest`,
+  `tests/MissileTest`, `tests/MineTest`. Detail: [`GLOSSARY.md` → *Missile*, *Minefield*, *Recon Probe*, *Blast
+  Radius*, *Breakable Rocks*](../GLOSSARY.md).
 - ✅ **[XS] Name the focused target** (2026-09-26, issue #97, PR #99) — shipped as the richer panel
   rather than the one-label fix: the **Target Pane**, docked right of the minimap, renders the
   Tab-focused target's real model beside a per-kind readout — a ship's pilot, class, hull/shield bars,

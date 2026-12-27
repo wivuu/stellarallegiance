@@ -228,6 +228,12 @@ namespace StellarAllegiance.Shared
                     $"beam weapon {w.WeaponId} (\"{w.Name}\") has BeamFullRange {w.BeamFullRange} — must be above 0 and at most its BeamRange {w.BeamRange}"
                 );
 
+            // A shot that explodes needs a power and a reach.
+            if (w.Kind.IsGun() && w.BlastPower > 0f != w.BlastRadius > 0f)
+                errors.Add($"gun {w.WeaponId} (\"{w.Name}\") has BlastPower {w.BlastPower} but BlastRadius {w.BlastRadius}");
+            if (w.Explodes() && (w.Kind == WeaponKind.Beam || w.IsHealing))
+                errors.Add($"gun {w.WeaponId} (\"{w.Name}\") explodes — a beam or a healing gun can't");
+
             // A gun feeds from no hold — it has infinite ammo and nothing to load — so a
             // non-zero load time on one is authored-in-the-wrong-place, not a balance choice.
             if (w.Kind.IsGun() && w.ReloadTicks != 0)
@@ -256,6 +262,12 @@ namespace StellarAllegiance.Shared
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastPower {w.BlastPower}");
                 if (w.BlastRadius <= 0f)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastRadius {w.BlastRadius}");
+                if (w.LaunchCount == 0)
+                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LaunchCount 0 — fires nothing");
+                if (w.HitPoints > 0f && w.HitRadius <= 0f)
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
+                    );
                 if (w.DirectHitMult <= 0f)
                     errors.Add(
                         $"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive DirectHitMult {w.DirectHitMult}"
@@ -311,14 +323,28 @@ namespace StellarAllegiance.Shared
                         $"probe weapon {w.WeaponId} (\"{w.Name}\") has non-positive ProbeLifespanSec {w.ProbeLifespanSec}"
                     );
                 // Combat block: signature must resolve positive (projection maps 0 -> 1), and
-                // a destructible probe (ProbeHitPoints > 0) needs a live hit sphere.
+                // a destructible probe (HitPoints > 0) needs a live hit sphere.
                 if (w.ProbeSignature <= 0f)
                     errors.Add(
                         $"probe weapon {w.WeaponId} (\"{w.Name}\") has non-positive ProbeSignature {w.ProbeSignature}"
                     );
-                if (w.ProbeHitPoints > 0f && w.ProbeHitRadius <= 0f)
+                if (w.HitPoints > 0f && w.HitRadius <= 0f)
                     errors.Add(
-                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has ProbeHitPoints {w.ProbeHitPoints} but non-positive ProbeHitRadius {w.ProbeHitRadius}"
+                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
+                    );
+                // Its gun, if it has one. A shot is queued on a ring of 128 ticks for the moment it lands.
+                if (
+                    w.IsArmedProbe()
+                    && !(
+                        w.Damage > 0f
+                        && w.ProjectileLifeTicks is > 0 and <= 120
+                        && w.ProbeFireTicks > 0
+                        && w.ProbeAmmo != 0
+                        && (w.ProbeTargets & ~ProbeTargets.OnlyItsTarget) != 0
+                    )
+                )
+                    errors.Add(
+                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has a gun that can't work: Damage {w.Damage}, ProjectileLifeTicks {w.ProjectileLifeTicks} (1..120), ProbeFireTicks {w.ProbeFireTicks}, ProbeAmmo {w.ProbeAmmo}, targets {w.ProbeTargets}"
                     );
                 RequireCargo("probe");
             }

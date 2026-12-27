@@ -99,6 +99,7 @@ var sizePins = new (string, int, int)[]
     ("ShipPools", ShipPools.Size, 11),
     ("EquipmentOverrideRecord", EquipmentOverrideRecord.Size, 3),
     ("MissileRecord", MissileRecord.Size, 35),
+    ("ProbeShotRecord", ProbeShotRecord.Size, 37),
     ("MinefieldRecord", MinefieldRecord.Size, 41),
     ("ContactRecord", ContactRecord.Size, 28),
     ("ProbeRecord", ProbeRecord.Size, 30),
@@ -212,6 +213,7 @@ var idPairs = new (string, byte, byte)[]
     ("Turrets", TurretsMessage.MsgId, 33),
     ("ServerNotice", ServerNoticeMessage.MsgId, 34),
     ("RipcordFx", RipcordFxMessage.MsgId, 35),
+    ("ProbeShots", ProbeShotsMessage.MsgId, 36),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -619,9 +621,17 @@ var gonePos = new Vec3(123.4f, -56.7f, 8.9f);
         "ChatRelay builds + parses (UTF-8)",
         "ChatRelay"
     );
-    var rg = RockGoneMessage.Parse(Protocol.BuildRockGone(new[] { 5UL, 6UL, 7UL })!);
-    Check(rg.RockIds.SequenceEqual(new ulong[] { 5, 6, 7 }), "RockGone builds + parses", "RockGone");
-    Check(Protocol.BuildRockGone(Array.Empty<ulong>()) is null, "RockGone: empty → no frame", "RockGone empty");
+    var rg = RockGoneMessage.Parse(Protocol.BuildRockGone(new[] { 5UL, 6UL, 7UL }, new HashSet<ulong> { 6 })!);
+    Check(
+        rg.RockIds.SequenceEqual(new ulong[] { 5, 7 }) && rg.BrokenIds.SequenceEqual(new ulong[] { 6 }),
+        "RockGone builds + parses, broken rocks apart from used-up ones",
+        "RockGone"
+    );
+    Check(
+        Protocol.BuildRockGone(Array.Empty<ulong>(), new HashSet<ulong>()) is null,
+        "RockGone: empty → no frame",
+        "RockGone empty"
+    );
 }
 
 // ================================================================================================
@@ -1232,9 +1242,12 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.FamilyBit == c.FamilyBit
                 && a.DamageVs.SequenceEqual(c.DamageVs)
                 && a.ProbeRipcordRecharge == 0f
-                && a.ProbeDefenseType == WeaponRules.PlainDefense
+                && a.DefenseType == WeaponRules.PlainDefense
                 && a.MineSignature == 0f
-                && a.ProbeHitPoints == 0f
+                && a.HitPoints == 0f
+                && a.HitRadius == c.HitRadius
+                && a.IgnoreShipVelocity == c.IgnoreShipVelocity
+                && a.MineEndurance == 0f
                 && a.ProbeSignature == 0f
             )
         )
@@ -2252,10 +2265,27 @@ RoundTrip(
 );
 RoundTrip(
     "RockGone (synthetic)",
-    new RockGoneMessage { RockIds = new ulong[] { 1, 2, 3 } }.ToBytes(),
+    new RockGoneMessage { RockIds = new ulong[] { 1, 2, 3 }, BrokenIds = new ulong[] { 4 } }.ToBytes(),
     b => RockGoneMessage.Parse(b),
     v => v.ToBytes()
 );
+var synthProbeShots = new ProbeShotsMessage
+{
+    Tick = 1234,
+    Sector = 5,
+    Shots = new[]
+    {
+        new ProbeShotRecord
+        {
+            ProbeId = 0xABCDEF0123UL,
+            Team = 1,
+            WeaponId = 41,
+            Pos = new Vec3(10.5f, -20f, 30f),
+            Aim = new Vec3(0f, 0.6f, 0.8f),
+        },
+    },
+};
+RoundTrip("ProbeShots (synthetic)", synthProbeShots.ToBytes(), b => ProbeShotsMessage.Parse(b), v => v.ToBytes());
 RoundTrip(
     "Bases (synthetic)",
     new BasesMessage
@@ -2632,7 +2662,16 @@ var synthDefs = new DefsMessage
             MineSignature = 9f,
             CargoId = 0,
             ShieldMult = 1f,
-            ProbeHitPoints = 9f,
+            HitPoints = 9f,
+            HitRadius = 2f,
+            IgnoreShipVelocity = true,
+            LaunchCount = 5,
+            MineEndurance = 9f,
+            ProbeFireTicks = 9,
+            ProbeArmTicks = 9,
+            ProbeAccuracy = 9f,
+            ProbeAmmo = 9,
+            ProbeTargets = ProbeTargets.Ships,
             ProbeSignature = 9f,
             Look = new BoltLookDef
             {
@@ -2663,7 +2702,7 @@ var synthDefs = new DefsMessage
             ProbeRipcordEnergy = 100f,
             FamilyBit = 0x80000000,
             DamageVs = new[] { 1f, 0.75f, 0f },
-            ProbeDefenseType = 9,
+            DefenseType = 9,
         },
     },
     CargoItems = new List<CargoItemDef>
@@ -2837,7 +2876,9 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
         d.Ships[0].CargoCapacity == 255
             && d.Ships[0].SignatureBias == 0f
             && d.Weapons[0].MineSignature == 0f
-            && d.Weapons[0].ProbeHitPoints == 0f
+            && d.Weapons[0]
+                is { HitPoints: 0f, MineEndurance: 0f, LaunchCount: 1, ProbeAmmo: 0, ProbeTargets: ProbeTargets.None }
+            && d.Weapons[0] is { HitRadius: 2f, IgnoreShipVelocity: true }
             && d.Developments[0].Attributes[1].Mult == 0.5f
             && d.Developments[0].Attributes[1].Attr == 7
             && d.Ships[0].Hardpoints[0].Mount == WeaponMountKind.Gun
@@ -2845,7 +2886,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Ships[0].DefenseType == 2
             && d.Weapons[0].FamilyBit == 0x80000000
             && d.Weapons[0].DamageVs.SequenceEqual(new[] { 1f, 0.75f, 0f })
-            && d.Weapons[0].ProbeDefenseType == WeaponRules.PlainDefense
+            && d.Weapons[0].DefenseType == WeaponRules.PlainDefense
             && d.Equipment[0].DefenseType == 1
             && d.Stations[0].SuccessorBaseTypeId == 2
             && d.World.FogOfWar
@@ -3058,6 +3099,7 @@ Golden("Probes.sha", new ProbesMessage { Probes = new[] { Frames.ProbeRecordOf(p
 Golden("ShipLoadout.sha", synthLoadouts.ToBytes());
 Golden("Crew.sha", synthCrew.ToBytes());
 Golden("Turrets.sha", synthTurrets.ToBytes());
+Golden("ProbeShots.hex", synthProbeShots.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3158,7 +3200,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "0AA1BE8B652493002BFC92C52C468932CA529937771CEF2CE4D6F9B3517E5D24",
+        ["Defs.sha"] = "6CAA321631B8712A162782E8BE941C8326B5D620543B5CC635A68699CCE6C415",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3170,6 +3212,7 @@ static class Goldens
         ["ShipLoadout.sha"] = "21C5652FA593C3C2AC5B244E759FDFCC0EFC7A19B49589BFFD1A63410E2A7918",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
+        ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

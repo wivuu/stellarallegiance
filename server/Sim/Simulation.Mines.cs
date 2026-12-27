@@ -8,8 +8,10 @@ namespace SimServer.Sim;
 // The field is ONE damage VOLUME, not N hit-detected mines — the scattered meshes are cosmetic
 // (client-side only). Once armed, every ENEMY non-pod ship inside the cloud-radius sphere takes
 // BlastPower damage-per-second SCALED BY ITS OWN SPEED (mines are static, so a fast plow-through
-// hurts and a near-stationary ship takes ~0), every tick, until the field expires. AliveMask never
-// depletes; a rate-limited MsgMineGone(reason=2) ping drives the client's small hit explosion+pop.
+// hurts and a near-stationary ship takes ~0), every tick, until the field expires. What it gives wears it
+// out (WeaponDef.MineEndurance), as does any explosion near it: it hits less and less hard, its meshes thin
+// out along with it (AliveMask), and a spent field is gone before its time.
+// A rate-limited MsgMineGone(reason=2) ping drives the client's small hit explosion+pop.
 // Wired into Step() via Pass A (input.DropMine -> TryDeployMine) and StepMines (after StepMissiles).
 public sealed partial class Simulation
 {
@@ -37,11 +39,12 @@ public sealed partial class Simulation
         public uint Seed; // MinefieldLayout offset seed
         public uint ArmAtTick; // deploy tick + MineArmTicks
         public uint ExpireAtTick; // deploy tick + ProjectileLifeTicks
-        public ulong AliveMask; // bit i set = mine i still live
+        public ulong AliveMask; // bit i set = mine i still there: the share of them left is the field's strength
+        public float Strength; // damage it can still give (seeded from WeaponDef.MineEndurance; unused when that is 0)
 
         // World-space position of each mine (Center + MinefieldLayout local offset), computed once at
         // deploy so the proximity scan never re-derives them. Length == the initial popcount of
-        // AliveMask (n = min(MineAmmo, MineCloudCount)); the client regenerates the same array from
+        // AliveMask (n = MineCloudCount); the client regenerates the same array from
         // Seed + Center via MinefieldLayout.Positions, so these are authoritative-but-not-wired.
         public Vec3[] MinePos = System.Array.Empty<Vec3>();
     }
@@ -96,6 +99,7 @@ public sealed partial class Simulation
                 ArmAtTick = tick + w.MineArmTicks,
                 ExpireAtTick = tick + w.ProjectileLifeTicks,
                 AliveMask = mask,
+                Strength = w.MineEndurance,
                 MinePos = pos,
             }
         );
@@ -122,27 +126,73 @@ public sealed partial class Simulation
         {
             var field = _minefields[fi];
 
-            // Field-level teardown: past its lifespan.
-            if (tick >= field.ExpireAtTick)
+            // Inert until ArmAtTick; it can wear out on what it does to the ships inside it.
+            if (tick < field.ExpireAtTick && tick >= field.ArmAtTick)
+                DamageFieldVolume(field, tick);
+
+            if (tick >= field.ExpireAtTick || field.AliveMask == 0)
             {
                 _minefields.RemoveAt(fi);
                 fi--;
                 Events.MinefieldsChanged = true;
-                continue;
             }
+        }
+    }
 
-            // Still arming — the volume is inert until ArmAtTick.
-            if (tick < field.ArmAtTick)
+    // A field is spent once it has less than this much damage left to give.
+    private const float SpentMinefield = 1f;
+
+    // An explosion this close breaks up a field that is down to this share of its strength.
+    private const float FragileMinefield = 0.25f;
+
+    // Take `amount` of damage out of a field with an endurance, and return what it really gives: all of it while
+    // the field is fresh, less and less as it weakens, never more than is left. The mines nearest `where` go first.
+    private float SpendMinefield(MineFieldSim field, float endurance, float amount, Vec3 where)
+    {
+        float given = field.Strength * (1f - MathF.Exp(-amount / endurance));
+        field.Strength -= given;
+        ThinMinefield(field, field.Strength < SpentMinefield ? 0f : field.Strength / endurance, where);
+        return given;
+    }
+
+    // Leave this share of a field's mines standing (rounded up), dropping those nearest `where` first.
+    private void ThinMinefield(MineFieldSim field, float share, Vec3 where)
+    {
+        int keep = (int)MathF.Ceiling(field.MinePos.Length * share);
+        for (int left = System.Numerics.BitOperations.PopCount(field.AliveMask); left > keep; left--)
+        {
+            field.AliveMask &= ~(1UL << NearestMine(field, where));
+            Events.MinefieldsChanged = true;
+        }
+    }
+
+    // An explosion of either side wears the fields it reaches, counted from their edge. A field that was
+    // nearly spent goes altogether.
+    private void WearMinefields(Vec3 at, uint sector, float power, float blastRadius)
+    {
+        for (int i = _minefields.Count - 1; i >= 0; i--)
+        {
+            var field = _minefields[i];
+            var w = WeaponDefs[field.WeaponId];
+            if (field.SectorId != sector || w.MineEndurance <= 0f)
                 continue;
-
-            DamageFieldVolume(field, tick);
+            float amount = power * WeaponRules.BlastLeft((field.Center - at).Length() - w.MineCloudRadius, blastRadius);
+            if (amount <= 0f)
+                continue;
+            SpendMinefield(field, w.MineEndurance, amount, at);
+            if (field.Strength < FragileMinefield * w.MineEndurance)
+                field.AliveMask = 0;
+            if (field.AliveMask != 0)
+                continue;
+            _minefields.RemoveAt(i);
+            Events.MinefieldsChanged = true;
         }
     }
 
     // The armed field is ONE lethal sphere (center + MineCloudRadius). Damage every ENEMY ship
     // (including ejection pods) inside it this tick by BlastPower (damage/sec at MineSpeedRef)
     // scaled by the victim's own speed — a stationary ship takes ~0, a fast plow-through takes the
-    // capped max. AliveMask is left untouched (the meshes are cosmetic); a rate-limited
+    // capped max — and wear the field by it (SpendMinefield). A rate-limited
     // MsgMineGone(reason=2) ping per victim drives the client's small hit explosion + pop. Fixed
     // grid-cube order = replay-deterministic.
     private void DamageFieldVolume(MineFieldSim field, uint tick)
@@ -181,35 +231,37 @@ public sealed partial class Simulation
                 if (mult > _combat.MineMaxSpeedMult)
                     mult = _combat.MineMaxSpeedMult;
                 float dmg = w.BlastPower * mult * FlightModel.Dt;
-                if (dmg <= 0f)
+                if (dmg <= 0f || field.AliveMask == 0)
                     continue;
-                ApplyDamage(s, dmg, tick, w, field.OwnerClientId);
 
-                // Rate-limited hit-FX ping: a small explosion + pop at the nearest cosmetic
-                // mine (a mine "near you" going off). Doesn't deplete anything.
+                // Rate-limited hit-FX ping: a small explosion + pop at the nearest
+                // mine (a mine "near you" going off).
                 if (s.LastMineFxTick == 0 || tick - s.LastMineFxTick >= MineFxIntervalTicks)
                 {
                     s.LastMineFxTick = tick;
-                    Vec3 fxPos = NearestMinePos(field, s.State.Pos);
+                    Vec3 fxPos = field.MinePos[NearestMine(field, s.State.Pos)];
                     Events.MineGone.Add((field.FieldId, 0, 2, field.SectorId, fxPos));
                 }
+
+                if (w.MineEndurance > 0f)
+                    dmg = SpendMinefield(field, w.MineEndurance, dmg, s.State.Pos);
+                ApplyDamage(s, dmg, tick, w, field.OwnerClientId);
             }
         }
     }
 
-    // Nearest scattered mine position to `p` (the field's cosmetic meshes), for placing the hit-FX
-    // ping. Falls back to the field center when the cloud is empty.
-    private static Vec3 NearestMinePos(MineFieldSim field, Vec3 p)
+    // Index of the mine nearest `p` that is still there (the field must have one).
+    private static int NearestMine(MineFieldSim field, Vec3 p)
     {
-        Vec3 best = field.Center;
+        int best = 0;
         float bestDsq = float.MaxValue;
-        foreach (var mp in field.MinePos)
+        for (int i = 0; i < field.MinePos.Length; i++)
         {
-            float dsq = (mp - p).LengthSquared();
-            if (dsq < bestDsq)
+            float dsq = (field.MinePos[i] - p).LengthSquared();
+            if (dsq < bestDsq && (field.AliveMask >> i & 1) != 0)
             {
                 bestDsq = dsq;
-                best = mp;
+                best = i;
             }
         }
         return best;

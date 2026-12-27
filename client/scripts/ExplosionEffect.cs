@@ -54,8 +54,8 @@ public partial class ExplosionEffect : Node3D
             _warhead = true,
         };
 
-    // One blast of the many in a dying station (BaseDestruction), sized directly.
-    public static ExplosionEffect CreateStationBlast(float radius, int pieces) =>
+    // One blast sized directly: one of the many in a dying station (BaseDestruction), or a rock shot apart.
+    public static ExplosionEffect CreateSized(float radius, int pieces) =>
         new()
         {
             Name = "Explosion",

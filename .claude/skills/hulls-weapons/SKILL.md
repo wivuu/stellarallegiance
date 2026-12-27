@@ -100,6 +100,24 @@ damage. A new weapon should name a row: the table already has one for every Iron
 imported yet. A `can-damage-base` weapon whose row is 0 against every station refuses boot. Give each tier of a
 line the same row. GLOSSARY "Damage Table"; suite `tests/DamageTest`.
 
+Asteroids are a target too: all share `rock-defense-type` (world.yaml `combat:`), and only a weapon whose row has a
+number for `asteroid` breaks them. A new row that should leave rocks alone needs `asteroid: 0`, since a number left
+out is 1. GLOSSARY "Breakable Rocks".
+
+## Special ordnance
+
+What a weapon can do beyond a plain hit, and the keys that turn it on (suites `tests/OrdnanceTest`, `MissileTest`,
+`MineTest`):
+
+| Mechanic | Keys | File |
+|----------|------|------|
+| Gun shot that explodes (EMP Cannon, SkyCap) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
+| Shot that ignores its ship's speed (Disruptor, Sniper, Galvonic) | `ignore-ship-velocity: true` | projectiles |
+| Salvo (Killer Swarm) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
+| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: 20 hit points, siege missiles 40) | expendables |
+| Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
+| Probe that shoots (tower drones) | `projectile-id`, `burst-time`, `accuracy`, `dispersion`, `ammo` (-1 = endless), `arm-delay`, `abilities: [shoot-ships, shoot-missiles, shoot-stations, shoot-only-target]`; the projectile needs `speed` and `lifespan` | expendables, projectiles |
+
 ## Equipment slots (shield / afterburner / cloak)
 
 Unlike guns/racks, these three are NOT hardpoint mounts — every hull gets at most one of each,

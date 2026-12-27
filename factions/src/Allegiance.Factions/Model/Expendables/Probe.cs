@@ -6,19 +6,21 @@ public record Probe : Expendable
     /// <summary>Detection range of the probe's onboard scanner, in u.</summary>
     public double ScannerRange { get; set; }
 
-    /// <summary>Duration of an armed probe's firing burst, in seconds.</summary>
+    /// <summary>Seconds between an armed probe's shots.</summary>
     public double BurstTime { get; set; }
 
-    /// <summary>Aim randomization applied to the probe's fired shots.</summary>
+    /// <summary>Half-angle of the cone an armed probe's shots scatter in, in radians.</summary>
     public double Dispersion { get; set; }
 
-    /// <summary>Hit-chance/aim precision of the probe's turret fire.</summary>
+    /// <summary>How much of its target's motion an armed probe leads by: 1 = all of it, 0 = it shoots at where the target is.</summary>
     public double Accuracy { get; set; }
 
-    /// <summary>Number of shots the armed probe's turret carries.</summary>
+    /// <summary>Shots an armed probe carries; it dies with the last one. -1 = endless.</summary>
     public int Ammo { get; set; }
 
-    /// <summary>Projectile fired by an armed probe; references a projectile id.</summary>
+    /// <summary>Projectile fired by an armed probe; references a projectile id. What it fires at is set by its
+    /// <c>shoot-ships</c>, <c>shoot-missiles</c> and <c>shoot-stations</c> abilities: the closest one its own team sees
+    /// inside its scanner range (<see cref="SightRadius"/>).</summary>
     public string? ProjectileId { get; set; }
 
     /// <summary>Ripcord (teleport-to) charge time, in seconds.</summary>
@@ -33,9 +35,12 @@ public record Probe : Expendable
     public double SightRadius { get; set; }
 
     /// <summary>Server hit-sphere radius for bolts/blasts against the deployed probe, in u
-    /// (projected onto WeaponDef.ProbeHitRadius). Required when hit-points &gt; 0 makes the
+    /// (projected onto WeaponDef.HitRadius). Required when hit-points &gt; 0 makes the
     /// probe destructible. HitPoints and Signature live on the Expendable base.</summary>
     public double HitRadius { get; set; }
+
+    /// <summary>Seconds after deployment before an armed probe may shoot.</summary>
+    public double ArmDelay { get; set; }
 
     /// <summary>Client visual normalization length for the probe model, in u (projected onto
     /// WeaponDef.ProbeModelSize). 0/omitted keeps the client's guard default.</summary>

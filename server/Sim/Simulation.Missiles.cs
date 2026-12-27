@@ -100,7 +100,7 @@ public sealed partial class Simulation
     // out of the tube); a completed lock makes the round guided. Spawns at the mount
     // hardpoint's world pose (like FireBolt), inheriting ship velocity plus the missile's
     // initial boost along the mount forward. Appended directly to _missiles (safe — Pass A
-    // iterates _order, not _missiles).
+    // iterates _order, not _missiles). A rack with a launch count fires that many at once, or all it has left.
     private void TryFireMissile(ShipSim ship, uint tick)
     {
         if (MissileMountFor(ship) is not (Muzzle mount, WeaponDef w))
@@ -108,12 +108,32 @@ public sealed partial class Simulation
         if (!ConsumeCargoCharge(ref ship.MissileAmmo, ref ship.LastMissileTick, tick, w))
             return; // empty rack, or still cycling/reloading
 
+        // The gate above took the first round of the salvo; the rest come out of the rack with it.
+        int rounds = Math.Min(w.LaunchCount, 1 + ship.MissileAmmo);
+        ship.MissileAmmo -= (byte)(rounds - 1);
+        for (int i = 0; i < rounds; i++)
+            LaunchMissile(ship, mount, w, i, rounds, tick);
+    }
+
+    private void LaunchMissile(ShipSim ship, Muzzle mount, WeaponDef w, int index, int rounds, uint tick)
+    {
+        ulong id = _nextShipId++;
         Vec3 fwd = ship.State.Rot.Rotate(mount.Dir);
+        if (rounds > 1)
+        {
+            // Side by side across the rack's spread, each a little off its place so they don't fly in formation.
+            float half = w.SpreadRad / rounds;
+            float yaw = (2 * index + 1 - rounds + 1.5f * (MinefieldLayout.Hash01(id, 1) - 0.5f)) * half;
+            float pitch = 0.2f * (MinefieldLayout.Hash01(id, 2) - 0.5f) * w.SpreadRad;
+            Vec3 right = ship.State.Rot.Rotate(new Vec3(1f, 0f, 0f));
+            Vec3 up = ship.State.Rot.Rotate(new Vec3(0f, 1f, 0f));
+            fwd = NormalizeOr(fwd * MathF.Cos(yaw) + right * MathF.Sin(yaw) + up * MathF.Sin(pitch), fwd);
+        }
         Vec3 mp = ship.State.Pos + ship.State.Rot.Rotate(mount.Off);
         _missiles.Add(
             new MissileSim
             {
-                MissileId = _nextShipId++,
+                MissileId = id,
                 OwnerShipId = ship.ShipId,
                 OwnerClientId = ship.OwnerClientId,
                 Team = ship.Team,
@@ -125,8 +145,40 @@ public sealed partial class Simulation
                 // REQUEST (mirrored every tick by UpdateLock) and must not steer a dumbfire.
                 TargetShipId = ship.Locked ? ship.LockTargetId : 0,
                 ExpireAtTick = tick + w.ProjectileLifeTicks,
+                Health = w.HitPoints,
             }
         );
+    }
+
+    private MissileSim? FindMissile(ulong id)
+    {
+        foreach (var mis in _missiles)
+            if (mis.MissileId == id)
+                return mis;
+        return null;
+    }
+
+    // Damage to a missile in flight, scaled by the damage table. One that can't take any more goes off where it is.
+    private void DamageMissile(MissileSim mis, float dmg, uint tick, WeaponDef by)
+    {
+        if (mis.Gone || mis.Health <= 0f)
+            return; // already gone, or authored as something that can't be shot
+        var w = WeaponDefs[mis.WeaponId];
+        mis.Health -= dmg * by.Against(w.DefenseType);
+        if (mis.Health <= 0f)
+            Detonate(mis, w, mis.Pos, 0, tick);
+    }
+
+    // The end of a missile that goes off: splash around it (nothing more for `directHit`, which took the hit
+    // itself) and the explosion clients draw. It leaves the list at the end of StepMissiles. Marked gone FIRST:
+    // its splash can set off an enemy missile whose own splash reaches back here.
+    private void Detonate(MissileSim mis, WeaponDef w, Vec3 at, ulong directHit, uint tick)
+    {
+        mis.Gone = true;
+        Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, at));
+        // The splash scales with the team's missile upgrades, like the direct hit.
+        float scale = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
+        ApplyBlast(mis.Team, mis.OwnerClientId, w, scale, at, directHit, tick, mis.SectorId);
     }
 
     // Resolve a missile's seeker target — the isolated chaff/flare substitution seam. Returns the
@@ -142,18 +194,20 @@ public sealed partial class Simulation
     }
 
     // Step every in-flight missile: steer (turn-rate-limited pure pursuit) + accelerate, sweep this
-    // tick's segment for the first enemy ship (skip owner, friendlies, pods) or rock, detonate
+    // tick's segment for the first enemy ship (skip owner, friendlies, pods), enemy missile or rock, detonate
     // (direct Damage * DirectHitMult on the fuse-triggering ship + ApplyBlast splash around the
     // detonation point) or expire. Deterministic f32 math, no RNG. Between Pass A and Pass C.
-    // Removals collected then applied post-loop.
+    // Whatever went off or expired this step, here or earlier, comes off the list at the end.
     private void StepMissiles(uint tick, float dt)
     {
         if (_missiles.Count == 0)
             return;
 
-        List<MissileSim>? remove = null;
-        foreach (var mis in _missiles)
+        for (int mi = 0; mi < _missiles.Count; mi++)
         {
+            var mis = _missiles[mi];
+            if (mis.Gone)
+                continue;
             var w = WeaponDefs[mis.WeaponId];
 
             // (1) aim point (chaff seam for ships; base-lock resolves to the base's pos, else the
@@ -203,10 +257,7 @@ public sealed partial class Simulation
             // it was decoyed onto — detonate here (splash only; no direct-hit ship) and drop it.
             if (chaffDetonate)
             {
-                var cg = _shipGrid.TryGetValue(mis.SectorId, out var csg) ? csg : null;
-                ApplyBlast(mis.Team, mis.OwnerClientId, w, chaffDetonatePos, 0, cg, tick, mis.SectorId);
-                Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, chaffDetonatePos));
-                (remove ??= new()).Add(mis);
+                Detonate(mis, w, chaffDetonatePos, 0, tick);
                 continue;
             }
 
@@ -221,6 +272,7 @@ public sealed partial class Simulation
             float bestT = dt;
             ulong hitShip = 0;
             int hitBase = -1;
+            ulong hitRock = 0;
             bool detonate = false;
             for (int bi = 0; bi < World.Bases.Count; bi++)
             {
@@ -275,6 +327,7 @@ public sealed partial class Simulation
                                 bestT = th;
                                 hitShip = s.ShipId;
                                 hitBase = -1;
+                                hitRock = 0;
                                 detonate = true;
                             }
                         }
@@ -286,6 +339,7 @@ public sealed partial class Simulation
                                 bestT = t;
                                 hitShip = s.ShipId;
                                 hitBase = -1;
+                                hitRock = 0;
                                 detonate = true;
                             }
                         }
@@ -317,8 +371,9 @@ public sealed partial class Simulation
                         if (hit && t < bestT)
                         {
                             bestT = t;
-                            hitShip = 0; // a rock kills the missile (no damage dealt)
+                            hitShip = 0; // a rock stops the missile
                             hitBase = -1;
+                            hitRock = a.Id;
                             detonate = true;
                         }
                     }
@@ -339,7 +394,32 @@ public sealed partial class Simulation
                     bestT = at;
                     hitShip = 0;
                     hitBase = -1;
+                    hitRock = 0;
                     detonate = true; // an aleph stops the missile
+                }
+            }
+
+            // Enemy missiles that meet destroy each other. Only those further down the list are left to test: an
+            // earlier one tested this pair on its own turn.
+            MissileSim? hitMissile = null;
+            for (int oi = mi + 1; oi < _missiles.Count && w.HitRadius > 0f; oi++)
+            {
+                var other = _missiles[oi];
+                if (other.Gone || other.Team == mis.Team || other.SectorId != mis.SectorId)
+                    continue;
+                float reach = WeaponDefs[other.WeaponId].HitRadius;
+                if (
+                    reach > 0f
+                    && FirstEntryTime(mp, vel, other.Pos, other.Vel, w.HitRadius + reach, bestT, out float ot)
+                    && ot < bestT
+                )
+                {
+                    bestT = ot;
+                    hitShip = 0;
+                    hitBase = -1;
+                    hitRock = 0;
+                    hitMissile = other;
+                    detonate = true;
                 }
             }
 
@@ -353,9 +433,11 @@ public sealed partial class Simulation
                     ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
                     ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // blast never touches the base
-                ApplyBlast(mis.Team, mis.OwnerClientId, w, hitPos, hitShip, shipGrid, tick, mis.SectorId);
-                Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, hitPos)); // impact
-                (remove ??= new()).Add(mis);
+                else if (hitRock != 0)
+                    DamageRock(hitRock, w.Damage * w.DirectHitMult * md * w.AgainstRock(_rockDefense));
+                Detonate(mis, w, hitPos, hitShip, tick);
+                if (hitMissile is { Gone: false })
+                    Detonate(hitMissile, WeaponDefs[hitMissile.WeaponId], hitMissile.Pos + hitMissile.Vel * bestT, 0, tick);
                 continue;
             }
 
@@ -363,67 +445,69 @@ public sealed partial class Simulation
             mis.Pos = mp + vel * dt;
             if (tick >= mis.ExpireAtTick || mis.Pos.Length() > World.SectorRadius(mis.SectorId))
             {
+                mis.Gone = true;
                 Events.MissileGone.Add((mis.MissileId, 0, mis.SectorId, mis.Pos)); // expired
-                (remove ??= new()).Add(mis);
             }
         }
 
-        if (remove is not null)
-            foreach (var mis in remove)
-                _missiles.Remove(mis);
+        _missiles.RemoveAll(static mis => mis.Gone);
     }
 
-    // Warhead splash on detonation (ship OR rock impact): every enemy ship within BlastRadius of the
-    // detonation point takes BlastPower, full inside the fuse radius (ProjectileRadius = authored
-    // width) and inverse-square beyond it — falloff = (fuse/d)². The direct-hit victim is excluded
-    // (it already took Damage * DirectHitMult); friendlies/pods never take splash, matching the
-    // sweep's no-friendly-fire rule. Grid cube query keeps this off the O(ships) path; fixed
+    // The splash of a warhead, or of a gun shot that explodes, at `hitPos`: every enemy ship, probe and missile
+    // within BlastRadius takes BlastPower × `scale` (the team's damage upgrades), and minefields wear.
+    // A warhead's splash is full inside its fuse radius (ProjectileRadius = authored width) and fades with the
+    // inverse square beyond it — falloff = (fuse/d)² — measured from the target's middle. A shot's is measured
+    // from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft). `directHit` (a ship,
+    // probe or missile id) is left out: it already took the hit itself; friendlies/pods never take splash,
+    // matching the sweep's no-friendly-fire rule. Grid cube query keeps this off the O(ships) path; fixed
     // dx/dy/dz iteration order + one damage write per ship keeps it deterministic.
-    // attackerClientId is the launching pilot (-1 for a PIG's warhead) — the splash credits exactly
+    // attackerClientId is the pilot who fired (-1 for a PIG) — the splash credits exactly
     // what the direct hit would have, so a kill made by the blast rather than the impact still lands
     // on the shooter's row.
     private void ApplyBlast(
         byte team,
         int attackerClientId,
         WeaponDef w,
+        float scale,
         Vec3 hitPos,
-        ulong directHitShip,
-        Dictionary<(int, int, int), List<ShipSim>>? shipGrid,
+        ulong directHit,
         uint tick,
         uint sector
     )
     {
         if (w.BlastRadius <= 0f || w.BlastPower <= 0f)
             return;
+        bool warhead = w.Kind == WeaponKind.Missile;
         float fuseR = w.ProjectileRadius;
-        // MissileDamage (v41): the splash inherits the firing team's faction multiplier (same factor the
-        // direct hit applied), so a whole detonation scales consistently.
-        float md = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
+        float power = w.BlastPower * scale;
 
-        // Enemy probes within the blast take splash too (same inverse-square falloff), so a missile
-        // detonation is a valid probe counter. Probes aren't gridded — a linear scan (few probes) in
-        // the detonation sector, deterministic in list order. Done before the ship grid so a probe
-        // killed here is removed for any same-tick follow-up.
-        for (int i = 0; i < _probes.Count; i++)
+        WearMinefields(hitPos, sector, power, w.BlastRadius);
+
+        // Probes and missiles are in no grid: linear scans of the few there are, in list order. Backwards, as a
+        // dead probe leaves the list.
+        for (int i = _probes.Count - 1; i >= 0; i--)
         {
             var p = _probes[i];
-            if (p.SectorId != sector || p.Team == team || p.Health <= 0f)
-                continue;
-            float d = (p.Pos - hitPos).Length();
-            if (d > w.BlastRadius)
-                continue;
-            float f = d <= fuseR ? 1f : (fuseR / d) * (fuseR / d);
-            DamageProbe(p, w.BlastPower * f * md, tick, w);
+            if (p.SectorId == sector && p.Team != team && p.Health > 0f && p.ProbeId != directHit)
+                DamageProbe(p, power * Left(p.Pos, WeaponDefs[p.WeaponId].HitRadius), tick, w);
+        }
+        for (int i = 0; i < _missiles.Count; i++)
+        {
+            var m = _missiles[i];
+            if (m.SectorId == sector && m.Team != team && m.MissileId != directHit)
+                DamageMissile(m, power * Left(m.Pos, WeaponDefs[m.WeaponId].HitRadius), tick, w);
         }
 
-        if (shipGrid is null)
+        if (!_shipGrid.TryGetValue(sector, out var shipGrid))
             return;
-        int x0 = World.CellOf(hitPos.X - w.BlastRadius),
-            x1 = World.CellOf(hitPos.X + w.BlastRadius);
-        int y0 = World.CellOf(hitPos.Y - w.BlastRadius),
-            y1 = World.CellOf(hitPos.Y + w.BlastRadius);
-        int z0 = World.CellOf(hitPos.Z - w.BlastRadius),
-            z1 = World.CellOf(hitPos.Z + w.BlastRadius);
+        // Ships are filed under the cell of their middle, so a blast that counts from their surface looks one further.
+        float reach = warhead ? w.BlastRadius : w.BlastRadius + World.GridCell;
+        int x0 = World.CellOf(hitPos.X - reach),
+            x1 = World.CellOf(hitPos.X + reach);
+        int y0 = World.CellOf(hitPos.Y - reach),
+            y1 = World.CellOf(hitPos.Y + reach);
+        int z0 = World.CellOf(hitPos.Z - reach),
+            z1 = World.CellOf(hitPos.Z + reach);
         for (int cx = x0; cx <= x1; cx++)
         for (int cy = y0; cy <= y1; cy++)
         for (int cz = z0; cz <= z1; cz++)
@@ -432,14 +516,22 @@ public sealed partial class Simulation
                 continue;
             foreach (var s in shipsInCell)
             {
-                if (s.Team == team || !s.Alive || s.IsPod || s.ShipId == directHitShip)
+                if (s.Team == team || !s.Alive || s.IsPod || s.ShipId == directHit)
                     continue;
-                float d = (s.State.Pos - hitPos).Length();
-                if (d > w.BlastRadius)
-                    continue;
-                float falloff = d <= fuseR ? 1f : (fuseR / d) * (fuseR / d);
-                ApplyDamage(s, w.BlastPower * falloff * md, tick, w, attackerClientId); // end-of-step death pass resolves 0 health
+                float size = World.ShipHull(s.Class, s.IsPod)?.BoundingRadius ?? World.ShipRadius;
+                ApplyDamage(s, power * Left(s.State.Pos, size), tick, w, attackerClientId); // end-of-step death pass resolves 0 health
             }
+        }
+
+        // The share of the splash a target of this size takes there.
+        float Left(Vec3 pos, float size)
+        {
+            float d = (pos - hitPos).Length();
+            if (!warhead)
+                return WeaponRules.BlastLeft(d - size, w.BlastRadius);
+            return d > w.BlastRadius ? 0f
+                : d <= fuseR ? 1f
+                : (fuseR / d) * (fuseR / d);
         }
     }
 

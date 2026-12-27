@@ -6,8 +6,9 @@ using StellarAllegiance.Shared;
 // Client-side missile visuals: one MissileView per live server missile (MsgMissiles), dead-reckoned by its
 // own view between authoritative frames, plus the impact/fizzle FX on MsgMissileGone. Owns no gameplay
 // state (the HUD's ammo/lock reads GameNetClient's own MissileRows cache). Nodes live under the shared
-// _projectiles container so they inherit the sector-visibility gating and the Reset sweep.
-public sealed class MissileRenderer
+// _projectiles container so they inherit the sector-visibility gating and the Reset sweep. Implements
+// IMissileQuery so the bolt-impact sweep can hit missiles.
+public sealed class MissileRenderer : IMissileQuery
 {
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -16,6 +17,11 @@ public sealed class MissileRenderer
 
     private readonly Dictionary<ulong, MissileView> _missiles = new();
 
+    // The last launch heard: a salvo's missiles all appear in one frame, side by side, and share one sound.
+    private const float SalvoSpread = 20f;
+    private ulong _launchFrame;
+    private Vector3 _launchPos;
+
     public MissileRenderer(Node3D container, DefRegistry defs, SectorView sectors, IEffectSink fx)
     {
         _container = container;
@@ -23,6 +29,9 @@ public sealed class MissileRenderer
         _sectors = sectors;
         _fx = fx;
     }
+
+    // IMissileQuery — the missiles in flight, for BoltRenderer's impact sweep.
+    public Dictionary<ulong, MissileView> Nodes => _missiles;
 
     public void NetUpsert(Missile row)
     {
@@ -44,6 +53,12 @@ public sealed class MissileRenderer
         mv.Initialize(pos, vel, row.Team, _defs.GetWeapon(row.WeaponId));
         _sectors.SetNodeSector(mv, row.SectorId);
         _missiles[row.MissileId] = mv;
+
+        ulong frame = Engine.GetProcessFrames();
+        if (frame == _launchFrame && pos.DistanceTo(_launchPos) <= SalvoSpread)
+            return;
+        _launchFrame = frame;
+        _launchPos = pos;
         SfxManager.Instance?.PlayAt(SfxManager.SfxId.MissileLaunch, pos);
     }
 
@@ -51,7 +66,7 @@ public sealed class MissileRenderer
     {
         if (!_missiles.Remove(id, out var view))
             return;
-        // reason 1 = impact: a small blast + boom at the detonation point.
+        // reason 1 = it went off (impact, or shot down): a small blast + boom at the detonation point.
         // reason 0 = expired/coasted out: just vanish.
         if (reason == 1)
         {

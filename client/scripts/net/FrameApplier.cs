@@ -436,10 +436,16 @@ public sealed class FrameApplier
                 ApplyConstructorState(ConstructorStateMessage.Parse(f));
                 break;
             case RockGoneMessage.MsgId:
-                // Rocks a finished constructor base consumed. Unknown ids (still fogged) are a no-op.
-                foreach (ulong id in RockGoneMessage.Parse(f).RockIds)
+            {
+                // Rocks a finished constructor base consumed, and those shot apart. Unknown ids (still fogged) are
+                // a no-op.
+                var m = RockGoneMessage.Parse(f);
+                foreach (ulong id in m.RockIds)
                     _world.Asteroids.NetRemoveRock(id);
+                foreach (ulong id in m.BrokenIds)
+                    _world.Asteroids.NetRemoveRock(id, broken: true);
                 break;
+            }
             case ShipLoadoutMessage.MsgId:
                 ApplyShipLoadout(ShipLoadoutMessage.Parse(f));
                 break;
@@ -452,6 +458,13 @@ public sealed class FrameApplier
             case TurretsMessage.MsgId:
                 _world.Ships.ApplyTurrets(TurretsMessage.Parse(f));
                 break;
+            case ProbeShotsMessage.MsgId:
+            {
+                var m = ProbeShotsMessage.Parse(f);
+                foreach (var shot in m.Shots)
+                    _world.Bolts.SpawnProbeBolt(shot, m.Tick, m.Sector);
+                break;
+            }
             case SalvageMessage.MsgId:
                 ApplySalvage(SalvageMessage.Parse(f));
                 break;

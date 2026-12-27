@@ -1399,7 +1399,7 @@
           },
           "launch-count": {
             "type": "integer",
-            "description": "How many are released per launch."
+            "description": "How many rounds one pull of a missile rack\u0027s trigger fires, spread out by the missile\u0027s Dispersion; each comes out of the magazine. 0/omitted = 1. Missile racks only."
           },
           "expendable-id": {
             "type": [
@@ -2178,7 +2178,7 @@
           },
           "dispersion": {
             "type": "number",
-            "description": "Aim/trajectory randomization applied to the missile."
+            "description": "How far a rack that fires several at once spreads them out: the angle of the outermost ones off the ship\u0027s nose, in radians. One missile alone always leaves straight ahead."
           },
           "lock-angle": {
             "type": "number",
@@ -2210,6 +2210,10 @@
           "directional": {
             "type": "boolean",
             "description": "True if the warhead is directional (shaped) rather than radial."
+          },
+          "hit-radius": {
+            "type": "number",
+            "description": "Radius of the sphere shots and blasts hit the missile by, in u (projected onto WeaponDef.HitRadius). Required when hit-points \u003E 0 lets it be shot down."
           },
           "max-speed": {
             "type": "number",
@@ -2278,14 +2282,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2359,7 +2363,7 @@
           },
           "endurance": {
             "type": "number",
-            "description": "How long an armed mine field persists before expiring, in seconds."
+            "description": "Total damage a field can give before it is used up. What it gives weakens it: a field that has given half its endurance does only half its power. 0/omitted = it never wears out."
           },
           "damage-type": {
             "type": [
@@ -2420,14 +2424,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2539,14 +2543,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2616,26 +2620,26 @@
           },
           "burst-time": {
             "type": "number",
-            "description": "Duration of an armed probe\u0027s firing burst, in seconds."
+            "description": "Seconds between an armed probe\u0027s shots."
           },
           "dispersion": {
             "type": "number",
-            "description": "Aim randomization applied to the probe\u0027s fired shots."
+            "description": "Half-angle of the cone an armed probe\u0027s shots scatter in, in radians."
           },
           "accuracy": {
             "type": "number",
-            "description": "Hit-chance/aim precision of the probe\u0027s turret fire."
+            "description": "How much of its target\u0027s motion an armed probe leads by: 1 = all of it, 0 = it shoots at where the target is."
           },
           "ammo": {
             "type": "integer",
-            "description": "Number of shots the armed probe\u0027s turret carries."
+            "description": "Shots an armed probe carries; it dies with the last one. -1 = endless."
           },
           "projectile-id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Projectile fired by an armed probe; references a projectile id."
+            "description": "Projectile fired by an armed probe; references a projectile id. What it fires at is set by its shoot-ships, shoot-missiles and shoot-stations abilities: the closest one its own team sees inside its scanner range (SightRadius)."
           },
           "ripcord-time": {
             "type": "number",
@@ -2647,7 +2651,11 @@
           },
           "hit-radius": {
             "type": "number",
-            "description": "Server hit-sphere radius for bolts/blasts against the deployed probe, in u (projected onto WeaponDef.ProbeHitRadius). Required when hit-points \u003E 0 makes the probe destructible. HitPoints and Signature live on the Expendable base."
+            "description": "Server hit-sphere radius for bolts/blasts against the deployed probe, in u (projected onto WeaponDef.HitRadius). Required when hit-points \u003E 0 makes the probe destructible. HitPoints and Signature live on the Expendable base."
+          },
+          "arm-delay": {
+            "type": "number",
+            "description": "Seconds after deployment before an armed probe may shoot."
           },
           "model-size": {
             "type": "number",
@@ -2705,14 +2713,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2820,14 +2828,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2935,14 +2943,14 @@
           },
           "hit-points": {
             "type": "number",
-            "description": "Hit points before the expendable is destroyed; 0 = invulnerable."
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
           },
           "defense-type": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -3036,6 +3044,18 @@
               "null"
             ],
             "description": "The kind of damage a shot does; references a DamageType. Omitted = plain damage, the same against everything."
+          },
+          "blast-power": {
+            "type": "number",
+            "description": "Splash damage a shot does where it ends, on top of Power, to every enemy within BlastRadius: all of it at a target\u0027s surface, none at the edge. The thing it hits always takes the full amount. 0 = the shot doesn\u0027t explode."
+          },
+          "blast-radius": {
+            "type": "number",
+            "description": "Reach of the splash, in world units; needs BlastPower."
+          },
+          "ignore-ship-velocity": {
+            "type": "boolean",
+            "description": "True if the shot flies at its own speed along the aim, without the motion of the ship that fired it (Allegiance\u0027s absoluteF)."
           },
           "bolt": {
             "type": [

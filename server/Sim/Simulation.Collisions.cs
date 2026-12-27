@@ -183,9 +183,9 @@ public sealed partial class Simulation
             var p = _probes[i];
             if (p.SectorId != s.SectorId)
                 continue;
-            if (!WeaponDefs.TryGetValue(p.WeaponId, out var w) || w.ProbeHitRadius <= 0f)
+            if (!WeaponDefs.TryGetValue(p.WeaponId, out var w) || w.HitRadius <= 0f)
                 continue;
-            float dmg = ResolveDeployableSphere(s, p.Pos, w.ProbeHitRadius, tick);
+            float dmg = ResolveDeployableSphere(s, p.Pos, w.HitRadius, tick);
             if (dmg > 0f && p.Health > 0f) // Health 0 = authored-invulnerable: solid but undamageable
             {
                 DamageProbe(p, dmg, tick);

@@ -73,6 +73,11 @@ public static class FactionsContentProjection
             .ToList();
 
         var combat = new CombatIds(core);
+        string rockDefense = world.Combat.RockDefenseType;
+        if (core.DefenseTypes.Count > 0 && rockDefense.Length > 0 && !core.DefenseTypes.Contains(rockDefense))
+            throw new InvalidDataException(
+                $"world.yaml combat.rock-defense-type '{rockDefense}' is no defense-type of damage.yaml."
+            );
 
         // Weapon-ids that are MISSILE RACKS (a launcher whose expendable is a missile), for the
         // hardpoint mount-type resolution: an un-authored `mount:` derives from the bound weapon
@@ -140,6 +145,7 @@ public static class FactionsContentProjection
                             mineById,
                             chaffById,
                             probeById,
+                            projectileById,
                             techIdx,
                             weaponIdByPartId,
                             world.Ripcord,
@@ -196,6 +202,19 @@ public static class FactionsContentProjection
             d => core.DefenseTypes.Select(t => (float)d.Versus.GetValueOrDefault(t, 1.0)).ToArray(),
             StringComparer.Ordinal
         );
+
+        // The gun half of a WeaponDef: what a shot of this projectile does and how it flies.
+        public void Arm(WeaponDef def, Factions.Projectile proj)
+        {
+            def.Damage = (float)proj.Power;
+            def.ProjectileSpeed = (float)proj.Speed;
+            def.ProjectileRadius = (float)proj.Width;
+            def.IgnoreShipVelocity = proj.IgnoreShipVelocity;
+            def.BlastPower = (float)proj.BlastPower;
+            def.BlastRadius = (float)proj.BlastRadius;
+            def.Look = ProjectBoltLook(proj.Bolt ?? new Factions.BoltLook());
+            def.DamageVs = DamageVs(proj.DamageType);
+        }
 
         public byte Defense(string? id) =>
             string.IsNullOrEmpty(id) ? WeaponRules.PlainDefense : (byte)core.DefenseTypes.IndexOf(id);
@@ -487,13 +506,10 @@ public static class FactionsContentProjection
         if (string.IsNullOrEmpty(w.ProjectileId) || !projectileById.TryGetValue(w.ProjectileId, out var proj))
             throw new InvalidDataException($"weapon '{w.Id}' (weapon-id {w.WeaponId}) has no resolvable projectile-id");
 
-        return new WeaponDef
+        var def = new WeaponDef
         {
             WeaponId = w.WeaponId!.Value,
             Name = w.Name,
-            Damage = (float)proj.Power,
-            ProjectileSpeed = (float)proj.Speed,
-            ProjectileRadius = (float)proj.Width,
             SpreadRad = (float)w.Dispersion,
             Mass = (float)w.Mass,
             FireIntervalTicks = w.FireIntervalTicks,
@@ -505,7 +521,6 @@ public static class FactionsContentProjection
             // The Allegiance part model a DROPPED gun is drawn as (assets/parts/<name>.glb). Guns
             // have no in-flight mesh of their own — this is purely the salvage item's look.
             ModelName = w.ModelName ?? "",
-            Look = ProjectBoltLook(proj.Bolt ?? new Factions.BoltLook()),
             // Stage-4 tech paths: the hangar arsenal's lock state (indices into the tech catalog).
             RequiredTechIdx = TechIdxArray(w.RequiredTechs, techIdx),
             // Weapon-tier succession (v43): the techs that retire this tier (hangar hides it once
@@ -521,8 +536,9 @@ public static class FactionsContentProjection
             BeamRange = (float)w.BeamRange,
             BeamFullRange = (float)w.BeamFullRange,
             FamilyBit = combat.Family(w.MountFamily),
-            DamageVs = combat.DamageVs(proj.DamageType),
         };
+        combat.Arm(def, proj);
+        return def;
     }
 
     private static BoltLookDef ProjectBoltLook(Factions.BoltLook look) =>
@@ -557,6 +573,7 @@ public static class FactionsContentProjection
         IReadOnlyDictionary<string, Factions.Mine> mineById,
         IReadOnlyDictionary<string, Factions.Chaff> chaffById,
         IReadOnlyDictionary<string, Factions.Probe> probeById,
+        IReadOnlyDictionary<string, Factions.Projectile> projectileById,
         IReadOnlyDictionary<string, ushort> techIdx,
         IReadOnlyDictionary<string, uint> weaponIdByPartId,
         WorldRipcordTuning ripcord,
@@ -603,7 +620,11 @@ public static class FactionsContentProjection
             def.ProjectileSpeed = (float)m.InitialSpeed;
             def.ProjectileLifeTicks = (uint)Math.Round(m.Lifespan * FlightModel.TickRate);
             def.ProjectileRadius = (float)m.Width; // proximity-fuse swept-sphere margin
-            def.SpreadRad = 0f;
+            def.LaunchCount = (byte)Math.Max(1, l.LaunchCount);
+            def.SpreadRad = (float)m.Dispersion; // how far a salvo fans out; a lone missile flies straight
+            def.HitPoints = (float)m.HitPoints;
+            def.HitRadius = (float)m.HitRadius;
+            def.DefenseType = combat.Defense(m.DefenseType);
             def.CanDamageBase = m.CanDamageBase;
             // Missile-kind extension fields.
             def.LockTicks = (uint)Math.Round(m.LockTime * FlightModel.TickRate);
@@ -634,6 +655,7 @@ public static class FactionsContentProjection
             // (cloud-radius sphere); there is no per-mine trigger/blast radius any more.
             def.ProjectileLifeTicks = (uint)Math.Round(mn.Lifespan * FlightModel.TickRate); // field lifespan
             def.BlastPower = (float)mn.Power; // damage-per-second at reference speed (speed-scaled)
+            def.MineEndurance = (float)mn.Endurance;
             def.MineCloudRadius = (float)mn.CloudRadius; // scatter radius AND lethal sphere radius
             def.MineCloudCount = (byte)mn.CloudCount; // cosmetic mesh count
             def.MineArmTicks = (uint)Math.Round(mn.ArmDelay * FlightModel.TickRate);
@@ -664,7 +686,6 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
-            def.ProjectileLifeTicks = (uint)Math.Round(pr.Lifespan * FlightModel.TickRate); // deployed-probe lifespan
             def.ProbeSightRadius = (float)pr.SightRadius;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;
@@ -672,10 +693,26 @@ public static class FactionsContentProjection
             def.ModelName = pr.ModelName ?? "";
             // Probe combat/visual block. Signature resolves an authored 0/omitted to 1.0
             // (hull rule); HitPoints 0 = authored-invulnerable.
-            def.ProbeHitPoints = (float)pr.HitPoints;
+            def.HitPoints = (float)pr.HitPoints;
             def.ProbeSignature = Sig(pr.Signature);
-            def.ProbeHitRadius = (float)pr.HitRadius;
+            def.HitRadius = (float)pr.HitRadius;
             def.ProbeModelSize = (float)pr.ModelSize;
+            if (!string.IsNullOrEmpty(pr.ProjectileId) && projectileById.TryGetValue(pr.ProjectileId, out var shot))
+            {
+                combat.Arm(def, shot);
+                def.ProjectileLifeTicks = (uint)Math.Round(shot.Lifespan * FlightModel.TickRate);
+                def.SpreadRad = (float)pr.Dispersion;
+                def.ProbeFireTicks = (uint)Math.Max(1, Math.Round(pr.BurstTime * FlightModel.TickRate));
+                def.ProbeArmTicks = (uint)Math.Round(pr.ArmDelay * FlightModel.TickRate);
+                def.ProbeAccuracy = (float)pr.Accuracy;
+                def.ProbeAmmo = pr.Ammo;
+                def.ProbeTargets =
+                    Flag(Factions.ExpendableAbility.ShootShips, ProbeTargets.Ships)
+                    | Flag(Factions.ExpendableAbility.ShootMissiles, ProbeTargets.Missiles)
+                    | Flag(Factions.ExpendableAbility.ShootStations, ProbeTargets.Bases)
+                    | Flag(Factions.ExpendableAbility.ShootOnlyTarget, ProbeTargets.OnlyItsTarget);
+                def.CanDamageBase = (def.ProbeTargets & ProbeTargets.Bases) != 0;
+            }
             def.ProbeRipcordMult = RipcordMult(
                 pr.Abilities.Contains(Factions.ExpendableAbility.Ripcord),
                 pr.RipcordMultiplier,
@@ -683,8 +720,11 @@ public static class FactionsContentProjection
             );
             def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
             def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
-            def.ProbeDefenseType = combat.Defense(pr.DefenseType);
+            def.DefenseType = combat.Defense(pr.DefenseType);
             return def;
+
+            ProbeTargets Flag(Factions.ExpendableAbility ability, ProbeTargets target) =>
+                pr.Abilities.Contains(ability) ? target : ProbeTargets.None;
         }
 
         throw new InvalidDataException(

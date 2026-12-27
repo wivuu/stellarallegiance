@@ -33,7 +33,19 @@ const uint GatGun1 = 0,
     RailGun = 33;
 
 // The columns of damage.yaml, in order.
-string[] defense = ["light", "medium", "heavy", "super-heavy", "utility", "station", "ship-shield", "large-shield", "probe"];
+string[] defense =
+[
+    "light",
+    "medium",
+    "heavy",
+    "super-heavy",
+    "utility",
+    "station",
+    "ship-shield",
+    "large-shield",
+    "probe",
+    "asteroid",
+];
 byte Type(string name) => (byte)Array.IndexOf(defense, name);
 
 // Every hull takes every gun, so a fighter can fire whatever is under test.
@@ -120,23 +132,25 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         c.Equipment.Where(e => e.Slot == EquipmentDef.SlotShield)
             .All(e => Name(e.DefenseType) == (e.Name.StartsWith("Lrg") ? "large-shield" : "ship-shield"))
             && c.Bases.All(b => Name(b.DefenseType) == "station")
-            && c.Weapons.Where(w => w.Kind == WeaponKind.Probe).All(w => Name(w.ProbeDefenseType) == "probe"),
-        "shields, stations and probes have theirs",
-        "a shield, station or probe has the wrong defense type"
+            && c.Weapons.Where(w => w.Kind is WeaponKind.Probe or WeaponKind.Missile)
+                .All(w => Name(w.DefenseType) == "probe")
+            && c.World.Combat.RockDefenseType == "asteroid",
+        "shields, stations, probes, missiles and asteroids have theirs",
+        "a shield, station, probe, missile or asteroid has the wrong defense type"
     );
 
     // PCore014.igc, by damage type and defense type. Station values are IGC ÷ 10.
     var expected = new (uint Weapon, float[] Row)[]
     {
-        (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f]),
-        (MiniGun1, [1f, 0.7f, 0.5f, 0.25f, 0.22f, 0f, 0.5f, 0.5f, 1f]),
-        (12, [1f, 0.85f, 0.5f, 0.25f, 0.5f, 0f, 0.75f, 0.75f, 1f]), // AutoCan
-        (Nanite1, [1f, 1f, 0.75f, 0.75f, 1.1f, 0.1f, 1f, 1f, 1f]),
-        (Seeker1, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f]),
-        (24, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f]), // Dumbfire
-        (4, [1f, 0.85f, 0.25f, 0.25f, 0.25f, 0f, 0.5f, 0.25f, 1f]), // Quickfire
-        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f]),
-        (ProxMine1, [1f, 0.75f, 0.75f, 0.5f, 0.25f, 0f, 0.5f, 0.5f, 1f]),
+        (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f, 0f]),
+        (MiniGun1, [1f, 0.7f, 0.5f, 0.25f, 0.22f, 0f, 0.5f, 0.5f, 1f, 0f]),
+        (12, [1f, 0.85f, 0.5f, 0.25f, 0.5f, 0f, 0.75f, 0.75f, 1f, 0f]), // AutoCan
+        (Nanite1, [1f, 1f, 0.75f, 0.75f, 1.1f, 0.1f, 1f, 1f, 1f, 0f]),
+        (Seeker1, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f, 0f]),
+        (24, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f, 0f]), // Dumbfire
+        (4, [1f, 0.85f, 0.25f, 0.25f, 0.25f, 0f, 0.5f, 0.25f, 1f, 0f]), // Quickfire
+        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f]),
+        (ProxMine1, [1f, 0.75f, 0.75f, 0.5f, 0.25f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (RailGun, []), // no damage type: the same against everything
     };
     foreach (var (id, row) in expected)
@@ -279,7 +293,7 @@ foreach (string type in defense)
 }
 {
     // EMP-style: a damage type that does nothing to hulls must not claim the kill.
-    var sim = Boot(c => c.Weapons.First(w => w.WeaponId == GatGun1).DamageVs = new float[9]);
+    var sim = Boot(c => c.Weapons.First(w => w.WeaponId == GatGun1).DamageVs = new float[defense.Length]);
     var a = Spawn(sim, 1, 0, default);
     var b = Spawn(sim, 2, 1, new Vec3(0f, 0f, 60f));
     float before = b.Health;
@@ -296,7 +310,7 @@ foreach (float vs in new[] { 0f, 0.25f })
 {
     var sim = Boot(c =>
     {
-        var row = Enumerable.Repeat(1f, 9).ToArray();
+        var row = Enumerable.Repeat(1f, defense.Length).ToArray();
         row[Type("station")] = vs;
         c.Weapons.First(w => w.WeaponId == RailGun).DamageVs = row;
     });
@@ -318,7 +332,7 @@ foreach (float vs in new[] { 0f, 0.25f })
     var sim = Boot(c =>
     {
         c.Weapons.First(w => w.WeaponId == GatGun1).DamageVs[Type("probe")] = 0.5f;
-        c.Weapons.First(w => w.WeaponId == EwsProbe1).ProbeHitPoints = 100f;
+        c.Weapons.First(w => w.WeaponId == EwsProbe1).HitPoints = 100f;
     });
     var owner = Spawn(sim, 1, 0, default);
     owner.ProbeAmmo = 1;

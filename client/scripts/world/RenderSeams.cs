@@ -87,6 +87,12 @@ public interface IProbeQuery
     Dictionary<ulong, ProbeView> Nodes { get; }
 }
 
+// Read-only view of the missiles in flight, for the bolt-impact sweep (implemented by MissileRenderer).
+public interface IMissileQuery
+{
+    Dictionary<ulong, MissileView> Nodes { get; }
+}
+
 // Read-only view of the live aleph-gate nodes, for the bolt-impact sweep and the pull on ships entering one
 // (implemented by AlephRenderer).
 public interface IAlephQuery

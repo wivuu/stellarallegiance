@@ -33,10 +33,10 @@ public abstract record Expendable
     /// <summary>Radar signature the expendable presents to enemy detection while active.</summary>
     public double Signature { get; set; }
 
-    /// <summary>Hit points before the expendable is destroyed; 0 = invulnerable.</summary>
+    /// <summary>Damage the released expendable takes before it is destroyed; 0 = it can't be shot. Read for missiles and probes.</summary>
     public double HitPoints { get; set; }
 
-    /// <summary>What kind of armor the released expendable has: one of <see cref="Core.DefenseTypes"/>. Read for probes, the only kind that can be shot. Omitted = plain damage.</summary>
+    /// <summary>What kind of armor the released expendable has: one of <see cref="Core.DefenseTypes"/>. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage.</summary>
     public string? DefenseType { get; set; }
 
     /// <summary>Special capability flags granted to this expendable.</summary>

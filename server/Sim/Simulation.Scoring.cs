@@ -264,6 +264,9 @@ public sealed partial class Simulation
         foreach (var field in _minefields)
             if (field.OwnerClientId == oldClientId)
                 field.OwnerClientId = newClientId;
+        foreach (var p in _probes)
+            if (p.OwnerClientId == oldClientId)
+                p.OwnerClientId = newClientId;
         foreach (var ring in _shotRing)
             for (int i = 0; i < ring.Count; i++)
                 if (ring[i].AttackerClientId == oldClientId)

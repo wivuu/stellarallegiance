@@ -526,6 +526,9 @@ public sealed partial class Simulation
         public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → coast)
         public uint ExpireAtTick; // launch tick + ProjectileLifeTicks
 
+        public float Health; // damage it still takes before it blows up (WeaponDef.HitPoints; 0 = can't be shot)
+        public bool Gone; // blew up earlier this step; StepMissiles takes it off the list at its end
+
         // Chaff substitution latch (D5): once a chaff puff wins the decoy roll, the seeker breaks its
         // ship lock (TargetShipId=0) and homes on this puff instead. 0 = not decoyed. Track A fills.
         public ulong DecoyChaffId;
@@ -544,13 +547,27 @@ public sealed partial class Simulation
     // have died, docked or reconnected by the tick the shot resolves, and the ledger is keyed by
     // client id, not by a live ShipSim. -1 = nobody (a PIG's bolt).
     private readonly record struct PendingShot(
-        ulong TargetShipId,
-        int BaseIndex,
-        float Damage,
+        ShotHit Hit,
+        ulong TargetId, // of the ship, probe, missile or rock; a base's index
+        float Damage, // to what it hits, blast included
         WeaponDef Weapon,
-        ulong TargetProbeId = 0,
-        int AttackerClientId = -1
+        float Scale, // the shooter's team damage upgrades, for the blast
+        byte Team,
+        uint Sector,
+        Vec3 Pos, // where it ends
+        int AttackerClientId
     );
+
+    private enum ShotHit : byte
+    {
+        Nothing, // reached the end of its flight
+        Wall, // stopped by something it does nothing to: a gate, or a base it can't hurt
+        Ship,
+        Base,
+        Probe,
+        Missile,
+        Rock,
+    }
 
     // Settable (not readonly) so a map switch can swap in a fresh arena at match start (StartMatch,
     // sim thread). Reads across the sim keep working — it's a reference field, reassignment is atomic.
@@ -766,6 +783,8 @@ public sealed partial class Simulation
         // come from the shared classes' initializers when a block/knob is unauthored.
         _mech = content.World.Mechanics;
         _combat = content.World.Combat;
+        int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
+        _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
         // Salvage: hold the tuning block by REFERENCE (a console suite mutates content.World.Salvage
         // before constructing the sim), and precompute the per-tick forms the item loop needs —
@@ -947,7 +966,8 @@ public sealed partial class Simulation
         // Live rock shrink deltas accumulate on World across a step; clear alongside the other
         // change flags so a later wire stream drains only this step's changed rocks (nothing yet).
         World.RocksChangedThisStep.Clear();
-        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions) drained by the hub
+        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions, broken rocks) drained by the hub
+        World.RocksBrokenThisStep.Clear();
 
         DrainQueues(tick);
         ExpireHeldOrphans(tick);
@@ -989,8 +1009,8 @@ public sealed partial class Simulation
             else if (!FogEnabled)
                 CommitPendingRockRemovals(); // no vision worker → safe to mutate the rock grid now
         }
+        RebuildShipGrid(); // before the shots: an exploding one looks for ships around it
         ResolveDueShots(tick);
-        RebuildShipGrid();
 
         // Being-locked warning is recomputed from scratch each tick: clear every ship's threat
         // state, then Pass A's UpdateLock raises it on whatever ships are currently being locked.

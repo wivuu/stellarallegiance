@@ -31,7 +31,7 @@ already-anchored `hullID@+82`/`habm@+130`/540-B sizeof). `parse_part` appends th
 for `equipmentType==1` guns (`dtimeReady@+32/dtimeBurst/energyPerShot/dispersion/cAmmoPerShot/projectileTypeID`).
 New `parse_projectile` (ObjectType 22, a `DataObjectIGC`-derived struct, **not** a buyable, no name — join
 weapons via `projectileTypeID` → projectile `projID@72`): `power/blastPower/blastRadius/speed/lifespan/width/
-radius/damageType`. `parse_station` adds `signature/maxArmor/maxShield/armorRegen/shieldRegen/scannerRange/radius`.
+radius/damageType/absolute` (`absolute` = the shot ignores its ship's speed). `parse_station` adds `signature/maxArmor/maxShield/armorRegen/shieldRegen/scannerRange/radius`.
 The `--iron-slice` mode resolves the Iron Coalition roster and prints the Phase-2 hull/gun/station/dev/ordnance
 picks with RAW IGC values plus anchor-translated core-bundle YAML fields (Enh Fighter↔`fighter`, PW Gat Gun 1↔
 `fighter-cannon`, Garrison armor 20000↔2000, price ×0.06). Two gotchas surfaced: sustained fire cadence is
@@ -148,7 +148,7 @@ tail padding. Key derived offsets (relative to 364), all validated:
 - **Constants** (type 34, one record, no buyable base): 40 `f32` global constants at +0, then the damage table
   at +160, 20 × 20 `f32`, row = damage type, column = defense type. A projectile's, missile's or mine's
   `damageType` picks the row (the low 5 bits on missiles); the target's `defenseType` the column. Known columns:
-  1 light, 2 medium, 3 heavy, 4 super-heavy, 5 utility hull, 7 station, 8 ship shield, 11 probe, 14 large
+  0 asteroid, 1 light, 2 medium, 3 heavy, 4 super-heavy, 5 utility hull, 7 station, 8 ship shield, 11 probe, 14 large
   shield. Station armor and shield types are the bytes at derived +86/+87. The rows, named, are in
   `server/Content/core/damage.yaml`.
 - **Station** (+24 income, +32 ttbmLocal[50], +82 stationID, +84 successor, +88 sabm, +90 aabm,

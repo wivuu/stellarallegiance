@@ -324,20 +324,63 @@ namespace StellarAllegiance.Shared
             : distance >= w.BeamRange ? 0f
             : (w.BeamRange - distance) / (w.BeamRange - w.BeamFullRange);
 
+        // How a gun's shot moves: along its aim, carrying the shooter's own motion unless it ignores that.
+        public static Vec3 ShotVelocity(this WeaponDef w, Vec3 dir, Vec3 shooterVel) =>
+            w.IgnoreShipVelocity ? dir * w.ProjectileSpeed : dir * w.ProjectileSpeed + shooterVel;
+
+        // The part of the shooter's motion its shots carry: what a lead computation measures the target against.
+        public static Vec3 CarriedVelocity(this WeaponDef w, Vec3 shooterVel) => w.IgnoreShipVelocity ? default : shooterVel;
+
+        // Does this gun's shot explode where it ends?
+        public static bool Explodes(this WeaponDef w) => w.BlastRadius > 0f;
+
+        // What is left (0..1) of an exploding shot's splash this far from it: all of it at a target's own surface,
+        // nothing at the edge of the blast, as in Allegiance.
+        public static float BlastLeft(float distance, float radius)
+        {
+            float left = 1f - distance / radius;
+            return left <= 0f ? 0f
+                : left >= 1f ? 1f
+                : left * left;
+        }
+
+        // What this weapon's damage is multiplied by against an asteroid. Unlike Against, a weapon the table
+        // doesn't cover does nothing: only a row that names rocks breaks them.
+        public static float AgainstRock(this WeaponDef w, byte defenseType) =>
+            defenseType < w.DamageVs.Length ? w.DamageVs[defenseType] : 0f;
+
+        // Does the probe this dispenser drops have a gun?
+        public static bool IsArmedProbe(this WeaponDef w) => w.Kind == WeaponKind.Probe && w.ProjectileSpeed > 0f;
+
+        // How long a deployed probe lives, in sim ticks.
+        public static uint ProbeLifeTicks(this WeaponDef w) =>
+            (uint)System.MathF.Round(w.ProbeLifespanSec * FlightModel.TickRate);
+
         // How far a gun's shot gets, u (a bolt's own travel; its ship's speed comes on top).
         public static float Reach(this WeaponDef w) =>
             w.Kind == WeaponKind.Beam ? w.BeamRange : w.ProjectileSpeed * w.ProjectileLifeTicks * FlightModel.Dt;
 
         // The gun as a team with these range multipliers fires it (GameAttribute AmmoSpeed / EnergyLifespan):
         // ammo guns shoot faster bolts, energy guns longer-lived ones (a beam reaches further), and a gun that
-        // uses neither gains nothing, as in Allegiance. Returns `w` itself when nothing changes, so callers
-        // that boost every shot should cache the result.
+        // uses neither gains nothing, as in Allegiance. A probe's gun counts as an ammo gun. Returns `w` itself
+        // when nothing changes, so callers that boost every shot should cache the result.
         public static WeaponDef Boosted(this WeaponDef w, float ammoSpeed, float energyLifespan)
         {
-            float speed = w.AmmoPerShot > 0 ? ammoSpeed : 1f;
+            float speed = w.AmmoPerShot > 0 || w.IsArmedProbe() ? ammoSpeed : 1f;
             float life = w.EnergyPerShot > 0f ? energyLifespan : 1f;
-            return !w.Kind.IsGun() || (speed == 1f && life == 1f) ? w : w.WithRange(speed, life);
+            return speed == 1f && life == 1f ? w : w.WithRange(speed, life);
         }
+    }
+
+    // What an armed probe shoots at (WeaponDef.ProbeTargets).
+    [System.Flags]
+    public enum ProbeTargets : byte
+    {
+        None = 0,
+        Ships = 1,
+        Missiles = 2,
+        Bases = 4,
+        OnlyItsTarget = 8, // nothing but what its layer had targeted when it was dropped
     }
 
     // The kinds of shot a gun can draw. Values are wire-significant: append only.
@@ -378,8 +421,8 @@ namespace StellarAllegiance.Shared
         public string Name = "";
         public float Damage;
         public uint FireIntervalTicks; // min sim ticks between shots
-        public float ProjectileSpeed; // u/s muzzle speed (added to ship velocity)
-        public uint ProjectileLifeTicks; // ticks before the bolt is culled
+        public float ProjectileSpeed; // u/s muzzle speed (added to ship velocity unless IgnoreShipVelocity)
+        public uint ProjectileLifeTicks; // ticks before the bolt is culled (armed probe: before its shot is)
         public float ProjectileRadius; // projectile hit sphere
         public float SpreadRad; // cone half-angle (rad); 0 = pinpoint
         public float Mass; // payload units this weapon occupies when mounted (Part.Mass)
@@ -400,7 +443,10 @@ namespace StellarAllegiance.Shared
         public float MissileAccel; // booster acceleration, u/s^2
         public float MissileTurnRateRad; // guidance turn-rate limit, rad/s (authored deg/s -> rad/s)
         public float MissileMaxSpeed; // speed cap once boosted, u/s; 0 = uncapped
-        public float BlastPower; // splash damage at the detonation point (inverse-square falloff)
+
+        // A missile's or an exploding gun shot's splash (a missile's fades from its fuse radius with the inverse
+        // square, a shot's by WeaponRules.BlastLeft); for a mine dispenser, the field's damage per second.
+        public float BlastPower;
         public float BlastRadius; // splash cutoff radius, u; ships beyond it take nothing
         public float DirectHitMult; // multiplier on Damage for the ship that triggers the fuse
         public string ModelName = ""; // GLB basename, no extension (kind-relative dir: missiles/mines/chaff)
@@ -439,15 +485,15 @@ namespace StellarAllegiance.Shared
         // (projectiles.yaml). All zero for every kind but the guns.
         public BoltLookDef Look;
 
-        // --- Probe combat/visual block (probe dispensers only; zero for other kinds) ---
+        // --- What this launcher releases, as a target: a missile or a deployed probe (zero for other kinds) ---
         // HitPoints/Signature are SERVER-ONLY (BuildDefs skips them, FogEyeballMultiplier
         // precedent).
         [WireIgnore]
-        public float ProbeHitPoints; // health of the deployed probe; 0 = authored-invulnerable
+        public float HitPoints; // damage it takes before it dies; 0 = can't be shot
 
         [WireIgnore]
         public float ProbeSignature; // radar signature of the deployed probe (0 authored -> 1.0 at projection)
-        public float ProbeHitRadius; // server hit-sphere radius for bolts/blasts vs the probe, u
+        public float HitRadius; // the sphere shots and blasts hit it by, u
         public float ProbeModelSize; // client visual normalization length, u (0 = client guard default)
 
         // Techs (indices into the streamed tech catalog) a team must own before this weapon may be
@@ -529,9 +575,38 @@ namespace StellarAllegiance.Shared
         // through WeaponRules.Against. Empty = plain damage, the same against everything.
         public float[] DamageVs = System.Array.Empty<float>();
 
-        // Probe dispensers only: the deployed probe's own defense type.
+        // The defense type of what this launcher releases (see HitPoints).
         [WireIgnore]
-        public byte ProbeDefenseType = WeaponRules.PlainDefense;
+        public byte DefenseType = WeaponRules.PlainDefense;
+
+        // Guns and armed probes: the shot flies at its own speed along the aim, without its shooter's motion.
+        public bool IgnoreShipVelocity;
+
+        // Missile racks: rounds one pull of the trigger fires, side by side across SpreadRad.
+        [WireIgnore]
+        public byte LaunchCount = 1;
+
+        // Mine dispensers: the damage a field can give before it is used up; every bit it gives weakens the rest.
+        // 0 = it never wears out.
+        [WireIgnore]
+        public float MineEndurance;
+
+        // Armed probe dispensers (WeaponRules.IsArmedProbe). The gun's shot is this def's own Damage,
+        // ProjectileSpeed, ProjectileLifeTicks, SpreadRad, Blast*, Look and DamageVs, as if it were a gun.
+        [WireIgnore]
+        public uint ProbeFireTicks; // sim ticks between its shots
+
+        [WireIgnore]
+        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot
+
+        [WireIgnore]
+        public float ProbeAccuracy; // how much of a target's motion it leads by, 0..1
+
+        [WireIgnore]
+        public int ProbeAmmo; // shots it carries, and it dies with the last one; -1 = endless
+
+        [WireIgnore]
+        public ProbeTargets ProbeTargets;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored
@@ -1213,6 +1288,13 @@ namespace StellarAllegiance.Shared
         // ship takes ~0 and a blistering plow-through can't exceed the cap.
         public float MineSpeedRef = 40f;
         public float MineMaxSpeedMult = 2.5f;
+
+        // Asteroids that can be shot apart: the damage-table column they take damage by (a weapon whose row says
+        // 0 there, or that names no row, never hurts one) and what they take, per unit of the radius they were
+        // seeded with. Allegiance's rocks are far bigger, so per unit ours are tougher: about as many hits each.
+        public string RockDefenseType = "asteroid";
+        public float RockHitPoints = 20f;
+        public float He3RockHitPoints = 40f;
     }
 
     // Gate / docking / pod / economy / match-flow tuning (world.yaml `mechanics:`).

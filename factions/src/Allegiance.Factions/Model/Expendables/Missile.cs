@@ -24,7 +24,8 @@ public record Missile : Expendable
     /// <summary>How strongly the missile resists being decoyed by chaff (compared against chaff strength).</summary>
     public double ChaffResistance { get; set; }
 
-    /// <summary>Aim/trajectory randomization applied to the missile.</summary>
+    /// <summary>How far a rack that fires several at once spreads them out: the angle of the outermost ones off the
+    /// ship's nose, in radians. One missile alone always leaves straight ahead.</summary>
     public double Dispersion { get; set; }
 
     /// <summary>Lock-on cone half-angle, in radians.</summary>
@@ -49,6 +50,10 @@ public record Missile : Expendable
     public bool Directional { get; set; }
 
     // ---- StellarAllegiance runtime extension (omit-when-default; see RuntimeData.cs) -----------
+
+    /// <summary>Radius of the sphere shots and blasts hit the missile by, in u (projected onto
+    /// WeaponDef.HitRadius). Required when hit-points &gt; 0 lets it be shot down.</summary>
+    public double HitRadius { get; set; }
 
     /// <summary>Speed cap once boosted, in u/s; 0 = uncapped (projected onto WeaponDef.MissileMaxSpeed).</summary>
     public double MaxSpeed { get; set; }

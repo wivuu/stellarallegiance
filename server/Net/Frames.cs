@@ -642,20 +642,46 @@ public static class Frames
         return RockUpdates(world, ids);
     }
 
-    // Rock despawns this step (a finished base consumed its asteroid). Null when nothing was removed.
-    public static RockGoneMessage? RockGone(IReadOnlyCollection<ulong> ids)
+    // Rock despawns this step: used up by a finished base, or shot apart (`broken`, a subset of `ids`). Null when
+    // nothing was removed.
+    public static RockGoneMessage? RockGone(IReadOnlyCollection<ulong> ids, IReadOnlySet<ulong> broken)
     {
         if (ids.Count == 0)
             return null;
-        var rows = new ulong[Math.Min(ids.Count, 255)];
-        int n = 0;
-        foreach (ulong id in ids)
+        return new RockGoneMessage
         {
-            if (n >= rows.Length)
-                break;
-            rows[n++] = id;
+            RockIds = ids.Where(id => !broken.Contains(id)).Take(255).ToArray(),
+            BrokenIds = ids.Where(broken.Contains).Take(255).ToArray(),
+        };
+    }
+
+    // The armed probes' shots this step that land in one client's view, or null.
+    public static ProbeShotsMessage? ProbeShots(Simulation sim, uint sector, Vec3 near, float radiusSq)
+    {
+        List<ProbeShotRecord>? rows = null;
+        foreach (var (p, aim) in sim.Events.ProbeShots)
+        {
+            if (p.SectorId != sector || (p.Pos - near).LengthSquared() > radiusSq || rows?.Count == 255)
+                continue;
+            (rows ??= new()).Add(
+                new ProbeShotRecord
+                {
+                    ProbeId = p.ProbeId,
+                    Team = p.Team,
+                    WeaponId = p.WeaponId,
+                    Pos = p.Pos,
+                    Aim = aim,
+                }
+            );
         }
-        return new RockGoneMessage { RockIds = rows };
+        return rows is null
+            ? null
+            : new ProbeShotsMessage
+            {
+                Tick = sim.Tick,
+                Sector = (ushort)sector,
+                Shots = rows.ToArray(),
+            };
     }
 
     // Which rock each ACTIVELY-mining miner is harvesting. Null when nothing is mining.

@@ -53,6 +53,7 @@
     <Project Path="tests/MineTest/MineTest.csproj" />
     <Project Path="tests/MiningTest/MiningTest.csproj" />
     <Project Path="tests/MissileTest/MissileTest.csproj" />
+    <Project Path="tests/OrdnanceTest/OrdnanceTest.csproj" />
     <Project Path="tests/PublicLobbyTest/PublicLobbyTest.csproj" />
     <Project Path="tests/ReloadTest/ReloadTest.csproj" />
     <Project Path="tests/RescueTest/RescueTest.csproj" />

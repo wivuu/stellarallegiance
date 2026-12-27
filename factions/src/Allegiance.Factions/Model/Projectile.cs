@@ -27,6 +27,18 @@ public record Projectile
     /// <summary>The kind of damage a shot does; references a <see cref="Model.DamageType"/>. Omitted = plain damage, the same against everything.</summary>
     public string? DamageType { get; set; }
 
+    /// <summary>Splash damage a shot does where it ends, on top of <see cref="Power"/>, to every enemy within
+    /// <see cref="BlastRadius"/>: all of it at a target's surface, none at the edge. The thing it hits always takes
+    /// the full amount. 0 = the shot doesn't explode.</summary>
+    public double BlastPower { get; set; }
+
+    /// <summary>Reach of the splash, in world units; needs <see cref="BlastPower"/>.</summary>
+    public double BlastRadius { get; set; }
+
+    /// <summary>True if the shot flies at its own speed along the aim, without the motion of the ship that fired it
+    /// (Allegiance's <c>absoluteF</c>).</summary>
+    public bool IgnoreShipVelocity { get; set; }
+
     // --- StellarAllegiance runtime extension (omit-when-default) ---
     /// <summary>What a shot looks like in flight; folded into WeaponDef and streamed. Visual only: hits are
     /// resolved from speed and width. Null = a plain gold bolt.</summary>
