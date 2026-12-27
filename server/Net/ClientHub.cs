@@ -2007,6 +2007,13 @@ public sealed partial class ClientHub
                 client.Out.SendLossy(OutFrame.Whole(turretFrame));
         }
 
+        // Armed probes' shots around the client's anchor.
+        if (
+            _sim.Events.ProbeShots.Count > 0
+            && Frames.ProbeShots(_sim, client.AnchorSector, client.AnchorPos, FullRateRadiusSq) is { } probeShots
+        )
+            client.Out.SendLossy(OutFrame.Whole(probeShots.ToBytes()));
+
         return rosterDirty;
     }
 

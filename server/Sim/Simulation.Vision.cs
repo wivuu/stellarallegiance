@@ -259,6 +259,9 @@ public sealed partial class Simulation
         public float Sig; // radar signature: every viewer's range is scaled by this
     }
 
+    // An armed probe that has shot shows itself: anyone in the sector with a clear line to it sees it.
+    private const float ExposedProbeSignature = 1000f;
+
     // A deployed probe as an ENEMY-VISIBILITY target (not the vision-source ViewerSnap it also emits):
     // captured for every live probe so the worker can classify which teams radar-detect it.
     private struct ProbeTargetSnap
@@ -654,7 +657,9 @@ public sealed partial class Simulation
                     Team = p.Team,
                     Sector = p.SectorId,
                     Pos = p.Pos,
-                    Sig = TeamSignature(p.Team, pw.ProbeSignature > 0f ? pw.ProbeSignature : 1f),
+                    Sig = p.Exposed
+                        ? ExposedProbeSignature
+                        : TeamSignature(p.Team, pw.ProbeSignature > 0f ? pw.ProbeSignature : 1f),
                 }
             );
         }

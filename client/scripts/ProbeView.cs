@@ -60,7 +60,7 @@ public partial class ProbeView : Node3D
         Team = team;
         Position = pos;
         float size = def is { ProbeModelSize: > 0f } ? def.ProbeModelSize : FallbackSize;
-        HitRadius = def is { ProbeHitRadius: > 0f } ? def.ProbeHitRadius : size;
+        HitRadius = def is { HitRadius: > 0f } ? def.HitRadius : size;
         RipcordMult = def?.ProbeRipcordMult ?? 0f;
         RipcordEnergy = def?.ProbeRipcordEnergy ?? 0f;
         Node3D hull = LoadHull(def?.ModelName, team, size);

@@ -27,6 +27,10 @@ public sealed class AsteroidRenderer
     // under a build sphere slips out at the same cadence.
     private const float RockGoneFadeSec = 0.5f;
 
+    // The explosion of a rock that is shot apart, against the rock's own radius.
+    private const float RockBlastPerRadius = 1.3f;
+    private const int RockPieces = 24;
+
     private readonly Node3D _container;
     private readonly StandardMaterial3D _asteroidMat;
     private readonly CollisionWorld _collisionWorld;
@@ -35,6 +39,7 @@ public sealed class AsteroidRenderer
     private readonly MatchClock _clock;
     private readonly WarpState _warp;
     private readonly IBuildRockSink _buildSink;
+    private readonly IEffectSink _fx;
 
     public AsteroidRenderer(
         Node3D container,
@@ -44,7 +49,8 @@ public sealed class AsteroidRenderer
         SectorView sectors,
         MatchClock clock,
         WarpState warp,
-        IBuildRockSink buildSink
+        IBuildRockSink buildSink,
+        IEffectSink fx
     )
     {
         _container = container;
@@ -55,6 +61,7 @@ public sealed class AsteroidRenderer
         _clock = clock;
         _warp = warp;
         _buildSink = buildSink;
+        _fx = fx;
     }
 
     private readonly Dictionary<ulong, Node3D> _nodes = new();
@@ -155,11 +162,11 @@ public sealed class AsteroidRenderer
         _clip.SetAsteroidRadius(id, radius * AsteroidCollisionScale);
     }
 
-    // MsgRockGone: a rock was fully consumed by a finished constructor base — delete it outright. Frees the
-    // mesh node (a brief fade, hidden under the build sphere's opaque core), drops every id-keyed cache, and
-    // neutralizes its collision + occlusion. Its last-known radius is stashed first so an active build
+    // MsgRockGone: a rock was fully consumed by a finished constructor base, or shot apart (`broken`) — delete it
+    // outright. Frees the mesh node (a brief fade, hidden under the build sphere's opaque core or the
+    // explosion of a broken one), drops every id-keyed cache, and neutralizes its collision + occlusion. Its last-known radius is stashed first so an active build
     // sphere keeps growing after the node is gone. A no-op for an unknown id.
-    public void NetRemoveRock(ulong id)
+    public void NetRemoveRock(ulong id, bool broken = false)
     {
         // Still queued: it never had a node/collision — just drop the row (the stale id left in
         // _pendingOrder is skipped by DrainInserts). Stash its radius first if a build sphere wants it.
@@ -179,6 +186,8 @@ public sealed class AsteroidRenderer
         {
             _nodes.Remove(id);
             NodeFx.QuietFade(node, RockGoneFadeSec); // slips out under the opaque build sphere instead of popping
+            if (broken && _rows.TryGetValue(id, out var gone))
+                BlowUp(gone, node.Position);
         }
         _rows.Remove(id);
         _scaleBasis.Remove(id);
@@ -188,6 +197,14 @@ public sealed class AsteroidRenderer
         // index-addressed, so the slot is left in place (no compaction).
         _clip.RemoveAsteroid(id);
         _collisionWorld.RemoveAsteroid(id);
+    }
+
+    private void BlowUp(Asteroid row, Vector3 at)
+    {
+        float radius = row.CurrentRadius > 0f ? row.CurrentRadius : row.Radius;
+        _fx.SpawnEffect(ExplosionEffect.CreateSized(radius * RockBlastPerRadius, RockPieces), at, row.SectorId);
+        if (row.SectorId == _sectors.ViewSector)
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, at, pitch: 0.7f);
     }
 
     private void Insert(Asteroid row)

@@ -373,7 +373,7 @@ public sealed partial class Simulation
     {
         foreach (var p in _probes)
             if (p.ProbeId == probeId && WeaponDefs.TryGetValue(p.WeaponId, out var w))
-                return w.ProbeHitRadius;
+                return w.HitRadius;
         return 0f;
     }
 

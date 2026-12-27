@@ -445,7 +445,17 @@ public partial class WorldRenderer
             RehomePreLaunch,
             () => _player.LocalTeam
         );
-        _rocks = new AsteroidRenderer(_asteroids, _asteroidMat, _collisionWorld, _clip, _sectorView, _clock, _warp, this);
+        _rocks = new AsteroidRenderer(
+            _asteroids,
+            _asteroidMat,
+            _collisionWorld,
+            _clip,
+            _sectorView,
+            _clock,
+            _warp,
+            this,
+            this
+        );
         _environment = new EnvironmentRenderer(sectorEnv, _base, _rocks);
         _shipRenderer = new ShipRenderer(
             _ships,
@@ -491,6 +501,7 @@ public partial class WorldRenderer
             this, // IEffectSink
             _shipRenderer,
             _probeRenderer, // IProbeQuery
+            _missileRenderer, // IMissileQuery
             _aleph, // IAlephQuery
             () =>
             {

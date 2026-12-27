@@ -1410,6 +1410,209 @@ public class ValidationTests
             AmmoPerCharge = 1000,
         };
 
+    [Fact]
+    public void DamageTable_BadNamesAndNumbers_AreReported()
+    {
+        var core = new Core
+        {
+            DefenseTypes = { "light", "light" },
+            DamageTypes =
+            {
+                new DamageType { Id = "gat", Versus = { ["light"] = -1, ["lihgt"] = 1 } },
+            },
+            Projectiles =
+            {
+                new Projectile
+                {
+                    Id = "bolt",
+                    Name = "Bolt",
+                    DamageType = "gta",
+                },
+            },
+            Hulls =
+            {
+                new Hull
+                {
+                    Id = "scout",
+                    Name = "Scout",
+                    DefenseType = "hevy",
+                },
+            },
+        };
+
+        var result = CoreValidator.Validate(core);
+
+        Assert.Contains(result.Errors, e => e.Contains("defense-type") && e.Contains("'light'"));
+        Assert.Contains(result.Errors, e => e.Contains("versus light must be >= 0"));
+        Assert.Contains(result.Errors, e => e.Contains("lihgt"));
+        Assert.Contains(result.Errors, e => e.Contains("gta"));
+        Assert.Contains(result.Errors, e => e.Contains("hevy"));
+    }
+
+    [Fact]
+    public void MountFamilies_MisplacedOrUnknown_AreReported()
+    {
+        var core = MakeArmedHullCore(20);
+        core.Weapons[0].MountFamily = "standard-gun";
+        core.Hulls[0].Accepts = ["standard-gun"];
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("accepts") || e.Contains("mount-family"));
+
+        core.Hulls[0].Accepts = ["standrad-gun"];
+        core.Hulls[0].Hardpoints[0].Accepts = [];
+        core.Hulls[0].Hardpoints.Add(new Hardpoint { Kind = RuntimeHardpointKind.Cockpit, Accepts = ["standard-gun"] });
+        core.Shields.Add(
+            new Shield
+            {
+                Id = "sm-shield",
+                Name = "Shield",
+                MountFamily = "standard-gun",
+            }
+        );
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.Contains(errors, e => e.Contains("standrad-gun"));
+        Assert.Contains(errors, e => e.Contains("is empty"));
+        Assert.Contains(errors, e => e.Contains("kind=Cockpit") && e.Contains("accepts"));
+        Assert.Contains(errors, e => e.Contains("sm-shield") && e.Contains("mount-family"));
+    }
+
+    [Fact]
+    public void ExplodingShots_NeedBothNumbersAndAGunThatFiresBolts()
+    {
+        var core = MakeArmedHullCore(20);
+        core.Projectiles.Add(
+            new Projectile
+            {
+                Id = "flak",
+                Speed = 500,
+                BlastPower = 11,
+                BlastRadius = 10,
+            }
+        );
+        core.Weapons[0].ProjectileId = "flak";
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("flak"));
+
+        core.Weapons[0].IsHealing = true;
+        Assert.Contains(CoreValidator.Validate(core).Errors, e => e.Contains("cannon") && e.Contains("explodes"));
+
+        core.Projectiles[0].BlastRadius = 0;
+        Assert.Contains(CoreValidator.Validate(core).Errors, e => e.Contains("flak") && e.Contains("blast-radius"));
+    }
+
+    [Fact]
+    public void LaunchCount_OnlyForRacksAndUpToTheMagazine()
+    {
+        var core = new Core
+        {
+            Missiles = { ValidMissile() },
+            Mines = { ValidMine() },
+            Launchers =
+            {
+                new Launcher
+                {
+                    Id = "rack",
+                    Name = "Rack",
+                    WeaponId = 3,
+                    Amount = 6,
+                    LaunchCount = 5,
+                    FireIntervalTicks = 30,
+                    ExpendableId = "seeker",
+                },
+                new Launcher
+                {
+                    Id = "mine-rack",
+                    Name = "Mine Rack",
+                    WeaponId = 7,
+                    Amount = 4,
+                    FireIntervalTicks = 100,
+                    ExpendableId = "proximity-mine",
+                },
+            },
+        };
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("launch-count"));
+
+        core.Launchers[0].LaunchCount = 7; // more than the magazine holds
+        core.Launchers[1].LaunchCount = 2; // no missile rack
+        Assert.Equal(2, CoreValidator.Validate(core).Errors.Count(e => e.Contains("launch-count")));
+    }
+
+    [Fact]
+    public void MissileAndMineWearNumbers_AreChecked()
+    {
+        var missile = ValidMissile();
+        (missile.HitPoints, missile.HitRadius, missile.Dispersion) = (20, 0, 4);
+        var mine = ValidMine();
+        mine.Endurance = -1;
+        var core = new Core
+        {
+            Missiles = { missile },
+            Mines = { mine },
+            Launchers =
+            {
+                new Launcher
+                {
+                    Id = "rack",
+                    Name = "Rack",
+                    WeaponId = 3,
+                    Amount = 6,
+                    FireIntervalTicks = 30,
+                    ExpendableId = "seeker",
+                },
+                new Launcher
+                {
+                    Id = "mine-rack",
+                    Name = "Mine Rack",
+                    WeaponId = 7,
+                    Amount = 4,
+                    FireIntervalTicks = 100,
+                    ExpendableId = "proximity-mine",
+                },
+            },
+        };
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.Contains(errors, e => e.Contains("seeker") && e.Contains("hit-radius"));
+        Assert.Contains(errors, e => e.Contains("seeker") && e.Contains("dispersion"));
+        Assert.Contains(errors, e => e.Contains("proximity-mine") && e.Contains("endurance"));
+    }
+
+    [Fact]
+    public void ArmedProbe_NeedsAGunAndSomethingToShootAt()
+    {
+        var probe = ValidProbe();
+        (probe.ProjectileId, probe.BurstTime, probe.Accuracy, probe.Ammo) = ("tower-bolt", 0.2, 1, -1);
+        probe.Abilities = [ExpendableAbility.ShootShips];
+        var core = new Core
+        {
+            Probes = { probe },
+            Projectiles =
+            {
+                new Projectile
+                {
+                    Id = "tower-bolt",
+                    Speed = 500,
+                    Lifespan = 2,
+                },
+            },
+        };
+        List<string> Errors() => CoreValidator.Validate(core).Errors.Where(e => e.Contains("probe '")).ToList();
+        Assert.Empty(Errors());
+
+        (probe.BurstTime, probe.Accuracy, probe.Ammo, probe.ArmDelay) = (0, 2, 0, -1);
+        core.Projectiles[0].Lifespan = 0;
+        foreach (string key in new[] { "burst-time", "accuracy", "ammo", "arm-delay", "lifespan" })
+            Assert.Contains(Errors(), e => e.Contains(key));
+
+        probe.Abilities = [];
+        Assert.Contains(Errors(), e => e.Contains("none of shoot-ships"));
+
+        probe.ProjectileId = null;
+        probe.Abilities = [ExpendableAbility.ShootMissiles];
+        Assert.Contains(Errors(), e => e.Contains("no projectile-id"));
+    }
+
     private static Core MakeArmedHullCore(double payloadCapacity) =>
         new()
         {

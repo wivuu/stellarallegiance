@@ -1025,7 +1025,9 @@ public partial class ShipLoadout : Control
         float rof = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
         // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
         // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.
-        string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {w.Damage:0}";
+        // A gun shot that explodes does its splash on top of the hit itself.
+        float damage = w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage;
+        string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {damage:0}";
         string shot = w.Kind == WeaponKind.Beam ? $"BEAM {w.BeamRange:0} u" : $"{w.ProjectileSpeed:0} u/s";
         return $"{mag} · {rof:0.#}/s · {shot}";
     }

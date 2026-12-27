@@ -90,6 +90,7 @@ public static class Protocol
     public const byte MsgTurrets = TurretsMessage.MsgId;
     public const byte MsgServerNotice = ServerNoticeMessage.MsgId;
     public const byte MsgRipcordFx = RipcordFxMessage.MsgId;
+    public const byte MsgProbeShots = ProbeShotsMessage.MsgId;
 
     // ---- MsgInput flags byte ----
     public const byte FlagFiring = InputFlags.Firing;
@@ -278,7 +279,8 @@ public static class Protocol
         IReadOnlyCollection<ulong> changedIds
     ) => Frames.RockUpdatesFor(world, vision, changedIds).ConvertAll(m => m.ToBytes());
 
-    public static byte[]? BuildRockGone(IReadOnlyCollection<ulong> ids) => Frames.RockGone(ids)?.ToBytes();
+    public static byte[]? BuildRockGone(IReadOnlyCollection<ulong> ids, IReadOnlySet<ulong> broken) =>
+        Frames.RockGone(ids, broken)?.ToBytes();
 
     public static byte[]? BuildMinerTargets(Simulation sim) => Frames.MinerTargets(sim)?.ToBytes();
 

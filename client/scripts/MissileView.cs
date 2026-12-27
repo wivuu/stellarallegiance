@@ -32,6 +32,10 @@ public partial class MissileView : Node3D
     // scales to the warhead — a torpedo booms bigger than a seeker. 0 until the def resolved.
     public float BlastRadius { get; private set; }
 
+    // The sphere shots hit it by; 0 = it can't be shot. Velocity is the last one the server sent.
+    public float HitRadius { get; private set; }
+    public Vector3 Velocity => _vel;
+
     // Dead-reckoned authoritative position (advanced by _vel each frame) and the last known
     // velocity. The node's own Position eases toward _targetPos.
     private Vector3 _targetPos;
@@ -46,6 +50,7 @@ public partial class MissileView : Node3D
     {
         Team = team;
         BlastRadius = def?.BlastRadius ?? 0f;
+        HitRadius = def?.HitRadius ?? 0f;
         Position = pos;
         _targetPos = pos;
         _vel = vel;

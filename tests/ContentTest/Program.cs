@@ -331,7 +331,8 @@ Check(
         && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
         && mineW.BlastPower == 60f
-        && mineW.ProjectileLifeTicks == 1800
+        && mineW.ProjectileLifeTicks == 450
+        && mineW.MineEndurance == 300f
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
@@ -344,11 +345,12 @@ Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 4800f
         && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProjectileLifeTicks == 36000
+        && probeW.ProbeLifeTicks() == 36000
+        && !probeW.IsArmedProbe()
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
-    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProjectileLifeTicks}, cargo {probeW.CargoId}, model {probeW.ModelName})"
+    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProbeLifeTicks()}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
 
 // Fighter default consumable hold, authored order: 2x sensor-decoy (cargo-id 3) then 1 fuel pod
@@ -691,6 +693,77 @@ Check(
     }
     Check(refused, "a negative turret.default-slew-deg refuses to load", "a negative turret.default-slew-deg loaded");
     File.Delete(sweptPath);
+}
+
+// Ordnance that no stock weapon uses yet (issue #136), authored into a copy of the bundle: a gun whose shot explodes
+// and ignores the ship's speed, a rack that fires a salvo, and an armed probe.
+{
+    string core = Path.GetDirectoryName(stockPath)!,
+        copy = Path.Combine(AppContext.BaseDirectory, "content", "ordnance");
+    foreach (string from in Directory.GetFiles(core, "*.yaml", SearchOption.AllDirectories))
+    {
+        string to = Path.Combine(copy, Path.GetRelativePath(core, from));
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to, overwrite: true);
+    }
+    void Author(string file, string entry, string lines)
+    {
+        string path = Path.Combine(copy, file);
+        string yaml = File.ReadAllText(path);
+        if (!yaml.Contains($"- id: {entry}\n"))
+            throw new InvalidOperationException($"{file} has no {entry}");
+        File.WriteAllText(path, yaml.Replace($"- id: {entry}\n", $"- id: {entry}\n{lines}"));
+    }
+    Author(
+        "projectiles.yaml",
+        "gat-bolt-1",
+        "    blast-power: 11.25\n    blast-radius: 10\n    ignore-ship-velocity: true\n"
+    );
+    Author("launchers.yaml", "seeker-rack-1", "    launch-count: 5\n");
+    Author("expendables.yaml", "mrm-seeker-1", "    dispersion: 0.5\n");
+    Author(
+        "expendables.yaml",
+        "ews-probe-1",
+        "    projectile-id: gat-bolt-1\n    burst-time: 0.2\n    dispersion: 0.01\n    accuracy: 0.9\n    ammo: -1\n    arm-delay: 5\n"
+            + "    abilities: [shoot-ships, shoot-missiles, shoot-stations]\n"
+    );
+    // The probe takes its shot's flight time from the projectile, which guns author in ticks of their own.
+    string shots = Path.Combine(copy, "projectiles.yaml");
+    File.WriteAllText(shots, File.ReadAllText(shots).Replace("- id: gat-bolt-1\n", "- id: gat-bolt-1\n    lifespan: 2\n"));
+
+    var weapons = ContentLoader.Load(Path.Combine(copy, "core.manifest.yaml"), worldPath).Weapons;
+    var gun = weapons.First(w => w.WeaponId == 0);
+    var rack = weapons.First(w => w.WeaponId == 3);
+    var tower = weapons.First(w => w.WeaponId == 8);
+    Check(
+        gun is { BlastPower: 11.25f, BlastRadius: 10f, IgnoreShipVelocity: true } && gun.Explodes(),
+        "a projectile's blast and ignore-ship-velocity reach the gun that fires it",
+        $"gun: blast {gun.BlastPower} r {gun.BlastRadius}, ignores speed {gun.IgnoreShipVelocity}"
+    );
+    Check(
+        rack is { LaunchCount: 5, SpreadRad: 0.5f },
+        "a rack's launch-count and its missile's dispersion reach the rack",
+        $"rack: {rack.LaunchCount} at once, spread {rack.SpreadRad}"
+    );
+    Check(
+        tower.IsArmedProbe()
+            && tower is { Damage: 10f, ProjectileSpeed: 200f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
+            && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
+            && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
+            && tower.DamageVs.SequenceEqual(gun.DamageVs)
+            && tower.ProbeLifeTicks() == 36000,
+        "a probe with a projectile is armed: its gun, timing and targets come through",
+        $"probe: damage {tower.Damage}, speed {tower.ProjectileSpeed}, life {tower.ProjectileLifeTicks}, every {tower.ProbeFireTicks}, "
+            + $"arms in {tower.ProbeArmTicks}, accuracy {tower.ProbeAccuracy}, ammo {tower.ProbeAmmo}, targets {tower.ProbeTargets}"
+    );
+    var plain = stock.Weapons;
+    Check(
+        plain.All(w => w.LaunchCount == 1 && !w.IgnoreShipVelocity && !w.IsArmedProbe())
+            && plain.Where(w => w.Kind is WeaponKind.Bolt or WeaponKind.Beam).All(w => !w.Explodes()),
+        "no stock weapon has any of it yet",
+        "a stock weapon explodes, fires a salvo, ignores its ship's speed or is an armed probe"
+    );
+    Directory.Delete(copy, recursive: true);
 }
 Check(
     devastatorTurrets.Count == 4
@@ -1639,6 +1712,70 @@ Check(
     $"validator missed the cross-kind successor: {string.Join("; ", crossKindErrors)}"
 );
 
+var otherFamilyErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 40,
+            Name = "Tier 1",
+            SucceededByWeaponId = 41,
+            FamilyBit = 1,
+        },
+        new WeaponDef
+        {
+            WeaponId = 41,
+            Name = "Tier 2",
+            FamilyBit = 2,
+        },
+    },
+    new[] { okBase }
+);
+Check(
+    otherFamilyErrors.Any(e => e.Contains("another mount-family")),
+    "validator flags a weapon tier whose successor has another mount family",
+    $"validator missed the successor's mount family: {string.Join("; ", otherFamilyErrors)}"
+);
+foreach (var kind in new[] { HardpointKind.Weapon, HardpointKind.Turret })
+{
+    ShipClassDef FamilyShip(uint accepts) =>
+        new()
+        {
+            ClassId = 76,
+            Name = "Family",
+            MaxHull = 50f,
+            PayloadCapacity = 100f,
+            Hardpoints = new()
+            {
+                new HardpointDef
+                {
+                    Kind = kind,
+                    WeaponId = 5,
+                    Mount = WeaponMountKind.Gun,
+                    AcceptMask = accepts,
+                    DirZ = 1f,
+                },
+            },
+        };
+    var gun = new WeaponDef
+    {
+        WeaponId = 5,
+        Name = "Gun",
+        FamilyBit = 1,
+    };
+    List<string> Errors(uint accepts) =>
+        ContentValidator
+            .Validate(new[] { FamilyShip(accepts) }, new[] { gun }, new[] { okBase })
+            .Where(e => e.Contains("mount-family"))
+            .ToList();
+    Check(
+        Errors(2).Count == 1 && Errors(3).Count == 0 && Errors(0).Count == 0,
+        $"validator refuses a default gun its {kind} mount doesn't accept, and only that",
+        $"{kind} mount-family check wrong ({Errors(2).Count}, {Errors(3).Count}, {Errors(0).Count})"
+    );
+}
+
 // 3d. Booster fuel authoring rules: the tank belongs to the afterburner SLOT (an allowed afterburner
 // in the equipment catalog). A slot needs a tank, a tank without a slot is dead data, and the in-flight
 // recharge must lag the drain of EVERY allowed booster — the most frugal one decides. Mirrors factions/
@@ -1742,6 +1879,36 @@ Check(
     noSiegeErrors.Any(e => e.Contains("can-damage-base")),
     "validator flags a bundle with no can-damage-base default loadout (unwinnable)",
     "validator missed an unwinnable bundle (no ship mounts a can-damage-base weapon)"
+);
+
+var harmlessSiegeErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 52,
+            Name = "Harmless",
+            CanDamageBase = true,
+            DamageVs = new[] { 1f, 0f },
+        },
+    },
+    new[]
+    {
+        new BaseDef
+        {
+            Name = "B",
+            Radius = 1f,
+            MaxHealth = 1f,
+            RadarSignature = 1f,
+            DefenseType = 1,
+        },
+    }
+);
+Check(
+    harmlessSiegeErrors.Any(e => e.Contains("does nothing to any station")),
+    "validator flags a can-damage-base weapon whose damage type does nothing to any station",
+    $"validator missed a harmless siege weapon: {string.Join("; ", harmlessSiegeErrors)}"
 );
 
 // ...and accepts a bundle where the SAME ship mounts a can-damage-base weapon.

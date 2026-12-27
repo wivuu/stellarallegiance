@@ -36,6 +36,9 @@ public sealed class StepEvents
     // Probes removed: reason 0 expired, 1 match cleanup, 2 destroyed by enemy fire.
     public readonly List<(ulong id, byte reason, byte team, uint sector, Vec3 pos)> ProbeGone = new();
 
+    // Armed probes that shot this step, and the direction each aimed in (before the shot's scatter).
+    public readonly List<(Simulation.ProbeSim probe, Vec3 aim)> ProbeShots = new();
+
     // Salvage items that left the world: reason 0 expired, 1 match cleanup, 2 picked up by byShipId.
     public readonly List<(ulong id, byte reason, uint sector, Vec3 pos, ulong byShipId)> SalvageGone = new();
 
@@ -84,7 +87,7 @@ public sealed class StepEvents
     // Team-wide GOLD directives (MsgChatRelay scope 2) once the sim has validated a commander order.
     public readonly List<(byte Team, string Issuer, string Text)> OrderDirectives = new();
 
-    // Reset at the top of Step(). (World.RocksChangedThisStep / RocksRemovedThisStep live on World and
+    // Reset at the top of Step(). (World.RocksChangedThisStep / RocksRemovedThisStep / RocksBrokenThisStep live on World and
     // are cleared beside this call — they are world state the sim mutates, not sim events.)
     public void Clear()
     {
@@ -96,6 +99,7 @@ public sealed class StepEvents
         MineGone.Clear();
         MinefieldsChanged = false;
         ProbeGone.Clear();
+        ProbeShots.Clear();
         ProbesChanged = false;
         SalvageGone.Clear();
         SalvageChangedSectors.Clear();

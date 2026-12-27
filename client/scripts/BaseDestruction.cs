@@ -70,7 +70,7 @@ public partial class BaseDestruction : Node3D
         while (_bursts.TryPeek(out var burst) && burst.At <= _age)
         {
             _bursts.Dequeue();
-            var boom = ExplosionEffect.CreateStationBlast(burst.Radius, burst.Pieces);
+            var boom = ExplosionEffect.CreateSized(burst.Radius, burst.Pieces);
             boom.Position = burst.Pos;
             AddChild(boom);
             if (burst.At < ChainSeconds)

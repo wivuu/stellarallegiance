@@ -80,6 +80,8 @@ Simulation BootSim(ulong seed)
     var content = ContentLoader.Load(stockPath, worldPath);
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
+    foreach (var h in content.Ships.SelectMany(s => s.Hardpoints))
+        h.AcceptMask = 0; // any gun on any hull: the Gat + Nanite mix has no stock hull
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content, rngSeed: (int)seed)
     {

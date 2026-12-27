@@ -135,12 +135,11 @@ public sealed partial class Simulation
 
     private ShipClassDef HullDefFor(ShipSim s) => HullDefFor(s.IsPod ? GameContent.PodClassId : s.Class);
 
-    // The single damage seam: every ship-damage site routes through here so the shield rule is
-    // applied ONCE and consistently. The energy shield absorbs first — a hit scaled by the weapon's
-    // shieldMult (1.0 for collisions/boundary that carry no weapon). While the shield holds, the
-    // hull is untouched; when a hit pops it, the raw damage it couldn't absorb spills into the hull
-    // the same tick. ShieldDamageTick stamps this tick so the recharge sweep waits out the delay.
-    // Death is still resolved by the end-of-step Health<=0 pass, not here.
+    // The single damage seam: every ship-damage site routes through here so the shield rule
+    // (WeaponRules.Hit) is applied ONCE and consistently. `by` is the weapon behind the hit: the damage
+    // table scales it against the shield and the hull it meets. Null = no weapon (a collision, the sector
+    // boundary), which does its plain damage to both. ShieldDamageTick stamps this tick so the recharge
+    // sweep waits out the delay. Death is still resolved by the end-of-step Health<=0 pass, not here.
     //
     // attackerClientId is the PILOT behind the damage (-1 = nobody — a PIG, a collision, the sector
     // boundary, an ownerless mine), and it is the ONE place kill credit is stamped. Credit only
@@ -148,41 +147,42 @@ public sealed partial class Simulation
     // and leaves the previous stamp alone, matching the agreed "damaged the hull" rule. Friendly
     // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal), so
     // the self-hit guard below is the only ownership check needed.
-    private void ApplyDamage(ShipSim s, float dmg, uint tick, float shieldMult = 1f, int attackerClientId = -1)
+    private void ApplyDamage(ShipSim s, float dmg, uint tick, WeaponDef? by = null, int attackerClientId = -1)
     {
         if (dmg <= 0f)
             return;
-        float cap = ShieldsEnabled ? ShieldCapacityFor(s) : 0f;
-        if (cap > 0f && s.Shield > 0f && shieldMult > 0f)
+        float shield = ShieldsEnabled && ShieldCapacityFor(s) > 0f ? s.Shield : 0f;
+        float before = shield;
+        float hullDmg = WeaponRules.Hit(
+            dmg,
+            by?.VsShield(s.ShieldPart) ?? 1f,
+            by?.Against(HullDefFor(s).DefenseType) ?? 1f,
+            ref shield
+        );
+        if (shield != before)
         {
+            s.Shield = shield;
             s.ShieldDamageTick = tick;
-            float shieldDmg = dmg * shieldMult; // raw damage as felt by the shield pool
-            if (shieldDmg <= s.Shield)
-            {
-                s.Shield -= shieldDmg;
-                return; // shield held; hull untouched
-            }
-            // Shield pops: it absorbed s.Shield of shield-damage = s.Shield/shieldMult raw; the rest spills.
-            dmg -= s.Shield / shieldMult;
-            s.Shield = 0f;
-            if (dmg <= 0f)
-                return;
         }
+        if (hullDmg <= 0f)
+            return; // the shield held, or this weapon does nothing to this kind of armor
         if (attackerClientId >= 0 && attackerClientId != s.OwnerClientId)
         {
             s.LastHitByClient = attackerClientId;
             s.LastHitTick = tick;
         }
-        s.Health -= dmg;
+        s.Health -= hullDmg;
     }
 
     // Nanite heal: a healing bolt hitting a same-team ship restores hull only. Shields are never
     // touched (no ShieldDamageTick stamp, no shield pool change) and the hull is clamped to the
-    // hull's max (HullFor). The health stream carries the new value to clients like any other change,
-    // so the HUD shows the bar rise naturally — no separate wire event. Enemy hits never reach here
-    // (FireBolt only targets same-team ships for a healing weapon); self-hits are excluded there too.
-    private void ApplyHeal(ShipSim s, float power)
+    // hull's max (HullFor). The damage table scales a repair like a hit. The health stream carries the new
+    // value to clients like any other change, so the HUD shows the bar rise naturally — no separate wire
+    // event. Enemy hits never reach here (FireBolt only targets same-team ships for a healing weapon);
+    // self-hits are excluded there too.
+    private void ApplyHeal(ShipSim s, float power, WeaponDef by)
     {
+        power *= by.Against(HullDefFor(s).DefenseType);
         if (power <= 0f)
             return;
         s.Health = MathF.Min(s.Health + power, HullFor(s));
@@ -526,6 +526,9 @@ public sealed partial class Simulation
         public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → coast)
         public uint ExpireAtTick; // launch tick + ProjectileLifeTicks
 
+        public float Health; // damage it still takes before it blows up (WeaponDef.HitPoints; 0 = can't be shot)
+        public bool Gone; // blew up earlier this step; StepMissiles takes it off the list at its end
+
         // Chaff substitution latch (D5): once a chaff puff wins the decoy roll, the seeker breaks its
         // ship lock (TargetShipId=0) and homes on this puff instead. 0 = not decoyed. Track A fills.
         public ulong DecoyChaffId;
@@ -544,14 +547,27 @@ public sealed partial class Simulation
     // have died, docked or reconnected by the tick the shot resolves, and the ledger is keyed by
     // client id, not by a live ShipSim. -1 = nobody (a PIG's bolt).
     private readonly record struct PendingShot(
-        ulong TargetShipId,
-        int BaseIndex,
-        float Damage,
-        float ShieldMult,
-        ulong TargetProbeId = 0,
-        bool Heal = false,
-        int AttackerClientId = -1
+        ShotHit Hit,
+        ulong TargetId, // of the ship, probe, missile or rock; a base's index
+        float Damage, // to what it hits, blast included
+        WeaponDef Weapon,
+        float Scale, // the shooter's team damage upgrades, for the blast
+        byte Team,
+        uint Sector,
+        Vec3 Pos, // where it ends
+        int AttackerClientId
     );
+
+    private enum ShotHit : byte
+    {
+        Nothing, // reached the end of its flight
+        Wall, // stopped by something it does nothing to: a gate, or a base it can't hurt
+        Ship,
+        Base,
+        Probe,
+        Missile,
+        Rock,
+    }
 
     // Settable (not readonly) so a map switch can swap in a fresh arena at match start (StartMatch,
     // sim thread). Reads across the sim keep working — it's a reference field, reassignment is atomic.
@@ -767,6 +783,8 @@ public sealed partial class Simulation
         // come from the shared classes' initializers when a block/knob is unauthored.
         _mech = content.World.Mechanics;
         _combat = content.World.Combat;
+        int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
+        _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
         // Salvage: hold the tuning block by REFERENCE (a console suite mutates content.World.Salvage
         // before constructing the sim), and precompute the per-tick forms the item loop needs —
@@ -948,7 +966,8 @@ public sealed partial class Simulation
         // Live rock shrink deltas accumulate on World across a step; clear alongside the other
         // change flags so a later wire stream drains only this step's changed rocks (nothing yet).
         World.RocksChangedThisStep.Clear();
-        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions) drained by the hub
+        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions, broken rocks) drained by the hub
+        World.RocksBrokenThisStep.Clear();
 
         DrainQueues(tick);
         ExpireHeldOrphans(tick);
@@ -990,8 +1009,8 @@ public sealed partial class Simulation
             else if (!FogEnabled)
                 CommitPendingRockRemovals(); // no vision worker → safe to mutate the rock grid now
         }
+        RebuildShipGrid(); // before the shots: an exploding one looks for ships around it
         ResolveDueShots(tick);
-        RebuildShipGrid();
 
         // Being-locked warning is recomputed from scratch each tick: clear every ship's threat
         // state, then Pass A's UpdateLock raises it on whatever ships are currently being locked.
@@ -1883,9 +1902,8 @@ public sealed partial class Simulation
     // Resolve a spawn request's weapon-slot overrides + consumable hold + equipment picks into the
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
-    // team-tech-owned weapon the mount's TYPE accepts (HardpointDef.MountAccepts — a gun mount takes
-    // guns, a missile mount takes racks, an untyped mount takes either; dispensers never mount); every
-    // cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
+    // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
+    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
     // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
@@ -1927,13 +1945,13 @@ public sealed partial class Simulation
         if (wantMounts)
         {
             var barrelByIndex = new Dictionary<byte, int>();
-            var mountByIndex = new Dictionary<byte, WeaponMountKind>();
+            var mountByIndex = new Dictionary<byte, HardpointDef>();
             int barrel = 0;
             foreach (var h in def!.Hardpoints)
                 if (h.Kind == HardpointKind.Weapon)
                 {
                     barrelByIndex[h.Index] = barrel++;
-                    mountByIndex[h.Index] = h.Mount;
+                    mountByIndex[h.Index] = h;
                 }
             foreach (var (hpIndex, weaponId) in mounts!)
             {
@@ -1947,12 +1965,10 @@ public sealed partial class Simulation
                     effective[b] = HardpointDef.NoWeapon; // deliberately-empty slot
                     continue;
                 }
-                if (
-                    !WeaponDefs.TryGetValue(weaponId, out var w) || !HardpointDef.MountAccepts(mountByIndex[hpIndex], w.Kind)
-                )
+                if (!WeaponDefs.TryGetValue(weaponId, out var w) || !mountByIndex[hpIndex].Takes(w))
                 {
-                    // Unknown, a dispenser (D8: not mountable), or the wrong category for this
-                    // mount's type (missile on a gun mount / gun on a missile mount).
+                    // Unknown, a dispenser (D8: not mountable), or it doesn't fit this mount: the wrong
+                    // category (a missile on a gun mount), or a family this hull doesn't take.
                     Log.SpawnMountInvalid(_log, hpIndex, weaponId, cls);
                     return (null, fallbackCargo, null);
                 }

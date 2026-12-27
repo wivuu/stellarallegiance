@@ -14,6 +14,7 @@
 # igc-format skill (--iron-slice): max-armor kept-magnitude (station armor x0.1 of IGC), radius from
 # the mesh's IGC radius, price x0.06. Per-type max-health + research-slots are now resolved from the
 # base's OWN type def in the sim (World.BaseMaxHealthOf / Simulation.Research.SlotsFor).
+# defense-type-armor is the station's column in damage.yaml, on top of the weapon's own can-damage-base.
 stations:
   - id: garrison
     name: Garrison
@@ -22,6 +23,7 @@ stations:
     model-name: ic_garrison   # res://assets/bases/<model-name>.glb — supplies all hardpoints via merge
     radius: 90
     max-armor: 2000
+    defense-type-armor: station
     # Fog-of-war vision: an unoccluded sphere the garrison contributes to its team from tick 0.
     vision-sphere-radius: 3600
     radar-signature: 2.5   # a base is seen from far away
@@ -45,6 +47,7 @@ stations:
     description: "Structurally reinforced home garrison — tougher armor, same headquarters role."
     radius: 90
     max-armor: 2500        # IGC Garrison (Str) 25000 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 4500
     radar-signature: 2.5
     abilities: [start, restart]   # still the win-condition base
@@ -66,6 +69,7 @@ stations:
     radius: 64            # IGC Outpost (Hvy) radius (302.5 IGC -> 64 kept-magnitude); close to the
                           # old outpost's 55. The gallery opening is about 36 x 10.5 units at this size.
     max-armor: 667        # IGC 6666 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 2400
     radar-signature: 1.8
     price: 300
@@ -90,6 +94,7 @@ stations:
     description: "A heavy forward garrison — the reinforced outpost tier: thicker armor, longer eyes."
     radius: 64
     max-armor: 1200       # reinforced tier (~1.8x the base outpost's 667)
+    defense-type-armor: station
     vision-sphere-radius: 3000
     radar-signature: 1.8
     research-slots: 1
@@ -110,6 +115,7 @@ stations:
     description: "Ordnance and research hub — unlocks the supremacy weapon and hull tier."
     radius: 62.15        # half the mesh's 124.3 length, so it draws at the size it was modelled (IGC 302.5 -> 64)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 2400
     radar-signature: 2.0
     price: 600
@@ -135,6 +141,7 @@ stations:
     description: "Advanced ordnance hub — the top weapon and hull tier."
     radius: 62.15
     max-armor: 2000        # IGC Supremacy (Adv) 20000 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 3000
     radar-signature: 2.0
     research-slots: 2
@@ -151,6 +158,7 @@ stations:
     description: "Builds and services ships away from the home garrison."
     radius: 111.35       # half the mesh's 222.7 length, so it draws at the size it was modelled (IGC 540 -> 115)
     max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 2400
     radar-signature: 2.0
     price: 100
@@ -176,6 +184,7 @@ stations:
     description: "Dry-dock shipyard — services the heavy capital hull."
     radius: 111.35
     max-armor: 2000        # IGC Shipyard (Dry) 20000 x0.1 kept-magnitude
+    defense-type-armor: station
     vision-sphere-radius: 3000
     radar-signature: 2.0
     research-slots: 1
@@ -194,6 +203,7 @@ stations:
     description: "A ripcord waypoint that pulls friendly ships across the map to a forward line."
     radius: 38.3          # half the mesh's 76.55 length, so it draws at the size it was modelled
     max-armor: 667        # as tough as an Outpost
+    defense-type-armor: station
     vision-sphere-radius: 1800
     radar-signature: 1.8
     price: 350

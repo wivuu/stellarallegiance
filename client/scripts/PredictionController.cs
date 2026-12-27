@@ -710,7 +710,7 @@ public partial class PredictionController : Node3D
             Vec3 fwd = new Vec3(fwdG.X, fwdG.Y, fwdG.Z);
             Vec3 shotDir = FlightModel.SpreadDirection(fwd, weapon.SpreadRad, ShipId, clientTick, barrel);
             Vec3 mp = new Vec3(_renderedPos.X + offG.X, _renderedPos.Y + offG.Y, _renderedPos.Z + offG.Z);
-            Vec3 mv = shotDir * weapon.ProjectileSpeed + _state.Vel;
+            Vec3 mv = weapon.ShotVelocity(shotDir, _state.Vel);
             _shotsOut.Add(
                 new PredictedShot
                 {

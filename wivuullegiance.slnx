@@ -40,6 +40,7 @@
     <Project Path="tests/CrewTest/CrewTest.csproj" />
     <Project Path="tests/CrewStoreTest/CrewStoreTest.csproj" />
     <Project Path="tests/CryptoTest/CryptoTest.csproj" />
+    <Project Path="tests/DamageTest/DamageTest.csproj" />
     <Project Path="tests/EquipmentTest/EquipmentTest.csproj" />
     <Project Path="tests/FactionsTest/FactionsTest.csproj" />
     <Project Path="tests/FlightModelTest/FlightModelTest.csproj" />
@@ -52,6 +53,7 @@
     <Project Path="tests/MineTest/MineTest.csproj" />
     <Project Path="tests/MiningTest/MiningTest.csproj" />
     <Project Path="tests/MissileTest/MissileTest.csproj" />
+    <Project Path="tests/OrdnanceTest/OrdnanceTest.csproj" />
     <Project Path="tests/PublicLobbyTest/PublicLobbyTest.csproj" />
     <Project Path="tests/ReloadTest/ReloadTest.csproj" />
     <Project Path="tests/RescueTest/RescueTest.csproj" />
