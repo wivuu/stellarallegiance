@@ -145,6 +145,14 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         () => hull2.Attributes[GameAttribute.Signature] = 0,
         () => hull2.Attributes.Remove(GameAttribute.Signature)
     );
+    var factionAttributes = stock.Factions.Single().BaseAttributes;
+    double signature = factionAttributes[GameAttribute.Signature];
+    Refuses(
+        "a faction attribute of 0",
+        "must be > 0",
+        () => factionAttributes[GameAttribute.Signature] = 0,
+        () => factionAttributes[GameAttribute.Signature] = signature
+    );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
     Refuses(

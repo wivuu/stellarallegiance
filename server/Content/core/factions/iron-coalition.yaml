@@ -19,7 +19,7 @@ initial-station-id: garrison
 base-attributes:
   max-armor-station: 1.15   # bases 15% tougher
   max-shield-station: 1.15  # INERT — bases carry no shields (authored for fidelity, no consumer)
-  signature: 0.85           # 15% harder to detect
+  signature: 0.85           # DIVIDES, as in Allegiance: ships, stations, probes and mines seen from 18% farther
   max-energy: 1.2           # ×1.2 hull energy pools (Scout 1200 → 1440): energy guns + the cloak run longer
   mining-rate: 0.85         # mines 15% slower
   mining-capacity: 0.75     # 25% smaller ore holds

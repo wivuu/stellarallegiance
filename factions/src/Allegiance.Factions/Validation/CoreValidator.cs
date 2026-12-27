@@ -730,9 +730,7 @@ public static class CoreValidator
             // A tech-only development is off the list once its grants are owned, so one with none is never on it.
             if (dev.TechOnly && dev.GrantedTechs.Count == 0 && dev.GrantedCapabilities.Count == 0)
                 result.Error($"development '{dev.Id}' is tech-only but grants nothing — it could never be researched.");
-            foreach (var (attribute, multiplier) in dev.Attributes)
-                if (!(multiplier > 0) || !double.IsFinite(multiplier))
-                    result.Error($"development '{dev.Id}' attribute {attribute} must be > 0 (got {multiplier}).");
+            CheckAttributes(result, dev.Attributes, $"development '{dev.Id}'");
 
             if (dev.UpgradeScope != UpgradeScope.Single)
                 continue;
@@ -787,6 +785,7 @@ public static class CoreValidator
         {
             CheckTechs(result, techIds, faction.BaseTechs, $"faction '{faction.Id}' base-techs");
             CheckTechs(result, techIds, faction.NoDevTechs, $"faction '{faction.Id}' no-dev-techs");
+            CheckAttributes(result, faction.BaseAttributes, $"faction '{faction.Id}'");
             CheckRequiredRef(result, hullIds, faction.LifepodHullId, $"faction '{faction.Id}' lifepod-hull-id");
 
             if (CheckRequiredRef(result, stationIds, faction.InitialStationId, $"faction '{faction.Id}' initial-station-id"))
@@ -811,6 +810,14 @@ public static class CoreValidator
                 result.Error($"duplicate {kind} id '{id}'.");
         }
         return set;
+    }
+
+    /// <summary>Team multipliers must be positive: signature and ripcord-time divide, so 0 is refused too.</summary>
+    private static void CheckAttributes(ValidationResult result, AttributeModifiers attributes, string context)
+    {
+        foreach (var (attribute, multiplier) in attributes)
+            if (!(multiplier > 0) || !double.IsFinite(multiplier))
+                result.Error($"{context} attribute {attribute} must be > 0 (got {multiplier}).");
     }
 
     private static void CheckTechs(ValidationResult result, HashSet<string> techIds, TechSet techs, string context)

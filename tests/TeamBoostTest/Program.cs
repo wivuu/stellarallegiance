@@ -374,5 +374,83 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     }
 }
 
+// ---- 6. Signature DIVIDES how far off a team is seen, whatever it owns: above 1 = harder to see. ----
+{
+    // How close team 0's scout must come, u, to see a fighter, station, probe and minefield of team 1.
+    float[] SeenFrom(float? signature)
+    {
+        var sim = BootSim(fog: true);
+        if (signature is { } sig)
+        {
+            var attrs = sim.World.TeamAttributes(1).ToArray();
+            attrs[(int)GameAttribute.Signature] = sig;
+            sim.World.SetTeamAttributes(1, attrs);
+        }
+        var eye = Spawn(sim, 1);
+        var enemy = Spawn(sim, 2, team: 1, cls: FlightModel.ClassFighter);
+        (enemy.ProbeAmmo, enemy.ProbeWeaponId) = (1, sim.Content.Weapons.First(w => w.ProbeSightRadius > 0f).WeaponId);
+        (enemy.MineAmmo, enemy.MineWeaponId) = (1, sim.Content.Weapons.First(w => w.MineCloudCount > 0).WeaponId);
+        Park(enemy, default);
+        enemy.HeldInput = new ShipInputState { DropProbe = true, DropMine = true };
+        for (int i = 0; i < 200 && (sim.Probes.Count == 0 || sim.Minefields.Count == 0); i++)
+            sim.Step();
+        enemy.HeldInput = default;
+        var (probe, mines) = (sim.Probes[0], sim.Minefields[0]);
+        probe.ExpireAtTick = mines.ExpireAtTick = uint.MaxValue; // looking takes longer than they last
+        // Far enough apart that the scout only ever looks at one of them.
+        Vec3 station = new(200000f, 0f, 0f),
+            fighter = new(-200000f, 0f, 0f);
+        ulong stationId = sim.World.CreateBase(1, 0, EmptySector, station);
+        while (sim.Tick <= mines.ArmAtTick)
+            sim.Step();
+        var seen = sim.VisionFor(0)!;
+
+        float From(Vec3 at, Func<bool> sees)
+        {
+            float near = 50f,
+                far = 20000f;
+            while (far - near > 2f)
+            {
+                float mid = (near + far) / 2f;
+                for (int i = 0; i < 2 * (int)Simulation.TickHz; i++)
+                {
+                    Park(eye, at + new Vec3(0f, 0f, mid)); // looking away: only its all-round sensors
+                    Park(enemy, fighter);
+                    seen.DiscoveredBases.Remove(stationId);
+                    sim.Step();
+                }
+                // A found station stays on the map, so look for it on the sweep itself.
+                bool found = sees();
+                for (int i = 0; i < (int)Simulation.TickHz && !found; i++)
+                {
+                    sim.Step();
+                    found = sees();
+                }
+                if (found)
+                    near = mid;
+                else
+                    far = mid;
+            }
+            return near;
+        }
+        return
+        [
+            From(fighter, () => seen.VisibleEnemyShips.Contains(enemy.ShipId)),
+            From(station, () => seen.DiscoveredBases.Contains(stationId)),
+            From(probe.Pos, () => seen.VisibleEnemyProbes.Contains(probe.ProbeId)),
+            From(mines.Center, () => seen.VisibleEnemyMines.Contains(mines.FieldId)),
+        ];
+    }
+    var neutral = SeenFrom(1f);
+    var quiet = SeenFrom(1.1f);
+    var iron = SeenFrom(null);
+    foreach (var (i, name) in new[] { "fighter", "station", "probe", "minefield" }.Index())
+        Check(
+            Near(quiet[i] / neutral[i], 1f / 1.1f, 0.02f) && Near(iron[i] / neutral[i], 1f / 0.85f, 0.02f),
+            $"a {name} is seen from {neutral[i]:0} u, {quiet[i]:0} with signature +10%, {iron[i]:0} for Iron (0.85)",
+            $"{name}: neutral {neutral[i]}, +10% {quiet[i]}, Iron {iron[i]}"
+        );
+}
+
 Console.WriteLine(failures == 0 ? "\nAll team boost tests passed." : $"\n{failures} team boost test(s) FAILED.");
 return failures == 0 ? 0 : 1;

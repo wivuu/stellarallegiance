@@ -339,7 +339,9 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 ### Radar Signature (dynamic pipeline)
 A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
 composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking)`. Firing (guns/missiles, decaying window)
+boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking) ÷ team Signature`. The team attribute
+divides, as in Allegiance (Iron's 0.85 = seen from 18% farther), and also applies to the team's stations, probes and
+minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]). Firing (guns/missiles, decaying window)
 and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
 (regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
 the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a
@@ -1202,7 +1204,8 @@ the SAME bits — the client is never guessing a multiplier from local defs.
 | MaxShieldShip, ShieldRegenerationShip, MaxEnergy | the ship's pools | [[Shield]], [[Energy Pool]] |
 | AmmoSpeed, EnergyLifespan | shot speed of ammo guns, shot life or beam length of energy guns: both mean range | `WeaponRules.Boosted`, via `TeamGun` on each side |
 | GunDamage, MissileDamage, MissileTurnRate | damage, seeker turn rate | server |
-| ScanRange, Signature | sight of ships, stations and probes; how loud the team is | server ([[Fog of War]]) |
+| ScanRange | sight of ships, stations and probes | server ([[Fog of War]]) |
+| Signature | DIVIDES how far off the team's ships, stations, probes and mines are seen: above 1 = stealthier | server ([[Radar Signature (dynamic pipeline)]]) |
 | MiningRate, MiningYield, MiningCapacity | harvest speed, credits per load, hold size | server |
 | RipcordTime | DIVIDES the countdown | `WorldRipcordTuning.DelaySeconds` |
 

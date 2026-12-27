@@ -42,7 +42,7 @@ public enum GameAttribute
     /// <summary>Multiplier on sensor/scan detection range.</summary>
     ScanRange,
 
-    /// <summary>Multiplier on detectability (how far away this team's units are seen).</summary>
+    /// <summary>Stealth: DIVIDES how far away this team's ships, stations, probes and mines are seen. Above 1 = harder to see.</summary>
     Signature,
 
     /// <summary>Multiplier on a ship's maximum energy pool (the hull's max-energy), which feeds energy guns and the cloak.</summary>

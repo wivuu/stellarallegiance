@@ -683,7 +683,7 @@ public partial class ResearchTab : Control
             9 => "Ship shield",
             10 => "Ship shield recharge",
             11 => "Scan range",
-            12 => "Signature",
+            12 => "Stealth", // Signature divides how far off the team is seen, so more is quieter
             13 => "Max energy",
             14 => "Ammo gun range",
             15 => "Energy gun range",
