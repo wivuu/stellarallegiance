@@ -719,15 +719,19 @@ public sealed partial class Simulation
         };
     }
 
-    // Is this drone out of the fight? Every BOLT gun it flies must draw ammo (an energy or free gun
-    // can always fire again, so it never counts as dry) and the magazine must be below the cheapest
-    // of them with no ammo pack aboard or loading — AND it carries no missile rack or has emptied it
-    // (a bomber keeps pressing the base until its torpedoes are spent). A drone with no gun at all is
-    // never "dry" (nothing a rearm would fix). The AmmoEnabled kill-switch disables it.
+    // Is this drone out of the fight? A siege hull (a rack that damages bases) is done when the rack is
+    // empty: it never fires guns at a base, so waiting for them to run dry too would leave it circling
+    // the target forever. For any other hull every BOLT gun must draw ammo (an energy or free gun can
+    // always fire again, so it never counts as dry) and the magazine must be below the cheapest of them
+    // with no ammo pack aboard or loading — AND it carries no missile rack or has emptied it. A drone
+    // with no gun at all is never "dry" (nothing a rearm would fix). The AmmoEnabled kill-switch
+    // disables it.
     private bool PigNeedsRearm(ShipSim s)
     {
         if (!AmmoEnabled)
             return false;
+        if (MissileMountFor(s) is (_, WeaponDef rack) && rack.CanDamageBase)
+            return s.MissileAmmo == 0;
         var muzzles = s.Class < ClassMuzzles.Length ? ClassMuzzles[s.Class] : System.Array.Empty<Muzzle>();
         ushort cheapest = 0;
         for (int b = 0; b < muzzles.Length; b++)
@@ -1113,8 +1117,9 @@ public sealed partial class Simulation
         return !enemy.IsPod && last != 0 && tick - last <= PigAggroWindowTicks;
     }
 
-    // PIG pod autopilot (IsPod && IsPig): auto-fly to the nearest friendly base (across the
-    // aleph if it's in another sector), where the dock check despawns it. Never fires.
+    // PIG pod autopilot (IsPod && IsPig): auto-fly to the team's first base (gate by gate if it's in
+    // another sector), where the dock check despawns it. Never fires. The route must be multi-hop: a pod
+    // that can't get home holds its drone's slot for the rest of the match.
     private ShipInputState PodThink(ShipSim me, uint tick)
     {
         Vec3 myPos = me.State.Pos;
@@ -1123,7 +1128,7 @@ public sealed partial class Simulation
         {
             if (home != me.SectorId)
             {
-                if (AlephTo(me.SectorId, home) is World.Gate gate)
+                if (World.NextGateTo(me.SectorId, home) is World.Gate gate)
                     return PigSteerTo(me, myPos, myRot, gate.Pos, 1f);
             }
             else
