@@ -163,7 +163,7 @@
               "string",
               "null"
             ],
-            "description": "Defense table id used to resolve incoming damage against armor."
+            "description": "What kind of armor this hull has: one of DefenseTypes. Weapons scale their damage by it (DamageType). Omitted = every weapon does its plain damage."
           },
           "successor-hull-id": {
             "type": [
@@ -196,7 +196,7 @@
                 ]
               }
             },
-            "description": "Per-slot whitelist of mountable parts: for each EquipmentSlot key (kebab-case, e.g. shield), the part ids that may be mounted there. Replaces the C\u002B\u002B pmEquipment[ET_MAX] part-mask array. The runtime enforces the EQUIPMENT keys (shield / afterburner / cloak): a hull HAS an equipment slot only if it lists that key, and each listed part implicitly allows its whole successor chain (a hull allowed Sm Shield 1 may carry Sm Shield 2/3 once researched). Every listed part must be of the slot\u0027s kind, and the pack key is refused (packs are cargo). Weapon/launcher keys are catalog data; gun and rack mounts keep the hardpoint mount-type gate."
+            "description": "Per-slot whitelist of mountable parts: for each EquipmentSlot key (kebab-case, e.g. shield), the part ids that may be mounted there. Replaces the C\u002B\u002B pmEquipment[ET_MAX] part-mask array. The runtime enforces the EQUIPMENT keys (shield / afterburner / cloak): a hull HAS an equipment slot only if it lists that key, and each listed part implicitly allows its whole successor chain (a hull allowed Sm Shield 1 may carry Sm Shield 2/3 once researched). Every listed part must be of the slot\u0027s kind, and the pack key is refused (packs are cargo). Weapon/launcher keys are catalog data; guns and racks go by Accepts and the hardpoint\u0027s mount type."
           },
           "abilities": {
             "type": "array",
@@ -390,6 +390,19 @@
                   ],
                   "description": "Which weapon category a pilot may assign to this Weapon mount (mount: gun|missile|any). Null = derive from the bound weapon: a gun stays a gun mount, a missile rack stays a missile mount, an EMPTY mount accepts either. Authored mainly to type an empty mount (the mesh HP_ node carries no gun/missile distinction) or to opt a bound mount out of the restriction (any)."
                 },
+                "accepts": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "Weapon and Turret only: the mount families this one mount takes, instead of the hull\u0027s own list (Accepts). Null = the hull\u0027s list."
+                },
                 "slew-deg": {
                   "type": [
                     "number",
@@ -409,6 +422,16 @@
               "additionalProperties": false
             },
             "description": "Local-space mount points (weapon muzzles, engine nozzles, lights) the client renders from."
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The mount families (MountFamily) this hull\u0027s guns, racks and turret stations may be swapped for, e.g. [standard-gun, nanite, mrm-rack]. A hardpoint\u0027s own accepts replaces it for that mount. Omitted = no restriction: anything of the mount\u0027s type fits."
           },
           "default-cargo": {
             "type": "array",
@@ -720,7 +743,14 @@
               "number",
               "null"
             ],
-            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; \u003E1 strong vs shields, \u003C1 weak. Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
           },
           "id": {
             "type": "string",
@@ -851,7 +881,7 @@
               "string",
               "null"
             ],
-            "description": "Defense table id used to resolve incoming damage against the shield."
+            "description": "What kind of shield this is: one of DefenseTypes. Weapons scale their damage to it (DamageType). Omitted = plain damage."
           },
           "recharge-delay": {
             "type": "number",
@@ -890,7 +920,14 @@
               "number",
               "null"
             ],
-            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; \u003E1 strong vs shields, \u003C1 weak. Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
           },
           "id": {
             "type": "string",
@@ -1057,7 +1094,14 @@
               "number",
               "null"
             ],
-            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; \u003E1 strong vs shields, \u003C1 weak. Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
           },
           "id": {
             "type": "string",
@@ -1224,7 +1268,14 @@
               "number",
               "null"
             ],
-            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; \u003E1 strong vs shields, \u003C1 weak. Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
           },
           "id": {
             "type": "string",
@@ -1401,7 +1452,14 @@
               "number",
               "null"
             ],
-            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; \u003E1 strong vs shields, \u003C1 weak. Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
           },
           "id": {
             "type": "string",
@@ -1593,14 +1651,14 @@
               "string",
               "null"
             ],
-            "description": "Defense table id used to resolve incoming damage against armor."
+            "description": "What kind of armor this station has: one of DefenseTypes. Weapons that can damage bases scale by it (DamageType). Omitted = plain damage."
           },
           "defense-type-shield": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Defense table id used to resolve incoming damage against shield."
+            "description": "What kind of shield this station has: one of DefenseTypes (stations have no shields yet, so the runtime reads nothing from it)."
           },
           "abilities": {
             "type": "array",
@@ -2147,7 +2205,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this missile\u0027s warhead deals."
+            "description": "The kind of damage the warhead does, direct hit and splash; references a DamageType. Omitted = plain damage, the same against everything."
           },
           "directional": {
             "type": "boolean",
@@ -2227,7 +2285,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2308,7 +2366,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this mine deals."
+            "description": "The kind of damage this mine does; references a DamageType. Omitted = plain damage, the same against everything."
           },
           "cloud-radius": {
             "type": "number",
@@ -2369,7 +2427,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2488,7 +2546,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2654,7 +2712,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2769,7 +2827,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2884,7 +2942,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this expendable counts as when it deals or absorbs damage."
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for probes, the only kind that can be shot. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -2977,7 +3035,7 @@
               "string",
               "null"
             ],
-            "description": "Damage-type category this projectile counts as when it deals damage (not currently used by the runtime)."
+            "description": "The kind of damage a shot does; references a DamageType. Omitted = plain damage, the same against everything."
           },
           "bolt": {
             "type": [
@@ -3049,6 +3107,41 @@
         "additionalProperties": false
       },
       "description": "The weapon-bolt/projectile definition catalog."
+    },
+    "defense-types": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "The kinds of armor and shield there are: what a defense-type can name, and the columns of the damage table (DamageTypes). At most 255; the position is the runtime id."
+    },
+    "damage-types": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id a damage-type refers to (kebab-case, e.g. \u0022gat\u0022)."
+          },
+          "versus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Damage multiplier by defense type (e.g. { heavy: 0.5, station: 0 }); 0 = no effect. A defense type left out takes the plain damage (1). A healing gun\u0027s repairs scale the same way."
+          }
+        },
+        "description": "One row of the damage table: how much a kind of damage does to each kind of target. Projectiles, missiles and mines name one as their damage-type; hulls, shields, stations and probes name one of DefenseTypes. Mirrors the C\u002B\u002B damage constants (GetDamageConstant, igc.h:2751).",
+        "additionalProperties": false
+      },
+      "description": "The damage table, one row per kind of damage."
     },
     "factions": {
       "type": "array",

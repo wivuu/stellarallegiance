@@ -91,26 +91,26 @@ namespace StellarAllegiance.Shared
         // Turret stations only (0 on every other kind): visual size multiplier on the gun the client
         // draws here (`turret-size` in hulls.yaml, default 1). The barrel AND the visible start of its
         // bolts scale with it (client TurretBarrelView.LengthFor); the sim never reads it.
-        // Streamed LAST in the hardpoint record.
         public float TurretSize;
 
-        // THE mount-compatibility rule, shared so the hangar UI (LoadoutState.Compatible) and the
-        // server's ResolveLoadout accept exactly the same swaps: dispensers never mount on a
-        // hardpoint (they ride cargo — D8), a NonMountable mount takes nothing at all (it isn't a
-        // loadout slot), and a typed mount only takes its own category. A missile on a gun mount
-        // (or a gun on a missile mount) is rejected on both sides. CATEGORY is the only gate today:
-        // any gun fits any gun mount and any rack any missile mount, on every hull (IGC's partMasks
-        // are not modelled). YAML-authored per-ship restrictions are planned (.PLAN/README.md →
-        // Per-ship part restrictions) and belong HERE, so the hangar and the server keep agreeing.
-        public static bool MountAccepts(WeaponMountKind mount, WeaponKind kind) =>
-            (kind.IsGun() || kind == WeaponKind.Missile)
-            && mount switch
+        // Weapon + Turret hardpoints: the part families this mount takes, one WeaponDef.FamilyBit each
+        // (`accepts:` in hulls.yaml). 0 = no restriction: anything of the right category fits.
+        public uint AcceptMask;
+
+        // THE mount rule. Everything that puts a weapon on a mount asks here, so the hangar never offers what
+        // the server would refuse: the hangar, the spawn loadout, turret stations, salvage pickup and the
+        // content validator. The part must be of the mount's category, and of a family the mount takes.
+        // Dispensers never mount (they ride cargo), and a NonMountable mount takes nothing.
+        public bool Takes(WeaponDef w) =>
+            (w.Kind.IsGun() || w.Kind == WeaponKind.Missile)
+            && Mount switch
             {
-                WeaponMountKind.Gun => kind.IsGun(),
-                WeaponMountKind.Missile => kind == WeaponKind.Missile,
+                WeaponMountKind.Gun => w.Kind.IsGun(),
+                WeaponMountKind.Missile => w.Kind == WeaponKind.Missile,
                 WeaponMountKind.NonMountable => false,
                 _ => true,
-            };
+            }
+            && (AcceptMask == 0 || (AcceptMask & w.FamilyBit) != 0);
     }
 
     // One per ship class. ClassId is a raw byte (independent of the ShipClass enum) so new
@@ -248,6 +248,9 @@ namespace StellarAllegiance.Shared
         // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none.
         public float RipcordCost;
 
+        // What kind of armor this hull has: an index into every WeaponDef.DamageVs row.
+        public byte DefenseType = WeaponRules.PlainDefense;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -273,14 +276,46 @@ namespace StellarAllegiance.Shared
         // in how a shot travels.
         public static bool IsGun(this WeaponKind kind) => kind is WeaponKind.Bolt or WeaponKind.Beam;
 
-        // Would a hit of `damage` destroy a ship with this much shield and hull left? (Simulation.ApplyDamage's
-        // rule: the shield takes what it can, the rest reaches the hull.)
-        public static bool Kills(float damage, float shieldMult, float shield, float health)
+        // The defense type of a target that names none: every weapon does its plain damage to it.
+        public const byte PlainDefense = byte.MaxValue;
+
+        // What this weapon's damage is multiplied by against a target of this defense type: the damage table
+        // (damage.yaml). 1 for a target or a weapon the table doesn't cover. A healing gun's repairs scale too.
+        public static float Against(this WeaponDef w, byte defenseType) =>
+            defenseType < w.DamageVs.Length ? w.DamageVs[defenseType] : 1f;
+
+        // One hit on a shielded hull, as in Allegiance: the shield takes what it can, and what is left of the
+        // damage goes on to the hull. Each layer has its own multiplier; a shield one of 0 stops the hit dead.
+        // Takes the damage out of `shield` and returns what the hull loses.
+        public static float Hit(float damage, float vsShield, float vsHull, ref float shield)
         {
-            if (shield > 0f && shieldMult > 0f)
-                damage -= shield / shieldMult;
-            return damage >= health;
+            if (shield > 0f)
+            {
+                float onShield = damage * vsShield;
+                if (onShield <= shield)
+                {
+                    shield -= onShield;
+                    return 0f;
+                }
+                damage -= shield / vsShield;
+                shield = 0f;
+            }
+            return damage * vsHull;
         }
+
+        // Would a hit of `damage` by this weapon destroy a ship with this much shield and hull left?
+        public static bool Kills(
+            this WeaponDef w,
+            float damage,
+            EquipmentDef? shieldPart,
+            float shield,
+            ShipClassDef hull,
+            float health
+        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield) >= health;
+
+        // The multiplier against a ship's shield: the table's, times the weapon's own.
+        public static float VsShield(this WeaponDef w, EquipmentDef? shieldPart) =>
+            w.ShieldMult * w.Against(shieldPart?.DefenseType ?? PlainDefense);
 
         // What is left of a beam's damage (0..1) this far from the gun: all of it up to BeamFullRange, then evenly
         // less down to nothing at BeamRange. BeamView's shader dims the light by the same rule.
@@ -396,8 +431,8 @@ namespace StellarAllegiance.Shared
         public float ProbeSightRadius; // probe: u radius of the team vision sphere the deployed probe grants
         public float ProbeLifespanSec; // probe: seconds before the deployed probe expires
 
-        // Damage vs an energy shield relative to hull (1 = equal, >1 strong, <1 weak). Streamed
-        // after the probe block so the blocks above stay byte-stable.
+        // Extra multiplier on this weapon's damage to shields, on top of the damage table's (DamageVs).
+        // Streamed after the probe block so the blocks above stay byte-stable.
         public float ShieldMult = 1f;
 
         // What this gun's shots look like (visual only), authored as the projectile's `bolt:` block
@@ -485,6 +520,18 @@ namespace StellarAllegiance.Shared
 
         [WireIgnore]
         public float ProbeRipcordRecharge;
+
+        // The one bit of this part's mount family (HardpointDef.AcceptMask). 0 = it names none, so it only fits
+        // mounts that take anything.
+        public uint FamilyBit;
+
+        // This weapon's row of the damage table (damage.yaml), indexed by the target's defense type; read it
+        // through WeaponRules.Against. Empty = plain damage, the same against everything.
+        public float[] DamageVs = System.Array.Empty<float>();
+
+        // Probe dispensers only: the deployed probe's own defense type.
+        [WireIgnore]
+        public byte ProbeDefenseType = WeaponRules.PlainDefense;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored
@@ -569,6 +616,7 @@ namespace StellarAllegiance.Shared
         public float MaxStrength;
         public float RegenRate; // points per second
         public float RechargeDelaySec;
+        public byte DefenseType = WeaponRules.PlainDefense; // the shield's own index into WeaponDef.DamageVs
 
         // --- Afterburner (SlotAfterburner): extra forward force at full power, in hull mass × accel units
         // (boosted top speed = MaxSpeed × (1 + AbThrust / (Mass × Accel))), the power ramps per second, and the
@@ -643,6 +691,11 @@ namespace StellarAllegiance.Shared
         // Ripcord-time multiplier when a ship ripcords to this base (1 = the world's base delay).
         // 0 = this base is not a ripcord destination.
         public float RipcordMult;
+
+        // What kind of armor this base has: an index into every WeaponDef.DamageVs row. Server-only: the
+        // client sees the damage, never works it out.
+        [WireIgnore]
+        public byte DefenseType = WeaponRules.PlainDefense;
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----

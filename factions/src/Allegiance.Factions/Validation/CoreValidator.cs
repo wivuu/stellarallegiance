@@ -36,6 +36,8 @@ public static class CoreValidator
         ValidateLaunchers(result, core);
         ValidateFuelAndCargo(result, core);
         ValidateBoltLooks(result, core);
+        ValidateDamageTable(result, core);
+        ValidateMountFamilies(result, core);
         ValidateCrossReferences(result, core, partIds, projectileIds, expendableIds, partById);
         ValidateStations(result, core, techIds, stationIds, droneIds);
         ValidateDevelopments(result, core);
@@ -583,6 +585,82 @@ public static class CoreValidator
                 if (value is not { Length: 6 } || !IsHexColor(value))
                     result.Error($"{ctx} {key} '{value}' must be a 6-digit hex string (RRGGBB, no '#').");
             }
+        }
+    }
+
+    // The damage table's own numbers, and everything that names one of its rows or columns.
+    private static void ValidateDamageTable(ValidationResult result, Core core)
+    {
+        var defenseTypes = BuildIdSet(result, "defense-type", core.DefenseTypes);
+        var damageTypes = BuildIdSet(result, "damage-type", core.DamageTypes.Select(d => d.Id));
+        if (core.DefenseTypes.Count > byte.MaxValue)
+            result.Error($"{core.DefenseTypes.Count} defense-types — the runtime id is a byte, so 255 at most.");
+        foreach (var type in core.DamageTypes)
+        foreach (var (defense, multiplier) in type.Versus)
+        {
+            CheckRef(result, defenseTypes, defense, $"damage-type '{type.Id}' versus");
+            if (!(multiplier >= 0 && double.IsFinite(multiplier)))
+                result.Error($"damage-type '{type.Id}' versus {defense} must be >= 0 (got {multiplier}).");
+        }
+
+        foreach (var hull in core.Hulls)
+            CheckRef(result, defenseTypes, hull.DefenseType, $"hull '{hull.Id}' defense-type");
+        foreach (var shield in core.Shields)
+            CheckRef(result, defenseTypes, shield.DefenseType, $"{Describe(shield)} defense-type");
+        foreach (var station in core.Stations)
+        {
+            CheckRef(result, defenseTypes, station.DefenseTypeArmor, $"station '{station.Id}' defense-type-armor");
+            CheckRef(result, defenseTypes, station.DefenseTypeShield, $"station '{station.Id}' defense-type-shield");
+        }
+        foreach (var expendable in core.AllExpendables())
+            CheckRef(result, defenseTypes, expendable.DefenseType, $"expendable '{expendable.Id}' defense-type");
+
+        foreach (var projectile in core.Projectiles)
+            CheckRef(result, damageTypes, projectile.DamageType, $"projectile '{projectile.Id}' damage-type");
+        foreach (var missile in core.Missiles)
+            CheckRef(result, damageTypes, missile.DamageType, $"missile '{missile.Id}' damage-type");
+        foreach (var mine in core.Mines)
+            CheckRef(result, damageTypes, mine.DamageType, $"mine '{mine.Id}' damage-type");
+    }
+
+    // Mount families: only what sits on a mount has one, and a hull can only take a family some part has. (Whether
+    // a default weapon fits its own mount is ContentValidator's check, by the runtime's own rule.)
+    private static void ValidateMountFamilies(ValidationResult result, Core core)
+    {
+        var families = core.MountFamilies();
+        if (families.Count > 32)
+            result.Error($"{families.Count} mount families — the runtime masks hold 32.");
+
+        var missileIds = core.Missiles.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var part in core.AllParts())
+            if (
+                !string.IsNullOrEmpty(part.MountFamily)
+                && part is not Weapon
+                && !(part is Launcher rack && missileIds.Contains(rack.ExpendableId ?? ""))
+            )
+                result.Error($"{Describe(part)} has a mount-family, but only guns and missile racks go on a mount.");
+
+        foreach (var hull in core.Hulls)
+        {
+            CheckFamilies(hull.Accepts, $"hull '{hull.Id}' accepts");
+            foreach (var hp in hull.Hardpoints)
+            {
+                if (hp.Accepts is null)
+                    continue;
+                string ctx = $"hull '{hull.Id}' hardpoint kind={hp.Kind} index {hp.Index} accepts";
+                if (hp.Kind is not (RuntimeHardpointKind.Weapon or RuntimeHardpointKind.Turret))
+                    result.Error($"{ctx}: that key belongs on `kind: weapon` and `kind: turret` entries only.");
+                if (hp.Accepts.Count == 0)
+                    result.Error($"{ctx} is empty — list the families, or drop the key to use the hull's list.");
+                CheckFamilies(hp.Accepts, ctx);
+            }
+        }
+
+        void CheckFamilies(List<string> accepts, string ctx)
+        {
+            foreach (var family in accepts)
+                if (!families.Contains(family))
+                    result.Error($"{ctx} names '{family}', which is no gun's or rack's mount-family.");
         }
     }
 

@@ -183,7 +183,7 @@ public sealed partial class Simulation
                 float dmg = w.BlastPower * mult * FlightModel.Dt;
                 if (dmg <= 0f)
                     continue;
-                ApplyDamage(s, dmg, tick, w.ShieldMult, field.OwnerClientId);
+                ApplyDamage(s, dmg, tick, w, field.OwnerClientId);
 
                 // Rate-limited hit-FX ping: a small explosion + pop at the nearest cosmetic
                 // mine (a mine "near you" going off). Doesn't deplete anything.

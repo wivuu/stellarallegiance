@@ -93,7 +93,7 @@ const byte Scout = 0;
 const byte NoCrew = Simulation.NoCrewClass;
 const uint GatGun1 = 0;
 const uint GatGun2 = 1; // tech-gated behind gat-2
-const uint MiniGun1 = 9;
+const uint AutoCan1 = 12; // the other gun the bomber's stations take
 const uint SeekerRack1 = 3; // a rack: rejected on a gun station
 const uint CounterDispenser = 6; // a dispenser: never mountable
 
@@ -395,9 +395,9 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
     // check here is the "different hull" edge: re-advertising the SAME hull keeps them seated.)
     Intent(sim, 1, 0, Bomber);
     Seat(sim, 2, 0, 1, 1, 0);
-    Intent(sim, 1, 0, Bomber, (0, MiniGun1));
+    Intent(sim, 1, 0, Bomber, (0, AutoCan1));
     Check(
-        SeatsOf(sim, 2).SequenceEqual(new[] { (1, 0) }) && CrewOf(sim, 1)!.SeatWeaponIds[0] == MiniGun1,
+        SeatsOf(sim, 2).SequenceEqual(new[] { (1, 0) }) && CrewOf(sim, 1)!.SeatWeaponIds[0] == AutoCan1,
         "re-advertising the SAME hull re-resolves the guns and keeps the gunners seated",
         "a gun swap threw the crew out of their seats"
     );
@@ -406,7 +406,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
 // ---- 6. Turret gun resolution ------------------------------------------------------------------
 {
     var sim = BootSim(6);
-    Intent(sim, 1, 0, Bomber, (0, GatGun2), (1, MiniGun1));
+    Intent(sim, 1, 0, Bomber, (0, GatGun2), (1, AutoCan1));
     var crew = CrewOf(sim, 1)!;
     Check(
         crew.SeatWeaponIds[0] == GatGun1,
@@ -414,7 +414,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         $"a tech-locked pick stuck (station 0 = {crew.SeatWeaponIds[0]})"
     );
     Check(
-        crew.SeatWeaponIds[1] == MiniGun1,
+        crew.SeatWeaponIds[1] == AutoCan1,
         "...per seat: the legal swap on the OTHER station still applies",
         $"the legal swap was collateral damage (station 1 = {crew.SeatWeaponIds[1]})"
     );
@@ -646,7 +646,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
 // ---- 12. Frame shapes ---------------------------------------------------------------------------
 {
     var sim = BootSim(12);
-    Intent(sim, 1, 0, Bomber, (1, MiniGun1));
+    Intent(sim, 1, 0, Bomber, (1, AutoCan1));
     Seat(sim, 2, 0, 1, 1, 1);
 
     var docked = Frames.Crew(sim, 0);
@@ -661,7 +661,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
     );
     Check(
         docked.Ships[0].Seats[0] is { SeatIndex: 0, WeaponId: GatGun1, GunnerId: -1 }
-            && docked.Ships[0].Seats[1] is { SeatIndex: 1, WeaponId: MiniGun1, GunnerId: 2 },
+            && docked.Ships[0].Seats[1] is { SeatIndex: 1, WeaponId: AutoCan1, GunnerId: 2 },
         "...seats stream in station order with the resolved gun and the gunner (-1 = open)",
         "the crew frame's seat rows are wrong"
     );
@@ -682,7 +682,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
     var loadouts = Frames.ShipLoadouts(sim);
     var row = loadouts.Ships.FirstOrDefault(r => r.ShipId == ship.ShipId);
     Check(
-        row.ShipId == ship.ShipId && row.TurretWeaponIds.SequenceEqual(new[] { GatGun1, MiniGun1 }),
+        row.ShipId == ship.ShipId && row.TurretWeaponIds.SequenceEqual(new[] { GatGun1, AutoCan1 }),
         "the crewed ship gets a MsgShipLoadout row carrying its per-station guns",
         "the turret swap never reached the ship-loadout table"
     );

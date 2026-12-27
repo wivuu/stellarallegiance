@@ -511,7 +511,7 @@ public sealed partial class Simulation
         {
             if (h.Kind != HardpointKind.Weapon)
                 continue;
-            if (WeaponIdAt(s, b) == HardpointDef.NoWeapon && HardpointDef.MountAccepts(h.Mount, w.Kind))
+            if (WeaponIdAt(s, b) == HardpointDef.NoWeapon && h.Takes(w))
             {
                 barrel = b;
                 break;

@@ -181,31 +181,12 @@ YAML, so it lands in the existing seams without rework.
   ripcord probe, scaled per hull and per target. It drops the cloak, and any control input cancels it. Suite:
   `tests/RipcordTest`. Detail: [`GLOSSARY.md` → *Ripcord*](../GLOSSARY.md).
   - ☐ Voice lines wait for the decision on issue #105.
-- ☐ **[M] Per-ship part restrictions** — let YAML flexibly restrict which guns and missile racks fit
-  which ships, e.g. scouts can't carry bomber missiles and the nanite is scout-only. Today the
-  weapon's CATEGORY is the only gate (`HardpointDef.MountAccepts`, `shared/Defs.cs:97`: any gun fits
-  any gun mount, any rack any missile mount), so a Scout can mount the SRM Anti-Base rack (mass 4
-  inside its 5 free payload, no tech) and fly the match-ending ordnance on the fastest hull, and any
-  gun-mounted hull can carry the nanite.
-  - Suggested shape: named **mount families**, Allegiance's part masks with names instead of bits.
-    In IGC a gun fits a hardpoint when `weapon.partMask & hardpoint.partMask` is non-zero. Here each
-    part lists `families:`, a hull lists what its mounts `accept:` (a hull-wide default plus
-    per-hardpoint overrides), and a part fits when the two intersect. Unauthored = today's open
-    behaviour, so hulls opt in one at a time; stock values come from the IGC (`weapons.yaml` already
-    records each gun's mask).
-  - One rule for every consumer: the hangar (`LoadoutState.Compatible`), `ResolveLoadout`, salvage
-    pickup (a gun needs a *compatible* empty mount), turret stations (`ResolveTurretWeapon`), and
-    ContentValidator (refuse a tier successor that drops a family its predecessor had, or an
-    authored default that doesn't fit its own mount). Families ride `MsgDefs` (one protocol bump).
-  - ✅ **Equipment slots already got their own, narrower restriction** (2026-09-27, branch
-    equipment-energy-ammo — see *Shields & afterburners as equipment* above): a hull's
-    `allowed-parts` (keys `shield`/`afterburner`/`cloak`) lists exactly which parts each slot takes,
-    with a listed part's successor chain implicitly allowed. That is the same per-hull `pmEquipment`
-    replacement this item used to flag as unused (`Hull.cs`) — it is used now, but only for the
-    three equipment slots. Guns and missile racks are UNCHANGED: still gated by mount CATEGORY only,
-    still this item's open scope.
-  - *Replaces the open mount model (`launchers.yaml` note D3, reworded 2026-09-27); LoadoutTest
-    scenario 2 (a Quickfire rack on the Scout) pins today's behaviour and flips to a reject.*
+- ✅ **[M] Per-ship part restrictions** (2026-12-27, issue #136, protocol 51) — each gun and rack names one
+  `mount-family` (Allegiance's part masks with names), and a hull lists what its mounts take in `accepts`,
+  with per-hardpoint overrides. Stock values are Allegiance's: the ER Nanite is Scout-only, the SRM Anti-Base
+  Bomber-only, the Lt Interceptor flies Mini-Guns only. The Scout does take the Seeker and Quickfire racks,
+  as in Allegiance. Suite: `tests/LoadoutTest` §4c. Detail:
+  [`GLOSSARY.md` → *Mount Family*](../GLOSSARY.md).
 - ✅ **[L] Shields & afterburners as equipment** (2026-09-27, branch equipment-energy-ammo). Shield
   and afterburner are per-ship equipment parts picked in the hangar, not fixed hull stats: a hull's
   `allowed-parts` declares which slots it has (a listed part's successor tiers are implicitly
@@ -275,20 +256,10 @@ YAML, so it lands in the existing seams without rework.
     a ship (re)equips. Vision multiplies each target's captured signature
     (`Simulation.Vision.cs`), so fog decides who sees a cloaked ship without new vision code; the
     equipment PR's `tests/FogTest` additions cover the eyeball tier and the cloaked-after-clamp case.*
-- ☐ **[M] Damage types vs armor classes** — Allegiance's damage model: every bolt, missile and mine
-  carries a damage type, every hull, shield and station a defense type, and a damage-constant table
-  (up to 20 × 20) scales each hit (`GetDamageConstant`, `Allegiance/src/Igc/igc.h:2751`). The table
-  is how Allegiance tunes who can hurt what: anti-base ordnance vs stations, light guns vs heavy
-  hulls, how much a nanite bolt repairs.
-  - Import the table from `PCore014.igc`'s constants record, and each item's damage/defense type
-    with its part data; one lookup in `ApplyDamage` (`Simulation.cs:157`) and `ApplyBaseDamage`
-    (`Simulation.Firing.cs:339`).
-  - Precursor to capital ships, carriers and *Base capture*'s Troop Transports balancing sanely.
-  - *The fields exist on the factions model (`DamageType`: `Projectile.cs:28`,
-    `Expendables/Missile.cs:46`, `Expendables/Mine.cs:16`; `DefenseType`: `Hull.cs:71`,
-    `Parts/Shield.cs:13`, `Station.cs:45/48`), but no YAML sets them and the sim reads none. Base
-    damage is a `can-damage-base` bool (`shared/Defs.cs:236`) and the shield interaction a
-    per-weapon `shield-damage-multiplier`; both would fall out of the table.*
+- ✅ **[M] Damage types vs armor classes** (2026-12-27, issue #136, protocol 51) — Allegiance's damage
+  table in `server/Content/core/damage.yaml`: what each weapon does to each kind of hull, shield, station and
+  probe, repairs included. Suite: `tests/DamageTest`. Detail:
+  [`GLOSSARY.md` → *Damage Table*](../GLOSSARY.md).
 - ✅ **[XS] Name the focused target** (2026-09-26, issue #97, PR #99) — shipped as the richer panel
   rather than the one-label fix: the **Target Pane**, docked right of the minimap, renders the
   Tab-focused target's real model beside a per-kind readout — a ship's pilot, class, hull/shield bars,

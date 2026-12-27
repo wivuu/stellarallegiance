@@ -350,9 +350,9 @@ public sealed partial class Simulation
                 // hit + base hit here; the splash inherits it inside ApplyBlast off the same mis.Team).
                 float md = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
                 if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
-                    ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w.ShieldMult, mis.OwnerClientId); // end-of-step death pass resolves 0 health
+                    ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
-                    ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, mis.OwnerClientId); // blast never touches the base
+                    ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // blast never touches the base
                 ApplyBlast(mis.Team, mis.OwnerClientId, w, hitPos, hitShip, shipGrid, tick, mis.SectorId);
                 Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, hitPos)); // impact
                 (remove ??= new()).Add(mis);
@@ -413,7 +413,7 @@ public sealed partial class Simulation
             if (d > w.BlastRadius)
                 continue;
             float f = d <= fuseR ? 1f : (fuseR / d) * (fuseR / d);
-            DamageProbe(p, w.BlastPower * f * md, tick);
+            DamageProbe(p, w.BlastPower * f * md, tick, w);
         }
 
         if (shipGrid is null)
@@ -438,7 +438,7 @@ public sealed partial class Simulation
                 if (d > w.BlastRadius)
                     continue;
                 float falloff = d <= fuseR ? 1f : (fuseR / d) * (fuseR / d);
-                ApplyDamage(s, w.BlastPower * falloff * md, tick, w.ShieldMult, attackerClientId); // end-of-step death pass resolves 0 health
+                ApplyDamage(s, w.BlastPower * falloff * md, tick, w, attackerClientId); // end-of-step death pass resolves 0 health
             }
         }
     }

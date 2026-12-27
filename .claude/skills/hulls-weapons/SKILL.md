@@ -14,7 +14,9 @@ is the hands-on reference for the content files that define what a ship *is* and
 | File | Defines | Wire id |
 |------|---------|---------|
 | `hulls.yaml` | playable ships + escape pod: flight stats, payload, hardpoint bindings, default cargo, equipment slots (`allowed-parts`/`preferred-parts`), energy/ammo pools | `class-id` |
-| `weapons.yaml` | guns (cannons): damage via projectile, cadence, spread, mass, `shield-damage-multiplier`, `ammo-per-shot`/`energy-per-shot` | `weapon-id` |
+| `weapons.yaml` | guns (cannons): damage via projectile, cadence, spread, mass, `mount-family`, `ammo-per-shot`/`energy-per-shot` | `weapon-id` |
+| `projectiles.yaml` | the bolt each gun fires: damage (`power`), speed, `damage-type`, look | — |
+| `damage.yaml` | the damage table: what each `damage-type` does to each `defense-type` | — |
 | `launchers.yaml` | missile racks + chaff/mine/probe dispensers: magazine (`amount`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
 | `expendables.yaml` | the payloads a launcher fires: missiles/mines/decoys/probes — ballistics, `mass`, `cargo-id`, `can-damage-base` — plus `fuels:` (fuel pods) and `ammo-packs:` (both pure cargo, no launcher; auto-load into the tank/magazine when it runs dry; at most ONE ammo-pack entry — ContentValidator refuses a second) | `cargo-id` (dispensed kinds) |
 | `equipment.yaml` | the shield/afterburner/cloak PARTS a hull's `allowed-parts` may pick from — one per-ship slot each, no payload cost | `EquipmentDef.EquipmentId` (catalog position) |
@@ -32,7 +34,7 @@ table blindly after edits):
 |----|-------|------|--------------|
 | 0/1/2 | PW Gat Gun 1/2/3 — the all-round gun | weapons | 1 |
 | 9/10/11 | PW Mini-Gun 1/2/3 — rapid-fire | weapons | 1 |
-| 12/13/14 | PW AutoCan 1/2/3 — heavy assault gun (AP: `shield-damage-multiplier` 0.5) | weapons | 1 |
+| 12/13/14 | PW AutoCan 1/2/3 — heavy assault gun | weapons | 1 |
 | 15/16/17 | ER Nanite 1/2/3 — the **healing** gun | weapons | 2 |
 | 3/18/19 | MRM Seeker 1/2/3 | launchers | 4 |
 | 4/20/21 | MRM Quickfire 1/2/3 | launchers | 2 |
@@ -71,13 +73,32 @@ hardpoints:
   ASSIGNABLE mount, author an entry with `mount:` (and no `weapon-id`).
 - **Mount types** (loadout gate): every weapon mount has a type — **gun** (Bolt only), **missile**
   (racks only), **any**, or **non-mountable** (accepts nothing, hidden) — enforced identically by
-  the hangar filter and the server's `ResolveLoadout` (`HardpointDef.MountAccepts`). Default derives
+  the hangar filter and the server's `ResolveLoadout` (`HardpointDef.Takes`). Default derives
   from the bound weapon (gun → gun mount, rack → missile mount); an UNAUTHORED empty mesh mount →
   **non-mountable**. Author `mount: gun|missile|any` on the entry to type it — the only way to
   expose an EMPTY mount (mesh HP_ nodes carry no gun/missile distinction):
   `- { kind: weapon, index: 1, mount: missile }` (no `weapon-id` = empty, assignable in the hangar).
   A `mount:` contradicting the bound weapon, or a `successor-part-id` that would change a
   weapon's category at tier migration, refuses boot.
+- **Mount families** (which guns and racks): each gun and rack names one `mount-family`, and a hull lists the
+  families its mounts and turret stations take in `accepts`; a hardpoint's own `accepts` replaces that list for
+  one mount. No `accepts` = anything of the mount's type. A new weapon line needs a family, and every hull
+  that should carry it must list it. A default weapon its mount doesn't take refuses boot. The values are
+  Allegiance's part masks; `--dump hulls` and `--dump parts` in the `igc-format` skill print them.
+  ```yaml
+  accepts: [standard-gun, mrm-rack, dumbfire-rack]
+  hardpoints:
+    - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }
+  ```
+
+## Damage and armor types
+
+A weapon's damage is its shot's `power` × the damage table (`damage.yaml`): the shot's `damage-type` (on the
+projectile, missile or mine) against the target's `defense-type` (hull, shield part, probe; stations use
+`defense-type-armor`). 0 = no effect, a pair left out = 1, and a weapon or target that names no type is plain
+damage. A new weapon should name a row: the table already has one for every Iron weapon, including those not
+imported yet. A `can-damage-base` weapon whose row is 0 against every station refuses boot. Give each tier of a
+line the same row. GLOSSARY "Damage Table"; suite `tests/DamageTest`.
 
 ## Equipment slots (shield / afterburner / cloak)
 

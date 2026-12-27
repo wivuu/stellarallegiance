@@ -72,6 +72,8 @@ public static class FactionsContentProjection
             .Stations.Select(s => ProjectStationCatalog(s, techIdx, SuccessorBaseType(s.SuccessorStationId)))
             .ToList();
 
+        var combat = new CombatIds(core);
+
         // Weapon-ids that are MISSILE RACKS (a launcher whose expendable is a missile), for the
         // hardpoint mount-type resolution: an un-authored `mount:` derives from the bound weapon
         // (rack -> missile mount, anything else bound -> gun mount, empty -> any).
@@ -92,7 +94,9 @@ public static class FactionsContentProjection
         var equipIdByPartId = new Dictionary<string, ushort>(StringComparer.Ordinal);
         for (int i = 0; i < equipmentParts.Count; i++)
             equipIdByPartId[equipmentParts[i].Id] = (ushort)i;
-        var equipment = equipmentParts.Select((p, i) => ProjectEquipment(p, (ushort)i, techIdx, equipIdByPartId)).ToList();
+        var equipment = equipmentParts
+            .Select((p, i) => ProjectEquipment(p, (ushort)i, techIdx, equipIdByPartId, combat))
+            .ToList();
 
         var ships = core
             .Hulls.Where(h => h.ClassId is not null)
@@ -104,7 +108,8 @@ public static class FactionsContentProjection
                     rackWeaponIds,
                     world.Turret.DefaultSlewDeg,
                     partById,
-                    equipIdByPartId
+                    equipIdByPartId,
+                    combat
                 )
             )
             .ToList();
@@ -125,7 +130,7 @@ public static class FactionsContentProjection
         // catches a duplicate weapon id shared between the two).
         var weapons = core
             .Weapons.Where(w => w.WeaponId is not null)
-            .Select(w => ProjectWeapon(w, projectileById, techIdx, weaponIdByPartId))
+            .Select(w => ProjectWeapon(w, projectileById, techIdx, weaponIdByPartId, combat))
             .Concat(
                 core.Launchers.Where(l => l.WeaponId is not null)
                     .Select(l =>
@@ -137,7 +142,8 @@ public static class FactionsContentProjection
                             probeById,
                             techIdx,
                             weaponIdByPartId,
-                            world.Ripcord
+                            world.Ripcord,
+                            combat
                         )
                     )
             )
@@ -151,7 +157,8 @@ public static class FactionsContentProjection
                     SuccessorBaseType(s.SuccessorStationId),
                     rackWeaponIds,
                     world.Turret.DefaultSlewDeg,
-                    world.Ripcord
+                    world.Ripcord,
+                    combat
                 )
             )
             .ToList();
@@ -176,6 +183,29 @@ public static class FactionsContentProjection
             techIdx,
             equipment
         );
+    }
+
+    // The authored names the combat rules go by, turned into what the runtime defs carry: defense types into
+    // indices, damage types into whole rows of the damage table, mount families into bits. An unset name is
+    // plain (no scaling, no family). CoreValidator already proved every name resolves.
+    private sealed class CombatIds(Factions.Core core)
+    {
+        private readonly List<string> _families = core.MountFamilies();
+        private readonly Dictionary<string, float[]> _rows = core.DamageTypes.ToDictionary(
+            d => d.Id,
+            d => core.DefenseTypes.Select(t => (float)d.Versus.GetValueOrDefault(t, 1.0)).ToArray(),
+            StringComparer.Ordinal
+        );
+
+        public byte Defense(string? id) =>
+            string.IsNullOrEmpty(id) ? WeaponRules.PlainDefense : (byte)core.DefenseTypes.IndexOf(id);
+
+        public float[] DamageVs(string? damageType) =>
+            string.IsNullOrEmpty(damageType) ? Array.Empty<float>() : _rows[damageType];
+
+        public uint Family(string? name) => string.IsNullOrEmpty(name) ? 0u : 1u << _families.IndexOf(name);
+
+        public uint Mask(List<string> accepts) => accepts.Aggregate(0u, (mask, name) => mask | Family(name));
     }
 
     // ---- Tech-path catalog projection (Stage 4) --------------------------------------------
@@ -271,7 +301,8 @@ public static class FactionsContentProjection
         Factions.Part p,
         ushort equipmentId,
         IReadOnlyDictionary<string, ushort> techIdx,
-        IReadOnlyDictionary<string, ushort> equipIdByPartId
+        IReadOnlyDictionary<string, ushort> equipIdByPartId,
+        CombatIds combat
     )
     {
         var def = new EquipmentDef
@@ -297,6 +328,7 @@ public static class FactionsContentProjection
                 def.MaxStrength = (float)shield.MaxStrength;
                 def.RegenRate = (float)shield.RegenRate;
                 def.RechargeDelaySec = (float)shield.RechargeDelay;
+                def.DefenseType = combat.Defense(shield.DefenseType);
                 break;
             case Factions.Afterburner booster:
                 def.Slot = EquipmentDef.SlotAfterburner;
@@ -325,7 +357,8 @@ public static class FactionsContentProjection
         IReadOnlySet<uint> rackWeaponIds,
         double defaultSlewDeg,
         IReadOnlyDictionary<string, Factions.Part> partById,
-        IReadOnlyDictionary<string, ushort> equipIdByPartId
+        IReadOnlyDictionary<string, ushort> equipIdByPartId,
+        CombatIds combat
     )
     {
         // Equipment slots (equipment PR). Allowed = every slot's closure (listed parts + their
@@ -364,6 +397,7 @@ public static class FactionsContentProjection
             TurretModel = h.TurretModel ?? "",
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             RipcordCost = (float)h.RipcordCost,
+            DefenseType = combat.Defense(h.DefenseType),
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,
@@ -402,7 +436,11 @@ public static class FactionsContentProjection
             // AbThrust / on-off rates / FuelDrain come in per ship via ShipStats.FromDef(hull, part)).
             MaxFuel = (float)h.MaxFuel,
             AbFuelRecharge = (float)h.AbFuelRecharge,
-            Hardpoints = h.Hardpoints.Select(hp => ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg)).ToList(),
+            Hardpoints = h
+                .Hardpoints.Select(hp =>
+                    ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg, combat.Mask(hp.Accepts ?? h.Accepts))
+                )
+                .ToList(),
             FactionId = 0, // reserved (per-team content); Stage-1 is a single stock bundle
             // Default consumable hold: authored by expendable id, projected to (cargo-id, count) in
             // authored list order (deterministic). CoreValidator already proved each id resolves.
@@ -439,7 +477,8 @@ public static class FactionsContentProjection
         Factions.Weapon w,
         IReadOnlyDictionary<string, Factions.Projectile> projectileById,
         IReadOnlyDictionary<string, ushort> techIdx,
-        IReadOnlyDictionary<string, uint> weaponIdByPartId
+        IReadOnlyDictionary<string, uint> weaponIdByPartId,
+        CombatIds combat
     )
     {
         // damage/speed/radius derive from the referenced projectile; spread from the weapon's
@@ -481,6 +520,8 @@ public static class FactionsContentProjection
             AmmoPerShot = (ushort)Math.Clamp(w.AmmoPerShot, 0, ushort.MaxValue),
             BeamRange = (float)w.BeamRange,
             BeamFullRange = (float)w.BeamFullRange,
+            FamilyBit = combat.Family(w.MountFamily),
+            DamageVs = combat.DamageVs(proj.DamageType),
         };
     }
 
@@ -518,7 +559,8 @@ public static class FactionsContentProjection
         IReadOnlyDictionary<string, Factions.Probe> probeById,
         IReadOnlyDictionary<string, ushort> techIdx,
         IReadOnlyDictionary<string, uint> weaponIdByPartId,
-        WorldRipcordTuning ripcord
+        WorldRipcordTuning ripcord,
+        CombatIds combat
     )
     {
         // Stage-4 tech paths: launcher lock state, same rule as guns (indices into the tech catalog).
@@ -543,6 +585,7 @@ public static class FactionsContentProjection
                 Mass = (float)l.Mass,
                 FireIntervalTicks = l.FireIntervalTicks,
                 MagazineSize = (byte)l.Amount,
+                FamilyBit = combat.Family(l.MountFamily),
             };
 
         if (!string.IsNullOrEmpty(l.ExpendableId) && missileById.TryGetValue(l.ExpendableId, out var m))
@@ -578,6 +621,7 @@ public static class FactionsContentProjection
             def.TrailLifetime = (float)m.TrailLifetime;
             def.TrailScale = (float)m.TrailScale;
             def.TrailColor = ParseColor(m.TrailColor);
+            def.DamageVs = combat.DamageVs(m.DamageType);
             return def;
         }
 
@@ -598,6 +642,7 @@ public static class FactionsContentProjection
             def.CargoId = mn.CargoId ?? 0;
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
             def.ModelName = mn.ModelName ?? "";
+            def.DamageVs = combat.DamageVs(mn.DamageType);
             return def;
         }
 
@@ -638,6 +683,7 @@ public static class FactionsContentProjection
             );
             def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
             def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
+            def.ProbeDefenseType = combat.Defense(pr.DefenseType);
             return def;
         }
 
@@ -698,7 +744,8 @@ public static class FactionsContentProjection
         short successorBaseTypeId,
         IReadOnlySet<uint> rackWeaponIds,
         double defaultSlewDeg,
-        WorldRipcordTuning ripcord
+        WorldRipcordTuning ripcord,
+        CombatIds combat
     ) =>
         new()
         {
@@ -720,6 +767,7 @@ public static class FactionsContentProjection
             BuildRockClass = ParseRockClass(s.BuildOnRockClass),
             SuccessorBaseTypeId = successorBaseTypeId, // v39: the base-type this base upgrades into (-1 = none)
             Paint = s.Paint ?? "",
+            DefenseType = combat.Defense(s.DefenseTypeArmor),
             RipcordMult = RipcordMult(
                 s.Abilities.Contains(Factions.StationAbility.Ripcord),
                 s.RipcordMultiplier,
@@ -736,7 +784,8 @@ public static class FactionsContentProjection
     private static HardpointDef ProjectHardpoint(
         Factions.Hardpoint h,
         IReadOnlySet<uint> rackWeaponIds,
-        double defaultSlewDeg
+        double defaultSlewDeg,
+        uint acceptMask = 0
     ) =>
         new()
         {
@@ -785,5 +834,8 @@ public static class FactionsContentProjection
                     ? (float)((h.SlewDeg ?? defaultSlewDeg) * Math.PI / 180.0)
                     : 0f,
             TurretSize = h.Kind == Factions.RuntimeHardpointKind.Turret ? (float)(h.TurretSize ?? 1.0) : 0f,
+            AcceptMask = h.Kind is Factions.RuntimeHardpointKind.Weapon or Factions.RuntimeHardpointKind.Turret
+                ? acceptMask
+                : 0,
         };
 }

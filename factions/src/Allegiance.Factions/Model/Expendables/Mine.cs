@@ -12,7 +12,7 @@ public record Mine : Expendable
     /// <summary>How long an armed mine field persists before expiring, in seconds.</summary>
     public double Endurance { get; set; }
 
-    /// <summary>Damage-type category this mine deals.</summary>
+    /// <summary>The kind of damage this mine does; references a <see cref="Model.DamageType"/>. Omitted = plain damage, the same against everything.</summary>
     public string? DamageType { get; set; }
 
     // ---- StellarAllegiance runtime extension (omit-when-default; see RuntimeData.cs) -----------

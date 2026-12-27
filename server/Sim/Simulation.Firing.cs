@@ -356,13 +356,13 @@ public sealed partial class Simulation
             if (beam)
                 dmg *= w.BeamPower(bestT * w.BeamRange);
             _shotRing[(tick + resolveTicks) % ShotRingSize]
-                .Add(new PendingShot(targetShip, targetBase, dmg, w.ShieldMult, targetProbe, w.IsHealing, attackerClientId));
+                .Add(new PendingShot(targetShip, targetBase, dmg, w, targetProbe, attackerClientId));
             if (
                 beam
                 && !w.IsHealing
                 && targetShip != 0
                 && _ships.TryGetValue(targetShip, out var hit)
-                && WeaponRules.Kills(dmg, w.ShieldMult, ShieldsEnabled ? hit.Shield : 0f, hit.Health)
+                && w.Kills(dmg, hit.ShieldPart, ShieldsEnabled ? hit.Shield : 0f, HullDefFor(hit), hit.Health)
             )
                 return targetShip;
         }
@@ -408,8 +408,11 @@ public sealed partial class Simulation
     // ends the match. Shared by the bolt path (ResolveDueShots) and missile detonation (StepMissiles).
     // attackerClientId is the pilot behind the hit (-1 = a PIG / nobody): it stamps base kill credit
     // exactly the way ApplyDamage stamps a hull's, and the killing blow is scored below.
-    private void ApplyBaseDamage(int baseIndex, float damage, uint tick, int attackerClientId = -1)
+    private void ApplyBaseDamage(int baseIndex, float damage, uint tick, WeaponDef by, int attackerClientId = -1)
     {
+        damage *= by.Against(BaseDefForType(World.Bases[baseIndex].BaseTypeId)?.DefenseType ?? WeaponRules.PlainDefense);
+        if (damage <= 0f)
+            return; // this weapon does nothing to this kind of station
         bool wasAlive = World.BaseHealth[baseIndex] > 0f;
         float hp = MathF.Max(0f, World.BaseHealth[baseIndex] - damage);
         World.BaseHealth[baseIndex] = hp;
@@ -446,22 +449,22 @@ public sealed partial class Simulation
             {
                 // The probe may have expired/been killed since the bolt was queued — skip if gone.
                 if (FindDamageableProbe(shot.TargetProbeId) is { } probe)
-                    DamageProbe(probe, shot.Damage, tick);
+                    DamageProbe(probe, shot.Damage, tick, shot.Weapon);
             }
             else if (shot.BaseIndex >= 0)
             {
-                ApplyBaseDamage(shot.BaseIndex, shot.Damage, tick, shot.AttackerClientId);
+                ApplyBaseDamage(shot.BaseIndex, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
             }
             else if (_ships.TryGetValue(shot.TargetShipId, out var s) && s.Alive)
             {
-                if (shot.Heal)
+                if (shot.Weapon.IsHealing)
                     // ER Nanite: FireBolt only ever queues a heal shot against a same-team ship, so
                     // restore hull here (clamp/no-shield inside ApplyHeal). Damage is the heal power.
-                    ApplyHeal(s, shot.Damage);
+                    ApplyHeal(s, shot.Damage, shot.Weapon);
                 else
                     // Apply damage only; the end-of-step death/dock pass detects 0 health and
                     // ejects the pod / frees the slot — one death path, like the module.
-                    ApplyDamage(s, shot.Damage, tick, shot.ShieldMult, shot.AttackerClientId);
+                    ApplyDamage(s, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
             }
         }
         due.Clear();

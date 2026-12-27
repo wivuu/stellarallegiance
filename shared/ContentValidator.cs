@@ -13,6 +13,7 @@
 // =====================================================================
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace StellarAllegiance.Shared
 {
@@ -100,15 +101,26 @@ namespace StellarAllegiance.Shared
             // succession rule, applied at spawn by the server and mirrored by every client display)
             // swaps a mount's weapon for its successor IN PLACE, so a successor of a different kind
             // would smuggle a rack onto a gun mount (or a gun onto a rack mount) past the
-            // mount-type gate.
+            // mount rule, and so would one of another mount family.
             foreach (var w in weapons)
-                if (
-                    w.SucceededByWeaponId != uint.MaxValue
-                    && weaponsById.TryGetValue(w.SucceededByWeaponId, out var succ)
-                    && succ.Kind != w.Kind
-                )
+            {
+                if (w.SucceededByWeaponId == uint.MaxValue || !weaponsById.TryGetValue(w.SucceededByWeaponId, out var succ))
+                    continue;
+                if (succ.Kind != w.Kind)
                     errors.Add(
                         $"weapon {w.WeaponId} (\"{w.Name}\", {w.Kind}) is succeeded by {succ.WeaponId} (\"{succ.Name}\", {succ.Kind}) — tier migration would change weapon category"
+                    );
+                if (succ.FamilyBit != w.FamilyBit)
+                    errors.Add(
+                        $"weapon {w.WeaponId} (\"{w.Name}\") is succeeded by {succ.WeaponId} (\"{succ.Name}\"), which has another mount-family — a mount that takes one tier must take the next"
+                    );
+            }
+
+            // A siege weapon whose damage type does nothing to any station is a contradiction.
+            foreach (var w in weapons)
+                if (w.CanDamageBase && bases.Count > 0 && bases.All(b => w.Against(b.DefenseType) <= 0f))
+                    errors.Add(
+                        $"weapon {w.WeaponId} (\"{w.Name}\") is can-damage-base, but its damage-type does nothing to any station"
                     );
 
             var classIds = new HashSet<byte>();
@@ -687,8 +699,8 @@ namespace StellarAllegiance.Shared
         // has a non-zero facing direction (a zero forward can't orient a muzzle/nozzle/marker), and
         // every Weapon mount either resolves to a known WeaponDef OR is an explicit empty mount
         // (HardpointDef.NoWeapon — exists on the hull, fires nothing, assignable via loadout). A
-        // BOUND mount's weapon must also pass the mount-type rule (HardpointDef.MountAccepts): a
-        // default loadout that contradicts its own mount type (or binds a dispenser) would author a
+        // BOUND mount's weapon must also pass the mount rule (HardpointDef.Takes): a default loadout
+        // that contradicts its own mount's type or families (or binds a dispenser) would author a
         // ship the hangar/server gate could never legally reproduce. These also cover a def set
         // built by hand or via an operator Upsert that never ran the GLB merge. Crew-served TURRET
         // stations ride the same fields under a stricter rule (gun on a Gun mount, or the unbound
@@ -732,6 +744,10 @@ namespace StellarAllegiance.Shared
                         errors.Add(
                             $"\"{ownerName}\" turret index {h.Index} ({h.Mount} mount) binds {h.WeaponId} (\"{tw.Name}\", {tw.Kind}) — a crew-served turret station mounts a gun on a Gun mount"
                         );
+                    else if (!h.Takes(tw))
+                        errors.Add(
+                            $"\"{ownerName}\" turret index {h.Index} binds {h.WeaponId} (\"{tw.Name}\"), whose mount-family the station doesn't accept"
+                        );
                     continue;
                 }
                 if (h.Kind != HardpointKind.Weapon || h.WeaponId == HardpointDef.NoWeapon)
@@ -741,9 +757,9 @@ namespace StellarAllegiance.Shared
                     if (!weaponIds.Contains(h.WeaponId))
                         errors.Add($"\"{ownerName}\" weapon hardpoint references unknown WeaponId {h.WeaponId}");
                 }
-                else if (!HardpointDef.MountAccepts(h.Mount, w.Kind))
+                else if (!h.Takes(w))
                     errors.Add(
-                        $"\"{ownerName}\" hardpoint index {h.Index} ({h.Mount} mount) binds incompatible weapon {h.WeaponId} (\"{w.Name}\", {w.Kind})"
+                        $"\"{ownerName}\" hardpoint index {h.Index} ({h.Mount} mount) binds incompatible weapon {h.WeaponId} (\"{w.Name}\", {w.Kind}) — the wrong mount type, or a mount-family it doesn't accept"
                     );
             }
         }

@@ -116,7 +116,7 @@ var sizePins = new (string, int, int)[]
     ("AlephStatic", AlephStatic.Size, 28),
     ("DustCloudWire", DustCloudWire.Size, 20),
     ("SunEnvWire", SunEnvWire.Size, 48),
-    ("HardpointDef", HardpointDef.Size, 39),
+    ("HardpointDef", HardpointDef.Size, 43),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
     ("WorldConfigWire", WorldConfigWire.Size, 16),
@@ -1191,6 +1191,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.TurretModel == c.TurretModel
                 && a.RipcordMult == c.RipcordMult
                 && a.RipcordCost == c.RipcordCost
+                && a.DefenseType == c.DefenseType
+                && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
             )
         )
         {
@@ -1227,7 +1229,10 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
                 && a.ProbeRipcordEnergy == c.ProbeRipcordEnergy
+                && a.FamilyBit == c.FamilyBit
+                && a.DamageVs.SequenceEqual(c.DamageVs)
                 && a.ProbeRipcordRecharge == 0f
+                && a.ProbeDefenseType == WeaponRules.PlainDefense
                 && a.MineSignature == 0f
                 && a.ProbeHitPoints == 0f
                 && a.ProbeSignature == 0f
@@ -1269,6 +1274,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.MaxStrength == p.Second.MaxStrength
             && p.First.RegenRate == p.Second.RegenRate
             && p.First.RechargeDelaySec == p.Second.RechargeDelaySec
+            && p.First.DefenseType == p.Second.DefenseType
             && p.First.AbThrust == p.Second.AbThrust
             && p.First.AbOnRate == p.Second.AbOnRate
             && p.First.AbOffRate == p.Second.AbOffRate
@@ -2562,6 +2568,7 @@ var synthDefs = new DefsMessage
             TurretModel = "small-turret",
             RipcordMult = 2f,
             RipcordCost = 25f,
+            DefenseType = 2,
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2577,6 +2584,7 @@ var synthDefs = new DefsMessage
                     DirZ = 1f,
                     WeaponId = 0,
                     Mount = WeaponMountKind.Gun,
+                    AcceptMask = 0x80000001,
                 },
                 new()
                 {
@@ -2653,6 +2661,9 @@ var synthDefs = new DefsMessage
             BeamFullRange = 600f,
             ProbeRipcordMult = 1.5f,
             ProbeRipcordEnergy = 100f,
+            FamilyBit = 0x80000000,
+            DamageVs = new[] { 1f, 0.75f, 0f },
+            ProbeDefenseType = 9,
         },
     },
     CargoItems = new List<CargoItemDef>
@@ -2781,6 +2792,7 @@ var synthDefs = new DefsMessage
             MaxStrength = 51.4286f,
             RegenRate = 0.6857f,
             RechargeDelaySec = 1.5f,
+            DefenseType = 1,
             Signature = 9f,
         },
         new()
@@ -2829,6 +2841,12 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Developments[0].Attributes[1].Mult == 0.5f
             && d.Developments[0].Attributes[1].Attr == 7
             && d.Ships[0].Hardpoints[0].Mount == WeaponMountKind.Gun
+            && d.Ships[0].Hardpoints[0].AcceptMask == 0x80000001
+            && d.Ships[0].DefenseType == 2
+            && d.Weapons[0].FamilyBit == 0x80000000
+            && d.Weapons[0].DamageVs.SequenceEqual(new[] { 1f, 0.75f, 0f })
+            && d.Weapons[0].ProbeDefenseType == WeaponRules.PlainDefense
+            && d.Equipment[0].DefenseType == 1
             && d.Stations[0].SuccessorBaseTypeId == 2
             && d.World.FogOfWar
             && d.CargoItems[0].Glyph == "⛽",
@@ -3140,7 +3158,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "E9A7998A3F16DF8DC54E56B7E1764BFC6A455A0C42F30210E71282E414A2948F",
+        ["Defs.sha"] = "0AA1BE8B652493002BFC92C52C468932CA529937771CEF2CE4D6F9B3517E5D24",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

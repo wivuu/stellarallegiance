@@ -42,7 +42,7 @@ public record Missile : Expendable
     /// <summary>Proximity-fuse trigger margin, in u.</summary>
     public double Width { get; set; }
 
-    /// <summary>Damage-type category this missile's warhead deals.</summary>
+    /// <summary>The kind of damage the warhead does, direct hit and splash; references a <see cref="Model.DamageType"/>. Omitted = plain damage, the same against everything.</summary>
     public string? DamageType { get; set; }
 
     /// <summary>True if the warhead is directional (shaped) rather than radial.</summary>

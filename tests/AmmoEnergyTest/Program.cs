@@ -70,6 +70,8 @@ Simulation BootSim(ulong seed, bool attributes = false, bool pigs = false, Actio
 {
     var content = ContentLoader.Load(stockPath, worldPath);
     content.Start.BaseTechs.Add("supremacy-1"); // the Enh Fighter hull is gated behind a Supremacy base
+    foreach (var h in content.Ships.SelectMany(s => s.Hardpoints))
+        h.AcceptMask = 0; // any gun on any hull: the mixes here are about the pools, not about what fits
     tweak?.Invoke(content);
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content, rngSeed: (int)seed)

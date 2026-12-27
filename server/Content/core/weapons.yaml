@@ -22,8 +22,9 @@
 #   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
 #   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, homed at the Garrison
 #   PW AutoCan 1/2/3   = weapon-ids 12/13/14 (partMask 0x4000)     — heavy assault gun (Bomber)
-# The partMasks are provenance only: nothing enforces them yet, so any gun fits any gun-typed mount
-# on any hull. Per-ship restrictions are planned — .PLAN/README.md → *Per-ship part restrictions*.
+# mount-family is that part mask with a name: standard-gun 0x1, mini-gun 0x8, autocan 0x4000, nanite 0x2; the
+# Rail Gun's rail-gun is ours. A hull's `accepts` lists the families its mounts take (hulls.yaml). How hard a
+# gun hits each kind of armor and shield is its bolt's `damage-type` (projectiles.yaml, damage.yaml).
 # fire-interval-ticks = round(dtimeBurst × 60), i.e. half the IGC rate at our 30 Hz
 # tick: Gat 0.100→6, Mini-Gun 0.080→5, AutoCan 0.083→5.
 # All gun masses are 1.0 (IGC). Tier 2/3 gate on the same-named research tech. can-damage-base is
@@ -43,6 +44,7 @@ weapons:
     name: PW Gat Gun 1
     weapon-id: 0
     mass: 1
+    mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
     fire-interval-ticks: 6
@@ -56,6 +58,7 @@ weapons:
     name: PW Gat Gun 2
     weapon-id: 1
     mass: 1
+    mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
     fire-interval-ticks: 6
@@ -70,6 +73,7 @@ weapons:
     name: PW Gat Gun 3
     weapon-id: 2
     mass: 1
+    mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
     fire-interval-ticks: 6
@@ -84,6 +88,7 @@ weapons:
     name: PW Mini-Gun 1
     weapon-id: 9
     mass: 1
+    mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
@@ -97,6 +102,7 @@ weapons:
     name: PW Mini-Gun 2
     weapon-id: 10
     mass: 1
+    mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.078) = 2.14, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
@@ -111,6 +117,7 @@ weapons:
     name: PW Mini-Gun 3
     weapon-id: 11
     mass: 1
+    mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
@@ -125,13 +132,13 @@ weapons:
     name: PW AutoCan 1
     weapon-id: 12
     mass: 1
+    mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
     projectile-life-ticks: 30
     projectile-id: autocan-bolt-1
     model-name: autocan
-    shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     obsoleted-by-techs: [autocan-2]
     successor-part-id: autocan-2
@@ -139,13 +146,13 @@ weapons:
     name: PW AutoCan 2
     weapon-id: 13
     mass: 1
+    mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
     projectile-life-ticks: 30
     projectile-id: autocan-bolt-2
     model-name: autocan
-    shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-2]
     obsoleted-by-techs: [autocan-3]
@@ -154,25 +161,25 @@ weapons:
     name: PW AutoCan 3
     weapon-id: 14
     mass: 1
+    mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
     projectile-life-ticks: 30
     projectile-id: autocan-bolt-3
     model-name: autocan
-    shield-damage-multiplier: 0.5 # heavy AP round: hits hull hard, half-effective vs shields
     required-capabilities: [base]
     required-techs: [autocan-3]
 
   # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2) ----
   # is-healing: a bolt striking a SAME-team ship restores hull only (clamp to max, shields untouched);
-  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 15. IGC fits it only
-  # on scout mounts (0x3); here ANY gun-typed mount takes it until per-ship restrictions land (the
-  # Scout's authored default keeps the Gat gun). Tier 2/3 gate on research.
+  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 15. Only
+  # the Scout's mounts take it (IGC 0x3), and its authored default stays the Gat gun. Tier 2/3 gate on research.
   - id: nanite-1
     name: ER Nanite 1
     weapon-id: 15
     mass: 2
+    mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
     fire-interval-ticks: 15
@@ -187,6 +194,7 @@ weapons:
     name: ER Nanite 2
     weapon-id: 16
     mass: 2
+    mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
     fire-interval-ticks: 15
@@ -202,6 +210,7 @@ weapons:
     name: ER Nanite 3
     weapon-id: 17
     mass: 2
+    mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
     fire-interval-ticks: 15
@@ -223,6 +232,7 @@ weapons:
     can-damage-base: true # a siege gun: with the Anti-Base missiles, the only weapons that hurt stations
     beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
     mass: 4               # what the four AutoCans it replaced weighed
+    mount-family: rail-gun
     energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge
     fire-interval-ticks: 75
     projectile-id: rail-beam-1

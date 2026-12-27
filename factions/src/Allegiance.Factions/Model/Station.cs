@@ -49,10 +49,10 @@ public record Station : Buildable
     /// <summary>Station upgrade target; references another station <c>id</c>.</summary>
     public string? SuccessorStationId { get; set; }
 
-    /// <summary>Defense table id used to resolve incoming damage against armor.</summary>
+    /// <summary>What kind of armor this station has: one of <see cref="Core.DefenseTypes"/>. Weapons that can damage bases scale by it (<see cref="DamageType"/>). Omitted = plain damage.</summary>
     public string? DefenseTypeArmor { get; set; }
 
-    /// <summary>Defense table id used to resolve incoming damage against shield.</summary>
+    /// <summary>What kind of shield this station has: one of <see cref="Core.DefenseTypes"/> (stations have no shields yet, so the runtime reads nothing from it).</summary>
     public string? DefenseTypeShield { get; set; }
 
     /// <summary>Capability flags this station carries (e.g. start, restart, repair, capture, land).</summary>

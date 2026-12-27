@@ -86,7 +86,7 @@ public record Hull : Buildable
     /// <summary>Legacy Core cap on fixed (forward-firing) weapons (not currently enforced by the runtime).</summary>
     public int MaxFixedWeapons { get; set; }
 
-    /// <summary>Defense table id used to resolve incoming damage against armor.</summary>
+    /// <summary>What kind of armor this hull has: one of <see cref="Core.DefenseTypes"/>. Weapons scale their damage by it (<see cref="DamageType"/>). Omitted = every weapon does its plain damage.</summary>
     public string? DefenseType { get; set; }
 
     /// <summary>Hull upgrade target; references another hull <c>id</c>.</summary>
@@ -112,7 +112,7 @@ public record Hull : Buildable
     /// lists that key, and each listed part implicitly allows its whole successor chain (a hull
     /// allowed Sm Shield 1 may carry Sm Shield 2/3 once researched). Every listed part must be of
     /// the slot's kind, and the <c>pack</c> key is refused (packs are cargo). Weapon/launcher keys
-    /// are catalog data; gun and rack mounts keep the hardpoint mount-type gate.
+    /// are catalog data; guns and racks go by <see cref="Accepts"/> and the hardpoint's mount type.
     /// </summary>
     public Dictionary<EquipmentSlot, List<string>> AllowedParts { get; set; } = new();
 
@@ -229,6 +229,13 @@ public record Hull : Buildable
 
     /// <summary>Local-space mount points (weapon muzzles, engine nozzles, lights) the client renders from.</summary>
     public List<Hardpoint> Hardpoints { get; set; } = new();
+
+    /// <summary>
+    /// The mount families (<see cref="Part.MountFamily"/>) this hull's guns, racks and turret stations may be
+    /// swapped for, e.g. <c>[standard-gun, nanite, mrm-rack]</c>. A hardpoint's own <c>accepts</c> replaces it for
+    /// that mount. Omitted = no restriction: anything of the mount's type fits.
+    /// </summary>
+    public List<string> Accepts { get; set; } = new();
 
     /// <summary>
     /// Default consumable hold this hull spawns with: each entry names an expendable (by id) and a

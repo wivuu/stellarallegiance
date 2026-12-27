@@ -75,14 +75,17 @@ public sealed partial class Simulation
         Events.ProbesChanged = true;
     }
 
-    // Apply damage to a live probe (bolt or missile blast). At/below zero health the probe is removed
-    // and a gone reason-2 (destroyed) is queued for broadcast. A 0-health (invulnerable) probe never
+    // Apply damage to a live probe: a bolt or missile blast by weapon `by`, scaled by the damage table, or a
+    // ship ramming it (null). At/below zero health the probe is removed and a gone reason-2 (destroyed) is
+    // queued for broadcast. A 0-health (invulnerable) probe never
     // reaches this path — the shooter's target scan skips it. Sim-thread only (called from the shot
     // resolution / missile passes, exactly where ship/base damage is applied).
-    private void DamageProbe(ProbeSim p, float dmg, uint tick)
+    private void DamageProbe(ProbeSim p, float dmg, uint tick, WeaponDef? by = null)
     {
         if (p.Health <= 0f)
             return; // invulnerable — should not have been targeted
+        if (by is not null && WeaponDefs.TryGetValue(p.WeaponId, out var probe))
+            dmg *= by.Against(probe.ProbeDefenseType);
         p.Health -= dmg;
         if (p.Health > 0f)
             return;

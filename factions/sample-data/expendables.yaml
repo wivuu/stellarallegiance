@@ -16,6 +16,10 @@ probes:
     lifespan: 120
     scanner-range: 6000
 
+damage-types:
+  - id: energy
+  - id: explosive
+
 projectiles:
   - id: bolt
     name: Plasma Bolt

@@ -54,7 +54,7 @@ authoring: Shields/Cloaks/Afterburners/Packs (raw values, translated where a rul
 (the Gat Gun/Mini-Gun/AutoCan/Nanite/Sniper/Utl Can families, raw + translated per-shot cost), and Hulls (the
 combat/build hulls named in the report plus any other Iron hull that mounts a weapon: `maxEnergy`/`rechargeRate`/
 `maxAmmo`/`maxFuel`, `pmEquipment` for the Shield/Cloak/Afterburner slots in hex, which of *Iron's own* resolved
-parts fit each slot via `part.partMask & hull.pmEquipment[slot] != 0`, and the hull's `preferred` parts resolved
+parts fit each slot via `part.partMask & hull.pmEquipment[slot] != 0` (the game's own test is stricter: every bit of the part's mask must be in the slot's), and the hull's `preferred` parts resolved
 to names via a global partID→name map).
 
 Translation rules used by `--iron-equipment` (content-author picks for a slice with no existing our-side item
@@ -134,8 +134,8 @@ tail padding. Key derived offsets (relative to 364), all validated:
 - **Hull** (+82 hullID, +84 successor, +86 maxWeapons, +87 maxFixed, +102 preferredPartsTypes[14]
   (`PartID` i16 each, `-1` = unset — this is `parse_hull`'s `preferred`), +130 habm, +146 pmEquipment[8]).
   A variable **`HardpointData[]` tail follows the 540-byte struct**, 30 bytes each, `PartMask` at
-  +26, `bFixed` at +28. Hardpoint count == maxWeapons; a weapon fits a hardpoint when
-  `weapon.partMask & hardpoint.partMask`. (`pmEquipment[ET_Weapon]` is *not* how guns attach; the
+  +26, `bFixed` at +28. Hardpoint count == maxWeapons; a weapon fits a hardpoint when every bit of
+  its mask is in the hardpoint's: `(weapon.partMask & ~hardpoint.partMask) == 0`. (`pmEquipment[ET_Weapon]` is *not* how guns attach; the
   Shield/Cloak/Afterburner slots — `pmEquipment[4]`/`[5]`/`[7]` — are how those equipment types attach,
   via `part.partMask & pmEquipment[slot]`.)
 - **Part** (+0 mass, +4 signature, +8 partID, +10 successor, +12 equipmentType, +14 partMask). Magazines &
@@ -145,6 +145,12 @@ tail padding. Key derived offsets (relative to 364), all validated:
   Cloak (5) `energyConsumption/maxCloaking/onRate/offRate/engageSound/disengageSound`; Pack (6)
   `packType/amount` (0=ammo, 1=fuel); Afterburner (7) `fuelConsumption/maxThrust/onRate/offRate/
   interiorSound/exteriorSound`.
+- **Constants** (type 34, one record, no buyable base): 40 `f32` global constants at +0, then the damage table
+  at +160, 20 × 20 `f32`, row = damage type, column = defense type. A projectile's, missile's or mine's
+  `damageType` picks the row (the low 5 bits on missiles); the target's `defenseType` the column. Known columns:
+  1 light, 2 medium, 3 heavy, 4 super-heavy, 5 utility hull, 7 station, 8 ship shield, 11 probe, 14 large
+  shield. Station armor and shield types are the bytes at derived +86/+87. The rows, named, are in
+  `server/Content/core/damage.yaml`.
 - **Station** (+24 income, +32 ttbmLocal[50], +82 stationID, +84 successor, +88 sabm, +90 aabm,
   +92 classID, +94 constructionDrone).
 - **Development** (+0 gas[25], +100 devID). `techOnly` is derived, not stored: true iff all 25 gas

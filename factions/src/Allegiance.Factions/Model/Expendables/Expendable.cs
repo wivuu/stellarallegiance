@@ -36,7 +36,7 @@ public abstract record Expendable
     /// <summary>Hit points before the expendable is destroyed; 0 = invulnerable.</summary>
     public double HitPoints { get; set; }
 
-    /// <summary>Damage-type category this expendable counts as when it deals or absorbs damage.</summary>
+    /// <summary>What kind of armor the released expendable has: one of <see cref="Core.DefenseTypes"/>. Read for probes, the only kind that can be shot. Omitted = plain damage.</summary>
     public string? DefenseType { get; set; }
 
     /// <summary>Special capability flags granted to this expendable.</summary>

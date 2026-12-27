@@ -11,7 +11,8 @@
 # Iron Coalition equipment (PCore014.igc), translated with the rules the hulls and guns already use:
 #   - shields: max-strength AND regen-rate = IGC maxStrength / regeneration × 0.342857 (= 12/35, the
 #     hull-point factor: our Enh Fighter's 120 armor / the IGC Enh Fighter's 350), so shields keep
-#     their IGC share of a ship's toughness. No recharge-delay is authored: 0 = Allegiance's
+#     their IGC share of a ship's toughness. defense-type is what kind of shield it is, which decides how much
+#     each weapon takes off it (damage.yaml). No recharge-delay is authored: 0 = Allegiance's
 #     continuous regen (the shield recovers even under fire).
 #   - afterburners: max-thrust = IGC maxThrust × 1.2 — a FORCE on our hull mass scale (hull mass = IGC
 #     mass × 1.2), so the same booster pushes a light hull harder. Boosted top speed = speed × (1 +
@@ -45,6 +46,7 @@ shields:
     model-name: sm-shield
     mass: 2
     max-strength: 51.4286   # IGC 150 × 0.342857
+    defense-type: ship-shield
     regen-rate: 0.6857      # IGC 2 × 0.342857 (~75 s empty → full)
     required-capabilities: [base]
     obsoleted-by-techs: [sm-shield-2]
@@ -55,6 +57,7 @@ shields:
     model-name: sm-shield
     mass: 2
     max-strength: 61.7143   # IGC 180 × 0.342857
+    defense-type: ship-shield
     regen-rate: 1.0286      # IGC 3 × 0.342857
     required-capabilities: [base]
     required-techs: [sm-shield-2]
@@ -66,6 +69,7 @@ shields:
     model-name: sm-shield
     mass: 2
     max-strength: 77.1429   # IGC 225 × 0.342857
+    defense-type: ship-shield
     regen-rate: 1.2857      # IGC 3.75 × 0.342857
     required-capabilities: [base]
     required-techs: [sm-shield-3]
@@ -78,6 +82,7 @@ shields:
     model-name: med-shield
     mass: 4
     max-strength: 102.8571  # IGC 300 × 0.342857
+    defense-type: ship-shield
     regen-rate: 1.7143      # IGC 5 × 0.342857
     required-capabilities: [base]
     obsoleted-by-techs: [med-shield-2]
@@ -88,6 +93,7 @@ shields:
     model-name: med-shield
     mass: 4
     max-strength: 137.1429  # IGC 400 × 0.342857
+    defense-type: ship-shield
     regen-rate: 2.4         # IGC 7 × 0.342857
     required-capabilities: [base]
     required-techs: [med-shield-2]
@@ -99,6 +105,7 @@ shields:
     model-name: med-shield
     mass: 4
     max-strength: 171.4286  # IGC 500 × 0.342857
+    defense-type: ship-shield
     regen-rate: 3.4286      # IGC 10 × 0.342857
     required-capabilities: [base]
     required-techs: [med-shield-3]
@@ -111,6 +118,7 @@ shields:
     model-name: lrg-shield
     mass: 50
     max-strength: 1028.5714 # IGC 3000 × 0.342857
+    defense-type: large-shield
     regen-rate: 10.2857     # IGC 30 × 0.342857
     required-capabilities: [base]
     required-techs: [shipyard-1]
@@ -122,6 +130,7 @@ shields:
     model-name: lrg-shield
     mass: 50
     max-strength: 1285.7143 # IGC 3750 × 0.342857
+    defense-type: large-shield
     regen-rate: 12          # IGC 35 × 0.342857
     required-capabilities: [base]
     required-techs: [lrg-shield-2]
@@ -133,6 +142,7 @@ shields:
     model-name: lrg-shield
     mass: 50
     max-strength: 1606.9714 # IGC 4687 × 0.342857
+    defense-type: large-shield
     regen-rate: 13.7143     # IGC 40 × 0.342857
     required-capabilities: [base]
     required-techs: [lrg-shield-3]

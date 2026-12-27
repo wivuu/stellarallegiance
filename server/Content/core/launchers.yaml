@@ -21,18 +21,16 @@
 # item: expendables.yaml keeps exactly one tier-neutral cargo row per line (cargo-ids stay 2/3/4,
 # carried ONLY by the tier-1 expendable) and the fired tier resolves from owned techs at spawn.
 #
-# D3 (current behavior, slated to change): IGC hull magazine partMasks — which hull can mount which
-# rack — are NOT enforced yet. The schema has no per-mount compatibility mask, so any rack fits any
-# missile-typed mount and payload-capacity is the only brake; LoadoutTest scenario 2 pins this (a
-# Quickfire rack on the Scout, a pairing IGC never allowed). That is too open: nothing stops a Scout
-# mounting the SRM Anti-Base rack below (mass 4 inside its 5 free payload). Per-ship restrictions
-# authored in YAML are planned — .PLAN/README.md → *Per-ship part restrictions*.
+# mount-family is the IGC magazine part mask with a name: mrm-rack 0x1 (Seeker and Quickfire share it),
+# anti-base-rack 0x4, dumbfire-rack 0x80. A hull's `accepts` lists the families its racks take (hulls.yaml), so
+# only the Bomber carries the SRM Anti-Base. Dispensers have none: they are fed from the hold, not mounted.
 launchers:
   # ---- MRM Seeker 1/2/3 (weapon-ids 3/18/19) ----
   - id: seeker-rack-1
     name: MRM Seeker 1
     slot: magazine
     mass: 4
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-1
     weapon-id: 3
@@ -44,6 +42,7 @@ launchers:
     name: MRM Seeker 2
     slot: magazine
     mass: 4
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-2
     weapon-id: 18
@@ -56,6 +55,7 @@ launchers:
     name: MRM Seeker 3
     slot: magazine
     mass: 4
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-3
     weapon-id: 19
@@ -68,6 +68,7 @@ launchers:
     name: MRM Quickfire 1
     slot: magazine
     mass: 2
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-1
     weapon-id: 4
@@ -79,6 +80,7 @@ launchers:
     name: MRM Quickfire 2
     slot: magazine
     mass: 2
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-2
     weapon-id: 20
@@ -91,6 +93,7 @@ launchers:
     name: MRM Quickfire 3
     slot: magazine
     mass: 2
+    mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-3
     weapon-id: 21
@@ -115,6 +118,7 @@ launchers:
     name: SRM Anti-Base 1
     slot: magazine
     mass: 4
+    mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-1
     weapon-id: 5
@@ -126,6 +130,7 @@ launchers:
     name: SRM Anti-Base 2
     slot: magazine
     mass: 4
+    mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-2
     weapon-id: 22
@@ -138,6 +143,7 @@ launchers:
     name: SRM Anti-Base 3
     slot: magazine
     mass: 4
+    mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-3
     weapon-id: 23
@@ -150,6 +156,7 @@ launchers:
     name: SRM Dumbfire 1
     slot: magazine
     mass: 4
+    mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-1
     weapon-id: 24
@@ -161,6 +168,7 @@ launchers:
     name: SRM Dumbfire 2
     slot: magazine
     mass: 4
+    mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-2
     weapon-id: 25
@@ -173,6 +181,7 @@ launchers:
     name: SRM Dumbfire 3
     slot: magazine
     mass: 4
+    mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-3
     weapon-id: 26

@@ -1410,6 +1410,73 @@ public class ValidationTests
             AmmoPerCharge = 1000,
         };
 
+    [Fact]
+    public void DamageTable_BadNamesAndNumbers_AreReported()
+    {
+        var core = new Core
+        {
+            DefenseTypes = { "light", "light" },
+            DamageTypes =
+            {
+                new DamageType { Id = "gat", Versus = { ["light"] = -1, ["lihgt"] = 1 } },
+            },
+            Projectiles =
+            {
+                new Projectile
+                {
+                    Id = "bolt",
+                    Name = "Bolt",
+                    DamageType = "gta",
+                },
+            },
+            Hulls =
+            {
+                new Hull
+                {
+                    Id = "scout",
+                    Name = "Scout",
+                    DefenseType = "hevy",
+                },
+            },
+        };
+
+        var result = CoreValidator.Validate(core);
+
+        Assert.Contains(result.Errors, e => e.Contains("defense-type") && e.Contains("'light'"));
+        Assert.Contains(result.Errors, e => e.Contains("versus light must be >= 0"));
+        Assert.Contains(result.Errors, e => e.Contains("lihgt"));
+        Assert.Contains(result.Errors, e => e.Contains("gta"));
+        Assert.Contains(result.Errors, e => e.Contains("hevy"));
+    }
+
+    [Fact]
+    public void MountFamilies_MisplacedOrUnknown_AreReported()
+    {
+        var core = MakeArmedHullCore(20);
+        core.Weapons[0].MountFamily = "standard-gun";
+        core.Hulls[0].Accepts = ["standard-gun"];
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("accepts") || e.Contains("mount-family"));
+
+        core.Hulls[0].Accepts = ["standrad-gun"];
+        core.Hulls[0].Hardpoints[0].Accepts = [];
+        core.Hulls[0].Hardpoints.Add(new Hardpoint { Kind = RuntimeHardpointKind.Cockpit, Accepts = ["standard-gun"] });
+        core.Shields.Add(
+            new Shield
+            {
+                Id = "sm-shield",
+                Name = "Shield",
+                MountFamily = "standard-gun",
+            }
+        );
+
+        var errors = CoreValidator.Validate(core).Errors;
+
+        Assert.Contains(errors, e => e.Contains("standrad-gun"));
+        Assert.Contains(errors, e => e.Contains("is empty"));
+        Assert.Contains(errors, e => e.Contains("kind=Cockpit") && e.Contains("accepts"));
+        Assert.Contains(errors, e => e.Contains("sm-shield") && e.Contains("mount-family"));
+    }
+
     private static Core MakeArmedHullCore(double payloadCapacity) =>
         new()
         {

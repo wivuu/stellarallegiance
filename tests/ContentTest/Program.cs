@@ -1639,6 +1639,70 @@ Check(
     $"validator missed the cross-kind successor: {string.Join("; ", crossKindErrors)}"
 );
 
+var otherFamilyErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 40,
+            Name = "Tier 1",
+            SucceededByWeaponId = 41,
+            FamilyBit = 1,
+        },
+        new WeaponDef
+        {
+            WeaponId = 41,
+            Name = "Tier 2",
+            FamilyBit = 2,
+        },
+    },
+    new[] { okBase }
+);
+Check(
+    otherFamilyErrors.Any(e => e.Contains("another mount-family")),
+    "validator flags a weapon tier whose successor has another mount family",
+    $"validator missed the successor's mount family: {string.Join("; ", otherFamilyErrors)}"
+);
+foreach (var kind in new[] { HardpointKind.Weapon, HardpointKind.Turret })
+{
+    ShipClassDef FamilyShip(uint accepts) =>
+        new()
+        {
+            ClassId = 76,
+            Name = "Family",
+            MaxHull = 50f,
+            PayloadCapacity = 100f,
+            Hardpoints = new()
+            {
+                new HardpointDef
+                {
+                    Kind = kind,
+                    WeaponId = 5,
+                    Mount = WeaponMountKind.Gun,
+                    AcceptMask = accepts,
+                    DirZ = 1f,
+                },
+            },
+        };
+    var gun = new WeaponDef
+    {
+        WeaponId = 5,
+        Name = "Gun",
+        FamilyBit = 1,
+    };
+    List<string> Errors(uint accepts) =>
+        ContentValidator
+            .Validate(new[] { FamilyShip(accepts) }, new[] { gun }, new[] { okBase })
+            .Where(e => e.Contains("mount-family"))
+            .ToList();
+    Check(
+        Errors(2).Count == 1 && Errors(3).Count == 0 && Errors(0).Count == 0,
+        $"validator refuses a default gun its {kind} mount doesn't accept, and only that",
+        $"{kind} mount-family check wrong ({Errors(2).Count}, {Errors(3).Count}, {Errors(0).Count})"
+    );
+}
+
 // 3d. Booster fuel authoring rules: the tank belongs to the afterburner SLOT (an allowed afterburner
 // in the equipment catalog). A slot needs a tank, a tank without a slot is dead data, and the in-flight
 // recharge must lag the drain of EVERY allowed booster — the most frugal one decides. Mirrors factions/
@@ -1742,6 +1806,36 @@ Check(
     noSiegeErrors.Any(e => e.Contains("can-damage-base")),
     "validator flags a bundle with no can-damage-base default loadout (unwinnable)",
     "validator missed an unwinnable bundle (no ship mounts a can-damage-base weapon)"
+);
+
+var harmlessSiegeErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 52,
+            Name = "Harmless",
+            CanDamageBase = true,
+            DamageVs = new[] { 1f, 0f },
+        },
+    },
+    new[]
+    {
+        new BaseDef
+        {
+            Name = "B",
+            Radius = 1f,
+            MaxHealth = 1f,
+            RadarSignature = 1f,
+            DefenseType = 1,
+        },
+    }
+);
+Check(
+    harmlessSiegeErrors.Any(e => e.Contains("does nothing to any station")),
+    "validator flags a can-damage-base weapon whose damage type does nothing to any station",
+    $"validator missed a harmless siege weapon: {string.Join("; ", harmlessSiegeErrors)}"
 );
 
 // ...and accepts a bundle where the SAME ship mounts a can-damage-base weapon.

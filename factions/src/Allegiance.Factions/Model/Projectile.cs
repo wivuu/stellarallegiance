@@ -24,7 +24,7 @@ public record Projectile
     /// <summary>Collision radius of the bolt, in world units; projects onto the weapon's projectile radius.</summary>
     public double Width { get; set; }
 
-    /// <summary>Damage-type category this projectile counts as when it deals damage (not currently used by the runtime).</summary>
+    /// <summary>The kind of damage a shot does; references a <see cref="Model.DamageType"/>. Omitted = plain damage, the same against everything.</summary>
     public string? DamageType { get; set; }
 
     // --- StellarAllegiance runtime extension (omit-when-default) ---
