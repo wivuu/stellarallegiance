@@ -603,6 +603,7 @@ Simulation.ShipSim WaitForPig(Simulation sim)
 // here, so team 0's squad stays fielded — the bomber slot relaunches only while its squad is up.
 {
     var sim = BootSim(61, pigs: true);
+    sim.World.TeamStates[0].UnlockedClasses.Add(FlightModel.ClassBomber); // no bomber drone without it
     Spawn(sim, 1, 0, ClassScout);
     uint baseSector = sim.World.Bases.First(b => b.Team == 0).SectorId;
     var bait = Spawn(sim, 99, 1, ClassScout, park: false);

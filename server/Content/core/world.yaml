@@ -125,7 +125,7 @@ ai-commander:
   target-miners: 3             # miners it works up to (mining.max-miners-per-team still caps it)
   max-outposts: 2              # forward bases it builds
   reinforce-seconds: 30        # before a lost drone relaunches on its side
-  attack-after-seconds: 480    # match time before the first attack wave; the bomber stays home until then
+  attack-after-seconds: 480    # match time before the first attack wave (it also needs the Bomber researched); the bomber stays home until then
   attack-min-drones: 3         # live scouts + fighters needed to start a wave
   attack-cooldown-seconds: 120 # regroup time after a wave loses its bomber
 

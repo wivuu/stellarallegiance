@@ -8,9 +8,11 @@
 //   2. Takeover and handover: announced once each way; a joining pilot stops it within a brain tick and
 //      its drones lose their orders; a short absence doesn't hand it back.
 //   3. A whole match with fog on: it grows (miners, Supremacy, research), never overdraws, never acts
-//      on something its team hasn't discovered, only researches what helps drones, holds its bomber
-//      until the attack time, and wins against a side that doesn't fight back.
-//   4. Researched guns reach drones on a side WITH a pilot too; nothing researched = factory guns.
+//      on something its team hasn't discovered, only researches what helps drones, launches them only
+//      in hulls it has unlocked, has the Bomber in time for its first attack and not before, and wins
+//      against a side that doesn't fight back.
+//   4. Research reaches drones on a side WITH a pilot too: its guns, and the hulls it unlocks. Nothing
+//      researched = factory guns, a Lt Interceptor for the fighters and no bomber.
 //   5. A drone's pod finds its way home across more than one gate (it holds the drone's slot).
 //   6. AiCommandersForAll: it runs sides with pilots too, at once, only while PIGs are on; their chat
 //      hears about attacks, not every drone order; switching it off gives them their side back.
@@ -69,6 +71,19 @@ const byte Ai = 1;
     sim.TeamHasPilot = team => piloted[team];
     sim.StartMatch();
     return (sim, piloted);
+}
+
+// Hand a team finished techs and the hulls they unlock, as if it had researched them.
+void Grant(Simulation sim, byte team, params string[] techs)
+{
+    var ts = sim.World.TeamStates[team];
+    ts.OwnedTechs.UnionWith(techs);
+    foreach (var hull in sim.Content.Ships)
+        if (
+            hull.RequiredTechIdx.Length > 0
+            && hull.RequiredTechIdx.All(t => ts.OwnedTechs.Contains(sim.Content.Techs[t].Id))
+        )
+            ts.UnlockedClasses.Add(hull.ClassId);
 }
 
 // A human who is present but does nothing: drones only run while somebody is connected.
@@ -210,8 +225,20 @@ if (trace)
         factoryFirst = true,
         upgraded = false;
     int maxMiners = 0;
-    Simulation.ShipSim? veteran = null;
+    Simulation.ShipSim? veteran = null,
+        oldFighter = null;
+    void ShootDown(Simulation.ShipSim? drone)
+    {
+        foreach (var s in sim.Ships)
+            if (s == drone || (s.IsPig && s.IsPod && s.Team == Ai))
+                s.Health = 0f;
+    }
     string blindOrder = "";
+    string lockedHull = "";
+    var launched = new HashSet<ulong>();
+    var fighterHulls = new List<byte>(); // in launch order
+    float bomberReady = float.MaxValue;
+    float firstAttack = float.MaxValue;
     float garrisonLow = float.MaxValue;
     for (int i = 0; i < Ticks(1500) && sim.Phase == Simulation.PhaseActive; i++)
     {
@@ -229,6 +256,17 @@ if (trace)
 
         var drones = sim.Ships.Where(s => s.IsPig && !s.IsPod && s.Team == Ai).ToDictionary(s => s.ShipId);
         launchedWithoutEnemy |= drones.Count > 0 && now < 30;
+        foreach (var s in drones.Values.Where(s => launched.Add(s.ShipId)))
+        {
+            if (!ts.UnlockedClasses.Contains(s.Class))
+                lockedHull = $"class {s.Class} launched locked at {now:0}s";
+            if (s.Class is FlightModel.ClassFighter or FlightModel.ClassLtInterceptor)
+                fighterHulls.Add(s.Class);
+        }
+        if (ts.UnlockedClasses.Contains(FlightModel.ClassBomber))
+            bomberReady = Math.Min(bomberReady, now);
+        if (sim.AiAttacking(Ai))
+            firstAttack = Math.Min(firstAttack, now);
         earlyBomber |=
             !sim.AiAttacking(Ai) && now < attackAfter && drones.Values.Any(s => s.Class == FlightModel.ClassBomber);
         bool ownsGat2 = ts.OwnedTechs.Contains("gat-2");
@@ -239,9 +277,13 @@ if (trace)
         if (ownsGat2 && !upgraded)
         {
             veteran ??= drones.Values.FirstOrDefault(s => s.Class == FlightModel.ClassScout);
-            foreach (var s in sim.Ships)
-                if (s == veteran || (s.IsPig && s.IsPod && s.Team == Ai))
-                    s.Health = 0f;
+            ShootDown(veteran);
+        }
+        // Hulls are too: same for an interceptor once the Enh Fighter is unlocked.
+        if (ts.UnlockedClasses.Contains(FlightModel.ClassFighter) && !fighterHulls.Contains(FlightModel.ClassFighter))
+        {
+            oldFighter ??= drones.Values.FirstOrDefault(s => s.Class == FlightModel.ClassLtInterceptor);
+            ShootDown(oldFighter);
         }
 
         foreach (var o in sim.PigOrdersView())
@@ -268,8 +310,6 @@ if (trace)
     Check(blindOrder.Length == 0, "it only acts on what its team has discovered", blindOrder);
     string[] pilotOnly =
     [
-        "bomber",
-        "minigun-2",
         "nanite-2",
         "mine-2",
         "chaff-2",
@@ -289,6 +329,17 @@ if (trace)
         factoryFirst && upgraded,
         "drones launched after Gat Gun 2 is researched fly it, and none before",
         $"before: {!factoryFirst}, after: {upgraded}"
+    );
+    Check(lockedHull.Length == 0, "its drones only launch in hulls it has unlocked", lockedHull);
+    Check(
+        fighterHulls.FirstOrDefault() == FlightModel.ClassLtInterceptor && fighterHulls.Contains(FlightModel.ClassFighter),
+        "its fighters fly the Lt Interceptor, and the Enh Fighter once the Supremacy is up",
+        $"fighter hulls in launch order: {string.Join(",", fighterHulls)}"
+    );
+    Check(
+        bomberReady < attackAfter && firstAttack < attackAfter + 60,
+        $"the Bomber is researched ({bomberReady:0}s) before its first attack ({firstAttack:0}s)",
+        $"Bomber at {bomberReady:0}s, first attack at {firstAttack:0}s"
     );
     Check(!earlyBomber, "its bomber stays home until the attack time", "a bomber flew before the attack time");
     Check(
@@ -329,6 +380,41 @@ if (trace)
         guns is { } g && g.Contains(1u),
         "a pilot's research reaches the side's drones",
         $"guns after gat-2: {(guns is null ? "factory" : string.Join(",", guns))}"
+    );
+}
+
+// ---- 4b. Hulls on a side with a pilot ----
+{
+    // The hulls team 0's squad launches in, after granting it `techs`.
+    HashSet<byte> HullsAfter(params string[] techs)
+    {
+        var (sim, piloted) = Boot(12345, fog: false);
+        piloted[Ai] = true;
+        Grant(sim, Human, techs);
+        JoinIdleHuman(sim);
+        JoinIdleHuman(sim, client: 2, team: Ai);
+        var bait = sim.Ships.First(s => s.OwnerClientId == 2);
+        bait.SectorId = sim.World.Bases.First(b => b.Team == Human).SectorId;
+        var hulls = new HashSet<byte>();
+        for (int i = 0; i < 600; i++)
+        {
+            sim.Step();
+            hulls.UnionWith(sim.Ships.Where(s => s.IsPig && !s.IsPod && s.Team == Human).Select(s => s.Class));
+        }
+        return hulls;
+    }
+
+    var stock = HullsAfter();
+    Check(
+        stock.SetEquals([FlightModel.ClassScout, FlightModel.ClassLtInterceptor]),
+        "a pilot's side with nothing researched: scouts and Lt Interceptors, no bomber",
+        $"launched classes {string.Join(",", stock)}"
+    );
+    var unlocked = HullsAfter("supremacy-1", "bomber");
+    Check(
+        unlocked.SetEquals([FlightModel.ClassScout, FlightModel.ClassFighter, FlightModel.ClassBomber]),
+        "with both unlocked: scouts, Enh Fighters and the bomber",
+        $"launched classes {string.Join(",", unlocked)}"
     );
 }
 
@@ -386,6 +472,8 @@ if (trace)
     var (sim, piloted) = Boot(12345, fog: false, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
     piloted[Ai] = true;
     sim.AiCommandersForAll = true;
+    foreach (byte team in new[] { Human, Ai })
+        Grant(sim, team, "bomber"); // no wave without it, and researching it takes longer than this
     JoinIdleHuman(sim);
     int minersBefore = sim.MinerCount(Human);
     var told = new List<(byte Team, string Issuer, string Text)>();

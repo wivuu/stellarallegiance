@@ -138,7 +138,7 @@ public sealed partial class Simulation
         ApDockRollTol = t.DockRollTol;
     }
 
-    // The gun drones solve their lead with: the scout gun (all server weapons share its shot speed and life).
+    // The gun a drone without one of its own solves its lead with (PigLeadGun).
     private readonly WeaponDef _pigGun;
 
     private enum PigState : byte
@@ -157,7 +157,7 @@ public sealed partial class Simulation
     {
         public ulong PigId;
         public byte Team;
-        public byte Class;
+        public byte Class; // the slot's ROLE; it launches in DroneHullFor(Class), so Ship.Class may differ
         public bool IsBomberSlot; // the single per-team bomber slot (separate launch/cooldown lifecycle)
         public ShipSim? Ship; // live drone OR its flying pod, or null when free
         public uint RespawnAtTick; // staggered launch tick within an active squad
@@ -404,13 +404,14 @@ public sealed partial class Simulation
 
             // Lone bomber: while a squad is fielded, keep exactly one bomber pressing the
             // enemy base. After it is lost, FreePigPodSlot holds RespawnAtTick on cooldown. An AI
-            // commander keeps it home until its attack wave starts.
+            // commander keeps it home until its attack wave starts. No bomber hull yet = no bomber.
             if (
                 bomber is PigSlot bs
                 && _squadActive[team]
                 && bs.Ship is null
                 && tick >= bs.RespawnAtTick
                 && EnemyBaseExists(team)
+                && DroneHullFor(team, bs.Class) is not null
                 && (!AiCommands(team) || AiAttacking(team))
             )
             {
@@ -419,16 +420,31 @@ public sealed partial class Simulation
         }
     }
 
+    // The hull a drone of this role launches in: only one its team has unlocked, like a pilot's (though a
+    // drone's is free). Until the Enh Fighter is, a fighter flies the Lt Interceptor; without the Bomber
+    // there is no stand-in, since no other hull hurts a base: null = the slot stays home.
+    private byte? DroneHullFor(byte team, byte role)
+    {
+        bool Unlocked(byte cls) => World.TeamStates.TryGetValue(team, out var ts) && ts.UnlockedClasses.Contains(cls);
+        if (role == FlightModel.ClassScout || Unlocked(role))
+            return role;
+        if (role == FlightModel.ClassBomber)
+            return null;
+        return Unlocked(FlightModel.ClassLtInterceptor) ? FlightModel.ClassLtInterceptor : FlightModel.ClassScout;
+    }
+
     // Launch a fresh drone for a slot at its team base (mirrors the player spawn, plus a
     // per-slot vertical fan so drones launched on the same tick don't stack on one point).
     private void SpawnPig(PigSlot slot, uint tick)
     {
+        if (DroneHullFor(slot.Team, slot.Class) is not byte cls)
+            return;
         var s = new ShipSim
         {
             ShipId = _nextShipId++,
             OwnerClientId = -1,
             Team = slot.Team,
-            Class = slot.Class,
+            Class = cls,
             IsPig = true,
             Alive = true,
         };
@@ -440,7 +456,7 @@ public sealed partial class Simulation
         // rack and part at the tier the team has researched. Nothing researched = the authored loadout
         // exactly. The shield pool still starts at 0 and regenerates (drones have always launched
         // unshielded).
-        var (mountIds, hold, equipIds) = ResolveLoadout(slot.Team, slot.Class, null, []);
+        var (mountIds, hold, equipIds) = ResolveLoadout(slot.Team, cls, null, []);
         ApplyEquipment(s, equipIds);
         s.State.Mass = s.Stats.Mass;
         s.Health = HullFor(s);
@@ -1048,7 +1064,7 @@ public sealed partial class Simulation
         float turnGain = PigTurnGainMin + (PigTurnGainMax - PigTurnGainMin) * skill;
         float leadFrac = PigLeadFracMin + (PigLeadFracMax - PigLeadFracMin) * skill;
 
-        Vec3 leadPoint = PigLead(me.Team, myPos, myVel, tgtPos, tgtVel, out bool haveLead);
+        Vec3 leadPoint = PigLead(PigLeadGun(me), myPos, myVel, tgtPos, tgtVel, out bool haveLead);
         Vec3 aimPoint = tgtPos + (leadPoint - tgtPos) * leadFrac;
         aimPoint += PigAimWobble(aimPoint - myPos, pigId, tick, skill);
         Vec3 desiredDir = NormalizeOr(aimPoint - myPos, myRot.Rotate(new Vec3(0f, 0f, 1f)));
@@ -1158,11 +1174,28 @@ public sealed partial class Simulation
         return default;
     }
 
+    // The gun a drone aims with: its first one, as its team fires it. Shot speed and life differ by line
+    // (a Mini-Gun bolt is slower and dies sooner than a Gat's), and they decide both the lead and the range.
+    private WeaponDef PigLeadGun(ShipSim me)
+    {
+        int barrels = me.Class < ClassMuzzles.Length ? ClassMuzzles[me.Class].Length : 0;
+        for (int b = 0; b < barrels; b++)
+            if (WeaponDefs.TryGetValue(WeaponIdAt(me, b), out var w) && w.Kind.IsGun())
+                return TeamGun(me.Team, w);
+        return TeamGun(me.Team, _pigGun);
+    }
+
     // Constant-velocity intercept in the shooter's frame (mirror of the client's TryLead).
-    private Vec3 PigLead(byte team, Vec3 shooterPos, Vec3 shooterVel, Vec3 targetPos, Vec3 targetVel, out bool haveLead)
+    private static Vec3 PigLead(
+        WeaponDef gun,
+        Vec3 shooterPos,
+        Vec3 shooterVel,
+        Vec3 targetPos,
+        Vec3 targetVel,
+        out bool haveLead
+    )
     {
         haveLead = false;
-        var gun = TeamGun(team, _pigGun);
         Vec3 dvec = targetPos - shooterPos;
         Vec3 vrel = targetVel - shooterVel;
         float a = gun.ProjectileSpeed * gun.ProjectileSpeed - vrel.LengthSquared();

@@ -55,7 +55,8 @@ public sealed partial class Simulation
 
     private AiCommander[] _aiCommanders = NewAiCommanders();
     private uint _aiMatchStartTick;
-    private HashSet<ushort>? _aiDroneTierTechs;
+    private readonly Dictionary<byte, HashSet<ushort>> _aiHullTierTechs = []; // hull -> AiHullTierTechs
+    private static readonly byte[] DroneRoles = [FlightModel.ClassScout, FlightModel.ClassFighter, FlightModel.ClassBomber];
 
     private WorldAiCommanderTuning AiTuning => Content.World.AiCommander;
 
@@ -183,9 +184,10 @@ public sealed partial class Simulation
         _ =
             BuyMiner(AiFirstMiners)
             || BuyStation(AiWantedResearchStation(team, ts, garrison))
+            || StartResearch(dev => AiUnlocksDroneHull(ts, dev)) // no Bomber, no attack
             || BuyMiner(Math.Min(AiTuning.TargetMiners, AiKnownOreRocks(team)))
             || BuyStation(AiWantedOutpost(team, ts, garrison))
-            || StartResearch();
+            || StartResearch(dev => AiHelpsDrones(team, ts, dev) || TriggeredUpgrades(dev).Count > 0);
 
         bool BuyMiner(int goal)
         {
@@ -212,9 +214,9 @@ public sealed partial class Simulation
             return true;
         }
 
-        bool StartResearch()
+        bool StartResearch(Func<DevelopmentDef, bool> useful)
         {
-            if (AiNextResearch(team, ts) is not (ushort devIndex, ulong hostId))
+            if (AiNextResearch(team, ts, useful) is not (ushort devIndex, ulong hostId))
                 return false;
             var dev = Content.Developments[devIndex];
             if (ts.Credits < dev.Price)
@@ -283,7 +285,7 @@ public sealed partial class Simulation
             byte family = FamilyRoot((byte)st.BaseTypeId);
             if (AiHasFamily(team, family) || AiConstructorsFor(team, t => FamilyRoot(t) == family) > 0)
                 continue;
-            if (AiOpensResearch(ts, family) && AiFindBuildSite(team, st, garrison, []) is not null)
+            if (AiOpensResearch(team, ts, family) && AiFindBuildSite(team, st, garrison, []) is not null)
                 best = st;
         }
         return best;
@@ -335,10 +337,10 @@ public sealed partial class Simulation
         return n;
     }
 
-    private bool AiOpensResearch(World.TeamState ts, byte family)
+    private bool AiOpensResearch(byte team, World.TeamState ts, byte family)
     {
         foreach (var dev in Content.Developments)
-            if (AiHelpsDrones(dev) && HomeBaseFamilyRoot(dev) == family && !AiOwnsAll(ts, dev.GrantedTechIdx))
+            if (AiHelpsDrones(team, ts, dev) && HomeBaseFamilyRoot(dev) == family && !AiOwnsAll(ts, dev.GrantedTechIdx))
                 return true;
         return false;
     }
@@ -353,7 +355,7 @@ public sealed partial class Simulation
 
     // The cheapest useful development a base of the team can start now, and the base to run it at. Only
     // bases with a free slot count: queueing on deck would lock up credits for nothing.
-    private (ushort Dev, ulong BaseId)? AiNextResearch(byte team, World.TeamState ts)
+    private (ushort Dev, ulong BaseId)? AiNextResearch(byte team, World.TeamState ts, Func<DevelopmentDef, bool> useful)
     {
         var running = new HashSet<ushort>();
         var hosts = new List<World.BaseSite>();
@@ -399,7 +401,7 @@ public sealed partial class Simulation
         {
             var upgrades = TriggeredUpgrades(dev);
             bool upgradesHost = upgrades.Count > 0 && dev.UpgradeScope == DevelopmentDef.UpgradeScopeSingle;
-            if (upgrades.Count == 0 && !AiHelpsDrones(dev))
+            if (!useful(dev))
                 return null;
             foreach (var host in hosts)
                 if (
@@ -412,52 +414,65 @@ public sealed partial class Simulation
         }
     }
 
-    // Does a development make this side's drones stronger? It grants a tier they migrate to at launch,
-    // or a team-wide stat boost (drones never ripcord, so that one doesn't count). Everything else
-    // (hulls, nanite guns, mines, ...) only helps pilots, and an AI-run side has none.
-    private bool AiHelpsDrones(DevelopmentDef dev)
+    // Does a development make this side's drones stronger? It unlocks a hull they fly, grants a tier they
+    // migrate to at launch, or boosts a team-wide stat (drones never ripcord, so that one doesn't count).
+    // Everything else (other hulls, nanite guns, mines, ...) only helps pilots, and the AI leaves it out.
+    private bool AiHelpsDrones(byte team, World.TeamState ts, DevelopmentDef dev)
     {
         if (Array.Exists(dev.Attributes, a => a.Attr != (byte)GameAttribute.RipcordTime))
             return true;
-        _aiDroneTierTechs ??= AiDroneTierTechs();
-        foreach (ushort t in dev.GrantedTechIdx)
-            if (_aiDroneTierTechs.Contains(t))
+        if (AiUnlocksDroneHull(ts, dev))
+            return true;
+        foreach (byte role in DroneRoles)
+            if (DroneHullFor(team, role) is byte hull && Array.Exists(dev.GrantedTechIdx, AiHullTierTechs(hull).Contains))
                 return true;
         return false;
     }
 
-    // Every tech that upgrades something a combat drone launches with and USES: its guns, its rack and
-    // its shield. Drones never dispense, boost or cloak, so those lines are left out.
-    private HashSet<ushort> AiDroneTierTechs()
+    // Does it grant a tech that a hull its drones should fly is still locked behind?
+    private bool AiUnlocksDroneHull(World.TeamState ts, DevelopmentDef dev)
     {
+        foreach (byte role in DroneRoles)
+            if (
+                !ts.UnlockedClasses.Contains(role)
+                && ShipDefs.TryGetValue(role, out var hull)
+                && Array.Exists(dev.GrantedTechIdx, t => Array.IndexOf(hull.RequiredTechIdx, t) >= 0)
+            )
+                return true;
+        return false;
+    }
+
+    // Every tech that upgrades something a drone in this hull launches with and USES: its guns, its rack
+    // and its shield. Drones never dispense, boost or cloak, so those lines are left out.
+    private HashSet<ushort> AiHullTierTechs(byte cls)
+    {
+        if (_aiHullTierTechs.TryGetValue(cls, out var techs))
+            return techs;
         const int maxChain = 8; // WeaponTier's guard against an authored succession cycle
-        var techs = new HashSet<ushort>();
-        foreach (byte cls in new[] { FlightModel.ClassScout, FlightModel.ClassFighter, FlightModel.ClassBomber })
+        _aiHullTierTechs[cls] = techs = [];
+        foreach (var mount in cls < ClassMuzzles.Length ? ClassMuzzles[cls] : [])
         {
-            foreach (var mount in cls < ClassMuzzles.Length ? ClassMuzzles[cls] : [])
+            var w = WeaponDefOrNull(mount.WeaponId);
+            for (int i = 0; i < maxChain && w is not null; i++)
             {
-                var w = WeaponDefOrNull(mount.WeaponId);
-                for (int i = 0; i < maxChain && w is not null; i++)
-                {
-                    if (w.IsHealing || !(w.Kind.IsGun() || w.Kind == WeaponKind.Missile))
-                        break;
-                    var next = WeaponDefOrNull(w.SucceededByWeaponId);
-                    if (next is null || next.Mass > w.Mass)
-                        break; // never migrated to (WeaponTier.Migrate)
-                    techs.UnionWith(w.ObsoletedByTechIdx);
-                    w = next;
-                }
-            }
-            if (!ShipDefs.TryGetValue(cls, out var hull))
-                continue;
-            var part = EquipmentDefOf(hull.DefaultEquipmentFor(EquipmentDef.SlotShield));
-            for (int i = 0; i < maxChain && part is not null; i++)
-            {
-                if (EquipmentDefOf(part.SucceededById) is not { } next)
+                if (w.IsHealing || !(w.Kind.IsGun() || w.Kind == WeaponKind.Missile))
                     break;
-                techs.UnionWith(part.ObsoletedByTechIdx);
-                part = next;
+                var next = WeaponDefOrNull(w.SucceededByWeaponId);
+                if (next is null || next.Mass > w.Mass)
+                    break; // never migrated to (WeaponTier.Migrate)
+                techs.UnionWith(w.ObsoletedByTechIdx);
+                w = next;
             }
+        }
+        if (!ShipDefs.TryGetValue(cls, out var hull))
+            return techs;
+        var part = EquipmentDefOf(hull.DefaultEquipmentFor(EquipmentDef.SlotShield));
+        for (int i = 0; i < maxChain && part is not null; i++)
+        {
+            if (EquipmentDefOf(part.SucceededById) is not { } next)
+                break;
+            techs.UnionWith(part.ObsoletedByTechIdx);
+            part = next;
         }
         return techs;
     }
@@ -573,8 +588,8 @@ public sealed partial class Simulation
     }
 
     // The base to attack this think, or null while there is no wave. Starts a wave once the build-up
-    // time has passed, an enemy base is known and enough drones are up; ends it when the bomber is shot
-    // down (then regroups) or nothing is left to attack.
+    // time has passed, the team has the Bomber, an enemy base is known and enough drones are up; ends it
+    // when the bomber is shot down (then regroups) or nothing is left to attack.
     private World.BaseSite? AiPlanWave(byte team, AiCommander cmd, World.BaseSite garrison, int escorts, uint tick)
     {
         bool bomberLost = cmd.BomberLost;
@@ -592,6 +607,7 @@ public sealed partial class Simulation
         }
         if (
             target is not World.BaseSite site
+            || DroneHullFor(team, FlightModel.ClassBomber) is null
             || escorts < AiTuning.AttackMinDrones
             || tick < cmd.NextAttackTick
             || tick - _aiMatchStartTick < SecondsToTicks(AiTuning.AttackAfterSeconds)
