@@ -1678,14 +1678,15 @@ Server-side AI decision system: 5 Hz decision tick, evaluates targets/actions, s
   - `server/Sim/Simulation.Pig.cs` — PigBrainTick and decision logic
   - `server/Sim/PigDecision.cs` — steering action encoding
   - `server/Sim/Simulation.cs` — decision caching and re-steering
-- **Related:** [[SimTick]], [[Flight Model]], [[Commander Order]], [[PIG Rearm]]
-- **Notes:** Decoupled from SimTick (30 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table
+- **Related:** [[SimTick]], [[Flight Model]], [[AI Commander]], [[Commander Order]], [[PIG Rearm]]
+- **Notes:** Decoupled from SimTick (30 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table. A squad launches when an enemy enters the home sector (an [[AI Commander]]'s side doesn't wait for one). `SpawnPig` resolves the hull's default loadout through `ResolveLoadout`, exactly as a player spawn does, so drones on every side launch with the gun, rack and equipment tiers their team has researched; one already flying keeps what it launched with
 
 ### PIG Rearm
 The drone half of Allegiance's sortie → dock → rearm rhythm (equipment PR): a PIG whose guns have run
 dry (`PigNeedsRearm` — every BOLT gun it flies costs ammo, the shared magazine is below the cheapest of
 them with no pack aboard or loading, AND it carries no missile rack or has emptied it; an energy-only
-or gunless drone is never "dry") flies home and docks instead of fighting (`PigKindRearm` / `TryRearm`),
+or gunless drone is never "dry"; a SIEGE hull, whose rack damages bases, is dry as soon as that rack is
+empty, because it never fires guns at a base) flies home and docks instead of fighting (`PigKindRearm` / `TryRearm`),
 via the SAME nearest-dockable-base search, gate routing (`World.NextGateTo`) and 3-phase `DockApproach`
 that pods, miners and player autopilot use. `TryRearm` sits in `PigDecide` right after `TryRescue` —
 a downed teammate still outranks going home, but a dry drone outranks every offensive goal (an order, a
@@ -1717,8 +1718,20 @@ Per-team AI decision authority (proto 34): the ONE pilot whose orders AI vessels
   - `server/Net/ClientHub.cs` — `CommanderOrWarn` gate, `/commander` hand-off
   - `client/scripts/GameNetClient.cs` — `CommanderIdOf` / `IsCommander`
   - `tests/LobbyTest/` — seed / fall-through / manual-set coverage
-- **Related:** [[Commander Order]], [[Lobby]], [[Team]]
-- **Notes:** Does NOT survive reconnect (new client id → rank falls to next senior; re-promote manually); host is a separate server-wide role
+- **Related:** [[Commander Order]], [[AI Commander]], [[Lobby]], [[Team]]
+- **Notes:** A side with no pilots has no commander (`CommanderOf` = -1); while PIGs are on, the [[AI Commander]] runs it. Does NOT survive reconnect (new client id → rank falls to next senior; re-promote manually); host is a separate server-wide role
+
+### AI Commander
+The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM_PIGS=1`): it scouts, buys miners, builds bases, researches, defends and eventually attacks. It takes over once a side has been empty for `takeover-seconds` and hands back within one brain tick of a pilot joining (its drones' orders are dropped; purchases, research and constructors carry on), with one system chat line each way. It acts only through the `Enqueue*` seams the hub uses for a human commander, so prices, tech gates, queue limits and caps apply to it unchanged, and it plays by the fog: only discovered bases/rocks/sectors and live radar contacts.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Simulation.AiCommander.cs` — takeover (`AiCommanderStep`), spending (`AiSpend`), constructor sites, mining sectors, drone jobs (`AiDirectDrones`)
+  - `server/Sim/Simulation.Pig.cs` — launch rules on an AI-run side (`SimulatePigLifecycle`: no enemy needed, losses replaced after `reinforce-seconds`, bomber held until a wave)
+  - `server/Net/ClientHub.cs` — sets `TeamHasPilot` from the lobby roster, announces `Events.AiCommandChanges`
+  - `server/Content/core/world.yaml` — `ai-commander:` tuning (`WorldAiCommanderTuning` in `shared/Defs.cs`)
+  - `tests/AiCommanderTest/` — run with `--trace [--seed N]` to print every decision of a match with its time
+- **Related:** [[Commander]], [[Commander Order]], [[PigBrain]], [[Tech Paths / Research]], [[Miner (AI ore drone)]], [[Fog of War]]
+- **Notes:** At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a tier drones launch with and use (guns, racks, shields), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering
 
 ### Commander Order
 An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`).
