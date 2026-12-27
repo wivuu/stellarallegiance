@@ -143,10 +143,27 @@ public sealed partial class Simulation
     // A beam that kills the ship it hits goes on through it to whatever is behind, losing power only with distance (BeamPower).
     private void FireBolt(ShipSim ship, uint tick, WeaponDef w, in Muzzle muzzle, byte barrel, int attackerClientId)
     {
+        w = TeamGun(ship.Team, w);
         _beamKills.Clear();
         while (CastShot(ship, tick, w, muzzle, barrel, attackerClientId) is { } killed)
             _beamKills.Add(killed);
     }
+
+    // A gun as `team` fires it, range upgrades included (WeaponRules.Boosted). The client resolves its shots
+    // through the same rule (DefRegistry.TeamGun).
+    private WeaponDef TeamGun(byte team, WeaponDef w)
+    {
+        float speed = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.AmmoSpeed);
+        float life = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.EnergyLifespan);
+        if (speed == 1f && life == 1f)
+            return w;
+        var key = (w.WeaponId, speed, life);
+        if (!_boostedGuns.TryGetValue(key, out var gun))
+            _boostedGuns[key] = gun = w.Boosted(speed, life);
+        return gun;
+    }
+
+    private readonly Dictionary<(uint weapon, float speed, float life), WeaponDef> _boostedGuns = new();
 
     // The ships the beam being fired has already gone through.
     private readonly HashSet<ulong> _beamKills = new();
@@ -331,7 +348,7 @@ public sealed partial class Simulation
         if (targetShip != 0 || targetBase >= 0 || targetProbe != 0)
         {
             uint resolveTicks = beam ? 1u : Math.Max(1u, (uint)MathF.Ceiling(bestT / FlightModel.Dt));
-            // GunDamage (v41): scale by the shooter team's faction multiplier. Applies to healing bolts
+            // GunDamage: scale by the shooter team's multiplier. Applies to healing bolts
             // too — Iron's better guns heal harder (ApplyHeal reads this same Damage field as heal power),
             // consistent + simpler than a separate heal path. Bakes into PendingShot so the base-damage
             // path (ApplyBaseDamage via shot.Damage) inherits it as well.

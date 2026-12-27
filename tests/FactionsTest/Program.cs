@@ -66,7 +66,7 @@ var stock = CoreSerializer.Load(stockManifest);
 var stockVr = CoreValidator.Validate(stock);
 Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle invalid: {string.Join("; ", stockVr.Errors)}");
 
-// Ripcord authoring rules, each tried on the stock bundle and undone again.
+// Ripcord and stat-upgrade authoring rules, each tried on the stock bundle and undone again.
 {
     void Refuses(string rule, string expect, Action apply, Action undo)
     {
@@ -131,6 +131,19 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         "without ripcord-energy",
         () => ewsProbe.RipcordRecharge = 1,
         () => ewsProbe.RipcordRecharge = 0
+    );
+    var hull2 = stock.Developments.First(d => d.Id == "dev-ship-hull-2");
+    Refuses(
+        "a tech-only development that grants nothing",
+        "is tech-only but grants nothing",
+        () => hull2.TechOnly = true,
+        () => hull2.TechOnly = false
+    );
+    Refuses(
+        "a development attribute of 0",
+        "must be > 0",
+        () => hull2.Attributes[GameAttribute.Signature] = 0,
+        () => hull2.Attributes.Remove(GameAttribute.Signature)
     );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;

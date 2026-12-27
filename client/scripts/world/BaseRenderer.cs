@@ -24,6 +24,7 @@ public sealed class BaseRenderer
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
+    private readonly TeamStateStore _teamState;
     private readonly StandardMaterial3D _team0Mat;
     private readonly StandardMaterial3D _team1Mat;
     private readonly CollisionWorld _collisionWorld;
@@ -35,6 +36,7 @@ public sealed class BaseRenderer
     public BaseRenderer(
         Node3D container,
         DefRegistry defs,
+        TeamStateStore teamState,
         StandardMaterial3D team0Mat,
         StandardMaterial3D team1Mat,
         CollisionWorld collisionWorld,
@@ -46,6 +48,7 @@ public sealed class BaseRenderer
     {
         _container = container;
         _defs = defs;
+        _teamState = teamState;
         _team0Mat = team0Mat;
         _team1Mat = team1Mat;
         _collisionWorld = collisionWorld;
@@ -83,14 +86,19 @@ public sealed class BaseRenderer
     private readonly List<(ulong Id, Vector3 Pos)> _lockableScratch = new();
     private readonly List<(ulong Id, Vector3 Pos, byte Team)> _pickScratch = new();
 
-    // The authored full hull for a base, resolved from its OWN per-type BaseDef so the damage bar reads a
-    // correct 0..1 fraction regardless of station tier. Falls back to the garrison-tier constant until the
-    // def has streamed (and if a type is somehow unknown).
+    // A base's full hull: its OWN per-type BaseDef × its team's MaxArmorStation attribute, like the server's
+    // World.BaseMaxHealthOf, so the damage bar reads a correct 0..1 fraction for every tier and team. Falls
+    // back to the garrison-tier constant until the def has streamed (and if a type is somehow unknown).
     public float BaseMaxHealthOf(ulong baseId)
     {
         byte typeId = _type.TryGetValue(baseId, out byte t) ? t : DefaultBaseTypeId;
         float max = _defs.GetBaseDef(typeId)?.MaxHealth ?? 0f;
-        return max > 0f ? max : BaseMaxHealthFallback;
+        if (max <= 0f)
+            max = BaseMaxHealthFallback;
+        foreach (var (_, team, id, _) in _list)
+            if (id == baseId)
+                return max * _teamState.TeamAttr(team, TeamStateStore.AttrMaxArmorStation);
+        return max;
     }
 
     // Sector -> team map for the Minimap + the coordinator's HomeSector resolution.

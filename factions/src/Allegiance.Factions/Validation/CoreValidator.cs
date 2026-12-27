@@ -727,6 +727,13 @@ public static class CoreValidator
         var stationById = core.Stations.ToDictionary(s => s.Id, StringComparer.Ordinal);
         foreach (var dev in core.Developments)
         {
+            // A tech-only development is off the list once its grants are owned, so one with none is never on it.
+            if (dev.TechOnly && dev.GrantedTechs.Count == 0 && dev.GrantedCapabilities.Count == 0)
+                result.Error($"development '{dev.Id}' is tech-only but grants nothing — it could never be researched.");
+            foreach (var (attribute, multiplier) in dev.Attributes)
+                if (!(multiplier > 0) || !double.IsFinite(multiplier))
+                    result.Error($"development '{dev.Id}' attribute {attribute} must be > 0 (got {multiplier}).");
+
             if (dev.UpgradeScope != UpgradeScope.Single)
                 continue;
             bool triggersAnUpgrade = false;

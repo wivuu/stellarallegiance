@@ -161,7 +161,8 @@ TeamStateStore ClientTeams(Simulation sim)
                 t.MinerCount,
                 t.MinerCap,
                 t.BuildQueueLimit,
-                attrs
+                attrs,
+                t.CompletedDevs
             )
         );
     }
@@ -311,6 +312,26 @@ string Describe(Trace t) =>
 
 ShipInputState Fire() => new() { Firing = true };
 
+// ---- 0. Flight research: a boosted ship flies on the exact same numbers on both sides --------------------
+{
+    var sim = BootSim(1);
+    var boosted = sim.World.TeamAttributes(0).ToArray();
+    boosted[0] = (float)(1.05 * 1.05); // MaxSpeed, both tiers
+    boosted[1] = (float)(1.1 * 1.1); // Thrust
+    boosted[2] = (float)(1.1 * 1.1); // TurnRate
+    boosted[3] = (float)(1.21 * 1.21); // TurnTorque
+    sim.World.SetTeamAttributes(0, boosted);
+    var s = Spawn(sim, 1, 0, ClassScout);
+    var teams = ClientTeams(sim);
+    var (_, parts, hull) = ClientDerive(sim, teams, s);
+    Check(
+        ShipStats.FromDef(hull, parts.Afterburner, teams.FlightBoostOf(0)).Equals(s.Stats)
+            && !ShipStats.FromDef(hull, parts.Afterburner, FlightBoost.None).Equals(s.Stats),
+        "boosted Scout: the client derives the server's flight stats bit for bit from the streamed multipliers",
+        "boosted Scout: client and server flight stats differ, the ship would rubber-band"
+    );
+}
+
 // ---- 1. Derivation: the client resolves the server's rule inputs + flight stats exactly -----------------
 {
     var sim = BootSim(1);
@@ -348,7 +369,7 @@ ShipInputState Fire() => new() { Firing = true };
             ReferenceEquals(parts.Shield, s.ShieldPart)
                 && ReferenceEquals(parts.Afterburner, s.AfterburnerPart)
                 && ReferenceEquals(parts.Cloak, s.CloakPart)
-                && ShipStats.FromDef(hull, parts.Afterburner).Equals(s.Stats),
+                && ShipStats.FromDef(hull, parts.Afterburner, teams.FlightBoostOf(s.Team)).Equals(s.Stats),
             $"{what}: the client resolves the same equipped parts and per-ship flight stats",
             $"{what}: parts/stats differ (shield {parts.Shield?.Name}/{s.ShieldPart?.Name}, booster {parts.Afterburner?.Name}/{s.AfterburnerPart?.Name}, cloak {parts.Cloak?.Name}/{s.CloakPart?.Name})"
         );

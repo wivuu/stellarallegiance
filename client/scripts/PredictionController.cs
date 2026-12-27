@@ -388,10 +388,9 @@ public partial class PredictionController : Node3D
     // ship velocity, per Step's mv = fwd*ProjectileSpeed + Vel).
     public Vector3 Velocity => ShipMath.ToGodot(_state.Vel);
 
-    // Authoritative hull (T8). Spawn is full health, so the first row also gives
-    // us the class max for a "cur/max" HUD readout.
+    // Authoritative hull (T8). MaxHealth is the class's hull × the team's MaxArmorShip attribute.
     public float Health { get; private set; }
-    public float MaxHealth { get; private set; }
+    public float MaxHealth => _teams is not null ? _defs.MaxHull(Team, (byte)_class, IsPod, _teams) : 0f;
 
     // Regenerating energy shield, synced from the authoritative snapshot each tick. MaxShield is the
     // EQUIPPED shield part's strength × the team's MaxShieldShip attribute (equipment PR; a pod flies
@@ -567,7 +566,6 @@ public partial class PredictionController : Node3D
         Team = row.Team;
         Kind = row.Kind;
         Health = row.Health;
-        MaxHealth = row.Health;
         Shield = row.Shield;
         _class = row.Class;
         _defs = defs;
@@ -592,7 +590,7 @@ public partial class PredictionController : Node3D
         // fallback: until the def lands _hasStats is false and Step holds authority instead of
         // flying stale numbers (defs arrive in the initial snapshot, before spawn, so this is
         // effectively always ready here).
-        _hasStats = defs.TryGetStats((byte)row.Class, row.IsPod, null, out _stats);
+        _hasStats = defs.TryGetStats(row.Team, (byte)row.Class, row.IsPod, null, teams, out _stats);
         _launchClassMask = defs.LaunchClassMask(row.IsPod ? DefRegistry.PodClassId : (byte)row.Class);
         _predFuelPods = row.FuelPodAmmo;
         _predFuelLoadEnd = 0; // a fresh ship launches with a loaded tank, nothing in the loader
@@ -625,12 +623,12 @@ public partial class PredictionController : Node3D
         _shotsOut.Clear();
         _clientTick = clientTick;
         _prevState = _state;
-        // Re-pull stats from the registry each tick (a cheap cached lookup) so a runtime
-        // retune of this class's ShipClassDef — or a swapped afterburner part — flows into
+        // Re-pull stats from the registry each tick (a cheap cached lookup) so finished research, a
+        // runtime retune of this class's ShipClassDef or a swapped afterburner part flows into
         // prediction with no respawn, and stays in step with the server, which reads the same
         // defs. If a def hasn't loaded yet, don't predict on missing data: hold the last
         // authoritative state until it arrives (no baked-tuning fallback).
-        if (_defs.TryGetStats((byte)_class, IsPod, _equipIds, out var st))
+        if (_teams is not null && _defs.TryGetStats(Team, (byte)_class, IsPod, _equipIds, _teams, out var st))
         {
             _stats = st;
             _hasStats = true;
@@ -705,6 +703,7 @@ public partial class PredictionController : Node3D
             var (hp, weapon) = slots[barrel];
             if (weapon is null)
                 continue; // (the gate only ever fires a bolt gun — this just narrows the nullable)
+            weapon = _defs.TeamGun(Team, weapon, _teams!);
             _lastFireTick = clientTick;
             Vector3 fwdG = _renderedRot * new Vector3(hp.DirX, hp.DirY, hp.DirZ);
             Vector3 offG = _renderedRot * new Vector3(hp.OffX, hp.OffY, hp.OffZ);

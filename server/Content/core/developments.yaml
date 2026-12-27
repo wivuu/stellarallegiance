@@ -1,7 +1,8 @@
 # Developments — team research orders. Each is bought + built-over-time at a research-capable base
-# (Simulation.Research); on completion it grants its techs to the whole team. These are v1
-# UNLOCK-ONLY developments: tech-only: true, no `attributes:` block (no stat modifiers yet), so they
-# exist purely to flip techs on. `group:` clusters them in the client Research tab.
+# (Simulation.Research); on completion it grants its techs to the whole team. Most are UNLOCK-ONLY
+# (tech-only: true): they exist purely to flip techs on. The ENHANCEMENTS at the end carry `attributes:`
+# instead, multipliers on the team's stats. `group:` clusters them in the client Research tab.
+# APPEND ONLY: a development's position is its index on the wire and in the tests.
 #
 # Iron Coalition weapon/hull research (Phase 2, PCore014.igc). Prices are IGC ×0.06; build-times are
 # scaled in line with the existing dev magnitudes (150→30s, 300→60s, 600→120s). Research homing
@@ -422,3 +423,95 @@ developments:
     tech-only: true
     required-capabilities: [base]
     granted-techs: [ripcord-1]
+
+  # ---- Enhancements: team-wide stat boosts (PCore014 "GA:" developments) ----
+  # `attributes:` multiply what every ship, station and shot of the team already has, and tiers stack: two
+  # +10% tiers = +21%. Not tech-only: a finished boost is remembered as such, not read off its techs, and
+  # tier 2 grants none. Tier 1 opens with the base, tier 2 with its Adv upgrade.
+  # These are the Supremacy ones. Expansion's and Tactical's wait for those stations: authored now they would
+  # sit locked under the Garrison.
+  - id: dev-missile-damage-1
+    name: Missile Damage 1
+    description: "Improve missile damage by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [supremacy-1]
+    granted-techs: [missile-damage-1]
+    attributes: { missile-damage: 1.1 }
+  - id: dev-missile-damage-2
+    name: Missile Damage 2
+    description: "Improve missile damage by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [supremacy-adv, missile-damage-1]
+    attributes: { missile-damage: 1.1 }
+  - id: dev-ripcord-speed-1
+    name: Ripcord Speed 1
+    description: "Improve ripcord speed by 15%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [supremacy-1]
+    granted-techs: [ripcord-speed-1]
+    attributes: { ripcord-time: 1.15 }
+  - id: dev-ripcord-speed-2
+    name: Ripcord Speed 2
+    description: "Improve ripcord speed by 15%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [supremacy-adv, ripcord-speed-1]
+    attributes: { ripcord-time: 1.15 }
+  - id: dev-ship-hull-1
+    name: Ship Hull 1
+    description: "Improve ship hull strength by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [supremacy-1]
+    granted-techs: [ship-hull-1]
+    attributes: { max-armor-ship: 1.1 }
+  - id: dev-ship-hull-2
+    name: Ship Hull 2
+    description: "Improve ship hull strength by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [supremacy-adv, ship-hull-1]
+    attributes: { max-armor-ship: 1.1 }
+  - id: dev-ship-sensors-1
+    name: Ship Sensors 1
+    description: "Improve the sensor range of ships, stations and probes by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [supremacy-1]
+    granted-techs: [ship-sensors-1]
+    attributes: { scan-range: 1.1 }
+  - id: dev-ship-sensors-2
+    name: Ship Sensors 2
+    description: "Improve the sensor range of ships, stations and probes by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [supremacy-adv, ship-sensors-1]
+    attributes: { scan-range: 1.1 }
+  - id: dev-ship-shield-1
+    name: Ship Shield 1
+    description: "Improve ship shield strength and recharge rate by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [supremacy-1]
+    granted-techs: [ship-shield-1]
+    attributes: { max-shield-ship: 1.1, shield-regeneration-ship: 1.1 }
+  - id: dev-ship-shield-2
+    name: Ship Shield 2
+    description: "Improve ship shield strength and recharge rate by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [supremacy-adv, ship-shield-1]
+    attributes: { max-shield-ship: 1.1, shield-regeneration-ship: 1.1 }

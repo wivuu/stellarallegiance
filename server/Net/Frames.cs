@@ -480,7 +480,7 @@ public static class Frames
         return new BasesMessage { Bases = rows.ToArray() };
     }
 
-    // Per-team economy + owned techs/caps + resolved stat multipliers. HashSets are unordered — every
+    // Per-team economy + owned techs/caps + finished research + resolved stat multipliers. HashSets are unordered — every
     // list is SORTED so the frame is byte-deterministic.
     public static TeamStateMessage TeamState(Simulation sim)
     {
@@ -519,6 +519,8 @@ public static class Frames
             owned.Sort();
             var caps = kv.Value.OwnedCapabilities.Select(c => (byte)c).ToList();
             caps.Sort();
+            var completed = kv.Value.CompletedDevs.ToArray();
+            Array.Sort(completed);
             rows[n++] = new TeamStateRecord
             {
                 Team = kv.Key,
@@ -527,6 +529,7 @@ public static class Frames
                 UnlockedClasses = unlocked.ToArray(),
                 OwnedTechs = owned.ToArray(),
                 OwnedCaps = caps.ToArray(),
+                CompletedDevs = completed,
                 DiscoveredRockClasses = kv.Value.DiscoveredRockClasses,
                 MinerCount = (byte)sim.MinerCount(kv.Key),
                 MinerCap = (byte)world.Mining.MaxMinersPerTeam,

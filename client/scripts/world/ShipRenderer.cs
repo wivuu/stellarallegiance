@@ -229,10 +229,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     {
         if (row.IsPod || !_nodes.TryGetValue(row.ShipId, out var node))
             return;
-        // The class's maximum, not the predictor's: that one is the health the ship had when it appeared.
-        if (!_defs.TryGetShipDef((byte)row.Class, out var def) || def.MaxHull <= 0f)
+        float max = _defs.MaxHull(row.Team, (byte)row.Class, isPod: false, _teams);
+        if (max <= 0f)
             return;
-        float hull = Mathf.Clamp(row.Health / def.MaxHull, 0f, 1f);
+        float hull = Mathf.Clamp(row.Health / max, 0f, 1f);
         HullDamage.Of(node, row.ShipId, make: HullDamage.Shows(hull))?.Observe(hull, firstSight);
     }
 

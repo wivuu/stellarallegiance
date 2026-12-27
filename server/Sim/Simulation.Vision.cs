@@ -530,7 +530,8 @@ public sealed partial class Simulation
                 continue;
             var def = VisionDefFor(s);
             Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-            float sphere = def.VisionSphereRadius;
+            float scan = TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
+            float sphere = def.VisionSphereRadius * scan;
             _inViewers.Add(
                 new ViewerSnap
                 {
@@ -538,7 +539,7 @@ public sealed partial class Simulation
                     Sector = s.SectorId,
                     Pos = s.State.Pos,
                     Fwd = fwd,
-                    ConeLength = def.VisionConeLength,
+                    ConeLength = def.VisionConeLength * scan,
                     ConeCos = MathF.Cos(def.VisionConeAngleDeg * (MathF.PI / 180f)),
                     SphereRadius = sphere,
                     EyeballRadius = sphere * _eyeballMult,
@@ -614,7 +615,7 @@ public sealed partial class Simulation
                         Team = b.Team,
                         Sector = b.SectorId,
                         Pos = b.Pos,
-                        SphereRadius = baseSphere,
+                        SphereRadius = baseSphere * TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
                     }
                 );
         }
@@ -635,7 +636,7 @@ public sealed partial class Simulation
                     Fwd = default,
                     ConeLength = 0f,
                     ConeCos = 1f,
-                    SphereRadius = pw.ProbeSightRadius,
+                    SphereRadius = pw.ProbeSightRadius * TeamAttr(p.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
                     EyeballRadius = 0f,
                 }
             );
@@ -1233,7 +1234,10 @@ public sealed partial class Simulation
             if (!vw.Alive || vw.Team != team || vw.SectorId != s.SectorId)
                 continue;
             float er =
-                VisionDefFor(vw).VisionSphereRadius * _eyeballMult * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
+                VisionDefFor(vw).VisionSphereRadius
+                * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange)
+                * _eyeballMult
+                * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
             if (er > 0f && (s.State.Pos - vw.State.Pos).LengthSquared() <= er * er)
                 return true;
         }
@@ -1248,6 +1252,7 @@ public sealed partial class Simulation
         if (!FogEnabled)
             return true; // fog off → everything is visible
 
+        float scan = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange);
         foreach (var s in _order)
         {
             if (!s.Alive || s.Team != team || s.SectorId != sector)
@@ -1258,11 +1263,11 @@ public sealed partial class Simulation
             // Dust between this viewer and the point contracts its sphere + cone (1 when no dust).
             float dust = DustVisionMult(sector, s.State.Pos, pos);
 
-            float sr = def.VisionSphereRadius * dust;
+            float sr = def.VisionSphereRadius * scan * dust;
             if (sr > 0f && d2 <= sr * sr && !SegmentBlockedByRock(sector, s.State.Pos, pos, 0UL, _pointCellBuf))
                 return true;
 
-            float cl = def.VisionConeLength * dust;
+            float cl = def.VisionConeLength * scan * dust;
             if (cl > 0f && d2 <= cl * cl)
             {
                 float len = MathF.Sqrt(d2);
@@ -1286,7 +1291,7 @@ public sealed partial class Simulation
                 continue;
             if (!WeaponDefs.TryGetValue(p.WeaponId, out var pw))
                 continue;
-            float pr = pw.ProbeSightRadius * DustVisionMult(sector, p.Pos, pos);
+            float pr = pw.ProbeSightRadius * scan * DustVisionMult(sector, p.Pos, pos);
             if (
                 pr > 0f
                 && (pos - p.Pos).LengthSquared() <= pr * pr
@@ -1296,7 +1301,7 @@ public sealed partial class Simulation
         }
 
         var bdef = BaseDef0();
-        float baseR = bdef?.VisionSphereRadius ?? 0f;
+        float baseR = (bdef?.VisionSphereRadius ?? 0f) * scan;
         if (baseR > 0f)
             for (int i = 0; i < World.Bases.Count; i++)
             {
@@ -1331,7 +1336,8 @@ public sealed partial class Simulation
             return;
         if (!_teamVisions.TryGetValue(s.Team, out var tv))
             return;
-        float range = VisionDefFor(s).VisionSphereRadius;
+        float range =
+            VisionDefFor(s).VisionSphereRadius * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
         if (range <= 0f)
             return;
         var grid = World.RockGrid(s.SectorId);

@@ -292,6 +292,17 @@ namespace StellarAllegiance.Shared
         // How far a gun's shot gets, u (a bolt's own travel; its ship's speed comes on top).
         public static float Reach(this WeaponDef w) =>
             w.Kind == WeaponKind.Beam ? w.BeamRange : w.ProjectileSpeed * w.ProjectileLifeTicks * FlightModel.Dt;
+
+        // The gun as a team with these range multipliers fires it (GameAttribute AmmoSpeed / EnergyLifespan):
+        // ammo guns shoot faster bolts, energy guns longer-lived ones (a beam reaches further), and a gun that
+        // uses neither gains nothing, as in Allegiance. Returns `w` itself when nothing changes, so callers
+        // that boost every shot should cache the result.
+        public static WeaponDef Boosted(this WeaponDef w, float ammoSpeed, float energyLifespan)
+        {
+            float speed = w.AmmoPerShot > 0 ? ammoSpeed : 1f;
+            float life = w.EnergyPerShot > 0f ? energyLifespan : 1f;
+            return !w.Kind.IsGun() || (speed == 1f && life == 1f) ? w : w.WithRange(speed, life);
+        }
     }
 
     // The kinds of shot a gun can draw. Values are wire-significant: append only.
@@ -452,6 +463,17 @@ namespace StellarAllegiance.Shared
         // Beam guns only (0 for every other kind): how far the ray reaches, and how far it keeps full power, u.
         public float BeamRange;
         public float BeamFullRange;
+
+        // A copy of this gun with its shot speed and shot life multiplied: WeaponRules.Boosted's other half.
+        internal WeaponDef WithRange(float speed, float life)
+        {
+            var gun = (WeaponDef)MemberwiseClone();
+            gun.ProjectileSpeed *= speed;
+            gun.ProjectileLifeTicks = (uint)System.MathF.Round(gun.ProjectileLifeTicks * life);
+            gun.BeamRange *= life;
+            gun.BeamFullRange *= life;
+            return gun;
+        }
 
         // Probe dispensers only: the ripcord-time multiplier of the deployed probe (1 = the world's base
         // delay). 0 = this probe is not a ripcord destination.
@@ -696,9 +718,9 @@ namespace StellarAllegiance.Shared
         public const byte UpgradeScopeAll = 0;
         public const byte UpgradeScopeSingle = 1;
 
-        // Team-wide stat multipliers this development grants while owned (v41). Sorted by attr byte for
-        // deterministic wire bytes. Slice devs are all tech-only ⇒ empty; the client renders any present
-        // entries as readable effect lines ("Gun damage +10%").
+        // Team-wide stat multipliers this development grants once completed. Sorted by attr byte for
+        // deterministic wire bytes. Empty for a tech-only development; the client renders the entries as
+        // readable effect lines ("Gun damage +10%").
         public AttrMod[] Attributes = System.Array.Empty<AttrMod>();
     }
 
@@ -1213,9 +1235,10 @@ namespace StellarAllegiance.Shared
         public float SpinRoll = 0.08f;
 
         // THE countdown length: base delay × hull (ShipClassDef.RipcordMult) × target (BaseDef.RipcordMult or
-        // WeaponDef.ProbeRipcordMult) × the team's ripcord-time attribute.
+        // WeaponDef.ProbeRipcordMult) ÷ the team's ripcord-time attribute, which Allegiance uses as a speed:
+        // 1.15 = 15% faster.
         public float DelaySeconds(float hullMult, float targetMult, float teamMult) =>
-            BaseDelaySeconds * hullMult * targetMult * teamMult;
+            BaseDelaySeconds * hullMult * targetMult / teamMult;
     }
 
     // Map-seeding tuning (world.yaml `seeding:`): the ONE shared default set per asteroid shape

@@ -349,31 +349,11 @@ YAML pipeline.
     needs an enemy-door path. `BaseSite` is an immutable record (`World.cs:89`): replace it in place
     so the append-only base indices hold, and move research-by-base, queued constructors, launch
     sites and both teams' fog reveal with it.*
-- ☐ **[M] Stat-boost research** — developments that carry team-wide stat multipliers instead of
-  (or as well as) tech unlocks: Allegiance's "GA:" research. Iron has 36 across Expansion, Tactical
-  and Supremacy — ship speed, acceleration, agility, hull, shield, sensors, signature and energy;
-  PW/EW range and damage; missile tracking and damage; He3 yield and mining speed; station hull and
-  shield; ripcord time. The ported Supremacy's set (Ship Hull, Ship Shield, Ship Sensors, Missile
-  Damage) is the natural first slice.
-  - Each boost needs a consumer: 9 of the 25 `GameAttribute`s have one today (gun and missile
-    damage, station armor, signature, mining rate and capacity, plus — as of 2026-09-27, branch
-    equipment-energy-ammo — `MaxEnergy`, `MaxShieldShip` and `ShieldRegenerationShip`, consumed by
-    the equipment PR's energy pool and per-ship shield). `MaxShieldStation` still resolves but is
-    unconsumed (no station-shield model — see *Station shields + repair* below); the other 14 have
-    nothing. Allegiance's own "GA: Ship Shield" research (a team-wide shield multiplier) belongs
-    here too: the multipliers are wired end-to-end, but no stock development grants them yet.
-  - Team attributes now STREAM to clients (`TeamStateRecord.Attributes`, protocol 44 — see
-    [`GLOSSARY.md` → *Team Attribute Vector*](../GLOSSARY.md)) generically, not just resolved
-    server-side, so any future consumed attribute reaches the client for free over the same wire.
-  - Flight boosts (MaxSpeed, Thrust, TurnRate, TurnTorque) change `shared/FlightModel.cs` inputs,
-    so the client's prediction must apply the same multiplier or every boosted ship rubber-bands.
-  - *Half the pipeline exists: `RecomputeTeamAttributes` (`Simulation.cs:1504`) resolves faction ×
-    completed developments into `World.TeamAttr` at match start and on every research completion;
-    `DevelopmentDef.Attributes` already streams (`shared/Defs.cs:505`) and the Research tab renders
-    it as ±% (`ResearchTab.cs:651`). Gotcha (still open): "completed" is inferred from owned techs
-    (`Simulation.cs:1516`, `GrantedTechs.Count > 0`), so a pure stat development that grants no tech
-    would never count — a stat-only development MUST also grant a marker tech. Track completed
-    developments explicitly, in the sim and on the client.*
+- ◐ **[M] Stat-boost research** (#137) — developments that carry team-wide stat multipliers, Allegiance's
+  "GA:" research. The engine and the Supremacy's ten upgrades are in; see
+  [`GLOSSARY.md` → *Team Attribute Vector*](../GLOSSARY.md). Left: Expansion's 16 and Tactical's 10, which are
+  only content now (append them to `developments.yaml`) and wait for those two stations. Station Shield also
+  needs *Station shields + repair*, as does the repair half of Station Hull.
 - ☐ **[L] Update plan to include multiple teams** — each map only supports a certain number of
   teams, so this is a constraint that must be reflected in the plan. Plan should include a richer
   'game lobby' (as opposed to server lobby) experience; allowing users to select or join teams before

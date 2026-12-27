@@ -38,16 +38,19 @@ server/Content/core/*.yaml            authored bundle (manifest-driven, kebab-ca
   catalog, grouped shields → afterburners → cloaks; append within a section, never reorder).
   Catalog entries without one are tech-tree/catalog-only and never reach the wire.
 - **Tech gating today**: `Simulation.ResolveTeamUnlocks` (server/Sim/Simulation.cs) resolves
-  buildable hull classes per team from the catalog (`BuildableResolver`). The stat-modifier
-  system (`AttributeResolver`, developments' `attributes:`) is now wired into the sim
-  (`Simulation.cs`, gated by an `AttributesEnabled` kill-switch for tests).
+  buildable hull classes per team from the catalog (`BuildableResolver`).
+- **Stat boosts**: a development with `attributes:` (kebab-case `GameAttribute` → multiplier, tiers stack) changes what
+  the whole team already has. Leave `tech-only` off: a second tier grants nothing, and CoreValidator refuses a
+  `tech-only` development that grants nothing. Finishing it is tracked by itself (`TeamState.CompletedDevs`), so it
+  needs no granted tech. Which attributes do something, and where: GLOSSARY "Team
+  Attribute Vector". Stock: the ENHANCEMENTS at the end of `developments.yaml`.
 - **Ripcord receivers**: a station or probe becomes one with `abilities: [ripcord]`; its `ripcord-multiplier` replaces
   the default for its kind in world.yaml's `ripcord:` block. Stock: `teleport-receiver`
   (base-type-id 8, `class: ripcord` = no launching or docking) and `ripcord-probe-1` (cargo-id 7), not the garrisons.
   `dev-ripcord` grants the `ripcord-1` tech that unlocks both. GLOSSARY "Ripcord".
 - **Development `group:`** is a free-text cluster label the Research tab groups nodes by — not
-  wire data, purely a client display grouping. Stock values: `SHIPS`, `UPGRADES`, `WEAPONS`, and
-  `EQUIPMENT` (the shield/afterburner/cloak research lines in `developments.yaml`, each `tech-only:
+  wire data, purely a client display grouping. Stock values: `SHIPS`, `UPGRADES`, `WEAPONS`,
+  `ENHANCEMENTS` (stat boosts), and `EQUIPMENT` (the shield/afterburner/cloak research lines in `developments.yaml`, each `tech-only:
   true` granting one same-named tech that `EquipmentDef.RequiredTechIdx`/`ObsoletedByTechIdx`
   reference — see the `hulls-weapons` skill's *Equipment slots* section for the authoring side).
 

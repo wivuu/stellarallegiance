@@ -354,6 +354,11 @@ public partial struct TeamStateRecord
     public ushort[] OwnedTechs; // indices into the streamed tech catalog (sorted)
 
     public byte[] OwnedCaps; // CapabilityId bytes (sorted)
+
+    // Developments the team has finished, as indices into the streamed development catalog (sorted). A stat
+    // upgrade may grant no tech, so OwnedTechs alone can't tell a finished one from an available one.
+    [WireCount(WireWidth.U16)]
+    public ushort[] CompletedDevs;
     public byte DiscoveredRockClasses; // RockClass bitmask; 0xFF when fog is off
     public byte MinerCount;
     public byte MinerCap;

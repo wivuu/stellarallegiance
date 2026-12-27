@@ -436,6 +436,7 @@ public partial class WorldRenderer
         _base = new BaseRenderer(
             _bases,
             _defs,
+            TeamState, // station hull research → each base's full health
             _team0Mat,
             _team1Mat,
             _collisionWorld,
@@ -483,6 +484,7 @@ public partial class WorldRenderer
         _bolts = new BoltRenderer(
             _projectiles,
             _defs,
+            TeamState, // range research → how fast and far each team's shots go
             _sectorView,
             _clip,
             _collisionWorld,
