@@ -28,15 +28,23 @@ public sealed partial class Simulation
     private const string AiCommanderName = "AI Commander";
     private const int AiNoClient = -1; // orders and research need an issuer; notices to -1 go nowhere
     private const int AiFirstMiners = 2; // the income everything else waits for
+    private const int AiPointsPerSweep = 3; // points a scout visits before it moves to another sector
+    private const int AiDefendersPerThreat = 2;
 
     private sealed class AiCommander
     {
         public bool InCommand;
         public uint? EmptySince; // when the side was first seen without a pilot
         public uint NextThinkTick;
+        public bool Attacking;
+        public bool BomberLost; // the bomber was shot down since the last think (KillPigCombat)
+        public uint NextAttackTick;
+        public readonly Dictionary<uint, uint> ScoutedAt = []; // sector -> tick its last sweep finished
+        public readonly Dictionary<ulong, (uint Sector, int PointsLeft)> Sweeps = []; // scout ShipId -> its sweep
     }
 
     private AiCommander[] _aiCommanders = NewAiCommanders();
+    private uint _aiMatchStartTick;
     private HashSet<ushort>? _aiDroneTierTechs;
 
     private WorldAiCommanderTuning AiTuning => Content.World.AiCommander;
@@ -52,10 +60,14 @@ public sealed partial class Simulation
     // Is the AI running this side right now?
     public bool AiCommands(byte team) => team < _aiCommanders.Length && _aiCommanders[team].InCommand;
 
+    // Has the AI launched an attack wave for this side? (Its bomber stays home until then.)
+    public bool AiAttacking(byte team) => AiCommands(team) && _aiCommanders[team].Attacking;
+
     // StartMatch: a fresh match starts with nobody in command and nothing scouted.
     private void ResetAiCommanders(uint tick)
     {
         _aiCommanders = NewAiCommanders();
+        _aiMatchStartTick = tick;
     }
 
     // Runs before PigBrainStep so a handover and the squad launch rules agree within the same tick.
@@ -95,6 +107,8 @@ public sealed partial class Simulation
         if (!cmd.InCommand)
             return;
         cmd.InCommand = false;
+        cmd.Attacking = false;
+        cmd.Sweeps.Clear();
         // The new commander shouldn't inherit drones on errands they never ordered.
         foreach (var s in _order)
             if (s.IsPig && s.Team == team)
@@ -112,6 +126,7 @@ public sealed partial class Simulation
             AiPlaceConstructors(team, garrison);
             AiOpenMiningSector(team, ts, garrison);
             AiSpend(team, ts, garrison);
+            AiDirectDrones(team, cmd, garrison, tick);
         }
     }
 
@@ -496,5 +511,266 @@ public sealed partial class Simulation
             bestKey = key;
         }
         return best;
+    }
+
+    // ---- Drones ------------------------------------------------------------------------------------
+
+    // Give every live drone a job: save the garrison, the wave, defence, then scouting. A drone left
+    // without one is released to its own judgement (the PigDecide chain).
+    private void AiDirectDrones(byte team, AiCommander cmd, World.BaseSite garrison, uint tick)
+    {
+        PigSlot? bomber = null;
+        var free = new List<PigSlot>(); // scouts + fighters without a job yet
+        foreach (var p in _pigs)
+        {
+            if (p.Team != team || p.Ship is not { Alive: true, IsPod: false })
+                continue;
+            if (p.IsBomberSlot)
+                bomber = p;
+            else
+                free.Add(p);
+        }
+        AiPruneSweeps(cmd, free);
+        int escorts = free.Count;
+        AiDefend(team, free, onlySiege: true); // losing the garrison loses the match, wave or no wave
+
+        if (AiPlanWave(team, cmd, garrison, escorts, tick) is World.BaseSite target)
+        {
+            if (bomber is not null)
+                AiOrder(team, bomber, OrderAttackBase, target.Id, target.SectorId, default);
+            // One scout keeps the map fresh; everyone else escorts the bomber.
+            var lookout = free.Find(p => p.Class == FlightModel.ClassScout);
+            foreach (var p in free)
+                if (p != lookout)
+                {
+                    var (sector, post) = AiEscortPost(target, bomber, garrison, p);
+                    AiOrder(team, p, OrderGoto, 0, sector, post);
+                }
+            free.RemoveAll(p => p != lookout);
+        }
+        else if (bomber is not null)
+            AiRelease(team, bomber);
+
+        AiDefend(team, free, onlySiege: false);
+
+        foreach (var p in free)
+            if (p.Class != FlightModel.ClassScout || !AiScout(team, cmd, p, tick))
+                AiRelease(team, p);
+    }
+
+    // The base to attack this think, or null while there is no wave. Starts a wave once the build-up
+    // time has passed, an enemy base is known and enough drones are up; ends it when the bomber is shot
+    // down (then regroups) or nothing is left to attack.
+    private World.BaseSite? AiPlanWave(byte team, AiCommander cmd, World.BaseSite garrison, int escorts, uint tick)
+    {
+        bool bomberLost = cmd.BomberLost;
+        cmd.BomberLost = false;
+        var target = AiAttackTarget(team, garrison);
+        if (cmd.Attacking)
+        {
+            if (target is not null && !bomberLost)
+                return target;
+            cmd.Attacking = false;
+            cmd.NextAttackTick = tick + SecondsToTicks(AiTuning.AttackCooldownSeconds);
+            Log.AiCommanderDecision(_log, team, "break off the attack and regroup");
+            return null;
+        }
+        if (
+            target is not World.BaseSite site
+            || escorts < AiTuning.AttackMinDrones
+            || tick < cmd.NextAttackTick
+            || tick - _aiMatchStartTick < SecondsToTicks(AiTuning.AttackAfterSeconds)
+        )
+            return null;
+        cmd.Attacking = true;
+        Log.AiCommanderDecision(_log, team, $"attack the base in {World.SectorName(site.SectorId)}");
+        return target;
+    }
+
+    // A known enemy base: one the match is decided by if possible, then the nearest by gates.
+    private World.BaseSite? AiAttackTarget(byte team, World.BaseSite garrison)
+    {
+        World.BaseSite? best = null;
+        (int rank, int hops, ulong id) bestKey = default;
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            if (b.Team == team || World.BaseHealth[i] <= 0f || !AiKnowsBase(team, b.Id))
+                continue;
+            int hops = World.SectorHops(garrison.SectorId, b.SectorId);
+            if (hops < 0)
+                continue;
+            var key = (IsWinConditionBase(b.BaseTypeId) ? 0 : 1, hops, b.Id);
+            if (best is null || key.CompareTo(bestKey) < 0)
+            {
+                best = b;
+                bestKey = key;
+            }
+        }
+        return best;
+    }
+
+    // Where an escort holds during a wave. The bomber is much slower than its escorts, so they wait for
+    // it at each gate on the way (at the home gate while it launches or rearms) and only take up their
+    // posts at the target once it is in that sector: arriving ahead of it, they'd die one by one.
+    // TryObeyOrder engages attackers around the post.
+    private (uint Sector, Vec3 Post) AiEscortPost(
+        World.BaseSite target,
+        PigSlot? bomber,
+        World.BaseSite garrison,
+        PigSlot escort
+    )
+    {
+        uint at = bomber?.Ship?.SectorId ?? garrison.SectorId;
+        if (World.NextGateTo(at, target.SectorId) is World.Gate gate)
+            return (at, Post(gate.Pos, PigPatrolArrive * 2f)); // clear of the gate mouth
+        return (target.SectorId, Post(target.Pos, World.BaseRadiusOf(target.BaseTypeId) * 1.5f + PigStandoff));
+
+        // On the open side of the anchor (toward the sector center), spread sideways by slot.
+        Vec3 Post(Vec3 anchor, float distance)
+        {
+            Vec3 inward = NormalizeOr(anchor * -1f, new Vec3(1f, 0f, 0f));
+            Vec3 side = NormalizeOr(Vec3.Cross(new Vec3(0f, 1f, 0f), inward), new Vec3(0f, 0f, 1f));
+            return anchor + inward * distance + side * (((escort.PigId % 3) - 1f) * PigStandoff);
+        }
+    }
+
+    // Send the nearest free drones at enemies in a sector the team has something to lose in. Scouts only
+    // answer for a sector holding the garrison. onlySiege looks no further than bombers in that sector.
+    // Drones that got a target leave `free`.
+    private void AiDefend(byte team, List<PigSlot> free, bool onlySiege)
+    {
+        if (free.Count == 0)
+            return;
+        var threats = new List<(int rank, ulong id, ShipSim ship, bool atGarrison)>();
+        foreach (var s in _order)
+        {
+            if (s.Team == team || !s.Alive || s.IsPod || !TeamRadarSees(team, s.ShipId))
+                continue;
+            bool atGarrison = false,
+                holds = false;
+            for (int i = 0; i < World.Bases.Count; i++)
+                if (World.Bases[i].Team == team && World.Bases[i].SectorId == s.SectorId && World.BaseHealth[i] > 0f)
+                {
+                    holds = true;
+                    atGarrison |= IsWinConditionBase(World.Bases[i].BaseTypeId);
+                }
+            holds |= _miners.Exists(m => m.Team == team && m.Ship?.SectorId == s.SectorId);
+            holds |= _constructors.Exists(c => c.Team == team && c.Ship?.SectorId == s.SectorId);
+            if (!holds || (onlySiege && !(atGarrison && s.Class == FlightModel.ClassBomber)))
+                continue;
+            int rank = (s.Class == FlightModel.ClassBomber ? 0 : 2) + (atGarrison ? 0 : 1);
+            threats.Add((rank, s.ShipId, s, atGarrison));
+        }
+        threats.Sort((a, b) => (a.rank, a.id).CompareTo((b.rank, b.id)));
+
+        foreach (var (_, _, threat, atGarrison) in threats)
+            for (int n = 0; n < AiDefendersPerThreat; n++)
+            {
+                PigSlot? best = null;
+                (int onIt, int hops, float d2, ulong id) bestKey = default;
+                foreach (var p in free)
+                {
+                    if (p.Class == FlightModel.ClassScout && !atGarrison)
+                        continue;
+                    int hops = World.SectorHops(p.Ship!.SectorId, threat.SectorId);
+                    if (hops < 0)
+                        continue;
+                    // A drone already on this target keeps it, so two drones never trade targets.
+                    bool onIt =
+                        _pigOrders.TryGetValue(p.Ship.ShipId, out var o)
+                        && o.Kind == OrderAttackShip
+                        && o.TargetShipId == threat.ShipId;
+                    float d2 = hops == 0 ? (p.Ship.State.Pos - threat.State.Pos).LengthSquared() : 0f;
+                    var key = (onIt ? 0 : 1, hops, d2, p.PigId);
+                    if (best is null || key.CompareTo(bestKey) < 0)
+                    {
+                        best = p;
+                        bestKey = key;
+                    }
+                }
+                if (best is null)
+                    break;
+                AiOrder(team, best, OrderAttackShip, threat.ShipId, threat.SectorId, default);
+                free.Remove(best);
+            }
+    }
+
+    // Keep a scout sweeping: a few random points in one known sector, then on to the sector nobody has
+    // swept for the longest. False when there is nowhere to go.
+    private bool AiScout(byte team, AiCommander cmd, PigSlot slot, uint tick)
+    {
+        var ship = slot.Ship!;
+        bool sweeping = cmd.Sweeps.TryGetValue(ship.ShipId, out var sweep);
+        if (sweeping && _pigOrders.TryGetValue(ship.ShipId, out var o) && o.Kind == OrderGoto && o.Sector == sweep.Sector)
+        {
+            if (!o.Holding)
+                return true; // still on its way
+            sweep.PointsLeft--;
+        }
+        if (sweeping && sweep.PointsLeft <= 0)
+        {
+            cmd.ScoutedAt[sweep.Sector] = tick;
+            cmd.Sweeps.Remove(ship.ShipId);
+            sweeping = false;
+        }
+        if (!sweeping)
+        {
+            (uint at, int hops, uint sector)? best = null;
+            foreach (var s in World.Sectors)
+            {
+                int hops = World.SectorHops(ship.SectorId, s.Id);
+                if (hops < 0 || !AiKnowsSector(team, s.Id) || cmd.Sweeps.Values.Any(other => other.Sector == s.Id))
+                    continue;
+                var key = (cmd.ScoutedAt.GetValueOrDefault(s.Id), hops, s.Id);
+                if (best is null || key.CompareTo(best.Value) < 0)
+                    best = key;
+            }
+            if (best is not (_, _, uint next))
+                return false;
+            sweep = (next, AiPointsPerSweep);
+        }
+        cmd.Sweeps[ship.ShipId] = sweep;
+        AiOrder(team, slot, OrderGoto, 0, sweep.Sector, RandomPatrolPoint(sweep.Sector));
+        return true;
+    }
+
+    // Forget the sweeps of scouts that are gone, so their sectors come up for scouting again.
+    private static void AiPruneSweeps(AiCommander cmd, List<PigSlot> live)
+    {
+        foreach (ulong id in cmd.Sweeps.Keys.ToList())
+            if (!live.Exists(p => p.Ship!.ShipId == id))
+                cmd.Sweeps.Remove(id);
+    }
+
+    // Order a drone, unless it is already doing exactly that (re-sending would restart its approach).
+    private void AiOrder(byte team, PigSlot slot, byte kind, ulong targetId, uint sector, Vec3 pos)
+    {
+        ulong shipId = slot.Ship!.ShipId;
+        if (_pigOrders.TryGetValue(shipId, out var o) && o.Kind == kind)
+        {
+            bool same = kind switch
+            {
+                OrderAttackShip => o.TargetShipId == targetId,
+                OrderAttackBase => o.TargetBaseId == targetId,
+                _ => o.Sector == sector && !o.EntryHold && (o.Pos - pos).LengthSquared() < 1f,
+            };
+            if (same)
+                return;
+        }
+        byte targetKind = kind switch
+        {
+            OrderAttackShip => OrderTargetShip,
+            OrderAttackBase => OrderTargetBase,
+            _ => OrderTargetPoint,
+        };
+        EnqueueCommandOrder(AiNoClient, AiCommanderName, team, shipId, targetKind, targetId, sector, pos);
+    }
+
+    private void AiRelease(byte team, PigSlot slot)
+    {
+        ulong shipId = slot.Ship!.ShipId;
+        if (_pigOrders.ContainsKey(shipId))
+            EnqueueCommandOrder(AiNoClient, AiCommanderName, team, shipId, OrderTargetClear, 0, 0, default);
     }
 }

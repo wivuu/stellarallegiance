@@ -370,6 +370,10 @@ public sealed partial class Simulation
                     continue;
                 }
                 empty.Add(slot);
+                // An AI-run side replaces each loss on its own clock instead of waiting for a full wipe:
+                // its drones have jobs all over the map, so one survivor could hold a wave back forever.
+                if (slot.RespawnAtTick == 0 && _squadActive[team] && AiCommands(team))
+                    slot.RespawnAtTick = tick + SecondsToTicks(AiTuning.ReinforceSeconds);
                 if (slot.RespawnAtTick != 0)
                     pending++;
             }
@@ -388,7 +392,8 @@ public sealed partial class Simulation
                             SpawnPig(slot, tick);
                 }
             }
-            else if (tick >= _squadNextTick[team] && EnemyInSector(team, baseSector))
+            // A squad scrambles when an enemy enters the home sector; an AI commander doesn't wait for one.
+            else if (tick >= _squadNextTick[team] && (AiCommands(team) || EnemyInSector(team, baseSector)))
             {
                 empty.Sort((a, b) => a.PigId.CompareTo(b.PigId));
                 for (int i = 0; i < empty.Count; i++)
@@ -403,13 +408,15 @@ public sealed partial class Simulation
             }
 
             // Lone bomber: while a squad is fielded, keep exactly one bomber pressing the
-            // enemy base. After it is lost, FreePigPodSlot holds RespawnAtTick on cooldown.
+            // enemy base. After it is lost, FreePigPodSlot holds RespawnAtTick on cooldown. An AI
+            // commander keeps it home until its attack wave starts.
             if (
                 bomber is PigSlot bs
                 && _squadActive[team]
                 && bs.Ship is null
                 && tick >= bs.RespawnAtTick
                 && EnemyBaseExists(team)
+                && (!AiCommands(team) || AiAttacking(team))
             )
             {
                 SpawnPig(bs, tick);
@@ -479,6 +486,8 @@ public sealed partial class Simulation
             if (ReferenceEquals(slot.Ship, s))
             {
                 slot.Ship = pod;
+                if (slot.IsBomberSlot)
+                    _aiCommanders[slot.Team].BomberLost = true; // ends an AI commander's attack wave
                 slot.RespawnAtTick = 0;
                 slot.State = PigState.Idle;
                 slot.TargetShipId = null;

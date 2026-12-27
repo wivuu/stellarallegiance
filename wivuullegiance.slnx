@@ -28,6 +28,7 @@
     <Project Path="shared/Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AiCommanderTest/AiCommanderTest.csproj" />
     <Project Path="tests/AlephTest/AlephTest.csproj" />
     <Project Path="tests/AmmoEnergyTest/AmmoEnergyTest.csproj" />
     <Project Path="tests/BeamTest/BeamTest.csproj" />
