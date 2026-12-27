@@ -811,6 +811,48 @@ if (glbPath is not null)
 }
 
 // ---------------------------------------------------------------------------------------------
+// REAL ic_carrier.glb (the Carrier): a ship whose flight bay stays open, in at the stern's green mouth
+// and out at the bow's red one. Ships collide as one hull today, so only the baked parts leave it open.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "..", "ships", "ic_carrier.glb");
+    // Ship frame: +Y is up, +Z is the bow; one mesh unit is one world unit.
+    var carrier = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_carrier.glb: compound sub-hulls baked (got {carrier.Hulls.Count})", carrier.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_carrier.glb: drawn at the modelled size (longest axis {carrier.LongestAxis:0.##})",
+        MathF.Abs(carrier.LongestAxis - 100f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(carrier.Hardpoints, 1f).Length;
+    Check($"ic_carrier.glb: one docking door (got {doorCount})", doorCount == 1);
+    int Count(string kind) => carrier.Hardpoints.Count(hp => hp.Name.StartsWith(kind, StringComparison.Ordinal));
+    Check(
+        "ic_carrier.glb: one launch point, one gun mount and two turret mounts",
+        Count("HP_DockingExit") == 1 && Count("HP_Weapon") == 1 && Count("HP_Turret") == 2
+    );
+    bool Hits(Vec3 p, float r) => carrier.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    bool clear = true;
+    for (float z = -110f; z <= 110f; z += 0.5f)
+        foreach (float x in new[] { -6f, 0f, 6f })
+            clear &= !Hits(new Vec3(x, 2.5f, z), CollisionConfig.ShipRadius);
+    Check("ic_carrier.glb: a ship can fly straight through the bay", clear);
+    Vec3[] inside =
+    [
+        new(0f, -5f, 10f), // hull under the bay
+        new(0f, -4.5f, 38f), // bow under the mouth
+        new(0f, 8.6f, 10f), // roof
+        new(13f, 2.5f, 10f), // port wall
+        new(-13f, 2.5f, 10f), // starboard wall
+        new(11.9f, -6f, -35f), // port engine
+        new(-11.9f, -6f, -35f), // starboard engine
+        new(0f, -4f, -40f), // landing deck
+    ];
+    Check("ic_carrier.glb: floor, roof, walls, engines and deck are solid", inside.All(p => Hits(p, 0.1f)));
+    Check("ic_carrier.glb: the gap between the engines is open", !Hits(new Vec3(0f, -11.5f, -35f), 2f));
+}
+
+// ---------------------------------------------------------------------------------------------
 // REAL ic_teleport.glb (the Teleport Receiver): no docking doors, one arrival point at the lens
 // centre facing out of the dish, and a bowl whose collision stays open along that axis.
 // ---------------------------------------------------------------------------------------------
