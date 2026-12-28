@@ -44,7 +44,7 @@ sectors:
     name: Halcyon Reach
     map-pos: [0.866, 0.5]
     asteroids: belt
-    asteroid-density: 0.32       # belts fill by area: this keeps the ring near 260 rocks at this radius
+    asteroid-density: 0.32       # belts fill by area: this keeps the ring near 45 rocks at this radius
     environment:
       sun:
         azimuth: -10
@@ -108,7 +108,7 @@ sectors:
     name: Cinderlow
     map-pos: [-0.866, -0.5]
     asteroids: belt
-    asteroid-density: 0.4        # as Halcyon Reach, near 330 rocks
+    asteroid-density: 0.4        # as Halcyon Reach, near 55 rocks
     environment:
       sun:
         azimuth: 150

@@ -249,8 +249,8 @@ if (trace)
 // ---- 3. A whole match, fog on ----
 {
     const float attackAfter = 420;
-    // Seed 14's map holds a Carbonaceous rock, which the Supremacy needs.
-    var (sim, _) = Boot(14, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
+    // Seed 2's map holds a Carbonaceous rock, which the Supremacy needs, and the match outlasts the research.
+    var (sim, _) = Boot(2, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
     JoinIdleHuman(sim);
     var ts = sim.World.TeamStates[Ai];
     var tv = sim.VisionFor(Ai)!;

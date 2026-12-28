@@ -144,8 +144,8 @@ combat:
   mine-speed-ref: 40               # closing speed a minefield deals full authored DPS at; scales speed/ref
   mine-max-speed-mult: 2.5         # cap on the minefield speed multiplier (a near-static ship takes ~0)
   rock-defense-type: asteroid      # the damage.yaml column asteroids take damage by; a weapon with no damage type never hurts one
-  rock-hit-points: 20              # damage an asteroid takes before it breaks up, per unit of its spawn radius (Allegiance: 5, on rocks 8x our size and more)
-  he3-rock-hit-points: 40          # the same for a helium-3 rock (Allegiance: about 22)
+  rock-hit-points: 7.5             # damage an asteroid takes before it breaks up, per unit of its spawn radius (Allegiance: 5, on rocks 2.7x our size)
+  he3-rock-hit-points: 15          # the same for a helium-3 rock (Allegiance: about 22)
 
 # Warp gates, docking, escape pods, economy cadence, match flow.
 mechanics:
@@ -218,22 +218,23 @@ ripcord:
 seeding:
   field-fill-frac: 0.9       # disc radius as a fraction of the sector radius
   field-flatten: 0.1         # disc half-thickness as a fraction of its radius (shallow)
-  field-area-density: 4.5e-6 # field rocks per unit² of disc footprint (at asteroid-density 1)
-  field-rock-min: 8
-  field-rock-max: 55
+  field-area-density: 7.5e-7 # field rocks per unit² of disc footprint (at asteroid-density 1)
+  field-rock-min: 74         # rock radius: Allegiance's 200 to 400, at the size of our ships
+  field-rock-max: 148        # no rock may pass 190, special-rock-radius-mult included (the loader refuses it)
   belt-inner-frac: 0.25      # belt inner radius / sector radius
   belt-outer-frac: 0.95      # belt outer radius / sector radius
   belt-flatten: 0.13         # belt half-thickness / sector radius (shallow)
-  belt-area-density: 2.4e-5  # belt rocks per unit² of annulus (at asteroid-density 1)
-  belt-rock-min: 6
-  belt-rock-max: 40
+  belt-area-density: 4.0e-6  # belt rocks per unit² of annulus (at asteroid-density 1)
+  belt-rock-min: 74
+  belt-rock-max: 148
   rock-size-skew: 1.8        # power-law size skew (> 1 biases toward small rocks)
   base-inner-frac: 0.14      # garrison radial band, as fractions of the sector radius
   base-outer-frac: 0.30
   base-y-jitter: 80          # garrison vertical jitter (y drawn in ± half this)
-  rock-min-gap: 8            # min surface-to-surface gap between any two rocks (0 = allow overlap)
+  rock-min-gap: 40           # min surface-to-surface gap between any two rocks (0 = allow overlap)
   base-clearance: 250        # min gap between a rock's surface and a base's collision sphere (0 = off)
   aleph-min-gap: 2400         # min centre-to-centre gap between two gate mouths in ONE sector (0 = off)
+  aleph-rock-clearance: 150  # min gap between a rock's surface and a gate mouth (0 = off)
   he3-per-sector: 4          # guaranteed He3 rocks per ordinary (non-home) sector
   he3-per-home-sector: 2     # a team's HOME (garrison) sector is leaner: exactly 2 He3 rocks
   special-per-sector: 1      # RARE special rocks per sector; everything else is common Regolith
@@ -243,7 +244,7 @@ seeding:
   # map may override this PER SECTOR (sectors[].special-weights) to guarantee/bias a class — e.g.
   # carbonaceous:1 silicon:0 uranium:0 forces Carbonaceous (the class the Supremacy Center builds on).
   # special-weights: { carbonaceous: 1, silicon: 1, uranium: 1 }
-  special-rock-radius-mult: 3 # landmark sizing for the rare specials (1 = no change)
+  special-rock-radius-mult: 1.25 # landmark sizing for the rare specials (1 = no change)
   special-edge-margin: 200    # keep a special rock's (oversized) surface ≥ this far inside the sector edge (0 = off)
 
 # Mining + ore economy: how the AI miner economy is tuned and how much ore a He3 rock holds (which
@@ -259,7 +260,7 @@ mining:
   credits-per-ore-unit: 1     # team credits granted per ore unit offloaded at base
   offload-delay-seconds: 5      # dwell after an offload before the miner relaunches
   ore-capacity-min: 8000        # per-He3-rock capacity FLOOR (a min-size rock; the hard clamp lower bound)
-  ore-capacity-max: 32000       # per-He3-rock capacity CEILING (a max-size rock); midpoint ~20000 vs the 2000-unit miner hold
+  ore-capacity-max: 21000       # per-He3-rock capacity CEILING (a max-size rock); the average is ~11500 vs the 2000-unit miner hold
   shrink-floor-frac: 0.4        # a fully-mined rock shrinks toward this fraction of its spawn radius
   miner-standoff: 50            # harvest range from a target rock's surface, world units
   retreat-health-frac: 0.8      # hull fraction below which a miner abandons mining and returns to base
@@ -276,7 +277,7 @@ constructor:
   approach-speed: 8             # creep speed standoff -> surface contact, world units/second
   sink-speed: 3                 # creep speed surface contact -> embedded, world units/second
   standoff: 60                  # extra reach past the rock surface where ToRock "arrives" (align shell)
-  sink-depth-frac: 0.65         # embed depth: fraction of the rock radius below the surface
+  sink-depth-frac: 0.25         # embed depth: fraction of the rock radius below the surface
   sink-backstop-seconds: 30     # force the build to start if the embed creep stalls this long
 
 # Build pipeline: the PER-GARRISON order queue shared by constructor AND miner purchases from the

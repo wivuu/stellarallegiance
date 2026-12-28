@@ -642,6 +642,11 @@ var gonePos = new Vec3(123.4f, -56.7f, 8.9f);
 // ================================================================================================
 Console.WriteLine("---- 3. world/content-backed frames ----");
 var content = ContentLoader.Load(stockPath, worldPath);
+
+// Small rocks, close together: enough of them that the frames below have to split.
+content.World.Seeding.FieldRockMin = 8f;
+content.World.Seeding.FieldRockMax = 55f;
+content.World.Seeding.FieldAreaDensity = 9e-6f;
 var sim = new Simulation(
     new World(7, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships),
     content,
