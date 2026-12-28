@@ -871,7 +871,7 @@ Check(
         && stock.World.Ai.JukePeriodSeconds == 0.65f
         && stock.World.Combat.CollisionDamageMinSpeed == 4f
         && stock.World.Mechanics.RescueRadiusMult == 4f
-        && stock.World.Seeding.BeltAreaDensity == 4e-6f
+        && stock.World.Seeding.BeltAreaDensity == 1.4e-5f
         && stock.World.AlephRadarSignature == 1.4f,
     "loader projected the world tuning blocks (ai/combat/mechanics/seeding)",
     $"tuning wrong (pigs {stock.World.Ai.MaxPigsPerTeam}, juke {stock.World.Ai.JukePeriodSeconds}, "
@@ -889,7 +889,7 @@ Check(
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
         && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.12 }
         && worldDef.Mechanics is { PaycheckSeconds: 60, ReconnectGraceSeconds: 5 }
-        && worldDef.Seeding is { FieldAreaDensity: 7.5e-7, BaseYJitter: 80, BeltRockMax: 148 }
+        && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
     "world.yaml tuning blocks (ai/combat/mechanics/seeding) parse from kebab-case keys",

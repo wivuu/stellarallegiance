@@ -107,7 +107,7 @@ sectors:
     radius: 3600
     map-pos: [0.0, -1.0]
     asteroids: belt
-    asteroid-density: 0.21       # belts fill by area: this keeps the ring near 30 rocks at this radius
+    asteroid-density: 0.21       # belts fill by area: this keeps the ring near 100 rocks at this radius
     environment:
       sun:
         azimuth: -20

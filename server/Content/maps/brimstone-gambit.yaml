@@ -85,7 +85,7 @@ sectors:
     map-pos: [0.866, -0.5]
     garrison: { team: 1 }
     asteroids: belt
-    asteroid-density: 1.25       # a denser, meaner belt than stock
+    asteroid-density: 0.6        # near 55 rocks: still the densest belt on any map, but room to fly
     environment:
       sun:
         azimuth: -25

@@ -1322,8 +1322,8 @@ namespace StellarAllegiance.Shared
         // 0 there, or that names no row, never hurts one) and what they take, per unit of the radius they were
         // seeded with. Allegiance's rocks are bigger, so per unit ours are tougher: about as many hits each.
         public string RockDefenseType = "asteroid";
-        public float RockHitPoints = 7.5f;
-        public float He3RockHitPoints = 15f;
+        public float RockHitPoints = 11f;
+        public float He3RockHitPoints = 22f;
     }
 
     // Gate / docking / pod / economy / match-flow tuning (world.yaml `mechanics:`).
@@ -1415,15 +1415,15 @@ namespace StellarAllegiance.Shared
     {
         public float FieldFillFrac = 0.9f; // disc radius as a fraction of sector radius
         public float FieldFlatten = 0.1f; // disc half-thickness as a fraction of its radius
-        public float FieldAreaDensity = 7.5e-7f; // rocks per unit² of disc footprint (at density 1)
-        public float FieldRockMin = 74f;
-        public float FieldRockMax = 148f;
+        public float FieldAreaDensity = 2.6e-6f; // rocks per unit² of disc footprint (at density 1)
+        public float FieldRockMin = 40f;
+        public float FieldRockMax = 100f;
         public float BeltInnerFrac = 0.25f; // belt inner radius / sector radius
         public float BeltOuterFrac = 0.95f; // belt outer radius / sector radius
         public float BeltFlatten = 0.13f; // belt half-thickness / sector radius
-        public float BeltAreaDensity = 4e-6f; // rocks per unit² of annulus (at density 1)
-        public float BeltRockMin = 74f;
-        public float BeltRockMax = 148f;
+        public float BeltAreaDensity = 1.4e-5f; // rocks per unit² of annulus (at density 1)
+        public float BeltRockMin = 40f;
+        public float BeltRockMax = 100f;
         public float RockSizeSkew = 1.8f; // power-law size skew (> 1 biases toward small rocks)
 
         // Team garrison (home base) placement: radial band as a fraction of the sector radius,
@@ -1437,7 +1437,7 @@ namespace StellarAllegiance.Shared
         // deterministic) ----
 
         // Minimum surface-to-surface gap between any two rocks, world units (0 = allow overlap).
-        public float RockMinGap = 40f;
+        public float RockMinGap = 60f;
 
         // Minimum gap between a rock's surface and a base's collision sphere, world units (0 = off).
         public float BaseClearance = 250f;
@@ -1484,8 +1484,8 @@ namespace StellarAllegiance.Shared
 
         // The rare special rocks (Carbonaceous/Silicon/Uranium — NOT He3) are landmark-sized: their spawn
         // radius (collision + visual) is multiplied by this so they stand out from the common field. 1 =
-        // no change; 1.25 = a quarter bigger. He3 and common Regolith keep their rolled size.
-        public float SpecialRockRadiusMult = 1.25f;
+        // no change; 1.6 = 60% bigger. He3 and common Regolith keep their rolled size.
+        public float SpecialRockRadiusMult = 1.6f;
 
         // Keep a special rock's OVERSIZED surface at least this many world units inside the sector
         // boundary, so a landmark rock never spawns half-outside the sector. World-gen picks each special
@@ -1517,7 +1517,7 @@ namespace StellarAllegiance.Shared
         // exceed the ceiling. A map or sector may override either bound (map-level ore-capacity-min/max
         // replace these defaults; a sector's own values win over the map).
         public float OreCapacityMin = 8000f;
-        public float OreCapacityMax = 21000f;
+        public float OreCapacityMax = 22000f;
 
         // As a rock is mined its radius shrinks toward this fraction of its spawn radius (never below,
         // never vanishing); the CurrentRadius shrink is volume-proportional (see World.SetOreRemaining).
@@ -1551,7 +1551,7 @@ namespace StellarAllegiance.Shared
         // How deep the drone embeds, as the fraction of the rock radius it descends BELOW the surface
         // (stop shell at radius x (1 - frac) from center). Deep enough that the hull slips fully under
         // the surface and the rock itself occludes it.
-        public float SinkDepthFrac = 0.25f;
+        public float SinkDepthFrac = 0.3f;
 
         // Backstop: if the embed creep stalls (wedged on a weird hull, avoidance fighting the creep),
         // force the build to start after this long in the Sinking phase anyway.

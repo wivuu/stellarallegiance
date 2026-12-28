@@ -1147,7 +1147,7 @@
             "number",
             "null"
           ],
-          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.25 = a quarter bigger."
+          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger."
         },
         "special-edge-margin": {
           "type": [

@@ -647,7 +647,7 @@ public sealed class WorldSeedingDef
     /// <summary>Default relative weights for which special CLASS (carbonaceous/silicon/uranium) each special rock becomes; omitted → uniform. A map may override per sector. See <c>SpecialWeightsDef</c>.</summary>
     public SpecialWeightsDef? SpecialWeights { get; set; }
 
-    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.25 = a quarter bigger.</summary>
+    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger.</summary>
     public double? SpecialRockRadiusMult { get; set; }
 
     /// <summary>Minimum clearance (world units) between a special rock's oversized surface and the sector boundary; 0 = specials may land anywhere. Keeps landmark rocks from spawning half-outside a sector.</summary>
