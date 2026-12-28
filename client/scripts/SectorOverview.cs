@@ -608,7 +608,7 @@ public partial class SectorOverview : Node3D
             _stemPoints.Add(s.GlobalPosition);
         foreach (var s in _world.Ships.EnemyShips())
             _stemPoints.Add(s.GlobalPosition);
-        foreach (var (pos, _, _) in _world.Bases.Visible())
+        foreach (var (pos, _, _, _) in _world.Bases.Visible())
             _stemPoints.Add(pos);
 
         // ClearSurfaces then SurfaceEnd with zero verts logs an error, so bail when empty.

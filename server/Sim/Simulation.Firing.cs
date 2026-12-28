@@ -132,7 +132,17 @@ public sealed partial class Simulation
         );
 
     // Who fires a shot and from where: a ship's gun mount, or an armed probe.
-    private readonly record struct Shooter(ulong Id, byte Team, uint Sector, Vec3 Muzzle, Vec3 Fwd, Vec3 Vel, int ClientId);
+    // Id seeds the scatter, and a probe's can equal a ship's: ShipId is 0 for a probe.
+    private readonly record struct Shooter(
+        ulong Id,
+        byte Team,
+        uint Sector,
+        Vec3 Muzzle,
+        Vec3 Fwd,
+        Vec3 Vel,
+        int ClientId,
+        ulong ShipId
+    );
 
     // Fire one shot from a single muzzle: spawn it at the hardpoint, walk the spatial grid for the
     // first hull/base/rock it enters, and queue the damage at the impact tick. The bolt direction
@@ -154,7 +164,8 @@ public sealed partial class Simulation
             ship.State.Pos + ship.State.Rot.Rotate(muzzle.Off),
             ship.State.Rot.Rotate(muzzle.Dir),
             ship.State.Vel,
-            attackerClientId
+            attackerClientId,
+            ship.ShipId
         );
         _beamKills.Clear();
         while (CastShot(from, tick, w, barrel) is { } killed)
@@ -350,7 +361,20 @@ public sealed partial class Simulation
         if (beam)
             dmg *= w.BeamPower(bestT * w.BeamRange);
         _shotRing[(tick + resolveTicks) % ShotRingSize]
-            .Add(new PendingShot(hit, target, dmg, w, scale, from.Team, from.Sector, mp + mv * bestT, from.ClientId));
+            .Add(
+                new PendingShot(
+                    hit,
+                    target,
+                    dmg,
+                    w,
+                    scale,
+                    from.Team,
+                    from.Sector,
+                    mp + mv * bestT,
+                    from.ClientId,
+                    from.ShipId
+                )
+            );
         if (
             beam
             && !w.IsHealing
@@ -481,13 +505,23 @@ public sealed partial class Simulation
                     else
                         // Apply damage only; the end-of-step death/dock pass detects 0 health and
                         // ejects the pod / frees the slot — one death path, like the module.
-                        ApplyDamage(s, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
+                        ApplyDamage(s, shot.Damage, tick, shot.Weapon, shot.AttackerClientId, shot.AttackerShipId);
                     break;
             }
             if (shot.Weapon.Explodes())
             {
                 ulong direct = shot.Hit is ShotHit.Ship or ShotHit.Probe or ShotHit.Missile ? shot.TargetId : 0;
-                ApplyBlast(shot.Team, shot.AttackerClientId, shot.Weapon, shot.Scale, shot.Pos, direct, tick, shot.Sector);
+                ApplyBlast(
+                    shot.Team,
+                    shot.AttackerClientId,
+                    shot.AttackerShipId,
+                    shot.Weapon,
+                    shot.Scale,
+                    shot.Pos,
+                    direct,
+                    tick,
+                    shot.Sector
+                );
             }
         }
         due.Clear();

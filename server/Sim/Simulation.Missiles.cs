@@ -118,6 +118,7 @@ public sealed partial class Simulation
     private void LaunchMissile(ShipSim ship, Muzzle mount, WeaponDef w, int index, int rounds, uint tick)
     {
         ulong id = _nextShipId++;
+        ship.LastMissileId = id;
         Vec3 fwd = ship.State.Rot.Rotate(mount.Dir);
         if (rounds > 1)
         {
@@ -178,7 +179,7 @@ public sealed partial class Simulation
         Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, at));
         // The splash scales with the team's missile upgrades, like the direct hit.
         float scale = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
-        ApplyBlast(mis.Team, mis.OwnerClientId, w, scale, at, directHit, tick, mis.SectorId);
+        ApplyBlast(mis.Team, mis.OwnerClientId, mis.OwnerShipId, w, scale, at, directHit, tick, mis.SectorId);
     }
 
     // Resolve a missile's seeker target — the isolated chaff/flare substitution seam. Returns the
@@ -430,7 +431,7 @@ public sealed partial class Simulation
                 // hit + base hit here; the splash inherits it inside ApplyBlast off the same mis.Team).
                 float md = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
                 if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
-                    ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // end-of-step death pass resolves 0 health
+                    ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
                     ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // blast never touches the base
                 else if (hitRock != 0)
@@ -463,10 +464,11 @@ public sealed partial class Simulation
     // dx/dy/dz iteration order + one damage write per ship keeps it deterministic.
     // attackerClientId is the pilot who fired (-1 for a PIG) — the splash credits exactly
     // what the direct hit would have, so a kill made by the blast rather than the impact still lands
-    // on the shooter's row.
+    // on the shooter's row. attackerShipId is the ship they fired from (0 = none).
     private void ApplyBlast(
         byte team,
         int attackerClientId,
+        ulong attackerShipId,
         WeaponDef w,
         float scale,
         Vec3 hitPos,
@@ -519,7 +521,7 @@ public sealed partial class Simulation
                 if (s.Team == team || !s.Alive || s.IsPod || s.ShipId == directHit)
                     continue;
                 float size = World.ShipHull(s.Class, s.IsPod)?.BoundingRadius ?? World.ShipRadius;
-                ApplyDamage(s, power * Left(s.State.Pos, size), tick, w, attackerClientId); // end-of-step death pass resolves 0 health
+                ApplyDamage(s, power * Left(s.State.Pos, size), tick, w, attackerClientId, attackerShipId); // end-of-step death pass resolves 0 health
             }
         }
 

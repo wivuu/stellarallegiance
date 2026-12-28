@@ -251,12 +251,22 @@ namespace StellarAllegiance.Shared
         // What kind of armor this hull has: an index into every WeaponDef.DamageVs row.
         public byte DefenseType = WeaponRules.PlainDefense;
 
+        // HullRoles bits: which of the pilot's target keys pick this hull.
+        public byte Roles;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
 
         // Whether this hull may carry equipment `id` (AllowedEquipment is sorted).
         public bool AllowsEquipment(ushort id) => System.Array.BinarySearch(AllowedEquipment, id) >= 0;
+    }
+
+    // ShipClassDef.Roles bits, from the hull's authored abilities.
+    public static class HullRoles
+    {
+        public const byte Fighter = 1; // HullAbility.IsFighter: everything but capital ships, bombers included
+        public const byte ThreatToStation = 2; // HullAbility.ThreatToStation: bombers and base-killing capitals
     }
 
     // How a weapon behaves when fired. A byte (wire-safe) and APPEND-ONLY, like HardpointKind.

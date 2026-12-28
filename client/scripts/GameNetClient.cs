@@ -69,6 +69,22 @@ public partial class GameNetClient : Node, INetClientHost
     // The server's standing notice (today: "an update is staged, this server restarts once everyone has
     // left"). ServerNotice.None when there is nothing to show.
     public ServerNotice ServerNotice => _frames.ServerNotice;
+
+    // How the ship we fly, or ride, stands with the enemy; default (ship 0) until the server has said so about it.
+    public AwarenessMessage Awareness =>
+        _frames.Awareness is { ShipId: > 0 and var id } told && (id == LocalShipId || id == _world.Ships.RidingShipId)
+            ? told
+            : default;
+
+    // Seconds since that ship last hit ours; endless when it hasn't.
+    public double SinceHitBy(ulong shipId) =>
+        _frames.HitBy.TryGetValue(shipId, out ulong at) ? (Time.GetTicksMsec() - at) / 1000.0 : double.PositiveInfinity;
+
+    // The order we are under, or null.
+    public PilotOrderMessage? Order => _frames.Order;
+
+    public void DropOrder() => _frames.DropOrder();
+
     public bool IsHost => HostId >= 0 && HostId == LocalClientId;
     public string SelectedMap => _frames.SelectedMap;
 

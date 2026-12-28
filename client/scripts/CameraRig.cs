@@ -1,5 +1,6 @@
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
 // Chase / cockpit camera. A Camera3D rigidly attached to the local ship each frame (ships fly
@@ -12,6 +13,10 @@ using StellarAllegiance.Ui;
 // a brief eased blend, never a hard cut, so the pilot keeps their bearings. First person is the
 // default (persisted per player), toggled with V, and reachable by zooming past the closest chase
 // shot. When there is no local ship the camera parks at a wide overview of the sector.
+//
+// On top of that framing a pilot can look aside or behind while a key is held, and switch to one of
+// Allegiance's outside cameras: the target close up, our last missile, a flyby shot of us and the target, a slow
+// orbit of our own ship, or a chase shot that keeps facing the target.
 public partial class CameraRig : Camera3D
 {
     private static readonly Vector3 ChaseOffset = new Vector3(0f, 2.5f, -10f); // ship-local
@@ -80,10 +85,50 @@ public partial class CameraRig : Camera3D
     // gun, and the hull would fill the view). Cleared the moment the seat is gone.
     public static bool TurretFirstPerson { get; private set; }
 
-    // Surfaced for the transient HUD view-mode chip: which mode the player last selected and when
+    // Surfaced for the transient HUD view-mode chip: the view the player last selected and when
     // (ms), so the readout can flash briefly on a change and fade out.
-    public static bool ViewIsFirstPerson { get; private set; }
+    public static string ViewLabel { get; private set; } = "";
     public static ulong ViewChangedMsec { get; private set; }
+
+    // The camera is not looking along the nose (a held look, or an outside camera), so everything drawn around
+    // the aim point is hidden.
+    public static bool LookingAway { get; private set; }
+
+    // The held looks: how far the view is turned from the nose, positive to the left. Look back with a side held
+    // looks over that shoulder, as Allegiance's diagonal keys do.
+    private const float LookSec = 0.15f; // to turn all the way round
+    private float _lookYaw;
+
+    // The outside cameras. Each is a toggle, and one that loses its subject holds its last shot for a moment, so
+    // you see what became of it. Then the target cameras end; the missile camera shows the normal view until the
+    // next missile.
+    private enum OutsideCamera
+    {
+        None,
+        Target,
+        Missile,
+        Flyby,
+        Orbit,
+        Track,
+    }
+
+    private const float OutsideHoldSec = 1f;
+    private const float OutsideBlendSec = 0.35f;
+    private const float MissileBack = 6f; // behind the missile, and above it
+    private const float MissileUp = 1.2f;
+    private const float FlybyRise = 0.25f; // how far above the side-on shot, as a slope
+    private const float FlybyMargin = 1.25f;
+    private static readonly Vector3 OrbitAxis = new Vector3(0.35f, 0.2f, 0.5f).Normalized(); // in the view: it rolls too
+    private const float OrbitRate = 0.64f; // rad/s
+
+    private OutsideCamera _outside; // what the player chose
+    private (OutsideCamera Camera, ulong Subject) _shot; // what is on screen, None = the normal framing
+    private Transform3D _outsidePose; // its last pose
+    private float _outsideHold; // seconds the last pose may still be held
+    private Vector3 _outsideUp = Vector3.Up; // carried along so the shot never rolls
+    private Basis _orbit; // which way the orbit camera faces
+    private Transform3D _shotFrom; // where the camera was when the shot changed, eased away from
+    private float _shotBlend = 1f;
 
     // Cockpit eye offset, resolved from the hull's HP_Cockpit_0 marker and cached per ship node
     // instance (a respawn/pod-eject makes a new node, invalidating the cache naturally).
@@ -100,10 +145,12 @@ public partial class CameraRig : Camera3D
     private float _shakeTime;
 
     private WorldRenderer _world = null!;
+    private GameNetClient? _net; // which missile is our last one
 
     public override void _Ready()
     {
         _world = GetNode<WorldRenderer>("../WorldRenderer");
+        _net = GetNodeOrNull<GameNetClient>("../GameNetClient");
         Far = 6000f;
 
         // Track this listener's own velocity so positional loops (the asteroid hum) pitch-bend into a
@@ -113,12 +160,14 @@ public partial class CameraRig : Camera3D
 
         // Default = first person, restoring the last mode the player toggled to.
         _fpDesired = UserPrefs.FirstPersonView;
-        ViewIsFirstPerson = _fpDesired;
         _blend = _fpDesired ? 1f : 0f;
 
         foreach (string a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--view-demo="))
                 _demoDir = a["--view-demo=".Length..];
+            // Seconds before the first step, for a run that needs drones to have arrived.
+            else if (a.StartsWith("--view-demo-delay="))
+                _demoWait = a["--view-demo-delay=".Length..].ToFloat();
     }
 
     public override void _Input(InputEvent @event)
@@ -147,7 +196,24 @@ public partial class CameraRig : Camera3D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            SetDesiredMode(!_fpDesired);
+            if (_outside != OutsideCamera.None)
+                SetOutside(OutsideCamera.None); // back to the framing we left
+            else
+                SetDesiredMode(!_fpDesired);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        var camera =
+            @event.IsActionPressed("view_target") ? OutsideCamera.Target
+            : @event.IsActionPressed("view_missile") ? OutsideCamera.Missile
+            : @event.IsActionPressed("view_flyby") ? OutsideCamera.Flyby
+            : @event.IsActionPressed("view_orbit") ? OutsideCamera.Orbit
+            : @event.IsActionPressed("view_track") ? OutsideCamera.Track
+            : OutsideCamera.None;
+        if (camera != OutsideCamera.None && !riding)
+        {
+            SetOutside(camera == _outside ? OutsideCamera.None : camera);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -155,6 +221,8 @@ public partial class CameraRig : Camera3D
         // A pilot whose wheel is the throttle zooms no more; toggle_view still switches the view.
         if (!riding && (@event.IsActionPressed("throttle_up") || @event.IsActionPressed("throttle_down")))
             return;
+        if (_outside != OutsideCamera.None)
+            return; // the wheel frames our own hull
 
         switch (@event)
         {
@@ -227,8 +295,55 @@ public partial class CameraRig : Camera3D
         if (TurretFirstPerson == fp)
             return;
         TurretFirstPerson = fp;
-        ViewIsFirstPerson = fp;
+        FlashView(FramingLabel(fp));
+    }
+
+    private static string FramingLabel(bool fp) => fp ? "FPV" : "3RD";
+
+    private static void FlashView(string label)
+    {
+        ViewLabel = label;
         ViewChangedMsec = Time.GetTicksMsec();
+    }
+
+    private void SetOutside(OutsideCamera camera)
+    {
+        if (NeedsTarget(camera) && FocusedThing() is null)
+        {
+            FlashView("NO TARGET");
+            return;
+        }
+        if (_outside == OutsideCamera.None)
+            _outsideUp = GlobalTransform.Basis.Y;
+        if (camera == OutsideCamera.Orbit)
+            _orbit = GlobalTransform.Basis.Orthonormalized();
+        _outside = camera;
+        _outsideHold = 0f;
+        FlashView(
+            camera switch
+            {
+                OutsideCamera.Target => "TARGET",
+                OutsideCamera.Missile => "MISSILE",
+                OutsideCamera.Flyby => "FLYBY",
+                OutsideCamera.Orbit => "ORBIT",
+                OutsideCamera.Track => "TRACKING",
+                _ => FramingLabel(_fpDesired),
+            }
+        );
+    }
+
+    private static bool NeedsTarget(OutsideCamera camera) =>
+        camera is OutsideCamera.Target or OutsideCamera.Flyby or OutsideCamera.Track;
+
+    // Back to the normal framing at once: the ship we were flying is gone, or a new one is here.
+    private void DropOutside()
+    {
+        _outside = OutsideCamera.None;
+        _shot = default;
+        _shotBlend = 1f;
+        _lookYaw = 0f;
+        LookingAway = false;
+        DopplerTracking = DopplerTrackingEnum.IdleStep;
     }
 
     // Change (and persist) the view mode. The blend animates toward it from its current value, so a
@@ -239,8 +354,7 @@ public partial class CameraRig : Camera3D
             return;
         _fpDesired = fp;
         UserPrefs.SetFirstPersonView(fp);
-        ViewIsFirstPerson = fp;
-        ViewChangedMsec = Time.GetTicksMsec();
+        FlashView(FramingLabel(fp));
     }
 
     public override void _Process(double delta)
@@ -252,6 +366,7 @@ public partial class CameraRig : Camera3D
         {
             FirstPersonActive = false;
             TurretFirstPerson = false;
+            DropOutside();
             if (MatchFinale.Active)
                 GlobalTransform = _world.Finale.CameraPose(GlobalTransform);
             return;
@@ -263,6 +378,7 @@ public partial class CameraRig : Camera3D
         if (ship == null)
         {
             FirstPersonActive = false; // no ship ⇒ never "in the cockpit" (hull-hide seam reads this)
+            DropOutside();
             // RIDE-ALONG (v41 crews): seated on a teammate's turret station — chase THEIR hull with the
             // normal third-person framing, scaled by the ridden model's length so a 75 u capital keeps
             // the camera well outside its own geometry (the baseline offset frames a 4.5 u fighter). The
@@ -322,6 +438,7 @@ public partial class CameraRig : Camera3D
         if (!ReferenceEquals(ship, _ship))
         {
             _ship = ship;
+            DropOutside();
             _cockpitOffset = ResolveCockpit(ship);
             _chaseScale = Mathf.Max(1f, ResolveModelExtents(ship).Length / ChaseFitLength);
             _blend = _fpDesired ? 1f : 0f; // seeds the blend-out target = the player's chosen framing
@@ -348,7 +465,7 @@ public partial class CameraRig : Camera3D
         // rendered throughout the dolly both directions — but NEVER during the launch cinematic, whose
         // whole point is an external shot of the hull (and _blend snaps to 1 instantly for an FP player).
         bool launchActive = _launchCamT > 0f || _launchFromPose.HasValue;
-        FirstPersonActive = !launchActive && _blend >= 0.98f;
+        FirstPersonActive = !launchActive && _blend >= 0.98f && _outside == OutsideCamera.None && _shotBlend >= 1f;
 
         // Rigidly attach to the ship's (smoothly interpolated) transform so the camera moves AND
         // rotates at EXACTLY the ship's rate — no smoothing lag, no world-up reference. Both framings
@@ -384,6 +501,9 @@ public partial class CameraRig : Camera3D
             basis = basis * new Basis(Vector3.Right, pitch) * new Basis(Vector3.Forward, roll);
         }
 
+        _lookYaw = launchActive ? 0f : Mathf.MoveToward(_lookYaw, HeldLook(), (float)delta * Mathf.Pi / LookSec);
+        if (_lookYaw != 0f)
+            basis *= new Basis(Vector3.Up, _lookYaw);
         Transform3D normalPose = new Transform3D(basis, t.Origin + t.Basis * offset);
 
         // Launch cinematic overrides the normal framing: an external shot rigidly ahead of the nose for
@@ -410,10 +530,161 @@ public partial class CameraRig : Camera3D
                 _launchFromPose = null;
         }
 
-        GlobalTransform = pose;
+        GlobalTransform = launchActive ? pose : WithOutside(pose, t, (float)delta);
 
         if (_demoDir != null)
             RunDemo(delta);
+    }
+
+    // The look the held keys ask for, as a turn from the nose.
+    private float HeldLook()
+    {
+        if (_outside != OutsideCamera.None || !InputGate.FlightInputFree)
+            return 0f;
+        int side = (Input.IsActionPressed("look_left") ? 1 : 0) - (Input.IsActionPressed("look_right") ? 1 : 0);
+        if (!Input.IsActionPressed("look_back"))
+            return side * Mathf.Pi / 2f;
+        return side != 0 ? side * Mathf.Pi * 0.75f
+            : _lookYaw < 0f ? -Mathf.Pi
+            : Mathf.Pi;
+    }
+
+    // The outside camera's shot when there is one, eased into from wherever the camera was; else `normal`.
+    private Transform3D WithOutside(Transform3D normal, Transform3D ship, float delta)
+    {
+        var shot = _shot;
+        _shot = default;
+        _outsideHold -= delta;
+        if (OutsideShot(ship, delta) is { } live)
+        {
+            _shot = (_outside, live.Subject);
+            _outsidePose = live.Pose;
+            _outsideHold = _outside == OutsideCamera.Track ? 0f : OutsideHoldSec; // our own ship would fly out of it
+        }
+        else if (_outside != OutsideCamera.None && _outsideHold > 0f)
+            _shot = shot;
+        else if (NeedsTarget(_outside))
+        {
+            _outside = OutsideCamera.None;
+            FlashView(FramingLabel(_fpDesired));
+        }
+
+        if (_shot != shot)
+        {
+            _shotFrom = GlobalTransform;
+            _shotBlend = 0f;
+        }
+        bool outside = _shot.Camera != OutsideCamera.None;
+        LookingAway = outside || _shotBlend < 1f || Mathf.Abs(_lookYaw) > 0.02f;
+
+        // The camera jumps far faster than anything flies, which would bend every engine around it.
+        var doppler = outside || _shotBlend < 1f ? DopplerTrackingEnum.Disabled : DopplerTrackingEnum.IdleStep;
+        if (DopplerTracking != doppler)
+            DopplerTracking = doppler;
+
+        Transform3D pose = outside ? _outsidePose : normal;
+        if (_shotBlend >= 1f)
+            return pose;
+        _shotBlend = Mathf.Min(1f, _shotBlend + delta / OutsideBlendSec);
+        return _shotFrom.InterpolateWith(pose, Mathf.SmoothStep(0f, 1f, _shotBlend));
+    }
+
+    // The chosen camera's shot of what is there now, or null when its subject is not in sight.
+    private (Transform3D Pose, ulong Subject)? OutsideShot(Transform3D ship, float delta)
+    {
+        Vector3 me = ship.Origin;
+        float ownReach = _outside is OutsideCamera.Orbit or OutsideCamera.Track
+            ? 5f + 2.5f * ResolveModelExtents(_world.Ships.LocalShip!).Length
+            : 0f;
+        switch (_outside)
+        {
+            // Close up, from our side of it.
+            case OutsideCamera.Target when FocusedThing() is { } target:
+            {
+                Vector3 dir = Toward(me, target.Pos);
+                Vector3 eye = target.Pos - dir * (5f + 2f * target.Radius);
+                return (new Transform3D(Basis.LookingAt(dir, UpAcross(dir)), eye), TargetMarkers.FocusedId);
+            }
+            // Side-on to the line between us, far enough back for both.
+            case OutsideCamera.Flyby when FocusedThing() is { } target:
+            {
+                Vector3 line = Toward(me, target.Pos);
+                Vector3 up = UpAcross(line);
+                Vector3 back = (line.Cross(up) + up * FlybyRise).Normalized();
+                Vector2 view = GetViewport().GetVisibleRect().Size;
+                float tan = Mathf.Tan(Mathf.DegToRad(Fov) * 0.5f);
+                float wide = tan * Mathf.Max(0.5f, view.X / Mathf.Max(1f, view.Y));
+                float half = me.DistanceTo(target.Pos) * 0.5f + target.Radius;
+                float distance = FlybyMargin * Mathf.Max(half / wide, target.Radius / tan) + target.Radius;
+                Vector3 eye = (me + target.Pos) * 0.5f + back * distance;
+                return (new Transform3D(Basis.LookingAt(-back, up), eye), TargetMarkers.FocusedId);
+            }
+            // Over the missile's shoulder at what it is after; one that is after nothing looks back at us.
+            case OutsideCamera.Missile
+                when _net?.Awareness.LastMissile is > 0 and var id
+                    && _world.Missiles.Nodes.TryGetValue(id, out var missile)
+                    && missile.Visible:
+            {
+                Vector3 at = missile.GlobalPosition;
+                Vector3 aim =
+                    _net.MissileRows.TryGetValue(id, out var row)
+                    && row.TargetShipId != 0
+                    && _world.Ships.Nodes.TryGetValue(row.TargetShipId, out var prey)
+                        ? prey.GlobalPosition
+                        : me;
+                Vector3 dir = Toward(at, aim);
+                Vector3 up = UpAcross(dir);
+                return (new Transform3D(Basis.LookingAt(dir, up), at - dir * MissileBack + up * MissileUp), id);
+            }
+            // Turning slowly around our own ship.
+            case OutsideCamera.Orbit:
+                _orbit = (_orbit * new Basis(OrbitAxis, OrbitRate * delta)).Orthonormalized();
+                return (new Transform3D(_orbit, me + _orbit.Z * ownReach), 0);
+            // Behind and above our own ship, facing the target wherever our nose points.
+            case OutsideCamera.Track when FocusedThing() is { } target:
+            {
+                Vector3 dir = Toward(me, target.Pos);
+                Vector3 up = UpAcross(dir);
+                return (
+                    new Transform3D(Basis.LookingAt(dir, up), me + (up * 0.25f - dir) * ownReach),
+                    TargetMarkers.FocusedId
+                );
+            }
+        }
+        return null;
+
+        Vector3 Toward(Vector3 from, Vector3 to) =>
+            from.DistanceSquaredTo(to) > 0.01f ? (to - from).Normalized() : ship.Basis.Z.Normalized();
+    }
+
+    // The carried up, turned just enough to be square to `dir`.
+    private Vector3 UpAcross(Vector3 dir)
+    {
+        Vector3 up = _outsideUp - dir * _outsideUp.Dot(dir);
+        if (up.LengthSquared() < 1e-4f)
+            up = dir.Cross(Mathf.Abs(dir.X) < 0.9f ? Vector3.Right : Vector3.Up);
+        return _outsideUp = up.Normalized();
+    }
+
+    // Where the focused ship, base or rock is, and how big.
+    private (Vector3 Pos, float Radius)? FocusedThing()
+    {
+        ulong focus = TargetMarkers.FocusedId;
+        if (GameContent.IsBaseLock(focus))
+        {
+            ulong id = GameContent.BaseIdOf(focus);
+            return _world.Bases.Info(id) is { } b ? (b.Node.GlobalPosition, _world.Bases.RadiusOf(id)) : null;
+        }
+        if (GameContent.IsAsteroidFocus(focus))
+        {
+            ulong id = GameContent.AsteroidIdOf(focus);
+            return _world.Asteroids.Nodes.TryGetValue(id, out var node) && _world.Asteroids.GetAsteroid(id) is { } rock
+                ? (node.GlobalPosition, rock.CurrentRadius > 0f ? rock.CurrentRadius : rock.Radius)
+                : null;
+        }
+        return focus != 0 && _world.Ships.Nodes.TryGetValue(focus, out var ship)
+            ? (ship.GlobalPosition, ResolveModelExtents(ship).Length * 0.5f)
+            : null;
     }
 
     // Marker-first cockpit lookup: convert the hull's HP_Cockpit_0 node into ship-local space (so it
@@ -516,10 +787,11 @@ public partial class CameraRig : Camera3D
     }
 
     // ---- --view-demo=<dir>: scripted self-drive for screenshot verification --------
-    // Synthesizes real V-key + wheel events through Input.ParseInputEvent (the normal input
+    // Synthesizes real key + wheel events through Input.ParseInputEvent (the normal input
     // pipeline — the same _Input handler a player reaches), snapshotting after each step INCLUDING a
     // couple of mid-transition frames that prove the animated dolly keeps the hull on screen while
-    // moving. Pair with --autofly (needs a live local ship); quits when done.
+    // moving. Then the held looks, the target keys, the outside cameras and the label modes. Pair with --autofly (needs a
+    // live local ship); quits when done.
 
     private string? _demoDir;
     private int _demoStep;
@@ -567,6 +839,107 @@ public partial class CameraRig : Camera3D
                 break; // mid dolly again
             case 10:
                 Snap("07-wheel-in-fp");
+                Hold(Key.Key8, true);
+                break;
+            case 11:
+                Snap("08-look-left");
+                Hold(Key.Key9, true);
+                break;
+            case 12:
+                Snap("09-look-back-over-left");
+                Hold(Key.Key8, false);
+                break;
+            case 13:
+                Snap("10-look-back");
+                Hold(Key.Key9, false);
+                break;
+            case 14:
+                Snap("11-ahead-again");
+                Tap(Key.Period); // friendly base
+                break;
+            case 15:
+                Snap("12-friendly-base");
+                Tap(Key.F6);
+                break;
+            case 16:
+                Snap("13-target-camera-base");
+                Tap(Key.N); // enemy ship
+                break;
+            case 17:
+                Snap("14-target-camera-enemy");
+                Tap(Key.F8);
+                break;
+            case 18:
+                Snap("15-flyby-enemy");
+                Tap(Key.F7);
+                _demoWait = 3; // time to lock and launch, for a run that shoots missiles
+                break;
+            case 19:
+                Snap("16-missile-camera");
+                Tap(Key.V); // back to the framing we left
+                break;
+            case 20:
+                Snap("17-normal-again");
+                Tap(Key.Key5); // whoever hurts us most
+                break;
+            case 21:
+                Snap("18-attacker");
+                Tap(Key.Key7); // our order's target
+                break;
+            case 22:
+                Snap("19-order");
+                Tap(Key.Slash);
+                break;
+            case 23:
+                Snap("20-cleared");
+                Tap(Key.F2); // labels, from their default
+                break;
+            case 24:
+                Snap("21-labels-target");
+                Tap(Key.F2);
+                break;
+            case 25:
+                Snap("22-labels-none");
+                Tap(Key.F2);
+                break;
+            case 26:
+                Snap("23-labels-all");
+                Tap(Key.F2);
+                Tap(Key.F10);
+                _demoWait = 2;
+                break;
+            case 27:
+                Snap("24-orbit");
+                Tap(Key.Key5);
+                break;
+            case 28:
+                Tap(Key.F12);
+                break;
+            case 29:
+                Snap("25-tracking");
+                Tap(Key.V);
+                break;
+            case 30:
+                Snap("26-attacker");
+                Tap(Key.U); // an enemy base, wherever it is
+                break;
+            case 31:
+                Snap("27-enemy-base");
+                Hold(Key.Key9, true); // back, where the gate is
+                break;
+            case 32:
+                Snap("28-nav-gate");
+                Hold(Key.Key9, false);
+                Hold(Key.F3, true);
+                break;
+            case 33:
+                Hold(Key.F3, false);
+                Snap("29-map");
+                Tap(Key.F2);
+                Tap(Key.Delete);
+                break;
+            case 34:
+                Snap("30-map-next-labels-order-dropped");
                 GetTree().Quit();
                 break;
         }
@@ -574,23 +947,19 @@ public partial class CameraRig : Camera3D
 
     private static void Tap(Key k)
     {
-        Input.ParseInputEvent(
-            new InputEventKey
-            {
-                Keycode = k,
-                PhysicalKeycode = k,
-                Pressed = true,
-            }
-        );
-        Input.ParseInputEvent(
-            new InputEventKey
-            {
-                Keycode = k,
-                PhysicalKeycode = k,
-                Pressed = false,
-            }
-        );
+        Hold(k, true);
+        Hold(k, false);
     }
+
+    private static void Hold(Key k, bool down) =>
+        Input.ParseInputEvent(
+            new InputEventKey
+            {
+                Keycode = k,
+                PhysicalKeycode = k,
+                Pressed = down,
+            }
+        );
 
     private static void Wheel(MouseButton b)
     {

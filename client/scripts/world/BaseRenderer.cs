@@ -81,7 +81,7 @@ public sealed class BaseRenderer
     private readonly List<(uint Sector, byte Team)> _teams = new();
 
     // Scratch buffers so the per-frame HUD passes allocate nothing (read immediately, don't retain).
-    private readonly List<(Vector3 Pos, byte Team, bool Dead)> _visibleScratch = new();
+    private readonly List<(Vector3 Pos, byte Team, bool Dead, ulong Id)> _visibleScratch = new();
     private readonly List<(Vector3 Pos, float Frac)> _healthScratch = new();
     private readonly List<(ulong Id, Vector3 Pos)> _lockableScratch = new();
     private readonly List<(ulong Id, Vector3 Pos, byte Team)> _pickScratch = new();
@@ -272,7 +272,7 @@ public sealed class BaseRenderer
         return last;
     }
 
-    private float RadiusOf(ulong baseId) =>
+    public float RadiusOf(ulong baseId) =>
         _defs.GetBaseDef(_type.GetValueOrDefault(baseId, DefaultBaseTypeId))?.Radius ?? BaseModelLoader.FallbackRadius;
 
     // The base's hull, ready to burn down. Null for a base without an authored one.
@@ -288,14 +288,14 @@ public sealed class BaseRenderer
                 child.QueueFree();
     }
 
-    // Bases in the currently-visible (local) sector (via Node.Visible), as (world pos, team, dead). Dead =
+    // Bases in the currently-visible (local) sector (via Node.Visible), as (world pos, team, dead, id). Dead =
     // a fog stale-memory base the HUD draws as a dim hollow glyph. Shared scratch — read immediately.
-    public List<(Vector3 Pos, byte Team, bool Dead)> Visible()
+    public List<(Vector3 Pos, byte Team, bool Dead, ulong Id)> Visible()
     {
         _visibleScratch.Clear();
         foreach (var (node, team, id, _) in _list)
             if (node.Visible)
-                _visibleScratch.Add((node.GlobalPosition, team, IsDead(id)));
+                _visibleScratch.Add((node.GlobalPosition, team, IsDead(id), id));
         return _visibleScratch;
     }
 

@@ -33,6 +33,7 @@ public sealed partial class Simulation
         // one whose layer is long gone as far as the ledger is concerned). A field outlives its
         // layer's ship routinely, so this rides the field rather than being looked up at trigger time.
         public int OwnerClientId = -1;
+        public ulong OwnerShipId; // the ship that laid it, for its victims' DamageTrack
         public byte Team; // owner team (a mine only triggers on an ENEMY non-pod)
         public uint SectorId;
         public Vec3 Center;
@@ -92,6 +93,7 @@ public sealed partial class Simulation
                 FieldId = fieldId,
                 WeaponId = w.WeaponId,
                 OwnerClientId = ship.OwnerClientId,
+                OwnerShipId = ship.ShipId,
                 Team = ship.Team,
                 SectorId = ship.SectorId,
                 Center = center,
@@ -245,7 +247,7 @@ public sealed partial class Simulation
 
                 if (w.MineEndurance > 0f)
                     dmg = SpendMinefield(field, w.MineEndurance, dmg, s.State.Pos);
-                ApplyDamage(s, dmg, tick, w, field.OwnerClientId);
+                ApplyDamage(s, dmg, tick, w, field.OwnerClientId, field.OwnerShipId);
             }
         }
     }

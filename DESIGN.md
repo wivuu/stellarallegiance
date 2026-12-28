@@ -112,8 +112,17 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   line down, and a mouse stick set to hold shows as a dot inside the ring. A crew gunner reads the ring the same way, centred on the turret aim, over the RIDDEN hull.
   The ammo-pack LOAD shows there too, off the ridden hull's row (`ShipPools.AmmoLoadLeft`, stepped at
   the row rate rather than predicted); the fuel-pod reserve/LOAD stays pilot-only, since nothing streams
-  that loader for a hull that isn't the gunner's to fly. `SystemRing.RingReadout` +
-  `SetMock(readout)` render it standalone in the gallery (see 06 — GAME ELEMENTS).
+  that loader for a hull that isn't the gunner's to fly. With fog on, `SIG nn%` (our live radar signature,
+  `Data`) heads the left column, and an eye with `SEEN` (`Warn`) heads the right one while an enemy has us on
+  radar. Outside it all, a `Danger` arc with a shorter one behind it points at each enemy in sight that has
+  just hit us, fading over 1.5 s; the tags it crosses get a dark outline. The ring hides while the view is turned
+  from the nose. `SystemRing.RingReadout` + `SetMock(readout, hits)` render it standalone in the gallery (see 06 — GAME ELEMENTS).
+- **Flight markers** (`TargetMarkers` decides, `MarkerDraw` draws) — every mark over the scene, in flight and on
+  the F3 map. An enemy hitting us flashes toward white with each hit and shows its type.
+  Our order stands at the bottom centre until it is done: `YOUR ORDER` (`CmdrGold`), the order (`TextHi`), then
+  sector and distance or jumps (`Text2`), on a dark plate. Answers to a key press (`NAV SET TO …`, `LABELS ALL`)
+  use one fading line above it. How many marks and names show is the player's choice (LABELS in GLOSSARY.md); a new
+  mark must follow it.
 - **Weapons panel** (`WeaponsPanel`) — the bottom-right "◀ WEAPONS" readout. Per-gun state now reads
   the resource gate ahead of cadence: `NO ENRG` / `NO AMMO` (`Danger`) or `LOADING` (`Warn`) whenever a
   cadence-ready mount can't actually fire, on both the primary slot and every secondary bolt row; the
