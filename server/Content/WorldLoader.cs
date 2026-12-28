@@ -628,6 +628,9 @@ public sealed class WorldSeedingDef
     /// <summary>Minimum centre-to-centre gap between two aleph gate mouths in the same sector, world units (0 = allow overlap).</summary>
     public double? AlephMinGap { get; set; }
 
+    /// <summary>Minimum gap between a rock's surface and an aleph gate mouth, world units (0 = off).</summary>
+    public double? AlephRockClearance { get; set; }
+
     // Rock-class seeding: which rocks become He3 / special at world-gen.
     /// <summary>Guaranteed He3 rocks per ordinary sector (clamped to the sector's actual rock count). A map's per-sector he3-count override wins.</summary>
     public int? He3PerSector { get; set; }
@@ -644,7 +647,7 @@ public sealed class WorldSeedingDef
     /// <summary>Default relative weights for which special CLASS (carbonaceous/silicon/uranium) each special rock becomes; omitted → uniform. A map may override per sector. See <c>SpecialWeightsDef</c>.</summary>
     public SpecialWeightsDef? SpecialWeights { get; set; }
 
-    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 3 = oversized by 200%.</summary>
+    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger.</summary>
     public double? SpecialRockRadiusMult { get; set; }
 
     /// <summary>Minimum clearance (world units) between a special rock's oversized surface and the sector boundary; 0 = specials may land anywhere. Keeps landmark rocks from spawning half-outside a sector.</summary>
@@ -1024,6 +1027,7 @@ public static class WorldLoader
             t.RockMinGap = F(se.RockMinGap, t.RockMinGap);
             t.BaseClearance = F(se.BaseClearance, t.BaseClearance);
             t.AlephMinGap = F(se.AlephMinGap, t.AlephMinGap);
+            t.AlephRockClearance = F(se.AlephRockClearance, t.AlephRockClearance);
             t.He3PerSector = se.He3PerSector ?? t.He3PerSector;
             t.He3PerHomeSector = se.He3PerHomeSector ?? t.He3PerHomeSector;
             t.SpecialPerSector = se.SpecialPerSector ?? t.SpecialPerSector;
@@ -1032,6 +1036,12 @@ public static class WorldLoader
                 t.SpecialWeights = sw;
             t.SpecialRockRadiusMult = F(se.SpecialRockRadiusMult, t.SpecialRockRadiusMult);
             t.SpecialEdgeMargin = F(se.SpecialEdgeMargin, t.SpecialEdgeMargin);
+            float biggest = MathF.Max(t.FieldRockMax, t.BeltRockMax) * MathF.Max(1f, t.SpecialRockRadiusMult);
+            if (!(biggest <= Sim.World.MaxRockRadius))
+                throw new InvalidDataException(
+                    $"seeding: the biggest rock (field-rock-max or belt-rock-max, x special-rock-radius-mult) has radius {biggest}; "
+                        + $"past {Sim.World.MaxRockRadius} ships and shots would pass through its edges."
+                );
         }
         if (w.Mining is { } mi)
         {

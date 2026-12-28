@@ -44,7 +44,11 @@ public sealed class World
     // World-scale knobs (SectorScale / AsteroidDensity) are CONTENT now: they arrive via the
     // WorldConfig passed to the ctor (authored in YAML), so a per-server world.yaml override changes
     // the generated map, not just what's streamed. No compile-in defaults live here.
-    public const float GridCell = 160f; // broad-phase cell size (matches the module's AsteroidGridCell)
+    // Broad-phase cell size. A rock sits only in the cell of its center and most lookups scan one cell around
+    // a point, so a rock must be smaller than a cell: MaxRockRadius is the biggest that a ray, sampled once
+    // per cell, can't slip past at the edge (sqrt(1 - 1/4) of a cell, rounded down). WorldLoader enforces it.
+    public const float GridCell = 220f;
+    public const float MaxRockRadius = 190f;
 
     // Asteroid shape + base-placement knobs — ONE shared default set per shape (field=disc,
     // belt=ring), applied to any sector by its declared `asteroids` kind (no per-sector-id choice).
@@ -604,48 +608,43 @@ public sealed class World
 
     // Place one gate mouth toward the outer reaches of `sector` (RandomOuterPos), kept at least
     // `seeding.aleph-min-gap` world units (centre-to-centre) from every mouth already placed in that
-    // sector so two alephs in one sector never overlap by chance. Deterministic rejection sampling:
-    // re-roll up to MaxPlaceAttempts times, take the first candidate that clears the gap, else keep the
-    // best-separated roll — a gate is REQUIRED for connectivity and, unlike a rock, is never dropped.
-    // With the gap disabled (<= 0) or for a sector's first mouth, this returns the first roll (one
-    // RandomOuterPos), so the `rng` stream matches the pre-spacing placement in those cases.
+    // sector so two alephs in one sector never overlap by chance, and `seeding.aleph-rock-clearance` from
+    // the surface of every rock, so none stands in or right in front of a gate. Deterministic rejection
+    // sampling: re-roll up to MaxGateAttempts times, take the first candidate that clears both, else keep
+    // the one that came closest — a gate is REQUIRED for connectivity and, unlike a rock, is never dropped.
+    // A mouth whose first roll is clear draws one RandomOuterPos from the `rng` stream.
     private Vec3 PlaceGateMouth(ref DetRng rng, uint sector, float sectorRadius, Dictionary<uint, List<Vec3>> mouthsBySector)
     {
         if (!mouthsBySector.TryGetValue(sector, out var placed))
             mouthsBySector[sector] = placed = new List<Vec3>();
 
-        float gap = _seed.AlephMinGap;
         Vec3 pos = RandomOuterPos(ref rng, sectorRadius);
-        if (gap > 0f && placed.Count > 0)
+        float best = Room(pos);
+        for (int attempt = 1; attempt < MaxGateAttempts && best < 1f; attempt++)
         {
-            float gapSq = gap * gap;
-            Vec3 best = pos;
-            float bestSep = MinSepSq(pos, placed);
-            for (int attempt = 1; attempt < MaxPlaceAttempts && bestSep < gapSq; attempt++)
+            Vec3 cand = RandomOuterPos(ref rng, sectorRadius);
+            float room = Room(cand);
+            if (room > best)
             {
-                Vec3 cand = RandomOuterPos(ref rng, sectorRadius);
-                float sep = MinSepSq(cand, placed);
-                if (sep > bestSep)
-                {
-                    bestSep = sep;
-                    best = cand;
-                }
+                best = room;
+                pos = cand;
             }
-            pos = best;
         }
         placed.Add(pos);
         return pos;
 
-        static float MinSepSq(Vec3 p, List<Vec3> others)
+        // How much of the wanted space a mouth at `p` has, by its worst neighbour: 1 or more = all of it.
+        float Room(Vec3 p)
         {
-            float min = float.MaxValue;
-            foreach (var o in others)
-            {
-                float d = (p - o).LengthSquared();
-                if (d < min)
-                    min = d;
-            }
-            return min;
+            float room = float.MaxValue;
+            if (_seed.AlephMinGap > 0f)
+                foreach (var o in placed)
+                    room = MathF.Min(room, (p - o).Length() / _seed.AlephMinGap);
+            if (_seed.AlephRockClearance > 0f)
+                foreach (var r in Asteroids)
+                    if (r.SectorId == sector)
+                        room = MathF.Min(room, ((p - r.Pos).Length() - r.Radius) / _seed.AlephRockClearance);
+            return room;
         }
     }
 
@@ -1464,11 +1463,13 @@ public sealed class World
     // the gap exists to prevent. The fixed attempt loop keeps layouts per-seed deterministic, and
     // ore classes are assigned AFTER seeding (AssignOre) from the surviving rocks, so drops never
     // eat into a sector's guaranteed He3/special counts. Caveat: the rare special rocks are
-    // inflated ×SpecialRockRadiusMult after seeding, so an oversized special (≤1/sector) may still
-    // brush a neighbour. At stock knobs the drop rate is ~0. (AssignOre keeps that oversized special
-    // clear of the SECTOR boundary via seeding.special-edge-margin — it picks the special from the
-    // sector's interior rocks rather than moving one, so this placement pass is untouched.) ----
+    // inflated ×SpecialRockRadiusMult after seeding, so rock-min-gap has to leave room for that (stock
+    // does) or an oversized special brushes a neighbour. At stock knobs the drop rate is ~0. (AssignOre
+    // keeps that oversized special clear of the SECTOR boundary via seeding.special-edge-margin — it picks
+    // the special from the sector's interior rocks rather than moving one, so this placement pass is
+    // untouched.) ----
     private const int MaxPlaceAttempts = 12;
+    private const int MaxGateAttempts = 48; // a gate has more to clear than a rock, and there are only a few
 
     private bool RockFits(Vec3 pos, float radius, uint sector, PlacementGrid placed)
     {

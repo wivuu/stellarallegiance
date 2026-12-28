@@ -1076,6 +1076,13 @@
           ],
           "description": "Minimum centre-to-centre gap between two aleph gate mouths in the same sector, world units (0 = allow overlap)."
         },
+        "aleph-rock-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum gap between a rock\u0027s surface and an aleph gate mouth, world units (0 = off)."
+        },
         "he3-per-sector": {
           "type": [
             "integer",
@@ -1140,7 +1147,7 @@
             "number",
             "null"
           ],
-          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 3 = oversized by 200%."
+          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger."
         },
         "special-edge-margin": {
           "type": [

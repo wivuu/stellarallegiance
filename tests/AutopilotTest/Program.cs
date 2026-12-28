@@ -43,6 +43,7 @@
 //      approach that thrusts before the nose is round.
 //   6. Aleph transit: waypoint in an adjacent sector → the ship warps (SectorId changes) then arrives.
 //   7. Avoidance: a rock planted on the line to the waypoint → the ship never intersects it and still arrives.
+//      7a. The edge of the biggest rock allowed is solid.
 //   8. Determinism: the same waypoint scenario twice → bit-identical final position.
 //   9. Target-loss: engaged on an enemy ship, then kill it → disengages.
 
@@ -812,18 +813,21 @@ foreach (
 }
 
 // ---- 7. Avoidance: a rock on the line to the waypoint — never intersect, still arrive ---------------
+// A small one, and the biggest common one: that has to be seen from its near side, not from its center.
+foreach (bool biggest in new[] { false, true })
 {
     var sim = BootSim(seed: 7);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout);
-    var wp = new Vec3(0f, 0f, 600f);
+    float radius = biggest ? sim.Content.World.Seeding.FieldRockMax : 35f;
+    var wp = new Vec3(0f, 0f, biggest ? 1000f : 600f);
     PlaceAt(ship, EmptySector, new Vec3(0f, 0f, 0f));
     // Plant a rock straddling the flight line (slightly off-axis so avoidance has a clear bend direction).
-    var rock = sim.World.AddRockForTest(EmptySector, new Vec3(8f, 0f, 300f), radius: 35f);
+    var rock = sim.World.AddRockForTest(EmptySector, new Vec3(8f, 0f, wp.Z / 2f), radius);
     sim.EnqueueSetAutopilot(1, mode: 1, kind: 3, id: 0, sector: EmptySector, pos: wp);
     sim.Step();
 
     float minRockGap = float.PositiveInfinity;
-    for (int i = 0; i < 800 && ship.ApEngaged; i++)
+    for (int i = 0; i < 1200 && ship.ApEngaged; i++)
     {
         sim.Step();
         minRockGap = MathF.Min(minRockGap, Dist(ship.State.Pos, rock.Pos));
@@ -838,6 +842,24 @@ foreach (
         !ship.ApEngaged && Dist(ship.State.Pos, wp) <= Standoff * 1.3f,
         "avoidance: the ship still reached the waypoint past the rock and disengaged",
         $"avoidance: the ship did not arrive past the rock (engaged {ship.ApEngaged}, dist {Dist(ship.State.Pos, wp):0.0})"
+    );
+}
+
+// ---- 7a. The edge of the biggest rock allowed is solid, wherever it falls in the collision grid -------
+{
+    var sim = BootSim(seed: 7);
+    var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout);
+    // Its center just inside a cell and the ship on that side: the most cells there can be between them.
+    var rock = sim.World.AddRockForTest(EmptySector, new Vec3(1f, 0f, 300f), World.MaxRockRadius);
+    PlaceAt(ship, EmptySector, rock.Pos - new Vec3(World.MaxRockRadius * World.AsteroidCollisionScale - 4f, 0f, 200f));
+    uint before = ship.LastCollisionTick;
+    sim.EnqueueInput(1, tick: 0, input: new ShipInputState { Thrust = 1f });
+    for (int i = 0; i < 300 && ship.LastCollisionTick == before; i++)
+        sim.Step();
+    Check(
+        ship.LastCollisionTick != before,
+        $"a ship clipping the edge of a {World.MaxRockRadius:0} u rock bounces off it",
+        $"a ship flew through the edge of a {World.MaxRockRadius:0} u rock"
     );
 }
 
