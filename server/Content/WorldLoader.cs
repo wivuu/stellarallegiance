@@ -399,6 +399,15 @@ public sealed class WorldCombatDef
 
     /// <summary>Cap on the minefield speed multiplier — a fast pass can't exceed this × the authored DPS.</summary>
     public double? MineMaxSpeedMult { get; set; }
+
+    /// <summary>The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one.</summary>
+    public string? RockDefenseType { get; set; }
+
+    /// <summary>Damage an asteroid takes before it breaks up, per unit of its spawn radius.</summary>
+    public double? RockHitPoints { get; set; }
+
+    /// <summary>The same for a helium-3 asteroid, which is worth more to both sides.</summary>
+    public double? He3RockHitPoints { get; set; }
 }
 
 /// <summary>
@@ -923,6 +932,13 @@ public static class WorldLoader
             t.BoundaryMaxDps = F(co.BoundaryMaxDps, t.BoundaryMaxDps);
             t.MineSpeedRef = F(co.MineSpeedRef, t.MineSpeedRef);
             t.MineMaxSpeedMult = F(co.MineMaxSpeedMult, t.MineMaxSpeedMult);
+            t.RockDefenseType = co.RockDefenseType ?? t.RockDefenseType;
+            t.RockHitPoints = F(co.RockHitPoints, t.RockHitPoints);
+            t.He3RockHitPoints = F(co.He3RockHitPoints, t.He3RockHitPoints);
+            if (!(t.RockHitPoints > 0f && t.He3RockHitPoints > 0f))
+                throw new InvalidDataException(
+                    $"combat.rock-hit-points and combat.he3-rock-hit-points: must be > 0 (got {t.RockHitPoints}, {t.He3RockHitPoints})."
+                );
         }
         if (w.Mechanics is { } me)
         {

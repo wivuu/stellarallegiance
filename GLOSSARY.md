@@ -218,7 +218,8 @@ depth), then **Building**: the sphere envelops the asteroid over the station's `
 before the base appears fully constructed and its capabilities are granted. **The finished base CONSUMES its asteroid**: `CompleteConstruction` calls
 `World.RemoveRock` (drops the rock from the asteroid list, spatial grid, ore + collision-body state, and
 the id cache), and the removal broadcasts as `MsgRockGone=27` (reliable, fog-agnostic) so every client
-deletes its rock node + client collision — nothing lingers under the new base. The swap is hidden under
+deletes its rock node + client collision — nothing lingers under the new base (a rock that was shot apart goes the same
+way, in the message's `BrokenIds`: [[Breakable Rocks]]). The swap is hidden under
 the build sphere (full envelop + opaque core); the client caches the rock's last radius (`_buildRockRadius`)
 so the sphere keeps growing after the node is gone. The **collision-flicker** fix is related: a
 constructor skips asteroid collision with **its own target rock** while Aligning/Sinking/Building
@@ -271,13 +272,18 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 ## Weapons & Combat
 
 ### Missile
-Guided projectile with seekers, can lock targets, detonate via proximity or time-out.
+Guided projectile with seekers, can lock targets, detonate via proximity or time-out. Enemy fire can shoot one
+down: it has `hit-points` (Allegiance's 20, the Anti-Base 40), a `hit-radius` and a `defense-type`, and one that
+runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
+`launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
+`dispersion` (no stock rack does yet).
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
-  - `client/scripts/MissileView.cs` — client-side missile rendering
+  - `server/Sim/Simulation.Missiles.cs` — `LaunchMissile` (salvo), `DamageMissile`, `Detonate`, `ApplyBlast`; `tests/MissileTest`
+  - `client/scripts/MissileView.cs` — client-side missile rendering; `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
   - `server/Net/Protocol.cs` — MsgMissiles message separate from ship snapshots
-- **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]]
+- **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]], [[Damage Table]]
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
 
 ### Seeker
@@ -304,18 +310,21 @@ Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls
 
 ### Minefield
 A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCount` mines within
-`MineCloudRadius`, arms after `MineArmTicks`, then each triggers an enemy within `MineTriggerRadius`
-for a `BlastPower`/`BlastRadius` splash; the field depletes mine-by-mine.
+`MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
+`BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
+in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
+disappear in step, nearest the victim first. A spent field is gone before its time (15/18/21 s). Explosions of
+either side wear it too, and break up one that is down to a quarter.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Mine.cs` — mine model (CloudRadius/CloudCount/ArmDelay/BlastRadius)
   - `shared/MinefieldLayout.cs` — splitmix64 seed→cloud offsets, shared by sim/client/tests
-  - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines (Track B fills)
+  - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines, `SpendMinefield` (THE wear rule), `WearMinefields` (explosions); `tests/MineTest`
   - `server/Net/Protocol.cs` — `MsgMinefields=13` (41-B seed records, per anchor sector) + `MsgMineGone=14`
   - `client/scripts/MinefieldViews.cs` — client sprite clouds (Track B fills) + deploy expand animation
   - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, per-def `MineSignature`)
 - **Related:** [[Chaff]], [[Blast Radius]], [[Expendables]], [[Fog of War (Team Vision)]]
-- **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) self-heals a resync.
+- **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) is which mines are left.
   Fog on: own fields always stream; an enemy field streams once ARMED and radar-detected (signature-scaled,
   probe-style — arming window is radar-silent) OR its center is in direct LOS; a freshly-laid field's cloud
   expands from center (~0.35 s) and a team-colored hazard-burst HUD glyph marks any visible field while on-screen
@@ -447,15 +456,22 @@ size (256 / 512 / 768).
 - **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
-Deployable, invulnerable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
+Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
-(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Streams only to the owning team.
+(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
+An **armed probe** (one that authors a `projectile-id`; none in stock yet) also shoots: from `arm-delay` on, every
+`burst-time`, at the closest enemy its team sees within reach. Its `shoot-ships` / `shoot-missiles` /
+`shoot-stations` abilities say what at (stations first, and an exploding shot prefers missiles to ships), and
+`shoot-only-target` limits it to what its pilot had targeted when dropping it. `accuracy` is how much of the target's
+motion it leads by. It dies with its last shot (`ammo`, -1 = endless), shooting gives it away to enemies in the
+sector, and its kills go to the pilot who dropped it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Probe.cs` — probe model (SightRadius/Lifespan/ModelName)
   - `server/Sim/Simulation.Probes.cs` — `ProbeSim` + `TryDeployProbe`/`StepProbes`; feeds an extra unoccluded
     sphere viewer into `Simulation.Vision.cs`'s `CaptureVisionInput` (no new worker code path)
-  - `server/Net/Protocol.cs` — `MsgProbes=18` (owner-team-only, minefield-style cadence), `MsgProbeGone=19`
+  - `server/Sim/Simulation.Probes.cs` `TryFireProbe`/`AimProbe` — the gun; shots run through the guns' own `CastShot`; `tests/OrdnanceTest`
+  - `server/Net/Protocol.cs` — `MsgProbes=18` (own probes, and enemy ones that are detected), `MsgProbeGone=19`, `MsgProbeShots=36` (→ `BoltRenderer.SpawnProbeBolt`)
   - `client/scripts/ProbeView.cs` — stationary GLB visual (`assets/probes/<ModelName>.glb`), team-tinted fallback
 - **Related:** [[Fog of War (Team Vision)]], [[Minefield]], [[Chaff]], [[Expendables]], [[Ripcord]]
 - **Notes:** Proto v23: `WeaponKind.Probe` dispenser, ammo/cadence rides the same D6/D9 seam as chaff/mine.
@@ -744,8 +760,8 @@ the new maximum is smaller. Absorbs incoming damage before the hull; overflow fr
 spills into the hull the same tick; regen resumes the part's `recharge-delay` seconds after the last
 hit (stock parts author 0 = Allegiance's CONTINUOUS regen — it recovers even under fire). No shield
 part equipped (an emptied slot, or a hull with no shield slot at all, like the Lt Interceptor) = no
-shield: 0 capacity, 0 regen. A per-weapon `shield-damage-multiplier` (default 1.0) is the damage-type
-interaction.
+shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Table]]'s number for the shield's
+`defense-type`, times the weapon's own `shield-damage-multiplier` (default 1.0, unused in stock).
 - **Frequency:** Common
 - **Key Files:**
   - `server/Content/core/equipment.yaml` — the Sm/Med/Lrg Shield 1-3 parts (`max-strength`/`regen-rate`/`recharge-delay`)
@@ -760,6 +776,42 @@ interaction.
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
   is the determinism guard (its fighter now authors a 3 s `recharge-delay` in a per-boot content tweak
   so the delay-tick math can't underflow, plus a separate zero-delay continuous-regen check).
+
+### Damage Table
+What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,
+missile and mine names a `damage-type` (a row), every hull, shield, station, probe and missile a `defense-type` (a
+column; all asteroids share world.yaml's `rock-defense-type`), and `damage.yaml` holds the multiplier for each pair. 0 = no effect; a pair left out, or a weapon or
+target that names no type, is 1. The numbers are Allegiance's own (PCore014), except stations: IGC ÷ 10, to
+match our station armor. The Rail Gun is ours and names no type. A shield and the hull behind it are looked up
+apart: the shield takes the hit at its number, and what it can't hold goes on to the hull at the hull's. A
+healing gun's repairs scale by the hull's number too. Collisions and the sector boundary have no type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Content/core/damage.yaml` — `defense-types` + `damage-types`, with the rows for weapons still to come
+  - `shared/Defs.cs` — `WeaponDef.DamageVs` (the weapon's own row, streamed) and the `DefenseType` on hull, shield, base and probe; `WeaponRules`: `Against`, `VsShield`, `Hit` (THE hit rule) and `Kills`
+  - `server/Sim/Simulation.cs` `ApplyDamage` / `ApplyHeal`, `Simulation.Firing.cs` `ApplyBaseDamage`, `Simulation.Probes.cs` `DamageProbe`
+  - `client/scripts/world/ShipRenderer.cs` `WouldKill` — the beam's kill forecast runs the same rule
+  - `server/Content/FactionsContentProjection.cs` `CombatIds` — names to indices and rows; `tests/DamageTest`
+- **Related:** [[Shield]], [[Projectile]], [[Missile]], [[Minefield]], [[Kill Credit]]
+- **Notes:** `can-damage-base` still decides whether a weapon can hit a station at all; the table then scales
+  it. ContentValidator refuses a `can-damage-base` weapon whose row does nothing to any station. Asteroids are the one
+  target that takes nothing from a weapon without a row ([[Breakable Rocks]]).
+
+### Breakable Rocks
+A rock takes damage from weapons whose `damage-type` has a number for `asteroid`: Allegiance's siege weapons, the
+Galvonic Blaster and SkyRip at ×1 and the Seismic weapons at ×15. In stock that is the Anti-Base missile alone. Only
+the shot or missile that hits it counts, never a blast nearby. It has `rock-hit-points` per unit of radius (world.yaml
+`combat:`; helium rocks `he3-rock-hit-points`, double), doesn't shrink or heal, and breaks up for good when they are
+gone. Miners, constructors and orders that were after it find it gone, as when a base used it up.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Rocks.cs` — `DamageRock`; `Simulation.Constructors.cs` `CommitPendingRockRemovals` takes it out of the world
+  - `shared/Net/Messages.cs` — `RockGoneMessage.BrokenIds`; `client/scripts/world/AsteroidRenderer.cs` blows it up
+  - `tests/OrdnanceTest` §3
+- **Related:** [[Damage Table]], [[Rock Class / Ore (Mining)]], [[Constructor (AI base-builder drone) & per-type Bases]]
+- **Notes:** The numbers are ours: Allegiance's rocks are about ten times the size of ours, so its 500–2235 hit points
+  became a rate that costs our biggest common rock about as many Anti-Base missiles (4) as one of its own (3). With fog on
+  a broken rock leaves at the next vision step, up to half a second later.
 
 ### Energy Pool
 Per-ship rechargeable resource that energy guns (the ER Nanite) and an engaged/ramping [[Cloak]] draw
@@ -933,14 +985,18 @@ same live team-attribute function [[Shield]] uses.
   one-round-trip resync, not a bug.
 
 ### Blast Radius
-Damage falloff zone around explosion epicenter; damps based on distance and intervening obstacles.
+How far an explosion reaches: every enemy ship, probe and missile inside takes its `blast-power`, and any minefield
+wears. Rocks, stations, friends and pods take nothing. Two rules for how it fades:
+a **missile**'s is full inside its fuse radius, then falls with the inverse square, measured from the target's middle; a
+**gun shot**'s (`blast-power`/`blast-radius` on the projectile, no stock gun yet) is Allegiance's (1 − d/r)², measured
+from the target's surface (`WeaponRules.BlastLeft`). What the shot hits takes the hit and the full blast, and a shot that
+hits nothing explodes at the end of its flight.
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — blast_radius, blast_power fields
-  - `server/Sim/World.cs` — collision query and damage propagation
-  - `server/Sim/Simulation.cs` — blast resolution
-- **Related:** [[Missile]], [[Direct Hit Multiplier]]
-- **Notes:** Tuned via YAML; falloff curve is inverse-distance-squared
+  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` and `Model/Projectile.cs` — the two numbers
+  - `server/Sim/Simulation.Missiles.cs` — `ApplyBlast`, for both; `Simulation.Firing.cs` `ResolveDueShots` for guns
+  - `client/scripts/world/BoltRenderer.cs` — `EndBolt` draws a gun shot's explosion; `tests/OrdnanceTest` §1
+- **Related:** [[Missile]], [[Direct Hit Multiplier]], [[Projectile]]
 
 ### Direct Hit Multiplier
 Damage multiplier for projectiles striking target hull directly (vs. proximity detonation).
@@ -952,7 +1008,10 @@ Damage multiplier for projectiles striking target hull directly (vs. proximity d
 - **Notes:** Scales all projectile damage (ballistic + guided); tuned in YAML
 
 ### Projectile
-Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side.
+Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
+carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
+`absoluteF`: Disruptor, Sniper, Galvonic; no stock gun yet). Whatever fires, predicts or aims one asks
+`WeaponRules.ShotVelocity` / `CarriedVelocity`.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/ProjectileView.cs` — render and interpolation
@@ -1013,7 +1072,24 @@ loadout AND its hull's `DefaultEquipment`).
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
 - **Related:** [[Projectile]], [[Dock Refund]], [[Held-Input Replay]], [[Equipment (per-ship slots)]]
-- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot — via `HardpointDef.MountAccepts`, enforced hangar-side and in ResolveLoadout). Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+
+### Mount Family
+The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
+`mount-family` (`standard-gun`, `mini-gun`, `autocan`, `nanite`, `rail-gun`, `mrm-rack`, `dumbfire-rack`,
+`anti-base-rack`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
+`accepts` replaces that list for one mount. A hull that lists nothing takes anything of the mount's type. So
+only the Scout carries the ER Nanite, only the Bomber the SRM Anti-Base, and a Lt Interceptor only Mini-Guns.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Defs.cs` — `HardpointDef.Takes(weapon)`, THE rule; `HardpointDef.AcceptMask` and `WeaponDef.FamilyBit` (both streamed)
+  - `server/Content/core/hulls.yaml` (`accepts`), `weapons.yaml` / `launchers.yaml` (`mount-family`)
+  - Who asks it: `LoadoutState` (hangar), `Simulation.ResolveLoadout` (launch), `ResolveTurretWeapon` (turret picks), `EquipSalvagePart` (a loose gun), `ContentValidator` (default weapons)
+  - `tests/LoadoutTest` §4c — what every stock mount takes
+- **Related:** [[Hardpoint]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Crew / Turret Station]], [[Weapon Tier Migration]]
+- **Notes:** The bits come from the order the families first appear in the catalog, at most 32, and are never
+  authored. Every tier of a line shares one family; the validator refuses a successor with another. Dispensers
+  (mines, chaff, probes) have none: they are fed from the hold.
 
 ### Crew / Turret Station
 A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that binds a mesh `HP_Turret_N` node and names a default gun; a **crew** is the set of pilots seated in a hull's stations. A docked **captain** advertises their selected turret hull + per-station gun picks (`MsgHangarIntent`=17); a shipless teammate claims / moves / leaves a **seat** (`MsgCrewSeat`=18); the server streams each team's roster (`MsgCrew`=32, reliable, full reconcile) so the sidebar lists CREWED SHIPS, the captain sees who mans what, and a seated **gunner** rides along once the captain launches (no ship of their own; camera follows the captain's ship). Once launched, the gunner AIMS and FIRES the station: a turret hardpoint's `Dir` is its **zenith** (outward mount normal — mesh `HP_Turret` nodes point +Z into the hull, so the geometry merge negates them) and the firing **arc** is a 105° cone around it (a hemisphere plus 15° of depression under the mount's horizon, `TurretAim.ArcHalfAngleRad`); the gunner's client runs a FREE LOOK (`TurretLook`: the mouse turns a ship-local look basis about its own axes, the arc edge is the only fence; wheel-in past the tightest gun cam or `toggle_view` sits the gunner INSIDE the turret with the ridden hull hidden; the telescopic scope `ZoomView` works from the seat too — `ScopePose` looks down the station's aim and the mouse gain divides by the magnification) and sends the ship-local aim + fire flag (`MsgTurretInput`=19, held-input, latest wins); turret aim is CLIENT-AUTHORITATIVE — `MsgTurretInput` carries the gun's ACTUAL aim, and the server's only edit is `TurretAim.Clamp` into the arc (so a stale or forged aim can never fire through the hull); the station's authored `slew-deg` (streamed as `HardpointDef.TurretSlewRad`; a station that authors none takes world.yaml `turret.default-slew-deg`, stock 180°/s; Devastator 110; the sibling `turret-size`, streamed as `HardpointDef.TurretSize`, only scales the drawn gun and where its bolts visibly start, and the hull's `turret-model` names that gun's GLB) is the CLIENT-side limit on the look's — and so the gun's — SUSTAINED turn rate. It is a **slew bucket** (`TurretAim.SlewLimit`: a token bucket holding `SlewWindowSec` = 0.15 s of traverse, refilled at the slew rate), so a motion smaller than the bucket passes 1:1 on EVERY mount and only a held spin is brought down to the rate; mouse → angle is strictly linear (`TurretStations.RadPerStickUnit`, ~0.07°/px at default sensitivity) — there is no wind-up and no lag between sight and gun. The server fires the station's gun on its own per-station cadence along the ACTUAL aim (spread seed barrel `0x80|index`, never touching the pilot's `LastFireTick`), credits hits to the GUNNER, and streams every manned station's aim + own `LastFireTick` to clients in range (`MsgTurrets`=33, per-client AOI, lossy) so they rebuild the bolt and turn the drawn turret. Slice 1 (protocol 41) = seats + gun assignment + ride-along; slice 2 (protocol 42) = aim + fire.
@@ -1103,7 +1179,7 @@ An RGBA texture blended over a ship or base GLB's base color, so two hulls, or t
 - **Notes:** Untextured surfaces (glass, engine glow, trim) are never painted; roughness, metal and normals stay the mesh's own. Preview a base's paint with `FxShowcase --fx=base --fx-model=… --fx-paint=…`
 
 ### Hardpoint
-Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — the hangar and `ResolveLoadout` both reject a weapon of the wrong category via `HardpointDef.MountAccepts`.
+Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — and may list which kinds of gun or rack it takes ([[Mount Family]]). The hangar and `ResolveLoadout` both ask `HardpointDef.Takes`.
 - **Frequency:** Very common
 - **Key Files:**
   - `server/Content/HardpointGeometryMerge.cs` — the mesh→def merge pass (in ContentLoader.Load)

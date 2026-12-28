@@ -587,6 +587,22 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 
+{
+    // An empty gun mount is not enough: the hull must take that kind of gun. A Lt Interceptor flies Mini-Guns only.
+    var sim = BootSim(hold: 0);
+    var open = Spawn(sim, 1, team: 0, cls: 3, mounts: [((byte)1, NoWeapon)]);
+    Kill(sim, SpawnBareScout(sim, 2));
+    var gun = sim.Salvage.Single(i => i.Kind == 0);
+    IsolateItem(sim, gun);
+
+    var notices = PressItemOnShip(sim, gun, open, 20);
+    Check(
+        sim.Salvage.Contains(gun) && notices.Count == 1 && notices[0].Contains("no free mount"),
+        "a Lt Interceptor with an empty gun mount refuses a loose Gat Gun",
+        $"wrong-family gun (alive {sim.Salvage.Contains(gun)}, notices {string.Join(" | ", notices)})"
+    );
+}
+
 // ---- 8. Missile pickup: same rack tops the magazine, a foreign rack stows ------------------------
 {
     var sim = BootSim();

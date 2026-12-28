@@ -242,10 +242,12 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         && team >= 0
         && _nodes.TryGetValue(shipId, out var node)
         && node is RemoteShip target
-        && WeaponRules.Kills(
+        && _defs.TryGetShipDef(target.IsPod ? GameContent.PodClassId : (byte)target.Class, out var hull)
+        && weapon.Kills(
             weapon.Damage * power * _teams.TeamAttr((byte)team, TeamStateStore.AttrGunDamage),
-            weapon.ShieldMult,
+            target.Equipment.Shield,
             _shield.TryGetValue(shipId, out var shield) && !shield.Latch.Broken ? shield.Charge : 0f,
+            hull,
             target.Health
         );
 

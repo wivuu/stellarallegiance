@@ -1195,7 +1195,7 @@ public partial class TargetMarkers : Control
             focusedShip != null
             && TryLead(
                 sh.Muzzle,
-                sh.Velocity,
+                ShipMath.ToGodot(gun.CarriedVelocity(ShipMath.ToShared(sh.Velocity))),
                 focusedShip.GlobalPosition,
                 focusedShip.Velocity,
                 gun.ProjectileSpeed,

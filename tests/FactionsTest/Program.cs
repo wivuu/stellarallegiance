@@ -476,10 +476,11 @@ Check(
         && mine.CloudRadius == 80
         && mine.CloudCount == 64
         && mine.ArmDelay == 1
-        && mine.Lifespan == 60
+        && mine.Lifespan == 15
+        && mine.Endurance == 300
         && mine.ModelName == "prox-mine",
     "stock prox-mine-1 carries field/blast/arming stats",
-    $"prox-mine-1 wrong (cargo {mine.CargoId}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
+    $"prox-mine-1 wrong (cargo {mine.CargoId}, lifespan {mine.Lifespan}, endurance {mine.Endurance}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
 );
 var decoy = stock.Chaffs.Single(c => c.Id == "counter-1");
 Check(

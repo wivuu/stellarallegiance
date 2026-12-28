@@ -2363,7 +2363,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     var sim = BootSim(20);
     sim.ShieldsEnabled = false;
     var probeW = sim.Content.Weapons.First(w => w.WeaponId == 8);
-    float hitR = probeW.ProbeHitRadius;
+    float hitR = probeW.HitRadius;
     float minD = hitR + CollisionConfig.ShipRadius; // ship-center distance at the probe's surface
 
     var layer = Join(sim, 1, 0, FlightModel.ClassFighter);

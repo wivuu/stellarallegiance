@@ -13,6 +13,7 @@
 // =====================================================================
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace StellarAllegiance.Shared
 {
@@ -100,15 +101,26 @@ namespace StellarAllegiance.Shared
             // succession rule, applied at spawn by the server and mirrored by every client display)
             // swaps a mount's weapon for its successor IN PLACE, so a successor of a different kind
             // would smuggle a rack onto a gun mount (or a gun onto a rack mount) past the
-            // mount-type gate.
+            // mount rule, and so would one of another mount family.
             foreach (var w in weapons)
-                if (
-                    w.SucceededByWeaponId != uint.MaxValue
-                    && weaponsById.TryGetValue(w.SucceededByWeaponId, out var succ)
-                    && succ.Kind != w.Kind
-                )
+            {
+                if (w.SucceededByWeaponId == uint.MaxValue || !weaponsById.TryGetValue(w.SucceededByWeaponId, out var succ))
+                    continue;
+                if (succ.Kind != w.Kind)
                     errors.Add(
                         $"weapon {w.WeaponId} (\"{w.Name}\", {w.Kind}) is succeeded by {succ.WeaponId} (\"{succ.Name}\", {succ.Kind}) — tier migration would change weapon category"
+                    );
+                if (succ.FamilyBit != w.FamilyBit)
+                    errors.Add(
+                        $"weapon {w.WeaponId} (\"{w.Name}\") is succeeded by {succ.WeaponId} (\"{succ.Name}\"), which has another mount-family — a mount that takes one tier must take the next"
+                    );
+            }
+
+            // A siege weapon whose damage type does nothing to any station is a contradiction.
+            foreach (var w in weapons)
+                if (w.CanDamageBase && bases.Count > 0 && bases.All(b => w.Against(b.DefenseType) <= 0f))
+                    errors.Add(
+                        $"weapon {w.WeaponId} (\"{w.Name}\") is can-damage-base, but its damage-type does nothing to any station"
                     );
 
             var classIds = new HashSet<byte>();
@@ -216,6 +228,12 @@ namespace StellarAllegiance.Shared
                     $"beam weapon {w.WeaponId} (\"{w.Name}\") has BeamFullRange {w.BeamFullRange} — must be above 0 and at most its BeamRange {w.BeamRange}"
                 );
 
+            // A shot that explodes needs a power and a reach.
+            if (w.Kind.IsGun() && w.BlastPower > 0f != w.BlastRadius > 0f)
+                errors.Add($"gun {w.WeaponId} (\"{w.Name}\") has BlastPower {w.BlastPower} but BlastRadius {w.BlastRadius}");
+            if (w.Explodes() && (w.Kind == WeaponKind.Beam || w.IsHealing))
+                errors.Add($"gun {w.WeaponId} (\"{w.Name}\") explodes — a beam or a healing gun can't");
+
             // A gun feeds from no hold — it has infinite ammo and nothing to load — so a
             // non-zero load time on one is authored-in-the-wrong-place, not a balance choice.
             if (w.Kind.IsGun() && w.ReloadTicks != 0)
@@ -244,6 +262,12 @@ namespace StellarAllegiance.Shared
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastPower {w.BlastPower}");
                 if (w.BlastRadius <= 0f)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastRadius {w.BlastRadius}");
+                if (w.LaunchCount == 0)
+                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LaunchCount 0 — fires nothing");
+                if (w.HitPoints > 0f && w.HitRadius <= 0f)
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
+                    );
                 if (w.DirectHitMult <= 0f)
                     errors.Add(
                         $"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive DirectHitMult {w.DirectHitMult}"
@@ -299,14 +323,28 @@ namespace StellarAllegiance.Shared
                         $"probe weapon {w.WeaponId} (\"{w.Name}\") has non-positive ProbeLifespanSec {w.ProbeLifespanSec}"
                     );
                 // Combat block: signature must resolve positive (projection maps 0 -> 1), and
-                // a destructible probe (ProbeHitPoints > 0) needs a live hit sphere.
+                // a destructible probe (HitPoints > 0) needs a live hit sphere.
                 if (w.ProbeSignature <= 0f)
                     errors.Add(
                         $"probe weapon {w.WeaponId} (\"{w.Name}\") has non-positive ProbeSignature {w.ProbeSignature}"
                     );
-                if (w.ProbeHitPoints > 0f && w.ProbeHitRadius <= 0f)
+                if (w.HitPoints > 0f && w.HitRadius <= 0f)
                     errors.Add(
-                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has ProbeHitPoints {w.ProbeHitPoints} but non-positive ProbeHitRadius {w.ProbeHitRadius}"
+                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
+                    );
+                // Its gun, if it has one. A shot is queued on a ring of 128 ticks for the moment it lands.
+                if (
+                    w.IsArmedProbe()
+                    && !(
+                        w.Damage > 0f
+                        && w.ProjectileLifeTicks is > 0 and <= 120
+                        && w.ProbeFireTicks > 0
+                        && w.ProbeAmmo != 0
+                        && (w.ProbeTargets & ~ProbeTargets.OnlyItsTarget) != 0
+                    )
+                )
+                    errors.Add(
+                        $"probe weapon {w.WeaponId} (\"{w.Name}\") has a gun that can't work: Damage {w.Damage}, ProjectileLifeTicks {w.ProjectileLifeTicks} (1..120), ProbeFireTicks {w.ProbeFireTicks}, ProbeAmmo {w.ProbeAmmo}, targets {w.ProbeTargets}"
                     );
                 RequireCargo("probe");
             }
@@ -687,8 +725,8 @@ namespace StellarAllegiance.Shared
         // has a non-zero facing direction (a zero forward can't orient a muzzle/nozzle/marker), and
         // every Weapon mount either resolves to a known WeaponDef OR is an explicit empty mount
         // (HardpointDef.NoWeapon — exists on the hull, fires nothing, assignable via loadout). A
-        // BOUND mount's weapon must also pass the mount-type rule (HardpointDef.MountAccepts): a
-        // default loadout that contradicts its own mount type (or binds a dispenser) would author a
+        // BOUND mount's weapon must also pass the mount rule (HardpointDef.Takes): a default loadout
+        // that contradicts its own mount's type or families (or binds a dispenser) would author a
         // ship the hangar/server gate could never legally reproduce. These also cover a def set
         // built by hand or via an operator Upsert that never ran the GLB merge. Crew-served TURRET
         // stations ride the same fields under a stricter rule (gun on a Gun mount, or the unbound
@@ -732,6 +770,10 @@ namespace StellarAllegiance.Shared
                         errors.Add(
                             $"\"{ownerName}\" turret index {h.Index} ({h.Mount} mount) binds {h.WeaponId} (\"{tw.Name}\", {tw.Kind}) — a crew-served turret station mounts a gun on a Gun mount"
                         );
+                    else if (!h.Takes(tw))
+                        errors.Add(
+                            $"\"{ownerName}\" turret index {h.Index} binds {h.WeaponId} (\"{tw.Name}\"), whose mount-family the station doesn't accept"
+                        );
                     continue;
                 }
                 if (h.Kind != HardpointKind.Weapon || h.WeaponId == HardpointDef.NoWeapon)
@@ -741,9 +783,9 @@ namespace StellarAllegiance.Shared
                     if (!weaponIds.Contains(h.WeaponId))
                         errors.Add($"\"{ownerName}\" weapon hardpoint references unknown WeaponId {h.WeaponId}");
                 }
-                else if (!HardpointDef.MountAccepts(h.Mount, w.Kind))
+                else if (!h.Takes(w))
                     errors.Add(
-                        $"\"{ownerName}\" hardpoint index {h.Index} ({h.Mount} mount) binds incompatible weapon {h.WeaponId} (\"{w.Name}\", {w.Kind})"
+                        $"\"{ownerName}\" hardpoint index {h.Index} ({h.Mount} mount) binds incompatible weapon {h.WeaponId} (\"{w.Name}\", {w.Kind}) — the wrong mount type, or a mount-family it doesn't accept"
                     );
             }
         }

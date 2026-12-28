@@ -39,12 +39,13 @@ public partial class ProjectileView : Node3D
 
     // Constant flight velocity (world u/s), read by WorldRenderer's client-side hit-spark
     // pass — it sweeps the bolt across each frame (so a fast shot can't tunnel through a
-    // ship). OwnerShipId is the ship that fired this bolt; the hit-spark pass skips it
+    // ship). OwnerId is the ship or probe that fired this bolt; the hit-spark pass skips it
     // outright so a shot never sparks on its own hull — a static muzzle-distance gate can't
-    // do that once the firing ship flies forward with the bolt. Team is otherwise not
-    // tracked: friendly fire sparks like any other.
+    // do that once the firing ship flies forward with the bolt. Team (-1 = unknown) only
+    // decides which missiles it can hit: friendly fire sparks on ships like any other.
     public Vector3 Velocity => _vel;
-    public ulong OwnerShipId { get; private set; }
+    public ulong OwnerId { get; private set; }
+    public int Team { get; set; } = -1;
 
     // Where this bolt's flight ends on a STATIC surface, and whether that end is a real impact
     // worth decorating. Set once at spawn by WorldRenderer.AddBolt from ClipBoltTtl: when the
@@ -62,14 +63,7 @@ public partial class ProjectileView : Node3D
     // (a heal bypasses it). Set once at spawn.
     public WeaponDef? Weapon { get; set; }
 
-    public void Initialize(
-        Vector3 pos,
-        Vector3 vel,
-        Vector3 aimDir,
-        float ttlSec,
-        ulong ownerShipId,
-        float renderLeadSec = 0f
-    )
+    public void Initialize(Vector3 pos, Vector3 vel, Vector3 aimDir, float ttlSec, ulong ownerId, float renderLeadSec = 0f)
     {
         _pos = pos;
         _vel = vel;
@@ -80,7 +74,7 @@ public partial class ProjectileView : Node3D
         _aimDir = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : vel.Normalized();
         _ttlSec = ttlSec;
         _renderLeadSec = renderLeadSec;
-        OwnerShipId = ownerShipId;
+        OwnerId = ownerId;
         _elapsed = 0;
         OrientAlongAim();
         Position = pos + vel * renderLeadSec; // honour the lead immediately (no 1-frame muzzle pop)

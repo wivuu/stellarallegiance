@@ -11,7 +11,8 @@ public record Launcher : Part
     /// <summary>How many rounds the launcher holds.</summary>
     public int Amount { get; set; }
 
-    /// <summary>How many are released per launch.</summary>
+    /// <summary>How many rounds one pull of a missile rack's trigger fires, spread out by the missile's
+    /// <see cref="Missile.Dispersion"/>; each comes out of the magazine. 0/omitted = 1. Missile racks only.</summary>
     public int LaunchCount { get; set; }
 
     /// <summary>The expendable this launcher fires; references an expendable id.</summary>

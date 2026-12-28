@@ -214,7 +214,7 @@ public sealed partial class ClientHub
             Protocol.BuildBaseReveal(hub._sim.World, hub._sim.Events.BasesCreated);
     }
 
-    // MsgRockGone: rocks a finished base consumed. Reliable broadcast, fog-agnostic (an unknown id is a
+    // MsgRockGone: rocks a finished base consumed or that were shot apart. Reliable broadcast, fog-agnostic (an unknown id is a
     // client no-op and a rock vanishing leaks nothing).
     private sealed class RockGoneStream : LowRateStream
     {
@@ -226,7 +226,7 @@ public sealed partial class ClientHub
             hub._sim.World.RocksRemovedThisStep.Count > 0;
 
         public override byte[]? Build(ClientHub hub, byte team, uint anchor, bool coarse) =>
-            Protocol.BuildRockGone(hub._sim.World.RocksRemovedThisStep);
+            Protocol.BuildRockGone(hub._sim.World.RocksRemovedThisStep, hub._sim.World.RocksBrokenThisStep);
     }
 
     // MsgContacts (fog): PER-TEAM ghost set + radar ids, on the team's ContactsDirty OR the coarse

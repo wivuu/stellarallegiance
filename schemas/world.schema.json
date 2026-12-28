@@ -601,6 +601,27 @@
             "null"
           ],
           "description": "Cap on the minefield speed multiplier \u2014 a fast pass can\u0027t exceed this \u00D7 the authored DPS."
+        },
+        "rock-defense-type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one."
+        },
+        "rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Damage an asteroid takes before it breaks up, per unit of its spawn radius."
+        },
+        "he3-rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The same for a helium-3 asteroid, which is worth more to both sides."
         }
       },
       "description": "Collision-damage / boundary-hazard tuning (server-side only). Null -\u003E stock.",

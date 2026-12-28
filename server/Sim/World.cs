@@ -970,11 +970,15 @@ public sealed class World
     // stream, only its disappearance.
     public readonly HashSet<ulong> RocksRemovedThisStep = new();
 
-    // Fully remove a rock from the world (a constructor's finished base consumes the asteroid it sits on).
+    // ... and the ones of them that were shot apart, which clients show blowing up instead of fading out.
+    public readonly HashSet<ulong> RocksBrokenThisStep = new();
+
+    // Fully remove a rock from the world (a constructor's finished base consumes the asteroid it sits on, or it was
+    // shot apart: `broken`).
     // Drops it from the asteroid list, the spatial grid, the ore + collision-body state, and the id cache,
     // and records it in RocksRemovedThisStep so the hub tells clients to delete their rock. Idempotent —
     // an unknown id is a no-op. Sim thread only (mutates the rock lists the sim/hub read).
-    public bool RemoveRock(ulong id)
+    public bool RemoveRock(ulong id, bool broken = false)
     {
         if (RockById(id) is not Rock r)
             return false;
@@ -990,6 +994,8 @@ public sealed class World
         _rockById = null; // invalidate the lazy id→Rock cache (rebuilt on next RockById)
         RocksChangedThisStep.Remove(id); // a removed rock has no shrink delta to send
         RocksRemovedThisStep.Add(id);
+        if (broken)
+            RocksBrokenThisStep.Add(id);
         return true;
     }
 

@@ -1196,32 +1196,36 @@ public sealed partial class Simulation
     )
     {
         haveLead = false;
-        Vec3 dvec = targetPos - shooterPos;
-        Vec3 vrel = targetVel - shooterVel;
-        float a = gun.ProjectileSpeed * gun.ProjectileSpeed - vrel.LengthSquared();
-        float b = 2f * Dot(dvec, vrel);
-        float c = dvec.LengthSquared();
-        float maxLead = gun.ProjectileLifeTicks * FlightModel.Dt;
+        Vec3 vrel = targetVel - gun.CarriedVelocity(shooterVel);
+        if (!TryIntercept(targetPos - shooterPos, vrel, gun, out float t))
+            return targetPos;
+        haveLead = true;
+        return targetPos + vrel * t;
+    }
 
-        float t;
+    // When a shot of `gun` fired now meets something this far away that moves like this (as the gun sees it).
+    // False if it can't get there within the shot's flight.
+    private static bool TryIntercept(Vec3 toTarget, Vec3 vrel, WeaponDef gun, out float t)
+    {
+        float a = gun.ProjectileSpeed * gun.ProjectileSpeed - vrel.LengthSquared();
+        float b = 2f * Dot(toTarget, vrel);
+        float c = toTarget.LengthSquared();
+        t = 0f;
         if (MathF.Abs(a) < 1e-3f)
         {
             if (MathF.Abs(b) < 1e-6f)
-                return targetPos;
+                return false;
             t = -c / b;
         }
         else
         {
             float disc = b * b + 4f * a * c;
             if (disc < 0f)
-                return targetPos;
+                return false;
             float root = MathF.Sqrt(disc);
             t = SmallestPositiveF((b - root) / (2f * a), (b + root) / (2f * a));
         }
-        if (t <= 0f || t > maxLead)
-            return targetPos;
-        haveLead = true;
-        return targetPos + vrel * t;
+        return t > 0f && t <= gun.ProjectileLifeTicks * FlightModel.Dt;
     }
 
     private float PigThreatScore(Vec3 myPos, ShipSim enemy, Vec3? myBasePos)

@@ -19,7 +19,7 @@ public record Shield : Part
     /// </summary>
     public double MaxStrength { get; set; }
 
-    /// <summary>Defense table id used to resolve incoming damage against the shield.</summary>
+    /// <summary>What kind of shield this is: one of <see cref="Core.DefenseTypes"/>. Weapons scale their damage to it (<see cref="DamageType"/>). Omitted = plain damage.</summary>
     public string? DefenseType { get; set; }
 
     // ---- StellarAllegiance runtime extension (omit-when-default; see RuntimeData.cs) -----------

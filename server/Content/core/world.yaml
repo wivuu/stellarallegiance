@@ -141,6 +141,9 @@ combat:
   boundary-max-dps: 60
   mine-speed-ref: 40               # closing speed a minefield deals full authored DPS at; scales speed/ref
   mine-max-speed-mult: 2.5         # cap on the minefield speed multiplier (a near-static ship takes ~0)
+  rock-defense-type: asteroid      # the damage.yaml column asteroids take damage by; a weapon with no damage type never hurts one
+  rock-hit-points: 20              # damage an asteroid takes before it breaks up, per unit of its spawn radius (Allegiance: 5, on rocks 8x our size and more)
+  he3-rock-hit-points: 40          # the same for a helium-3 rock (Allegiance: about 22)
 
 # Warp gates, docking, escape pods, economy cadence, match flow.
 mechanics:

@@ -74,6 +74,13 @@ public record Hardpoint
     public RuntimeMountKind? Mount { get; set; }
 
     /// <summary>
+    /// <see cref="RuntimeHardpointKind.Weapon"/> and <see cref="RuntimeHardpointKind.Turret"/> only: the mount
+    /// families this one mount takes, instead of the hull's own list (<see cref="Hull.Accepts"/>). Null = the
+    /// hull's list.
+    /// </summary>
+    public List<string>? Accepts { get; set; }
+
+    /// <summary>
     /// <see cref="RuntimeHardpointKind.Turret"/> only: the station's slew speed in degrees per
     /// second — the cap the gunner's client puts on how fast its look, and so the gun, may turn
     /// (turret aim is client-authoritative; the server only arc-clamps it). Null = the runtime
