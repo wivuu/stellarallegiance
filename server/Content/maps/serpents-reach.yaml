@@ -38,7 +38,7 @@ sectors:
 
   - id: 1        # Coilrun — first bend up; a dense field chokepoint
     name: Coilrun
-    radius: 1400
+    radius: 3600
     map-pos: [-0.4, 0.4]
     asteroids: field
     asteroid-density: 1.5
@@ -62,7 +62,7 @@ sectors:
 
   - id: 2        # The Gullet — the central bend; a bare open span, the map's crossing point
     name: The Gullet
-    radius: 2000
+    radius: 3600
     map-pos: [0.0, 0.0]
     asteroids: none
     environment:
@@ -83,10 +83,10 @@ sectors:
 
   - id: 3        # Rattlespur — bend back down; a rusty belt chokepoint mirroring Coilrun
     name: Rattlespur
-    radius: 1400
+    radius: 3600
     map-pos: [0.4, -0.4]
     asteroids: belt
-    asteroid-density: 1.4
+    asteroid-density: 0.21       # belts fill by area: this keeps the ring near 170 rocks at this radius
     environment:
       sun:
         azimuth: 180

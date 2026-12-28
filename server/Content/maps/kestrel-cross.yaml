@@ -59,7 +59,7 @@ sectors:
 
   - id: 2        # The Crossing — the central contested hub; open, bright, no cover
     name: The Crossing
-    radius: 2600
+    radius: 3600
     map-pos: [0.0, 0.0]
     asteroids: none
     environment:
@@ -80,7 +80,7 @@ sectors:
 
   - id: 3        # Aerie Spur — the north arm; a dense field flank, murky and dusty
     name: Aerie Spur
-    radius: 1500
+    radius: 3600
     map-pos: [0.0, 1.0]
     asteroids: field
     asteroid-density: 1.4
@@ -102,12 +102,12 @@ sectors:
         opacity: 0.7
         color: [0.20, 0.22, 0.28]
 
-  - id: 4        # Cinder Spur — the south arm; a tight rusty belt, mirror flank of Aerie
+  - id: 4        # Cinder Spur — the south arm; a rusty belt, mirror flank of Aerie
     name: Cinder Spur
-    radius: 1500
+    radius: 3600
     map-pos: [0.0, -1.0]
     asteroids: belt
-    asteroid-density: 1.2
+    asteroid-density: 0.21       # belts fill by area: this keeps the ring near 170 rocks at this radius
     environment:
       sun:
         azimuth: -20

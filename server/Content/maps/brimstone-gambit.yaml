@@ -108,6 +108,7 @@ sectors:
 
   - id: 2        # Defaultio — the only neutral sector, so it hosts the map's one special rock
     name: Defaultio
+    radius: 3600
     map-pos: [0.0, 1.0]
     # Guarantee the special here is Carbonaceous so the Supremacy branch (which builds on Carbonaceous)
     # is reachable every match — otherwise the default uniform roll gives it only ~1/3 of the time.
