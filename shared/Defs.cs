@@ -1230,6 +1230,9 @@ namespace StellarAllegiance.Shared
         public float AimWobbleMaxRad = 0.05f;
         public float AimWobbleRate = 0.11f;
 
+        public float BoostCloseSeconds = 2f; // a chasing drone afterburns while reaching gun range would take longer than this
+        public float ProbeGateClearance = 300f; // how far from a gate a scout drone drops its probe
+
         public float MissileHoldSeconds = 4f; // extra spacing between missile launches, on top of the rack
 
         // Evasive side-thruster "juking".

@@ -74,6 +74,8 @@ ai:
   threat-bomber-bonus: 2.0 # extra threat score for Bomber-class enemies
   wander-period-seconds: 60   # before a pig re-rolls its wander sector
   bomber-respawn-seconds: 15  # cooldown before a team's bomber relaunches
+  boost-close-seconds: 2    # a chasing drone afterburns while reaching gun range would take longer than this; lower = more overshoot
+  probe-gate-clearance: 300 # how far from a gate a scout drops its probe (probes are solid)
   # Per-slot aiming skill spread: lead accuracy, turn snappiness, residual wobble.
   turn-gain-min: 2.2
   turn-gain-max: 4.4

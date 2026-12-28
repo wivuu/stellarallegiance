@@ -277,6 +277,12 @@ public sealed class WorldAiDef
     /// <summary>Cooldown before a team's bomber relaunches, seconds.</summary>
     public double? BomberRespawnSeconds { get; set; }
 
+    /// <summary>A chasing drone holds its afterburner while reaching gun range would take longer than this, seconds. Lower = it burns harder and later, and overshoots more.</summary>
+    public double? BoostCloseSeconds { get; set; }
+
+    /// <summary>How far from every gate a scout drone must be before it drops its probe, world units.</summary>
+    public double? ProbeGateClearance { get; set; }
+
     // Per-slot aiming skill spread: lead accuracy, turn snappiness, residual wobble.
     /// <summary>Minimum per-pig turn-rate gain in the aiming-skill spread.</summary>
     public double? TurnGainMin { get; set; }
@@ -881,6 +887,8 @@ public static class WorldLoader
             t.LeadFracMax = F(ai.LeadFracMax, t.LeadFracMax);
             t.AimWobbleMaxRad = F(ai.AimWobbleMaxRad, t.AimWobbleMaxRad);
             t.AimWobbleRate = F(ai.AimWobbleRate, t.AimWobbleRate);
+            t.BoostCloseSeconds = F(ai.BoostCloseSeconds, t.BoostCloseSeconds);
+            t.ProbeGateClearance = F(ai.ProbeGateClearance, t.ProbeGateClearance);
             t.MissileHoldSeconds = F(ai.MissileHoldSeconds, t.MissileHoldSeconds);
             t.JukeRange = F(ai.JukeRange, t.JukeRange);
             t.JukePeriodSeconds = F(ai.JukePeriodSeconds, t.JukePeriodSeconds);

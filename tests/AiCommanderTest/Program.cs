@@ -7,7 +7,8 @@
 //   1. Stays off: PIGs off, a pilot on the side, no roster hook, and before takeover-seconds.
 //   2. Takeover and handover: announced once each way; a joining pilot stops it within a brain tick and
 //      its drones lose their orders; a short absence doesn't hand it back.
-//   3. A whole match with fog on: it grows (miners, Supremacy, research), never overdraws, never acts
+//   3. A whole match with fog on: a teleport receiver at home comes first, then an outpost in an empty
+//      sector; it grows (miners, Supremacy, research), never overdraws, never acts
 //      on something its team hasn't discovered, only researches what helps drones, launches them only
 //      in hulls it has unlocked, has the Bomber in time for its first attack and not before, and wins
 //      against a side that doesn't fight back.
@@ -18,6 +19,8 @@
 //      hears about attacks, not every drone order; switching it off gives them their side back.
 //   7. The hub with that switch: only the host may flip it, pilots can't command meanwhile, and the
 //      roster shows who does.
+//   8. How drones get about: scouts leave one probe per sector until they run out, a chase uses the
+//      booster, and a drone called to defend a sector ripcords there when that is quicker.
 //
 // Pass --trace [--seed N] to print every AI decision with its match time instead of running the checks.
 
@@ -51,11 +54,19 @@ const byte Human = 0;
 const byte Ai = 1;
 
 // `piloted` is the roster the hub would answer from: which sides have a pilot. Mutate it to join/leave.
-(Simulation sim, bool[] piloted) Boot(ulong seed, bool pigs = true, bool fog = true, Action<WorldConfig>? tune = null)
+(Simulation sim, bool[] piloted) Boot(
+    ulong seed,
+    bool pigs = true,
+    bool fog = true,
+    Action<WorldConfig>? tune = null,
+    bool garrisonReceives = false // ships can ripcord to a garrison, as if a receiver stood beside it
+)
 {
     var content = ContentLoader.Load(stockPath, worldPath);
     MapLoader.ApplyTo(MapLoader.Resolve(maps, "Kestrel Cross"), content.World);
     tune?.Invoke(content.World);
+    if (garrisonReceives)
+        content.Bases[0].RipcordMult = 1f;
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships, content.Bases);
     Simulation? self = null;
     var sim = self = new Simulation(
@@ -240,6 +251,8 @@ if (trace)
     float bomberReady = float.MaxValue;
     float firstAttack = float.MaxValue;
     float garrisonLow = float.MaxValue;
+    var raised = new List<(byte Type, uint Sector, bool WasEmpty)>(); // its new bases, in order
+    var known = sim.World.Bases.Select(b => b.Id).ToHashSet();
     for (int i = 0; i < Ticks(1500) && sim.Phase == Simulation.PhaseActive; i++)
     {
         // The human side's own drones would fight back; this scenario is about the AI side.
@@ -253,6 +266,9 @@ if (trace)
         maxMiners = Math.Max(maxMiners, sim.MinerCount(Ai));
         garrisonLow = Math.Min(garrisonLow, sim.World.BaseHealth[sim.World.Bases.FindIndex(b => b.Team == Human)]);
         built |= sim.World.Bases.Any(b => b.Team == Ai && b.BaseTypeId == supremacy);
+        foreach (var b in sim.World.Bases)
+            if (known.Add(b.Id) && b.Team == Ai)
+                raised.Add((b.BaseTypeId, b.SectorId, !sim.World.Bases.Any(o => o.Id != b.Id && o.SectorId == b.SectorId)));
 
         var drones = sim.Ships.Where(s => s.IsPig && !s.IsPod && s.Team == Ai).ToDictionary(s => s.ShipId);
         launchedWithoutEnemy |= drones.Count > 0 && now < 30;
@@ -305,20 +321,20 @@ if (trace)
         $"it works up to {maxMiners} miners",
         $"peaked at {maxMiners} miners"
     );
+    byte TypeOf(string station) => (byte)sim.Content.StationCatalog.First(s => s.Id == station).BaseTypeId;
+    uint home = sim.World.Bases.First(b => b.Team == Ai).SectorId;
+    Check(
+        raised.Count >= 2
+            && raised[0] == (TypeOf("teleport-receiver"), home, false)
+            && raised[1].Type == TypeOf("outpost")
+            && raised[1].WasEmpty,
+        "it opens with a teleport receiver at home, then an outpost in an empty sector",
+        $"raised: {string.Join(" ", raised)}"
+    );
     Check(built, "it finds a Carbonaceous rock and builds a Supremacy", "no Supremacy was built");
     Check(!overdrawn, "its credits never go negative", "credits went negative");
     Check(blindOrder.Length == 0, "it only acts on what its team has discovered", blindOrder);
-    string[] pilotOnly =
-    [
-        "nanite-2",
-        "mine-2",
-        "chaff-2",
-        "booster-2",
-        "lt-booster-1",
-        "ripcord-1",
-        "ripcord-speed-1",
-        "heavy-class",
-    ];
+    string[] pilotOnly = ["nanite-2", "mine-2", "chaff-2", "lt-booster-1", "heavy-class"];
     string wasted = string.Join(", ", pilotOnly.Where(t => ts.OwnedTechs.Contains(t)));
     Check(
         ts.OwnedTechs.Contains("gat-2") && wasted.Length == 0,
@@ -358,9 +374,6 @@ if (trace)
         if (tech is not null)
             sim.World.TeamStates[Human].OwnedTechs.Add(tech);
         JoinIdleHuman(sim);
-        JoinIdleHuman(sim, client: 2, team: Ai);
-        var bait = sim.Ships.First(s => s.OwnerClientId == 2);
-        bait.SectorId = sim.World.Bases.First(b => b.Team == Human).SectorId; // scrambles team 0's squad
         for (int i = 0; i < 400; i++)
         {
             sim.Step();
@@ -392,13 +405,14 @@ if (trace)
         piloted[Ai] = true;
         Grant(sim, Human, techs);
         JoinIdleHuman(sim);
-        JoinIdleHuman(sim, client: 2, team: Ai);
-        var bait = sim.Ships.First(s => s.OwnerClientId == 2);
-        bait.SectorId = sim.World.Bases.First(b => b.Team == Human).SectorId;
         var hulls = new HashSet<byte>();
         for (int i = 0; i < 600; i++)
         {
             sim.Step();
+            // Nobody is near its base: a pilot's side doesn't wait for an enemy either.
+            foreach (var s in sim.Ships)
+                if (s.IsPig && s.Team == Ai)
+                    s.Health = 0f;
             hulls.UnionWith(sim.Ships.Where(s => s.IsPig && !s.IsPod && s.Team == Human).Select(s => s.Class));
         }
         return hulls;
@@ -407,7 +421,7 @@ if (trace)
     var stock = HullsAfter();
     Check(
         stock.SetEquals([FlightModel.ClassScout, FlightModel.ClassLtInterceptor]),
-        "a pilot's side with nothing researched: scouts and Lt Interceptors, no bomber",
+        "a pilot's side launches with no enemy around; nothing researched: scouts and Lt Interceptors, no bomber",
         $"launched classes {string.Join(",", stock)}"
     );
     var unlocked = HullsAfter("supremacy-1", "bomber");
@@ -421,6 +435,7 @@ if (trace)
 // ---- 5. Pods get home across two gates ----
 {
     var (sim, _) = Boot(12345, fog: false);
+    sim.ConstructorsEnabled = false; // one flying past would pick the pod up
     JoinIdleHuman(sim);
     Simulation.ShipSim? drone = null;
     for (int i = 0; i < Ticks(40) && drone is null; i++)
@@ -604,6 +619,87 @@ if (trace)
         $"commanders: {string.Join(",", Commanders(guest))}, before: {string.Join(",", pilots)}"
     );
     link.Cancel();
+}
+
+// ---- 8. Probes, boosters and ripcords ----
+{
+    var (sim, _) = Boot(12345);
+    JoinIdleHuman(sim);
+    uint home = sim.World.Bases.First(b => b.Team == Ai).SectorId;
+    var dropped = new Dictionary<ulong, uint>(); // probe -> sector
+    bool doubled = false;
+    var left = new Dictionary<ulong, int>(); // scout -> probes aboard
+    bool ranOut = false;
+    for (int i = 0; i < Ticks(400); i++)
+    {
+        foreach (var s in sim.Ships)
+            if (s.IsPig && s.Team == Human)
+                s.Health = 0f;
+        sim.Step();
+        var mine = sim.Probes.Where(p => p.Team == Ai).ToList();
+        foreach (var p in mine)
+            dropped[p.ProbeId] = p.SectorId;
+        doubled |= mine.GroupBy(p => p.SectorId).Any(g => g.Count() > 1);
+        foreach (var s in sim.Ships.Where(s => s.IsPig && !s.IsPod && s.Team == Ai && s.Class == FlightModel.ClassScout))
+        {
+            ranOut |= s.ProbeAmmo == 0 && left.GetValueOrDefault(s.ShipId) > 0;
+            left[s.ShipId] = s.ProbeAmmo;
+        }
+    }
+    Check(
+        dropped.Values.Distinct().Count() >= 3 && ranOut,
+        $"drone scouts leave probes in {dropped.Values.Distinct().Count()} sectors, until they run out",
+        $"sectors: {string.Join(",", dropped.Values)}, a scout ran out: {ranOut}"
+    );
+    Check(!doubled, "never two in one sector", "a sector got a second probe");
+    Check(!dropped.ContainsValue(home), "none in the home sector", "a probe at home");
+}
+{
+    // One AI drone of `cls`, everyone else shot down each tick, and an enemy pilot held still in its home sector.
+    (bool Boosted, bool Reached, bool Jumped, bool Home) Defend(byte cls, bool abroad, bool receiver)
+    {
+        var (sim, _) = Boot(12345, fog: false, garrisonReceives: receiver);
+        JoinIdleHuman(sim);
+        var pilot = sim.Ships.First(s => s.OwnerClientId == 1);
+        var garrison = sim.World.Bases.First(b => b.Team == Ai);
+        Simulation.ShipSim? drone = null;
+        for (int i = 0; i < Ticks(40) && !(drone is not null && sim.AiCommands(Ai)); i++)
+        {
+            sim.Step();
+            drone = sim.Ships.FirstOrDefault(s => s.IsPig && !s.IsPod && s.Team == Ai && s.Class == cls);
+        }
+        var post = garrison.Pos + new Vec3(0f, 1500f, 0f);
+        if (abroad)
+            drone!.SectorId = sim.World.Bases.First(b => b.Team == Human).SectorId;
+        drone!.State.Pos = abroad ? new Vec3(0f, 2500f, 0f) : post + new Vec3(0f, 1500f, 0f);
+        bool boosted = false,
+            reached = false,
+            jumped = false;
+        for (int i = 0; i < Ticks(20); i++)
+        {
+            foreach (var s in sim.Ships)
+                if (s.IsPig && s != drone)
+                    s.Health = 0f;
+            pilot.SectorId = garrison.SectorId;
+            pilot.State.Pos = post;
+            pilot.State.Vel = default;
+            pilot.Health = 1000f;
+            sim.Step();
+            boosted |= drone.State.AbPower > 0.5f;
+            reached |= drone.SectorId == pilot.SectorId && (drone.State.Pos - post).Length() < 250f;
+            jumped |= sim.Events.RipcordFx.Any(f => f.Item1 == drone.ShipId && f.Item3 == garrison.SectorId);
+        }
+        return (boosted, reached, jumped, drone.SectorId == garrison.SectorId);
+    }
+
+    var chase = Defend(FlightModel.ClassLtInterceptor, abroad: false, receiver: false);
+    Check(chase.Boosted && chase.Reached, "a Lt Interceptor boosts to reach an enemy", $"{chase}");
+    var scout = Defend(FlightModel.ClassScout, abroad: true, receiver: true);
+    Check(scout.Jumped && scout.Home, "a scout abroad ripcords home to defend it", $"{scout}");
+    var walk = Defend(FlightModel.ClassScout, abroad: true, receiver: false);
+    Check(!walk.Jumped && !walk.Home, "without a receiver it has to fly", $"{walk}");
+    var interceptor = Defend(FlightModel.ClassLtInterceptor, abroad: true, receiver: true);
+    Check(!interceptor.Jumped, "a Lt Interceptor can't ripcord", $"{interceptor}");
 }
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");

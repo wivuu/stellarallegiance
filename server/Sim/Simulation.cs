@@ -2282,7 +2282,11 @@ public sealed partial class Simulation
         if (s.IsPig && s.IsPod)
             return PodThink(s, tick);
         if (s.IsPig)
-            return PigExecute(s, tick);
+        {
+            var fly = PigExecute(s, tick);
+            fly.DropProbe = PigWantsProbe(s);
+            return fly;
+        }
         if (s.IsMiner)
             return MinerExecute(s, tick); // server-driven drone: no input ring, no autopilot flags
         if (s.Kind == ShipKind.Constructor)

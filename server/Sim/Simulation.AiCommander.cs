@@ -182,11 +182,14 @@ public sealed partial class Simulation
     {
         bool pipelineFull = BuildPipelineCountForBase(garrison.Id) >= World.Build.QueueLimit;
         _ =
-            BuyMiner(AiFirstMiners)
+            StartResearch(dev => AiUnlocksReceiver(ts, dev))
+            || BuyStation(AiWantedReceiver(team, ts, garrison)) // the way home for scouts when it is attacked
+            || (!AiResearchingReceiver(team, ts) && BuyStation(AiWantedOutpost(team, ts, garrison, goal: 1)))
+            || BuyMiner(AiFirstMiners)
             || BuyStation(AiWantedResearchStation(team, ts, garrison))
             || StartResearch(dev => AiUnlocksDroneHull(ts, dev)) // no Bomber, no attack
             || BuyMiner(Math.Min(AiTuning.TargetMiners, AiKnownOreRocks(team)))
-            || BuyStation(AiWantedOutpost(team, ts, garrison))
+            || BuyStation(AiWantedOutpost(team, ts, garrison, AiTuning.MaxOutposts))
             || StartResearch(dev => AiHelpsDrones(team, ts, dev) || TriggeredUpgrades(dev).Count > 0);
 
         bool BuyMiner(int goal)
@@ -291,8 +294,64 @@ public sealed partial class Simulation
         return best;
     }
 
-    // The cheapest garrison-class station a constructor can raise, while the team is short of outposts.
-    private StationCatalogDef? AiWantedOutpost(byte team, World.TeamState ts, World.BaseSite garrison)
+    private bool AiIsReceiver(StationCatalogDef st) => st.BaseTypeId >= 0 && _ripcordMultByBaseType[st.BaseTypeId] > 0f;
+
+    // The cheapest station ships can ripcord to, while the garrison's sector has nothing like it.
+    private StationCatalogDef? AiWantedReceiver(byte team, World.TeamState ts, World.BaseSite garrison)
+    {
+        if (!RipcordEnabled || !Content.World.Ripcord.Enabled)
+            return null;
+        if (RipcordTargets(team).Any(t => t.IsBase && t.Sector == garrison.SectorId))
+            return null;
+        if (AiConstructorsFor(team, t => _ripcordMultByBaseType[t] > 0f) > 0)
+            return null;
+        StationCatalogDef? best = null;
+        foreach (var st in Content.StationCatalog)
+            if (
+                AiCanBuild(ts, st)
+                && AiIsReceiver(st)
+                && (best is null || st.Price < best.Price)
+                && AiFindBuildSite(team, st, garrison, []) is not null
+            )
+                best = st;
+        return best;
+    }
+
+    // Does it grant a tech that a buildable receiver is still locked behind? Not once the team can build one.
+    private bool AiUnlocksReceiver(World.TeamState ts, DevelopmentDef dev)
+    {
+        if (!RipcordEnabled || !Content.World.Ripcord.Enabled)
+            return false;
+        bool unlocks = false;
+        foreach (var st in Content.StationCatalog)
+        {
+            if (!AiIsReceiver(st) || st.BuildRockClass == 255)
+                continue;
+            if (AiCanBuild(ts, st))
+                return false;
+            unlocks |= Array.Exists(dev.GrantedTechIdx, t => Array.IndexOf(st.RequiredTechIdx, t) >= 0);
+        }
+        return unlocks;
+    }
+
+    // While that research runs, the first outpost waits: its credits are for the receiver.
+    private bool AiResearchingReceiver(byte team, World.TeamState ts)
+    {
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            if (World.Bases[i].Team != team || World.BaseHealth[i] <= 0f)
+                continue;
+            var state = World.ResearchByBase[i];
+            if (state.Active.Any(a => AiUnlocksReceiver(ts, Content.Developments[a.DevIndex])))
+                return true;
+            if (state.OnDeck is ushort queued && AiUnlocksReceiver(ts, Content.Developments[queued]))
+                return true;
+        }
+        return false;
+    }
+
+    // The cheapest garrison-class station a constructor can raise, while the team has fewer than `goal`.
+    private StationCatalogDef? AiWantedOutpost(byte team, World.TeamState ts, World.BaseSite garrison, int goal)
     {
         if (AiConstructorsFor(team, IsForwardBase) > 0)
             return null; // one at a time: the next site depends on where this one ends up
@@ -300,7 +359,7 @@ public sealed partial class Simulation
         for (int i = 0; i < World.Bases.Count; i++)
             if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && IsForwardBase(World.Bases[i].BaseTypeId))
                 have++;
-        if (have >= AiTuning.MaxOutposts)
+        if (have >= Math.Min(goal, AiTuning.MaxOutposts))
             return null;
         StationCatalogDef? best = null;
         foreach (var st in Content.StationCatalog)
@@ -319,6 +378,12 @@ public sealed partial class Simulation
 
     private bool IsForwardBase(byte baseType) =>
         StationClassOfBaseType(baseType) == (byte)StationClassId.Garrison && !IsWinConditionBase(baseType);
+
+    // Is a constructor of the team on its way to raise something in this sector?
+    private bool AiBuildsIn(byte team, uint sector, HashSet<ulong> alsoClaimed) =>
+        _constructors.Exists(c =>
+            c.Team == team && c.TargetRockId != 0 && World.RockById(c.TargetRockId)?.SectorId == sector
+        ) || alsoClaimed.Any(id => World.RockById(id)?.SectorId == sector);
 
     private bool AiHasFamily(byte team, byte family)
     {
@@ -415,11 +480,11 @@ public sealed partial class Simulation
     }
 
     // Does a development make this side's drones stronger? It unlocks a hull they fly, grants a tier they
-    // migrate to at launch, or boosts a team-wide stat (drones never ripcord, so that one doesn't count).
+    // migrate to at launch, or boosts a team-wide stat.
     // Everything else (other hulls, nanite guns, mines, ...) only helps pilots, and the AI leaves it out.
     private bool AiHelpsDrones(byte team, World.TeamState ts, DevelopmentDef dev)
     {
-        if (Array.Exists(dev.Attributes, a => a.Attr != (byte)GameAttribute.RipcordTime))
+        if (dev.Attributes.Length > 0)
             return true;
         if (AiUnlocksDroneHull(ts, dev))
             return true;
@@ -442,20 +507,25 @@ public sealed partial class Simulation
         return false;
     }
 
-    // Every tech that upgrades something a drone in this hull launches with and USES: its guns, its rack
-    // and its shield. Drones never dispense, boost or cloak, so those lines are left out.
+    // Every tech that upgrades something a drone in this hull launches with and USES: its guns, its rack,
+    // its probes, its shield and its afterburner. Drones never cloak or drop chaff or mines, so those lines
+    // are left out.
     private HashSet<ushort> AiHullTierTechs(byte cls)
     {
         if (_aiHullTierTechs.TryGetValue(cls, out var techs))
             return techs;
         const int maxChain = 8; // WeaponTier's guard against an authored succession cycle
         _aiHullTierTechs[cls] = techs = [];
-        foreach (var mount in cls < ClassMuzzles.Length ? ClassMuzzles[cls] : [])
+        ShipDefs.TryGetValue(cls, out var hull);
+        var weapons = (cls < ClassMuzzles.Length ? ClassMuzzles[cls] : []).Select(m => WeaponDefOrNull(m.WeaponId));
+        if (hull is not null)
+            weapons = weapons.Concat(hull.DefaultCargo.Select(c => _dispenserByCargo.GetValueOrDefault(c.CargoId)));
+        foreach (var first in weapons)
         {
-            var w = WeaponDefOrNull(mount.WeaponId);
+            var w = first;
             for (int i = 0; i < maxChain && w is not null; i++)
             {
-                if (w.IsHealing || !(w.Kind.IsGun() || w.Kind == WeaponKind.Missile))
+                if (w.IsHealing || !(w.Kind.IsGun() || w.Kind is WeaponKind.Missile or WeaponKind.Probe))
                     break;
                 var next = WeaponDefOrNull(w.SucceededByWeaponId);
                 if (next is null || next.Mass > w.Mass)
@@ -464,15 +534,18 @@ public sealed partial class Simulation
                 w = next;
             }
         }
-        if (!ShipDefs.TryGetValue(cls, out var hull))
+        if (hull is null)
             return techs;
-        var part = EquipmentDefOf(hull.DefaultEquipmentFor(EquipmentDef.SlotShield));
-        for (int i = 0; i < maxChain && part is not null; i++)
+        foreach (byte slot in new[] { EquipmentDef.SlotShield, EquipmentDef.SlotAfterburner })
         {
-            if (EquipmentDefOf(part.SucceededById) is not { } next)
-                break;
-            techs.UnionWith(part.ObsoletedByTechIdx);
-            part = next;
+            var part = EquipmentDefOf(hull.DefaultEquipmentFor(slot));
+            for (int i = 0; i < maxChain && part is not null; i++)
+            {
+                if (EquipmentDefOf(part.SucceededById) is not { } next)
+                    break;
+                techs.UnionWith(part.ObsoletedByTechIdx);
+                part = next;
+            }
         }
         return techs;
     }
@@ -507,7 +580,8 @@ public sealed partial class Simulation
     }
 
     // The nearest known free rock this station can stand on, by gate hops from the garrison. Skips
-    // sectors with a known enemy base; an outpost also skips sectors the team already has a base in.
+    // sectors with a known enemy base. An outpost claims an EMPTY sector: none of the team's bases in it, or
+    // on their way to it. A receiver stands in the garrison's own.
     private World.Rock? AiFindBuildSite(
         byte team,
         StationCatalogDef station,
@@ -516,6 +590,7 @@ public sealed partial class Simulation
     )
     {
         bool forward = IsForwardBase((byte)station.BaseTypeId);
+        bool receiver = AiIsReceiver(station);
         World.Rock? best = null;
         (int hops, float d2, ulong id) bestKey = default;
         foreach (var rock in World.Asteroids)
@@ -532,7 +607,9 @@ public sealed partial class Simulation
             var key = (hops, d2, rock.Id);
             if (best is not null && key.CompareTo(bestKey) >= 0)
                 continue;
-            if (AiKnowsEnemyBaseIn(team, rock.SectorId) || (forward && AiHasBaseIn(team, rock.SectorId)))
+            if (receiver ? rock.SectorId != garrison.SectorId : AiKnowsEnemyBaseIn(team, rock.SectorId))
+                continue;
+            if (forward && (AiHasBaseIn(team, rock.SectorId) || AiBuildsIn(team, rock.SectorId, alsoClaimed)))
                 continue;
             if (_constructors.Exists(c => c.TargetRockId == rock.Id))
                 continue;
@@ -712,6 +789,8 @@ public sealed partial class Simulation
                     int hops = World.SectorHops(p.Ship!.SectorId, threat.SectorId);
                     if (hops < 0)
                         continue;
+                    if (hops > 1 && RipcordHullMult(p.Ship) > 0f && PickRipcordTarget(p.Ship, threat.SectorId, out _, out _))
+                        hops = 1; // it can jump there
                     // A drone already on this target keeps it, so two drones never trade targets.
                     bool onIt =
                         _pigOrders.TryGetValue(p.Ship.ShipId, out var o)
@@ -770,6 +849,9 @@ public sealed partial class Simulation
         AiOrder(team, slot, OrderGoto, 0, sweep.Sector, RandomPatrolPoint(sweep.Sector));
         return true;
     }
+
+    // Is this drone on a sweep? It flies those (it looks around on the way); it only ripcords in earnest.
+    private bool AiSweeping(ShipSim s) => AiCommands(s.Team) && _aiCommanders[s.Team].Sweeps.ContainsKey(s.ShipId);
 
     // Forget the sweeps of scouts that are gone, so their sectors come up for scouting again.
     private static void AiPruneSweeps(AiCommander cmd, List<PigSlot> live)

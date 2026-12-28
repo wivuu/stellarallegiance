@@ -22,6 +22,7 @@ public sealed partial class Simulation
     private const byte PigKindAttackPoint = 4; // shell a static target (enemy base) from standoff
     private const byte PigKindPatrol = 5; // sweep a ring around the cached sector center
     private const byte PigKindRearm = 6; // guns dry: fly home to a friendly base and dock (TryRearm)
+    private const byte PigKindRipcord = 7; // counting down to a jump (TryDroneRipcord)
 
     // The number of teams the sim drives drones for — an ENGINE capability limit (win condition,
     // lobby validation, World's garrison fail-fast), not a tuning knob, so it stays compile-time.
@@ -67,6 +68,9 @@ public sealed partial class Simulation
     // the rack. Enforced by gating Firing2 on ticks-since-LastMissileTick in ChaseThink.
     private uint PigMissileHoldTicks;
 
+    private float PigBoostCloseSeconds; // afterburn while a chase would take longer than this to reach gun range
+    private float PigProbeGateClearance; // how far from a gate a scout drops its probe (it is solid)
+
     // Evasive side-thrusters ("juking").
     private float PigJukeRange;
     private float PigJukePeriodTicks;
@@ -109,6 +113,8 @@ public sealed partial class Simulation
         PigAimWobbleMaxRad = t.AimWobbleMaxRad;
         PigAimWobbleRate = t.AimWobbleRate;
         PigMissileHoldTicks = SecondsToTicks(t.MissileHoldSeconds);
+        PigBoostCloseSeconds = t.BoostCloseSeconds;
+        PigProbeGateClearance = t.ProbeGateClearance;
         PigJukeRange = t.JukeRange;
         PigJukePeriodTicks = t.JukePeriodSeconds * TickHz;
         PigJukeAmpMin = t.JukeAmpMin;
@@ -256,7 +262,10 @@ public sealed partial class Simulation
             if (!me.IsPig || me.IsPod)
                 continue;
             _livePigIds.Add(me.ShipId);
-            _pigDecisions[me.ShipId] = PigDecide(me, tick);
+            var plan = PigDecide(me, tick);
+            if (plan.Kind != PigKindRipcord)
+                ClearRipcord(me); // changed its mind
+            _pigDecisions[me.ShipId] = plan;
         }
         // Drops every key in dict that isn't in _livePigIds, reusing the shared _stalePigIds
         // scratch set (same scratch reuse / iteration as the two call sites below).
@@ -340,7 +349,7 @@ public sealed partial class Simulation
     {
         for (byte team = 0; team < NumTeams; team++)
         {
-            if (TeamBaseSector(team) is not uint baseSector)
+            if (TeamBaseSector(team) is null)
                 continue;
 
             // Squad waves cover the scout/fighter slots only; the bomber slot is tracked
@@ -387,8 +396,8 @@ public sealed partial class Simulation
                             SpawnPig(slot, tick);
                 }
             }
-            // A squad scrambles when an enemy enters the home sector; an AI commander doesn't wait for one.
-            else if (tick >= _squadNextTick[team] && (AiCommands(team) || EnemyInSector(team, baseSector)))
+            // Nothing to wait for: a squad nobody has given orders patrols on its own (PigDecide).
+            else if (tick >= _squadNextTick[team])
             {
                 empty.Sort((a, b) => a.PigId.CompareTo(b.PigId));
                 for (int i = 0; i < empty.Count; i++)
@@ -468,10 +477,8 @@ public sealed partial class Simulation
         // Drones carry the hull's authored hold too — same seam player spawns fall back to, so
         // `default-cargo` means one thing across both spawn paths and a drone's dispenser tier
         // follows team research (SeedDispenserAmmo walks the successor chain).
-        // NOTE: nothing consumes this yet. PIG input never raises DropChaff/DropMine/DropProbe and
-        // never holds Boost, so the seeded charges are inert until the AI learns to dispense (or
-        // until wrecks drop what they were carrying). It is seeded anyway so the authored data and
-        // the sim agree; a drone silently flying an empty hold was the inconsistency.
+        // They use its probes (PigWantsProbe) and fuel pods (a chase on the afterburner); chaff and mines
+        // stay aboard until the wreck drops them.
         SeedDispenserAmmo(s, hold);
         // Full energy + magazine (a relaunch after a rearm run is a fresh hull, so this IS the rearm).
         RefreshMinAmmoPerShot(s);
@@ -998,6 +1005,24 @@ public sealed partial class Simulation
         return new Vec3((float)(Math.Cos(ang) * rad), y, (float)(Math.Sin(ang) * rad));
     }
 
+    // Should this drone drop a probe here? One in every sector but its home that has none of its team's yet,
+    // for as long as its hold lasts (only the Scout carries any).
+    private bool PigWantsProbe(ShipSim me)
+    {
+        if (me.ProbeAmmo == 0 || me.SectorId == TeamBaseSector(me.Team))
+            return false;
+        foreach (var p in _probes)
+            if (p.Team == me.Team && p.SectorId == me.SectorId)
+                return false;
+        foreach (var g in World.Alephs)
+            if (
+                g.SectorId == me.SectorId
+                && (g.Pos - me.State.Pos).LengthSquared() < PigProbeGateClearance * PigProbeGateClearance
+            )
+                return false; // not in the way of traffic
+        return true;
+    }
+
     // ---- The EXECUTION half (30 Hz): cached decision -> this tick's flight input ----
     private ShipInputState PigExecute(ShipSim me, uint tick)
     {
@@ -1028,6 +1053,8 @@ public sealed partial class Simulation
                 return PigSteerTo(me, myPos, myRot, new Vec3(d.Px, d.Py, d.Pz), 0.7f);
             case PigKindRearm:
                 return PigRearmInput(me, tick, d.HomeBaseId);
+            case PigKindRipcord:
+                return me.RipEndTick != 0 ? RipcordInput(me, tick) : default;
             default:
                 return default;
         }
@@ -1064,7 +1091,8 @@ public sealed partial class Simulation
         float turnGain = PigTurnGainMin + (PigTurnGainMax - PigTurnGainMin) * skill;
         float leadFrac = PigLeadFracMin + (PigLeadFracMax - PigLeadFracMin) * skill;
 
-        Vec3 leadPoint = PigLead(PigLeadGun(me), myPos, myVel, tgtPos, tgtVel, out bool haveLead);
+        var gun = PigLeadGun(me);
+        Vec3 leadPoint = PigLead(gun, myPos, myVel, tgtPos, tgtVel, out bool haveLead);
         Vec3 aimPoint = tgtPos + (leadPoint - tgtPos) * leadFrac;
         aimPoint += PigAimWobble(aimPoint - myPos, pigId, tick, skill);
         Vec3 desiredDir = NormalizeOr(aimPoint - myPos, myRot.Rotate(new Vec3(0f, 0f, 1f)));
@@ -1105,6 +1133,12 @@ public sealed partial class Simulation
             strafeY = MathF.Sin(ph * 1.7f + 0.6f) * amp * 0.5f;
         }
 
+        // Close the gap on the afterburner (fuel pods load themselves while it is held), but only while the gap
+        // wouldn't close soon enough without it: it stops early enough not to shoot past, and saves the tank.
+        float gap = dist - gun.Reach();
+        float closing = Dot(myVel - tgtVel, tgtPos - myPos) / MathF.Max(dist, 1f);
+        bool boost = me.Stats.AbThrust > 0f && facing && gap > 0f && closing * PigBoostCloseSeconds < gap;
+
         bool inRange = dist <= PigFireRange;
         bool onTarget = haveLead && local.Z > 0f && aimErr < PigAimSinDeg;
         // Missile-armed pigs: hold the chase target for the server-authoritative lock and fire
@@ -1123,6 +1157,7 @@ public sealed partial class Simulation
             Yaw = yaw,
             Pitch = pitch,
             Roll = 0f,
+            Boost = boost,
             Firing = inRange && onTarget,
             Firing2 = hasRack && inRange && me.Locked && missileReady,
             LockTargetId = hasRack ? tgt.ShipId : 0,
@@ -1263,14 +1298,6 @@ public sealed partial class Simulation
             if (b.Team == team && HasBay(b))
                 return b.SectorId;
         return null;
-    }
-
-    private bool EnemyInSector(byte team, uint sector)
-    {
-        foreach (var s in _order)
-            if (s.Team != team && s.SectorId == sector)
-                return true;
-        return false;
     }
 
     private bool EnemyBaseExists(byte team)

@@ -567,7 +567,9 @@ public sealed partial class Simulation
                 )
                     return CompleteOrder(me.ShipId);
                 if (tgt.SectorId != me.SectorId)
-                    return OrderGatePlan(in ctx, tgt.SectorId) ?? CompleteOrder(me.ShipId);
+                    return OrderJumpPlan(in ctx, tgt.SectorId)
+                        ?? OrderGatePlan(in ctx, tgt.SectorId)
+                        ?? CompleteOrder(me.ShipId);
                 return MakeChasePlan(in ctx, tgt);
             }
             case OrderAttackBase:
@@ -596,7 +598,9 @@ public sealed partial class Simulation
             case OrderGoto:
             {
                 if (me.SectorId != o.Sector)
-                    return OrderGatePlan(in ctx, o.Sector) ?? CompleteOrder(me.ShipId);
+                    return (AiSweeping(me) ? null : OrderJumpPlan(in ctx, o.Sector))
+                        ?? OrderGatePlan(in ctx, o.Sector)
+                        ?? CompleteOrder(me.ShipId);
                 if (o.EntryHold)
                 {
                     // Sector-transit order: anchor the hold point where the drone ENTERED the
@@ -640,6 +644,10 @@ public sealed partial class Simulation
         _pigOrders.Remove(shipId);
         return null;
     }
+
+    // Ripcord to the order's destination sector, when the team has a receiver there and it is quicker.
+    private PigPlan? OrderJumpPlan(in PigContext ctx, uint destSector) =>
+        TryDroneRipcord(ctx.Me, destSector, ctx.Tick) ? new PigPlan { Kind = PigKindRipcord, PigId = ctx.PigId } : null;
 
     // Multi-hop leg toward the order's destination sector (NextGateTo routes; PIG legacy goals use
     // the single-hop AlephTo, but a commander order may cross the map). Null = unreachable —

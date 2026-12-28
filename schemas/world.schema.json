@@ -267,6 +267,20 @@
           ],
           "description": "Cooldown before a team\u0027s bomber relaunches, seconds."
         },
+        "boost-close-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A chasing drone holds its afterburner while reaching gun range would take longer than this, seconds. Lower = it burns harder and later, and overshoots more."
+        },
+        "probe-gate-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How far from every gate a scout drone must be before it drops its probe, world units."
+        },
         "turn-gain-min": {
           "type": [
             "number",
