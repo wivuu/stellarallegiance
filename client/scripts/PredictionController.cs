@@ -540,8 +540,7 @@ public partial class PredictionController : Node3D
     // Visibility is driven each frame in _Process (ShowOwnNameplate / SectorOverview.Active /
     // first-person), so a (re)assigned name always sets Visible = false here and lets that block
     // take over on the next frame.
-    public void SetPilotName(string name) =>
-        Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this, visibleWhenSet: false);
+    public void SetPilotName(string name) => Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this);
 
     // Engine-glow intensity for the afterburner. The boost's FLIGHT effect now rides
     // in the networked ShipInput (FlightModel reads input.Boost), so this only drives

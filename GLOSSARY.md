@@ -121,7 +121,7 @@ Every frame and record on the wire is a partial C# type in `shared/Net/` (`Messa
   - `tools/wire-gen/WireGenerator.cs` — the generator; generated partials land under `shared/obj/.../generated/` for inspection
   - `tests/WireTest` — legacy-writer equivalence, client-layout equivalence, round-trips, hostile input, pinned goldens (`--print-goldens` re-pins after an intended layout change)
 - **Related:** [[Snapshot]], [[Reliable / Lossy Outbound Tiers]], [[YAML Content Pipeline]]
-- **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion`, re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
+- **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion` (once per release: not if it is already above the last release's), re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
 
 ### Compound Base Hull (COL_ parts)
 Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (e.g. `ic_garrison.glb`, `ic_outpost.glb`) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
@@ -361,7 +361,8 @@ additive equipment seam: `Simulation.Equipment.cs`'s `ApplyEquipment` re-seeds i
 equip/re-equip as `Hull.Signature + ShieldPart.Signature + AfterburnerPart.Signature +
 CloakPart.Signature` (stock parts all author 0 — Allegiance never actually applies part signatures,
 see [[Equipment (per-ship slots)]]'s Notes). Computed on the sim thread at vision capture
-(`SignatureModel.Compute`); server-only — never streamed, no protocol impact. All world knobs default
+(`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is told their own ship's value
+and nobody else's (see [[Awareness (SEEN / SIG)]]). All world knobs default
 neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 - **Frequency:** Core (fog-only; stock world.yaml authors boost 1.4 / shield 1.15 / dust 0.5)
 - **Key Files:**
@@ -369,7 +370,7 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
   - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `DustCoverageAt`, `_sigKnobs` cache
   - `server/Content/core/world.yaml` — `boost/shield/dust-signature-mult`, `signature-min/max-mult` rails
   - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment`'s `SigBias` re-seed (hull + equipped parts)
-- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
+- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (SEEN / SIG)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** tests/FogTest section 0 (unit) + 21 (live-sim boost/shield/dust/bias) guard the pipeline;
   new cloak-after-clamp and cloaked-hull-undetected cases were added alongside (equipment PR).
 
@@ -635,6 +636,56 @@ Warning that an enemy missile-armed ship is locking you: `ShipSim.ThreatLockStat
   - `server/Sim/Simulation.cs` — per-tick ThreatLockState reset before Pass A; UpdateLock raises it (Track A)
   - `client/scripts/GameNetClient.cs` — decodes flags → `Ship.ThreatLock` / `LocalThreatLock`
 - **Related:** [[Target Lock]], [[Missile]]
+
+### Awareness (SEEN / SIG)
+What the server tells a pilot about their own ship and nobody else (`MsgAwareness=37`, reliable, sent only when it
+changes; a gunner gets the ridden ship's): whether an enemy team has it on radar, its live
+[[Radar Signature (dynamic pipeline)]], the two ships that hurt it most lately, and its last missile. The
+system ring (`SystemRing`) shows the first two as `SEEN` and `SIG nn%` (100% = seen from exactly the viewer's listed range),
+only with fog on. Who hurt it comes from `DamageTrack`: damage per attacking ship, shield damage included, in eight
+slots of 5 s each, as in Allegiance. Each hit is also told on its own (`MsgHitBy=39`, at most two a second per
+attacker): a red arc outside the ring points at the attacker, whose marker flashes and shows its type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/DamageTrack.cs` — the ledger, on `ShipSim.HurtBy` (player ships only); fed by `Simulation.ApplyDamage`
+  - `server/Sim/Simulation.Vision.cs` — `OnEnemyRadar`
+  - `server/Net/ClientHub.cs` — `SendAwareness`
+  - `client/scripts/SystemRing.cs` — the two readouts and the red arcs (`FindHits`)
+  - `client/scripts/TargetMarkers.cs` — `DrawEnemyShip`: the flash
+  - `tests/AwarenessTest/`
+- **Related:** [[Fog of War (Team Vision)]], [[Target Keys]], [[Threat Lock (being-locked warning)]]
+- **Notes:** a probe's shots count against nobody, since there is no ship to target; a mine's count against its layer.
+  Only an attacker in sight gets an arc or a flash, so a hit from the dark doesn't give its place away. Damage from
+  leaving the sector or from a collision has no attacker.
+
+### Target Keys
+One key per kind of target, beside the Tab cycle: enemy or friendly ship, fighter, bomber, miner, constructor, base,
+and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
+them for that instead. Single keys: whoever hurts us most (else the nearest enemy), what is under the reticle, the
+target of our order, and clear. Settings → CONTROLS → TARGETING lists and rebinds them all.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/TargetPicker.cs` — which contact a key picks (no Godot types; `tests/TargetPickerTest`)
+  - `client/scripts/TargetMarkers.cs` — `HandleTargetKeys`, `GatherContacts`, `TargetMyOrder`
+  - `client/scripts/InputBindings.cs` — `Category.Targeting` and both sets of default keys
+  - `server/Content/core/hulls.yaml` — `abilities: is-fighter / threat-to-station` → `ShipClassDef.Roles` (`HullRoles`)
+- **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (SEEN / SIG)]], [[Commander Order]]
+- **Notes:** the fighter keys leave out bombers, miners and pods. Only what the team can see in the viewed sector is
+  picked, with one exception: with no such base in this sector, a base key puts the NAV waypoint on the closest one the
+  team knows of elsewhere, by jumps (`SeekBase`, `TargetPicker.Route`), and pressing again steps outward. An order
+  about a base, rock or place out of sight becomes the waypoint too. While the waypoint is in another sector, the gate
+  to take is marked `NAV`.
+
+### Labels
+How many marks and names the HUD shows, stepped by one key (`cycle_labels`, F2) and remembered separately for flight
+and the F3 map (`UserPrefs.LabelMode`). ALL: names on everything. DEFAULT: all marks, few names. TARGET: enemies and
+what concerns us, no names. NONE: only our target, our order's target and whoever is hitting us. Flight starts on
+DEFAULT and the map on ALL.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/TargetMarkers.cs` — `Labels`, `Marked` (ships) and a check in each draw pass
+  - `client/scripts/RemoteShip.cs` — the pilot nameplate follows `TargetMarkers.Marks`
+- **Related:** [[Target Keys]], [[Awareness (SEEN / SIG)]]
 
 ### Target Pane
 Flight-HUD inspector for the Tab-focused target, docked right of the minimap at its height (issue #97): a
@@ -1704,14 +1755,28 @@ Circular picture-in-picture magnifier centred on screen: a second Camera3D rende
 The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; winding the wheel IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewIsFirstPerson` statics, `--view-demo` self-drive
+  - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
   - `client/scripts/PredictionController.cs` — hides the own ShipModel/TeamTrail/glow/nameplate while `FirstPersonActive && !SectorOverview.Active`
   - `client/scripts/EngineGlow.cs` — `Suppressed` flag folded into the per-frame `Visible` recompute
   - `client/scripts/ViewModeIndicator.cs` — transient "VIEW FPV/3RD" chip flashed on a toggle
   - `client/scripts/UserPrefs.cs` — `FirstPersonView` persisted pref
   - `server/Content/core/hulls.yaml` — the `kind: cockpit` hardpoint (eye point) on each hull
-- **Related:** [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
+- **Related:** [[Looks and Outside Cameras]], [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
 - **Notes:** `Cockpit` = `HardpointKind` byte 8 (append-only, client-only — no wire/sim change); marker `HP_Cockpit_0` resolved to ship-local space, fallback `(0, 0.5, 1)`; F3 sector overview un-hides the own ship
+
+### Looks and Outside Cameras
+Other views for a pilot. LOOKS turn the view left, right or back while the key is held (two keys together: over that
+shoulder). OUTSIDE CAMERAS stay on until their key or `V` is pressed: TARGET (close up on the focused thing, from our
+side), FLYBY (side-on, us and the focused thing both in frame), MISSILE (behind our last missile, at what it is
+after; one after nothing looks back at us), ORBIT (slowly round our own ship) and TRACKING (behind our ship, always
+facing the focused thing: Allegiance's external target view). The ship is flown as before in all of them.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/CameraRig.cs` — `HeldLook`, `OutsideCamera`, `OutsideShot`, `LookingAway`
+  - `client/scripts/SystemRing.cs` / `VelocityIndicator.cs` / `TargetMarkers.cs` — the ring, the velocity marker and the reticle hide while `LookingAway`
+- **Related:** [[First-Person View (Cockpit Camera)]], [[Target Keys]], [[Awareness (SEEN / SIG)]]
+- **Notes:** a lost subject holds the last shot for 1 s (TRACKING not at all); then TARGET, FLYBY and TRACKING end, and MISSILE goes back to the normal
+  view until the next launch. Not for crew gunners, who have their own cameras.
 
 ### Match Finale
 The shot that ends a match: every client's camera goes to the losing team's last garrison and holds on it blowing up for 4.6 s before the post-match board opens (F5 skips to the board). Client only. Skipped when our team never discovered that garrison.
@@ -1849,15 +1914,16 @@ The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM
 - **Notes:** Opening: ripcord research and a Teleport Receiver in the garrison's sector (so scouts can jump home to defend it), then an Outpost in the nearest empty sector, then the economy; `AiSpend` holds the order. At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a hull its drones fly (`AiUnlocksDroneHull`, bought ahead of further miners and outposts, since no attack starts without the Bomber), a tier of what those hulls launch with and use (guns, racks, shields, boosters, probes), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering. Its drone orders are not announced in chat (they change every few seconds); its pilots get a gold line when an attack starts or ends (`AiTellTeam`)
 
 ### Commander Order
-An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`).
+An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the bottom of the HUD, and the order key in [[Target Keys]] targets them.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder` verb inference, `TryObeyOrder`
   - `server/Net/ClientHub.cs` — `HandleOrder` routing/authorization
   - `client/scripts/SectorOverview.cs` — selection + right-click dispatch
+  - `client/scripts/TargetMarkers.cs` — the pilot's order line (`DrawOrder`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
 - **Related:** [[Commander]], [[PigBrain]], [[Fog of War]]
-- **Notes:** Orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the commander is not told. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
 
 ### NativeAOT Server (static contexts)
 How the sim server ships: `dotnet publish` compiles it ahead-of-time into one native executable (no JIT, no .NET runtime in the container), while `dotnet run`/`build` and every test suite stay on the JIT. The consequence that shapes server code: **no runtime reflection over our own types** — serialization is source-generated, and the trim/AOT warnings are build errors.

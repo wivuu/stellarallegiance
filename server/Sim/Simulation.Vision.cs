@@ -85,6 +85,18 @@ public sealed partial class Simulation
     public bool TeamRadarSees(byte team, ulong shipId) =>
         !FogEnabled || (_teamVisions.TryGetValue(team, out var tv) && tv.VisibleEnemyShips.Contains(shipId));
 
+    // Whether any other team has radar contact on this ship (what its pilot's SEEN cue shows). Fog off ⇒ everyone
+    // sees everyone.
+    public bool OnEnemyRadar(ShipSim s)
+    {
+        if (!FogEnabled)
+            return true;
+        foreach (var (team, tv) in _teamVisions)
+            if (team != s.Team && tv.VisibleEnemyShips.Contains(s.ShipId))
+                return true;
+        return false;
+    }
+
     // A last-known enemy contact: rendered as a HUD/radar glyph only (never a 3D mesh). Team/Cls/Pos/
     // heading are frozen at the tick the ship was last streamed. Also reused as the per-ship stream
     // record the compute emits for every currently-streamed ship (so a leave can materialize a ghost).
@@ -579,6 +591,7 @@ public sealed partial class Simulation
                 ),
                 _sigKnobs
             );
+            s.RadarSignature = TeamSignature(s.Team, sig);
             _inTargets.Add(
                 new TargetSnap
                 {
@@ -588,7 +601,7 @@ public sealed partial class Simulation
                     Sector = s.SectorId,
                     Pos = s.State.Pos,
                     Fwd = fwd,
-                    Sig = TeamSignature(s.Team, sig),
+                    Sig = s.RadarSignature,
                 }
             );
         }

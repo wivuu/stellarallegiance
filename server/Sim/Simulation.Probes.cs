@@ -165,7 +165,7 @@ public sealed partial class Simulation
     {
         if (AimProbe(p, w) is not Vec3 aim)
             return; // nothing to shoot at: it looks again next tick
-        CastShot(new Shooter(p.ProbeId, p.Team, p.SectorId, p.Pos, aim, default, p.OwnerClientId), tick, w, 0);
+        CastShot(new Shooter(p.ProbeId, p.Team, p.SectorId, p.Pos, aim, default, p.OwnerClientId, 0), tick, w, 0);
         p.NextFireTick = tick + w.ProbeFireTicks;
         if (p.Ammo > 0)
             p.Ammo--;

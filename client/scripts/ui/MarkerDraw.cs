@@ -341,7 +341,7 @@ internal sealed class MarkerDraw
     // viewport edge with an arrow pointing the way — the same edge treatment as live entities.
     // Distinct from the enemy-red brackets and the amber focus chrome so a nav destination never
     // reads as a threat.
-    public void WaypointMarker(Camera3D cam, Vector2 view, Vector3 worldPos)
+    public void WaypointMarker(Camera3D cam, Vector2 view, Vector3 worldPos, string tag = "NAV")
     {
         Vector2 center = view * 0.5f;
         bool behind = cam.IsPositionBehind(worldPos);
@@ -352,7 +352,7 @@ internal sealed class MarkerDraw
         if (!behind && OnScreenRect(view).HasPoint(sp))
         {
             float r = GlyphSize * 1.15f;
-            UiDraw.HollowDiamondMarker(_ci, sp, r, WaypointColor, "NAV", UiFonts.Mono, 9);
+            UiDraw.HollowDiamondMarker(_ci, sp, r, WaypointColor, tag, UiFonts.Mono, 9);
             return;
         }
 
@@ -398,7 +398,7 @@ internal sealed class MarkerDraw
         CenteredText(sp, FocusHalf + 29f, tag, 10, DesignTokens.Data);
     }
 
-    // A small mono type caption centred just below a ship's glyph on the F3 map. Team-coloured and
+    // A small mono type caption centred just below a ship's glyph. Team-coloured and
     // slightly dimmed so it annotates without competing with the glyph. Skipped when the text is
     // empty (pods) or the ship is behind the camera / projects off screen.
     public void TypeLabel(Camera3D cam, Vector2 view, Vector3 worldPos, string text, Color color)
@@ -431,6 +431,18 @@ internal sealed class MarkerDraw
         float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
         _ci.DrawString(font, sp + new Vector2(-w * 0.5f, dy), text, HorizontalAlignment.Left, -1, fontSize, color);
         return w;
+    }
+
+    // Our order in three lines ending at `at`, on a dark plate, as edge markers cross the same strip.
+    public void OrderLine(Vector2 at, string text, string far)
+    {
+        float Wide(string s, int size) => UiFonts.Mono.GetStringSize(s, HorizontalAlignment.Left, -1, size).X;
+
+        float w = Mathf.Max(Wide(text, 16), Mathf.Max(Wide(far, 11), Wide("YOUR ORDER", 11))) + 24f;
+        _ci.DrawRect(new Rect2(at.X - w * 0.5f, at.Y - 54f, w, 60f), new Color(DesignTokens.Void, 0.72f));
+        CenteredText(at, -40f, "YOUR ORDER", 11, DesignTokens.CmdrGold);
+        CenteredText(at, -19f, text, 16, DesignTokens.TextHi);
+        CenteredText(at, 0f, far, 11, DesignTokens.Text2);
     }
 
     // A mono banner centred horizontally and sat `yFrac` down the viewport — the flight-HUD status

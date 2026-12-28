@@ -505,41 +505,43 @@ public partial class UiShowcase : Control
         // ring's tags into its neighbour's. A wide, tall box per row gives every tag clear room.
         s.AddChild(UiKit.MakeLabel("// HUD — SYSTEM RING", UiKit.TextStyle.Data, DesignTokens.TextDim));
 
-        void RingDemo(string caption, SystemRing.RingReadout readout)
+        void RingDemo(string caption, SystemRing.RingReadout readout, params (float Bearing, float Alpha)[] hits)
         {
             s.AddChild(UiKit.MakeLabel(caption, UiKit.TextStyle.Data, DesignTokens.Text2));
             var ring = new SystemRing { CustomMinimumSize = new Vector2(520, 280) };
             s.AddChild(ring);
-            ring.SetMock(readout);
+            ring.SetMock(readout, hits);
         }
 
-        RingDemo(
-            "FULL",
-            new SystemRing.RingReadout(
-                Health: 100f,
-                MaxHealth: 100f,
-                Shield: 60f,
-                MaxShield: 60f,
-                Fuel: 60f,
-                MaxFuel: 60f,
-                HasAfterburner: true,
-                FuelLoading: false,
-                FuelLoadFrac: 0f,
-                FuelPods: 2,
-                ShowEnergy: true,
-                Energy: 1200f,
-                MaxEnergy: 1200f,
-                ShowAmmo: true,
-                Ammo: 720,
-                MaxAmmo: 720,
-                AmmoPacks: 2,
-                AmmoLoading: false,
-                AmmoLoadFrac: 0f,
-                HasCloak: false,
-                CloakLevel: 0f,
-                CloakEngaged: false
-            )
+        var full = new SystemRing.RingReadout(
+            Health: 100f,
+            MaxHealth: 100f,
+            Shield: 60f,
+            MaxShield: 60f,
+            Fuel: 60f,
+            MaxFuel: 60f,
+            HasAfterburner: true,
+            FuelLoading: false,
+            FuelLoadFrac: 0f,
+            FuelPods: 2,
+            ShowEnergy: true,
+            Energy: 1200f,
+            MaxEnergy: 1200f,
+            ShowAmmo: true,
+            Ammo: 720,
+            MaxAmmo: 720,
+            AmmoPacks: 2,
+            AmmoLoading: false,
+            AmmoLoadFrac: 0f,
+            HasCloak: false,
+            CloakLevel: 0f,
+            CloakEngaged: false,
+            Signature: 1.35f,
+            Seen: true
         );
+        RingDemo("FULL", full);
+        // Hit just now from straight to the left, behind the tags, and a moment ago from up on the right.
+        RingDemo("UNDER FIRE", full with { Health = 45f, Shield = 0f, Seen = true }, (-0.7f, 0.5f), (Mathf.Pi, 1f));
 
         RingDemo(
             "CLOAKED AND DRAINING",
@@ -566,7 +568,8 @@ public partial class UiShowcase : Control
                 HasCloak: true,
                 CloakLevel: 0.6f,
                 CloakEngaged: true,
-                VectorLock: true
+                VectorLock: true,
+                Signature: 0.4f
             )
         );
 

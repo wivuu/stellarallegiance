@@ -147,7 +147,7 @@ public partial class Hud : CanvasLayer
         // (the own hull, or the one a crew gunner rides).
         var systemRing = new SystemRing { Name = "SystemRing" };
         AddChild(systemRing);
-        systemRing.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs);
+        systemRing.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs, _net);
 
         // Always-on sector minimap, bottom-left.
         var minimap = new Minimap { Name = "Minimap" };

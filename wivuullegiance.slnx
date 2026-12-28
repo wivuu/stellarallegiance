@@ -33,6 +33,7 @@
     <Project Path="tests/AmmoEnergyTest/AmmoEnergyTest.csproj" />
     <Project Path="tests/BeamTest/BeamTest.csproj" />
     <Project Path="tests/AutopilotTest/AutopilotTest.csproj" />
+    <Project Path="tests/AwarenessTest/AwarenessTest.csproj" />
     <Project Path="tests/CockpitCuesTest/CockpitCuesTest.csproj" />
     <Project Path="tests/CollisionTest/CollisionTest.csproj" />
     <Project Path="tests/CommanderTest/CommanderTest.csproj" />
@@ -65,6 +66,7 @@
     <Project Path="tests/ServerUpdateTest/ServerUpdateTest.csproj" />
     <Project Path="tests/ShieldTest/ShieldTest.csproj" />
     <Project Path="tests/StrategyTest/StrategyTest.csproj" />
+    <Project Path="tests/TargetPickerTest/TargetPickerTest.csproj" />
     <Project Path="tests/TeamBoostTest/TeamBoostTest.csproj" />
     <Project Path="tests/TeamStateStoreTest/TeamStateStoreTest.csproj" />
     <Project Path="tests/TestKit/TestKit.csproj" />

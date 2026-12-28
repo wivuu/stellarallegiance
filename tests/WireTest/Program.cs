@@ -214,6 +214,9 @@ var idPairs = new (string, byte, byte)[]
     ("ServerNotice", ServerNoticeMessage.MsgId, 34),
     ("RipcordFx", RipcordFxMessage.MsgId, 35),
     ("ProbeShots", ProbeShotsMessage.MsgId, 36),
+    ("Awareness", AwarenessMessage.MsgId, 37),
+    ("PilotOrder", PilotOrderMessage.MsgId, 38),
+    ("HitBy", HitByMessage.MsgId, 39),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1202,6 +1205,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RipcordMult == c.RipcordMult
                 && a.RipcordCost == c.RipcordCost
                 && a.DefenseType == c.DefenseType
+                && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
             )
         )
@@ -2549,6 +2553,28 @@ RoundTrip(
     v => v.ToBytes()
 );
 
+var synthAwareness = new AwarenessMessage
+{
+    ShipId = 0x1122334455667788,
+    Flags = AwarenessMessage.FlagSeen,
+    Signature = 1.25f,
+    WorstAttacker = 42,
+    NextAttacker = 43,
+    LastMissile = 44,
+};
+RoundTrip("Awareness", synthAwareness.ToBytes(), b => AwarenessMessage.Parse(b), v => v.ToBytes());
+var synthPilotOrder = new PilotOrderMessage
+{
+    TargetKind = PilotOrderMessage.KindBase,
+    TargetId = 7,
+    Sector = 3,
+    Pos = new Vec3(100f, -250f, 1000f),
+    Text = "attack the Rust base",
+};
+RoundTrip("PilotOrder", synthPilotOrder.ToBytes(), b => PilotOrderMessage.Parse(b), v => v.ToBytes());
+var synthHitBy = new HitByMessage { AttackerId = 0x1122334455667788 };
+RoundTrip("HitBy", synthHitBy.ToBytes(), b => HitByMessage.Parse(b), v => v.ToBytes());
+
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
 {
@@ -2599,6 +2625,7 @@ var synthDefs = new DefsMessage
             RipcordMult = 2f,
             RipcordCost = 25f,
             DefenseType = 2,
+            Roles = HullRoles.Fighter | HullRoles.ThreatToStation,
             RequiredTechIdx = new ushort[] { 1, 2 },
             Hardpoints = new List<HardpointDef>
             {
@@ -2884,6 +2911,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Ships[0].Hardpoints[0].Mount == WeaponMountKind.Gun
             && d.Ships[0].Hardpoints[0].AcceptMask == 0x80000001
             && d.Ships[0].DefenseType == 2
+            && d.Ships[0].Roles == (HullRoles.Fighter | HullRoles.ThreatToStation)
             && d.Weapons[0].FamilyBit == 0x80000000
             && d.Weapons[0].DamageVs.SequenceEqual(new[] { 1f, 0.75f, 0f })
             && d.Weapons[0].DefenseType == WeaponRules.PlainDefense
@@ -3100,6 +3128,9 @@ Golden("ShipLoadout.sha", synthLoadouts.ToBytes());
 Golden("Crew.sha", synthCrew.ToBytes());
 Golden("Turrets.sha", synthTurrets.ToBytes());
 Golden("ProbeShots.hex", synthProbeShots.ToBytes(), hash: false);
+Golden("Awareness.hex", synthAwareness.ToBytes(), hash: false);
+Golden("PilotOrder.hex", synthPilotOrder.ToBytes(), hash: false);
+Golden("HitBy.hex", synthHitBy.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3200,7 +3231,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "6CAA321631B8712A162782E8BE941C8326B5D620543B5CC635A68699CCE6C415",
+        ["Defs.sha"] = "36549EEDAD45F109415440B41A409AB2215473EAB4B41941122C08EEF50F697C",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3213,6 +3244,10 @@ static class Goldens
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",
+        ["Awareness.hex"] = "25887766554433221101003D2A000000000000002B000000000000002C00000000000000",
+        ["PilotOrder.hex"] =
+            "26010700000000000000030000000000C84200007AC300007A44140061747461636B2074686520527573742062617365",
+        ["HitBy.hex"] = "278877665544332211",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

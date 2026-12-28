@@ -11,8 +11,7 @@ public static class Wire
     // The layouts themselves are the attributed types in Messages.cs / Records.cs (+ the content
     // defs in ../Defs.cs); tools/wire-gen generates the codecs and tests/WireTest pins the goldens.
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
-    // One bump per PR to master (a release), never per commit: master is at 50; this branch's step is
-    // 51 (combat rules) — mount families on hardpoints and weapons, the damage table and defense types.
+    // One bump per release, never per commit or PR: v0.0.22 shipped 46, so 51 covers every layout change since.
     public const byte ProtocolVersion = 51;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT" — not on a team). It

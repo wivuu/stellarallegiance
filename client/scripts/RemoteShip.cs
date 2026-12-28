@@ -188,22 +188,14 @@ public partial class RemoteShip : Node3D
     // Hide/show this hull's nameplate independently of the sector pass — set by ShipRenderer while
     // the local gunner is INSIDE one of its turrets (the hull is hidden too; a name floating in the
     // gun sight would be the only thing left of it). Survives a later rename.
-    public void SetNameplateHidden(bool hidden)
-    {
-        _nameplateHidden = hidden;
-        if (_nameplate is not null)
-            _nameplate.Visible = !hidden;
-    }
+    public void SetNameplateHidden(bool hidden) => _nameplateHidden = hidden;
 
     private string _pilotName = "";
 
     // The resolved pilot name ("" for a PIG/pod or before the roster lands) — read by the TargetPane.
     public string PilotName => _pilotName;
 
-    // No per-frame visibility drive here (unlike PredictionController's own nameplate), so a
-    // (re)assigned non-empty name always sets Visible = true.
-    public void SetPilotName(string name) =>
-        Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this, visibleWhenSet: !_nameplateHidden);
+    public void SetPilotName(string name) => Nameplate.SetText(ref _nameplate, ref _pilotName, name, Team, this);
 
     private IAlephQuery? _alephs;
 
@@ -298,7 +290,10 @@ public partial class RemoteShip : Node3D
 
         // Hold the nameplate at a constant on-screen size across the flight / F3 camera FOVs.
         if (_nameplate is not null)
+        {
+            _nameplate.Visible = _pilotName.Length > 0 && !_nameplateHidden && TargetMarkers.Marks(this);
             Nameplate.UpdateFovScale(_nameplate, SectorOverview.ActiveCamera);
+        }
 
         // Throttle proxy: forward speed (local +Z) as a fraction of the class max.
         // Uses last frame's orientation, which is imperceptible for a glow. Afterburner

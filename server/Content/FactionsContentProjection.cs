@@ -417,6 +417,10 @@ public static class FactionsContentProjection
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             RipcordCost = (float)h.RipcordCost,
             DefenseType = combat.Defense(h.DefenseType),
+            Roles = (byte)(
+                (h.Abilities.Contains(Factions.HullAbility.IsFighter) ? HullRoles.Fighter : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.ThreatToStation) ? HullRoles.ThreatToStation : 0)
+            ),
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
             MaxSpeed = (float)h.Speed,

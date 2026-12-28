@@ -142,7 +142,17 @@ public sealed partial class Simulation
     // and leaves the previous stamp alone, matching the agreed "damaged the hull" rule. Friendly
     // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal), so
     // the self-hit guard below is the only ownership check needed.
-    private void ApplyDamage(ShipSim s, float dmg, uint tick, WeaponDef? by = null, int attackerClientId = -1)
+    //
+    // attackerShipId is the SHIP behind it, drones included (0 = none). It feeds the pilot's "who is hurting me
+    // most" key and, unlike credit, counts what the shield took too.
+    private void ApplyDamage(
+        ShipSim s,
+        float dmg,
+        uint tick,
+        WeaponDef? by = null,
+        int attackerClientId = -1,
+        ulong attackerShipId = 0
+    )
     {
         if (dmg <= 0f)
             return;
@@ -159,6 +169,9 @@ public sealed partial class Simulation
             s.Shield = shield;
             s.ShieldDamageTick = tick;
         }
+        float taken = before - shield + MathF.Max(hullDmg, 0f);
+        if (attackerShipId != 0 && taken > 0f && s.OwnerClientId >= 0)
+            (s.HurtBy ??= new DamageTrack()).Add(attackerShipId, taken, tick);
         if (hullDmg <= 0f)
             return; // the shield held, or this weapon does nothing to this kind of armor
         if (attackerClientId >= 0 && attackerClientId != s.OwnerClientId)
@@ -389,6 +402,13 @@ public sealed partial class Simulation
         public int LastHitByClient = -1;
         public uint LastHitTick;
 
+        // What its own pilot is told about being noticed (AwarenessMessage): who has hurt it lately (null = nobody
+        // yet; only kept for a player's ship), and its signature as the last vision sweep measured it (0 = no sweep
+        // yet, or no fog of war).
+        public DamageTrack? HurtBy;
+        public float RadarSignature;
+        public ulong LastMissileId; // 0 = none fired yet
+
         // Server-side autopilot engaged on this ship (player-requested navigation, WP1). While set,
         // InputFor synthesizes steering instead of using the client's held input, and WriteShip raises
         // ShipFlagAutopilot so the owning client suspends its own-ship prediction. The target is one of
@@ -539,7 +559,8 @@ public sealed partial class Simulation
         byte Team,
         uint Sector,
         Vec3 Pos, // where it ends
-        int AttackerClientId
+        int AttackerClientId,
+        ulong AttackerShipId // 0 = not fired by a ship
     );
 
     private enum ShotHit : byte

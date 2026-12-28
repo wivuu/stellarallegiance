@@ -21,6 +21,8 @@ public static class UserPrefs
     private const string RumbleKey = "rumble";
     private const string ViewSection = "view";
     private const string FirstPersonKey = "first_person";
+    private const string FlightLabelsKey = "labels_flight";
+    private const string MapLabelsKey = "labels_map";
     private const string DisplaySection = "display";
     private const string DisplayModeKey = "window_mode";
     private const string VsyncKey = "vsync";
@@ -252,6 +254,25 @@ public static class UserPrefs
         Changed?.Invoke();
     }
 
+    // How much the HUD marks and names (Allegiance's radar modes), in flight and on the F3 map. TargetMarkers has the
+    // rules. The target, our order's target and whoever is hitting us are marked in all of them.
+    public enum LabelMode
+    {
+        All, // everything, with a name on it
+        Default,
+        Target, // no friendly ships, no names
+        None,
+    }
+
+    public static LabelMode Labels(bool map) =>
+        map ? GetEnum(MapLabelsKey, LabelMode.All, ViewSection) : GetEnum(FlightLabelsKey, LabelMode.Default, ViewSection);
+
+    public static void SetLabels(bool map, LabelMode mode)
+    {
+        SetEnum(map ? MapLabelsKey : FlightLabelsKey, mode, ViewSection);
+        Save();
+    }
+
     // ---- Display -------------------------------------------------------------
     // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing, nebula detail and UI scale. Every setter
     // writes through and applies live; ApplyDisplayPrefs restores them at boot. Godot never changes the
@@ -316,16 +337,15 @@ public static class UserPrefs
 
     private static Window? Root => (Engine.GetMainLoop() as SceneTree)?.Root;
 
-    private static T GetEnum<T>(string key, T fallback)
+    private static T GetEnum<T>(string key, T fallback, string section = DisplaySection)
         where T : struct, System.Enum =>
-        System.Enum.TryParse((string)Cfg.GetValue(DisplaySection, key, ""), ignoreCase: true, out T v)
-        && System.Enum.IsDefined(v)
+        System.Enum.TryParse((string)Cfg.GetValue(section, key, ""), ignoreCase: true, out T v) && System.Enum.IsDefined(v)
             ? v
             : fallback;
 
     // Enums persist as their lower-case names, so reordering an enum never reinterprets a saved cfg.
-    private static void SetEnum<T>(string key, T v)
-        where T : struct, System.Enum => Cfg.SetValue(DisplaySection, key, v.ToString().ToLowerInvariant());
+    private static void SetEnum<T>(string key, T v, string section = DisplaySection)
+        where T : struct, System.Enum => Cfg.SetValue(section, key, v.ToString().ToLowerInvariant());
 
     public static DisplayMode DisplayModePref => GetEnum(DisplayModeKey, DefaultDisplayMode);
 

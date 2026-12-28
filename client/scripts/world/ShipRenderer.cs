@@ -196,7 +196,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     // (3) is the server sweeping the finished match out of the world — all despawn without a blast.
     // Duration of the fog lost-contact mesh fade — brief, so the ship visibly slips out of sight.
     private const byte GoneClean = 1;
-    private const byte GoneLostContact = 2;
+    public const byte GoneLostContact = 2;
     private const byte GoneMatchEnd = 3;
     private const float ContactFadeSec = 0.5f;
 
