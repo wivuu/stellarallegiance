@@ -12,8 +12,8 @@ namespace SimServer.Sim;
 //   EnqueueRipcord -> DrainQueues parks the ask on the ship -> InputFor starts it once the controls are
 //   neutral (TryStartRipcord), then flies the countdown (RipcordInput) -> Pass A jumps (TryRipcordJump).
 //
-// Player ships only: every computer-flown ship leaves InputFor before the ripcord branch. No draw from _rng
-// anywhere here, so a match in which nobody ripcords is unchanged.
+// Combat drones jump too, on a commander's order (TryDroneRipcord); miners and constructors never do. No draw
+// from _rng anywhere here, so a match in which nobody ripcords is unchanged.
 public sealed partial class Simulation
 {
     // Test kill-switch (the ShieldsEnabled precedent); world.yaml `ripcord.enabled` is the server's own.
@@ -104,6 +104,36 @@ public sealed partial class Simulation
         s.RipStartTick = tick;
         s.RipEndTick = tick + RipcordTicks(s, target);
         SetRipcordTarget(s, target);
+    }
+
+    // A drone ordered into another sector: jump if there is a receiver in it and the countdown beats the
+    // flight. True while it counts down; its brain asks again every decision and drops the countdown when it
+    // no longer wants to go there (PigBrainStep).
+    private bool TryDroneRipcord(ShipSim s, uint sector, uint tick)
+    {
+        if (s.RipEndTick != 0 && s.RipTargetSector == sector)
+            return true;
+        if (!RipcordEnabled || !Content.World.Ripcord.Enabled || RipcordHullMult(s) <= 0f)
+            return false;
+        if (!PickRipcordTarget(s, sector, out var target, out _))
+            return false;
+        uint countdown = RipcordTicks(s, target);
+        if (countdown * FlightModel.Dt >= FlightSeconds())
+            return false;
+        s.RipStartTick = tick;
+        s.RipEndTick = tick + countdown;
+        SetRipcordTarget(s, target);
+        return true;
+
+        // To the next gate, then about a sector's radius for every gate after it.
+        float FlightSeconds()
+        {
+            int hops = World.SectorHops(s.SectorId, sector);
+            if (hops <= 0 || World.NextGateTo(s.SectorId, sector) is not World.Gate gate)
+                return hops == 0 ? 0f : float.PositiveInfinity;
+            float way = (gate.Pos - s.State.Pos).Length() + (hops - 1) * World.SectorRadius(s.SectorId);
+            return way / s.Stats.MaxSpeed;
+        }
     }
 
     private float RipcordHullMult(ShipSim s) =>

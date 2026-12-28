@@ -439,10 +439,11 @@ namespace StellarAllegiance.Shared
 
         // Ship class as a raw byte so this file depends on no game enum
         // (module's ShipClass and the client's generated ShipClass differ).
-        // Matches enum order in .PLAN/03: Scout = 0, Fighter = 1, Bomber = 2.
+        // Matches enum order in .PLAN/03: Scout = 0, Fighter = 1, Bomber = 2; the rest are hulls.yaml class-ids.
         public const byte ClassScout = 0;
         public const byte ClassFighter = 1;
         public const byte ClassBomber = 2;
+        public const byte ClassLtInterceptor = 3;
 
         // NOTE: the per-class flight numbers (mass/speed/turn rates/afterburner) and per-weapon
         // spread are CONTENT, not code — they are authored in the YAML content bundle and reach the

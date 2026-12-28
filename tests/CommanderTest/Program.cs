@@ -124,15 +124,9 @@ void StepQuiet(Simulation sim, ulong protectedShipId, int n = 1)
     }
 }
 
-// Wait (bounded) for the first team-0 combat drone. Squads scramble only when an enemy enters the
-// team's base sector (defensive garrison trigger), so park a throwaway team-1 bait pilot there and
-// withdraw it once the drone is up; team-1 drones are held dead so none engages. A few settle
-// ticks after the bait leaves clear any target lock the drone took on it.
+// Wait (bounded) for the first team-0 combat drone; team-1 drones are held dead so none engages.
 Simulation.ShipSim WaitForPig(Simulation sim)
 {
-    uint baseSector = sim.World.Bases.First(b => b.Team == 0).SectorId;
-    var bait = SpawnPlayer(sim, 99, team: 1, cls: FlightModel.ClassScout);
-    PlaceAt(bait, baseSector, new Vec3(0f, 800f, 0f));
     Simulation.ShipSim? pig = null;
     for (int i = 0; i < 400 && pig is null; i++)
     {
@@ -144,7 +138,6 @@ Simulation.ShipSim WaitForPig(Simulation sim)
     }
     if (pig is null)
         throw new Exception("no team-0 pig spawned within 400 ticks");
-    sim.EnqueueLeave(99);
     StepQuiet(sim, pig.ShipId, 10);
     return pig;
 }
@@ -466,7 +459,7 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
     var sim = BootSim(seed: 17, pigs: true);
     SpawnPlayer(sim, 1, team: 0, cls: FlightModel.ClassScout);
 
-    // Like WaitForPig, but wait for TWO team-0 drones (a squad) before withdrawing the bait.
+    // Like StepQuiet, but for a group of protected subjects.
     void StepQuietMany(ulong[] protectedIds, int n = 1)
     {
         for (int i = 0; i < n; i++)
@@ -477,9 +470,6 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
             sim.Step();
         }
     }
-    uint baseSector = sim.World.Bases.First(b => b.Team == 0).SectorId;
-    var bait = SpawnPlayer(sim, 99, team: 1, cls: FlightModel.ClassScout);
-    PlaceAt(bait, baseSector, new Vec3(0f, 800f, 0f));
     var pigs = new List<Simulation.ShipSim>();
     for (int i = 0; i < 800 && pigs.Count < 2; i++)
     {
@@ -493,7 +483,6 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
     if (pigs.Count == 2)
     {
         var ids = pigs.Select(p => p.ShipId).ToArray();
-        sim.EnqueueLeave(99);
         StepQuietMany(ids, 10);
 
         uint sector = pigs[0].SectorId;

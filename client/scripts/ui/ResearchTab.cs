@@ -864,8 +864,8 @@ public partial class ResearchTab : Control
                 "▲ COMMANDER AUTHORIZATION REQUIRED",
                 ButtonVariant.Danger,
                 null,
-                HasCommander(Team)
-                    ? "Only the commander can authorize research."
+                _net?.AiCommandsMyTeam ?? false
+                    ? "The AI commander runs this team and picks its research."
                     : "Only the team commander can authorize research.",
                 DesignTokens.Warn
             );
@@ -992,10 +992,6 @@ public partial class ResearchTab : Control
             return "— superseded";
         return "an unmet requirement";
     }
-
-    // Whether `team` currently has a commander assigned at all (GameNetClient exposes only the
-    // commander's client id — no friendly name is guaranteed, so callers inline their own copy).
-    private bool HasCommander(byte team) => (_net?.CommanderIdOf(team) ?? -1) >= 0;
 
     private static (string, StatusPill.Kind, bool) PillFor(Status s) =>
         s switch

@@ -84,6 +84,9 @@ public sealed class StepEvents
     public readonly List<(int ClientId, string Text)> PilotNotices = new();
     public readonly List<(int ClientId, string Text)> OrderNotices = new();
 
+    // The AI commander took (true) or gave up (false) a side: announced to everyone.
+    public readonly List<(byte Team, bool InCommand)> AiCommandChanges = new();
+
     // Team-wide GOLD directives (MsgChatRelay scope 2) once the sim has validated a commander order.
     public readonly List<(byte Team, string Issuer, string Text)> OrderDirectives = new();
 
@@ -116,6 +119,7 @@ public sealed class StepEvents
         TurretUpdates.Clear();
         OrderNotices.Clear();
         OrderDirectives.Clear();
+        AiCommandChanges.Clear();
         ResearchChanged = false;
         ResearchNotices.Clear();
         ResearchTeamNotices.Clear();

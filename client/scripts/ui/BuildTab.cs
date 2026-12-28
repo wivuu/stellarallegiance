@@ -588,7 +588,9 @@ public partial class BuildTab : Control
                 "⊘ COMMANDER AUTHORIZATION REQUIRED",
                 ButtonVariant.Secondary,
                 null,
-                "Only the team commander can buy a mining drone."
+                _net?.AiCommandsMyTeam ?? false
+                    ? "The AI commander runs this team and buys its miners."
+                    : "Only the team commander can buy a mining drone."
             );
             return;
         }
@@ -701,7 +703,9 @@ public partial class BuildTab : Control
                 "⊘ COMMANDER AUTHORIZATION REQUIRED",
                 ButtonVariant.Secondary,
                 null,
-                "Only the team commander can commission a constructor."
+                _net?.AiCommandsMyTeam ?? false
+                    ? "The AI commander runs this team and builds its bases."
+                    : "Only the team commander can commission a constructor."
             );
             return;
         }

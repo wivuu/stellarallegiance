@@ -16,6 +16,7 @@ namespace SimServer.Content;
 [YamlSerializable(typeof(WorldDef))]
 [YamlSerializable(typeof(WorldTurretDef))]
 [YamlSerializable(typeof(WorldAiDef))]
+[YamlSerializable(typeof(WorldAiCommanderDef))]
 [YamlSerializable(typeof(WorldCombatDef))]
 [YamlSerializable(typeof(WorldMechanicsDef))]
 [YamlSerializable(typeof(WorldSalvageDef))]

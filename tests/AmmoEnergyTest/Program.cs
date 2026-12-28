@@ -506,14 +506,9 @@ void StepQuiet(Simulation sim, ulong protect)
     sim.Step();
 }
 
-// Wait for the first team-0 combat drone (CommanderTest's WaitForPig): squads scramble only when an
-// enemy is in the team's base sector, so a team-1 bait pilot sits there until the drone is up.
+// Wait for the first team-0 combat drone (CommanderTest's WaitForPig).
 Simulation.ShipSim WaitForPig(Simulation sim)
 {
-    uint baseSector = sim.World.Bases.First(b => b.Team == 0).SectorId;
-    var bait = Spawn(sim, 99, 1, ClassScout, park: false);
-    bait.SectorId = baseSector;
-    bait.State.Pos = new Vec3(0f, 800f, 0f);
     Simulation.ShipSim? pig = null;
     for (int i = 0; i < 400 && pig is null; i++)
     {
@@ -525,7 +520,6 @@ Simulation.ShipSim WaitForPig(Simulation sim)
     }
     if (pig is null)
         throw new Exception("no team-0 pig spawned within 400 ticks");
-    sim.EnqueueLeave(99);
     for (int i = 0; i < 10; i++)
         StepQuiet(sim, pig.ShipId);
     return pig;
@@ -605,11 +599,8 @@ Simulation.ShipSim WaitForPig(Simulation sim)
 // here, so team 0's squad stays fielded — the bomber slot relaunches only while its squad is up.
 {
     var sim = BootSim(61, pigs: true);
+    sim.World.TeamStates[0].UnlockedClasses.Add(FlightModel.ClassBomber); // no bomber drone without it
     Spawn(sim, 1, 0, ClassScout);
-    uint baseSector = sim.World.Bases.First(b => b.Team == 0).SectorId;
-    var bait = Spawn(sim, 99, 1, ClassScout, park: false);
-    bait.SectorId = baseSector;
-    bait.State.Pos = new Vec3(0f, 800f, 0f);
     uint cooldown = (uint)MathF.Round(sim.Content.World.Ai.BomberRespawnSeconds * Simulation.TickHz);
 
     void StepKillEnemies()
@@ -628,7 +619,6 @@ Simulation.ShipSim WaitForPig(Simulation sim)
         StepKillEnemies();
         bomber = LiveBomber();
     }
-    sim.EnqueueLeave(99);
     bool docked = false;
     int dockTicks = 0;
     if (bomber is not null)

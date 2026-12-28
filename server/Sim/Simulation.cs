@@ -66,11 +66,6 @@ public sealed partial class Simulation
     // the per-barrel spread seed (FlightModel.SpreadDirection) matches the client.
     private readonly Muzzle[][] ClassMuzzles;
 
-    // Per-class MISSILE-kind mounts (a subset of ClassMuzzles), indexed by ClassId, in hardpoint
-    // order. Built from the loaded defs; the first entry is the rack a hull launches from + inits
-    // its ammo. A hull with no missile hardpoint has an empty array.
-    private readonly Muzzle[][] ClassMissileMounts;
-
     // Per-class AUTHORED turret-station guns, indexed by ClassId, in hardpoint declaration order —
     // the station order every crew seat index and ShipSim.TurretWeaponIds array uses. Only a BOUND
     // station counts (Kind == Turret && Mount == Gun); an appended, unauthored HP_Turret mesh node
@@ -196,8 +191,8 @@ public sealed partial class Simulation
 
     // A class's AUTHORED primary gun — the first Bolt-kind muzzle, or the Scout gun if the hull
     // carries no bolt weapon (missile racks are ignored). Class-based by design: it only drives
-    // the PIG threat heuristic (bots always fly authored loadouts, and a rough per-class damage
-    // guess is fine for an enemy that may have swapped guns).
+    // the PIG threat heuristic (a rough per-class damage guess is fine for an enemy that may have
+    // swapped guns or flown a researched tier).
     private WeaponDef PrimaryWeapon(byte cls)
     {
         var m = cls < ClassMuzzles.Length ? ClassMuzzles[cls] : System.Array.Empty<Muzzle>();
@@ -205,18 +200,6 @@ public sealed partial class Simulation
             if (WeaponDefs.TryGetValue(mz.WeaponId, out var wd) && wd.Kind.IsGun() && !wd.IsHealing)
                 return wd; // a healing gun (ER Nanite) is never a threat weapon — skip it
         return WeaponDefs[GameContent.ScoutWeaponId];
-    }
-
-    // The first AUTHORED missile mount for a class + its projected WeaponDef, or null if the hull
-    // has none. Class-based: the PIG spawn/heuristic path only (bots fly authored loadouts).
-    // Player paths (ammo seeding, TryFireMissile, UpdateLock, siege orders) use the ship-aware
-    // overload below so an emptied/swapped rack is honored.
-    private (Muzzle mount, WeaponDef w)? MissileMountFor(byte cls)
-    {
-        var mounts = cls < ClassMissileMounts.Length ? ClassMissileMounts[cls] : System.Array.Empty<Muzzle>();
-        if (mounts.Length == 0)
-            return null;
-        return (mounts[0], WeaponDefs[mounts[0].WeaponId]);
     }
 
     // The first EFFECTIVE Missile-kind mount for this ship (per-ship loadout aware) + its def, or
@@ -310,8 +293,9 @@ public sealed partial class Simulation
         // ---- Per-ship weapon loadout (hangar mount overrides, validated at spawn) ----
         // MountWeaponIds[barrel] = the EFFECTIVE weapon id at that weapon-hardpoint barrel
         // (HardpointDef.NoWeapon = deliberately-empty slot); null = the authored class default
-        // (PIGs/pods/miners always null). Geometry always comes from ClassMuzzles — an override
-        // swaps WHAT a mount fires, never WHERE it sits. Read through WeaponIdAt.
+        // (pods/miners always null; a PIG only when research upgraded it). Geometry always comes from
+        // ClassMuzzles — an override swaps WHAT a mount fires, never WHERE it sits. Read through
+        // WeaponIdAt.
         public uint[]? MountWeaponIds;
 
         // TurretWeaponIds[station] = the EFFECTIVE gun at that crew-served TURRET station, in
@@ -806,16 +790,6 @@ public sealed partial class Simulation
         WeaponDefs = content.Weapons.ToDictionary(w => w.WeaponId);
         ShipDefs = content.Ships.ToDictionary(d => d.ClassId);
         ClassMuzzles = BuildMuzzles(content.Ships);
-        // Missile-kind subset of the muzzles, filtered once against the resolved WeaponDefs.
-        ClassMissileMounts = new Muzzle[ClassMuzzles.Length][];
-        for (int c = 0; c < ClassMuzzles.Length; c++)
-        {
-            var mis = new List<Muzzle>();
-            foreach (var m in ClassMuzzles[c])
-                if (WeaponDefs.TryGetValue(m.WeaponId, out var wd) && wd.Kind == WeaponKind.Missile)
-                    mis.Add(m);
-            ClassMissileMounts[c] = mis.ToArray();
-        }
         ClassTurretGuns = BuildTurretGuns(content.Ships, ClassMuzzles.Length);
         ClassTurretStations = BuildTurretStations(content.Ships, ClassMuzzles.Length); // Simulation.Crew.cs
         _equipDefs = BuildEquipmentTable(content.Equipment); // Simulation.Equipment.cs
@@ -997,6 +971,7 @@ public sealed partial class Simulation
             // Ships spawn only into a live match. The hub already refuses a MsgSpawn outside Active;
             // this also stops a join or respawn queued just before the latch landing in the Ended hold.
             ProcessRespawns(tick);
+            AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
@@ -1517,6 +1492,7 @@ public sealed partial class Simulation
         ResolveTeamUnlocks();
         SeedMinerSlots(Tick); // one free miner slot per team, on the fresh economy + world
         DespawnAllConstructors(); // constructors are bought, never seeded — clear any from a prior match
+        ResetAiCommanders(Tick);
         ClearAllCrew(); // no hangar crew survives a match start (Simulation.Crew.cs)
         ResetVision(); // clear/reseed per-team fog vision, drain any in-flight compute (Simulation.Vision.cs)
         Events.TeamStateChanged = true;
@@ -2306,7 +2282,11 @@ public sealed partial class Simulation
         if (s.IsPig && s.IsPod)
             return PodThink(s, tick);
         if (s.IsPig)
-            return PigExecute(s, tick);
+        {
+            var fly = PigExecute(s, tick);
+            fly.DropProbe = PigWantsProbe(s);
+            return fly;
+        }
         if (s.IsMiner)
             return MinerExecute(s, tick); // server-driven drone: no input ring, no autopilot flags
         if (s.Kind == ShipKind.Constructor)
