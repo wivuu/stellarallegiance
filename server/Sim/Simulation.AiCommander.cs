@@ -87,7 +87,7 @@ public sealed partial class Simulation
         if (tick % PigBrainEvery != 0)
             return;
         // The same "drones are live" gate PigBrainStep uses, plus the hub's roster.
-        bool available = TeamHasPilot is not null && PigsEnabled && _clientInfo.Count > 0;
+        bool available = TeamHasPilot is not null && DronesLive();
         bool everySide = AiCommandersForAll;
         for (byte team = 0; team < NumTeams; team++)
         {
