@@ -5,6 +5,7 @@
 //
 // Scenarios:
 //   1. Stays off: PIGs off, a pilot on the side, no roster hook, and before takeover-seconds.
+//   1b. A docked pilot is enough for both sides' drones and the AI commander; no pilots at all is not.
 //   2. Takeover and handover: announced once each way; a joining pilot stops it within a brain tick and
 //      its drones lose their orders; a short absence doesn't hand it back.
 //   3. A whole match with fog on: a teleport receiver at home comes first, then an outpost in an empty
@@ -97,7 +98,7 @@ void Grant(Simulation sim, byte team, params string[] techs)
             ts.UnlockedClasses.Add(hull.ClassId);
 }
 
-// A human who is present but does nothing: drones only run while somebody is connected.
+// A human who has launched but does nothing.
 void JoinIdleHuman(Simulation sim, int client = 1, byte team = Human)
 {
     sim.EnqueueJoin(client, team: team, cls: FlightModel.ClassScout);
@@ -169,6 +170,33 @@ if (trace)
         RunsWithin(20, pigs: true, aiSidePiloted: false, hook: true),
         "an empty side is taken over after takeover-seconds",
         "never took over"
+    );
+}
+
+// ---- 1b. A pilot on a side is enough: nobody has to launch first ----
+{
+    (bool HumanDrones, bool AiDrones, bool AiInCommand) After30s(bool anyPilot)
+    {
+        var (sim, piloted) = Boot(12345);
+        piloted[Human] = anyPilot;
+        for (int i = 0; i < Ticks(30); i++)
+            sim.Step();
+        bool Drones(byte team) => sim.Ships.Any(s => s.IsPig && s.Team == team);
+        return (Drones(Human), Drones(Ai), sim.AiCommands(Ai));
+    }
+
+    var docked = After30s(anyPilot: true);
+    Check(docked.HumanDrones, "a docked pilot's squad launches before they do", "it waited for the pilot to launch");
+    Check(
+        docked.AiInCommand && docked.AiDrones,
+        "the AI commander takes the empty side while the pilot is docked",
+        $"{docked}"
+    );
+    var nobody = After30s(anyPilot: false);
+    Check(
+        nobody == (false, false, false),
+        "nobody on a side: no drones and no AI commander",
+        $"ran with no pilots: {nobody}"
     );
 }
 

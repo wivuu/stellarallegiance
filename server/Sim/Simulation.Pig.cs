@@ -228,6 +228,21 @@ public sealed partial class Simulation
     private readonly List<ulong> _stalePigIds = [];
     private readonly List<PigSlot> _emptyPigSlots = [];
 
+    // Drones (and the AI commander) run while PIGs are on and somebody is playing: a pilot on a side is
+    // enough, so one who commands from the hangar has drones too. Without a hub roster (TeamHasPilot
+    // unset) only a pilot who has launched counts. Asks the roster, so call it outside _qLock.
+    private bool DronesLive()
+    {
+        if (!PigsEnabled)
+            return false;
+        if (_clientInfo.Count > 0)
+            return true;
+        for (byte team = 0; team < NumTeams; team++)
+            if (TeamHasPilot?.Invoke(team) == true)
+                return true;
+        return false;
+    }
+
     // ---- Brain loop (5 Hz): lifecycle + target selection -> cached PigDecision ----
     // Called from Step() every tick; the body only runs on the 5 Hz cadence.
     private void PigBrainStep(uint tick)
@@ -235,9 +250,7 @@ public sealed partial class Simulation
         if (tick % PigBrainEvery != 0)
             return;
 
-        // Drones run only while the match is live and at least one player is connected.
-        bool combatLive = Phase != PhaseEnded && _clientInfo.Count > 0 && PigsEnabled;
-        if (!combatLive)
+        if (Phase == PhaseEnded || !DronesLive())
         {
             DespawnAllPigs();
             return;
