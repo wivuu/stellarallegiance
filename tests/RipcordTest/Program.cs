@@ -902,6 +902,27 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
         );
     }
     {
+        // A layer jumps like a constructor, and lays its load once it is there.
+        var sim = Row();
+        sim.World.TeamStates[0].Credits = 100_000;
+        sim.EnqueueDroneBuy(0, (byte)sim.Content.Drones.ToList().FindIndex(d => d.Id == "caltrop-layer-drone"), 0);
+        for (int i = 0; i < 3000 && sim.ConstructorSlotsView().All(c => c.Ship is null); i++)
+            sim.Step();
+        var s = sim.ConstructorSlotsView()[0].Ship!;
+        sim.World.CreateBase(0, Receiver, 2, far);
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, s.ShipId, targetKind: 3, targetId: 0, 2, new Vec3(0f, 0f, -300f));
+        for (int i = 0; i < 15; i++)
+            sim.Step();
+        uint ticks = s.RipEndTick - s.RipStartTick;
+        for (int i = 0; i < 3000 && sim.Minefields.Count == 0; i++)
+            sim.Step();
+        Check(
+            ticks == 30 * Simulation.TickHz && sim.Minefields.SingleOrDefault()?.SectorId == 2,
+            "a layer sent to a spot there takes the same 30 s jump and lays its minefield",
+            $"countdown {ticks} ticks, {sim.Minefields.Count} minefields, layer in sector {s.SectorId}"
+        );
+    }
+    {
         // Not in the sector itself, but nearer to it than the drone is.
         var sim = Row();
         var s = Constructor(sim);

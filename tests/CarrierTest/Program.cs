@@ -290,7 +290,7 @@ const float PastBow = 80f;
     Check(ts.Credits == before, "an Enh Carrier waits for its research", "it was sold without the research");
     sim.EnqueueDroneBuy(0, Drone("carrier-drone"), 0);
     sim.Step();
-    Check(before - ts.Credits is 240, "a Carrier costs 240", $"charged {before - ts.Credits}");
+    Check(before - ts.Credits is 457, "a Carrier costs 457", $"charged {before - ts.Credits}");
     Step(90, () => TheDrone() is not null);
     var drone = TheDrone();
     Check(

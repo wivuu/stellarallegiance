@@ -784,6 +784,152 @@ missiles:
     trail-color: "ffb060ff"
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # LRM Hunter 1/2/3 (weapon-ids 71/72/73 rack): leaves the rail slowly and outruns everything a second later. mass is IGC's
+  # size 10, what it takes out of a hull's magazine-capacity (a Seeker is 4). Two points of damage shoot it down. max-lock is
+  # what it can fly in its life, by the Seeker's proportion.
+  - id: lrm-hunter-1
+    name: LRM Hunter 1
+    description: Long-range ordnance. Takes its time to lock, then hunts.
+    mass: 10
+    load-time: 1.5
+    lifespan: 7.3
+    initial-speed: 75
+    acceleration: 80
+    max-speed: 380
+    turn-rate: 102
+    lock-time: 1.13
+    lock-angle: 0.75
+    max-lock: 1700
+    chaff-resistance: 1.0
+    power: 52.5
+    damage-type: warhead
+    hit-points: 2
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 35
+    blast-radius: 25
+    model-name: lrm-hunter
+    model-size: 2.4
+    trail-lifetime: 0.9
+    trail-scale: 0.5
+    trail-color: "ffd9a0ff"
+  - id: lrm-hunter-2
+    name: LRM Hunter 2
+    description: Long-range ordnance. Takes its time to lock, then hunts.
+    mass: 10
+    load-time: 1.5
+    lifespan: 7.7
+    initial-speed: 75
+    acceleration: 80
+    max-speed: 380
+    turn-rate: 116
+    lock-time: 0.94
+    lock-angle: 1.0
+    max-lock: 1800
+    chaff-resistance: 1.5
+    power: 60
+    damage-type: warhead
+    hit-points: 2
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 40
+    blast-radius: 25
+    model-name: lrm-hunter
+    model-size: 2.4
+    trail-lifetime: 0.9
+    trail-scale: 0.5
+    trail-color: "ffd9a0ff"
+  - id: lrm-hunter-3
+    name: LRM Hunter 3
+    description: Long-range ordnance. Takes its time to lock, then hunts.
+    mass: 10
+    load-time: 1.5
+    lifespan: 8
+    initial-speed: 75
+    acceleration: 80
+    max-speed: 380
+    turn-rate: 131
+    lock-time: 0.75
+    lock-angle: 1.25
+    max-lock: 1900
+    chaff-resistance: 2.0
+    power: 67.5
+    damage-type: warhead
+    hit-points: 2
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 45
+    blast-radius: 25
+    model-name: lrm-hunter
+    model-size: 2.4
+    trail-lifetime: 0.9
+    trail-scale: 0.5
+    trail-color: "ffd9a0ff"
+  # LRM Killer 1/2 (weapon-ids 74/75 rack): slow, tough to shoot down, and three times as hard on shields and capital ships
+  # (the disruptor row). In Allegiance it needs no lock: whatever its pilot has targeted, wherever that is, it goes for.
+  # Here that is a lock of a tenth of a second with a cone that is a whole sphere.
+  - id: lrm-killer-1
+    name: LRM Killer 1
+    description: Long-range ordnance against shields and big ships. Locks at once, in any direction.
+    mass: 10
+    load-time: 3.0
+    lifespan: 10.7
+    initial-speed: 110
+    acceleration: 30
+    max-speed: 235
+    turn-rate: 69
+    lock-time: 0.1
+    lock-angle: 3.1416
+    max-lock: 1750
+    chaff-resistance: 3.0
+    power: 90
+    damage-type: disruptor
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 60
+    blast-radius: 25
+    model-name: lrm-killer
+    model-size: 3.0
+    trail-lifetime: 0.9
+    trail-scale: 0.5
+    trail-color: "b0a0ffff"
+  - id: lrm-killer-2
+    name: LRM Killer 2
+    description: Long-range ordnance against shields and big ships. Locks at once, in any direction.
+    mass: 10
+    load-time: 3.0
+    lifespan: 10.7
+    initial-speed: 110
+    acceleration: 36.7
+    max-speed: 280
+    turn-rate: 78
+    lock-time: 0.1
+    lock-angle: 3.1416
+    max-lock: 2000
+    chaff-resistance: 4.5
+    power: 112.5
+    damage-type: disruptor
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 75
+    blast-radius: 25
+    model-name: lrm-killer
+    model-size: 3.0
+    trail-lifetime: 0.9
+    trail-scale: 0.5
+    trail-color: "b0a0ffff"
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
   # The missiles only a capital ship carries (racks: launchers.yaml). Their mass is what a round takes of the hull's
@@ -1228,6 +1374,56 @@ mines:
     arm-delay: 0.5
     signature: 1.0
 
+  # ---- Tactical (#140, ac_20.igc) ----
+  # EMP Mine 1/2 — twice a Prox Mine's width, and it drains shields only (the emp row). Shares the one mine dispenser.
+  - id: emp-mine-1
+    name: EMP Mine
+    description: Minefield that strips shields and leaves hulls alone. Arms after 1s.
+    cargo-id: 15
+    charges-per-pack: 1
+    glyph: "◊"
+    mass: 1
+    load-time: 5.5
+    model-name: emp-mine
+    lifespan: 18
+    endurance: 375
+    power: 37.5
+    damage-type: emp
+    cloud-radius: 160
+    cloud-count: 64
+    arm-delay: 1
+    signature: 1.0
+  - id: emp-mine-2
+    name: EMP Mine 2
+    description: Minefield that strips shields and leaves hulls alone. Arms after 1s.
+    mass: 1
+    load-time: 5.5
+    model-name: emp-mine
+    lifespan: 21
+    endurance: 450
+    power: 45
+    damage-type: emp
+    cloud-radius: 200
+    cloud-count: 64
+    arm-delay: 1
+    signature: 1.0
+  # Caltrop Mine — the field a Caltrop Layer lays (drones.yaml): as wide as an EMP field and there for ten minutes. IGC's
+  # signature is 0.25 against a Prox Mine's 0.15, so it is seen from that much farther.
+  - id: caltrop-mine
+    name: Caltrop Mine
+    description: Large, lasting minefield laid by a drone.
+    mass: 1
+    load-time: 5.5
+    model-name: prox-mine
+    lifespan: 600
+    endurance: 300
+    power: 60
+    damage-type: mine
+    cloud-radius: 160
+    cloud-count: 64
+    arm-delay: 1
+    signature: 1.67
+
 chaffs:
   # Anchors `sensor-decoy` -> `counter-1` (IGC chaff-strength x2/3), IGC-exact model (acs40). Tiers
   # 2/3 author NO cargo-id/glyph/charges-per-pack (see mines: comment above — same tier-neutral-cargo
@@ -1443,6 +1639,49 @@ probes:
     defense-type: probe
     hit-radius: 3
     signature: 10
+  # ---- Tactical (#140, ac_20.igc) ----
+  # Tower drones — armed probes a Tower Layer sets down (drones.yaml). They shoot at the nearest enemy ship their team sees
+  # within sight-radius, for twenty minutes. Their guns are the projectile's (projectiles.yaml), burst-time apart.
+  - id: tower-ac
+    name: Tower AC
+    description: Static AutoCannon tower.
+    mass: 1
+    load-time: 5.5
+    model-name: tower-drone
+    model-size: 10
+    lifespan: 1200
+    sight-radius: 1200
+    hit-points: 200
+    defense-type: probe
+    hit-radius: 5
+    signature: 2.5           # IGC 0.75 against the EWS Probe's 0.3
+    abilities: [shoot-ships]
+    projectile-id: tower-ac-bolt
+    burst-time: 0.2
+    accuracy: 1
+    dispersion: 0.01
+    ammo: -1
+    arm-delay: 1
+  - id: tower-sc
+    name: Tower SC
+    description: Static SkyCap tower. Its shots burst.
+    mass: 1
+    load-time: 5.5
+    model-name: tower-drone
+    model-size: 10
+    lifespan: 1200
+    sight-radius: 1600
+    hit-points: 200
+    defense-type: probe
+    hit-radius: 5
+    signature: 2.5
+    abilities: [shoot-ships]
+    projectile-id: tower-sc-bolt
+    burst-time: 0.5
+    accuracy: 1
+    dispersion: 0
+    ammo: -1
+    arm-delay: 1
 
 fuels:
   # Auxiliary afterburner fuel carried in the hold. Pure cargo (nothing is fired or deployed):

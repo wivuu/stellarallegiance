@@ -242,7 +242,7 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // and Garrison ones (#141) after those (50-68), then the Expansion (#139, 69-94) and the capital ships and their weapons
 // (#142, 95-110).
 Check(
-    content.Developments.Count == 112
+    content.Developments.Count == 137
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -279,7 +279,7 @@ Check(
         && content.Developments[39].Id == "dev-ripcord"
         && content.Developments[40].Id == "dev-missile-damage-1"
         && content.Developments[49].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, 69-94 Expansion, 95-110 capital ships and heavy weapons)",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, then Expansion, Tactical, then capital ships)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 

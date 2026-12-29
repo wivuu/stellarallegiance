@@ -20,6 +20,7 @@ is the hands-on reference for the content files that define what a ship *is* and
 | `launchers.yaml` | missile racks + chaff/mine/probe dispensers: magazine (`amount`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
 | `expendables.yaml` | the payloads a launcher fires: missiles/mines/decoys/probes — ballistics, `mass`, `cargo-id`, `can-damage-base` — plus `fuels:` (fuel pods) and `ammo-packs:` (both pure cargo, no launcher; auto-load into the tank/magazine when it runs dry; at most ONE ammo-pack entry — ContentValidator refuses a second) | `cargo-id` (dispensed kinds) |
 | `equipment.yaml` | the shield/afterburner/cloak PARTS a hull's `allowed-parts` may pick from — one per-ship slot each, no payload cost | `EquipmentDef.EquipmentId` (catalog position) |
+| `drones.yaml` | the drones the commander buys besides miner and constructor (layers, carriers): price, build time, techs, the hull it flies (`hull-id`), what it lays | list position |
 | `stations.yaml` | bases/garrisons (`base-type-id`) — see `hardpoints` skill for their docking nodes | `base-type-id` |
 
 The manifest `core.manifest.yaml` lists which files load; bump its `version:` when adding a file.
@@ -44,6 +45,10 @@ table blindly after edits):
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
 | 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side / 2-Side 2 Resonator | launchers | see file |
+| 66/67 · 68/69/70 | EW Sniper 1/2 · EW Utl Cannon 1/2/3 — the stealth hulls' energy guns (`stealth-gun`; shots ignore the ship's speed) | weapons | 2 |
+| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (locks in any direction at once) — stealth hulls, bombers, Gunship | launchers | 4 |
+| 76/77 | EMP Mine dispensers 1/2 (cargo-id 15; only hulls that accept `emp-mine`: scouts and stealth fighters) | launchers | 0 |
+| 78 · 79 · 106 | Tower AC · Tower SC · Caltrop Mine — what the layer drones set down (`drones.yaml`; no cargo-id, so no pilot loads them) | launchers | 0 |
 | 80/81/82 · 83 | PW SkyCap 1/2/3 · PW LongTom — the capital ships' exploding guns | weapons | 1 · 2 |
 | 84 | EW SkyRip — the Devastator's energy gun (**`can-damage-base`**) | weapons | 2 |
 | 85/86 · 87/88/89 · 92/93 | LRM Killer Swarm 1/2 (salvo of 5) · XRM Hunter Killer 1/2/3 · XRM Torpedo 1/2 (salvo of 2) — the capital racks against ships | launchers | see file |
@@ -127,7 +132,7 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Mechanic | Keys | File |
 |----------|------|------|
 | Gun shot that explodes (SkyCap, LongTom, SkyRip) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
-| Shot that ignores its ship's speed (SkyRip) | `ignore-ship-velocity: true` | projectiles |
+| Shot that ignores its ship's speed (SkyRip, the stealth guns) | `ignore-ship-velocity: true` | projectiles |
 | Salvo (Killer Swarm 5, Torpedo 2) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
 | Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles) | expendables |
 | Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |

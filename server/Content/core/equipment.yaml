@@ -6,7 +6,7 @@
 # requires (Allegiance's TryToBuyParts rule — a research-locked part is never handed out free).
 # Equipment costs NO payload, but `mass` makes the ship heavier in flight (world.yaml load-mass-scale). Each part
 # projects to a runtime EquipmentDef whose id is its position in this file's order — shields, then
-# afterburners, then cloaks (0-8, 9-17, 18-20) — so APPEND within a section, never reorder.
+# afterburners, then cloaks (0-8, 9-17, 18-22) — and no code or test may rely on the number: look parts up by id.
 #
 # Iron Coalition equipment (ac_20.igc), translated with the rules the hulls and guns already use:
 #   - shields: max-strength AND regen-rate = IGC maxStrength / regeneration × 0.342857 (= 12/35, the
@@ -27,10 +27,7 @@
 # shipIGC.h:270. Authoring one here would make it live (an additive per-ship bias).
 #
 # Not ported:
-#   - Sig Cloak 2 (110/s, 0.45) and 3 (105/s, 0.50): researched at the Tactical base, which the
-#     game doesn't have yet — so Sig Cloak 1 is the top tier here.
-# The Scout's cloak slot is a deliberate stand-in: in ac_20 no ported Iron hull can cloak (only the
-# unported Stealth Fighter can), so the Scouts carry Sig Cloak 1 and the Hvy Cloaks until the stealth hulls land.
+# The Scouts' cloak slot is ours: in ac_20 only the stealth hulls (and a few capital ships) can cloak.
 #
 # Tier succession mirrors the gun lines: each non-top tier carries obsoleted-by-techs (the next tier's
 # tech — once owned the hangar hides this tier) + successor-part-id (what an equipped tier migrates
@@ -273,8 +270,7 @@ afterburners:
     required-techs: [retro-booster, hvy-scout]
 
 cloaks:
-  # ---- Sig Cloak 1 (id 18) — an Iron starting tech. Top tier here (Sig Cloak 2/3 not ported, see
-  # the header). A full 1440-energy Scout pool (1200 × Iron's 1.2) lasts ~26 s cloaked against its
+  # ---- Sig Cloak 1/2/3 (ids 18-20) — tier 1 is an Iron starting tech; 2 and 3 are researched at the Tactical. A full 1440-energy Scout pool (1200 × Iron's 1.2) lasts ~26 s cloaked against its
   # 60/s recharge. ----
   - id: sig-cloak-1
     name: Sig Cloak 1
@@ -286,8 +282,34 @@ cloaks:
     on-rate: 0.15              # full cloak in 6.7 s
     off-rate: 0.25
     required-capabilities: [base]
+    obsoleted-by-techs: [sig-cloak-2]
+    successor-part-id: sig-cloak-2
+  - id: sig-cloak-2
+    name: Sig Cloak 2
+    description: "Cloaking device"
+    model-name: sig-cloak
+    mass: 3
+    energy-consumption: 110
+    max-cloaking: 0.45
+    on-rate: 0.15
+    off-rate: 0.25
+    required-capabilities: [base]
+    required-techs: [sig-cloak-2]
+    obsoleted-by-techs: [sig-cloak-3]
+    successor-part-id: sig-cloak-3
+  - id: sig-cloak-3
+    name: Sig Cloak 3
+    description: "Cloaking device"
+    model-name: sig-cloak
+    mass: 3
+    energy-consumption: 105
+    max-cloaking: 0.5
+    on-rate: 0.15
+    off-rate: 0.25
+    required-capabilities: [base]
+    required-techs: [sig-cloak-3]
 
-  # ---- Hvy Cloak 1/2 (ids 19-20) — hides far better than the Sig Cloak and empties the pool far faster: a full
+  # ---- Hvy Cloak 1/2 (ids 21-22) — hides far better than the Sig Cloak and empties the pool far faster: a full
   # 1440-energy Scout lasts ~10 s (tier 2: 12 s). Iron starts with tier 1 (factions/iron-coalition.yaml);
   # tier 2 is researched at the Garrison (Str). A line of its own, not the Sig Cloak's next tier: owning it never replaces a fitted Sig Cloak. ----
   - id: hvy-cloak-1

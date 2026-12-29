@@ -60,6 +60,7 @@ public sealed partial class Simulation
         public uint MoveSector;
         public Vec3 MovePos;
         public bool MoveFromEntry; // true = a sector order (enter via the gate) vs a literal waypoint
+        public bool LayThere; // a layer: MovePos is where it lays its mine or tower
     }
 
     // Kill-switch mirroring MinersEnabled: false stops buys + the brain. Default ON.
@@ -531,18 +532,24 @@ public sealed partial class Simulation
         int first = ConstructorClassId;
         if (first < 0)
             return;
+        World.BaseSite? at = TeamHoldsBase(slot.Team, slot.LaunchBaseId)
+            ? World.BaseById(slot.LaunchBaseId)
+            : ResolveConstructorLaunchBase(slot.Team, 0);
+        LaunchSlotShip(slot, BestHullOf(slot.Team, (byte)first), at, tick);
+    }
+
+    // Put the drone of a finished order into space at `at`.
+    private void LaunchSlotShip(ConstructorSlot slot, byte cls, World.BaseSite? at, uint tick)
+    {
         var s = new ShipSim
         {
             ShipId = _nextShipId++,
             OwnerClientId = -1,
             Team = slot.Team,
-            Class = BestHullOf(slot.Team, (byte)first), // Simulation.Successors.cs
+            Class = cls,
             Kind = ShipKind.Constructor,
             Alive = true,
         };
-        World.BaseSite? at = TeamHoldsBase(slot.Team, slot.LaunchBaseId)
-            ? World.BaseById(slot.LaunchBaseId)
-            : ResolveConstructorLaunchBase(slot.Team, 0);
         PlaceAtBase(s, World.ShipRadius + 6f, tick, at);
         // The class's DefaultEquipment (no hangar, no tier migration): flight stats + signature bias.
         // Drones launch with an empty shield pool that regenerates (MiningTest §29 relies on it) and
@@ -673,6 +680,10 @@ public sealed partial class Simulation
                     }
                     break;
                 }
+                case ConstructorState.MoveTo:
+                    if (slot.LayThere)
+                        TryLay(slot, s, tick);
+                    break;
                 case ConstructorState.Building:
                     if (tick - slot.PhaseStartTick >= BuildTicksFor(slot.BuildStationTypeId))
                         CompleteConstruction(slot, tick);
@@ -738,10 +749,7 @@ public sealed partial class Simulation
     private void RetireConstructor(ConstructorSlot slot)
     {
         if (slot.Ship is ShipSim s)
-        {
-            _ships.Remove(s.ShipId);
-            _order.Remove(s);
-        }
+            RemoveShipNow(s, GoneClean); // used up, not shot down
         _constructors.Remove(slot);
         Events.ConstructorChanged = true;
     }
@@ -939,7 +947,8 @@ public sealed partial class Simulation
                     slot.MovePos = myPos;
                     slot.MoveFromEntry = false;
                 }
-                return Approach(slot.MovePos, World.ShipRadius + 6f);
+                // Turn first, like at a gate: with the throttle open it could circle the point for good.
+                return AlignGated(Approach(slot.MovePos, World.ShipRadius + 6f), slot.MovePos);
             }
             case ConstructorState.Aligning:
             {
@@ -1014,6 +1023,12 @@ public sealed partial class Simulation
     )
     {
         void Notice(string t) => Events.OrderNotices.Add((cid, t));
+
+        if (DroneOf(slot) is { Product: BuildProduct.Layer } layer)
+        {
+            Notice(ApplyLayerOrder(slot, layer, targetKind, sector, pos));
+            return;
+        }
 
         // Once the sphere phase has begun the drone is committed to that asteroid.
         if (slot.State is ConstructorState.Sinking or ConstructorState.Building)
@@ -1101,6 +1116,7 @@ public sealed partial class Simulation
         {
             slot.TargetRockId = 0;
             slot.MoveFromEntry = false;
+            slot.LayThere = false;
             slot.State = ConstructorState.Idle;
             // Idle holds HERE (see ConstructorExecute) — a released drone sits where it is
             // instead of trekking back to its launch garrison.

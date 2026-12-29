@@ -291,7 +291,9 @@ public sealed class BoltRenderer
         Vector3 aim = ShipMath.ToGodot(dir);
         Vector3 vel = ShipMath.ToGodot(weapon.ShotVelocity(dir, default));
         AddBolt(muzzle, vel, aim, sector, shot.ProbeId, shot.Team, ShotMaskLeadSec(), weapon);
-        FlashAt(_probes.Nodes.GetValueOrDefault(shot.ProbeId), muzzle, aim, weapon);
+        // The shot starts at the tower's middle, as the server has it; only the flash is at a barrel.
+        if (_probes.Nodes.TryGetValue(shot.ProbeId, out var tower))
+            FlashAt(tower, tower.Fire(aim, muzzle), aim, weapon);
     }
 
     // The LOCAL gunner's own turret prediction produced a shot (TurretController). Like SpawnLocalBolt

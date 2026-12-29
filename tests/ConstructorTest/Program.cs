@@ -400,6 +400,158 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     Check(Credits() == 1000, "a drone waits for its research", "a drone was sold without its research");
 }
 
+// ---- Scenario 1g: a layer drone sets down its mine or tower where it is ordered, and is gone ------
+{
+    var (sim, world) = NewSim();
+    sim.AttributesEnabled = true;
+    var gate = world.Alephs.First(g => g.SectorId == world.Bases.First(b => b.Team == 0).SectorId);
+    Vec3 mouth = gate.Pos * (-1f / gate.Pos.Length()); // toward the sector's centre
+    WeaponDef Load(uint id) => sim.Content.Weapons.Single(w => w.WeaponId == id);
+    var said = new List<string>();
+    var gone = new List<(ulong Id, byte Reason)>();
+    void Step()
+    {
+        world.TeamStates[0].Credits = 1000;
+        sim.Step();
+        gone.AddRange(sim.Events.Deaths);
+        said.AddRange(sim.Events.ConstructorNotices.Select(n => n.Text));
+        said.AddRange(sim.Events.OrderNotices.Select(n => n.Text));
+    }
+    Simulation.ShipSim Launch(string id)
+    {
+        int index = sim.Content.Drones.ToList().FindIndex(d => d.Id == id);
+        sim.EnqueueDroneBuy(0, (byte)index, 0);
+        for (int i = 0; i < 1300 && ConstructorShip(sim) is null; i++)
+            Step();
+        return ConstructorShip(sim) ?? throw new Exception($"the {id} never launched");
+    }
+    void Order(Simulation.ShipSim s, byte kind, uint sector, Vec3 pos, ulong target = 0)
+    {
+        sim.EnqueueCommandOrder(50, "Tester", 0, s.ShipId, kind, target, sector, pos);
+        Step();
+    }
+    // Fly on until it has laid its load (its row leaves the roster).
+    int StepsToLay()
+    {
+        int steps = 0;
+        while (sim.ConstructorSlotsView().Count > 0 && steps++ < 9000)
+            Step();
+        return steps;
+    }
+
+    var caltrop = Launch("caltrop-layer-drone");
+    Check(
+        ConstructorState(sim) == "Idle"
+            && sim.Content.Ships.First(h => h.ClassId == caltrop.Class).Name == "Caltrop Layer"
+            && sim.ConstructorCount(0) == 0,
+        "a layer launches in its own hull and waits for an order",
+        $"layer launch wrong ({ConstructorState(sim)}, class {caltrop.Class})"
+    );
+    Order(caltrop, 2, 0, default, world.Asteroids[0].Id);
+    Check(
+        ConstructorState(sim) == "Idle" && said.Any(t => t.Contains("a point, a gate or a sector only")),
+        "a layer refuses an asteroid",
+        $"layer took a rock order ({ConstructorState(sim)})"
+    );
+    Order(caltrop, 4, caltrop.SectorId, default);
+    for (int i = 0; i < 300; i++)
+        Step();
+    Check(
+        ConstructorState(sim) == "MoveTo" && sim.Minefields.Count == 0,
+        "sent to a sector, a layer waits there and lays nothing",
+        $"sector order wrong ({ConstructorState(sim)}, {sim.Minefields.Count} fields)"
+    );
+
+    Order(caltrop, 3, gate.SectorId, gate.Pos + new Vec3(20f, 0f, 0f));
+    int took = StepsToLay();
+    var field = sim.Minefields.SingleOrDefault();
+    var mine = Load(106);
+    Check(
+        field is { WeaponId: 106, Team: 0, OwnerClientId: -1 }
+            && field.SectorId == gate.SectorId
+            && (field.Center - (gate.Pos + mouth * mine.MineCloudRadius)).Length() < 1f
+            && !sim.Ships.Any(s => s.ShipId == caltrop.ShipId)
+            && gone.Contains((caltrop.ShipId, Simulation.GoneClean)),
+        $"ordered onto a gate, the minefield lies right in front of its mouth and the drone is used up, which clients are told ({took / 30} s)",
+        $"field wrong ({sim.Minefields.Count} fields, {(field is null ? 0f : (field.Center - gate.Pos).Length())} u from the gate, state {ConstructorState(sim)})"
+    );
+
+    var tower = Launch("tower-ac-layer");
+    Order(tower, 3, gate.SectorId, gate.Pos);
+    StepsToLay();
+    var gun = Load(78);
+    var laid = sim.Probes.SingleOrDefault();
+    Vec3 off = (laid?.Pos ?? default) - gate.Pos;
+    float side = MathF.Acos(Vec3.Dot(off, mouth) / off.Length()) * 180f / MathF.PI;
+    Check(
+        laid is { WeaponId: 78, Team: 0 }
+            && off.Length() < gun.Reach()
+            && off.Length() > gun.Reach() * 0.6f
+            && side is > 40f and < 95f,
+        $"ordered onto a gate, a tower stands beside the way out with the gate in reach ({off.Length():0} of {gun.Reach():0} u, {side:0} degrees off)",
+        $"tower wrong ({sim.Probes.Count} probes, {off.Length()} u, {side} degrees)"
+    );
+
+    if (laid is not null)
+    {
+        sim.EnqueueJoin(7, 1, FlightModel.ClassScout, [], 0, null, null);
+        Step();
+        var enemy = sim.Ships.First(s => s.OwnerClientId == 7);
+        enemy.SectorId = laid.SectorId;
+        enemy.State.Pos = laid.Pos + mouth * 150f;
+        enemy.State.Vel = default;
+        float full = enemy.Health + enemy.Shield;
+        for (int i = 0; i < 90; i++)
+            Step();
+        Check(
+            enemy.Health + enemy.Shield < full && laid.Exposed,
+            "a tower shoots an enemy that comes near",
+            $"the tower did nothing (hull and shield {full} -> {enemy.Health + enemy.Shield})"
+        );
+    }
+
+    // Coming in at an angle and at speed, it must not circle the spot.
+    var fast = Launch("tower-ac-layer");
+    Vec3 spot = fast.State.Pos + new Vec3(0f, 700f, 0f);
+    Order(fast, 3, fast.SectorId, spot);
+    fast.State.Pos = spot + new Vec3(40f, 0f, 0f); // flown straight at, it circles for good from here
+    fast.State.Rot = Quat.Identity;
+    fast.State.Vel = new Vec3(0f, 0f, fast.Stats.MaxSpeed);
+    int circling = StepsToLay();
+    Check(
+        circling < 1200,
+        $"a layer that flies past its spot turns back and lays ({circling / 30} s)",
+        "the layer circles its spot"
+    );
+
+    // A spot inside a rock can't be flown to: the load goes next to it.
+    var rock = world.Asteroids.First(r => r.SectorId == gate.SectorId);
+    var second = Launch("tower-ac-layer");
+    Order(second, 3, rock.SectorId, rock.Pos);
+    StepsToLay();
+    float gap = sim.Probes.Count == 3 ? (sim.Probes[2].Pos - rock.Pos).Length() - world.RockCurrentRadius(rock.Id) : -1f;
+    Check(
+        gap is > 0f and < 60f,
+        $"ordered into a rock, a tower stands beside it ({gap:0} u away)",
+        $"tower in a rock: gap {gap}"
+    );
+
+    // Shot down on the way, nothing is laid and the wreck does not stay in space.
+    var third = Launch("tower-ac-layer");
+    third.Health = 0f;
+    said.Clear();
+    Step();
+    Step();
+    Check(
+        sim.ConstructorSlotsView().Count == 0
+            && !sim.Ships.Any(s => s.ShipId == third.ShipId)
+            && sim.Probes.Count == 3
+            && said.Contains("Tower AC Layer destroyed."),
+        "a layer that is shot down is gone and its team is told",
+        $"dead layer: {sim.ConstructorSlotsView().Count} orders, in space {sim.Ships.Any(s => s.ShipId == third.ShipId)}, said [{string.Join(" | ", said)}]"
+    );
+}
+
 // ---- Scenario 2: order to a Regolith rock → base appears, drone consumed ------------------------
 {
     var (sim, world) = NewSim();

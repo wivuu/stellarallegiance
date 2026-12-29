@@ -275,6 +275,21 @@ hull can launch from.
   - `tests/ConstructorTest` — scenario 1f
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Build Tab]]
 
+### Layer Drone (Tower & Caltrop)
+A drone of the [[Drone Catalog]] that sets down **one tower or one minefield** where the commander orders it and is used
+up. It launches as a `ShipKind.Constructor` in its own hull (`tower-layer`, `caltrop-layer`) and waits near its base. A
+**point order** is where it lays; a **sector order** only sends it there to wait; rocks, bases and ships are refused.
+Ordered **onto a gate** (within the funnel's radius; the F3 map sends the gate's own position when a layer is clicked onto
+one), a minefield lies in front of the mouth with its edge at the gate, and a tower stands off to the side of the way out
+with the gate at 80% of its gun's reach. A spot inside a rock or base moves out of it (`ClearOfObstacles`). Nobody is
+credited with a layer's kills. Not taken over from Allegiance: a damaged layer does not run home to repair.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Sim/Simulation.Drones.cs` — `SpawnLayer`, `ApplyLayerOrder`, `LayingSpot`, `TryLay`; `PlaceProbe` / `PlaceMinefield` are shared with the ships' dispensers
+  - `client/scripts/SectorOverview.cs` — `GateAt`; `client/scripts/ProbeView.cs` — `Fire` turns a tower to its target
+  - `tests/ConstructorTest` — scenario 1g
+- **Related:** [[Recon Probe]], [[Minefield]], [[Commander orders / F3 select-and-command]]
+
 ### Carrier
 A ship that others land on and ripcord to (`HullRoles.Carrier`, from the hull ability `is-carrier`). The Carrier and Enh
 Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by players from a Shipyard.
@@ -543,7 +558,7 @@ size (256 / 512 / 768).
 Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
 (`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
-An **armed probe** (one that authors a `projectile-id`; none in stock yet) also shoots: from `arm-delay` on, every
+An **armed probe** (one that authors a `projectile-id`: Tower AC and Tower SC, set down by a [[Layer Drone (Tower & Caltrop)]]) also shoots: from `arm-delay` on, every
 `burst-time`, at the closest enemy its team sees within reach. Its `shoot-ships` / `shoot-missiles` /
 `shoot-stations` abilities say what at (stations first, and an exploding shot prefers missiles to ships), and
 `shoot-only-target` limits it to what its pilot had targeted when dropping it. `accuracy` is how much of the target's

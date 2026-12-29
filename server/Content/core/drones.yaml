@@ -1,17 +1,56 @@
-# =====================================================================
-#  drones.yaml — the team drones the commander buys in the Build tab, besides the miner and the constructor.
-#  pilot: carrier = a ship others land on and ripcord to (Simulation.Carriers.cs). No pilot can launch a hull that a
-#  drone flies. A drone's place in this file is its index on the wire.
-# =====================================================================
+# Drones — the AI ships the commander buys in the Build tab, besides the miner and the constructor (their hulls in
+# hulls.yaml are all there is to those). An entry is what is bought: the price, the build time in the base's queue and the
+# techs it needs. hull-id is the ship it flies, whose class-id makes it a drone hull: no pilot can launch it.
+# A drone can be bought at every base its hull can launch from (launch-station-classes).
+#
+# pilot: what it does once it is out.
+#   layer   - lays its deployed-expendable-id (a mine or probe that a launcher in launchers.yaml carries) where the
+#             commander orders it, and is used up.
+#   carrier - a ship others land on and ripcord to (Simulation.Carriers.cs).
+# The Build tab lists them in this order, and an entry's position is its number on the wire.
+#
+# Prices are IGC's on the Miner's scale: ours costs 400 where IGC's costs 3500, so x400/3500 (research is x0.06).
+# Build times are IGC's 90 s in the proportion the stations have (120 s -> 50).
 drones:
+  # ---- Tactical (#140, ac_20.igc) ----
+  # Both towers and the minefield can be had from the start except the Tower SC, which the Tactical researches.
+  - id: tower-ac-layer
+    name: Tower AC Layer
+    description: "Sets down a tower that fires an AutoCannon at every enemy ship in reach. One use."
+    price: 114
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: tower-layer
+    deployed-expendable-id: tower-ac
+    required-capabilities: [base]
+  - id: tower-sc-layer
+    name: Tower SC Layer
+    description: "Sets down a tower with a SkyCap: slower than the AutoCannon, but its shots burst and fly twice as fast. One use."
+    price: 171
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: tower-layer
+    deployed-expendable-id: tower-sc
+    required-capabilities: [base]
+    required-techs: [tower-sc]
+  - id: caltrop-layer-drone
+    name: Caltrop Layer
+    description: "Lays a large minefield that lasts ten minutes. Made for closing a gate. One use."
+    price: 171
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: caltrop-layer
+    deployed-expendable-id: caltrop-mine
+    required-capabilities: [base]
+
   # ---- Carriers (#142, ac_20.igc) ----
-  # IGC sells both at 4000 (x0.06). A drone bought or repaired after the research is an Enh Carrier.
+  # IGC sells both at 4000, a little more than a Miner. A drone bought or repaired after the research is an Enh Carrier.
   - id: carrier-drone
     name: Carrier
     description: "A mobile repair and rearm deck. Light ships land in its bay, scouts and fighters can ripcord to it. It is unarmed and goes where the commander sends it."
     pilot: carrier
     hull-id: carrier
-    price: 240
+    price: 457
     build-time-seconds: 60
     required-capabilities: [base]
     obsoleted-by-techs: [enh-carrier]
@@ -20,7 +59,7 @@ drones:
     description: "A faster, tougher and quieter Carrier, with more energy for the ships that ripcord to it."
     pilot: carrier
     hull-id: enh-carrier
-    price: 240
+    price: 457
     build-time-seconds: 60
     required-capabilities: [base]
     required-techs: [enh-carrier]

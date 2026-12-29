@@ -1057,17 +1057,45 @@ public partial class SectorOverview : Node3D
                 SendAndSupersede(subject, kind, id, sector: 0, pos: Vector3.Zero, newRock: rock);
             }
         }
-        else if (TryGridPoint(cam, point, out Vector3 world))
+        else
+        {
+            // A layer ordered onto a gate closes or guards it (the server picks the spot), so it is sent the gate's
+            // own position; anyone else goes to the point on the grid.
+            Vector3? grid = TryGridPoint(cam, point, out Vector3 world) ? world : null;
+            Vector3? gate = GateAt(cam, point);
             foreach (ulong subject in subjects)
-                SendAndSupersede(
-                    subject,
-                    targetKind: 3,
-                    targetId: 0,
-                    sector: _world.ViewSector,
-                    pos: world,
-                    newPoint: (_world.ViewSector, world)
-                );
+                if ((IsLayer(subject) ? gate ?? grid : grid) is { } to)
+                    SendAndSupersede(
+                        subject,
+                        targetKind: 3,
+                        targetId: 0,
+                        sector: _world.ViewSector,
+                        pos: to,
+                        newPoint: (_world.ViewSector, to)
+                    );
+        }
         return true;
+    }
+
+    // One of our drones that lays a minefield or a tower?
+    private bool IsLayer(ulong shipId) =>
+        _world.TeamState.DroneIndexForShip(shipId) is byte drone
+        && GetNodeOrNull<DefRegistry>("../DefRegistry")?.GetDrone(drone)?.Product == BuildProduct.Layer;
+
+    // The gate under the cursor, if there is one.
+    private Vector3? GateAt(Camera3D cam, Vector2 point)
+    {
+        Vector3? best = null;
+        float bestSq = PickRadiusPx * PickRadiusPx;
+        foreach (var (pos, _, _) in _world.Alephs.Visible())
+        {
+            if (cam.IsPositionBehind(pos))
+                continue;
+            float sq = (cam.UnprojectPosition(pos) - point).LengthSquared();
+            if (sq < bestSq)
+                (best, bestSq) = (pos, sq);
+        }
+        return best;
     }
 
     // Send one MsgOrder frame to `subject` and update its client-side ordered-point/rock intent
