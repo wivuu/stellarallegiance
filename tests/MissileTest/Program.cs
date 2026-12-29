@@ -29,7 +29,7 @@
 //       steers (low turn-rate) onto an off-boresight target and hits it.
 //   19. Salvo: a rack with a launch count fires that many rounds at once, fanned out, and what is left of a
 //       magazine that has fewer.
-//   19b. A Frigate brings down an unshielded garrison with its four Tactical Nukes, and its chaff comes out behind the hull.
+//   19b. One Frigate's Tactical Nukes bring down a garrison of either tier, shield and all, and its chaff comes out behind the hull.
 //   20. Shot down: enemy fire takes a missile's hit points and sets it off where it is; its own side's shots pass it.
 //   21. Enemy missiles that meet destroy each other; two of the same side fly on.
 //   18. SRM Dumbfire is non-siege: never locks a base lock id, and an unlocked launch at a base
@@ -1553,21 +1553,25 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
 }
 
 // ---- 19b. Capital ships: a Frigate's nukes, and chaff that clears a long hull ------------------------
+// As in Allegiance, one Frigate that is left alone destroys a garrison. Everything that helps the station is on: its
+// shield, its repair and Iron's +15%.
+foreach (byte tier in new byte[] { 0, 4 }) // Garrison, Garrison (Str)
 {
     var content = ContentLoader.Load(stockPath, worldPath);
     foreach (string t in new[] { "shipyard-1", "medium-class" })
         content.Start.BaseTechs.Add(t);
-    var world = new World(190, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
+    var world = new World(190, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships, baseDefs: content.Bases);
     var sim = new Simulation(world, content)
     {
         PigsEnabled = false,
         MinersEnabled = false,
-        ShieldsEnabled = false,
-        AttributesEnabled = false,
         FogEnabled = false,
     };
     sim.StartMatch();
     int enemy = world.Bases.FindIndex(b => b.Team == 1);
+    world.Bases[enemy] = world.Bases[enemy] with { BaseTypeId = tier };
+    world.BaseHealth[enemy] = world.BaseMaxHealthOf(tier, 1);
+    world.BaseShield[enemy] = world.BaseMaxShieldOf(tier, 1);
     world.CreateBase(0, 3, world.Bases.First(b => b.Team == 0).SectorId, new Vec3(0f, 3000f, 0f));
     world.TeamStates[0].Credits = 100000;
     sim.EnqueueJoin(1, team: 0, cls: 30);
@@ -1589,18 +1593,21 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
         $"decoy {frigate.State.Pos.Z - puff.Pos.Z} u behind the middle of a {length} u hull"
     );
 
-    float before = world.BaseHealth[enemy];
+    float shield = world.BaseShield[enemy];
+    float hull = world.BaseHealth[enemy];
     int rounds = frigate.MissileAmmo;
     ulong lockId = GameContent.BaseLockId(world.Bases[enemy].Id);
-    for (int i = 0; i < 90 * 30 && world.BaseHealth[enemy] > 0f; i++)
+    int ticks = 0;
+    for (; ticks < 90 * 30 && world.BaseHealth[enemy] > 0f; ticks++)
     {
         frigate.HeldInput = new ShipInputState { LockTargetId = lockId, Firing2 = frigate.Locked };
         sim.Step();
     }
     Check(
-        rounds == 4 && before <= rounds * nuke.Damage && world.BaseHealth[enemy] <= 0f,
-        $"one Frigate's four nukes ({nuke.Damage} each) bring down an unshielded garrison of {before}",
-        $"garrison {before} -> {world.BaseHealth[enemy]} after {rounds - frigate.MissileAmmo} of {rounds} nukes"
+        rounds == 6 && shield > 0f && world.BaseHealth[enemy] <= 0f,
+        $"one Frigate's nukes ({rounds} x {nuke.Damage}) destroy a garrison (type {tier}) of {shield} shield and {hull} hull: "
+            + $"{rounds - frigate.MissileAmmo} launched in {ticks / 30f:0} s",
+        $"shield {world.BaseShield[enemy]}, hull {world.BaseHealth[enemy]} left after {rounds - frigate.MissileAmmo} of {rounds} nukes"
     );
 }
 
