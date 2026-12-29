@@ -3,8 +3,9 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// A small picture of a part's 3D model, for the hangar's loadout rows. Each model is photographed once, the first
-// time it is shown, and the picture is kept: the rows are rebuilt on every click.
+// A small picture of a part's 3D model, for the hangar's loadout rows. Each model is photographed once and the
+// picture is kept: the rows are rebuilt on every click. Reading a picture back holds up the frame, so RenderWarmup
+// takes them all behind the menus; one that is still missing is taken when it is first shown.
 public partial class PartPicture : TextureRect
 {
     public static readonly Vector2I ShownSize = new(88, 60);
@@ -36,22 +37,31 @@ public partial class PartPicture : TextureRect
     {
         if (Taken.TryGetValue(_model, out var picture))
             Texture = picture;
-        else if (GlbLoader.Load(_model) is { } part)
-            Photograph(part);
+        else
+            Photograph(_model, this);
     }
 
-    private async void Photograph(Node3D part)
+    public static void TakeAhead(string resPath, Node host)
     {
+        if (!Taken.ContainsKey(resPath))
+            Photograph(resPath, host);
+    }
+
+    // `host` = any node in the tree. If it is a picture itself, it shows the result.
+    private static async void Photograph(string model, Node host)
+    {
+        if (GlbLoader.Load(model) is not { } part)
+            return;
         var studio = new SubViewport
         {
             Size = ShownSize * Sharpness,
             OwnWorld3D = true,
             World3D = new World3D(),
             TransparentBg = true,
-            Msaa3D = Viewport.Msaa.Msaa4X,
+            Msaa3D = host.GetTree().Root.Msaa3D, // another setting would compile every pipeline again
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         };
-        AddChild(studio);
+        host.AddChild(studio);
         studio.AddChild(part);
         LoadoutPreview.AddLights(studio);
         // The parts are painted dark, for the sun outside; this lamp brings them up to the hull's brightness.
@@ -76,8 +86,8 @@ public partial class PartPicture : TextureRect
         );
         camera.Size = box.Size.Length() * part.Scale.X; // all of it, whichever way it lies; cropped below
 
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        if (!IsInstanceValid(this) || !IsInsideTree())
+        await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        if (!IsInstanceValid(host) || !host.IsInsideTree())
             return; // the row was rebuilt meanwhile; its successor takes the picture
         Image image = studio.GetTexture().GetImage();
         Rect2I filled = image?.GetUsedRect() ?? default;
@@ -85,7 +95,9 @@ public partial class PartPicture : TextureRect
         {
             image = image!.GetRegion(filled);
             image.GenerateMipmaps();
-            Texture = Taken[_model] = ImageTexture.CreateFromImage(image);
+            Taken[model] = ImageTexture.CreateFromImage(image);
+            if (host is PartPicture shown)
+                shown.Texture = Taken[model];
         }
         studio.QueueFree();
     }

@@ -350,7 +350,7 @@ public partial class TargetMarkers : Control
             return;
         }
 
-        bool tab = Input.IsActionPressed("cycle_target");
+        bool tab = Input.IsActionPressed(InputNames.CycleTarget);
         bool pressed = tab && !_tabHeld;
         _tabHeld = tab;
 
@@ -490,17 +490,17 @@ public partial class TargetMarkers : Control
         if (!InputGate.TargetInputFree)
             return;
         ulong current = _focused ?? 0;
-        if (Input.IsActionJustPressed("target_clear"))
+        if (Input.IsActionJustPressed(InputNames.TargetClear))
             SetFocus(0);
-        else if (Input.IsActionJustPressed("target_order"))
+        else if (Input.IsActionJustPressed(InputNames.TargetOrder))
             TargetMyOrder(enemies, bases);
-        else if (Input.IsActionJustPressed("target_attacker"))
+        else if (Input.IsActionJustPressed(InputNames.TargetAttacker))
         {
             GatherContacts(shooter, enemies, bases);
             var seen = _net.Awareness;
             Take(TargetPicker.Attacker(_contacts, seen.WorstAttacker, seen.NextAttacker, current));
         }
-        else if (Input.IsActionJustPressed("target_reticle"))
+        else if (Input.IsActionJustPressed(InputNames.TargetReticle))
         {
             GatherContacts(shooter, enemies, bases);
             Take(TargetPicker.UnderReticle(_contacts));
@@ -511,8 +511,8 @@ public partial class TargetMarkers : Control
                 {
                     GatherContacts(shooter, enemies, bases);
                     var step =
-                        Input.IsActionPressed("target_nearest") ? TargetStep.Nearest
-                        : Input.IsActionPressed("target_previous") ? TargetStep.Previous
+                        Input.IsActionPressed(InputNames.TargetNearest) ? TargetStep.Nearest
+                        : Input.IsActionPressed(InputNames.TargetPrevious) ? TargetStep.Previous
                         : TargetStep.Next;
                     ulong id = TargetPicker.Pick(_contacts, family, step, current);
                     if (id == 0 && family is TargetFamily.EnemyBase or TargetFamily.FriendlyBase)
@@ -615,7 +615,7 @@ public partial class TargetMarkers : Control
     {
         if (!InputGate.TargetInputFree)
             return;
-        if (Input.IsActionJustPressed("cycle_labels"))
+        if (Input.IsActionJustPressed(InputNames.CycleLabels))
         {
             bool map = SectorOverview.Active;
             var next = (UserPrefs.LabelMode)(((int)Labels + 1) % 4);
@@ -623,7 +623,7 @@ public partial class TargetMarkers : Control
             UserPrefs.SetLabels(map, next);
             Note($"{(map ? "MAP LABELS" : "LABELS")}  {next.ToString().ToUpperInvariant()}", DesignTokens.TeamAccent);
         }
-        if (Input.IsActionJustPressed("drop_order"))
+        if (Input.IsActionJustPressed(InputNames.DropOrder))
         {
             Note(_net.Order is null ? "NO ORDER" : "ORDER DROPPED", DesignTokens.Warn);
             _net.DropOrder();

@@ -11,6 +11,11 @@ using Godot;
 // patches (BeginFade) and leaves the finished base.
 public partial class BuildSphere : MeshInstance3D
 {
+    private static readonly StringName AgeParam = "age";
+    private static readonly StringName CoverParam = "cover";
+    private static readonly StringName SeamParam = "seam";
+    private static readonly StringName FadeParam = "fade";
+
     private const float FadeSeconds = 1.8f;
 
     // One shader and one material for every sphere, warmed by AssetPreloader: compiling on the first build
@@ -90,10 +95,10 @@ public partial class BuildSphere : MeshInstance3D
             return;
         }
         Scale = Vector3.One * Mathf.Max(_radius, 0.001f);
-        SetInstanceShaderParameter("age", _age);
-        SetInstanceShaderParameter("cover", _cover);
-        SetInstanceShaderParameter("seam", _seam);
-        SetInstanceShaderParameter("fade", _fade);
+        SetInstanceShaderParameter(AgeParam, _age);
+        SetInstanceShaderParameter(CoverParam, _cover);
+        SetInstanceShaderParameter(SeamParam, _seam);
+        SetInstanceShaderParameter(FadeParam, _fade);
     }
 
     private const string Code =

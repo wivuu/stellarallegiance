@@ -9,6 +9,11 @@ namespace StellarAllegiance.Ui;
 // bending off (UserPrefs.JumpDistortion); the glow and the flash stay.
 public partial class JumpWarp : CanvasLayer
 {
+    private static readonly StringName EdgeParam = "edge";
+    private static readonly StringName PullParam = "pull";
+    private static readonly StringName WhiteParam = "white";
+    private static readonly StringName BulgeParam = "bulge";
+
     private const float LeaveSeconds = 0.3f;
     private const float ArriveSeconds = 0.7f;
 
@@ -73,10 +78,10 @@ public partial class JumpWarp : CanvasLayer
             return;
         bool bend = UserPrefs.JumpDistortion;
         float left = _arrive < 0f ? 0f : 1f - _arrive / ArriveSeconds;
-        _mat.SetShaderParameter("edge", _edge);
-        _mat.SetShaderParameter("pull", bend ? _pull : 0f);
-        _mat.SetShaderParameter("white", Mathf.SmoothStep(0.8f, 1f, _pull));
-        _mat.SetShaderParameter("bulge", bend ? left * left * Mathf.Max(Mathf.Cos(_arrive * 12f), -0.6f) : 0f);
+        _mat.SetShaderParameter(EdgeParam, _edge);
+        _mat.SetShaderParameter(PullParam, bend ? _pull : 0f);
+        _mat.SetShaderParameter(WhiteParam, Mathf.SmoothStep(0.8f, 1f, _pull));
+        _mat.SetShaderParameter(BulgeParam, bend ? left * left * Mathf.Max(Mathf.Cos(_arrive * 12f), -0.6f) : 0f);
     }
 
     private const string WarpCode = """

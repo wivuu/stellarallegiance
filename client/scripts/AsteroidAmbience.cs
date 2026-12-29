@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using StellarAllegiance.Net;
 
 // =====================================================================
 //  AsteroidAmbience.cs — CLIENT PROXIMITY-AUDIO DRIVER
@@ -91,23 +92,25 @@ public partial class AsteroidAmbience : Node
         _poolBuilt = true;
     }
 
-    // Driven once per frame by WorldRenderer. `asteroids`/`probes` are its live node maps; `sector` is the
+    // Driven once per frame by WorldRenderer. `rocks`/`probes` are its live maps; `sector` is the
     // local ship's sector (rocks/probes elsewhere share world coords but must stay silent).
     public void Tick(
         float delta,
         Vector3 listenerPos,
         uint sector,
-        Dictionary<ulong, Node3D> asteroids,
+        Dictionary<ulong, Asteroid> rocks,
         Dictionary<ulong, ProbeView> probes
     )
     {
         EnsurePool();
         if (_poolBuilt)
-            UpdateAsteroidHum(delta, listenerPos, sector, asteroids);
+            UpdateAsteroidHum(delta, listenerPos, sector, rocks);
         UpdateProbePings(delta, listenerPos, sector, probes);
     }
 
-    private void UpdateAsteroidHum(float delta, Vector3 listenerPos, uint sector, Dictionary<ulong, Node3D> asteroids)
+    private static Vector3 PositionOf(Asteroid rock) => new(rock.PosX, rock.PosY, rock.PosZ);
+
+    private void UpdateAsteroidHum(float delta, Vector3 listenerPos, uint sector, Dictionary<ulong, Asteroid> rocks)
     {
         // Pass 1 — service latched emitters: drop any whose rock vanished, left the sector, or drifted past the
         // unlatch range; otherwise glue the emitter to the rock and shape its volume by proximity.
@@ -115,18 +118,18 @@ public partial class AsteroidAmbience : Node
         {
             if (e.RockId == 0)
                 continue;
-            if (!asteroids.TryGetValue(e.RockId, out var node) || !InSector(node, sector))
+            if (!rocks.TryGetValue(e.RockId, out var rock) || rock.SectorId != sector)
             {
                 Release(e);
                 continue;
             }
-            float dist = node.GlobalPosition.DistanceTo(listenerPos);
+            float dist = PositionOf(rock).DistanceTo(listenerPos);
             if (dist > UnlatchRange)
             {
                 Release(e);
                 continue;
             }
-            e.Player.GlobalPosition = node.GlobalPosition;
+            e.Player.GlobalPosition = PositionOf(rock);
             e.FadeIn = Mathf.Min(1f, e.FadeIn + delta * FadeInRate);
             ApplyHumVolume(e, dist);
         }
@@ -140,12 +143,12 @@ public partial class AsteroidAmbience : Node
                 continue;
             ulong bestId = 0;
             float bestDist = LatchRange;
-            foreach (var (id, node) in asteroids)
+            foreach (var (id, rock) in rocks)
             {
-                if (!InSector(node, sector) || IsLatched(id))
+                if (rock.SectorId != sector)
                     continue;
-                float d = node.GlobalPosition.DistanceTo(listenerPos);
-                if (d < bestDist)
+                float d = PositionOf(rock).DistanceTo(listenerPos);
+                if (d < bestDist && !IsLatched(id))
                 {
                     bestDist = d;
                     bestId = id;
@@ -155,7 +158,7 @@ public partial class AsteroidAmbience : Node
                 continue; // nothing new in range — leave the slot idle (silent)
             e.RockId = bestId;
             e.FadeIn = 0f;
-            e.Player.GlobalPosition = asteroids[bestId].GlobalPosition;
+            e.Player.GlobalPosition = PositionOf(rocks[bestId]);
             ApplyHumVolume(e, bestDist);
         }
     }
@@ -193,7 +196,7 @@ public partial class AsteroidAmbience : Node
 
         foreach (var (id, probe) in probes)
         {
-            if (!InSector(probe, sector))
+            if (!SectorView.InSector(probe, sector))
             {
                 if (_probeCooldown.ContainsKey(id))
                     _probeCooldown[id] = 0.0; // out of the active sector — arm an immediate ping on return
@@ -225,8 +228,4 @@ public partial class AsteroidAmbience : Node
                 _probeCooldown.Remove(id);
         }
     }
-
-    // Mirrors WorldRenderer's node "sector" meta contract (SetNodeSector): a node with no tag is treated as
-    // not-in-sector (silent), never as a match.
-    private static bool InSector(Node3D n, uint sector) => n.HasMeta("sector") && (int)n.GetMeta("sector") == (int)sector;
 }

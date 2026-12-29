@@ -20,6 +20,10 @@ using StellarAllegiance.Net;
 // static authored sun, no dust, no god rays — so a map with no `environment:` renders exactly as before.
 public partial class SectorEnvironment : Node3D
 {
+    private static readonly StringName PresentParam = "present";
+    private static readonly StringName SunPosParam = "sun_pos";
+    private static readonly StringName AspectParam = "aspect";
+
     private DirectionalLight3D _light = null!;
     private WorldEnvironment _worldEnv = null!;
     private Sun? _sun;
@@ -115,6 +119,11 @@ public partial class SectorEnvironment : Node3D
         AddChild(_godRayLayer);
     }
 
+    // Whether Apply would do nothing. Re-apply when the sector changes OR when a previous same-sector call had NO
+    // env and now one arrived. The fog-gated pre-team Welcome can call us with a null env for the home sector
+    // before the real sector+env lands; a plain sector-id no-op would then permanently skip the env.
+    public bool Shows(uint sector, SectorEnv? env) => _currentSector == (int)sector && (_appliedEnv || env == null);
+
     // Apply (or restore) the environment for `sector`. Env is static per sector, so this is a no-op
     // until the player actually moves to (or overviews) a different sector.
     public void Apply(
@@ -123,11 +132,7 @@ public partial class SectorEnvironment : Node3D
         System.Collections.Generic.IReadOnlyList<(Node3D Node, Vector3[] LocalVerts)>? occluders = null
     )
     {
-        // Re-apply when the sector changes OR when a previous same-sector call had NO env and now one
-        // arrived. The fog-gated pre-team Welcome can call us with a null env for the home sector before
-        // the real sector+env lands; a plain sector-id no-op would then permanently skip the env.
-        bool sameSector = _currentSector == (int)sector;
-        if (sameSector && (_appliedEnv || env == null))
+        if (Shows(sector, env))
             return;
         _currentSector = (int)sector;
         _appliedEnv = env != null;
@@ -185,7 +190,7 @@ public partial class SectorEnvironment : Node3D
         {
             var c = _light.LightColor;
             _godRayMat.SetShaderParameter("ray_color", new Vector3(c.R, c.G, c.B));
-            _godRayMat.SetShaderParameter("present", 0f);
+            _godRayMat.SetShaderParameter(PresentParam, 0f);
         }
     }
 
@@ -213,7 +218,7 @@ public partial class SectorEnvironment : Node3D
         var cam = vp.GetCamera3D();
         if (cam == null)
         {
-            _godRayMat.SetShaderParameter("present", 0f);
+            _godRayMat.SetShaderParameter(PresentParam, 0f);
             return;
         }
 
@@ -221,18 +226,18 @@ public partial class SectorEnvironment : Node3D
         float facing = (-cam.GlobalTransform.Basis.Z).Dot(toSun); // 1 = looking straight at the sun
         if (facing <= 0.02f)
         {
-            _godRayMat.SetShaderParameter("present", 0f);
+            _godRayMat.SetShaderParameter(PresentParam, 0f);
             return;
         }
 
         Vector2 screen = cam.UnprojectPosition(cam.GlobalPosition + toSun * 4000f);
         Vector2 size = vp.GetVisibleRect().Size;
-        _godRayMat.SetShaderParameter("sun_pos", size.X > 0f ? screen / size : new Vector2(0.5f, 0.5f));
+        _godRayMat.SetShaderParameter(SunPosParam, size.X > 0f ? screen / size : new Vector2(0.5f, 0.5f));
         // Aspect corrects the sun-proximity mask to a true circle in screen space (UVs are 0..1 on both
         // axes, so a raw UV distance is stretched); the mask restricts the ray SOURCE to the sun disc/halo
         // so bright engine glow elsewhere on screen doesn't seed its own shafts.
-        _godRayMat.SetShaderParameter("aspect", size.Y > 0f ? size.X / size.Y : 1.777f);
-        _godRayMat.SetShaderParameter("present", Mathf.Clamp(facing, 0f, 1f) * _godRaysStrength);
+        _godRayMat.SetShaderParameter(AspectParam, size.Y > 0f ? size.X / size.Y : 1.777f);
+        _godRayMat.SetShaderParameter(PresentParam, Mathf.Clamp(facing, 0f, 1f) * _godRaysStrength);
     }
 
     private void ApplySun(SectorEnv? env)

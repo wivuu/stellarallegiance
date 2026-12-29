@@ -220,20 +220,21 @@ public partial class ShipLoadout
     private void ApplyTabVisibility()
     {
         bool hangar = _activeTab == 0;
-        _hangarContent.Visible = hangar;
-        _launchBar.Visible = hangar; // launching a ship only makes sense from the hangar
-
         bool captain = hangar && !_crewMode;
+        bool crewing = hangar && _crewMode;
+        _launchBar.Visible = hangar; // launching a ship only makes sense from the hangar
+        _launchRow.Visible = captain;
+        _crewLaunchRow.Visible = crewing;
+        if (_hangarContent == null)
+            return;
+
+        _hangarContent.Visible = hangar;
         _shipClassLabel.Visible = captain;
         _cardStripScroll.Visible = captain;
         _statsRow.Visible = captain;
         _rightHangarScroll.Visible = captain;
-        _launchRow.Visible = captain;
-
-        bool crewing = hangar && _crewMode;
         _crewNotice.Visible = crewing;
         _rightCrewScroll.Visible = crewing;
-        _crewLaunchRow.Visible = crewing;
     }
 
     private void SetCrewMode(bool on)

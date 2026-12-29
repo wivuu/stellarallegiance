@@ -34,6 +34,10 @@ public static class RipcordPose
 // Stands in for a ship's hull while it deforms: the same meshes and textures, moved vertex by vertex.
 public partial class RipcordWring : Node3D
 {
+    private static readonly StringName WringParam = "wring";
+    private static readonly StringName LevelParam = "level";
+    private static readonly StringName StrengthParam = "strength";
+
     public const float WindSeconds = 0.4f; // it starts to pinch while still counting down
     public const float SnapSeconds = 0.15f; // and is gone this long after
     private const float Wound = 0.35f; // how far the winding alone takes it
@@ -86,16 +90,20 @@ public partial class RipcordWring : Node3D
         float amount = Wound * wind * wind + (1f - Wound) * snap;
         foreach (var part in _parts)
         {
-            part.SetInstanceShaderParameter("wring", amount);
-            part.SetInstanceShaderParameter("level", Mathf.Lerp(glow, glow * 0.65f, wind)); // or its bloom hides the shape
+            part.SetInstanceShaderParameter(WringParam, amount);
+            part.SetInstanceShaderParameter(LevelParam, Mathf.Lerp(glow, glow * 0.65f, wind)); // or its bloom hides the shape
         }
-        _lens.SetInstanceShaderParameter("strength", Mathf.SmoothStep(0f, 0.8f, amount));
+        _lens.SetInstanceShaderParameter(StrengthParam, Mathf.SmoothStep(0f, 0.8f, amount));
         return snap < 1f;
     }
 }
 
 public partial class RipcordCharge : Node3D
 {
+    private static readonly StringName ClockParam = "clock";
+    private static readonly StringName LevelParam = "level";
+    private static readonly StringName PullParam = "pull";
+
     public const float WarningSeconds = 6f; // the build-up everyone can read as "about to go"
     private const float ImplodeSeconds = 0.5f;
     private const float StepSeconds = 0.2f; // of ShipRecord.RipcordLeft
@@ -258,11 +266,11 @@ public partial class RipcordCharge : Node3D
         _skin.Visible = lit && _model.Visible; // first person hides the hull, and its glow with it
         if (!lit)
             return;
-        _sparks.SetInstanceShaderParameter("clock", _clock);
-        _sparks.SetInstanceShaderParameter("level", level);
-        _sparks.SetInstanceShaderParameter("pull", Counting ? 1f - Mathf.Clamp(Left / ImplodeSeconds, 0f, 1f) : 0f);
+        _sparks.SetInstanceShaderParameter(ClockParam, _clock);
+        _sparks.SetInstanceShaderParameter(LevelParam, level);
+        _sparks.SetInstanceShaderParameter(PullParam, Counting ? 1f - Mathf.Clamp(Left / ImplodeSeconds, 0f, 1f) : 0f);
         foreach (var layer in _glow)
-            layer.SetInstanceShaderParameter("level", level);
+            layer.SetInstanceShaderParameter(LevelParam, level);
         _light.LightEnergy = 5f * level * level;
         _hum.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(level * 1.2f, 0.001f, 1f)) - 4f;
     }
@@ -315,6 +323,8 @@ public partial class RipcordExit : Node3D
 // The flash at either end: a white pop, a spray of sparks and a light on whatever is near.
 public partial class RipcordBurst : Node3D
 {
+    private static readonly StringName AgeParam = "age";
+
     private const float Life = 1.3f;
     private float _age;
     private float _glare; // how long the light lingers
@@ -359,7 +369,7 @@ public partial class RipcordBurst : Node3D
     private void Advance(float dt)
     {
         _age += dt;
-        _layer.SetInstanceShaderParameter("age", _age);
+        _layer.SetInstanceShaderParameter(AgeParam, _age);
         _light.LightEnergy = 16f * Mathf.Exp(-_age / _glare);
         _light.Visible = _light.LightEnergy > 0.05f;
     }

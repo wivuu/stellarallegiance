@@ -20,6 +20,11 @@ public static class UiFonts
     private const string SairaPath = "res://assets/fonts/saira.ttf";
     private const string MonoPath = "res://assets/fonts/jetbrains-mono.ttf";
 
+    // The symbols the interface uses that JetBrains Mono lacks (Saira lacks nearly all symbols). They come from the
+    // system's fonts, and finding one takes up to 30 ms the first time, so RenderWarmup draws them behind the menus.
+    // Includes the `glyph:` of hulls and cargo (server/Content/core).
+    public const string Symbols = "₡↺⊕⊘⊞▣◈◉○◒◓◣◰◷★⚙⚛⚿✎✓✦❖⬟⬡⬢＋▶▲◆◇●";
+
     public static Font Saira { get; private set; } = null!; // 400
     public static Font SairaSemi { get; private set; } = null!; // 600
     public static Font SairaBold { get; private set; } = null!; // 700

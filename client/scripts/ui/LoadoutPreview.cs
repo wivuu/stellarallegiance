@@ -104,7 +104,7 @@ public partial class LoadoutPreview : SubViewportContainer
             World3D = new World3D(),
             TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
-            Msaa3D = Viewport.Msaa.Msaa2X,
+            Msaa3D = GetTree().Root.Msaa3D, // another setting would compile every pipeline again
             GuiDisableInput = true,
         };
         AddChild(_viewport);

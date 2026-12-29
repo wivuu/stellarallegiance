@@ -5,6 +5,8 @@ using StellarAllegiance.Shared;
 // exactly where it was fired and fades out over the look's after-image, then frees itself.
 public partial class BeamView : MeshInstance3D
 {
+    private static readonly StringName AgeParam = "age";
+
     private static readonly Shader BeamShader = new() { Code = Code };
     private static readonly ShaderMaterial Mat = new() { Shader = BeamShader };
     private static readonly ArrayMesh Strip = BuildStrip();
@@ -44,7 +46,7 @@ public partial class BeamView : MeshInstance3D
         if (_age >= 1f)
             QueueFree();
         else
-            SetInstanceShaderParameter("age", _age);
+            SetInstanceShaderParameter(AgeParam, _age);
     }
 
     // A strip from z = 0 to 1; UV is (along, side).

@@ -56,20 +56,27 @@ public sealed class SectorView
 
     // ---- Per-node sector visibility -----------------------------------------------------------
 
-    // Whether node `n` is tagged for `sector` (its "sector" meta, stored as an int Godot Variant).
-    public static bool InSector(Node3D n, uint sector) => n.HasMeta("sector") && (int)n.GetMeta("sector") == (int)sector;
+    // The tag every world node carries. Kept as a StringName: a literal passed to GetMeta and friends is a new
+    // one on every call, each with a finalizer, and enough of those stall the game in the garbage collector.
+    public static readonly StringName SectorMeta = "sector";
+
+    private const int NoSector = -1;
+
+    // Whether node `n` is tagged for `sector` (its "sector" meta, stored as an int Godot Variant). For rocks ask
+    // AsteroidRenderer.Rows instead, there are hundreds of them.
+    public static bool InSector(Node3D n, uint sector) => n.GetMeta(SectorMeta, NoSector).AsInt32() == (int)sector;
 
     // The sector `n` is tagged for (`fallback` when it carries no tag yet). Same meta contract as
     // InSector; read by the ride-along seam, which must follow a node's sector without a snapshot row.
     public static uint SectorOf(Node3D n, uint fallback = 0) =>
-        n.HasMeta("sector") ? (uint)(int)n.GetMeta("sector") : fallback;
+        n.GetMeta(SectorMeta, NoSector).AsInt32() is var tag && tag != NoSector ? (uint)tag : fallback;
 
     // Tag `n` with its sector and show it iff that's the current view. A constructor mesh hidden inside its
     // build sphere (HideForBuild) stays hidden even as its per-snapshot update re-runs this — otherwise the
     // frame-rate build-hide and this snapshot-rate show fight and the drone blinks at the snapshot rate.
     public void SetNodeSector(Node3D n, uint sector)
     {
-        n.SetMeta("sector", (int)sector);
+        n.SetMeta(SectorMeta, (int)sector);
         n.Visible = sector == ViewSector && n is not RemoteShip { HideForBuild: true };
     }
 
@@ -79,7 +86,7 @@ public sealed class SectorView
     // RefreshSectorVisibility keeps driving it afterward.
     public void SetNodeSectorFading(Node3D n, uint sector)
     {
-        n.SetMeta("sector", (int)sector);
+        n.SetMeta(SectorMeta, (int)sector);
         if (sector == ViewSector)
         {
             // Under a held WarpFlash — a swap still pending Phase B, or the settle window open — a node

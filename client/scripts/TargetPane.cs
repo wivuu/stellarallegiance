@@ -110,7 +110,7 @@ public partial class TargetPane : Control
             TransparentBg = true, // the Well fill + crosshair drawn under it show around the model
             RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
             ProcessMode = ProcessModeEnum.Disabled,
-            Msaa3D = Viewport.Msaa.Msaa2X,
+            Msaa3D = GetTree().Root.Msaa3D, // another setting would compile every pipeline again
             GuiDisableInput = true,
         };
         _box.AddChild(_vp);

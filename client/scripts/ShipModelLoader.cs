@@ -87,11 +87,14 @@ public static class ShipModelLoader
     // true world-unit offsets — the same frame AttachEngineGlow and PredictionController read.
     public static Node3D Build(DefRegistry defs, ShipClass cls, bool isPod, Material mat)
     {
+        long probe = FrameProbe.Now();
         var root = new Node3D { Name = "ShipModel" };
 
         Node3D hull = LoadHull(defs, cls, isPod) ?? BuildPlaceholderMesh(cls, isPod, mat);
         hull.SetMeta(HullMeta, true); // CloakFx's shimmer overlay goes on this subtree only
         root.AddChild(hull);
+
+        FrameProbe.Mark("...hull", probe);
 
         // Stash the built hull's extents for the launch-cam framing (CameraRig reads these). Measure
         // `root` (identity transform), not `hull`: MeshAabb excludes the walk-root's OWN transform,
@@ -103,6 +106,7 @@ public static class ShipModelLoader
         root.SetMeta("ModelLength", size.Z);
         root.SetMeta("ModelWidth", size.X);
 
+        FrameProbe.Mark("...box", probe);
         // A GLB that carries its own HP_ node overrides the def-seeded marker (its author placed
         // it in-mesh); otherwise the def marker stands. Either way the contract is identical.
         List<HardpointDef>? hardpoints = defs.GetHardpoints(DefId(cls, isPod));

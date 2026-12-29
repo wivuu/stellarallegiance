@@ -27,7 +27,11 @@ using StellarAllegiance.Shared;
 //            + trace BVHs (WarmAsteroidVariant / EnvironmentRenderer.WarmModelScene) — sliced
 //            so even the warm itself never hitches.
 //    Phase D: the per-source effect shaders (ExplosionEffect / BuildSphere / ShieldSkin / BoltModels / MuzzleFlash / BeamView / AlephView / CloakFx)
-//            compile once here instead of at their first in-world spawn.
+//            compile once here instead of at their first in-world spawn. MethodWarmup compiles our own C# methods
+//            on a background thread meanwhile.
+//    Phase E (RenderWarmup): draws one of every ship, station, rock and effect off screen. Loading a model or a
+//            shader does not build its GPU pipelines; only drawing it does, and the first draw of an explosion or
+//            of a launch used to stop the game for hundreds of milliseconds after a driver or game update.
 //
 //  Scope: the ASTEROID CATALOG (AsteroidShapes.Variants — wire-significant) plus every GLB in
 //  assets/bases/ and assets/ships/ (small, bounded sets; a first-sight miss costs a raw
@@ -74,9 +78,10 @@ public partial class AssetPreloader : Node
         var paths = new List<string>();
         var basePaths = GlbsIn("res://assets/bases");
         var shipPaths = GlbsIn("res://assets/ships");
-        // Salvage item meshes (guns, fuel packs): small GLBs, but a wreck drops several at once the
-        // instant a ship dies, so a cold first-sight load would hitch exactly during a firefight.
-        var partPaths = GlbsIn("res://assets/parts");
+        // Small GLBs that turn up mid-fight: salvage items (a wreck drops several at once), and what ships launch.
+        var partPaths = new List<string>();
+        foreach (string folder in new[] { "parts", "missiles", "mines", "chaff", "probes" })
+            partPaths.AddRange(GlbsIn($"res://assets/{folder}"));
         paths.AddRange(basePaths);
         paths.AddRange(shipPaths);
         paths.AddRange(partPaths);
@@ -102,8 +107,8 @@ public partial class AssetPreloader : Node
         // shared GlbReader/QuickHull are engine-free C#, safe off the main thread). Bases carry
         // the model pre-rotation so the path-keyed cache matches what CollisionWorld.BaseModel
         // would build itself — hull parity with the server is load-bearing.
-        // Salvage parts are excluded: nothing on the client ever collides with a dropped item (the
-        // server owns every item bounce and pickup), so building a convex hull for one would burn
+        // The small ones are excluded: nothing on the client ever collides with a dropped item or a
+        // missile (the server owns those), so building a convex hull for one would burn
         // worker time and memory on a body no code path can query.
         var hulls = new List<(string Path, Quat Pre)>();
         foreach (string path in paths)
@@ -122,6 +127,9 @@ public partial class AssetPreloader : Node
                         + "see the FAULT lines above; `--verify-assets` reproduces the check."
                 );
         });
+
+        ScriptKeeper.KeepAll();
+        MethodWarmup.Start();
 
         // Phase D: effect shaders that used to compile at first in-world spawn.
         BuildSphere.WarmShaders();
@@ -231,6 +239,10 @@ public partial class AssetPreloader : Node
             _done = true;
             Log.Print($"[AssetPreloader] warm complete: {_scenes.Count} models in {Time.GetTicksMsec() - _startMs}ms");
             SetProcess(false);
+            if (DisplayServer.GetName() != "headless")
+                AddChild(new RenderWarmup(_scenes.Keys));
         }
     }
+
+    public override void _ExitTree() => MethodWarmup.Stop();
 }

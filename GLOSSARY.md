@@ -1592,6 +1592,18 @@ How the client absorbs a heavy sector (dense belt + dust) without dropping frame
 - **Related:** [[WorldRenderer]], [[Fog of War]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** Queued rocks still honor MsgRockUpdate/MsgRockGone (rows mutate/drop in the queue); the warp settle window stays open while the drain runs, so the flash covers the streaming. `[perf]`-tagged threshold logs at these seams stay in the build for future spike attribution.
 
+### Warm-Up (`RenderWarmup` / `MethodWarmup`)
+Doing the expensive "first time" work behind the menus instead of in the fight. The graphics driver compiles a pipeline the first time a shader+mesh mix is DRAWN and the frame waits for it; loading the model or the shader does not trigger that. `RenderWarmup` therefore plays one of everything a match can show (hulls, stations, rocks, blasts, shots, ripcord, gates) on a tiny hidden stage after `AssetPreloader` has loaded the models, and prepares the hangar's symbols and part pictures. `MethodWarmup` JIT-compiles the client's own methods on a background thread; a packaged game has them precompiled (ReadyToRun).
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/RenderWarmup.cs` — the stage and its acts; **a new effect needs an act here**, or its first use stalls again
+  - `client/scripts/MethodWarmup.cs` — background JIT
+  - `client/scripts/ScriptKeeper.cs` — keeps every C# script loaded, or Godot reloads a class's script each time its last instance is gone
+  - `client/scripts/ui/UiFonts.cs` — `Symbols`: **a new UI symbol or hull glyph that our fonts lack goes here**, or finding it in the system's fonts drops a frame
+  - `client/scripts/AssetPreloader.cs` — starts both
+- **Related:** [[Sector-Entrance Streaming (Time-Sliced Inserts & Prewarm)]], [[Frame Probe (`--frame-probe`)]], [[VFX (Visual Effects)]]
+- **Notes:** Pipelines depend on the view's anti-aliasing, so every SubViewport that shows game models copies the root's `Msaa3D`. Drivers keep compiled pipelines on disk: the long warm-up happens in the first session after an install, a driver update or a shader change.
+
 ### GLB
 3D model format (glTF binary): embeds textures, used for hulls, asteroids, and collision geometry.
 - **Frequency:** Very common
@@ -2064,6 +2076,14 @@ Validates missile mechanics: acceleration, seeker targeting, chaff substitution.
 - **Key Files:**
   - `tests/MissileTest/` — test cases
 - **Related:** [[Missile]], [[Seeker]], [[Chaff]]
+
+### Frame Probe (`--frame-probe`)
+Opt-in recording of every client frame: where its time went (script / tweens and deferred / draw / waiting), pipelines compiled, garbage collections, and named marks from the code that ran. `--frame-probe=<csv>` writes them all; slow frames are also logged. `--frame-probe-fx` opens the hangar, launches, plays each blast twice and quits.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/FrameProbe.cs` — flags, CSV columns, `Mark`
+- **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]]
+- **Notes:** Put the flags BEFORE `--` and set `SA_DISPLAY_PREFS=1`, or the run measures without the default anti-aliasing. A second run is always "warm"; a true first-session run needs an empty Metal/driver cache.
 
 ### Content Validator
 Ensures YAML content compiles consistently: no missing references, type safety.

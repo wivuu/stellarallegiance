@@ -215,7 +215,7 @@ public partial class ShipController : Node
 
     private void TickRipcord(PredictionController pc)
     {
-        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed("ripcord");
+        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed(InputNames.Ripcord);
         bool pressed = key && !_ripcordKeyHeld;
         _ripcordKeyHeld = key;
         if (RipcordLeft > 0 && (pressed || BreaksRipcord(_input)))
@@ -407,6 +407,7 @@ public partial class ShipController : Node
         _cm = GetNode<ConnectionManager>("../ConnectionManager");
         _world = GetNode<WorldRenderer>("../WorldRenderer");
         _defs = GetNodeOrNull<DefRegistry>("../DefRegistry");
+        FrameProbe.Install(this, _world);
 
         if (int.TryParse(OS.GetEnvironment("STDB_LEAD"), out var lead))
         {
@@ -686,7 +687,7 @@ public partial class ShipController : Node
             _apHeld = true;
             return;
         }
-        bool t = Input.IsActionPressed("engage_autopilot");
+        bool t = Input.IsActionPressed(InputNames.EngageAutopilot);
         bool pressed = t && !_apHeld;
         _apHeld = t;
         if (!pressed || _world.Ships.LocalShip == null)
@@ -861,7 +862,7 @@ public partial class ShipController : Node
             if (!ApEngagedLocal)
                 TargetMarkers.DismissWaypointIfReached(_world.LocalSector, _world.Ships.LocalShip!.GlobalPosition);
         }
-        else if (connected && !riding && !_spawnPending && _spawnRequest is { } cls)
+        else if (connected && !riding && !_spawnPending && !FrameProbe.HoldLaunch && _spawnRequest is { } cls)
         {
             // Stage-2 buy pre-check: don't spam a request the latest snapshot says will fail (locked
             // hull / can't afford / a launch base that can't serve the hull). The server stays
@@ -921,6 +922,9 @@ public partial class ShipController : Node
                 _spawnPending = true;
                 _spawnRetry = 1.0;
                 SpawnHint = null;
+                // Clean up now, while the pilot waits for the answer and nothing on screen moves. The hangar leaves
+                // tens of thousands of Godot names behind; collected during the launch they cost two slow frames.
+                System.GC.Collect(1);
             }
             else
             {
@@ -1016,7 +1020,7 @@ public partial class ShipController : Node
                 && !Chat.Capturing
                 && !SectorOverview.Active
                 && !ShipLoadout.Active
-                && Input.IsActionPressed("afterburner")
+                && Input.IsActionPressed(InputNames.Afterburner)
             );
         _input.Boost = boost;
         // While the server flies us the boost decision is the server's; PredictionController drives the
@@ -1054,7 +1058,7 @@ public partial class ShipController : Node
     // keyboard does. --cloak-test engages it itself and logs the pools.
     private void TickCloak(PredictionController pc, double delta)
     {
-        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed("toggle_cloak");
+        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed(InputNames.ToggleCloak);
         if (key && !_cloakKeyHeld)
         {
             if (pc.HasCloak)
@@ -1354,9 +1358,13 @@ public partial class ShipController : Node
 
         HeldStick = _stickHold ? new Vector2(-_stickYaw, _mouseInvert ? -_stickPitch : _stickPitch) : Vector2.Zero;
 
-        float yaw = Mathf.Clamp(Curve(Input.GetAxis("yaw_right", "yaw_left")) + StickAxis(_stickYaw), -1f, 1f);
-        float roll = Curve(Input.GetAxis("roll_left", "roll_right")); // roll right / left
-        if (Input.IsActionPressed("roll_modifier")) // turning rolls instead, to the same side
+        float yaw = Mathf.Clamp(
+            Curve(Input.GetAxis(InputNames.YawRight, InputNames.YawLeft)) + StickAxis(_stickYaw),
+            -1f,
+            1f
+        );
+        float roll = Curve(Input.GetAxis(InputNames.RollLeft, InputNames.RollRight)); // roll right / left
+        if (Input.IsActionPressed(InputNames.RollModifier)) // turning rolls instead, to the same side
         {
             roll = Mathf.Clamp(roll - yaw, -1f, 1f);
             yaw = 0f;
@@ -1368,23 +1376,28 @@ public partial class ShipController : Node
             // reverse; the held throttle joins in afterwards (TickThrottle). Yaw/Pitch/Roll are commanded turn-RATE fractions.
             // Rebindable via the InputMap (InputBindings). GetAxis(negative, positive) reproduces
             // the old Axis(pos, neg) signs; analog gamepad axes feed through for free.
-            Thrust = Input.GetAxis("thrust_back", "thrust_forward"), // forward throttle / reverse
-            StrafeX = Input.GetAxis("strafe_left", "strafe_right"), // strafe right / left
-            StrafeY = Input.GetAxis("strafe_down", "strafe_up"), // strafe up / down
+            Thrust = Input.GetAxis(InputNames.ThrustBack, InputNames.ThrustForward), // forward throttle / reverse
+            StrafeX = Input.GetAxis(InputNames.StrafeLeft, InputNames.StrafeRight), // strafe right / left
+            StrafeY = Input.GetAxis(InputNames.StrafeDown, InputNames.StrafeUp), // strafe up / down
             Yaw = yaw,
-            Pitch = Mathf.Clamp(Curve(Input.GetAxis("pitch_down", "pitch_up")) + StickAxis(_stickPitch), -1f, 1f),
+            Pitch = Mathf.Clamp(
+                Curve(Input.GetAxis(InputNames.PitchDown, InputNames.PitchUp)) + StickAxis(_stickPitch),
+                -1f,
+                1f
+            ),
             Roll = roll,
-            Firing = Input.IsActionPressed("fire_primary") || (look && Input.IsMouseButtonPressed(MouseButton.Left)),
+            Firing = Input.IsActionPressed(InputNames.FirePrimary) || (look && Input.IsMouseButtonPressed(MouseButton.Left)),
             // Secondary (missile) fire: the fire_secondary action, or RMB while mouse-look owns the
             // cursor — the same capture gate the LMB primary uses so a right-click on a menu never
             // launches. The lock target is whatever TargetMarkers has focused (0 = none).
-            Firing2 = Input.IsActionPressed("fire_secondary") || (look && Input.IsMouseButtonPressed(MouseButton.Right)),
+            Firing2 =
+                Input.IsActionPressed(InputNames.FireSecondary) || (look && Input.IsMouseButtonPressed(MouseButton.Right)),
             // Dispensers: chaff / mine field / recon probe. Held-input replay re-fires the flag, so
             // the SERVER's cadence gate is the debounce — we do NOT client-edge-detect (that would
             // desync from the authoritative cadence).
-            DropChaff = Input.IsActionPressed("drop_chaff"),
-            DropMine = Input.IsActionPressed("drop_mine"),
-            DropProbe = Input.IsActionPressed("drop_probe"),
+            DropChaff = Input.IsActionPressed(InputNames.DropChaff),
+            DropMine = Input.IsActionPressed(InputNames.DropMine),
+            DropProbe = Input.IsActionPressed(InputNames.DropProbe),
             LockTargetId = TargetMarkers.WireLockId,
         };
     }
