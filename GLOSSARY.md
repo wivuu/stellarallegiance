@@ -289,6 +289,7 @@ credited with a layer's kills. Not taken over from Allegiance: a damaged layer d
   - `client/scripts/SectorOverview.cs` — `GateAt`; `client/scripts/ProbeView.cs` — `Fire` turns a tower to its target
   - `tests/ConstructorTest` — scenario 1g
 - **Related:** [[Recon Probe]], [[Minefield]], [[Commander orders / F3 select-and-command]]
+
 ### Carrier
 A ship that others land on and ripcord to (`HullRoles.Carrier`, from the hull ability `is-carrier`). The Carrier and Enh
 Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by players from a Shipyard.
