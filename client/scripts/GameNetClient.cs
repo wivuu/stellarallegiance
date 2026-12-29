@@ -527,6 +527,10 @@ public partial class GameNetClient : Node, INetClientHost
     public void SendCancelConstructor(ulong constructorId) =>
         _tx.Writer.TryWrite(new ConstructorCancelMessage { ConstructorId = constructorId }.ToBytes());
 
+    // Commander buys a drone of the DroneDef catalog at a base (0 = the first it can launch from).
+    public void SendBuyDrone(byte droneIndex, ulong launchBaseId) =>
+        _tx.Writer.TryWrite(new BuyDroneMessage { DroneIndex = droneIndex, LaunchBaseId = launchBaseId }.ToBytes());
+
     // Commander buys a mining drone at the docked garrison, so the miner joins that garrison's build
     // pipeline (0 = team default). Team inferred server-side; the server validates cap/cost/phase/queue
     // and charges the hull.
@@ -572,6 +576,13 @@ public partial class GameNetClient : Node, INetClientHost
     // Ask for a ripcord, or cancel one: mode is a RipcordMessage.Mode*, sector only counts for ModeSector.
     public void SendRipcord(byte mode, uint sector) =>
         _tx.Writer.TryWrite(new RipcordMessage { Mode = mode, Sector = sector }.ToBytes());
+
+    // Lower a carrier's shield, which opens its bay, or raise it again.
+    public void SendShieldSwitch(bool down) => _tx.Writer.TryWrite(new ShieldSwitchMessage { Down = down }.ToBytes());
+
+    // Seconds since our ship last landed on a carrier; endless when it hasn't.
+    public double SinceLanding =>
+        _frames.LandedAt > 0 ? (Time.GetTicksMsec() - _frames.LandedAt) / 1000.0 : double.PositiveInfinity;
 
     // Advertise (or retract) the hull this DOCKED captain intends to launch, so teammates can claim one
     // of its crew-served turret stations before it flies (v41 crews). classId 0xFF clears the intent and

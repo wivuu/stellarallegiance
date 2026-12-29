@@ -526,6 +526,8 @@ Simulation.ShipSim Spawn(
         ["Fighter/Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W2"] =
             "MRM Seeker 1, SRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, XRM Anti-Base 1, SRM Seismic",
+        ["Attack Carrier W0"] = "SkyCap 1, LongTom",
+        ["Attack Carrier T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Interceptor W1"] = "PW Mini-Gun 1, PW EMP Cannon 1",
         ["Interceptor W2"] = "PW Mini-Gun 1, PW EMP Cannon 1",
         ["Hvy Interceptor W0"] = "PW Mini-Gun 1, PW EMP Cannon 1",

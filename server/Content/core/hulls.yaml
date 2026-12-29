@@ -75,7 +75,7 @@
 #   probe takes longer than a base) and world.yaml's base-delay-seconds; 0/omitted = 1. The values are
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
 #   ripcord-cost is the energy a jump takes out of a ripcord PROBE (expendables.yaml ripcord-energy; bases
-#   need none), by hull size: scout 25, adv scout 20, enh fighter 35, adv fighter 40, bomber 60, cruiser and
+#   need none, ships pay 40 times as much), by hull size: scout 25, adv scout 20, enh fighter 35, adv fighter 40, bomber 60, cruiser and
 #   devastator 100.
 #   Successor: successor-hull-id names the next model of a miner or constructor. Once the team can build that one, it
 #   takes the old one's place: new drones launch as the best model, and a miner changes when it docks
@@ -83,6 +83,10 @@
 #
 # abilities is-fighter and threat-to-station say which target keys pick a hull: threat-to-station is the bomber key,
 #   is-fighter without it the fighter key. Both as IGC has them, where every hull but a capital ship is a fighter.
+# Carriers: a hull with can-land-on-carrier is repaired, refuelled and rearmed by flying through the bay of a friendly
+#   is-carrier hull (its mesh needs collision parts and one HP_DockingEntrance door). An is-ripcord-target hull takes a
+#   ripcord from every ship, an is-light-ripcord-target one only from hulls with can-light-ripcord; either pays for it
+#   out of its own energy pool (world.yaml ship-energy-per-cost).
 hulls:
   # Scout (class-id 0): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
   - id: scout
@@ -122,7 +126,7 @@ hulls:
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
-    abilities: [is-fighter]
+    abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
@@ -172,7 +176,7 @@ hulls:
     price: 150
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
-    abilities: [is-fighter, no-ripcord]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
+    abilities: [is-fighter, no-ripcord, can-land-on-carrier]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
     required-capabilities: [base]
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
@@ -224,7 +228,7 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
-    abilities: [is-fighter]
+    abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
@@ -281,7 +285,7 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
-    abilities: [is-fighter]
+    abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
@@ -335,7 +339,7 @@ hulls:
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
-    abilities: [is-fighter, threat-to-station]
+    abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [bomber]
     # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
@@ -582,7 +586,7 @@ hulls:
     cargo-capacity: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 20
-    abilities: [is-fighter]
+    abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     required-techs: [adv-scout]
     accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack]
@@ -636,7 +640,7 @@ hulls:
     cargo-capacity: 4
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 60
-    abilities: [is-fighter]
+    abilities: [is-fighter, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [gunship]
     accepts: [standard-gun, mini-autocan]
@@ -686,7 +690,7 @@ hulls:
     cargo-capacity: 4
     ripcord-multiplier: 1.0
     ripcord-cost: 60
-    abilities: [is-fighter, threat-to-station]
+    abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [hvy-bomber]
     accepts: [standard-gun]
@@ -741,7 +745,7 @@ hulls:
     magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
     ripcord-multiplier: 1.0
     ripcord-cost: 50
-    abilities: [is-fighter, threat-to-station]
+    abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [fighter-bomber]
     accepts: [standard-gun]
@@ -1228,3 +1232,133 @@ hulls:
       - { item: hvy-counter-1, count: 2 }
 
   # ---- Carriers (#142, ac_20.igc) ----
+  # Light ships land in the bay for a refit, scouts and fighters can ripcord to one (see the header). Turn rates and
+  # vision follow the Devastator's and the Miner's scale. The two drones fly IGC mass 50000 and 500000 thrust: hardly
+  # anything moves them.
+
+  # Carrier (class-id 35): an AI drone, bought at the Garrison and ordered on the F3 map. Unarmed and without a
+  # shield, so its bay is always open.
+  - id: carrier
+    name: Carrier
+    glyph: "◫"
+    role: CARRIER
+    description: "A mobile repair and rearm deck, flown by an AI. Fly in through the stern and out of the bow. Scouts and fighters can ripcord to it. Unarmed: guard it."
+    model-name: ic_carrier   # res://assets/ships/ic_carrier.glb: a ship with an open flight bay, 20 x 10 u, stern to bow
+    model-length: 100
+    class-id: 35
+    mass: 60000
+    speed: 41.7
+    thrust: 10
+    max-turn-rates: { yaw: 18, pitch: 18, roll: 18 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 10
+    drift-pitch-deg: 10
+    armor-hit-points: 686
+    defense-type: utility
+    max-energy: 2000            # what ships that ripcord here are paid from
+    energy-recharge-rate: 80
+    vision-cone-length: 2000
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1000
+    radar-signature: 2.0
+    ripcord-multiplier: 6.0
+    ripcord-cost: 56   # IGC 2250
+    abilities: [is-carrier, is-light-ripcord-target]
+    successor-hull-id: enh-carrier   # a drone that docks at a Shipyard comes out as the best its team has
+    required-capabilities: [base]
+    hardpoints:
+      # The mesh's one HP_Thruster_0 sits between the engines: moved into the port nozzle, with a second to starboard.
+      - { kind: thruster, index: 0, off-x: 11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: thruster, index: 1, off-x: -11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: cockpit, off-y: 14, off-z: 6.2, dir-z: 1 }   # the mesh has none: just ahead of the tower
+
+  # Enh Carrier (class-id 36): what new carrier drones are once Enh Carrier Drone is researched.
+  - id: enh-carrier
+    name: Enh Carrier
+    glyph: "◫"
+    role: CARRIER
+    description: "A faster, tougher and quieter carrier drone, with more energy for the ships that ripcord to it."
+    model-name: ic_carrier   # res://assets/ships/ic_carrier.glb: a ship with an open flight bay, 20 x 10 u, stern to bow
+    paint: ic_enh-carrier
+    model-length: 100
+    class-id: 36
+    mass: 60000
+    speed: 58.3
+    thrust: 10
+    max-turn-rates: { yaw: 27, pitch: 27, roll: 27 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 10
+    drift-pitch-deg: 10
+    armor-hit-points: 1200
+    defense-type: utility
+    max-energy: 2400            # what ships that ripcord here are paid from
+    energy-recharge-rate: 80
+    vision-cone-length: 2500
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1250
+    radar-signature: 1.75
+    ripcord-multiplier: 4.5
+    ripcord-cost: 56
+    abilities: [is-carrier, is-light-ripcord-target]
+    required-capabilities: [base]
+    required-techs: [enh-carrier]
+    hardpoints:
+      # The mesh's one HP_Thruster_0 sits between the engines: moved into the port nozzle, with a second to starboard.
+      - { kind: thruster, index: 0, off-x: 11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: thruster, index: 1, off-x: -11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: cockpit, off-y: 14, off-z: 6.2, dir-z: 1 }   # the mesh has none: just ahead of the tower
+
+  # Attack Carrier (class-id 37): the one a player flies. Its shield closes the bay, so its pilot lowers it to let
+  # ships land. IGC mounts only a SkyCap or a LongTom on the bow and an AutoCan, SkyCap or LongTom on its one turret.
+  - id: attack-carrier
+    name: Attack Carrier
+    glyph: "◫"
+    role: CARRIER
+    description: "A carrier with a pilot, a large shield and guns. Lower the shield to open the flight bay for your wing."
+    model-name: ic_carrier   # res://assets/ships/ic_carrier.glb: a ship with an open flight bay, 20 x 10 u, stern to bow
+    paint: ic_attack-carrier
+    turret-model: large-turret
+    model-length: 100
+    class-id: 37
+    mass: 3000
+    speed: 66.7
+    thrust: 8
+    max-turn-rates: { yaw: 18, pitch: 18, roll: 18 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 10
+    drift-pitch-deg: 10
+    armor-hit-points: 686
+    defense-type: heavy
+    max-energy: 3000            # what ships that ripcord here are paid from
+    energy-recharge-rate: 80
+    max-ammo: 1050
+    allowed-parts:
+      shield: [lrg-shield-1]
+    preferred-parts: [lrg-shield-1]
+    vision-cone-length: 3000
+    vision-cone-angle-deg: 20
+    vision-sphere-radius: 1500
+    radar-signature: 2.5
+    price: 656          # IGC 750 x0.875
+    payload-capacity: 14 # two SkyCaps + counters
+    cargo-capacity: 5
+    ripcord-multiplier: 2.0
+    ripcord-cost: 100   # IGC 4000
+    abilities: [is-carrier, is-light-ripcord-target]
+    required-capabilities: [base]
+    # A Shipyard, and any one of the Medium or Heavy Class upgrade or a Supremacy, Expansion or Tactical base.
+    required-techs: [shipyard-1, attack-carrier]
+    launch-station-classes: [shipyard]
+    accepts: [skycap, hvy-counter]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 80 }   # under the bow (IGC 0x8000: no AutoCan)
+      - { kind: turret, index: 0, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.47 }   # crew station T1, roof
+      # The mesh's one HP_Thruster_0 sits between the engines: moved into the port nozzle, with a second to starboard.
+      - { kind: thruster, index: 0, off-x: 11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: thruster, index: 1, off-x: -11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
+      - { kind: cockpit, off-y: 14, off-z: 6.2, dir-z: 1 }   # the mesh has none: just ahead of the tower
+    default-cargo:
+      - { item: hvy-counter-1, count: 2 }

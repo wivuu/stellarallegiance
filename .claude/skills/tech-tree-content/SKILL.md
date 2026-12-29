@@ -51,6 +51,9 @@ server/Content/core/*.yaml            authored bundle (manifest-driven, kebab-ca
   the default for its kind in world.yaml's `ripcord:` block. Stock: `teleport-receiver`
   (base-type-id 8, `class: ripcord` = no launching or docking) and `ripcord-probe-1` (cargo-id 7), not the garrisons.
   `dev-ripcord` grants the `ripcord-1` tech that unlocks both. GLOSSARY "Ripcord".
+- **Drones** (`drones.yaml`): what the commander buys besides miners and constructors. `pilot:` picks the behavior
+  (`carrier`, `layer`…), `hull-id` the ship, which no player can then launch. The list position is the wire index: append
+  only. An upgrade is a second entry behind a tech that is in the first one's `obsoleted-by-techs`. GLOSSARY "Drone Catalog".
 - **Development `group:`** is a free-text cluster label the Research tab groups nodes by — not
   wire data, purely a client display grouping. Stock values: `SHIPS`, `UPGRADES`, `WEAPONS`,
   `ENHANCEMENTS` (stat boosts), and `EQUIPMENT` (the shield/afterburner/cloak research lines in `developments.yaml`, each `tech-only:

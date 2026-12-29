@@ -22,7 +22,7 @@ public static class Frames
             ShipId = s.ShipId,
             Team = s.Team,
             Class = s.Class,
-            Flags = ShipRecord.FlagsFor(s.IsPig, s.Kind, s.ThreatLockState, s.ApEngaged, s.IsHarvesting),
+            Flags = ShipRecord.FlagsFor(s.IsPig, s.Kind, s.ThreatLockState, s.ApEngaged, s.IsHarvesting, s.BayOpen),
             Sector = (ushort)s.SectorId,
             Pos = s.State.Pos,
             Rot = s.State.Rot,
@@ -604,7 +604,7 @@ public static class Frames
                     StartTick = r.StartTick,
                     DurationTicks = r.DurationTicks,
                     TargetId = r.TargetId,
-                    ProducesMiner = r.ProducesMiner,
+                    Product = r.Product,
                     LaunchBaseId = r.LaunchBaseId,
                     ShipId = r.ShipId,
                 }
@@ -891,6 +891,7 @@ public static class Frames
                 FogOfWar = content.World.FogOfWar,
                 StationShieldDown = content.World.Stations.ShieldDownFraction,
                 RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
+                RipcordShipEnergyPerCost = content.World.Ripcord.ShipEnergyPerCost,
             },
             Techs = content.Techs,
             Developments = content.Developments,
@@ -898,6 +899,7 @@ public static class Frames
             FactionName = content.Start.FactionName,
             FactionAttributes = content.Start.BaseAttributes,
             Equipment = content.Equipment,
+            Drones = content.Drones,
         };
 
     public static LobbyStateMessage LobbyState(

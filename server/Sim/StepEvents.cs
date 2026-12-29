@@ -93,6 +93,9 @@ public sealed class StepEvents
     public readonly List<(int ClientId, string Text)> PilotNotices = new();
     public readonly List<(int ClientId, string Text)> OrderNotices = new();
 
+    // A pilot's ship was refitted by a carrier (Simulation.Carriers.cs): told to that pilot alone.
+    public readonly List<(int ClientId, ulong CarrierId)> CarrierLandings = new();
+
     // The AI commander took (true) or gave up (false) a side: announced to everyone.
     public readonly List<(byte Team, bool InCommand)> AiCommandChanges = new();
 
@@ -117,6 +120,7 @@ public sealed class StepEvents
         SalvageGone.Clear();
         SalvageChangedSectors.Clear();
         PilotNotices.Clear();
+        CarrierLandings.Clear();
         BasesChanged = false;
         MatchDecided = null;
         TeamStateChanged = false;

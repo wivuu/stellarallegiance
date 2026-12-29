@@ -43,10 +43,13 @@ public sealed partial class Simulation
         public ShipSim? Ship;
         public byte BuildStationTypeId; // the BaseTypeId this drone will raise (outpost = 1)
 
-        // A MINER order shares this production queue (same Producing lifecycle + Build-tab roster), but
-        // on completion it graduates into a MinerSlot instead of launching a base-builder: it never
-        // enters the launched states below (Idle/ToRock/…). BuildStationTypeId/LaunchBaseId are unused.
-        public bool ProducesMiner;
+        // Not every order in this production queue is a base-builder. A MINER graduates into a MinerSlot when
+        // it is done and never enters the launched states below (Idle/ToRock/…). A CARRIER or LAYER is a drone
+        // of the DroneDef catalog (Simulation.Drones.cs). BuildStationTypeId is unused by both.
+        public BuildProduct Product;
+        public byte DroneIndex; // Carrier and Layer: the catalog entry it was bought as
+        public CarrierErrand Carrier; // Carrier: what MoveTo is about (Simulation.Carriers.cs)
+        public bool ProducesMiner => Product == BuildProduct.Miner;
         public uint ProductionTicks; // Producing duration for THIS slot (constructor production dwell, or a miner's order-time)
         public ConstructorState State;
         public ulong TargetRockId; // the rock it is ordered to build on (0 = none; other constructors avoid it)
@@ -120,13 +123,12 @@ public sealed partial class Simulation
         }
     }
 
-    // Team's constructor count — miner producers share the _constructors list but are NOT constructors,
-    // so they are excluded here (they are gated by the miner cap, MaxMinersPerTeam, instead).
+    // Team's constructor count: only the base-builders among the _constructors slots.
     public int ConstructorCount(byte team)
     {
         int n = 0;
         foreach (var c in _constructors)
-            if (c.Team == team && !c.ProducesMiner)
+            if (c.Team == team && c.Product == BuildProduct.Base)
                 n++;
         return n;
     }
@@ -180,12 +182,12 @@ public sealed partial class Simulation
         uint StartTick,
         uint DurationTicks,
         ulong TargetId,
-        bool ProducesMiner,
+        BuildProduct Product,
         ulong LaunchBaseId,
         ulong ShipId
     )> ConstructorStatesView()
     {
-        var rows = new List<(ulong, byte, byte, byte, uint, uint, ulong, bool, ulong, ulong)>(_constructors.Count);
+        var rows = new List<(ulong, byte, byte, byte, uint, uint, ulong, BuildProduct, ulong, ulong)>(_constructors.Count);
         foreach (var c in _constructors)
         {
             // Queued (and Idle) leave start/dur/target at 0 → the client renders an untimed note row
@@ -225,12 +227,12 @@ public sealed partial class Simulation
                 (
                     c.ConstructorId,
                     c.Team,
-                    c.BuildStationTypeId,
+                    c.Product >= BuildProduct.Carrier ? c.DroneIndex : c.BuildStationTypeId,
                     (byte)c.State,
                     start,
                     dur,
                     target,
-                    c.ProducesMiner,
+                    c.Product,
                     c.LaunchBaseId,
                     c.Ship?.ShipId ?? 0
                 )
@@ -330,6 +332,7 @@ public sealed partial class Simulation
             var (team, stationType, launchBase) = _constructorBuyQueue.Dequeue();
             TryBuyConstructor(team, stationType, launchBase, tick);
         }
+        DrainDroneBuys();
         while (_constructorCancelQueue.Count > 0)
         {
             var (team, id) = _constructorCancelQueue.Dequeue();
@@ -479,7 +482,7 @@ public sealed partial class Simulation
             {
                 ConstructorId = _nextConstructorId++,
                 Team = team,
-                ProducesMiner = true,
+                Product = BuildProduct.Miner,
                 ProductionTicks = orderTicks,
                 LaunchBaseId = launchBaseId,
                 State = ConstructorState.Queued,
@@ -504,8 +507,9 @@ public sealed partial class Simulation
                 continue;
             // Refund what was charged: a miner order paid the miner hull cost; a constructor paid the
             // station price. Both were deducted at buy time (TryReserveSpawn / ts.Credits -= price).
-            int refund = slot.ProducesMiner
-                ? (ShipDefs.TryGetValue((byte)MinerClassId, out var md) ? md.Cost : 0)
+            int refund =
+                DroneOf(slot) is { } drone ? drone.Price
+                : slot.ProducesMiner ? (ShipDefs.TryGetValue((byte)MinerClassId, out var md) ? md.Cost : 0)
                 : StationCatalogFor(slot.BuildStationTypeId)?.Price ?? 0;
             if (World.TeamStates.TryGetValue(team, out var ts))
             {
@@ -514,7 +518,8 @@ public sealed partial class Simulation
             }
             _constructors.RemoveAt(i);
             Events.ConstructorChanged = true;
-            string what = slot.ProducesMiner ? "Miner" : StationCatalogFor(slot.BuildStationTypeId)?.Name ?? "Constructor";
+            string what = DroneOf(slot)?.Name
+                ?? (slot.ProducesMiner ? "Miner" : StationCatalogFor(slot.BuildStationTypeId)?.Name ?? "Constructor");
             Events.ConstructorNotices.Add((team, $"{what} production cancelled — refunded."));
             return true;
         }
@@ -570,10 +575,11 @@ public sealed partial class Simulation
 
     private void KillConstructor(ShipSim s, uint tick)
     {
+        _toRemove.Add(s); // GoneDestroyed → clients play the death blast
         for (int i = 0; i < _constructors.Count; i++)
             if (ReferenceEquals(_constructors[i].Ship, s))
             {
-                Events.ConstructorNotices.Add((s.Team, "Constructor destroyed."));
+                Events.ConstructorNotices.Add((s.Team, $"{DroneOf(_constructors[i])?.Name ?? "Constructor"} destroyed."));
                 _constructors.RemoveAt(i);
                 Events.ConstructorChanged = true;
                 break;
@@ -605,6 +611,11 @@ public sealed partial class Simulation
                         Events.MinerNotices.Add(
                             (slot.Team, $"Miner ready ({MinerCount(slot.Team)}/{_mining.MaxMinersPerTeam}).")
                         );
+                        continue;
+                    }
+                    if (DroneOf(slot) is { } drone)
+                    {
+                        LaunchDrone(slot, drone, tick);
                         continue;
                     }
                     SpawnConstructor(slot, tick);
@@ -1139,15 +1150,18 @@ public sealed partial class Simulation
         return best;
     }
 
-    private bool StationAvailableTo(World.TeamState ts, StationCatalogDef s)
+    private bool StationAvailableTo(World.TeamState ts, StationCatalogDef s) =>
+        AvailableTo(ts, s.RequiredCaps, s.RequiredTechIdx, s.ObsoletedByTechIdx);
+
+    private bool AvailableTo(World.TeamState ts, byte[] requiredCaps, ushort[] requiredTechs, ushort[] obsoletedBy)
     {
-        foreach (byte c in s.RequiredCaps)
+        foreach (byte c in requiredCaps)
             if (!ts.OwnedCapabilities.Contains((Allegiance.Factions.Model.Capability)c))
                 return false;
-        foreach (ushort t in s.RequiredTechIdx)
+        foreach (ushort t in requiredTechs)
             if (t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
                 return false;
-        foreach (ushort t in s.ObsoletedByTechIdx)
+        foreach (ushort t in obsoletedBy)
             if (t < Content.Techs.Count && ts.OwnedTechs.Contains(Content.Techs[t].Id))
                 return false;
         return true;

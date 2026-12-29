@@ -6,8 +6,8 @@ using GameAttribute = Allegiance.Factions.Model.GameAttribute;
 namespace SimServer.Sim;
 
 // Ripcord: a pilot asks for a sector (or "the nearest"), the sim picks one of the team's receivers there
-// (a base or a deployed probe whose def carries a ripcord multiplier), the ship drifts through a countdown
-// it can't steer, and then appears at the receiver. Damage never stops it; the pilot's own controls do.
+// (a base or a deployed probe whose def carries a ripcord multiplier, or a ship that takes this one:
+// HullRoles.CanRipcordTo), the ship drifts through a countdown it can't steer, and then appears at the receiver. Damage never stops it; the pilot's own controls do.
 //
 //   EnqueueRipcord -> DrainQueues parks the ask on the ship -> InputFor starts it once the controls are
 //   neutral (TryStartRipcord), then flies the countdown (RipcordInput) -> Pass A jumps (TryRipcordJump).
@@ -31,8 +31,16 @@ public sealed partial class Simulation
     // BaseTypeId -> BaseDef.RipcordMult (0 = no receiver), filled in the ctor.
     private readonly float[] _ripcordMultByBaseType = new float[256];
 
-    // A receiver as the picker sees it. Base ids and probe ids are separate id spaces, hence IsBase.
-    private readonly record struct RipcordTarget(bool IsBase, ulong Id, uint Sector, Vec3 Pos, float Mult);
+    // What a receiver is, best first: a tie between two goes to the lower one. Each kind has its own id space.
+    public enum RipcordReceiver : byte
+    {
+        Base,
+        Probe,
+        Ship,
+    }
+
+    // A receiver as the picker sees it.
+    private readonly record struct RipcordTarget(RipcordReceiver Kind, ulong Id, uint Sector, Vec3 Pos, float Mult);
 
     // MsgRipcord from the socket threads: mode is a RipcordMessage.Mode*.
     public void EnqueueRipcord(int clientId, byte mode, uint sector)
@@ -90,8 +98,8 @@ public sealed partial class Simulation
             )
         )
             refusal =
-                float.IsPositiveInfinity(wait) ? "The ripcord probe can't hold enough energy for this ship."
-                : wait > 0f ? $"The ripcord probe is recharging: ready for this ship in {MathF.Ceiling(wait):0} s."
+                float.IsPositiveInfinity(wait) ? "The ripcord receiver can't hold enough energy for this ship."
+                : wait > 0f ? $"The ripcord receiver is recharging: ready for this ship in {MathF.Ceiling(wait):0} s."
                 : s.RipAskMode == RipcordMessage.ModeSector ? "No ripcord receiver in that sector."
                 : "No ripcord receiver in reach.";
         if (refusal is not null)
@@ -151,7 +159,7 @@ public sealed partial class Simulation
 
     private static void SetRipcordTarget(ShipSim s, in RipcordTarget t)
     {
-        s.RipTargetIsBase = t.IsBase;
+        s.RipTargetKind = t.Kind;
         s.RipTargetId = t.Id;
         s.RipTargetSector = t.Sector;
     }
@@ -172,32 +180,39 @@ public sealed partial class Simulation
         s.RipcordLeft = 0;
     }
 
-    // Every receiver the team owns right now, bases first.
-    private IEnumerable<RipcordTarget> RipcordTargets(byte team)
+    // Every receiver this ship can use right now, energy aside: bases first, then probes, then ships.
+    private IEnumerable<RipcordTarget> RipcordTargets(ShipSim s)
     {
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
-            if (b.Team == team && World.BaseHealth[i] > 0f && _ripcordMultByBaseType[b.BaseTypeId] is > 0f and var m)
-                yield return new RipcordTarget(true, b.Id, b.SectorId, b.Pos, m);
+            if (b.Team == s.Team && World.BaseHealth[i] > 0f && _ripcordMultByBaseType[b.BaseTypeId] is > 0f and var m)
+                yield return new RipcordTarget(RipcordReceiver.Base, b.Id, b.SectorId, b.Pos, m);
         }
+        if (s.Kind != ShipKind.Combat)
+            yield break; // a miner, constructor or carrier drone jumps to bases only, as in Allegiance
         foreach (var p in _probes)
-            if (p.Team == team && WeaponDefs.TryGetValue(p.WeaponId, out var w) && w.ProbeRipcordMult > 0f)
-                yield return new RipcordTarget(false, p.ProbeId, p.SectorId, p.Pos, w.ProbeRipcordMult);
+            if (p.Team == s.Team && WeaponDefs.TryGetValue(p.WeaponId, out var w) && w.ProbeRipcordMult > 0f)
+                yield return new RipcordTarget(RipcordReceiver.Probe, p.ProbeId, p.SectorId, p.Pos, w.ProbeRipcordMult);
+        byte roles = HullDefFor(s).Roles;
+        float shipMult = Content.World.Ripcord.ShipMultiplier;
+        foreach (var o in _order)
+            if (o != s && o.Alive && !o.IsPod && o.Team == s.Team && HullRoles.CanRipcordTo(roles, HullDefFor(o).Roles))
+                yield return new RipcordTarget(RipcordReceiver.Ship, o.ShipId, o.SectorId, o.State.Pos, shipMult);
     }
 
     // The receiver to use. In a named sector: the quickest. Anywhere (sector null): the fewest gates away
     // (no route ranks last but still counts), then the closest in the ship's own sector or the quickest in
-    // another. Ties go to a base, then the lowest id. One near the ship in its own sector is never offered,
-    // nor is a probe short of energy: with nothing else to use, `wait` = seconds until the first of those is ready
-    // (infinite = never; 0 = there is none).
+    // another. Ties go to a base, a probe, then a ship, then the lowest id. One near the ship in its own sector is
+    // never offered, nor is one short of energy: with nothing else to use, `wait` = seconds until the first of
+    // those is ready (infinite = never; 0 = there is none).
     private bool PickRipcordTarget(ShipSim s, uint? sector, out RipcordTarget best, out float wait)
     {
         best = default;
         wait = 0f;
-        (int hops, float score, bool probe, ulong id)? bestKey = null;
+        (int hops, float score, RipcordReceiver kind, ulong id)? bestKey = null;
         float minDist = Content.World.Ripcord.MinDistance;
-        foreach (var t in RipcordTargets(s.Team))
+        foreach (var t in RipcordTargets(s))
         {
             if (sector is uint want && t.Sector != want)
                 continue;
@@ -205,7 +220,7 @@ public sealed partial class Simulation
             float dist = here ? (t.Pos - s.State.Pos).Length() : 0f;
             if (here && dist < minDist)
                 continue;
-            if (!t.IsBase && RipcordProbeWait(s, t.Id) is > 0f and var w)
+            if (RipcordWait(s, t) is > 0f and var w)
             {
                 wait = wait > 0f ? MathF.Min(wait, w) : w;
                 continue;
@@ -220,7 +235,7 @@ public sealed partial class Simulation
                 if (here)
                     score = dist;
             }
-            var key = (hops, score, !t.IsBase, t.Id);
+            var key = (hops, score, t.Kind, t.Id);
             if (bestKey is { } bk && key.CompareTo(bk) >= 0)
                 continue;
             bestKey = key;
@@ -229,35 +244,53 @@ public sealed partial class Simulation
         return bestKey is not null;
     }
 
-    // Seconds until a probe can take this ship: 0 = now, infinite = never. What the ships already counting
+    // Seconds until a receiver can take this ship: 0 = now, infinite = never. What the ships already counting
     // down to it will take is spoken for, so a countdown that started can't be starved by a later one.
-    private float RipcordProbeWait(ShipSim s, ulong probeId)
+    // A probe pays out of its ripcord charge, a ship out of the energy it flies with; a base needs neither.
+    private float RipcordWait(ShipSim s, in RipcordTarget t)
     {
-        if (
-            _probes.Find(p => p.ProbeId == probeId) is not { } probe
-            || !WeaponDefs.TryGetValue(probe.WeaponId, out var w)
-            || w.ProbeRipcordEnergy <= 0f
+        var (kind, id) = (t.Kind, t.Id);
+        float have,
+            full,
+            perSecond;
+        if (kind == RipcordReceiver.Ship && _ships.TryGetValue(id, out var ship))
+        {
+            var stats = ResourceStatsFor(ship);
+            (have, full, perSecond) = (ship.Pools.Energy, stats.MaxEnergy, stats.RechargePerTick * FlightModel.TickRate);
+        }
+        else if (
+            kind == RipcordReceiver.Probe
+            && _probes.Find(p => p.ProbeId == id) is { } probe
+            && WeaponDefs.TryGetValue(probe.WeaponId, out var w)
+            && w.ProbeRipcordEnergy > 0f
         )
+            (have, full, perSecond) = (probe.RipcordEnergy, w.ProbeRipcordEnergy, w.ProbeRipcordRecharge);
+        else
             return 0f;
-        float cost = RipcordCost(s);
-        if (cost > w.ProbeRipcordEnergy)
+
+        float cost = RipcordCost(s, kind);
+        if (cost > full)
             return float.PositiveInfinity;
-        float need = cost - probe.RipcordEnergy;
+        float need = cost - have;
         foreach (var o in _order)
-            if (o != s && o.RipEndTick != 0 && !o.RipTargetIsBase && o.RipTargetId == probeId)
-                need += RipcordCost(o);
-        return need <= 0f ? 0f : need / w.ProbeRipcordRecharge;
+            if (o != s && o.RipEndTick != 0 && o.RipTargetKind == kind && o.RipTargetId == id)
+                need += RipcordCost(o, kind);
+        return need <= 0f ? 0f : need / perSecond;
     }
 
     // The ripcord energy a probe holds when full (0 = it needs none).
     public float RipcordCapacity(ProbeSim p) => WeaponDefs.TryGetValue(p.WeaponId, out var w) ? w.ProbeRipcordEnergy : 0f;
 
-    private float RipcordCost(ShipSim s) => ShipDefs.TryGetValue(s.Class, out var d) ? d.RipcordCost : 0f;
+    // What the jump takes out of the receiver: a ship's energy is on a larger scale than a probe's charge.
+    private float RipcordCost(ShipSim s, RipcordReceiver kind) =>
+        !ShipDefs.TryGetValue(s.Class, out var d) ? 0f
+        : kind == RipcordReceiver.Ship ? d.RipcordCost * Content.World.Ripcord.ShipEnergyPerCost
+        : d.RipcordCost;
 
     private bool FindRipcordTarget(ShipSim s, out RipcordTarget target)
     {
-        foreach (var t in RipcordTargets(s.Team))
-            if (t.IsBase == s.RipTargetIsBase && t.Id == s.RipTargetId)
+        foreach (var t in RipcordTargets(s))
+            if (t.Kind == s.RipTargetKind && t.Id == s.RipTargetId)
             {
                 target = t;
                 return true;
@@ -306,17 +339,27 @@ public sealed partial class Simulation
     {
         if (s.RipEndTick == 0 || tick < s.RipEndTick || !FindRipcordTarget(s, out var target))
             return; // a target can't vanish between RipcordInput and here; if it did, the next tick re-picks
+        float cost = RipcordCost(s, target.Kind);
+        ShipSim? receiver = target.Kind == RipcordReceiver.Ship ? _ships.GetValueOrDefault(target.Id) : null;
+        if (receiver is not null && receiver.Pools.Energy < cost)
+        {
+            // Its pilot has spent it since the countdown began.
+            CancelRipcord(s, "Ripcord cancelled: the receiver ran out of energy.");
+            return;
+        }
         Events.RipcordFx.Add((s.ShipId, s.Team, s.SectorId, s.State.Pos, RipcordFxMessage.PhaseDepart));
 
-        if (!target.IsBase && _probes.Find(p => p.ProbeId == target.Id) is { } probe)
+        if (target.Kind == RipcordReceiver.Probe && _probes.Find(p => p.ProbeId == target.Id) is { } probe)
         {
-            probe.RipcordEnergy = MathF.Max(0f, probe.RipcordEnergy - RipcordCost(s));
+            probe.RipcordEnergy = MathF.Max(0f, probe.RipcordEnergy - cost);
             Events.ProbesChanged = true;
         }
+        else if (receiver is not null)
+            receiver.Pools.Energy -= cost;
         var (pos, dir, speed) = RipcordArrival(s, target, tick);
         s.SectorId = target.Sector;
         s.State.Pos = pos;
-        s.State.Vel = dir * speed;
+        s.State.Vel = dir * speed + (receiver?.State.Vel ?? default); // or a moving receiver would run it down
         s.State.Rot = LookRotationZ(dir);
         s.State.AngVel = default;
         s.State.AbPower = 0f;
@@ -330,16 +373,16 @@ public sealed partial class Simulation
 
     // Where the ship appears. A base with an exit throws it out along that exit like a launch, starting a
     // hull's reach out so a long ship's tail clears the bay (or the receiver's lens). Anything else — a
-    // probe — gets a point on the sphere around it, at rest and facing away.
+    // probe or a ship — gets a point on the sphere around it, at rest and facing away.
     private (Vec3 pos, Vec3 dir, float speed) RipcordArrival(ShipSim s, in RipcordTarget target, uint tick)
     {
         var cfg = Content.World.Ripcord;
         uint sector = target.Sector;
-        ulong arriveBase = target.IsBase ? target.Id : 0;
+        ulong arriveBase = target.Kind == RipcordReceiver.Base ? target.Id : 0;
         ulong roll = s.ShipId ^ ((ulong)tick << 32);
         byte baseType = 0;
         Quat turn = Quat.Identity;
-        if (target.IsBase)
+        if (target.Kind == RipcordReceiver.Base)
         {
             foreach (var b in World.Bases)
                 if (b.Id == target.Id)
@@ -357,7 +400,12 @@ public sealed partial class Simulation
             }
         }
 
-        float radius = target.IsBase ? World.BaseRadiusOf(baseType) : RipcordProbeRadius(target.Id);
+        float radius = target.Kind switch
+        {
+            RipcordReceiver.Base => World.BaseRadiusOf(baseType),
+            RipcordReceiver.Ship when _ships.TryGetValue(target.Id, out var ship) => BoundOf(ship),
+            _ => RipcordProbeRadius(target.Id),
+        };
         float r = radius + World.ShipRadius + cfg.ArrivalStandoff;
         Vec3 center = target.Pos;
         int first = (int)(MinefieldLayout.Hash01(roll, target.Id) * cfg.ArrivalCandidates);
@@ -399,6 +447,8 @@ public sealed partial class Simulation
         return new Vec3(ring * MathF.Cos(a), y, ring * MathF.Sin(a));
     }
 
+    private float BoundOf(ShipSim s) => World.ShipHull(s.Class, s.IsPod)?.BoundingRadius ?? World.ShipRadius;
+
     private float RipcordProbeRadius(ulong probeId)
     {
         foreach (var p in _probes)
@@ -417,10 +467,7 @@ public sealed partial class Simulation
 
         foreach (var o in _order)
             if (o != s && o.SectorId == sector)
-                Near(
-                    o.State.Pos,
-                    World.ShipHull(o.Class, o.IsPod) is World.ShipBody body ? body.BoundingRadius : World.ShipRadius
-                );
+                Near(o.State.Pos, BoundOf(o));
         foreach (var probe in _probes)
             if (probe.SectorId == sector)
             {

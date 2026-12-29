@@ -35,7 +35,8 @@ namespace StellarAllegiance.Shared
             IReadOnlyList<TechDef>? techs = null,
             IReadOnlyList<DevelopmentDef>? developments = null,
             IReadOnlyList<StationCatalogDef>? stationCatalog = null,
-            IReadOnlyList<EquipmentDef>? equipment = null
+            IReadOnlyList<EquipmentDef>? equipment = null,
+            IReadOnlyList<DroneDef>? drones = null
         )
         {
             var errors = new List<string>();
@@ -202,6 +203,28 @@ namespace StellarAllegiance.Shared
                     ValidateTechIdx(s.Id, s.RequiredTechIdx, nTechs, errors);
                     ValidateTechIdx(s.Id, s.GrantedTechIdx, nTechs, errors);
                     ValidateTechIdx(s.Id, s.ObsoletedByTechIdx, nTechs, errors);
+                }
+            }
+            if (drones is not null)
+            {
+                if (drones.Count > byte.MaxValue)
+                    errors.Add($"{drones.Count} drones — a drone index is a byte on the wire");
+                foreach (var d in drones)
+                {
+                    var hull = ships.FirstOrDefault(s => s.ClassId == d.ClassId);
+                    if (hull is null)
+                        errors.Add($"drone \"{d.Id}\" flies unknown ship class {d.ClassId}");
+                    else if (hull.IsConstructor || hull.OreCapacity > 0f)
+                        errors.Add($"drone \"{d.Id}\" flies \"{hull.Name}\", the miner's or the constructor's hull");
+                    if (d.Price < 0)
+                        errors.Add($"drone \"{d.Id}\" has negative price {d.Price}");
+                    if (
+                        d.Product == BuildProduct.Layer
+                        && !weapons.Any(w => w.WeaponId == d.WeaponId && w.Kind is WeaponKind.Mine or WeaponKind.Probe)
+                    )
+                        errors.Add($"drone \"{d.Id}\" is a layer with no mine or probe dispenser (weapon {d.WeaponId})");
+                    ValidateTechIdx(d.Id, d.RequiredTechIdx, nTechs, errors);
+                    ValidateTechIdx(d.Id, d.ObsoletedByTechIdx, nTechs, errors);
                 }
             }
 

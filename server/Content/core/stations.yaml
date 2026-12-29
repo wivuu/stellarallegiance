@@ -159,7 +159,7 @@ stations:
     research-slots: 2
     abilities: [restart, land, repair, capture, flag]
     required-capabilities: [base]
-    granted-techs: [supremacy-1, research-base]
+    granted-techs: [supremacy-1, research-base, attack-carrier]
     successor-station-id: supremacy-adv   # dev-upgrade-supremacy swaps this base to Adv Supremacy
 
   # Adv Supremacy Center — the UPGRADED Supremacy tier (Phase 4, same mesh). Reached only by
@@ -290,7 +290,7 @@ stations:
     research-slots: 2
     abilities: [restart, land, repair, capture, flag]
     required-capabilities: [base]
-    granted-techs: [expansion-1, research-base]
+    granted-techs: [expansion-1, research-base, attack-carrier]
     successor-station-id: expansion-adv   # dev-upgrade-expansion swaps this base to Adv Expansion
 
   # Adv Expansion Complex — the upgraded tier on the same mesh, reached only by dev-upgrade-expansion.

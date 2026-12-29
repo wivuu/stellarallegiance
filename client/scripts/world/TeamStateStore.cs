@@ -61,12 +61,12 @@ public sealed class TeamStateStore
     {
         public ulong Id; // slot ordinal (what a cancel names) — NOT a ship id
         public ulong ShipId; // the launched drone's ship id, 0 while queued/producing (F3 map label lookup)
-        public byte StationTypeId;
+        public byte StationTypeId; // a carrier's or layer's: its drone index
         public byte State;
         public uint StartTick;
         public uint DurationTicks;
         public ulong TargetId;
-        public bool ProducesMiner; // true = a miner order in the shared production queue (roster shows "MINER DRONE")
+        public BuildProduct Product; // what this order turns into: not every one in the queue is a constructor
         public ulong LaunchBaseId; // the garrison whose build pipeline this order sits in (0 = default)
     }
 
@@ -266,14 +266,22 @@ public sealed class TeamStateStore
 
     // The station type a LAUNCHED constructor drone is delivering, or null when this ship isn't one of
     // our drones. Only our own team's roster streams, so an enemy constructor never resolves — callers
-    // must have a role-only fallback. Miner orders share the roster and carry no station, so they're
-    // skipped.
+    // must have a role-only fallback. The other products share the roster and carry no station.
     public byte? ConstructorStationTypeForShip(ulong shipId)
     {
         if (shipId == 0)
             return null;
         foreach (var c in _constructorStates)
-            if (c.ShipId == shipId && !c.ProducesMiner)
+            if (c.ShipId == shipId && c.Product == BuildProduct.Base)
+                return c.StationTypeId;
+        return null;
+    }
+
+    // The drone index of one of our launched layers or carriers; null for any other ship.
+    public byte? DroneIndexForShip(ulong shipId)
+    {
+        foreach (var c in _constructorStates)
+            if (shipId != 0 && c.ShipId == shipId && c.Product >= BuildProduct.Carrier)
                 return c.StationTypeId;
         return null;
     }

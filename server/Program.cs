@@ -262,7 +262,8 @@ var contentErrors = ContentValidator.Validate(
     content.Techs,
     content.Developments,
     content.StationCatalog,
-    content.Equipment
+    content.Equipment,
+    content.Drones
 );
 if (contentErrors.Count > 0)
 {

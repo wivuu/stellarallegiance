@@ -35,6 +35,7 @@
     <Project Path="tests/AutopilotTest/AutopilotTest.csproj" />
     <Project Path="tests/AwarenessTest/AwarenessTest.csproj" />
     <Project Path="tests/CockpitCuesTest/CockpitCuesTest.csproj" />
+    <Project Path="tests/CarrierTest/CarrierTest.csproj" />
     <Project Path="tests/CollisionTest/CollisionTest.csproj" />
     <Project Path="tests/CommanderTest/CommanderTest.csproj" />
     <Project Path="tests/ConstructorTest/ConstructorTest.csproj" />

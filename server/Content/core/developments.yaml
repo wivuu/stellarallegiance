@@ -119,7 +119,7 @@ developments:
     tech-only: true
     upgrade-scope: single
     required-techs: [shipyard-1, medium-class, research-base]
-    granted-techs: [heavy-class, shipyard-dry]   # unlocks heavy hulls AND upgrades the shipyard tier
+    granted-techs: [heavy-class, shipyard-dry, attack-carrier]   # unlocks heavy hulls AND upgrades the shipyard tier
 
   # ---- ER Nanite line (Phase 5, healing gun) — homed at the Garrison: tier 2
   # needs only `base` (researchable from match start), tier 3 behind garrison-str and any research base. Authored at the VERY
@@ -935,7 +935,7 @@ developments:
     build-time-seconds: 144
     tech-only: true
     required-techs: [shipyard-1]
-    granted-techs: [medium-class]
+    granted-techs: [medium-class, attack-carrier]
   - id: dev-skycap-2
     name: SkyCap 2
     description: "Research the second SkyCap tier."
@@ -1073,3 +1073,12 @@ developments:
     granted-techs: [hvy-counter-3]
 
   # ---- Carriers (#142, ac_20.igc) ----
+  - id: dev-enh-carrier
+    name: Enh Carrier Drone
+    description: "Develop a faster, quieter and tougher carrier drone, with more energy and a longer scan range."
+    group: SHIPS
+    price: 450
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [enh-carrier]

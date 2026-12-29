@@ -143,7 +143,7 @@ public partial class ShipController : Node
 
     // Whether a right-click on this sector means "ripcord there": the hull can, and the team has a live
     // receiver in it (one in the ship's own sector must be far enough away). The server decides for real.
-    // `ready` leaves out the probes that lack the energy for this hull right now.
+    // `ready` leaves out the probes and ships that lack the energy for this hull right now.
     public bool CanRipcordTo(uint sector, bool ready = false)
     {
         if (_world.Ships.LocalShip is not { } pc || !HullCanRipcord(pc))
@@ -169,6 +169,20 @@ public partial class ShipController : Node
                 && FarEnough(probe.Position)
             )
                 return true;
+        if (!_defs!.TryGetShipDef((byte)pc.Class, out var mine))
+            return false;
+        float shipCost = mine.RipcordCost * _defs.RipcordShipEnergyPerCost;
+        foreach (var node in _world.Ships.Nodes.Values) // not FriendlyShips: those are the ones in the viewed sector
+            if (
+                node is RemoteShip { IsPod: false } ship
+                && ship.Team == pc.Team
+                && _defs.TryGetShipDef((byte)ship.Class, out var theirs)
+                && HullRoles.CanRipcordTo(mine.Roles, theirs.Roles)
+                && (!ready || ship.Pools.Energy >= shipCost)
+                && SectorView.InSector(ship, sector)
+                && FarEnough(ship.Position)
+            )
+                return true;
         return false;
     }
 
@@ -189,7 +203,7 @@ public partial class ShipController : Node
             ShowRipcordToast("RELEASE CONTROLS TO RIPCORD");
         else if (mode == RipcordMessage.ModeSector && CanRipcordTo(sector) && !CanRipcordTo(sector, ready: true))
         {
-            ShowRipcordToast("RIPCORD PROBE RECHARGING");
+            ShowRipcordToast("RIPCORD RECEIVER RECHARGING");
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
         }
 
@@ -235,7 +249,7 @@ public partial class ShipController : Node
     private byte _ripcordTestLeft;
     private bool _ripcordTestCancelled;
     private bool RipcordTestHandsOff =>
-        _receiverTest || _captureTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
+        _receiverTest || _carrierTest || _captureTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
 
     private void TickRipcordTest(PredictionController pc, double delta)
     {
@@ -470,6 +484,13 @@ public partial class ShipController : Node
             {
                 _autoFly = _receiverTest = true;
                 _receiverTestStep = 7;
+            }
+            if (a is "--carrier-test" or "--carrier-test=fly") // ShipController.CarrierTest.cs
+            {
+                _autoFly = _carrierTest = true;
+                _carrierTestFlies = a.EndsWith("=fly");
+                if (_carrierTestFlies)
+                    autoClass = (ShipClass)37; // the Attack Carrier
             }
             // Ram-prediction measurement harness: fly autofly, but chase + ram the nearest visible remote
             // ship so the local predictor repeatedly resolves genuine ship-vs-ship contacts (two same-team
@@ -751,6 +772,7 @@ public partial class ShipController : Node
             ApEngagedLocal = false; // no ship (death / pre-spawn) → autopilot can't be engaged
             ResetRipcord();
             _cloakLatched = false; // … and nothing to cloak
+            _shieldLowered = false; // a carrier launches with its shield up
             HeldThrottle = 0f;
             VectorLockOn = false;
             return;
@@ -767,9 +789,12 @@ public partial class ShipController : Node
             TickRipcordTest(pc, delta);
         if (_receiverTest)
             TickReceiverTest(pc, delta);
+        if (_carrierTest)
+            TickCarrierTest(pc, delta);
         if (_captureTest)
             TickCaptureTest(pc, delta);
         TickCloak(pc, delta);
+        TickShieldSwitch(pc);
         TickRumble(pc);
 
         UpdateAdaptiveLead();
@@ -1022,6 +1047,7 @@ public partial class ShipController : Node
         // menu) means the pilot isn't flying, so a held Shift shouldn't keep the burner lit.
         bool boost =
             (_autoFly && !RipcordTestHandsOff && !_throttleTest)
+            || _carrierTestBoost
             || (
                 Input.MouseMode == Input.MouseModeEnum.Captured
                 && !Chat.Capturing
@@ -1082,6 +1108,33 @@ public partial class ShipController : Node
 
         _input.Cloak = _cloakLatched && pc.HasCloak;
         pc.CloakEngaged = _input.Cloak;
+    }
+
+    // A carrier's shield closes its flight bay: the key lowers it to let ships land and raises it again. The server
+    // answers with BayOpen on the row, and holds the bay open while a friend is still inside.
+    private bool _shieldKeyHeld;
+    private bool _shieldLowered; // what we last asked for
+
+    private void TickShieldSwitch(PredictionController pc)
+    {
+        bool key = !_autoFly && InputGate.FlightInputFree && Input.IsActionPressed(InputNames.ToggleShield);
+        bool pressed = key && !_shieldKeyHeld;
+        _shieldKeyHeld = key;
+        if (!pressed)
+            return;
+        if (
+            _defs is null
+            || !_defs.TryGetShipDef((byte)pc.Class, out var def)
+            || pc.IsPod
+            || (def.Roles & HullRoles.Carrier) == 0
+        )
+        {
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
+            return;
+        }
+        _shieldLowered = !_shieldLowered;
+        _net?.SendShieldSwitch(_shieldLowered);
+        SfxManager.Instance?.PlayUi(_shieldLowered ? SfxManager.SfxId.ShieldDown : SfxManager.SfxId.ShieldUp);
     }
 
     // --cloak-test: latch the cloak on CloakTestEngageSec after spawn, then every CloakTestLogSec print
@@ -1193,7 +1246,15 @@ public partial class ShipController : Node
             pc.InjectDivergence(new Vector3(25f, 0f, 0f));
         _perturbHeld = perturb;
 
-        if (_autoFly && !_combatTest && !_strafeTest && !_throttleTest && !_selfTestDone && _stepsSinceSpawn >= 100)
+        if (
+            _autoFly
+            && !_combatTest
+            && !_strafeTest
+            && !_throttleTest
+            && !_carrierTest
+            && !_selfTestDone
+            && _stepsSinceSpawn >= 100
+        )
         {
             pc.InjectDivergence(new Vector3(25f, 0f, 0f));
             _selfTestDone = true;
@@ -1520,6 +1581,7 @@ public partial class ShipController : Node
         // without ever entering the warp-trigger radius) plows the ship straight through the mouth.
         if (RipcordTestHandsOff)
             return _receiverTest ? ReceiverTestInput()
+                : _carrierTest ? CarrierTestInput()
                 : _captureTest ? CaptureTestInput()
                 : default;
         if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)

@@ -1,0 +1,26 @@
+# =====================================================================
+#  drones.yaml — the team drones the commander buys in the Build tab, besides the miner and the constructor.
+#  pilot: carrier = a ship others land on and ripcord to (Simulation.Carriers.cs). No pilot can launch a hull that a
+#  drone flies. A drone's place in this file is its index on the wire.
+# =====================================================================
+drones:
+  # ---- Carriers (#142, ac_20.igc) ----
+  # IGC sells both at 4000 (x0.06). A drone bought or repaired after the research is an Enh Carrier.
+  - id: carrier-drone
+    name: Carrier
+    description: "A mobile repair and rearm deck. Light ships land in its bay, scouts and fighters can ripcord to it. It is unarmed and goes where the commander sends it."
+    pilot: carrier
+    hull-id: carrier
+    price: 240
+    build-time-seconds: 60
+    required-capabilities: [base]
+    obsoleted-by-techs: [enh-carrier]
+  - id: enh-carrier-drone
+    name: Enh Carrier
+    description: "A faster, tougher and quieter Carrier, with more energy for the ships that ripcord to it."
+    pilot: carrier
+    hull-id: enh-carrier
+    price: 240
+    build-time-seconds: 60
+    required-capabilities: [base]
+    required-techs: [enh-carrier]

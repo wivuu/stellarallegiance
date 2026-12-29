@@ -302,8 +302,13 @@ public sealed partial class Simulation
     {
         if (!RipcordEnabled || !Content.World.Ripcord.Enabled)
             return null;
-        if (RipcordTargets(team).Any(t => t.IsBase && t.Sector == garrison.SectorId))
-            return null;
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            bool receiver = World.BaseHealth[i] > 0f && _ripcordMultByBaseType[b.BaseTypeId] > 0f;
+            if (receiver && b.Team == team && b.SectorId == garrison.SectorId)
+                return null;
+        }
         if (AiConstructorsFor(team, t => _ripcordMultByBaseType[t] > 0f) > 0)
             return null;
         StationCatalogDef? best = null;
@@ -398,7 +403,7 @@ public sealed partial class Simulation
     {
         int n = 0;
         foreach (var c in _constructors)
-            if (c.Team == team && !c.ProducesMiner && stationType(c.BuildStationTypeId))
+            if (c.Team == team && c.Product == BuildProduct.Base && stationType(c.BuildStationTypeId))
                 n++;
         return n;
     }
@@ -576,7 +581,12 @@ public sealed partial class Simulation
         var claimed = new HashSet<ulong>();
         foreach (var c in _constructors)
         {
-            if (c.Team != team || c.ProducesMiner || c.State != ConstructorState.Idle || c.Ship is not { Alive: true } ship)
+            if (
+                c.Team != team
+                || c.Product != BuildProduct.Base
+                || c.State != ConstructorState.Idle
+                || c.Ship is not { Alive: true } ship
+            )
                 continue;
             if (StationCatalogFor(c.BuildStationTypeId) is not { } station)
                 continue;

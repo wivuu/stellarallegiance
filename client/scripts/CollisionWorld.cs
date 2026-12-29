@@ -296,24 +296,25 @@ public sealed class CollisionWorld
     // SAME GLB bytes → bit-identical hulls, so the local ship's predicted ship-ship bounce matches
     // the server's Pass C. Keyed by the def actually flown (a pod uses the reserved Pod class id).
     // A missing/degenerate GLB caches null → the caller falls back to the ShipRadius sphere, exactly
-    // like the server. A not-yet-streamed def returns null WITHOUT caching (it may still arrive).
-    private readonly Dictionary<byte, (ConvexHull Hull, float Bound)?> _shipHulls = new();
+    // like the server. Bay = a carrier's flight bay, which replaces the hull while its row says BayOpen.
+    // A not-yet-streamed def returns null WITHOUT caching (it may still arrive).
+    private readonly Dictionary<byte, (ConvexHull Hull, float Bound, ShipBay? Bay)?> _shipHulls = new();
 
-    public (ConvexHull Hull, float Bound)? ShipHull(DefRegistry defs, byte cls, bool isPod)
+    public (ConvexHull Hull, float Bound, ShipBay? Bay)? ShipHull(DefRegistry defs, byte cls, bool isPod)
     {
         byte key = isPod ? GameContent.PodClassId : cls;
         if (_shipHulls.TryGetValue(key, out var cached))
             return cached;
         if (!defs.TryGetShipDef(key, out var def))
             return null; // def not streamed yet — retry next query
-        (ConvexHull, float)? built = null;
+        (ConvexHull, float, ShipBay?)? built = null;
         if (!string.IsNullOrEmpty(def.ModelName) && def.ModelLength > 1e-3f)
         {
             SimModel? model = LoadGlb($"res://assets/ships/{def.ModelName}.glb");
             if (model is not null && model.LongestAxis > 1e-3f)
             {
                 float ws = def.ModelLength / model.LongestAxis;
-                built = (model.Hull.Scaled(ws), model.Hull.BoundingRadius * ws);
+                built = (model.Hull.Scaled(ws), model.Hull.BoundingRadius * ws, ShipBay.Build(def, model, ws));
             }
             else
                 Fielded(

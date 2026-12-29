@@ -24,10 +24,15 @@ public sealed partial class Simulation
                 return false;
             RipcordTarget? best = null;
             var bestKey = (gates: GatesTo(s.SectorId), mult: 0f, id: 0ul);
-            foreach (var t in RipcordTargets(s.Team))
+            foreach (var t in RipcordTargets(s))
             {
                 var key = (gates: GatesTo(t.Sector), mult: t.Mult, id: t.Id);
-                if (!t.IsBase || t.Sector == s.SectorId || key.gates >= GatesTo(s.SectorId) || key.CompareTo(bestKey) >= 0)
+                if (
+                    t.Kind != RipcordReceiver.Base
+                    || t.Sector == s.SectorId
+                    || key.gates >= GatesTo(s.SectorId)
+                    || key.CompareTo(bestKey) >= 0
+                )
                     continue;
                 (best, bestKey) = (t, key);
             }
