@@ -266,7 +266,7 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
   - `client/scripts/WorldRenderer.cs` — `TeamRockClassDiscovered` (defers-to-server pre-team-state); `client/scripts/ui/BuildTab.cs` — `RockDiscovered` card/footer/buy-guard
   - `tests/ConstructorTest` scenarios 6/7, `tests/FogTest` 14/14b
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Fog of War (Team Vision)]], [[Rock Class / Ore (Mining)]]
-- **Notes:** A given map/seed may hold NO Carbonaceous rock (stock: 1 special per non-home sector, class = per-rock hash % 3) — then the Supremacy stays locked all match by design; map authors tune supply via `special-count`/`special-per-sector`. Mask is monotonic: building on the only discovered Carbonaceous rock does NOT re-lock the card (a second constructor just finds no valid target, same as any no-rock case). Test gotcha: an unmapped test world (no `MapLoader.ApplyTo`) has ONLY home sectors ⇒ zero specials ⇒ no Carbonaceous anywhere — use ConstructorTest's `NewMappedSim`.
+- **Notes:** Every stock map holds all three special classes on each side (ConstructorTest checks it): `SpecialWeights.Deal` repeats no class within a sector until each weighted one is there. A map that leaves `special-count` out gets 1 special per non-home sector of a random class, so a research base may be out of reach there. Mask is monotonic: building on the only discovered Carbonaceous rock does NOT re-lock the card (a second constructor just finds no valid target, same as any no-rock case). Test gotcha: an unmapped test world (no `MapLoader.ApplyTo`) has ONLY home sectors ⇒ zero specials ⇒ no Carbonaceous anywhere — use ConstructorTest's `NewMappedSim`.
 
 ---
 

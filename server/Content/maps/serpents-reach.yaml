@@ -42,6 +42,7 @@ sectors:
     map-pos: [-0.4, 0.4]
     asteroids: field
     asteroid-density: 1.5
+    special-count: 3             # one rock of each class: every research base can be built from this flank
     environment:
       sun:
         azimuth: 0
@@ -87,6 +88,7 @@ sectors:
     map-pos: [0.4, -0.4]
     asteroids: belt
     asteroid-density: 0.21       # belts fill by area: this keeps the ring near 100 rocks at this radius
+    special-count: 3             # one rock of each class: every research base can be built from this flank
     environment:
       sun:
         azimuth: 180

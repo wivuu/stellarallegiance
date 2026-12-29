@@ -957,42 +957,75 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"weighted seeding not deterministic ({t1} vs {t2})"
     );
 
-    // End-to-end: the stock Brimstone Gambit map authors Defaultio (sector 2) with a carbonaceous-only
-    // special-weights, so its lone special is Carbonaceous on EVERY seed — the Supremacy branch is
-    // always reachable there (previously ~1/3 of matches). Exercises the map YAML parse → seeding path.
-    var maps = MapLoader.LoadAvailable(Path.Combine(AppContext.BaseDirectory, "content", "maps"), null);
-    var brimstone = MapLoader.Resolve(maps, "Brimstone Gambit");
-    bool defaultioCarbEverySeed = true;
-    string brimDetail = "";
-    for (ulong seed = 1; seed <= 20; seed++)
-    {
-        var bc = ContentLoader.Load(manifest, worldPath);
-        MapLoader.ApplyTo(brimstone, bc.World);
-        var bw = new World(seed, bc.World, baseHp8, bc.Start, bc.Ships);
-        // Defaultio = sector id 2 (the only neutral sector); its specials must all be Carbonaceous.
-        int carb2 = 0,
-            other2 = 0;
-        foreach (var r in bw.Asteroids)
-        {
-            if (r.SectorId != 2)
-                continue;
-            var cls = bw.RockClassOf(r.Id);
-            if (cls == RockClass.Carbonaceous)
-                carb2++;
-            else if (cls is RockClass.Silicon or RockClass.Uranium)
-                other2++;
-        }
-        if (carb2 < 1 || other2 != 0)
-        {
-            defaultioCarbEverySeed = false;
-            brimDetail = $"seed {seed}: Defaultio carb {carb2}, silicon/uranium {other2}";
-            break;
-        }
-    }
+    // Dealing: no class repeats until every weighted one is there, and the first rock draws as Pick does.
+    ulong[] hashes = [7, 7, 7, 7];
+    var even = new SpecialWeights().Deal(hashes);
+    var noCarb = new SpecialWeights { Carbonaceous = 0f }.Deal(hashes);
+    var onlyUranium = new SpecialWeights { Carbonaceous = 0f, Silicon = 0f }.Deal(hashes);
     Check(
-        defaultioCarbEverySeed,
-        "Brimstone Gambit's Defaultio guarantees a Carbonaceous special every seed (map special-weights)",
-        $"Brimstone Defaultio failed to guarantee Carbonaceous ({brimDetail})"
+        even[0] == new SpecialWeights().Pick(7)
+            && even.Take(3).Distinct().Count() == 3
+            && noCarb.Take(2).Distinct().Count() == 2
+            && !noCarb.Contains(RockClass.Carbonaceous)
+            && onlyUranium.All(c => c == RockClass.Uranium),
+        "special rock classes are dealt without repeats until each weighted class is there",
+        $"dealing wrong ({string.Join(",", even)} / {string.Join(",", noCarb)} / {string.Join(",", onlyUranium)})"
+    );
+
+    // Every stock map holds all three classes on each side on EVERY seed, so no research base is ever out of
+    // reach. Listed per map: the neutral sectors that must hold them between them, one group per side.
+    var maps = MapLoader.LoadAvailable(Path.Combine(AppContext.BaseDirectory, "content", "maps"), null);
+    (string Map, uint[][] Sides)[] supply =
+    [
+        (
+            "Brimstone Gambit",
+            [
+                [2],
+            ]
+        ),
+        (
+            "Kestrel Cross",
+            [
+                [3],
+                [4],
+            ]
+        ),
+        (
+            "Serpent's Reach",
+            [
+                [1],
+                [3],
+            ]
+        ),
+        (
+            "Vesper Crown",
+            [
+                [1, 5],
+                [2, 4],
+            ]
+        ),
+    ];
+    string missing = "";
+    foreach (var (name, sides) in supply)
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var bc = ContentLoader.Load(manifest, worldPath);
+            MapLoader.ApplyTo(MapLoader.Resolve(maps, name), bc.World);
+            var bw = new World(seed, bc.World, baseHp8, bc.Start, bc.Ships);
+            foreach (uint[] side in sides)
+            {
+                var classes = bw
+                    .Asteroids.Where(r => side.Contains(r.SectorId))
+                    .Select(r => bw.RockClassOf(r.Id))
+                    .ToHashSet();
+                if (!classes.IsSupersetOf([RockClass.Carbonaceous, RockClass.Silicon, RockClass.Uranium]))
+                    missing = $"{name}, seed {seed}, sectors {string.Join("+", side)}: {string.Join(",", classes)}";
+            }
+        }
+    Check(
+        missing == "" && supply.Length == maps.Count,
+        "every stock map holds carbonaceous, silicon and uranium rock on each side, on every seed",
+        $"a research base can be out of reach ({missing}; {maps.Count} maps)"
     );
 }
 

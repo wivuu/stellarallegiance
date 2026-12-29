@@ -23,7 +23,8 @@
 #                 Omit → the world seeding default (uniform). Composes with the count knobs above:
 #                 special-count = how many special rocks, special-weights = which class each is. Use it
 #                 to guarantee a class (e.g. carbonaceous 1 / silicon 0 / uranium 0 → always Carbonaceous,
-#                 the rock the Supremacy Center builds on).
+#                 the rock the Supremacy Center builds on). Within one sector no class repeats until every
+#                 weighted class is there, so special-count 3 with equal weights gives one of each.
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
 #                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
@@ -106,11 +107,10 @@ sectors:
         color: [0.22, 0.14, 0.12] # dark rusty brimstone dust
       aleph: brown               # rusty gates to match the belt
 
-  - id: 2        # Defaultio — the only neutral sector, so it hosts the map's one special rock
+  - id: 2        # Defaultio — the only neutral sector, so it hosts the map's special rocks
     name: Defaultio
     radius: 3600
     map-pos: [0.0, 1.0]
-    # Guarantee the special here is Carbonaceous so the Supremacy branch (which builds on Carbonaceous)
-    # is reachable every match — otherwise the default uniform roll gives it only ~1/3 of the time.
-    special-count: 1
-    special-weights: { carbonaceous: 1, silicon: 0, uranium: 0 }
+    # One rock of each class, so all three research bases can be built every match: carbonaceous for the
+    # Supremacy, uranium for the Expansion, silicon for the Tactical.
+    special-count: 3

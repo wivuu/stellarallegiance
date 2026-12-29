@@ -44,6 +44,9 @@ sectors:
     name: Halcyon Reach
     map-pos: [0.866, 0.5]
     asteroids: belt
+    # Each team's two neighbours hold one rock of each class between them.
+    special-count: 2
+    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
     asteroid-density: 0.32       # belts fill by area: this keeps the ring near 150 rocks at this radius
     environment:
       sun:
@@ -63,6 +66,9 @@ sectors:
     name: Duskmere
     map-pos: [0.866, -0.5]
     asteroids: field
+    # Each team's two neighbours hold one rock of each class between them.
+    special-count: 2
+    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
     asteroid-density: 1.15
     environment:
       sun:
@@ -108,6 +114,9 @@ sectors:
     name: Cinderlow
     map-pos: [-0.866, -0.5]
     asteroids: belt
+    # Each team's two neighbours hold one rock of each class between them.
+    special-count: 1
+    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
     asteroid-density: 0.4        # as Halcyon Reach, near 190 rocks
     environment:
       sun:
@@ -131,6 +140,9 @@ sectors:
     name: Glimmervault
     map-pos: [-0.866, 0.5]
     asteroids: field
+    # Each team's two neighbours hold one rock of each class between them.
+    special-count: 1
+    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
     environment:
       sun:
         azimuth: 100

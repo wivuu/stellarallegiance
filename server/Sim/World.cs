@@ -868,9 +868,12 @@ public sealed class World
                 }
             }
 
-            // Which special CLASS a selected rock becomes is drawn from the sector's weights (its own
-            // override else the world seeding default). Uniform weights reproduce the legacy hash%3.
-            var specialWeights = sc?.SpecialWeights ?? _seed.SpecialWeights;
+            // Which special CLASS each selected rock becomes is dealt from the sector's weights (its own
+            // override else the world seeding default): no class repeats until every weighted one is there.
+            RockClass[] specialClasses = (sc?.SpecialWeights ?? _seed.SpecialWeights).Deal([
+                .. Enumerable.Range(0, n).Where(i => isSpecial[i]).Select(i => hash[i]),
+            ]);
+            int nextSpecial = 0;
 
             float richness = sc?.OreRichnessMult ?? 1f;
             // Capacity band this sector clamps to, resolved sector → map → world. MapLoader.ApplyTo
@@ -900,9 +903,8 @@ public sealed class World
                 else
                 {
                     // Non-He3 rocks carry no ore hold — capacity 0, never shrinks. A selected special
-                    // rock gets one of the three special classes by the weighted draw over the same
-                    // per-rock hash (default uniform = legacy hash%3); every other rock is Regolith.
-                    RockClass cls = isSpecial[i] ? specialWeights.Pick(hash[i]) : RockClass.Regolith;
+                    // rock takes the class it was dealt above; every other rock is Regolith.
+                    RockClass cls = isSpecial[i] ? specialClasses[nextSpecial++] : RockClass.Regolith;
 
                     // Special (rare) rocks are landmark-sized: scale the spawn radius (collision + visual)
                     // by the tuning mult and write it back to the canonical Asteroids list, so the rock is

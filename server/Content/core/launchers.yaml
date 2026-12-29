@@ -429,3 +429,9 @@ launchers:
     weapon-id: 48
     fire-interval-ticks: 150
     required-capabilities: [base]
+
+  # ---- Expansion (#139, ac_20.igc) ----
+
+  # ---- Tactical (#140, ac_20.igc) ----
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----

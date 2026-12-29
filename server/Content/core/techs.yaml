@@ -231,3 +231,16 @@ techs:
   - id: retro-booster
     name: Retro Booster
     description: "A booster that points forward, for scouts: brakes hard and backs away."
+
+  # ---- Shared by the research bases ----
+  - id: research-base
+    name: Research Base
+    description: "Granted by the first Supremacy, Expansion or Tactical base a team raises."
+
+  # ---- Expansion (#139, ac_20.igc) ----
+
+  # ---- Tactical (#140, ac_20.igc) ----
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+
+  # ---- Carriers (#142, ac_20.igc) ----

@@ -905,14 +905,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 67
-        && stock.TechIndexById.Count == 67
+    stock.Techs.Count == 68
+        && stock.TechIndexById.Count == 68
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 67 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66)",
+    "loader projected 68 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -925,6 +925,11 @@ Check(
         && stock.Techs[supremacyIdx].Id == "supremacy-1",
     "dev-gat-2 RequiredTechIdx resolves (by index) to the supremacy-1 tech",
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
+);
+Check(
+    stock.StationCatalog.Single(x => x.Id == "supremacy").GrantedTechIdx.Contains(stock.TechIndexById["research-base"]),
+    "the Supremacy counts as a research base",
+    "the Supremacy doesn't grant research-base"
 );
 Check(
     stock.Developments.Count == 69 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),

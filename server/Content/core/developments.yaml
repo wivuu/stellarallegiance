@@ -692,3 +692,11 @@ developments:
     tech-only: true
     required-capabilities: [base]
     granted-techs: [retro-booster]
+
+  # ---- Expansion (#139, ac_20.igc) ----
+
+  # ---- Tactical (#140, ac_20.igc) ----
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+
+  # ---- Carriers (#142, ac_20.igc) ----
