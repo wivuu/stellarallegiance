@@ -92,7 +92,7 @@ public record Core
         Missiles.Cast<Expendable>().Concat(Mines).Concat(Chaffs).Concat(Probes).Concat(Fuels).Concat(AmmoPacks);
 
     /// <summary>
-    /// Every mount family the guns and racks name (<see cref="Part.MountFamily"/>), in catalog order. The
+    /// Every mount family the guns and launchers name (<see cref="Part.MountFamily"/>), in catalog order. The
     /// position is the family's bit in the runtime masks.
     /// </summary>
     public List<string> MountFamilies() =>

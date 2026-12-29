@@ -697,26 +697,31 @@ public static class CoreValidator
             CheckRef(result, damageTypes, mine.DamageType, $"mine '{mine.Id}' damage-type");
     }
 
-    // Mount families: only what sits on a mount has one, and a hull can only take a family some part has. (Whether
-    // a default weapon fits its own mount is ContentValidator's check, by the runtime's own rule.)
+    // Mount families: only guns and launchers have one, and a hull can only take a family some part has. A dispenser's
+    // family goes by the hull's own list, so a default hold needs it there. (Whether a default weapon fits its own
+    // mount is ContentValidator's check, by the runtime's own rule.)
     private static void ValidateMountFamilies(ValidationResult result, Core core)
     {
         var families = core.MountFamilies();
         if (families.Count > 32)
             result.Error($"{families.Count} mount families — the runtime masks hold 32.");
 
-        var missileIds = core.Missiles.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var part in core.AllParts())
-            if (
-                !string.IsNullOrEmpty(part.MountFamily)
-                && part is not Weapon
-                && !(part is Launcher rack && missileIds.Contains(rack.ExpendableId ?? ""))
-            )
-                result.Error($"{Describe(part)} has a mount-family, but only guns and missile racks go on a mount.");
+            if (!string.IsNullOrEmpty(part.MountFamily) && part is not (Weapon or Launcher))
+                result.Error($"{Describe(part)} has a mount-family, but only guns, racks and dispensers take one.");
 
+        var dispenserFamilies = core
+            .Launchers.Where(l => !string.IsNullOrEmpty(l.MountFamily) && !string.IsNullOrEmpty(l.ExpendableId))
+            .ToLookup(l => l.ExpendableId!, l => l.MountFamily!, StringComparer.Ordinal);
         foreach (var hull in core.Hulls)
         {
             CheckFamilies(hull.Accepts, $"hull '{hull.Id}' accepts");
+            foreach (var load in hull.DefaultCargo)
+            foreach (var family in dispenserFamilies[load.Item])
+                if (!hull.Accepts.Contains(family))
+                    result.Error(
+                        $"hull '{hull.Id}' default-cargo item '{load.Item}' needs mount-family '{family}', which the hull doesn't accept."
+                    );
             foreach (var hp in hull.Hardpoints)
             {
                 if (hp.Accepts is null)
@@ -734,7 +739,7 @@ public static class CoreValidator
         {
             foreach (var family in accepts)
                 if (!families.Contains(family))
-                    result.Error($"{ctx} names '{family}', which is no gun's or rack's mount-family.");
+                    result.Error($"{ctx} names '{family}', which is no gun's, rack's or dispenser's mount-family.");
         }
     }
 

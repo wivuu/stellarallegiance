@@ -382,6 +382,16 @@ public partial class ShipLoadout
             )
                 continue;
             uint itemId = item.CargoId;
+            // A dispenser some hulls don't take (the Pulse Probe): hidden on those.
+            if (
+                _defs.DispenserForCargo(itemId) is { } dispenser
+                && !(
+                    _classId is byte cls
+                    && _defs.TryGetShipDef(cls, out ShipClassDef cargoHull)
+                    && cargoHull.TakesDispenser(dispenser)
+                )
+            )
+                continue;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
             var glyph = UiKit.MakeLabel(item.Glyph, UiKit.TextStyle.Data, DesignTokens.Secondary);
