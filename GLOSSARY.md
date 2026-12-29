@@ -1814,7 +1814,7 @@ fades as the hull is repaired.
   shows only the sparks. A cloaked ship doesn't smoke or smoulder. Tune the look with `FxShowcase --fx=damage`.
 
 ### Aleph Wake
-Blue motes a ship sheds as it closes on a gate (aleph): a stray one from about 300 units out, a stream at the mouth. Client visual only.
+Blue motes a ship sheds as it closes on a gate (aleph): from 100 units out, faster the closer it gets. Client visual only.
 None from a ship that stands still, flies away from the gate or is cloaked.
 - **Frequency:** Domain-specific
 - **Key Files:**

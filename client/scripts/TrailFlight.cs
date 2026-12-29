@@ -137,7 +137,7 @@ public partial class TrailFlight : Node3D
             ship.Transform = new Transform3D(facing, _leader + facing * slot);
             glow.SetThrottle(1f, _age < BoostSeconds ? 1f : 0f);
         }
-        if (Gate != null && _leader.DistanceTo(Gate.Position) < Speed * delta + 20f)
+        if (Gate != null && _leader.DistanceTo(Gate.Position) < Speed * delta + 3f)
             _leader = Gate.Position - Forward * GateFrom; // and again
 
         void Shed(Transform3D ship)

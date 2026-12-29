@@ -10,10 +10,10 @@ using StellarAllegiance.Shared;
 public partial class AlephWake : MultiMeshInstance3D
 {
     // ---- Tuning ----
-    public const float StartDistance = 300f; // units from the gate's centre, where the first ones come off
-    private const float PeakDistance = 60f; // about the mouth, where they come fastest
+    public const float StartDistance = 100f; // units from the gate's centre, where the first ones come off
+    private const float PeakDistance = 10f; // just short of where a ship jumps, where they come fastest
     private const float PeakRate = 300f; // motes per second there, for a ship of ReferenceLength
-    private const float RateCurve = 1.6f; // how much of the climb is kept for the last stretch; 1 = even
+    private const float RateCurve = 1f; // how much of the climb is kept for the last stretch; 1 = even
     private const float MinClosing = 2f; // units per second toward the gate: none below this,
     private const float FullClosing = 25f; // and the full rate from here
 
