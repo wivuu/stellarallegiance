@@ -172,7 +172,8 @@ public partial class ShipLoadout
     }
 
     // Apply the launch gate to the card strip: tech-locked hulls are HIDDEN outright (the strip only
-    // lists what the team can actually field — researching a hull makes its card appear), unaffordable
+    // lists what the team can actually field — researching a hull makes its card appear, in place of the
+    // model it replaces), unaffordable
     // ones grey, and hulls the SELECTED base can't launch grey with the class hint ("SHIPYARD ONLY" —
     // situational like TooPoor, never hidden). Reads the same gate as the LAUNCH button; only reruns
     // when the gate inputs (credits/unlocks/selected base) change.
@@ -192,19 +193,23 @@ public partial class ShipLoadout
         {
             bool wrongBase = haveBase && !_defs.HullMayLaunchFrom(classId, selBaseType);
             var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
-            card.Visible = gate != TeamStateStore.SpawnGate.Locked;
+            card.Visible = _defs.Offered(team, classId, _world.TeamState);
             card.SetGate(gate, gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId) : null);
         }
 
-        // The selected hull can go hidden under us (a persisted last-ship pick landing before the
-        // first team state proved it locked) — fall back to the first fieldable card.
-        if (_classId is byte sel && _world.TeamState.CheckSpawnGate(team, sel) == TeamStateStore.SpawnGate.Locked)
+        // The selected hull can go hidden under us: a better model was researched, or a persisted last-ship
+        // pick landed before the first team state proved it locked. DefaultShipClassId's rule: its best model,
+        // else the first card.
+        if (_classId is byte sel && !_defs.Offered(team, sel, _world.TeamState))
+        {
+            byte best = _defs.BestHullOf(team, sel, _world.TeamState);
+            byte? next = null;
             foreach (var (classId, card) in _shipCards)
-                if (card.Visible)
-                {
-                    SelectShip(classId);
-                    break;
-                }
+                if (card.Visible && (next is null || classId == best))
+                    next = classId;
+            if (next is byte pick)
+                SelectShip(pick);
+        }
     }
 
     // ---- right: hardpoints + arsenal + cargo ------------------------------------

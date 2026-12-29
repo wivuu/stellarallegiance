@@ -90,8 +90,8 @@ public record Hull : Buildable
     public string? DefenseType { get; set; }
 
     /// <summary>
-    /// The model that takes this one's place once the team can build it; references another hull <c>id</c>. The
-    /// runtime reads it for miners and constructors. Projected onto <c>ShipClassDef.SuccessorClassId</c>.
+    /// The model that takes this one's place once the team can build it; references another hull <c>id</c>. Miners
+    /// and constructors launch as it, and the hangar lists it instead of this one. Projected onto <c>ShipClassDef.SuccessorClassId</c>.
     /// </summary>
     public string? SuccessorHullId { get; set; }
 

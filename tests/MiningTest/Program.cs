@@ -1361,6 +1361,35 @@ Check(
     $"rng seeds 1 and 2 launched from {launchedFrom.Count} door(s); pick two that differ"
 );
 
+// ---- 17a'. The ships pilots fly name Allegiance's replacements (ac_20.igc); the hangar lists only the best model. ----
+{
+    string Next(string name) =>
+        content.Ships.First(s => s.Name == name).SuccessorClassId is >= 0 and var next
+            ? content.Ships.First(s => s.ClassId == next).Name
+            : "-";
+    string[] chains =
+    [
+        "Scout>Adv Scout>Hvy Scout>-",
+        "Lt Interceptor>Interceptor>Hvy Interceptor>-",
+        "Enh Fighter>Adv Fighter>-",
+        "Stealth Fighter>Adv Stl Fighter>-",
+        "Bomber>Hvy Bomber>-",
+        "Gunship>-",
+        "Fighter/Bomber>-",
+        "Stealth Bomber>-",
+        "Devastator>-",
+    ];
+    var wrong = new List<string>();
+    foreach (string chain in chains)
+    {
+        string[] names = chain.Split('>');
+        for (int i = 0; i + 1 < names.Length; i++)
+            if (Next(names[i]) != names[i + 1])
+                wrong.Add($"{names[i]} -> {Next(names[i])}");
+    }
+    Check(wrong.Count == 0, "the pilots' ships are replaced by the same models as in Allegiance", string.Join(", ", wrong));
+}
+
 // ---- 17a. A better model: the miner in flight keeps its hull until it docks, and comes out as the new one. ----
 {
     var w = MakeWorld(90210, FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f));
@@ -1371,8 +1400,8 @@ Check(
         enh = Class("Enh Miner"),
         adv = Class("Adv Miner");
     Check(
-        sim.BestHullOf(0, first) == first && sim.BestHullOf(0, FlightModel.ClassScout) == FlightModel.ClassScout,
-        "with nothing researched a miner is a Miner, and a Scout has no better model",
+        sim.BestHullOf(0, first) == first && sim.BestHullOf(0, Class("Gunship")) == Class("Gunship"),
+        "with nothing researched a miner is a Miner, and a Gunship has no better model",
         $"best miner {sim.BestHullOf(0, first)}"
     );
     var flown = new List<byte>(); // each hull the miner launched in
