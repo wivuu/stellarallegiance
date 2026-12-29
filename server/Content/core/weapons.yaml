@@ -455,7 +455,7 @@ weapons:
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
   # SkyCap 1/2/3 (weapon-ids 80/81/82) and LongTom (83), both IGC mask 0x8000 = mount-family skycap: the capital
   # ships' fixed guns, and every crewed AutoCan turret from the Gunship up. SkyCap 1 needs no research. The LongTom has no
-  # model of its own in Allegiance's art, so it borrows the SkyCap's. It and the SkyRip keep their whole IGC flight time.
+  # model of its own in Allegiance's art, so it has one made for this game. It and the SkyRip keep their whole IGC flight time.
   - id: skycap-1
     name: SkyCap 1
     weapon-id: 80
@@ -508,7 +508,7 @@ weapons:
     fire-interval-ticks: 60
     projectile-life-ticks: 38
     projectile-id: longtom-shell
-    model-name: skycap
+    model-name: longtom
     required-capabilities: [base]
     required-techs: [longtom]
   # SkyRip (weapon-id 84, IGC mask 0x400): the Devastator's alternative to the Rail Gun. An energy gun that tears capital
