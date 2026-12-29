@@ -245,13 +245,14 @@ namespace StellarAllegiance.Shared
         // twice as long. 0 = it can't ripcord at all (HullAbility.NoRipcord — the interceptor and the escape pod).
         public float RipcordMult = 1f;
 
-        // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none.
+        // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none, and a
+        // ship pays WorldRipcordTuning.ShipEnergyPerCost times this.
         public float RipcordCost;
 
         // What kind of armor this hull has: an index into every WeaponDef.DamageVs row.
         public byte DefenseType = WeaponRules.PlainDefense;
 
-        // HullRoles bits: which of the pilot's target keys pick this hull.
+        // HullRoles bits: which of the pilot's target keys pick this hull, and its part in the carrier rules.
         public byte Roles;
 
         // Which ModelPoses entry the client poses the hull GLB with. Empty = as modelled. Display only.
@@ -291,7 +292,16 @@ namespace StellarAllegiance.Shared
     {
         public const byte Fighter = 1; // HullAbility.IsFighter: everything but capital ships, bombers included
         public const byte ThreatToStation = 2; // HullAbility.ThreatToStation: bombers and base-killing capitals
+        public const byte Carrier = 4; // HullAbility.IsCarrier: has a flight bay other ships land in (ShipBay)
+        public const byte LandsOnCarrier = 8; // HullAbility.CanLandOnCarrier
+        public const byte RipcordTarget = 16; // HullAbility.IsRipcordTarget: every ship can ripcord to it
+        public const byte LightRipcordTarget = 32; // HullAbility.IsLightRipcordTarget: only the light ships below can
+        public const byte LightRipcord = 64; // HullAbility.CanLightRipcord
         public const byte Capture = 128; // HullAbility.CanCapture: takes an enemy station by docking with its shield down
+
+        // Can a ship with these roles ripcord to a ship with those? (Whether it can ripcord at all is RipcordMult.)
+        public static bool CanRipcordTo(byte jumper, byte receiver) =>
+            (receiver & RipcordTarget) != 0 || (receiver & LightRipcordTarget) != 0 && (jumper & LightRipcord) != 0;
     }
 
     // How a weapon behaves when fired. A byte (wire-safe) and APPEND-ONLY, like HardpointKind.
@@ -947,6 +957,33 @@ namespace StellarAllegiance.Shared
         public short SuccessorBaseTypeId = -1;
     }
 
+    // What an order in a base's build queue turns into (ConstructorStateRecord.Product). Wire byte, APPEND-ONLY.
+    public enum BuildProduct : byte
+    {
+        Base = 0, // a constructor, bound to a station type
+        Miner = 1,
+        Carrier = 2, // a DroneDef of this kind
+        Layer = 3, // likewise: lays one minefield or tower drone and is used up
+    }
+
+    // A team drone the commander buys in the Build tab, besides the miner and the constructor (drones.yaml). Its
+    // list position is what BuyDroneMessage and the build queue call it by.
+    [WireRecord]
+    public sealed partial class DroneDef
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Description = "";
+        public BuildProduct Product; // Carrier or Layer
+        public byte ClassId; // the hull it flies; no pilot can launch that hull
+        public int Price;
+        public int BuildTimeSeconds; // from the front of the build queue to launch
+        public uint WeaponId = HardpointDef.NoWeapon; // layers: the dispenser whose mine or probe it lays
+        public ushort[] RequiredTechIdx = System.Array.Empty<ushort>();
+        public ushort[] ObsoletedByTechIdx = System.Array.Empty<ushort>();
+        public byte[] RequiredCaps = System.Array.Empty<byte>();
+    }
+
     // How a sector's asteroids are distributed. Field = shallow disc filling toward the edge;
     // Belt = annular ring; None = no rocks. Replaces the old per-sector-id field/belt hardcoding.
     public enum AsteroidKind
@@ -1251,7 +1288,7 @@ namespace StellarAllegiance.Shared
         public WorldCombatTuning Combat = new();
         public WorldMechanicsTuning Mechanics = new();
         public WorldSalvageTuning Salvage = new();
-        public WorldRipcordTuning Ripcord = new(); // MinDistance alone streams (WorldConfigWire.RipcordMinDistance)
+        public WorldRipcordTuning Ripcord = new(); // MinDistance and ShipEnergyPerCost alone stream (WorldConfigWire)
         public WorldSeedingTuning Seeding = new();
         public WorldMiningTuning Mining = new();
         public WorldConstructorTuning Constructor = new();
@@ -1467,14 +1504,16 @@ namespace StellarAllegiance.Shared
     }
 
     // Ripcord tuning (world.yaml `ripcord:`): the emergency jump to a team receiver — a base or a
-    // deployed probe whose def carries a ripcord multiplier. Server-side only except MinDistance, which
-    // the client needs to offer the same targets. Durations stay in SECONDS; the sim converts to ticks.
+    // deployed probe whose def carries a ripcord multiplier. Server-side only except MinDistance and
+    // ShipEnergyPerCost, which the client needs to offer the same targets. Durations stay in SECONDS; the sim converts to ticks.
     public sealed class WorldRipcordTuning
     {
         public bool Enabled = true; // off = every ripcord request is refused
         public float BaseDelaySeconds = 10f; // countdown before the multipliers (see DelaySeconds)
         public float StationMultiplier = 1f; // a receiver base that authors no ripcord-multiplier
         public float ProbeMultiplier = 1.5f; // a receiver probe that authors none
+        public float ShipMultiplier = 1f; // a receiver ship (HullRoles.CanRipcordTo)
+        public float ShipEnergyPerCost = 40f; // energy a receiver ship pays per point of the jumper's RipcordCost
         public float MinDistance = 1500f; // u, a same-sector target nearer than this is not offered
         public float ArrivalStandoff = 60f; // u from a probe (or a base without an exit) the ship appears at
         public float ArrivalClearance = 25f; // u free of rocks, bases and ships an arrival point needs

@@ -430,6 +430,10 @@ public static class Collide
     // authored ModelLength); boundA/boundB are their bounding radii (shipRadius when hull-less).
     // ONE kernel for the server's Pass C AND the client's local-ship prediction, so the predicted
     // bounce matches the authoritative one.
+    //
+    // bayA/bayB: the collision parts of a carrier whose flight bay is open (ShipBay.Parts), null for every other
+    // ship. A ship meets those parts instead of the one convex hull that spans the bay, and a ship small enough to
+    // be inside the bay is not tested against the carrier's center, which lies under the bay's floor.
     public static bool ShipShipContact(
         Vec3 posA,
         Quat rotA,
@@ -441,7 +445,9 @@ public static class Collide
         float boundB,
         float shipRadius,
         out Vec3 n,
-        out float pen
+        out float pen,
+        ConvexHull[]? bayA = null,
+        ConvexHull[]? bayB = null
     )
     {
         n = default;
@@ -467,7 +473,11 @@ public static class Collide
             return false;
 
         // a's center vs b's hull → normal already points out of b toward a (= b → a).
-        if (hullB is ConvexHull hb && SphereVsHull(posA, shipRadius, hb, posB, rotB, 1f, out Vec3 nB, out float pB))
+        if (
+            hullB is ConvexHull hb
+            && !(bayA is not null && boundB <= CollisionConfig.BayShipMaxBound)
+            && SphereVsShip(posA, shipRadius, hb, bayB, posB, rotB, out Vec3 nB, out float pB)
+        )
         {
             n = nB;
             pen = pB;
@@ -475,13 +485,36 @@ public static class Collide
         // b's center vs a's hull → normal points out of a toward b (a → b); negate to b → a.
         if (
             hullA is ConvexHull ha
-            && SphereVsHull(posB, shipRadius, ha, posA, rotA, 1f, out Vec3 nA, out float pA)
+            && !(bayB is not null && boundA <= CollisionConfig.BayShipMaxBound)
+            && SphereVsShip(posB, shipRadius, ha, bayA, posA, rotA, out Vec3 nA, out float pA)
             && pA > pen
         )
         {
             n = nA * -1f;
             pen = pA;
         }
+        return pen > 0f;
+    }
+
+    // A sphere against one ship: its hull, or the deepest contact among the parts of a carrier with an open bay.
+    private static bool SphereVsShip(
+        Vec3 spherePos,
+        float radius,
+        ConvexHull hull,
+        ConvexHull[]? bay,
+        Vec3 pos,
+        Quat rot,
+        out Vec3 n,
+        out float pen
+    )
+    {
+        if (bay is null)
+            return SphereVsHull(spherePos, radius, hull, pos, rot, 1f, out n, out pen);
+        n = default;
+        pen = 0f;
+        foreach (var part in bay)
+            if (SphereVsHull(spherePos, radius, part, pos, rot, 1f, out Vec3 pn, out float pp) && pp > pen)
+                (n, pen) = (pn, pp);
         return pen > 0f;
     }
 
@@ -495,9 +528,19 @@ public static class Collide
         public readonly float Mass;
         public readonly ConvexHull? Hull; // pre-scaled to world; null = shipRadius sphere
         public readonly float BoundingRadius; // hull bound (shipRadius when Hull is null)
+        public readonly ConvexHull[]? Bay; // the parts of a carrier with an open bay (ShipShipContact)
 
-        public MovingShip(Vec3 pos, Quat rot, Vec3 vel, float mass, ConvexHull? hull, float boundingRadius)
+        public MovingShip(
+            Vec3 pos,
+            Quat rot,
+            Vec3 vel,
+            float mass,
+            ConvexHull? hull,
+            float boundingRadius,
+            ConvexHull[]? bay = null
+        )
         {
+            Bay = bay;
             Pos = pos;
             Rot = rot;
             Vel = vel;
@@ -520,7 +563,8 @@ public static class Collide
         float localBound,
         System.Collections.Generic.IReadOnlyList<MovingShip> ships,
         float restitution,
-        out Vec3 hitPos
+        out Vec3 hitPos,
+        ConvexHull[]? localBay = null
     )
     {
         bool hit = false;
@@ -540,7 +584,9 @@ public static class Collide
                     o.BoundingRadius,
                     shipRadius,
                     out Vec3 n,
-                    out float pen
+                    out float pen,
+                    localBay,
+                    o.Bay
                 )
             )
                 continue;

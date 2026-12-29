@@ -381,7 +381,8 @@ public sealed class World
     // local frame at the ship's pose (center = Pos, rotation = Rot); BoundingRadius is its
     // world-space bounding sphere for broad-phase. Null when a class GLB is absent — the sim then
     // falls back to the ShipRadius sphere for that class (like asteroids/bases do without a model).
-    public readonly record struct ShipBody(ConvexHull Hull, float BoundingRadius);
+    // Bay = a carrier's flight bay, null on every other ship.
+    public readonly record struct ShipBody(ConvexHull Hull, float BoundingRadius, ShipBay? Bay = null);
 
     private readonly Dictionary<byte, ShipBody> _shipHulls = new(); // keyed by ShipClassDef.ClassId
     private readonly ShipBody? _podHull;
@@ -1145,7 +1146,7 @@ public sealed class World
         {
             if (string.IsNullOrEmpty(def.ModelName))
                 continue;
-            var body = LoadShipHull($"ships/{def.ModelName}.glb", def.ModelLength);
+            var body = LoadShipHull($"ships/{def.ModelName}.glb", def);
             if (body is null)
                 continue;
             if (def.ClassId == GameContent.PodClassId)
@@ -1156,13 +1157,17 @@ public sealed class World
         return (classes, pod);
     }
 
-    private static ShipBody? LoadShipHull(string relPath, float targetLen)
+    private static ShipBody? LoadShipHull(string relPath, ShipClassDef def)
     {
         var model = SimAssets.TryLoad(relPath);
         if (model is null || model.LongestAxis <= 1e-3f)
             return null;
-        float ws = targetLen / model.LongestAxis;
-        return new ShipBody(model.Hull.Scaled(ws), model.Hull.BoundingRadius * ws);
+        float ws = def.ModelLength / model.LongestAxis;
+        return new ShipBody(
+            model.Hull.Scaled(ws),
+            model.Hull.BoundingRadius * ws,
+            ShipBay.Build(def, model, ws, msg => Console.WriteLine($"  [World] {msg}"))
+        );
     }
 
     // Populate _baseModels, one BaseModelData per runtime base type. Type 0 (garrison) is always

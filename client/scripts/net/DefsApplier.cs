@@ -38,6 +38,7 @@ public sealed class DefsApplier
             FogOfWar = d.World.FogOfWar,
         };
         cfg.Ripcord.MinDistance = d.World.RipcordMinDistance;
+        cfg.Ripcord.ShipEnergyPerCost = d.World.RipcordShipEnergyPerCost;
         cfg.Stations.ShieldDownFraction = d.World.StationShieldDown;
         _defs.Load(
             d.Ships,
@@ -50,7 +51,8 @@ public sealed class DefsApplier
             d.Stations,
             d.FactionName,
             d.FactionAttributes,
-            d.Equipment
+            d.Equipment,
+            d.Drones
         );
         Log.Print(
             $"[GameNet] defs received — {d.Ships.Count} ship classes, {d.Weapons.Count} weapons, {d.CargoItems.Count} cargo items, {d.Equipment.Count} equipment parts, {d.Bases.Count} bases, {d.Techs.Count} techs, {d.Developments.Count} developments, {d.Stations.Count} stations"

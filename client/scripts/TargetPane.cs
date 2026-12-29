@@ -767,14 +767,15 @@ public partial class TargetPane : Control
         _overlay.DrawString(UiFonts.Mono, at, text, align, width, DesignTokens.MicroSize, DesignTokens.TextDim);
 
     // A player's name; a drone reads as its role (PIGs and pods carry no roster name).
-    private static string PilotLabel(RemoteShip t)
+    private string PilotLabel(RemoteShip t)
     {
         if (t.PilotName.Length > 0)
             return t.PilotName;
         return t.Kind switch
         {
             ShipKind.Miner => "Miner Drone",
-            ShipKind.Constructor => "Constructor Drone",
+            ShipKind.Constructor => _defs.IsDroneHull((byte)t.Class) ? "Drone" : "Constructor Drone",
+            ShipKind.Carrier => "Carrier Drone",
             ShipKind.Pod => "Escape Pod",
             _ => t.IsPig ? "AI Pilot" : "Unknown Pilot",
         };
@@ -786,7 +787,7 @@ public partial class TargetPane : Control
         t.Kind switch
         {
             ShipKind.Miner => "MINER",
-            ShipKind.Constructor => "CONSTRUCTOR",
+            ShipKind.Constructor when !_defs.IsDroneHull((byte)t.Class) => "CONSTRUCTOR",
             ShipKind.Pod => "POD",
             _ => _defs.TryGetShipDef((byte)t.Class, out ShipClassDef def) && def.Name.Length > 0
                 ? def.Name.ToUpperInvariant()

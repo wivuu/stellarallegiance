@@ -242,7 +242,7 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // and Garrison ones (#141) after those (50-68), then the Expansion (#139, 69-94) and the capital ships and their weapons
 // (#142, 95-110).
 Check(
-    content.Developments.Count == 111
+    content.Developments.Count == 112
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"

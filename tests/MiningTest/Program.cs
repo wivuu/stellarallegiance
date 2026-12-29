@@ -2153,7 +2153,7 @@ if (retreatSim is { } rsim)
             sim.Step(); // drain the buy + a few ticks (well under the 90-tick delay)
         // While producing: the order is NOT yet a MinerSlot (only the free seed is), but it counts
         // toward the cap and shows in the constructor roster as a ProducesMiner Producing (state 0) row.
-        bool producing = sim.ConstructorStatesView().Any(r => r.ProducesMiner && r.State == 0);
+        bool producing = sim.ConstructorStatesView().Any(r => r.Product == BuildProduct.Miner && r.State == 0);
         Check(
             sim.MinerCount(0) == 2 && sim.MinerSlotsView().Count == 1 && producing,
             "a bought miner PRODUCES in the shared queue (counts toward cap, roster row, not yet a MinerSlot)",
@@ -2161,7 +2161,8 @@ if (retreatSim is { } rsim)
         );
         for (int i = 0; i < 100; i++)
             sim.Step(); // step past the 90-tick order-time → graduate
-        bool graduated = sim.MinerSlotsView().Count == 2 && !sim.ConstructorStatesView().Any(r => r.ProducesMiner);
+        bool graduated =
+            sim.MinerSlotsView().Count == 2 && !sim.ConstructorStatesView().Any(r => r.Product == BuildProduct.Miner);
         Check(
             graduated && sim.MinerCount(0) == 2,
             "after order-time the miner graduates into a MinerSlot and leaves the production queue",

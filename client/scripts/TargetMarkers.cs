@@ -77,6 +77,7 @@ public partial class TargetMarkers : Control
     // ship (world position, null = none) and re-arms its sound on a cooldown while any is inbound.
     private bool _wasLocked;
     private Vector3? _inbound; // nearest inbound-missile world position, or null
+    private bool _landed; // a carrier landing's note is up
     private double _warnCd; // seconds until the incoming-missile warning tone may re-fire
 
     // Being-locked warning (A2): the server-reported threat state on the local ship (0 none / 1 an
@@ -906,6 +907,15 @@ public partial class TargetMarkers : Control
         }
         _prevThreat = _threat;
 
+        // Landed on a carrier: the ship flies on, so this is all that tells its pilot about the refit.
+        bool landed = _net.SinceLanding < ApToastSec;
+        if (landed && !_landed)
+        {
+            Note("REPAIRED AND REARMED", DesignTokens.Data);
+            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
+        }
+        _landed = landed;
+
         // Autopilot engaged/disengaged edges: on the falling edge start the disengage toast. The flag
         // is server-authoritative (WorldRenderer syncs it from ShipFlagAutopilot), so this fires for a
         // server-initiated disengage (arrival / target loss / override) as well as a voluntary one.
@@ -975,7 +985,10 @@ public partial class TargetMarkers : Control
         }
         // Shown over the F3 map as well: a right-click there is one of the ways to start it.
         if (_world.Ships.LocalShip != null)
+        {
             DrawRipcordStatus(view);
+            DrawCarrierStatus(view);
+        }
 
         // Pickup feedback, drawn last so the banner sits over every marker. Not gated on the own ship:
         // the gone frame can land the same tick the collector dies, and a toast that vanished mid-fade
@@ -1431,7 +1444,7 @@ public partial class TargetMarkers : Control
         s.Kind switch
         {
             ShipKind.Miner => "Miner",
-            ShipKind.Constructor => ConstructorLabel(s.ShipId),
+            ShipKind.Constructor when !_defs.IsDroneHull((byte)s.Class) => ConstructorLabel(s.ShipId),
             ShipKind.Pod => "",
             _ => _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def) && def.Name.Length > 0 ? def.Name : "",
         };
@@ -1448,6 +1461,12 @@ public partial class TargetMarkers : Control
                     return $"{st.Name} Constructor";
         return "Constructor";
     }
+
+    // A layer is built and ordered like a constructor, but goes by its hull's name.
+    private string ConstructorRole(RemoteShip s) =>
+        _defs.IsDroneHull((byte)s.Class) && _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def)
+            ? def.Name.ToUpperInvariant()
+            : "CONSTRUCTOR";
 
     // A mono "TARGET" tag + range over the focused enemy — a light echo of the design's
     // target chrome — plus the missile lock-progress arc on its bracket, filling as the
@@ -1467,7 +1486,7 @@ public partial class TargetMarkers : Control
             if (focusedShip.IsMiner)
                 _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, "MINER");
             else if (focusedShip.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, "CONSTRUCTOR");
+                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, ConstructorRole(focusedShip));
         }
 
         if (focusedFriendly != null)
@@ -1477,7 +1496,7 @@ public partial class TargetMarkers : Control
             if (focusedFriendly.IsMiner)
                 _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, "MINER");
             else if (focusedFriendly.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, "CONSTRUCTOR");
+                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, ConstructorRole(focusedFriendly));
         }
     }
 
@@ -1606,6 +1625,13 @@ public partial class TargetMarkers : Control
         }
     }
 
+    // Flying a carrier: whether ships can land on us, which is also whether our shield is down.
+    private void DrawCarrierStatus(Vector2 view)
+    {
+        if (_world.Ships.LocalShip is { BayOpen: true })
+            _mk.CenterBanner(view, 0.71f, "◈  BAY OPEN · SHIELD DOWN", 13, DesignTokens.Warn);
+    }
+
     // The being-locked warning banner (A2): "⚠ MISSILE LOCK" flashing amber (state 1, a lock is
     // progressing) or red (state 2, an enemy has a full lock and can launch a guided missile). Sits
     // just below the incoming-missile banner so the two never overlap. State cached in _Process.
@@ -1688,6 +1714,7 @@ public partial class TargetMarkers : Control
         {
             ShipKind.Pod => Kind.Pod,
             ShipKind.Miner => Kind.Miner,
+            ShipKind.Carrier => Kind.Miner, // a non-combat drone too
             ShipKind.Constructor => Kind.Miner, // a non-combat drone; reuses the miner glyph (v37)
             _ => s.Class switch
             {

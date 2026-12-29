@@ -145,7 +145,7 @@ public sealed partial class Simulation
                 ks.PodKills++;
                 AddPoints(ks, kt, _scoring.KillPod);
             }
-            else if (victim.IsMiner || victim.Kind == ShipKind.Constructor)
+            else if (victim.Kind is ShipKind.Miner or ShipKind.Constructor or ShipKind.Carrier)
             {
                 ks.DroneKills++;
                 AddPoints(ks, kt, _scoring.KillDrone);

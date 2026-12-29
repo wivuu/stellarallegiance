@@ -237,7 +237,7 @@ YAML → runtime `ShipClassDef` (see `hulls.yaml` header comment): `mass`→mass
 
 `launch-station-classes: [shipyard]` (list of station `class:` keywords from stations.yaml) restricts
 which base CLASSES the hull may **launch from and dock at**. Omitted = anywhere (every hull but the
-Devastator, Frigate, Assault Ship and Cruiser). A restricted hull bounces off other friendly bases like an enemy one, and at an allowed
+Devastator, Frigate, Assault Ship, Cruiser and Attack Carrier). A restricted hull bounces off other friendly bases like an enemy one, and at an allowed
 base enters only through the **largest docking door** (side doors stay small-ship-only). Projected to
 `ShipClassDef.LaunchClassMask` (u16 bitmask over `StationClassId`); shared rules live in
 `shared/Collision/DockRules.cs`, server gate in `Simulation.TryResolveLaunchSite` (spawn, pre-charge
@@ -257,6 +257,19 @@ frigate, assault ship), and authoring both fails boot. Miners and constructors h
 `ripcord-cost` is the energy a jump takes out of a ripcord PROBE, by hull size (scout 25, enh fighter 35, adv fighter 40,
 bomber 60, devastator and cruiser 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a
 second (expendables.yaml). A hull that costs more than a full probe can never jump to one. Bases need no energy.
+A receiver SHIP pays `ripcord-cost` × `ripcord.ship-energy-per-cost` (world.yaml, 40) from its `max-energy` pool.
+
+## Ship roles (`abilities`)
+
+| Ability | Effect |
+|---|---|
+| `is-carrier` | friendly ships land in its flight bay while its shield is down; needs a mesh with an open bay along the Z axis (GLOSSARY "Carrier") |
+| `can-land-on-carrier` | this hull may land there: every light hull, not capitals, miners, constructors or pods |
+| `is-ripcord-target` | every hull that can ripcord can jump to this ship |
+| `is-light-ripcord-target` | only hulls with `can-light-ripcord` can jump to it |
+| `can-light-ripcord` | scouts, fighters and stealth ships |
+
+A new light hull needs `can-land-on-carrier`, and `can-light-ripcord` if it is a scout, fighter or stealth ship.
 
 ## Verify
 

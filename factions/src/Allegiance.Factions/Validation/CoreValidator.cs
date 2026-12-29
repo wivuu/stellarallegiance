@@ -975,6 +975,20 @@ public static class CoreValidator
         {
             CheckRequiredRef(result, hullIds, drone.HullId, $"drone '{drone.Id}' hull-id");
             CheckRef(result, expendableIds, drone.DeployedExpendableId, $"drone '{drone.Id}' deployed-expendable-id");
+            if (drone.Pilot != PilotKind.Layer)
+                continue;
+            // A layer's whole job is what it lays, and the sim knows that through the launcher that would drop it.
+            if (string.IsNullOrEmpty(drone.DeployedExpendableId))
+                result.Error($"drone '{drone.Id}' is a layer with no deployed-expendable-id — it would lay nothing.");
+            else if (
+                core.Mines.All(m => m.Id != drone.DeployedExpendableId)
+                && core.Probes.All(p => p.Id != drone.DeployedExpendableId)
+            )
+                result.Error($"drone '{drone.Id}' lays '{drone.DeployedExpendableId}', which is no mine or probe.");
+            else if (core.Launchers.All(l => l.WeaponId is null || l.ExpendableId != drone.DeployedExpendableId))
+                result.Error(
+                    $"drone '{drone.Id}' lays '{drone.DeployedExpendableId}', which no launcher with a weapon-id carries."
+                );
         }
     }
 

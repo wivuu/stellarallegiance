@@ -303,7 +303,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         sim.ConstructorStatesView().Count == 2 && prod == 1 && queued == 1,
         "parallel-limit 1 is SHARED across types: a miner + a constructor cannot both build at once",
         $"miner+constructor not serialized (rows {sim.ConstructorStatesView().Count}, producing {prod}, queued {queued}, "
-            + $"states {string.Join(",", sim.ConstructorStatesView().Select(r => $"{(r.ProducesMiner ? "M" : "C")}:{r.State}@{r.LaunchBaseId}"))})"
+            + $"states {string.Join(",", sim.ConstructorStatesView().Select(r => $"{(r.Product == BuildProduct.Miner ? "M" : "C")}:{r.State}@{r.LaunchBaseId}"))})"
     );
 }
 
@@ -331,6 +331,73 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"launched row wrong (shipId {launched.ShipId}, ship {(ship is Simulation.ShipSim l ? l.ShipId : 0)}, "
             + $"stationType {launched.StationType}, want {OutpostType})"
     );
+}
+
+// ---- Scenario 1f: a drone of the catalog (drones.yaml) shares the constructor's queue ------------
+{
+    var c = ContentLoader.Load(manifest, worldPath);
+    var hull = c.Ships.First(s => s.Name == "Scout"); // any hull will do: flying a drone makes it one
+    var drone = new DroneDef
+    {
+        Id = "test-drone",
+        Name = "Test Drone",
+        Product = BuildProduct.Carrier,
+        ClassId = hull.ClassId,
+        Price = 70,
+        BuildTimeSeconds = 5,
+    };
+    ((List<DroneDef>)c.Drones).Insert(0, drone);
+    c.World.Build.QueueLimit = 2;
+    var world = new World(12345, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
+    var sim = new Simulation(world, c) { PigsEnabled = false, MinersEnabled = false };
+    sim.StartMatch();
+    ref int Credits() => ref world.TeamStates[0].Credits;
+    ulong home = world.Bases.First(b => b.Team == 0).Id;
+    ulong theirs = world.Bases.First(b => b.Team == 1).Id;
+    Credits() = 1000;
+
+    sim.EnqueueDroneBuy(0, 0, 0);
+    sim.Step();
+    var row = sim.ConstructorStatesView().SingleOrDefault();
+    Check(
+        Credits() == 930 && row is { Product: BuildProduct.Carrier, StationType: 0 } && row.LaunchBaseId == home,
+        "a drone order is charged and joins the home base's build queue under its drone index",
+        $"drone order wrong (credits {Credits()}, {row})"
+    );
+    Check(sim.ConstructorCount(0) == 0, "a drone is no constructor", "a drone counts as a constructor");
+    Check(
+        sim.IsDroneClass(hull.ClassId) && !sim.IsPlayerSpawnableClass(hull.ClassId),
+        "no pilot can launch a drone's hull",
+        "a pilot can launch a drone's hull"
+    );
+
+    sim.EnqueueDroneBuy(0, 0, theirs);
+    sim.EnqueueDroneBuy(0, 0, home);
+    sim.EnqueueDroneBuy(0, 0, home); // the queue holds two
+    sim.EnqueueDroneBuy(0, 200, home); // no such drone
+    sim.Step();
+    Check(
+        sim.ConstructorStatesView().Count == 2 && Credits() == 860,
+        "the build queue's limit and an unknown drone index refuse an order free of charge",
+        $"refusals wrong ({sim.ConstructorStatesView().Count} orders, {Credits()} credits)"
+    );
+
+    foreach (var order in sim.ConstructorStatesView().ToList())
+        sim.EnqueueConstructorCancel(0, order.Id);
+    sim.Step();
+    Check(
+        sim.ConstructorStatesView().Count == 0 && Credits() == 1000,
+        "a cancelled drone is refunded its own price",
+        $"drone refund wrong ({sim.ConstructorStatesView().Count} orders, {Credits()} credits)"
+    );
+
+    drone.RequiredTechIdx = new[]
+    {
+        (ushort)c.Techs.ToList().FindIndex(t => !world.TeamStates[0].OwnedTechs.Contains(t.Id)),
+    };
+    sim.EnqueueDroneBuy(0, 0, home);
+    sim.Step();
+    Check(Credits() == 1000, "a drone waits for its research", "a drone was sold without its research");
 }
 
 // ---- Scenario 2: order to a Regolith rock → base appears, drone consumed ------------------------

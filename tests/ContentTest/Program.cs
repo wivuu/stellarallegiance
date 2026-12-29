@@ -41,7 +41,8 @@ var errors = ContentValidator.Validate(
     stock.Techs,
     stock.Developments,
     stock.StationCatalog,
-    stock.Equipment
+    stock.Equipment,
+    stock.Drones
 );
 Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle invalid: {string.Join("; ", errors)}");
 
@@ -582,8 +583,8 @@ Check(
     $"Devastator LaunchClassMask wrong (got {devastatorDef.LaunchClassMask})"
 );
 Check(
-    stock.Ships.All(s => s.LaunchClassMask == (s.ClassId is 7 or 30 or 31 or 32 ? 1 << 2 : 0)),
-    "the Devastator, Frigate, Assault Ship and Cruiser launch from Shipyards only; every other hull is unrestricted",
+    stock.Ships.All(s => s.LaunchClassMask == (s.ClassId is 7 or 30 or 31 or 32 or 37 ? 1 << 2 : 0)),
+    "the Devastator, Frigate, Assault Ship, Cruiser and Attack Carrier launch from Shipyards only; every other hull is unrestricted",
     $"wrong LaunchClassMask: [{string.Join(",", stock.Ships.Where(s => s.LaunchClassMask != 0).Select(s => $"{s.Name} {s.LaunchClassMask}"))}]"
 );
 
@@ -606,7 +607,7 @@ Check(
         ),
         (
             31,
-            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 0"
+            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 16"
         ),
         (
             32,
@@ -967,14 +968,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 104
-        && stock.TechIndexById.Count == 104
+    stock.Techs.Count == 106
+        && stock.TechIndexById.Count == 106
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 104 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, Expansion 68-87, capital ships and heavy weapons after it)",
+    "loader projected 106 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, Expansion 68-87, capital ships and heavy weapons after it)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -993,9 +994,21 @@ Check(
     "the Supremacy counts as a research base",
     "the Supremacy doesn't grant research-base"
 );
+{
+    ushort attackCarrier = stock.TechIndexById["attack-carrier"];
+    Check(
+        stock
+            .StationCatalog.Where(x => x.Id is "supremacy" or "expansion")
+            .All(x => x.GrantedTechIdx.Contains(attackCarrier))
+            && stock.Developments.Single(d => d.Id == "dev-upgrade-medium-class").GrantedTechIdx.Contains(attackCarrier)
+            && stock.Developments.Single(d => d.Id == "dev-upgrade-heavy-class").GrantedTechIdx.Contains(attackCarrier),
+        "a Supremacy, an Expansion or Upgrade Medium or Heavy Class opens the Attack Carrier",
+        "the Attack Carrier's tech is not granted by the Supremacy, the Expansion and both class upgrades"
+    );
+}
 Check(
-    stock.Developments.Count == 111 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 111 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, Expansion 69-94, capital ships and heavy weapons after it)",
+    stock.Developments.Count == 112 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 112 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, Expansion 69-94, capital ships and heavy weapons after it)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );

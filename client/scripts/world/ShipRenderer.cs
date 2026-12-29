@@ -590,7 +590,8 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                     new Vec3(v.X, v.Y, v.Z),
                     rs.Mass,
                     hull?.Hull,
-                    bound
+                    bound,
+                    rs.BayOpen ? hull?.Bay?.Parts : null
                 )
             );
             // Rendered pose stash for the sep_at_hit probe (measurement only). rs.Position is the pose
@@ -1181,7 +1182,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             // hull's own collision hull for the hull-aware contact — mirroring server Pass C.
             pc.SetShipCollisionProvider(
                 ShipObstacles,
-                () => _collision.ShipHull(_defs, (byte)pc.Class, pc.IsPod),
+                () =>
+                    _collision.ShipHull(_defs, (byte)pc.Class, pc.IsPod) is { } own
+                        ? (own.Hull, own.Bound, pc.BayOpen ? own.Bay?.Parts : null)
+                        : null,
                 NearestRenderedSep
             );
             if (_pilotNames.TryGetValue(row.ShipId, out var localPilot))

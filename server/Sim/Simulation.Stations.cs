@@ -153,7 +153,8 @@ public sealed partial class Simulation
             && DockRules.ClassAllowed(DockMaskOf(s), StationClassOfBaseType(b.BaseTypeId));
     }
 
-    private ushort DockMaskOf(ShipSim s) => LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class);
+    private ushort DockMaskOf(ShipSim s) =>
+        s.Kind == ShipKind.Carrier ? CarrierDockMask : LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class);
 
     // `by` has flown into an enemy station with its shield down: the station changes sides, damaged by the
     // fighting inside, with a little of its shield back. Launching, docking, ripcording, orders, miners, fog and the
