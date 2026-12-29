@@ -349,6 +349,9 @@ public partial class WorldRenderer
     public void NetSetLobbyTeam(byte? team)
     {
         _player.LobbyTeam = team;
+        // Switched sides since the last flight: that ship's team no longer counts.
+        if (team is not null && team != _player.LocalTeam && _shipRenderer is { LocalShip: null, AwaitingLocalShip: false })
+            _player.LocalTeam = null;
         RehomePreLaunch();
     }
 
