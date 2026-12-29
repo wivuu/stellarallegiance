@@ -589,6 +589,198 @@ missiles:
     trail-color: "99ccffff"
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # SRM EMP (weapon-id 54 rack): all of it goes to the shield, none to the hull. Quick lock, barely steers.
+  - id: srm-emp
+    name: SRM EMP
+    description: Strips a shield in one hit. Does nothing to a hull.
+    mass: 3
+    load-time: 3.5      # IGC 4.0 × 0.875
+    lifespan: 5
+    initial-speed: 90
+    acceleration: 40
+    max-speed: 200
+    turn-rate: 15
+    lock-time: 0.5
+    lock-angle: 0.5
+    max-lock: 800
+    chaff-resistance: 1.0
+    power: 2400         # IGC 7000 × 0.343, the factor our shields were translated by
+    damage-type: emp
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 240
+    blast-radius: 20
+    model-name: srm-emp
+    model-size: 2.0
+    trail-lifetime: 0.8
+    trail-scale: 0.5
+    trail-color: "80b8ffff"
+  # Quick-load Seeker and Dumbfire (racks 55-60): the same missiles, loaded in a second. The Hvy Scout's.
+  - id: mrm-seeker-ql-1
+    name: MRM Seeker 1 QL
+    description: Lock-on ordnance. Fired from the hold.
+    mass: 4
+    load-time: 1.0
+    lifespan: 8
+    initial-speed: 90
+    acceleration: 40
+    max-speed: 220
+    turn-rate: 80
+    lock-time: 0.75
+    lock-angle: 0.5
+    max-lock: 1200
+    chaff-resistance: 1.0
+    power: 45
+    damage-type: warhead
+    hit-points: 10
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 30
+    blast-radius: 25
+    model-name: mrm-seeker
+    trail-lifetime: 0.7
+    trail-scale: 0.45
+    trail-color: "ffc890ff"
+  - id: mrm-seeker-ql-2
+    name: MRM Seeker 2 QL
+    description: Lock-on ordnance. Fired from the hold.
+    mass: 4
+    load-time: 1.0
+    lifespan: 8.7
+    initial-speed: 90
+    acceleration: 40
+    max-speed: 220
+    turn-rate: 95
+    lock-time: 0.75
+    lock-angle: 0.5
+    max-lock: 1200
+    chaff-resistance: 1.25
+    power: 52.5
+    damage-type: warhead
+    hit-points: 10
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 35
+    blast-radius: 25
+    model-name: mrm-seeker
+    trail-lifetime: 0.7
+    trail-scale: 0.45
+    trail-color: "ffc890ff"
+  - id: mrm-seeker-ql-3
+    name: MRM Seeker 3 QL
+    description: Lock-on ordnance. Fired from the hold.
+    mass: 4
+    load-time: 1.0
+    lifespan: 9
+    initial-speed: 90
+    acceleration: 40
+    max-speed: 220
+    turn-rate: 109
+    lock-time: 0.75
+    lock-angle: 0.75
+    max-lock: 1200
+    chaff-resistance: 1.5
+    power: 60
+    damage-type: warhead
+    hit-points: 10
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.5
+    blast-power: 40
+    blast-radius: 25
+    model-name: mrm-seeker
+    trail-lifetime: 0.7
+    trail-scale: 0.45
+    trail-color: "ffc890ff"
+  - id: srm-dumbfire-ql-1
+    name: SRM Dumbfire 1 QL
+    description: Quick-lock, low-turn missile. Short-range punch.
+    mass: 4
+    load-time: 1.0
+    lifespan: 4
+    initial-speed: 120
+    acceleration: 133
+    max-speed: 260
+    turn-rate: 67
+    lock-time: 0.5
+    lock-angle: 0.5
+    max-lock: 800
+    chaff-resistance: 1.0
+    power: 75
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.5
+    blast-power: 50
+    blast-radius: 25
+    model-name: srm-dumbfire
+    trail-lifetime: 0.6
+    trail-scale: 0.5
+    trail-color: "ffb060ff"
+  - id: srm-dumbfire-ql-2
+    name: SRM Dumbfire 2 QL
+    description: Quick-lock, low-turn missile. Short-range punch.
+    mass: 4
+    load-time: 1.0
+    lifespan: 4.4
+    initial-speed: 120
+    acceleration: 133
+    max-speed: 260
+    turn-rate: 67
+    lock-time: 0.4
+    lock-angle: 0.5
+    max-lock: 800
+    chaff-resistance: 1.0
+    power: 86
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.5
+    blast-power: 58
+    blast-radius: 25
+    model-name: srm-dumbfire
+    trail-lifetime: 0.6
+    trail-scale: 0.5
+    trail-color: "ffb060ff"
+  - id: srm-dumbfire-ql-3
+    name: SRM Dumbfire 3 QL
+    description: Quick-lock, low-turn missile. Short-range punch.
+    mass: 4
+    load-time: 1.0
+    lifespan: 4.8
+    initial-speed: 120
+    acceleration: 133
+    max-speed: 260
+    turn-rate: 67
+    lock-time: 0.3
+    lock-angle: 0.5
+    max-lock: 800
+    chaff-resistance: 1.0
+    power: 94
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.5
+    blast-power: 63
+    blast-radius: 25
+    model-name: srm-dumbfire
+    trail-lifetime: 0.6
+    trail-scale: 0.5
+    trail-color: "ffb060ff"
 
   # ---- Tactical (#140, ac_20.igc) ----
 
@@ -836,6 +1028,39 @@ probes:
     hit-radius: 4.6          # its panel corners reach 4.59
     signature: 0.67
     abilities: [rescue]
+
+  # ---- Expansion (#139, ac_20.igc) ----
+  # Pulse Probe — a look at a whole sector: it sees 28800 u (IGC 3000 × 9.6, the EWS factor) for a few seconds and
+  # everybody sees it. Interceptors only (the dispenser's mount-family). Tier 2 lasts longer.
+  - id: pulse-probe-1
+    name: Pulse Probe
+    description: Shows a whole sector for a few seconds, and is easy to see itself.
+    cargo-id: 10
+    mass: 1
+    load-time: 2.0
+    charges-per-pack: 2
+    glyph: "◎"
+    model-name: ews-probe
+    model-size: 6.0
+    lifespan: 5
+    sight-radius: 28800
+    hit-points: 25
+    defense-type: probe
+    hit-radius: 3
+    signature: 10
+  - id: pulse-probe-2
+    name: Pulse Probe 2
+    description: Shows a whole sector for a few seconds, and is easy to see itself.
+    mass: 1
+    load-time: 2.0
+    model-name: ews-probe
+    model-size: 6.0
+    lifespan: 7
+    sight-radius: 28800
+    hit-points: 25
+    defense-type: probe
+    hit-radius: 3
+    signature: 10
 
 fuels:
   # Auxiliary afterburner fuel carried in the hold. Pure cargo (nothing is fired or deployed):

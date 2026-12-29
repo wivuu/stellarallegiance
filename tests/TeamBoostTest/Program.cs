@@ -222,6 +222,7 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
         {
             var w = c.Weapons.First(w => w.WeaponId == weapon);
             w.SpreadRad = 0f; // straight down the axis, so range is all that is measured
+            w.RequiredTechIdx = []; // and nothing to research first
             Mount(c).WeaponId = weapon; // whatever the hangar would allow
         });
         sim.EnergyEnabled = sim.AmmoEnabled = false; // the pools are AmmoEnergyTest's

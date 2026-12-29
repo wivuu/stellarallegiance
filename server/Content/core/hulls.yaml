@@ -75,6 +75,9 @@
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
 #   ripcord-cost is the energy a jump takes out of a ripcord PROBE (expendables.yaml ripcord-energy; bases
 #   need none), by hull size: scout 25, adv scout 20, enh fighter 35, adv fighter 40, bomber 60, devastator 100.
+#   Successor: successor-hull-id names the next model of a miner or constructor. Once the team can build that one, it
+#   takes the old one's place: new drones launch as the best model, and a miner changes when it docks
+#   (Simulation.Successors.cs).
 #
 # abilities is-fighter and threat-to-station say which target keys pick a hull: threat-to-station is the bomber key,
 #   is-fighter without it the fighter key. Both as IGC has them, where every hull but a capital ship is a fighter.
@@ -172,7 +175,7 @@ hulls:
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
     # this mesh arms it with { kind: weapon, index: 0, weapon-id: N }, listed after 1 and 2.
-    accepts: [mini-gun]   # IGC gun mask 0x18 (0x10 is the EMP Cannon, not here yet)
+    accepts: [mini-gun, emp-cannon]   # IGC gun mask 0x18
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
       - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
@@ -341,7 +344,7 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }   # port chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }   # starboard chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
-      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126, the other three racks are not here yet)
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, emp-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126, the Hunter and Killer are not here yet)
       # IGC's bomber turrets take the AutoCan (0x4000); ours start with a Gat Gun and take either.
       # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
       - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
@@ -469,6 +472,8 @@ hulls:
     price: 400
     order-time-seconds: 30 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
     ore-capacity: 2000     # helium-3 units the miner fills at a rock and offloads at base
+    ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
+    successor-hull-id: enh-miner
     required-capabilities: [base]
     # No weapon hardpoints (unarmed) — the GLB carries HP_Weapon_0, but no YAML loadout binds it,
     # so it merges as an APPENDED EMPTY mount that armed-weapon consumers skip (HardpointGeometryMerge
@@ -508,6 +513,8 @@ hulls:
     vision-sphere-radius: 1000
     radar-signature: 1.5
     price: 500
+    ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
+    successor-hull-id: enh-constructor
     abilities: [is-builder]   # marks this hull a constructor chassis (ShipClassDef.IsConstructor)
     required-capabilities: [base]
     # Unarmed: the mesh carries no weapon mounts. It supplies the cockpit eye, the twin side nozzles
@@ -690,7 +697,7 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 3, weapon-id: 0 }
-      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack] }   # IGC 0x726
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack, emp-rack] }   # IGC 0x726
       - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
       - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0 }
     default-cargo:
@@ -750,6 +757,323 @@ hulls:
       - { item: counter-1, count: 2 }
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # Interceptor (class-id 12) and Hvy Interceptor (13): the Lt Interceptor's mesh under heavier paint. No shield, no
+  # ripcord, and the only ships that carry Pulse Probes. The third gun of the heavy one sits on the chin mount.
+  - id: interceptor
+    name: Interceptor
+    glyph: "◇"
+    role: INTERCEPT
+    description: "Tougher and quicker off the mark than the Lt Interceptor, and it carries the Pulse Probe. Short eyes, no shield."
+    model-name: ic_interceptor
+    paint: ic_interceptor
+    model-length: 5.5
+    class-id: 12
+    mass: 24
+    speed: 75
+    thrust: 18
+    max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
+    strafe-thrust-multiplier: 0.85
+    reverse-thrust-multiplier: 1.0
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    max-fuel: 15
+    ab-fuel-recharge: 0
+    armor-hit-points: 223
+    defense-type: medium
+    max-energy: 750
+    energy-recharge-rate: 60
+    max-ammo: 540
+    allowed-parts:
+      afterburner: [booster-1, lt-booster-1]
+    preferred-parts: [booster-1]
+    vision-cone-length: 1200
+    vision-cone-angle-deg: 20
+    vision-sphere-radius: 450
+    radar-signature: 1.0
+    price: 175
+    payload-capacity: 12
+    cargo-capacity: 2
+    abilities: [is-fighter, no-ripcord, can-land-on-carrier]
+    required-capabilities: [base]
+    required-techs: [expansion-1]
+    accepts: [mini-gun, emp-cannon, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
+    hardpoints:
+      - { kind: weapon, index: 1, weapon-id: 9 }
+      - { kind: weapon, index: 2, weapon-id: 9 }
+    default-cargo:
+      - { item: counter-1, count: 2 }
+      - { item: fuel-pod-1, count: 2 }
+  - id: hvy-interceptor
+    name: Hvy Interceptor
+    glyph: "◇"
+    role: INTERCEPT
+    description: "Three guns on the fastest interceptor frame: the deadliest short-range ship there is. No shield and little fuel."
+    model-name: ic_interceptor
+    paint: ic_hvy-interceptor
+    model-length: 5.5
+    class-id: 13
+    mass: 24
+    speed: 83.3
+    thrust: 18
+    max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
+    strafe-thrust-multiplier: 0.85
+    reverse-thrust-multiplier: 1.0
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    max-fuel: 15
+    ab-fuel-recharge: 0
+    armor-hit-points: 257
+    defense-type: medium
+    max-energy: 1000
+    energy-recharge-rate: 90
+    max-ammo: 540
+    allowed-parts:
+      afterburner: [booster-1, lt-booster-1]
+    preferred-parts: [booster-1]
+    vision-cone-length: 1500    # the Interceptor's × 500/400, the IGC scanner ratio
+    vision-cone-angle-deg: 20
+    vision-sphere-radius: 563
+    radar-signature: 1.0
+    price: 225
+    payload-capacity: 14
+    cargo-capacity: 2
+    abilities: [is-fighter, no-ripcord, can-land-on-carrier]
+    required-capabilities: [base]
+    required-techs: [expansion-adv]
+    accepts: [mini-gun, emp-cannon, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
+    hardpoints:
+      - { kind: weapon, index: 1, weapon-id: 9 }
+      - { kind: weapon, index: 2, weapon-id: 9 }
+      - { kind: weapon, index: 0, weapon-id: 9 }
+    default-cargo:
+      - { item: counter-1, count: 2 }
+      - { item: fuel-pod-1, count: 2 }
+
+  # Hvy Scout (class-id 14): the Adv Scout's successor. IGC scanner 3400 against 3000, armor 250, thrust 1440.
+  - id: hvy-scout
+    name: Hvy Scout
+    glyph: "▲"
+    role: RECON
+    description: "The toughest scout, with the longest eyes. Its missiles load in a second."
+    model-name: ic_scout
+    paint: ic_hvy-scout
+    model-length: 4.0
+    class-id: 14
+    mass: 48
+    speed: 150
+    thrust: 36
+    max-turn-rates: { yaw: 50, pitch: 50, roll: 50 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 86
+    defense-type: light
+    max-fuel: 6
+    ab-fuel-recharge: 0
+    max-energy: 1800
+    energy-recharge-rate: 60
+    max-ammo: 1000
+    allowed-parts:
+      shield: [sm-shield-1]
+      afterburner: [retro-booster, retro-booster-2]
+      cloak: [sig-cloak-1, hvy-cloak-1]   # the Scout's stand-in (see there)
+    preferred-parts: [sm-shield-1]
+    vision-cone-length: 2913
+    vision-cone-angle-deg: 30
+    vision-sphere-radius: 1311
+    radar-signature: 0.33
+    price: 200
+    payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 3 + decoy 1 + probe 2 = 11 -> 7 free
+    cargo-capacity: 2
+    ripcord-multiplier: 1.0
+    ripcord-cost: 15
+    abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
+    required-capabilities: [base]
+    required-techs: [hvy-scout]
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, quick-load-rack]   # IGC rack mask 0x1081
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 55 }   # MRM Seeker 1 QL
+      - { kind: cockpit }
+    default-cargo:
+      - { item: prox-mine-1, count: 3 }
+      - { item: counter-1, count: 1 }
+      - { item: ews-probe-1, count: 1 }
+
+  # Hvy Troop Transport (class-id 15): takes an enemy station by docking at it once the shield is down. Everything it
+  # shoots is for shields, and all of it is researched: a mount whose default the team lacks launches empty.
+  - id: hvy-troop-transport
+    name: Hvy Troop Transport
+    glyph: "⬣"
+    role: CAPTURE
+    description: "Armored troop carrier. Breaks a shield with EMP, then docks at the enemy station and takes it. Harmless to a hull."
+    model-name: ic_troop-transport
+    paint: ic_hvy-troop-transport
+    model-length: 8.1   # 5.5 × 21.89/14.9
+    class-id: 15
+    mass: 108
+    speed: 62.5
+    thrust: 15
+    max-turn-rates: { yaw: 35, pitch: 35, roll: 35 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 334
+    defense-type: medium
+    max-ammo: 1440
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 857     # the Bomber's × 1200/1400, the IGC scanner ratio
+    vision-cone-angle-deg: 18
+    vision-sphere-radius: 343
+    radar-signature: 0.875      # the Bomber's × IGC 1.0/2.0
+    price: 700           # IGC 800 x0.875
+    payload-capacity: 16 # 4x emp cannon + emp rack 4 + decoy 1 = 9 -> 7 free (a resonator's rack is 10)
+    cargo-capacity: 4
+    ripcord-multiplier: 2.0
+    ripcord-cost: 75
+    abilities: [is-fighter, threat-to-station, can-capture, can-land-on-carrier]
+    required-capabilities: [base]
+    required-techs: [expansion-1, hvy-troop-transport]
+    accepts: [emp-cannon]   # IGC 0x10
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 52 }
+      - { kind: weapon, index: 1, weapon-id: 52 }
+      - { kind: weapon, index: 2, weapon-id: 52 }
+      - { kind: weapon, index: 3, weapon-id: 52 }
+      - { kind: weapon, index: 4, weapon-id: 54, accepts: [emp-rack, resonator-rack] }   # IGC 0x220
+    default-cargo:
+      - { item: counter-1, count: 1 }
+
+  # Better miners (class-ids 16/17) and constructors (18/19): the same ships, faster, tougher and quieter. Speed, armor and
+  # signature are ours × the IGC ratio to the first model. Each takes the one before's place (successor-hull-id).
+  - id: enh-miner
+    name: Enh Miner
+    glyph: "⬟"
+    role: MINING
+    description: "A tougher, faster and quieter ore hauler. Still unarmed — keep it escorted."
+    model-name: ic_miner
+    model-length: 6.5
+    class-id: 16
+    mass: 60
+    speed: 55
+    thrust: 10
+    max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 667
+    defense-type: utility
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 2000
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1000
+    radar-signature: 1.25
+    price: 400
+    order-time-seconds: 30
+    ore-capacity: 2000
+    ripcord-multiplier: 3.0
+    successor-hull-id: adv-miner
+    required-capabilities: [base]
+    required-techs: [enh-miner]
+  - id: adv-miner
+    name: Adv Miner
+    glyph: "⬟"
+    role: MINING
+    description: "The toughest, fastest and quietest ore hauler. Still unarmed — keep it escorted."
+    model-name: ic_miner
+    model-length: 6.5
+    class-id: 17
+    mass: 60
+    speed: 60
+    thrust: 10
+    max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 833
+    defense-type: utility
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 2000
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1000
+    radar-signature: 1.0
+    price: 400
+    order-time-seconds: 30
+    ore-capacity: 2000
+    ripcord-multiplier: 3.0
+    required-capabilities: [base]
+    required-techs: [adv-miner]
+  - id: enh-constructor
+    name: Enh Constructor
+    glyph: "⊞"
+    role: CONSTRUCTION
+    description: "A tougher, faster and quieter construction drone. Still unarmed — escort it."
+    model-name: ic_constructor
+    model-length: 7.0
+    class-id: 18
+    mass: 70
+    speed: 56.25
+    thrust: 10
+    max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 588
+    defense-type: utility
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 2000
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1000
+    radar-signature: 1.25
+    price: 500
+    ripcord-multiplier: 3.0
+    successor-hull-id: adv-constructor
+    abilities: [is-builder]
+    required-capabilities: [base]
+    required-techs: [enh-constructor]
+  - id: adv-constructor
+    name: Adv Constructor
+    glyph: "⊞"
+    role: CONSTRUCTION
+    description: "The toughest, fastest and quietest construction drone. Still unarmed — escort it."
+    model-name: ic_constructor
+    model-length: 7.0
+    class-id: 19
+    mass: 70
+    speed: 67.5
+    thrust: 10
+    max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 735
+    defense-type: utility
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 2000
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 1000
+    radar-signature: 1.0
+    price: 500
+    ripcord-multiplier: 3.0
+    abilities: [is-builder]
+    required-capabilities: [base]
+    required-techs: [adv-constructor]
 
   # ---- Tactical (#140, ac_20.igc) ----
 

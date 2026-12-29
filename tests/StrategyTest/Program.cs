@@ -229,7 +229,7 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // Iron Coalition weapon/hull research: 0 bomber, 1 gat-2, 2 gat-3, 3 minigun-2, 4 minigun-3,
 // 5 autocan-2, 6 autocan-3, then the Phase-4 station upgrades LAST (7 upgrade-garrison, 8 upgrade-
 // supremacy, 9 upgrade-heavy-class — authored last so the weapon dev indices above stay stable).
-// Only dev-bomber(0) and dev-minigun-2(3) are researchable at match start (require only `base`); the
+// Of those only dev-bomber(0) is researchable at match start (requires only `base`); the
 // rest gate on forward-declared base techs (supremacy-1/adv, garrison-str, shipyard-1). The Phase-5
 // nanite devs (10/11) are appended after the station upgrades so indices 0-9 stay stable, and
 // dev-upgrade-outpost (12) is appended last so indices 0-11 stay stable.
@@ -239,9 +239,9 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // Equipment PR: the 12 EQUIPMENT research devs append after them (indices 27-38 — the Sm / Med / Lrg
 // Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-26 stable.
 // Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 40-49), and the 19 Supremacy
-// and Garrison ones (#141) after those (50-68).
+// and Garrison ones (#141) after those (50-68), then the Expansion (#139, 69-94).
 Check(
-    content.Developments.Count == 69
+    content.Developments.Count == 95
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -278,7 +278,7 @@ Check(
         && content.Developments[39].Id == "dev-ripcord"
         && content.Developments[40].Id == "dev-missile-damage-1"
         && content.Developments[49].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison)",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, 69-94 Expansion)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 
@@ -335,38 +335,41 @@ Check(
     $"active not cleared on completion ({research0.Active.Count})"
 );
 
-// ---- d. Dependent development gating: dev-minigun-3 needs garrison-str + minigun-2 first. Both are
-//         Garrison-family techs, so minigun-3 stays researchable at the garrison — this isolates the
+// ---- d. Dependent development gating: dev-chaff-3 needs garrison-str + chaff-2 first. Both are
+//         Garrison-family techs, so chaff-3 stays researchable at the garrison — this isolates the
 //         AVAILABILITY gate from the research-at-base family rule exercised in section k3b. ----
+ushort DevIndex(string id) => (ushort)content.Developments.Select(d => d.Id).ToList().IndexOf(id);
+ushort chaff2 = DevIndex("dev-chaff-2"),
+    chaff3 = DevIndex("dev-chaff-3");
 sim.ReturnToLobby();
 sim.StartMatch(); // fresh: no techs owned, credits re-seeded
 world.TeamStates[team0].Credits = 5000;
-var devMini3 = content.Developments[4]; // dev-minigun-3 300, requires garrison-str + minigun-2
+var devChaff3 = content.Developments[chaff3]; // requires garrison-str + chaff-2
 int dBefore = world.TeamStates[team0].Credits;
-sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 4); // prerequisites unowned
+sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff3); // prerequisites unowned
 sim.Step();
 Check(
     research0.Active.Count == 0 && world.TeamStates[team0].Credits == dBefore + LastStepIncome(),
-    "dev-minigun-3 is rejected before its prerequisites are owned (no charge, nothing active)",
+    "dev-chaff-3 is rejected before its prerequisites are owned (no charge, nothing active)",
     $"dependent dev wrongly accepted (active {research0.Active.Count}, credits {world.TeamStates[team0].Credits} vs {dBefore})"
 );
 
 // Grant the prerequisites; the live offer check (BuildableResolver) now admits the dependent dev.
-world.TeamStates[team0].OwnedTechs.Add("minigun-2");
+world.TeamStates[team0].OwnedTechs.Add("chaff-2");
 world.TeamStates[team0].OwnedTechs.Add("garrison-str");
 int dBefore2 = world.TeamStates[team0].Credits;
-sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 4);
+sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff3);
 sim.Step();
 Check(
     research0.Active.Count == 1
-        && research0.Active[0].DevIndex == 4
-        && world.TeamStates[team0].Credits == dBefore2 - devMini3.Price + LastStepIncome(),
-    "dev-minigun-3 is accepted once its prerequisites are owned (charged its price, now active)",
-    $"dependent dev not accepted after prereq (active {research0.Active.Count}, credits {world.TeamStates[team0].Credits} vs {dBefore2 - devMini3.Price})"
+        && research0.Active[0].DevIndex == chaff3
+        && world.TeamStates[team0].Credits == dBefore2 - devChaff3.Price + LastStepIncome(),
+    "dev-chaff-3 is accepted once its prerequisites are owned (charged its price, now active)",
+    $"dependent dev not accepted after prereq (active {research0.Active.Count}, credits {world.TeamStates[team0].Credits} vs {dBefore2 - devChaff3.Price})"
 );
 
 // ---- e. Slot cap (garrison = 1) + one on-deck queue + full-occupancy rejection + auto-promote. ----
-// Fill with dev-minigun-2 (active) + dev-bomber (on deck), then reject a third distinct start
+// Fill with dev-chaff-2 (active) + dev-bomber (on deck), then reject a third distinct start
 // (dev-nanite-2) — all three Garrison-family and researchable at match start (need only `base`), so
 // OCCUPANCY (not the research-at-base family rule) is the binding constraint at the garrison.
 sim.ReturnToLobby();
@@ -377,18 +380,18 @@ Check(
     $"garrison research slots wrong ({content.Bases[0].ResearchSlots})"
 );
 world.TeamStates[team0].Credits = 5000; // ample funds so OCCUPANCY (not price) is the binding constraint
-var devMini2 = content.Developments[3]; // dev-minigun-2 300 / 60s (needs only base)
+var devChaff2 = content.Developments[chaff2]; // needs only base
 int eBefore = world.TeamStates[team0].Credits;
-sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 3); // -> active (the one slot)
+sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff2); // -> active (the one slot)
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0); // -> on deck (slot full) [dev-bomber]
 sim.Step();
 Check(
-    research0.Active.Count == 1 && research0.Active[0].DevIndex == 3 && research0.OnDeck == 0,
-    "with 1 slot: dev-minigun-2 runs active while dev-bomber waits on deck",
+    research0.Active.Count == 1 && research0.Active[0].DevIndex == chaff2 && research0.OnDeck == 0,
+    "with 1 slot: dev-chaff-2 runs active while dev-bomber waits on deck",
     $"slot/queue state wrong (active {research0.Active.Count}, ondeck {research0.OnDeck})"
 );
 Check(
-    world.TeamStates[team0].Credits == eBefore - devMini2.Price - devBomber.Price + LastStepIncome(),
+    world.TeamStates[team0].Credits == eBefore - devChaff2.Price - devBomber.Price + LastStepIncome(),
     "both the active AND the on-deck order deducted their price (queue = reservation)",
     $"queue reservation deduct wrong ({world.TeamStates[team0].Credits})"
 );
@@ -407,9 +410,9 @@ Check(
 // When the active order completes, the on-deck order auto-promotes into the freed slot with a FRESH
 // StartTick (the promotion tick), not the on-deck queue time.
 uint eStart = research0.Active[0].StartTick;
-uint eComplete = eStart + (uint)devMini2.BuildTimeSeconds * Simulation.TickHz;
+uint eComplete = eStart + (uint)devChaff2.BuildTimeSeconds * Simulation.TickHz;
 while (sim.Tick < eComplete)
-    sim.Step(); // the eComplete-tick step completes dev-minigun-2 AND promotes dev-bomber
+    sim.Step(); // the eComplete-tick step completes dev-chaff-2 AND promotes dev-bomber
 Check(
     research0.Active.Count == 1
         && research0.Active[0].DevIndex == 0
@@ -437,9 +440,9 @@ Check(
     $"cancel-active wrong (active {research0.Active.Count}, credits {world.TeamStates[team0].Credits} vs {fAfterStart + devBomber.Price})"
 );
 
-// cancel-on-deck: start dev-minigun-2 (active) + dev-bomber (on deck) — both researchable at start —
+// cancel-on-deck: start dev-chaff-2 (active) + dev-bomber (on deck) — both researchable at start —
 // then cancel the on-deck one.
-sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 3);
+sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff2);
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0);
 sim.Step();
 int fAfterQueue = world.TeamStates[team0].Credits;
@@ -448,7 +451,7 @@ sim.Step();
 Check(
     research0.OnDeck == null
         && research0.Active.Count == 1
-        && research0.Active[0].DevIndex == 3
+        && research0.Active[0].DevIndex == chaff2
         && world.TeamStates[team0].Credits == fAfterQueue + devBomber.Price + LastStepIncome(),
     "cancel-on-deck refunds the reservation and clears the on-deck slot (active untouched)",
     $"cancel-on-deck wrong (ondeck {research0.OnDeck}, active {research0.Active.Count}, credits {world.TeamStates[team0].Credits} vs {fAfterQueue + devBomber.Price})"
@@ -589,7 +592,7 @@ int UIncome() => (simU.Tick % simU.PaycheckTicks == 0) ? content.Start.IncomePer
 
 // --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, win-condition intact. ---
 tsU.Credits = 5000;
-tsU.OwnedTechs.Add("minigun-2"); // dev-minigun-3 needs garrison-str AND minigun-2 — pre-grant the latter
+tsU.OwnedTechs.Add("chaff-2"); // dev-chaff-3 needs garrison-str AND chaff-2 — pre-grant the latter
 worldU.BaseHealth[uBaseIdx] = 1000f; // a fraction of the type-0 team max (2300 w/ Iron) so the rescale is observable
 Check(
     worldU.Bases[uBaseIdx].BaseTypeId == 0 && worldU.BaseMaxHealthOf(4) == 2500f,
@@ -597,9 +600,9 @@ Check(
     $"setup wrong (type {worldU.Bases[uBaseIdx].BaseTypeId}, type4 max {worldU.BaseMaxHealthOf(4)})"
 );
 Check(
-    !Offered("dev-minigun-3"),
-    "dev-minigun-3 is locked before the garrison upgrade (needs garrison-str)",
-    "dev-minigun-3 wrongly offered pre-upgrade"
+    !Offered("dev-chaff-3"),
+    "dev-chaff-3 is locked before the garrison upgrade (needs garrison-str)",
+    "dev-chaff-3 wrongly offered pre-upgrade"
 );
 RunToCompletion(7, uBaseId); // dev-upgrade-garrison
 Check(
@@ -623,9 +626,9 @@ Check(
     "type-4 garrison lost its win-condition flag"
 );
 Check(
-    Offered("dev-minigun-3"),
-    "dev-minigun-3 becomes researchable once garrison-str is owned",
-    "dev-minigun-3 not offered after the garrison upgrade"
+    Offered("dev-chaff-3"),
+    "dev-chaff-3 becomes researchable once garrison-str is owned",
+    "dev-chaff-3 not offered after the garrison upgrade"
 );
 
 // --- k2. Wrong-base guard: queuing a single-scope upgrade at a non-from-type base is rejected. ---

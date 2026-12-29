@@ -70,8 +70,12 @@ public sealed class LoadoutState
     {
         if (_weaponOverrides.TryGetValue(classId, out var slots) && slots.TryGetValue(hp.Index, out uint? w))
             return w;
-        return hp.WeaponId == HardpointDef.NoWeapon ? null : hp.WeaponId;
+        return hp.WeaponId == HardpointDef.NoWeapon || DefaultLocked(classId, hp.WeaponId) ? null : hp.WeaponId;
     }
+
+    // Is a hull's default weapon one the team hasn't researched? The server launches that mount empty
+    // (WeaponTier.DefaultLocked). WorldRenderer supplies it: it knows the team and its techs.
+    public Func<byte, uint, bool> DefaultLocked = (_, _) => false;
 
     public void Assign(byte classId, byte hpIndex, uint? weaponId)
     {

@@ -119,7 +119,7 @@ public sealed partial class Simulation
     // _qLock in DrainQueues.
     private readonly Queue<(byte Team, ulong LaunchBase)> _minerBuyQueue = new();
 
-    // The (single) miner hull: lowest ClassId whose def authors ore-capacity > 0, or -1 when the
+    // The first miner model (BestHullOf picks the one that flies): lowest ClassId whose def authors ore-capacity > 0, or -1 when the
     // content bundle has none (mining then simply never activates). Resolved per call — the def set
     // is tiny and fixed after boot.
     public int MinerClassId
@@ -745,15 +745,15 @@ public sealed partial class Simulation
 
     private void SpawnMiner(MinerSlot slot, uint tick)
     {
-        int cls = MinerClassId;
-        if (cls < 0)
+        int first = MinerClassId;
+        if (first < 0)
             return;
         var s = new ShipSim
         {
             ShipId = _nextShipId++,
             OwnerClientId = -1,
             Team = slot.Team,
-            Class = (byte)cls,
+            Class = BestHullOf(slot.Team, (byte)first), // Simulation.Successors.cs
             Kind = ShipKind.Miner,
             Alive = true,
         };
@@ -832,6 +832,8 @@ public sealed partial class Simulation
             input = default;
             if (destSector == s.SectorId)
                 return false;
+            if (UtilityRipcord(s, destSector, tick, out input))
+                return true;
             if (World.NextGateTo(s.SectorId, destSector) is World.Gate gate)
                 input = AlignGated(AutoSteer.SteerToPoint(myPos, myRot, gate.Pos, PigTurnGain, 1f, Avoid), gate.Pos);
             return true;

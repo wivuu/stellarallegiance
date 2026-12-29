@@ -238,6 +238,66 @@ techs:
     description: "Granted by the first Supremacy, Expansion or Tactical base a team raises."
 
   # ---- Expansion (#139, ac_20.igc) ----
+  - id: expansion-1
+    name: Expansion Complex
+    description: "Granted by completing an Expansion Complex — unlocks the Interceptor and the interceptor and mining research."
+  - id: expansion-adv
+    name: Adv Expansion Complex
+    description: "Granted by upgrading the Expansion Complex — unlocks the Hvy Interceptor and the top tier of its research."
+  - id: hvy-scout
+    name: Hvy Scout
+    description: "The toughest scout, with the longest eyes and quick-loading missiles."
+  - id: hvy-troop-transport
+    name: Hvy Troop Transport
+    description: "An armored transport whose troops take enemy stations."
+  - id: enh-miner
+    name: Enh Miner
+    description: "A tougher, faster and quieter miner."
+  - id: adv-miner
+    name: Adv Miner
+    description: "The toughest, fastest and quietest miner."
+  - id: enh-constructor
+    name: Enh Constructor
+    description: "A tougher, faster and quieter constructor."
+  - id: adv-constructor
+    name: Adv Constructor
+    description: "The toughest, fastest and quietest constructor."
+  - id: emp-cannon-1
+    name: PW EMP Cannon 1
+    description: "A cannon whose shots burst on shields and leave the hull alone."
+  - id: emp-cannon-2
+    name: PW EMP Cannon 2
+    description: "Uprated EMP Cannon — a harder burst."
+  - id: srm-emp
+    name: SRM EMP
+    description: "A missile that strips a shield in one hit and leaves the hull alone."
+  - id: pulse-probe-1
+    name: Pulse Probe 1
+    description: "A probe that shows a whole sector for a few seconds."
+  - id: pulse-probe-2
+    name: Pulse Probe 2
+    description: "A Pulse Probe that lasts longer."
+  - id: mining-rate-1
+    name: Faster He3 1
+    description: "Faster helium-3 mining."
+  - id: mining-yield-1
+    name: He3 Yield 1
+    description: "More credits from helium-3."
+  - id: gun-range-1
+    name: PW Range 1
+    description: "Longer-ranged ammo guns."
+  - id: gun-damage-1
+    name: PW&EW Damage 1
+    description: "Harder-hitting guns."
+  - id: ship-acceleration-1
+    name: Ship Acceleration 1
+    description: "Stronger ship engines."
+  - id: ship-signature-1
+    name: Ship Signature 1
+    description: "A smaller radar signature."
+  - id: station-defense-1
+    name: Station Defense 1
+    description: "Tougher stations."
 
   # ---- Tactical (#140, ac_20.igc) ----
 

@@ -166,7 +166,10 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
 - **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
   chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.
 - **Drones** jump on a commander's order into another sector, when that beats the flight (`TryDroneRipcord`).
-- **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod), miners and constructors.
+- **Miners and constructors** jump by themselves when a leg changes sector (`Simulation.UtilityRipcord.cs`), after
+  Allegiance's `bShouldUseRipcord`: only to a station, the one fewest gates from where they are going, if that is nearer
+  to it than they are. The countdown is 30 s (`ripcord-multiplier: 3.0`) and isn't weighed against the flight.
+- **Who can't:** hulls with the `no-ripcord` ability (the three Interceptors, escape pod).
 - **Receivers:** the **Teleport Receiver** station (base type 8, class `ripcord`, no launching or docking:
   `DockRules.ClassAllowed`) and the Ripcord Probe (cargo 7), both unlocked by `dev-ripcord`. Any station becomes one
   with `ripcord` in its `abilities` (`stations.yaml`); the garrisons don't have it.
@@ -200,10 +203,18 @@ A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull cla
   - `server/Sim/Simulation.Mining.cs` — `HarvestStep`, `MinerSlot`/`MinerState`, brain + steering + offload + buy/order/status queues
   - `server/Sim/Simulation.cs` — `SeedMinerSlots` (StartMatch), `MinerBrainStep`/`MinerExecute`/`OffloadMiner`/`KillMiner` hook sites, `DrainMinerQueues`
   - `server/Net/ClientHub.cs` — `MsgBuyMiner`/`MsgOrder` handling (commander-gated; miners are bought from the Build tab and sector/rock-tasked via F3, not chat commands), `SystemToTeam` notice relay; `client/scripts/Chat.cs` — command relay + `/help`
-  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`); `client/assets/ships/ic_miner.glb`
+  - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`) and its better models, see [[Replacement Models]]; `client/assets/ships/ic_miner.glb`
   - `tests/MiningTest` — full loop, claim rules, cross-sector return, authorization/discovery gating
 - **Related:** [[Rock Class / Ore (Mining)]], [[PigBrain]], [[Autopilot / AutoSteer]], [[Dock Refund]]
 - **Notes:** Enemy PIGs auto-hunt miners via the normal chase path (intended). Any teammate can buy/order v1 (Stage-2 bootstrap authority; commander tightens later). Miners scout as they fly (hull vision values) — a miner's own vision reveals new rocks.
+
+### Replacement Models
+A hull's `successor-hull-id` (`ShipClassDef.SuccessorClassId`) names the model that takes its place once the team can build
+it: Miner → Enh → Adv, Constructor → Enh → Adv. `Simulation.BestHullOf` walks the chain to the furthest one the team can
+build. New drones launch as that model at the first model's price; a miner in flight changes when it docks to offload; a
+constructor never docks, so it keeps its hull. The player hulls don't use it.
+- **Key Files:** `server/Sim/Simulation.Successors.cs`; `DefRegistry.BestHullOf` (Build tab); `CoreValidator.CheckSuccessors` (same job, no loop)
+- **Related:** [[Miner (AI ore drone)]], [[Constructor (AI base-builder drone) & per-type Bases]], [[Tech Paths / Research]]
 
 ### Constructor (AI base-builder drone) & per-type Bases
 Proto v37 base building. A **constructor** is a team-owned AI drone (`ShipKind.Constructor`,

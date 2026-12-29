@@ -301,14 +301,14 @@ Check(
     $"stock fighter fuel wrong (max {fighter.MaxFuel}, recharge {fighter.AbFuelRecharge}) or a tombstone key is authored"
 );
 
-// Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 8 afterburners,
+// Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 9 afterburners,
 // 3 cloaks — with the kebab-case stat keys, recharge-delay left at its continuous-regen default.
 var smShield1 = stock.Shields.FirstOrDefault(p => p.Id == "sm-shield-1");
 var booster1 = stock.Afterburners.FirstOrDefault(p => p.Id == "booster-1");
 var sigCloak1 = stock.Cloaks.FirstOrDefault(p => p.Id == "sig-cloak-1");
 Check(
     stock.Shields.Count == 9
-        && stock.Afterburners.Count == 8
+        && stock.Afterburners.Count == 9
         && stock.Cloaks.Count == 3
         && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
@@ -316,7 +316,7 @@ Check(
         && booster1 is { MaxThrust: 1080, FuelConsumption: 0.9999, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.4, OnRate: 0.15, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
-    "stock equipment catalog: 9 shields, 8 afterburners, 3 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
+    "stock equipment catalog: 9 shields, 9 afterburners, 3 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
     $"stock equipment wrong (shields {stock.Shields.Count}, afterburners {stock.Afterburners.Count}, cloaks {stock.Cloaks.Count})"
 );
 
@@ -366,8 +366,9 @@ Check(
         && stock
             .Weapons.Where(w => w.Id.StartsWith("nanite-"))
             .All(w => w.EnergyPerShot == (w.Id == "nanite-2" ? 62.2 : 60) && w.AmmoPerShot == 0)
-        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 12,
-    "stock guns carry per-shot costs (9 ammo guns at 2 rounds, 3 Mini-ACs at 4, 3 ER Nanites at 60 / 62.2 / 60 energy)",
+        && stock.Weapons.Where(w => w.Id.StartsWith("emp-cannon-")).All(w => w.AmmoPerShot == 2 && w.EnergyPerShot == 0)
+        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 14,
+    "stock guns carry per-shot costs (9 ammo guns and 2 EMP Cannons at 2 rounds, 3 Mini-ACs at 4, 3 ER Nanites at 60 / 62.2 / 60 energy)",
     $"stock gun costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.Id}:{w.AmmoPerShot}/{w.EnergyPerShot}"))}])"
 );
 var seeker = stock.Missiles.Single(m => m.Id == "mrm-seeker-1");

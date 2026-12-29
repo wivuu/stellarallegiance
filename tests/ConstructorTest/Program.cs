@@ -191,6 +191,23 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     );
 }
 
+// ---- Scenario 1a: a better model is what launches, at the same price ------------------------------
+{
+    var (sim, world) = NewSim();
+    byte adv = content.Ships.First(s => s.Name == "Adv Constructor").ClassId;
+    world.TeamStates[0].UnlockedClasses.Add(adv);
+    int before = world.TeamStates[0].Credits;
+    sim.EnqueueConstructorBuy(0, OutpostType, 0);
+    sim.Step();
+    int paid = before - world.TeamStates[0].Credits;
+    var ship = StepUntilLaunched(sim);
+    Check(
+        ship?.Class == adv && ship.Kind == ShipKind.Constructor && paid == outpostPriceConst,
+        "with the Adv Constructor researched, that is what launches, for the station's price",
+        $"launched class {ship?.Class}, paid {paid}"
+    );
+}
+
 // ---- Scenario 1b: cancel while producing → refund + removed ------------------------------------
 {
     var (sim, world) = NewSim();

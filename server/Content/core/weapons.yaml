@@ -20,7 +20,7 @@
 # Iron Coalition gun line (ac_20.igc). Three tiered lines share the gun weapon-id space
 # with the launchers (launchers.yaml claims 3–8):
 #   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
-#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, homed at the Garrison
+#   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, researched at the Expansion
 #   PW AutoCan 1/2/3   = weapon-ids 12/13/14 (partMask 0x4000)     — heavy assault gun (Bomber)
 # mount-family is that part mask with a name: standard-gun 0x1, mini-gun 0x8, autocan 0x4000, nanite 0x2; the
 # Rail Gun's rail-gun is ours. A hull's `accepts` lists the families its mounts take (hulls.yaml). How hard a
@@ -347,6 +347,35 @@ weapons:
     required-techs: [autocan-3]
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # ---- PW EMP Cannon 1/2 (weapon-ids 52/53) — shields only; interceptors and the Hvy Troop Transport (IGC 0x10) ----
+  - id: emp-cannon-1
+    name: PW EMP Cannon 1
+    weapon-id: 52
+    mass: 1
+    mount-family: emp-cannon
+    ammo-per-shot: 2      # IGC 1 × 15 ÷ (30 × 0.25) = 2
+    dispersion: 0.010
+    fire-interval-ticks: 15
+    projectile-life-ticks: 36   # IGC 1.2 s
+    projectile-id: emp-bolt-1
+    model-name: emp-cannon
+    required-capabilities: [base]
+    required-techs: [emp-cannon-1]
+    obsoleted-by-techs: [emp-cannon-2]
+    successor-part-id: emp-cannon-2
+  - id: emp-cannon-2
+    name: PW EMP Cannon 2
+    weapon-id: 53
+    mass: 1
+    mount-family: emp-cannon
+    ammo-per-shot: 2      # IGC 1 × 15 ÷ (30 × 0.25) = 2
+    dispersion: 0.010
+    fire-interval-ticks: 15
+    projectile-life-ticks: 36   # IGC 1.2 s
+    projectile-id: emp-bolt-2
+    model-name: emp-cannon
+    required-capabilities: [base]
+    required-techs: [emp-cannon-2]
 
   # ---- Tactical (#140, ac_20.igc) ----
 
