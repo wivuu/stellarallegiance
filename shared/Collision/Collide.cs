@@ -269,8 +269,8 @@ public static class Collide
         return from + (to - from) * progress;
     }
 
-    // Sphere vs a static body's SOLID: the single merged hull when SubHulls is null (byte-identical
-    // to calling SphereVsHull directly — the regression-safe path every asteroid/ship/un-baked base
+    // Sphere vs a static body's SOLID: the single merged hull when SubHulls is null (same result
+    // as calling SphereVsHull directly — the path every asteroid/ship/un-baked base
     // takes), else the DEEPEST-penetration contact across the authored sub-hulls. One deepest contact
     // = one bounce this tick; any residual overlap with a shallower part resolves next tick, exactly
     // as the single-hull resolver has always relied on. Reuses SphereVsHull per sub-hull so the
@@ -278,22 +278,22 @@ public static class Collide
     // to any rotated compound body too — no duplicated sphere-vs-hull math.
     public static bool SphereVsBody(Vec3 pos, float radius, in StaticBody b, out Vec3 normal, out float penetration)
     {
-        if (b.SubHulls is null)
-            return SphereVsHull(pos, radius, b.Hull!, b.Center, b.Rot, b.Scale, out normal, out penetration);
-
         normal = default;
         penetration = 0f;
 
-        // Broad-phase for the compound scan: the merged Hull's BoundingRadius encloses every
-        // sub-hull (parts are clamped strictly inside it), so a sphere beyond that reach can't
-        // touch any part — skip the (hundreds-of-planes) sub-hull loop entirely. The 4× radius
-        // slack covers ResolveSphere's approximate corner contacts (it can report a graze up to
-        // ~a radius outside the true surface near a corner), so gated and ungated results agree.
+        // Broad-phase: the merged Hull's BoundingRadius encloses the whole body (sub-hulls are clamped
+        // strictly inside it), so a sphere beyond that reach can't touch it — skip the (hundreds-of-planes)
+        // hull tests entirely. A sector holds a few hundred rocks and prediction tests them all every tick,
+        // so this is most of what a predicted tick costs. The 4× radius slack covers ResolveSphere's
+        // approximate corner contacts (it can report a graze up to ~a radius outside the true surface near
+        // a corner), so gated and ungated results agree (CollisionTest checks every rock shape).
         // Lives in the SHARED kernel so server and client prediction gate identically (parity).
         Vec3 reachD = pos - b.Center;
         float reach = b.Hull!.BoundingRadius * b.Scale + radius * 4f;
         if (reachD.LengthSquared() > reach * reach)
             return false;
+        if (b.SubHulls is null)
+            return SphereVsHull(pos, radius, b.Hull, b.Center, b.Rot, b.Scale, out normal, out penetration);
 
         bool any = false;
         for (int i = 0; i < b.SubHulls.Length; i++)
@@ -403,19 +403,6 @@ public static class Collide
                 continue;
             if (b.Hull != null)
             {
-                // Broad-phase for the single-hull (asteroid) path. SphereVsBody only broad-phases the
-                // COMPOUND (base sub-hull) case; a lone asteroid hull otherwise runs ResolveSphere over
-                // ALL its planes even for a sphere far outside its reach — the dominant thud cost when
-                // many rocks share a sector with many ships. `BoundingRadius·Scale + 4·shipRadius` is the
-                // SAME conservative envelope SphereVsBody uses for its compound scan (it covers
-                // ResolveSphere's approximate corner over-report), so a sphere beyond it provably cannot
-                // contact this hull — bit-identical to SphereVsBody returning false here.
-                if (b.SubHulls is null)
-                {
-                    float reach = b.Hull.BoundingRadius * b.Scale + shipRadius * 4f;
-                    if ((pos - b.Center).LengthSquared() > reach * reach)
-                        continue;
-                }
                 if (SphereVsBody(pos, shipRadius, b, out _, out _))
                     return true;
             }

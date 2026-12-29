@@ -201,6 +201,17 @@ public partial struct ProbeRecord
     public byte RipcordCharge; // ripcord energy left, in whole percent (100 = full, or a probe that needs none)
 }
 
+// One shot of an armed probe (37 bytes).
+[WireRecord]
+public partial struct ProbeShotRecord
+{
+    public ulong ProbeId;
+    public byte Team;
+    public uint WeaponId; // the probe's own def, which is its gun's too
+    public Vec3 Pos;
+    public Vec3 Aim; // unit vector, before the shot's scatter
+}
+
 // One wreck-salvage item (29 bytes). It drifts, so it rides the cheap ship encodings.
 [WireRecord]
 public partial struct SalvageRecord
@@ -354,6 +365,11 @@ public partial struct TeamStateRecord
     public ushort[] OwnedTechs; // indices into the streamed tech catalog (sorted)
 
     public byte[] OwnedCaps; // CapabilityId bytes (sorted)
+
+    // Developments the team has finished, as indices into the streamed development catalog (sorted). A stat
+    // upgrade may grant no tech, so OwnedTechs alone can't tell a finished one from an available one.
+    [WireCount(WireWidth.U16)]
+    public ushort[] CompletedDevs;
     public byte DiscoveredRockClasses; // RockClass bitmask; 0xFF when fog is off
     public byte MinerCount;
     public byte MinerCap;

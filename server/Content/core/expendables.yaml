@@ -27,6 +27,12 @@
 # (client EngineGlow plume) and trail-color (RRGGBB[AA] hex). CoreValidator refuses to boot a launcher
 # whose missile leaves any of these unauthored. can-damage-base (omit-when-default false) flags a
 # warhead as able to damage bases (a base is a lockable target only for such a weapon).
+# damage-type (missiles and mines) names the row in damage.yaml that scales the damage by what it hits; the
+# defense-type of a probe or missile says what kind of target it is itself.
+#
+# hit-points/hit-radius let a missile be shot down: it blows up where it is, splash included. Enemy missiles that
+# run into each other blow up too. dispersion (radians, omitted here) is how far a rack that fires several rounds
+# at once (launchers.yaml launch-count) fans them out; no stock rack does.
 #
 # Iron Coalition ordnance import (Phase 6, PCore014.igc) — full replacement of the placeholder
 # AI-invented expendables (seeker-missile/dart-missile/anti-base-torpedo/proximity-mine/
@@ -36,8 +42,8 @@
 # IGC-literal):
 #   - Missiles anchor `seeker-missile` -> `mrm-seeker-1` (power x0.75, lock-time x0.75, accel x2/3,
 #     turn-rate ~x83.3 deg per IGC rad/s).
-#   - Mines anchor `proximity-mine` -> `prox-mine-1` (power x0.15, cloud-radius x0.8, lifespan =
-#     IGC endurance x0.03).
+#   - Mines anchor `proximity-mine` -> `prox-mine-1` (power and endurance x0.15, cloud-radius
+#     x0.8, IGC lifespans).
 #   - Chaff anchors `sensor-decoy` -> `counter-1` (chaff-strength x2/3).
 #   - Probes anchor `recon-probe` -> `ews-probe-1` (sight-radius x9.6).
 # Judgment calls (not straight anchor math): MRM Quickfire turn-rate capped 120/160/200 deg/s (the
@@ -68,6 +74,10 @@ missiles:
     max-lock: 1200      # lock range, u
     chaff-resistance: 1.0  # baseline: shrugs off a lone chaff puff about half the time
     power: 45
+    damage-type: warhead
+    hit-points: 20      # damage it takes before it blows up in flight (IGC)
+    defense-type: probe
+    hit-radius: 2       # u, the sphere shots hit it by
     width: 1            # proximity-fuse margin
     direct-hit-multiplier: 1.5
     blast-power: 30     # splash at the detonation point
@@ -91,6 +101,10 @@ missiles:
     max-lock: 1200
     chaff-resistance: 1.25
     power: 45
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.5
     blast-power: 30
@@ -114,6 +128,10 @@ missiles:
     max-lock: 1200
     chaff-resistance: 1.5
     power: 56
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.5
     blast-power: 37
@@ -141,6 +159,10 @@ missiles:
     max-lock: 1000
     chaff-resistance: 0.9  # a cheap harasser is easily decoyed
     power: 30
+    damage-type: quickfire
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.25
     blast-power: 17     # thin splash — a harasser, not a bomber
@@ -164,6 +186,10 @@ missiles:
     max-lock: 1000
     chaff-resistance: 1.15
     power: 34
+    damage-type: quickfire
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.25
     blast-power: 19
@@ -187,6 +213,10 @@ missiles:
     max-lock: 1000
     chaff-resistance: 1.4
     power: 38
+    damage-type: quickfire
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.25
     blast-power: 21
@@ -214,6 +244,10 @@ missiles:
     max-lock: 800       # short-range
     chaff-resistance: 1.0
     power: 75
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.5
     blast-power: 50
@@ -237,6 +271,10 @@ missiles:
     max-lock: 800
     chaff-resistance: 1.0
     power: 94
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.5
     blast-power: 63
@@ -260,6 +298,10 @@ missiles:
     max-lock: 800
     chaff-resistance: 1.0
     power: 113
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
     width: 2
     direct-hit-multiplier: 1.5
     blast-power: 75
@@ -287,6 +329,10 @@ missiles:
     max-lock: 1500
     chaff-resistance: 2.5  # heavy siege guidance barely notices chaff
     power: 300
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 2
     width: 1             # minimal fuse margin — vs the base it's ignored anyway (exact hull contact)
     direct-hit-multiplier: 1.0
     blast-power: 60      # splashes defenders near the impact, never the base
@@ -311,6 +357,10 @@ missiles:
     max-lock: 1500
     chaff-resistance: 2.5
     power: 375
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.0
     blast-power: 75
@@ -335,6 +385,10 @@ missiles:
     max-lock: 1500
     chaff-resistance: 2.5
     power: 375
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.0
     blast-power: 75
@@ -350,10 +404,12 @@ mines:
   # within cloud-radius behind the ship (cosmetic only — the meshes are never hit-detected). After
   # arm-delay the whole cloud-radius sphere is lethal: any enemy inside takes power damage-per-second
   # SCALED BY ITS OWN SPEED (mines are static, so a fast plow-through hurts and a near-stationary ship
-  # takes ~0), every tick, for the field's lifespan. One deploy costs ONE mine-cargo unit regardless of
+  # takes ~0), every tick, for the field's lifespan. What it gives wears it out: endurance is
+  # all the damage a field has in it, and it hits less hard the less is left (at half, half as hard), with fewer
+  # mines to be seen. Explosions wear it too. One deploy costs ONE mine-cargo unit regardless of
   # cloud-count (the meshes are decoration, not per-mine ammo). model-name is the GLB the client
   # instances per visual mine (assets/mines/<name>.glb). Tier 1 anchors `proximity-mine` (IGC power
-  # x0.15, cloud-radius x0.8, lifespan = IGC endurance x0.03); tiers 2/3 author NO cargo-id/glyph/
+  # and endurance x0.15, cloud-radius x0.8, lifespan as in IGC); tiers 2/3 author NO cargo-id/glyph/
   # charges-per-pack — the hangar keeps ONE tier-neutral cargo row per line (Prox Mine), and the
   # server resolves the fired tier from owned techs at spawn (Simulation.SeedDispenserAmmo).
   - id: prox-mine-1
@@ -365,8 +421,10 @@ mines:
     charges-per-pack: 1 # fields deployable from one loaded pack (one field per press)
     glyph: "◈"
     model-name: prox-mine  # GLB instanced per visual mine (assets/mines/prox-mine.glb)
-    lifespan: 60         # field lifetime, s
+    lifespan: 15         # field lifetime, s
+    endurance: 300       # damage a field gives before it is used up
     power: 60            # damage-PER-SECOND at reference speed, scaled by the victim's speed
+    damage-type: mine
     cloud-radius: 80     # radius the field scatters its mines within AND the lethal sphere radius, u (tight, dense cluster)
     cloud-count: 64      # mine meshes scattered per deploy — cosmetic density (<= 64)
     arm-delay: 1         # seconds before the field arms
@@ -377,8 +435,10 @@ mines:
     mass: 1
     load-time: 5.5
     model-name: prox-mine
-    lifespan: 75
+    lifespan: 18
+    endurance: 375
     power: 75
+    damage-type: mine
     cloud-radius: 80
     cloud-count: 64
     arm-delay: 1
@@ -389,8 +449,10 @@ mines:
     mass: 1
     load-time: 5.5
     model-name: prox-mine
-    lifespan: 90
+    lifespan: 21
+    endurance: 450
     power: 90
+    damage-type: mine
     cloud-radius: 100
     cloud-count: 64
     arm-delay: 1
@@ -454,6 +516,7 @@ probes:
     lifespan: 1200        # seconds before the deployed probe expires
     sight-radius: 4800   # u radius of the team vision sphere the probe grants while alive
     hit-points: 25        # ~2 fighter twin-gun volleys or 2 bomber bolts; 0 = invulnerable
+    defense-type: probe
     hit-radius: 4        # u solid + shootable sphere; keep at half of model-size so it just encloses the mesh
     signature: 1.0       # radar signature enemies detect the deployed probe at
   - id: ews-probe-2
@@ -466,6 +529,7 @@ probes:
     lifespan: 1200
     sight-radius: 5760
     hit-points: 25
+    defense-type: probe
     hit-radius: 4
     signature: 0.83
   - id: ews-probe-3
@@ -478,6 +542,7 @@ probes:
     lifespan: 1200
     sight-radius: 6720
     hit-points: 25
+    defense-type: probe
     hit-radius: 4
     signature: 0.67
   # Ripcord Probe — a deployed buoy ships can jump to (the ripcord ability). It shares the one probe
@@ -496,6 +561,7 @@ probes:
     lifespan: 120
     sight-radius: 1200
     hit-points: 25
+    defense-type: probe
     hit-radius: 4
     signature: 5.0           # louder than any ship or station (EWS probe 1, garrison 2.5, devastator 3.5)
     abilities: [ripcord]

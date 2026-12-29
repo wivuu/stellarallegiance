@@ -61,6 +61,15 @@ public record Core
     /// <summary>The weapon-bolt/projectile definition catalog.</summary>
     public List<Projectile> Projectiles { get; set; } = [];
 
+    /// <summary>
+    /// The kinds of armor and shield there are: what a <c>defense-type</c> can name, and the columns of the
+    /// damage table (<see cref="DamageTypes"/>). At most 255; the position is the runtime id.
+    /// </summary>
+    public List<string> DefenseTypes { get; set; } = [];
+
+    /// <summary>The damage table, one row per kind of damage.</summary>
+    public List<DamageType> DamageTypes { get; set; } = [];
+
     /// <summary>The playable faction template catalog.</summary>
     public List<Faction> Factions { get; set; } = [];
 
@@ -81,6 +90,20 @@ public record Core
     /// unchanged.</summary>
     public IEnumerable<Expendable> AllExpendables() =>
         Missiles.Cast<Expendable>().Concat(Mines).Concat(Chaffs).Concat(Probes).Concat(Fuels).Concat(AmmoPacks);
+
+    /// <summary>
+    /// Every mount family the guns and racks name (<see cref="Part.MountFamily"/>), in catalog order. The
+    /// position is the family's bit in the runtime masks.
+    /// </summary>
+    public List<string> MountFamilies() =>
+        Weapons
+            .Cast<Part>()
+            .Concat(Launchers)
+            .Select(p => p.MountFamily)
+            .OfType<string>()
+            .Where(f => f.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>Every buildable (anything carrying tech requirements/effects).</summary>
     public IEnumerable<Buildable> AllBuildables() =>
@@ -109,6 +132,8 @@ public record Core
         Fuels.AddRange(other.Fuels);
         AmmoPacks.AddRange(other.AmmoPacks);
         Projectiles.AddRange(other.Projectiles);
+        DefenseTypes.AddRange(other.DefenseTypes);
+        DamageTypes.AddRange(other.DamageTypes);
         Factions.AddRange(other.Factions);
     }
 }

@@ -49,7 +49,7 @@ public partial class ShipLoadout : Control
     // -- tab host ------------------------------------------------------------
     private CommandSidebar _sidebar = null!;
     private Control _tabContent = null!;
-    private Control _hangarContent = null!;
+    private Control? _hangarContent; // built a frame after the screen opens (_Process)
     private ResearchTab? _researchTab;
     private BuildTab? _buildTab;
     private int _activeTab;
@@ -207,8 +207,6 @@ public partial class ShipLoadout : Control
         rows.AddChild(body);
 
         _tabContent = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-        _hangarContent = BuildHangarContent();
-        _tabContent.AddChild(_hangarContent);
 
         _sidebar = new CommandSidebar();
         _sidebar.Init(_world, _net, _defs);
@@ -451,7 +449,7 @@ public partial class ShipLoadout : Control
         // matches the VISIBLE card strip: tech-locked hulls are hidden there, so they
         // don't consume a number either. A gunner picks no hull, so the strip — and these
         // hotkeys with it — is gone in crewing mode.
-        if (_crewMode)
+        if (_crewMode || _hangarContent == null)
             return;
         int slot = (int)(key.Keycode - Key.Key1);
         if (slot >= 0 && slot < 9)
@@ -480,6 +478,16 @@ public partial class ShipLoadout : Control
         if (_defs == null)
             return;
 
+        // Opening is spread over three frames, or it drops some: the screen around the tab (_Ready), the tab here,
+        // and its ships below.
+        if (_hangarContent == null)
+        {
+            _hangarContent = BuildHangarContent();
+            _tabContent.AddChild(_hangarContent);
+            ApplyTabVisibility();
+            return;
+        }
+
         if (_crewDemoRole != CrewDemoRole.None)
             RunCrewDemo(delta);
         else if (_demoDir != null)
@@ -500,16 +508,14 @@ public partial class ShipLoadout : Control
         // Same for the cargo hold — its items are streamed defs too.
         List<CargoItemDef> cargoItems = VisibleCargo(); // research can add a line
         if (cargoItems.Count != _builtCargoCount)
-        {
-            _builtCargoCount = cargoItems.Count;
             RefreshCargoSection(cargoItems);
-        }
 
         // Live telemetry + spawn gating.
         byte team = Team;
         _topReadout.Text = $"CREDITS {_world.TeamState.Credits(team)}   ·   PING {_ship.PingMs, 3:0} ms";
         RefreshLaunchGate(team);
         RefreshShipCardStates(team);
+        RefreshTeamBoosts(team);
 
         // Re-pull the CommandSidebar only when the friendly-base set actually changed.
         long sig = ComputeBaseSig(team);
@@ -526,6 +532,25 @@ public partial class ShipLoadout : Control
         // (or a callsign resolved — _crewDirty, raised by the lobby-roster event).
         if (_world.Crew.Version != _crewSig || _crewDirty)
             RefreshCrewViews();
+    }
+
+    // The multipliers the numbers on show were built with: finished research moves them while the hangar is open.
+    private (float Hull, float Speed, float Shot, float Life) _shownBoosts = (1f, 1f, 1f, 1f);
+
+    private void RefreshTeamBoosts(byte team)
+    {
+        var teams = _world.TeamState;
+        var now = (
+            teams.TeamAttr(team, TeamStateStore.AttrMaxArmorShip),
+            teams.TeamAttr(team, TeamStateStore.AttrMaxSpeed),
+            teams.TeamAttr(team, TeamStateStore.AttrAmmoSpeed),
+            teams.TeamAttr(team, TeamStateStore.AttrEnergyLifespan)
+        );
+        if (now == _shownBoosts || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
+            return;
+        _shownBoosts = now;
+        RefreshStatBars(def);
+        RefreshLoadoutViews();
     }
 
     // Cheap order-independent signature of this team's known bases (id + alive) so the sidebar
@@ -630,7 +655,6 @@ public partial class ShipLoadout : Control
         (string _, string role, string desc) = FlavorOf(classId);
         _roleLabel.Text = role;
         _nameLabel.Text = def.Name.ToUpperInvariant();
-        _hullLabel.Text = $"CLASS HULL\n{def.MaxHull:0} HP";
         _descLabel.Text = desc;
 
         RefreshStatBars(def);
@@ -651,9 +675,13 @@ public partial class ShipLoadout : Control
     }
 
     // Normalize each stat against the biggest hull in the buildable set so the bars
-    // compare ships, not absolutes. SIGNATURE is mass as a sensor-loudness proxy.
+    // compare ships, not absolutes. SIGNATURE is mass as a sensor-loudness proxy. The numbers are what the
+    // team flies, research included; a multiplier lifts every hull alike, so the bars don't need it.
     private void RefreshStatBars(ShipClassDef def)
     {
+        float hull = def.MaxHull * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxArmorShip);
+        float speed = def.MaxSpeed * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxSpeed);
+        _hullLabel.Text = $"CLASS HULL\n{hull:0} HP";
         float maxSpeed = 1f,
             maxHull = 1f,
             maxCap = 1f,
@@ -668,8 +696,8 @@ public partial class ShipLoadout : Control
         float cap = def.PayloadCapacity;
         Span<(float frac, string text)> vals =
         [
-            (def.MaxSpeed / maxSpeed, $"{def.MaxSpeed:0} u/s"),
-            (def.MaxHull / maxHull, $"{def.MaxHull:0}"),
+            (def.MaxSpeed / maxSpeed, $"{speed:0} u/s"),
+            (def.MaxHull / maxHull, $"{hull:0}"),
             (cap / maxCap, $"{cap:0}"),
             (def.Mass / maxMass, $"{def.Mass:0} t"),
         ];
@@ -996,12 +1024,15 @@ public partial class ShipLoadout : Control
     // DefRegistry.MigrateWeaponTier; see that method for the predicate-by-predicate rationale.
     private uint MigrateTier(uint weaponId, byte team) => _defs.MigrateWeaponTier(weaponId, team, _world);
 
-    private static string WeaponStatLine(WeaponDef w)
+    private string WeaponStatLine(WeaponDef w)
     {
+        w = _defs.TeamGun(Team, w, _world.TeamState);
         float rof = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
         // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
         // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.
-        string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {w.Damage:0}";
+        // A gun shot that explodes does its splash on top of the hit itself.
+        float damage = w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage;
+        string mag = w.IsHealing ? $"HEAL {w.Damage:0}" : $"DMG {damage:0}";
         string shot = w.Kind == WeaponKind.Beam ? $"BEAM {w.BeamRange:0} u" : $"{w.ProjectileSpeed:0} u/s";
         return $"{mag} · {rof:0.#}/s · {shot}";
     }

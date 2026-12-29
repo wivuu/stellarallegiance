@@ -167,6 +167,13 @@ public static class CoreSerializer
             }
         );
 
+        WriteFragment(
+            baseDir,
+            "damage.yaml",
+            manifest,
+            new Core { DefenseTypes = core.DefenseTypes, DamageTypes = core.DamageTypes }
+        );
+
         foreach (var faction in core.Factions)
         {
             var relative = Path.Combine("factions", $"{faction.Id}.yaml");

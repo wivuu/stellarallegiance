@@ -5,6 +5,10 @@ using Godot;
 // waves swell when a cut starts and settle after it ends; then the rock gets its plain material back.
 public partial class RockWaves : Node
 {
+    private static readonly StringName CutAtParam = "cut_at";
+    private static readonly StringName CutOutwardParam = "cut_outward";
+    private static readonly StringName TimeParam = "time";
+
     private const int MostCuts = 4; // the shader's array size: miners on one rock
     private const float FadeFrom = 90f; // units from the camera; further out the waves are too small to see
     private const float FadeTo = 150f;
@@ -91,9 +95,9 @@ public partial class RockWaves : Node
             _at[i] = new Vector4(cut.At.X, cut.At.Y, cut.At.Z, cut.Strength);
             _outward[i] = new Vector4(cut.Outward.X, cut.Outward.Y, cut.Outward.Z, 0f);
         }
-        _mat.SetShaderParameter("cut_at", _at);
-        _mat.SetShaderParameter("cut_outward", _outward);
-        _mat.SetShaderParameter("time", _time);
+        _mat.SetShaderParameter(CutAtParam, _at);
+        _mat.SetShaderParameter(CutOutwardParam, _outward);
+        _mat.SetShaderParameter(TimeParam, _time);
         _rock.MaterialOverride = any ? _mat : null;
         if (!any)
         {

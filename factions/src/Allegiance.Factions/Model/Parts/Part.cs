@@ -39,9 +39,16 @@ public abstract record Part : Buildable
 
     /// <summary>
     /// For a runtime WEAPON (a <see cref="Weapon"/> gun or a <see cref="Launcher"/> missile/mine):
-    /// damage this weapon deals to an energy SHIELD relative to hull. 1.0 = equal; &gt;1 strong vs
-    /// shields, &lt;1 weak. Null = default 1.0 (omit-when-default). Projected onto
+    /// extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type's
+    /// (<see cref="DamageType"/>). Null = default 1.0 (omit-when-default). Projected onto
     /// <c>WeaponDef.ShieldMult</c>; ignored for non-weapon parts.
     /// </summary>
     public double? ShieldDamageMultiplier { get; set; }
+
+    /// <summary>
+    /// For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. <c>standard-gun</c>), as in
+    /// Allegiance's part masks. A hull that lists what its mounts take (<see cref="Hull.Accepts"/>) takes it only if
+    /// the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one.
+    /// </summary>
+    public string? MountFamily { get; set; }
 }

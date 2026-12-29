@@ -91,26 +91,26 @@ namespace StellarAllegiance.Shared
         // Turret stations only (0 on every other kind): visual size multiplier on the gun the client
         // draws here (`turret-size` in hulls.yaml, default 1). The barrel AND the visible start of its
         // bolts scale with it (client TurretBarrelView.LengthFor); the sim never reads it.
-        // Streamed LAST in the hardpoint record.
         public float TurretSize;
 
-        // THE mount-compatibility rule, shared so the hangar UI (LoadoutState.Compatible) and the
-        // server's ResolveLoadout accept exactly the same swaps: dispensers never mount on a
-        // hardpoint (they ride cargo — D8), a NonMountable mount takes nothing at all (it isn't a
-        // loadout slot), and a typed mount only takes its own category. A missile on a gun mount
-        // (or a gun on a missile mount) is rejected on both sides. CATEGORY is the only gate today:
-        // any gun fits any gun mount and any rack any missile mount, on every hull (IGC's partMasks
-        // are not modelled). YAML-authored per-ship restrictions are planned (.PLAN/README.md →
-        // Per-ship part restrictions) and belong HERE, so the hangar and the server keep agreeing.
-        public static bool MountAccepts(WeaponMountKind mount, WeaponKind kind) =>
-            (kind.IsGun() || kind == WeaponKind.Missile)
-            && mount switch
+        // Weapon + Turret hardpoints: the part families this mount takes, one WeaponDef.FamilyBit each
+        // (`accepts:` in hulls.yaml). 0 = no restriction: anything of the right category fits.
+        public uint AcceptMask;
+
+        // THE mount rule. Everything that puts a weapon on a mount asks here, so the hangar never offers what
+        // the server would refuse: the hangar, the spawn loadout, turret stations, salvage pickup and the
+        // content validator. The part must be of the mount's category, and of a family the mount takes.
+        // Dispensers never mount (they ride cargo), and a NonMountable mount takes nothing.
+        public bool Takes(WeaponDef w) =>
+            (w.Kind.IsGun() || w.Kind == WeaponKind.Missile)
+            && Mount switch
             {
-                WeaponMountKind.Gun => kind.IsGun(),
-                WeaponMountKind.Missile => kind == WeaponKind.Missile,
+                WeaponMountKind.Gun => w.Kind.IsGun(),
+                WeaponMountKind.Missile => w.Kind == WeaponKind.Missile,
                 WeaponMountKind.NonMountable => false,
                 _ => true,
-            };
+            }
+            && (AcceptMask == 0 || (AcceptMask & w.FamilyBit) != 0);
     }
 
     // One per ship class. ClassId is a raw byte (independent of the ShipClass enum) so new
@@ -248,12 +248,25 @@ namespace StellarAllegiance.Shared
         // Energy this hull takes out of a probe it ripcords to (WeaponDef.ProbeRipcordEnergy). Bases need none.
         public float RipcordCost;
 
+        // What kind of armor this hull has: an index into every WeaponDef.DamageVs row.
+        public byte DefenseType = WeaponRules.PlainDefense;
+
+        // HullRoles bits: which of the pilot's target keys pick this hull.
+        public byte Roles;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
 
         // Whether this hull may carry equipment `id` (AllowedEquipment is sorted).
         public bool AllowsEquipment(ushort id) => System.Array.BinarySearch(AllowedEquipment, id) >= 0;
+    }
+
+    // ShipClassDef.Roles bits, from the hull's authored abilities.
+    public static class HullRoles
+    {
+        public const byte Fighter = 1; // HullAbility.IsFighter: everything but capital ships, bombers included
+        public const byte ThreatToStation = 2; // HullAbility.ThreatToStation: bombers and base-killing capitals
     }
 
     // How a weapon behaves when fired. A byte (wire-safe) and APPEND-ONLY, like HardpointKind.
@@ -273,14 +286,46 @@ namespace StellarAllegiance.Shared
         // in how a shot travels.
         public static bool IsGun(this WeaponKind kind) => kind is WeaponKind.Bolt or WeaponKind.Beam;
 
-        // Would a hit of `damage` destroy a ship with this much shield and hull left? (Simulation.ApplyDamage's
-        // rule: the shield takes what it can, the rest reaches the hull.)
-        public static bool Kills(float damage, float shieldMult, float shield, float health)
+        // The defense type of a target that names none: every weapon does its plain damage to it.
+        public const byte PlainDefense = byte.MaxValue;
+
+        // What this weapon's damage is multiplied by against a target of this defense type: the damage table
+        // (damage.yaml). 1 for a target or a weapon the table doesn't cover. A healing gun's repairs scale too.
+        public static float Against(this WeaponDef w, byte defenseType) =>
+            defenseType < w.DamageVs.Length ? w.DamageVs[defenseType] : 1f;
+
+        // One hit on a shielded hull, as in Allegiance: the shield takes what it can, and what is left of the
+        // damage goes on to the hull. Each layer has its own multiplier; a shield one of 0 stops the hit dead.
+        // Takes the damage out of `shield` and returns what the hull loses.
+        public static float Hit(float damage, float vsShield, float vsHull, ref float shield)
         {
-            if (shield > 0f && shieldMult > 0f)
-                damage -= shield / shieldMult;
-            return damage >= health;
+            if (shield > 0f)
+            {
+                float onShield = damage * vsShield;
+                if (onShield <= shield)
+                {
+                    shield -= onShield;
+                    return 0f;
+                }
+                damage -= shield / vsShield;
+                shield = 0f;
+            }
+            return damage * vsHull;
         }
+
+        // Would a hit of `damage` by this weapon destroy a ship with this much shield and hull left?
+        public static bool Kills(
+            this WeaponDef w,
+            float damage,
+            EquipmentDef? shieldPart,
+            float shield,
+            ShipClassDef hull,
+            float health
+        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield) >= health;
+
+        // The multiplier against a ship's shield: the table's, times the weapon's own.
+        public static float VsShield(this WeaponDef w, EquipmentDef? shieldPart) =>
+            w.ShieldMult * w.Against(shieldPart?.DefenseType ?? PlainDefense);
 
         // What is left of a beam's damage (0..1) this far from the gun: all of it up to BeamFullRange, then evenly
         // less down to nothing at BeamRange. BeamView's shader dims the light by the same rule.
@@ -289,9 +334,63 @@ namespace StellarAllegiance.Shared
             : distance >= w.BeamRange ? 0f
             : (w.BeamRange - distance) / (w.BeamRange - w.BeamFullRange);
 
+        // How a gun's shot moves: along its aim, carrying the shooter's own motion unless it ignores that.
+        public static Vec3 ShotVelocity(this WeaponDef w, Vec3 dir, Vec3 shooterVel) =>
+            w.IgnoreShipVelocity ? dir * w.ProjectileSpeed : dir * w.ProjectileSpeed + shooterVel;
+
+        // The part of the shooter's motion its shots carry: what a lead computation measures the target against.
+        public static Vec3 CarriedVelocity(this WeaponDef w, Vec3 shooterVel) => w.IgnoreShipVelocity ? default : shooterVel;
+
+        // Does this gun's shot explode where it ends?
+        public static bool Explodes(this WeaponDef w) => w.BlastRadius > 0f;
+
+        // What is left (0..1) of an exploding shot's splash this far from it: all of it at a target's own surface,
+        // nothing at the edge of the blast, as in Allegiance.
+        public static float BlastLeft(float distance, float radius)
+        {
+            float left = 1f - distance / radius;
+            return left <= 0f ? 0f
+                : left >= 1f ? 1f
+                : left * left;
+        }
+
+        // What this weapon's damage is multiplied by against an asteroid. Unlike Against, a weapon the table
+        // doesn't cover does nothing: only a row that names rocks breaks them.
+        public static float AgainstRock(this WeaponDef w, byte defenseType) =>
+            defenseType < w.DamageVs.Length ? w.DamageVs[defenseType] : 0f;
+
+        // Does the probe this dispenser drops have a gun?
+        public static bool IsArmedProbe(this WeaponDef w) => w.Kind == WeaponKind.Probe && w.ProjectileSpeed > 0f;
+
+        // How long a deployed probe lives, in sim ticks.
+        public static uint ProbeLifeTicks(this WeaponDef w) =>
+            (uint)System.MathF.Round(w.ProbeLifespanSec * FlightModel.TickRate);
+
         // How far a gun's shot gets, u (a bolt's own travel; its ship's speed comes on top).
         public static float Reach(this WeaponDef w) =>
             w.Kind == WeaponKind.Beam ? w.BeamRange : w.ProjectileSpeed * w.ProjectileLifeTicks * FlightModel.Dt;
+
+        // The gun as a team with these range multipliers fires it (GameAttribute AmmoSpeed / EnergyLifespan):
+        // ammo guns shoot faster bolts, energy guns longer-lived ones (a beam reaches further), and a gun that
+        // uses neither gains nothing, as in Allegiance. A probe's gun counts as an ammo gun. Returns `w` itself
+        // when nothing changes, so callers that boost every shot should cache the result.
+        public static WeaponDef Boosted(this WeaponDef w, float ammoSpeed, float energyLifespan)
+        {
+            float speed = w.AmmoPerShot > 0 || w.IsArmedProbe() ? ammoSpeed : 1f;
+            float life = w.EnergyPerShot > 0f ? energyLifespan : 1f;
+            return speed == 1f && life == 1f ? w : w.WithRange(speed, life);
+        }
+    }
+
+    // What an armed probe shoots at (WeaponDef.ProbeTargets).
+    [System.Flags]
+    public enum ProbeTargets : byte
+    {
+        None = 0,
+        Ships = 1,
+        Missiles = 2,
+        Bases = 4,
+        OnlyItsTarget = 8, // nothing but what its layer had targeted when it was dropped
     }
 
     // The kinds of shot a gun can draw. Values are wire-significant: append only.
@@ -332,8 +431,8 @@ namespace StellarAllegiance.Shared
         public string Name = "";
         public float Damage;
         public uint FireIntervalTicks; // min sim ticks between shots
-        public float ProjectileSpeed; // u/s muzzle speed (added to ship velocity)
-        public uint ProjectileLifeTicks; // ticks before the bolt is culled
+        public float ProjectileSpeed; // u/s muzzle speed (added to ship velocity unless IgnoreShipVelocity)
+        public uint ProjectileLifeTicks; // ticks before the bolt is culled (armed probe: before its shot is)
         public float ProjectileRadius; // projectile hit sphere
         public float SpreadRad; // cone half-angle (rad); 0 = pinpoint
         public float Mass; // payload units this weapon occupies when mounted (Part.Mass)
@@ -354,7 +453,10 @@ namespace StellarAllegiance.Shared
         public float MissileAccel; // booster acceleration, u/s^2
         public float MissileTurnRateRad; // guidance turn-rate limit, rad/s (authored deg/s -> rad/s)
         public float MissileMaxSpeed; // speed cap once boosted, u/s; 0 = uncapped
-        public float BlastPower; // splash damage at the detonation point (inverse-square falloff)
+
+        // A missile's or an exploding gun shot's splash (a missile's fades from its fuse radius with the inverse
+        // square, a shot's by WeaponRules.BlastLeft); for a mine dispenser, the field's damage per second.
+        public float BlastPower;
         public float BlastRadius; // splash cutoff radius, u; ships beyond it take nothing
         public float DirectHitMult; // multiplier on Damage for the ship that triggers the fuse
         public string ModelName = ""; // GLB basename, no extension (kind-relative dir: missiles/mines/chaff)
@@ -385,23 +487,23 @@ namespace StellarAllegiance.Shared
         public float ProbeSightRadius; // probe: u radius of the team vision sphere the deployed probe grants
         public float ProbeLifespanSec; // probe: seconds before the deployed probe expires
 
-        // Damage vs an energy shield relative to hull (1 = equal, >1 strong, <1 weak). Streamed
-        // after the probe block so the blocks above stay byte-stable.
+        // Extra multiplier on this weapon's damage to shields, on top of the damage table's (DamageVs).
+        // Streamed after the probe block so the blocks above stay byte-stable.
         public float ShieldMult = 1f;
 
         // What this gun's shots look like (visual only), authored as the projectile's `bolt:` block
         // (projectiles.yaml). All zero for every kind but the guns.
         public BoltLookDef Look;
 
-        // --- Probe combat/visual block (probe dispensers only; zero for other kinds) ---
+        // --- What this launcher releases, as a target: a missile or a deployed probe (zero for other kinds) ---
         // HitPoints/Signature are SERVER-ONLY (BuildDefs skips them, FogEyeballMultiplier
         // precedent).
         [WireIgnore]
-        public float ProbeHitPoints; // health of the deployed probe; 0 = authored-invulnerable
+        public float HitPoints; // damage it takes before it dies; 0 = can't be shot
 
         [WireIgnore]
         public float ProbeSignature; // radar signature of the deployed probe (0 authored -> 1.0 at projection)
-        public float ProbeHitRadius; // server hit-sphere radius for bolts/blasts vs the probe, u
+        public float HitRadius; // the sphere shots and blasts hit it by, u
         public float ProbeModelSize; // client visual normalization length, u (0 = client guard default)
 
         // Techs (indices into the streamed tech catalog) a team must own before this weapon may be
@@ -453,6 +555,17 @@ namespace StellarAllegiance.Shared
         public float BeamRange;
         public float BeamFullRange;
 
+        // A copy of this gun with its shot speed and shot life multiplied: WeaponRules.Boosted's other half.
+        internal WeaponDef WithRange(float speed, float life)
+        {
+            var gun = (WeaponDef)MemberwiseClone();
+            gun.ProjectileSpeed *= speed;
+            gun.ProjectileLifeTicks = (uint)System.MathF.Round(gun.ProjectileLifeTicks * life);
+            gun.BeamRange *= life;
+            gun.BeamFullRange *= life;
+            return gun;
+        }
+
         // Probe dispensers only: the ripcord-time multiplier of the deployed probe (1 = the world's base
         // delay). 0 = this probe is not a ripcord destination.
         public float ProbeRipcordMult;
@@ -463,6 +576,47 @@ namespace StellarAllegiance.Shared
 
         [WireIgnore]
         public float ProbeRipcordRecharge;
+
+        // The one bit of this part's mount family (HardpointDef.AcceptMask). 0 = it names none, so it only fits
+        // mounts that take anything.
+        public uint FamilyBit;
+
+        // This weapon's row of the damage table (damage.yaml), indexed by the target's defense type; read it
+        // through WeaponRules.Against. Empty = plain damage, the same against everything.
+        public float[] DamageVs = System.Array.Empty<float>();
+
+        // The defense type of what this launcher releases (see HitPoints).
+        [WireIgnore]
+        public byte DefenseType = WeaponRules.PlainDefense;
+
+        // Guns and armed probes: the shot flies at its own speed along the aim, without its shooter's motion.
+        public bool IgnoreShipVelocity;
+
+        // Missile racks: rounds one pull of the trigger fires, side by side across SpreadRad.
+        [WireIgnore]
+        public byte LaunchCount = 1;
+
+        // Mine dispensers: the damage a field can give before it is used up; every bit it gives weakens the rest.
+        // 0 = it never wears out.
+        [WireIgnore]
+        public float MineEndurance;
+
+        // Armed probe dispensers (WeaponRules.IsArmedProbe). The gun's shot is this def's own Damage,
+        // ProjectileSpeed, ProjectileLifeTicks, SpreadRad, Blast*, Look and DamageVs, as if it were a gun.
+        [WireIgnore]
+        public uint ProbeFireTicks; // sim ticks between its shots
+
+        [WireIgnore]
+        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot
+
+        [WireIgnore]
+        public float ProbeAccuracy; // how much of a target's motion it leads by, 0..1
+
+        [WireIgnore]
+        public int ProbeAmmo; // shots it carries, and it dies with the last one; -1 = endless
+
+        [WireIgnore]
+        public ProbeTargets ProbeTargets;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored
@@ -547,6 +701,7 @@ namespace StellarAllegiance.Shared
         public float MaxStrength;
         public float RegenRate; // points per second
         public float RechargeDelaySec;
+        public byte DefenseType = WeaponRules.PlainDefense; // the shield's own index into WeaponDef.DamageVs
 
         // --- Afterburner (SlotAfterburner): extra forward force at full power, in hull mass × accel units
         // (boosted top speed = MaxSpeed × (1 + AbThrust / (Mass × Accel))), the power ramps per second, and the
@@ -621,6 +776,11 @@ namespace StellarAllegiance.Shared
         // Ripcord-time multiplier when a ship ripcords to this base (1 = the world's base delay).
         // 0 = this base is not a ripcord destination.
         public float RipcordMult;
+
+        // What kind of armor this base has: an index into every WeaponDef.DamageVs row. Server-only: the
+        // client sees the damage, never works it out.
+        [WireIgnore]
+        public byte DefenseType = WeaponRules.PlainDefense;
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----
@@ -696,9 +856,9 @@ namespace StellarAllegiance.Shared
         public const byte UpgradeScopeAll = 0;
         public const byte UpgradeScopeSingle = 1;
 
-        // Team-wide stat multipliers this development grants while owned (v41). Sorted by attr byte for
-        // deterministic wire bytes. Slice devs are all tech-only ⇒ empty; the client renders any present
-        // entries as readable effect lines ("Gun damage +10%").
+        // Team-wide stat multipliers this development grants once completed. Sorted by attr byte for
+        // deterministic wire bytes. Empty for a tech-only development; the client renders the entries as
+        // readable effect lines ("Gun damage +10%").
         public AttrMod[] Attributes = System.Array.Empty<AttrMod>();
     }
 
@@ -1012,6 +1172,7 @@ namespace StellarAllegiance.Shared
         // only sees their results). The field initializers below ARE the stock values: projection only
         // overrides the knobs an author actually wrote, so an omitted block or field means "stock".
         public WorldAiTuning Ai = new();
+        public WorldAiCommanderTuning AiCommander = new();
         public WorldCombatTuning Combat = new();
         public WorldMechanicsTuning Mechanics = new();
         public WorldSalvageTuning Salvage = new();
@@ -1022,6 +1183,21 @@ namespace StellarAllegiance.Shared
         public WorldBuildTuning Build = new();
         public WorldScoringTuning Scoring = new();
         public WorldTurretTuning Turret = new();
+    }
+
+    // AI commander tuning (world.yaml `ai-commander:`): the server-side stand-in that runs a side with
+    // no pilots while PIGs are on (Simulation.AiCommander.cs). Server-side only — never streamed. The
+    // initializers ARE the stock values; durations are seconds (the sim converts to ticks).
+    public sealed class WorldAiCommanderTuning
+    {
+        public float ThinkSeconds = 2f; // between decisions; at most one purchase per decision
+        public float TakeoverSeconds = 15f; // a side must stay empty this long before the AI runs it
+        public int TargetMiners = 3; // miners it works up to (mining.max-miners-per-team still caps it)
+        public int MaxOutposts = 2; // forward bases it builds
+        public float ReinforceSeconds = 30f; // before a lost drone relaunches on an AI-run side
+        public float AttackAfterSeconds = 480f; // match time before its first attack wave
+        public int AttackMinDrones = 3; // live scouts + fighters needed to start a wave
+        public float AttackCooldownSeconds = 120f; // regroup time after a wave loses its bomber
     }
 
     // PIG drone AI tuning (world.yaml `ai:`). Server-side only — clients never simulate
@@ -1063,6 +1239,9 @@ namespace StellarAllegiance.Shared
         public float LeadFracMax = 1f;
         public float AimWobbleMaxRad = 0.05f;
         public float AimWobbleRate = 0.11f;
+
+        public float BoostCloseSeconds = 2f; // a chasing drone afterburns while reaching gun range would take longer than this
+        public float ProbeGateClearance = 300f; // how far from a gate a scout drone drops its probe
 
         public float MissileHoldSeconds = 4f; // extra spacing between missile launches, on top of the rack
 
@@ -1138,6 +1317,13 @@ namespace StellarAllegiance.Shared
         // ship takes ~0 and a blistering plow-through can't exceed the cap.
         public float MineSpeedRef = 40f;
         public float MineMaxSpeedMult = 2.5f;
+
+        // Asteroids that can be shot apart: the damage-table column they take damage by (a weapon whose row says
+        // 0 there, or that names no row, never hurts one) and what they take, per unit of the radius they were
+        // seeded with. Allegiance's rocks are bigger, so per unit ours are tougher: about as many hits each.
+        public string RockDefenseType = "asteroid";
+        public float RockHitPoints = 11f;
+        public float He3RockHitPoints = 22f;
     }
 
     // Gate / docking / pod / economy / match-flow tuning (world.yaml `mechanics:`).
@@ -1213,9 +1399,10 @@ namespace StellarAllegiance.Shared
         public float SpinRoll = 0.08f;
 
         // THE countdown length: base delay × hull (ShipClassDef.RipcordMult) × target (BaseDef.RipcordMult or
-        // WeaponDef.ProbeRipcordMult) × the team's ripcord-time attribute.
+        // WeaponDef.ProbeRipcordMult) ÷ the team's ripcord-time attribute, which Allegiance uses as a speed:
+        // 1.15 = 15% faster.
         public float DelaySeconds(float hullMult, float targetMult, float teamMult) =>
-            BaseDelaySeconds * hullMult * targetMult * teamMult;
+            BaseDelaySeconds * hullMult * targetMult / teamMult;
     }
 
     // Map-seeding tuning (world.yaml `seeding:`): the ONE shared default set per asteroid shape
@@ -1228,15 +1415,15 @@ namespace StellarAllegiance.Shared
     {
         public float FieldFillFrac = 0.9f; // disc radius as a fraction of sector radius
         public float FieldFlatten = 0.1f; // disc half-thickness as a fraction of its radius
-        public float FieldAreaDensity = 4.5e-6f; // rocks per unit² of disc footprint (at density 1)
-        public float FieldRockMin = 8f;
-        public float FieldRockMax = 55f;
+        public float FieldAreaDensity = 2.6e-6f; // rocks per unit² of disc footprint (at density 1)
+        public float FieldRockMin = 40f;
+        public float FieldRockMax = 100f;
         public float BeltInnerFrac = 0.25f; // belt inner radius / sector radius
         public float BeltOuterFrac = 0.95f; // belt outer radius / sector radius
         public float BeltFlatten = 0.13f; // belt half-thickness / sector radius
-        public float BeltAreaDensity = 2.4e-5f; // rocks per unit² of annulus (at density 1)
-        public float BeltRockMin = 6f;
-        public float BeltRockMax = 40f;
+        public float BeltAreaDensity = 1.4e-5f; // rocks per unit² of annulus (at density 1)
+        public float BeltRockMin = 40f;
+        public float BeltRockMax = 100f;
         public float RockSizeSkew = 1.8f; // power-law size skew (> 1 biases toward small rocks)
 
         // Team garrison (home base) placement: radial band as a fraction of the sector radius,
@@ -1250,7 +1437,7 @@ namespace StellarAllegiance.Shared
         // deterministic) ----
 
         // Minimum surface-to-surface gap between any two rocks, world units (0 = allow overlap).
-        public float RockMinGap = 8f;
+        public float RockMinGap = 60f;
 
         // Minimum gap between a rock's surface and a base's collision sphere, world units (0 = off).
         public float BaseClearance = 250f;
@@ -1260,6 +1447,10 @@ namespace StellarAllegiance.Shared
         // so two gates in one sector never overlap by chance. Unlike a rock, a gate is REQUIRED for
         // connectivity and is NEVER dropped — if no roll clears the gap the best-separated one is kept.
         public float AlephMinGap = 1800f;
+
+        // Minimum gap between a rock's surface and a gate mouth, world units (0 = off), so a ship never comes
+        // out of a gate into a rock. Best effort in a crowded sector, like AlephMinGap.
+        public float AlephRockClearance = 150f;
 
         // ---- Rock-class seeding (which rocks become He3 / special at world-gen) ----
 
@@ -1293,8 +1484,8 @@ namespace StellarAllegiance.Shared
 
         // The rare special rocks (Carbonaceous/Silicon/Uranium — NOT He3) are landmark-sized: their spawn
         // radius (collision + visual) is multiplied by this so they stand out from the common field. 1 =
-        // no change; 3 = oversized by 200%. He3 and common Regolith keep their rolled size.
-        public float SpecialRockRadiusMult = 3f;
+        // no change; 1.6 = 60% bigger. He3 and common Regolith keep their rolled size.
+        public float SpecialRockRadiusMult = 1.6f;
 
         // Keep a special rock's OVERSIZED surface at least this many world units inside the sector
         // boundary, so a landmark rock never spawns half-outside the sector. World-gen picks each special
@@ -1326,7 +1517,7 @@ namespace StellarAllegiance.Shared
         // exceed the ceiling. A map or sector may override either bound (map-level ore-capacity-min/max
         // replace these defaults; a sector's own values win over the map).
         public float OreCapacityMin = 8000f;
-        public float OreCapacityMax = 32000f;
+        public float OreCapacityMax = 22000f;
 
         // As a rock is mined its radius shrinks toward this fraction of its spawn radius (never below,
         // never vanishing); the CurrentRadius shrink is volume-proportional (see World.SetOreRemaining).
@@ -1360,7 +1551,7 @@ namespace StellarAllegiance.Shared
         // How deep the drone embeds, as the fraction of the rock radius it descends BELOW the surface
         // (stop shell at radius x (1 - frac) from center). Deep enough that the hull slips fully under
         // the surface and the rock itself occludes it.
-        public float SinkDepthFrac = 0.65f;
+        public float SinkDepthFrac = 0.3f;
 
         // Backstop: if the embed creep stalls (wedged on a weird hull, avoidance fighting the creep),
         // force the build to start after this long in the Sinking phase anyway.

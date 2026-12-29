@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Godot;
+using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
 // HUD system ring: the HULL + SHIELD + ENRG/FUEL + AMMO/BOOST gauges from the "Stellar Allegiance"
@@ -30,11 +32,14 @@ public partial class SystemRing : Control
     private const float ShieldRadius = Radius + 8f; // SHLD/ENRG solid arc wraps just outside the HULL/FUEL blocks
     private const float ShieldWidth = 5f; // thinner than the hull blocks (design: solid outer band)
     private const float InnerRadius = Radius - 9f; // fuel-pod / ammo-pack LOAD sweeps: an inner accent ring, clear of the HULL/FUEL blocks
+    private const float HitRadius = 124f; // the arc toward a ship that is hitting us, with a shorter one outside it
+    private const float HitArcSec = 1.5f; // from a hit until its arc has faded out; it is dimming for the last two thirds
     private const float EnergyStarvedFrac = 0.10f; // at/under this fraction the ENRG arc + CLK tag read Danger, not Data
 
     private WorldRenderer _world = null!;
     private Camera3D _camera = null!;
     private DefRegistry _defs = null!; // resolves the subject's bolt-weapon range for the reticle centre
+    private GameNetClient _net = null!; // whether the enemy sees us
 
     // Whoever the HUD is about this frame (pilot or crew gunner), sampled in _Process so the gate and
     // the draw can never disagree about which hull they are reading.
@@ -42,6 +47,9 @@ public partial class SystemRing : Control
 
     // Showcase fixture: when set, _Draw reads this fixed snapshot and never consults a world.
     private RingReadout? _mock;
+
+    // Toward each ship hitting us: the bearing on screen (radians, 0 = right, clockwise) and how bright its arc still is.
+    private readonly List<(float Bearing, float Alpha)> _hits = new();
 
     // The gauges' audible side: shield down / back up and the hull-critical alarm, edge-detected off the
     // same subject the arcs draw (so a gunner hears the hull they ride). Runs whether or not the ring
@@ -80,15 +88,18 @@ public partial class SystemRing : Control
         bool CloakEngaged,
         float Throttle = 0f,
         bool VectorLock = false,
-        Vector2 Stick = default
+        Vector2 Stick = default,
+        float Signature = 0f, // how far off we are seen, 1 = the listed ranges; 0 = nothing to show
+        bool Seen = false // an enemy team has us on radar
     );
 
     // Wired up by the Hud (which already resolves these siblings).
-    public void Init(WorldRenderer world, Camera3D camera, DefRegistry defs)
+    public void Init(WorldRenderer world, Camera3D camera, DefRegistry defs, GameNetClient net)
     {
         _world = world;
         _camera = camera;
         _defs = defs;
+        _net = net;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // never eat clicks meant for the game
         UiFonts.EnsureLoaded(); // custom-draw node reads fonts directly, not via a Theme
@@ -97,8 +108,9 @@ public partial class SystemRing : Control
     // Render standalone from a fixed readout (UiShowcase). No world, no camera, no defs — Init is
     // never called on this path, so load fonts here instead (this custom-draw node reads them
     // directly, not via a Theme).
-    public void SetMock(RingReadout readout)
+    public void SetMock(RingReadout readout, params (float Bearing, float Alpha)[] hits)
     {
+        _hits.AddRange(hits);
         UiFonts.EnsureLoaded();
         MouseFilter = MouseFilterEnum.Ignore;
         _mock = readout;
@@ -116,7 +128,8 @@ public partial class SystemRing : Control
             return; // showcase fixture: fixed readout, always visible
         _subject = HudSubject.Resolve(_world, _defs);
         PlayHullCues();
-        Visible = _subject is not null && !ZoomView.Active && !SectorOverview.Active; // scope circle or F3 map replaces these gauges
+        // The scope circle or F3 map replaces these gauges, and off the nose there is no reticle to frame.
+        Visible = _subject is not null && !ZoomView.Active && !SectorOverview.Active && !CameraRig.LookingAway;
         if (Visible)
             QueueRedraw();
     }
@@ -137,8 +150,10 @@ public partial class SystemRing : Control
 
     // The live path's HudSubject -> RingReadout projection. Own-hull-only fields (fuel-pod reserve/
     // LOAD, ammo-pack LOAD) come straight off HudSubject, which already zeroes them for a gunner.
-    private static RingReadout FromSubject(in HudSubject s) =>
-        new(
+    private RingReadout FromSubject(in HudSubject s)
+    {
+        var seen = _defs.FogOfWar ? _net.Awareness : default; // without fog everyone always sees everyone
+        return new(
             s.Health,
             s.MaxHealth,
             s.Shield,
@@ -163,8 +178,27 @@ public partial class SystemRing : Control
             s.CloakEngaged,
             s.Pilot is null ? 0f : ShipController.HeldThrottle,
             s.Pilot is not null && ShipController.VectorLockOn,
-            s.Pilot is null ? Vector2.Zero : ShipController.HeldStick
+            s.Pilot is null ? Vector2.Zero : ShipController.HeldStick,
+            seen.Signature,
+            (seen.Flags & AwarenessMessage.FlagSeen) != 0
         );
+    }
+
+    // Only ships in sight: a hit from one that isn't says nothing about where it is.
+    private void FindHits(Camera3D cam, Vector2 c)
+    {
+        _hits.Clear();
+        foreach (var e in _world.Ships.EnemyShips())
+        {
+            float left = 1f - (float)(_net.SinceHitBy(e.ShipId) / HitArcSec);
+            if (left <= 0f)
+                continue;
+            Vector3 at = e.GlobalPosition;
+            Vector3 seen = cam.GlobalTransform.AffineInverse() * at;
+            Vector2 toward = cam.IsPositionBehind(at) ? new Vector2(seen.X, -seen.Y) : cam.UnprojectPosition(at) - c;
+            _hits.Add((toward.Angle(), Mathf.Min(1f, left * 1.5f)));
+        }
+    }
 
     public override void _Draw()
     {
@@ -188,6 +222,15 @@ public partial class SystemRing : Control
             Camera3D cam = Cam;
             if (!cam.IsPositionBehind(sub.AimPoint))
                 c = cam.UnprojectPosition(sub.AimPoint);
+            FindHits(cam, c);
+        }
+
+        foreach (var (bearing, alpha) in _hits)
+        {
+            Color red = new(DesignTokens.Danger, alpha);
+            float half = Mathf.DegToRad(14f);
+            DrawArc(c, HitRadius, bearing - half, bearing + half, 24, red, 9f, true);
+            DrawArc(c, HitRadius + 10f, bearing - half * 0.5f, bearing + half * 0.5f, 12, red, 5f, true);
         }
 
         Color track = DesignTokens.BorderLo;
@@ -238,6 +281,17 @@ public partial class SystemRing : Control
             );
         if (showEnergy)
             DrawTagValue(c + new Vector2(-(Radius + 12f), -14f), "ENRG", $"{local.Energy:0}", energyColor, rightAlign: true);
+        // Above both columns: how far off we are seen, and an eye while an enemy has us on radar.
+        if (local.Signature > 0f)
+            DrawTagValue(
+                c + new Vector2(-(Radius + 12f), -32f),
+                "SIG",
+                $"{local.Signature * 100f:0}%",
+                DesignTokens.Data,
+                rightAlign: true
+            );
+        if (local.Seen)
+            DrawSeen(c + new Vector2(Radius + 12f, -32f));
         DrawTagValue(
             c + new Vector2(Radius + 12f, 4f),
             "HULL",
@@ -392,8 +446,26 @@ public partial class SystemRing : Control
             float totalW = font.GetStringSize(combined, HorizontalAlignment.Left, -1, size).X;
             pos.X -= totalW;
         }
+        if (_hits.Count > 0) // one of the red arcs may lie under it
+            DrawStringOutline(font, pos, combined, HorizontalAlignment.Left, -1, size, 6, DesignTokens.Void);
         DrawString(font, pos, tag, HorizontalAlignment.Left, -1, size, tagColor);
         DrawString(font, pos + new Vector2(tagW, 0f), value, HorizontalAlignment.Left, -1, size, DesignTokens.TextHi);
+    }
+
+    // An open eye and SEEN, left-aligned on the text's baseline.
+    private void DrawSeen(Vector2 at)
+    {
+        const float half = 7f; // the eye's half width
+        Color color = DesignTokens.Warn;
+        Vector2 eye = at + new Vector2(half, -4f);
+        // Each lid is an arc over the eye's corners.
+        const float lift = 4f; // of the lid's middle over the corners
+        const float r = (half * half + lift * lift) / (2f * lift);
+        float span = Mathf.Asin(half / r);
+        DrawArc(eye + new Vector2(0f, r - lift), r, -Mathf.Pi / 2f - span, -Mathf.Pi / 2f + span, 12, color, 1.5f, true);
+        DrawArc(eye - new Vector2(0f, r - lift), r, Mathf.Pi / 2f - span, Mathf.Pi / 2f + span, 12, color, 1.5f, true);
+        DrawCircle(eye, 2f, color);
+        DrawString(UiFonts.Mono, at + new Vector2(half * 2f + 5f, 0f), "SEEN", HorizontalAlignment.Left, -1, 12, color);
     }
 
     // Centre-aligned mono string (the CLK tag below the ring — no left/right anchor to hang off).

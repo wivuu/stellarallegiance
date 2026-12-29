@@ -30,16 +30,18 @@
 // Scenarios:
 //   1. Leave-empty (the motivating bug): scout with hp0 emptied never fires a bolt.
 //   2. Rack mount, no tech: scout's empty hp1 gets a quickfire rack; ammo/launch use the quickfire def.
-//      Pins today's open mount model (IGC never pairs Quickfire with the Scout) — expect it to flip
-//      to a reject once per-ship part restrictions land (.PLAN/README.md).
+//      (Allegiance allows it too: the Scout's rack mask and the Quickfire's share the MRM bit.)
 //   3. Tech gate: Gat Gun 2 (weapon-id 1) without gat-2 -> whole-request revert to authored; with the
 //      tech seeded -> accepted (MountWeaponIds echo + emptied mount seeds nothing).
 //   4. Whole-request reject: bad hpIndex / dispenser weapon id / payload overflow — each reverts
 //      BOTH mounts and cargo to authored (cargo proven via the dispenser ammo seed); the same swap
 //      with a smaller hold fits, proving the overflow reject was capacity, not content.
 //   4b. Mount-type gate: a rack rejects on a gun-typed mount, a gun rejects on the bomber's
-//      missile-typed SRM mount, rack-for-rack on that mount is accepted.
-//   5. Per-mount cadence: mixed gat-gun-1(4) + mini-gun-1(3) fire on their own intervals, and a
+//      missile-typed SRM mount.
+//   4c. Mount families (`accepts` / `mount-family`): what every stock mount and turret station takes, the
+//      same rule at spawn, and a hull that lists nothing taking anything of the right type.
+//   5. Per-mount cadence: mixed gat-gun-1(4) + mini-gun-1(3) fire on their own intervals (on a fighter with
+//      its families cleared), and a
 //      client-side shadow replaying shared FireCadence against ONLY the observed LastFireTick
 //      sequence reconstructs the server's MountLastFire exactly (the derivation invariant remote
 //      bolt rendering relies on).
@@ -100,6 +102,13 @@ Simulation BootSim(ulong seed, params string[] techs)
     sim.FogEnabled = false;
     sim.StartMatch();
     return sim;
+}
+
+// Every hull as if it listed no `accepts`: only the mount types are left.
+void OpenMounts(Simulation sim)
+{
+    foreach (var h in sim.Content.Ships.SelectMany(s => s.Hardpoints))
+        h.AcceptMask = 0;
 }
 
 // Join a client with a mount-override tail (the EnqueueJoin seam ClientHub feeds), step once so
@@ -319,16 +328,15 @@ Simulation.ShipSim Spawn(
 }
 
 // ---- 3b. ER Nanite (Phase 5): the healing gun swaps onto the Scout's 0x3 mount -------------------
-// The mount-type gate restricts CATEGORY only (gun mount takes guns, missile mount takes racks —
-// scenario 4b), so a Nanite (id 15, Bolt, mass 2, no tech) mounts on the Scout's gun-typed hp0
-// exactly like a gun swap — it stores + fires. Tier 3 (id 17) needs nanite-3.
+// The Scout is the one hull that takes the nanite family, so a Nanite (id 15, Bolt, mass 2, no tech)
+// mounts on its hp0 exactly like a gun swap — it stores + fires. Tier 3 (id 17) needs nanite-3.
 {
     const uint Nanite1 = 15;
     var sim = BootSim(seed: 31);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout, mounts: [(0, Nanite1)]);
     Check(
         ship.MountWeaponIds is [Nanite1, NoWeapon],
-        "scout hp0 swapped to ER Nanite 1 (effective [nanite-1, empty]) — any gun fits the gun-typed hp0",
+        "scout hp0 swapped to ER Nanite 1 (effective [nanite-1, empty])",
         $"nanite swap wrong ([{string.Join(",", ship.MountWeaponIds ?? [])}])"
     );
     for (int i = 0; i < 15; i++)
@@ -397,7 +405,7 @@ Simulation.ShipSim Spawn(
 // ---- 4b. Mount-type gate: a mount only takes its own weapon category ----------------------------
 // Mount types resolve at projection from the authored weapon (gun -> gun mount, rack -> missile
 // mount) or hulls.yaml `mount:`; the scout's belly hp1 is authored MISSILE-typed (accepts racks,
-// proven by scenarios 2/8/9 above). HardpointDef.MountAccepts is the shared rule the hangar mirrors.
+// proven by scenarios 2/8/9 above). HardpointDef.Takes is the shared rule the hangar asks too.
 {
     var sim = BootSim(seed: 41, "bomber"); // bomber hull is tech-gated; seed its unlock
 
@@ -413,15 +421,108 @@ Simulation.ShipSim Spawn(
     // (b) gun on a MISSILE mount: the bomber's hp4 is missile-typed (authored SRM anti-base rack).
     var b = Spawn(sim, 2, team: 0, cls: FlightModel.ClassBomber, mounts: [(4, 0u)]);
     Check(b.MountWeaponIds is null, "gun on a missile mount rejects to authored mounts", "gun accepted on a missile mount");
+}
 
-    // (c) rack for rack: a seeker rack IS missile-category, so it swaps onto the bomber's SRM
-    // mount (mass 4 -> 4; the override ships an empty hold). Team 1: team 0's credits already
-    // bought (b)'s bomber, and a TooPoor drop would look like a false reject.
-    var c = Spawn(sim, 3, team: 1, cls: FlightModel.ClassBomber, mounts: [(4, 3u)]);
+// ---- 4c. Mount families: a hull takes only the kinds of gun and rack it lists --------------------
+{
+    var sim = BootSim(seed: 42, "bomber");
+    var content = sim.Content;
+
+    // Every stock mount and turret station against every tier-1 part, as Allegiance's part masks have it.
+    var takes = new Dictionary<string, string>
+    {
+        ["Scout W0"] = "PW Gat Gun 1, ER Nanite 1",
+        ["Scout W1"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
+        ["Lt Interceptor W1"] = "PW Mini-Gun 1",
+        ["Lt Interceptor W2"] = "PW Mini-Gun 1",
+        ["Enh Fighter W0"] = "PW Gat Gun 1",
+        ["Enh Fighter W1"] = "PW Gat Gun 1",
+        ["Enh Fighter W3"] = "PW Gat Gun 1",
+        ["Enh Fighter W2"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
+        ["Adv Fighter W0"] = "PW Gat Gun 1",
+        ["Adv Fighter W1"] = "PW Gat Gun 1",
+        ["Adv Fighter W3"] = "PW Gat Gun 1",
+        ["Adv Fighter W2"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
+        ["Bomber W0"] = "PW Gat Gun 1",
+        ["Bomber W1"] = "PW AutoCan 1",
+        ["Bomber W2"] = "PW AutoCan 1",
+        ["Bomber W3"] = "PW Gat Gun 1",
+        ["Bomber W4"] = "SRM Anti-Base 1",
+        ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1",
+        ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1",
+        ["Devastator W0"] = "PW AutoCan 1, Rail Gun",
+        ["Devastator W1"] = "PW AutoCan 1", // W1-W3 start empty
+        ["Devastator W2"] = "PW AutoCan 1",
+        ["Devastator W3"] = "PW AutoCan 1",
+        ["Devastator T0"] = "PW AutoCan 1",
+        ["Devastator T1"] = "PW AutoCan 1",
+        ["Devastator T2"] = "PW AutoCan 1",
+        ["Devastator T3"] = "PW AutoCan 1",
+    };
+    var later = content.Weapons.Select(w => w.SucceededByWeaponId).ToHashSet();
+    var tier1 = content.Weapons.Where(w => !later.Contains(w.WeaponId)).ToList();
+    var actual = content
+        .Ships.SelectMany(s =>
+            s.Hardpoints.Where(h =>
+                    h.Kind is HardpointKind.Weapon or HardpointKind.Turret && h.Mount != WeaponMountKind.NonMountable
+                )
+                .Select(h =>
+                    (
+                        Mount: $"{s.Name} {(h.Kind == HardpointKind.Turret ? 'T' : 'W')}{h.Index}",
+                        Parts: string.Join(", ", tier1.Where(h.Takes).Select(w => w.Name))
+                    )
+                )
+        )
+        .ToDictionary(x => x.Mount, x => x.Parts);
+    var wrong = takes
+        .Keys.Union(actual.Keys)
+        .Where(k => takes.GetValueOrDefault(k) != actual.GetValueOrDefault(k))
+        .Select(k => $"{k}: [{actual.GetValueOrDefault(k)}], expected [{takes.GetValueOrDefault(k)}]")
+        .ToList();
     Check(
-        c.MountWeaponIds is [0u, 12u, 12u, 0u, 3u],
-        "seeker rack swaps onto the bomber's missile mount (effective [gat, autocan, autocan, gat, seeker])",
-        $"rack-for-rack swap wrong (mounts [{string.Join(",", c.MountWeaponIds ?? [])}])"
+        wrong.Count == 0,
+        $"all {takes.Count} stock mounts and stations take the parts they list",
+        string.Join("; ", wrong)
+    );
+
+    // A line keeps its family through its tiers, so a mount that takes tier 1 takes the rest.
+    Check(
+        content.Weapons.All(w =>
+            content.Weapons.All(n => n.WeaponId != w.SucceededByWeaponId || n.FamilyBit == w.FamilyBit)
+        ),
+        "every tier of a line has the same mount family",
+        "a tier changes its line's mount family"
+    );
+
+    // The same rule at spawn. Payload allows every one of these, so only the family can refuse them.
+    foreach (
+        var (cid, cls, hp, weapon, what) in new (int, byte, byte, uint, string)[]
+        {
+            (1, FlightModel.ClassScout, 1, 5u, "SRM Anti-Base on a Scout"),
+            (2, FlightModel.ClassScout, 0, 9u, "Mini-Gun on a Scout"),
+            (3, FlightModel.ClassFighter, 1, 15u, "ER Nanite on an Enh Fighter"),
+            (4, 3, 1, 0u, "Gat Gun on a Lt Interceptor"),
+        }
+    )
+    {
+        var s = Spawn(sim, cid, team: (byte)(cid % 2), cls: cls, mounts: [(hp, weapon)]);
+        Check(s.MountWeaponIds is null, $"{what} rejects to authored mounts", $"{what} was accepted");
+    }
+    var bomber = Spawn(sim, 5, team: 1, cls: FlightModel.ClassBomber, mounts: [(4, 3u)]);
+    Check(
+        bomber.MountWeaponIds is null,
+        "a Seeker rack on the Bomber's Anti-Base mount rejects to authored mounts",
+        "the Bomber's Anti-Base mount took a Seeker rack"
+    );
+
+    // A hull that lists nothing takes anything of the right type (hulls move over one at a time).
+    var open = BootSim(seed: 43);
+    OpenMounts(open);
+    var scout = Spawn(open, 1, team: 0, cls: FlightModel.ClassScout, mounts: [(0, 9u), (1, 5u)]);
+    Check(
+        scout.MountWeaponIds is [9u, 5u],
+        "with no `accepts` a Scout takes a Mini-Gun and an Anti-Base rack",
+        $"an unrestricted Scout refused them ([{string.Join(",", scout.MountWeaponIds ?? [])}])"
     );
 }
 
@@ -431,6 +532,7 @@ Simulation.ShipSim Spawn(
 (List<(uint tick, uint lastFire)> trace, uint[] mountLast, float[] mounts) RunMixedCadence(ulong seed)
 {
     var sim = BootSim(seed);
+    OpenMounts(sim); // no stock hull mixes these two guns
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassFighter, mounts: [(1, 9u), (2, NoWeapon)]);
     var trace = new List<(uint, uint)>();
     for (int i = 0; i < 44; i++)

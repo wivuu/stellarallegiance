@@ -480,7 +480,7 @@ public static class Frames
         return new BasesMessage { Bases = rows.ToArray() };
     }
 
-    // Per-team economy + owned techs/caps + resolved stat multipliers. HashSets are unordered — every
+    // Per-team economy + owned techs/caps + finished research + resolved stat multipliers. HashSets are unordered — every
     // list is SORTED so the frame is byte-deterministic.
     public static TeamStateMessage TeamState(Simulation sim)
     {
@@ -519,6 +519,8 @@ public static class Frames
             owned.Sort();
             var caps = kv.Value.OwnedCapabilities.Select(c => (byte)c).ToList();
             caps.Sort();
+            var completed = kv.Value.CompletedDevs.ToArray();
+            Array.Sort(completed);
             rows[n++] = new TeamStateRecord
             {
                 Team = kv.Key,
@@ -527,6 +529,7 @@ public static class Frames
                 UnlockedClasses = unlocked.ToArray(),
                 OwnedTechs = owned.ToArray(),
                 OwnedCaps = caps.ToArray(),
+                CompletedDevs = completed,
                 DiscoveredRockClasses = kv.Value.DiscoveredRockClasses,
                 MinerCount = (byte)sim.MinerCount(kv.Key),
                 MinerCap = (byte)world.Mining.MaxMinersPerTeam,
@@ -639,20 +642,46 @@ public static class Frames
         return RockUpdates(world, ids);
     }
 
-    // Rock despawns this step (a finished base consumed its asteroid). Null when nothing was removed.
-    public static RockGoneMessage? RockGone(IReadOnlyCollection<ulong> ids)
+    // Rock despawns this step: used up by a finished base, or shot apart (`broken`, a subset of `ids`). Null when
+    // nothing was removed.
+    public static RockGoneMessage? RockGone(IReadOnlyCollection<ulong> ids, IReadOnlySet<ulong> broken)
     {
         if (ids.Count == 0)
             return null;
-        var rows = new ulong[Math.Min(ids.Count, 255)];
-        int n = 0;
-        foreach (ulong id in ids)
+        return new RockGoneMessage
         {
-            if (n >= rows.Length)
-                break;
-            rows[n++] = id;
+            RockIds = ids.Where(id => !broken.Contains(id)).Take(255).ToArray(),
+            BrokenIds = ids.Where(broken.Contains).Take(255).ToArray(),
+        };
+    }
+
+    // The armed probes' shots this step that land in one client's view, or null.
+    public static ProbeShotsMessage? ProbeShots(Simulation sim, uint sector, Vec3 near, float radiusSq)
+    {
+        List<ProbeShotRecord>? rows = null;
+        foreach (var (p, aim) in sim.Events.ProbeShots)
+        {
+            if (p.SectorId != sector || (p.Pos - near).LengthSquared() > radiusSq || rows?.Count == 255)
+                continue;
+            (rows ??= new()).Add(
+                new ProbeShotRecord
+                {
+                    ProbeId = p.ProbeId,
+                    Team = p.Team,
+                    WeaponId = p.WeaponId,
+                    Pos = p.Pos,
+                    Aim = aim,
+                }
+            );
         }
-        return new RockGoneMessage { RockIds = rows };
+        return rows is null
+            ? null
+            : new ProbeShotsMessage
+            {
+                Tick = sim.Tick,
+                Sector = (ushort)sector,
+                Shots = rows.ToArray(),
+            };
     }
 
     // Which rock each ACTIVELY-mining miner is harvesting. Null when nothing is mining.

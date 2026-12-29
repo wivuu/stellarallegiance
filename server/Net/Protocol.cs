@@ -90,6 +90,9 @@ public static class Protocol
     public const byte MsgTurrets = TurretsMessage.MsgId;
     public const byte MsgServerNotice = ServerNoticeMessage.MsgId;
     public const byte MsgRipcordFx = RipcordFxMessage.MsgId;
+    public const byte MsgProbeShots = ProbeShotsMessage.MsgId;
+    public const byte MsgAwareness = AwarenessMessage.MsgId;
+    public const byte MsgPilotOrder = PilotOrderMessage.MsgId;
 
     // ---- MsgInput flags byte ----
     public const byte FlagFiring = InputFlags.Firing;
@@ -200,6 +203,18 @@ public static class Protocol
 
     public static byte[] BuildYouAre(ulong shipId) => new YouAreMessage { ShipId = shipId }.ToBytes();
 
+    public static byte[] BuildPilotOrder(byte targetKind, ulong targetId, uint sector, Vec3 pos, string text) =>
+        new PilotOrderMessage
+        {
+            TargetKind = targetKind,
+            TargetId = targetId,
+            Sector = sector,
+            Pos = pos,
+            Text = text,
+        }.ToBytes();
+
+    public static byte[] BuildHitBy(ulong attackerId) => new HitByMessage { AttackerId = attackerId }.ToBytes();
+
     // The standing Server Notice (kind 0 withdraws it) - see ClientHub.Update.cs.
     public static byte[] BuildServerNotice(byte kind, string version) =>
         new ServerNoticeMessage { Kind = kind, Version = version }.ToBytes();
@@ -278,7 +293,8 @@ public static class Protocol
         IReadOnlyCollection<ulong> changedIds
     ) => Frames.RockUpdatesFor(world, vision, changedIds).ConvertAll(m => m.ToBytes());
 
-    public static byte[]? BuildRockGone(IReadOnlyCollection<ulong> ids) => Frames.RockGone(ids)?.ToBytes();
+    public static byte[]? BuildRockGone(IReadOnlyCollection<ulong> ids, IReadOnlySet<ulong> broken) =>
+        Frames.RockGone(ids, broken)?.ToBytes();
 
     public static byte[]? BuildMinerTargets(Simulation sim) => Frames.MinerTargets(sim)?.ToBytes();
 

@@ -18,7 +18,7 @@ namespace SimServer.Sim;
 public sealed partial class Simulation
 {
     public const uint TickHz = (uint)FlightModel.TickRate;
-    private const int ShotRingSize = 64; // > max ProjectileLifeTicks
+    private const int ShotRingSize = 128; // > max ProjectileLifeTicks, with every range upgrade researched
 
     public const byte PodClass = 255; // reserved "class" selecting the Pod flight profile
 
@@ -49,11 +49,11 @@ public sealed partial class Simulation
     // Instance lookups built from Content in the ctor (were static-from-GameContent before the
     // Stage-1 content pipeline). WeaponDefs is keyed by WeaponId (a muzzle's hardpoint names the
     // weapon it fires); ShipDefs by ClassId; _stats memoizes the flight profile per (class, equipped
-    // afterburner) derived from the loaded defs, so a YAML-overridden ship flies the authored numbers
+    // afterburner, team multipliers) derived from the loaded defs, so a YAML-overridden ship flies the authored numbers
     // on BOTH sides.
     private readonly Dictionary<uint, WeaponDef> WeaponDefs;
     private readonly Dictionary<byte, ShipClassDef> ShipDefs;
-    private readonly Dictionary<(byte cls, ushort afterburnerId), ShipStats> _stats = new();
+    private readonly Dictionary<(byte cls, ushort afterburnerId, FlightBoost boost), ShipStats> _stats = new();
 
     // A weapon muzzle in LOCAL ship space — the offset the bolt spawns at and the forward it
     // fires along. Single-sourced from the authored ShipClassDef hardpoints so the server's
@@ -65,11 +65,6 @@ public sealed partial class Simulation
     // for a class is in hardpoint declaration order, which fixes each muzzle's barrel index so
     // the per-barrel spread seed (FlightModel.SpreadDirection) matches the client.
     private readonly Muzzle[][] ClassMuzzles;
-
-    // Per-class MISSILE-kind mounts (a subset of ClassMuzzles), indexed by ClassId, in hardpoint
-    // order. Built from the loaded defs; the first entry is the rack a hull launches from + inits
-    // its ammo. A hull with no missile hardpoint has an empty array.
-    private readonly Muzzle[][] ClassMissileMounts;
 
     // Per-class AUTHORED turret-station guns, indexed by ClassId, in hardpoint declaration order —
     // the station order every crew seat index and ShipSim.TurretWeaponIds array uses. Only a BOUND
@@ -123,25 +118,23 @@ public sealed partial class Simulation
         return table;
     }
 
-    // Spawn hull for a class, read straight from its def (was a duplicate switch). An unknown class
-    // falls back to the Scout hull, matching the old default.
-    private float HullFor(byte cls) =>
-        ShipDefs.TryGetValue(cls, out var d) ? d.MaxHull : ShipDefs[FlightModel.ClassScout].MaxHull;
+    // A ship's full hull: its def's (a pod's own; an unknown class reads as the Scout) × its team's MaxArmorShip.
+    private float HullFor(ShipSim s) =>
+        HullDefFor(s).MaxHull * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip);
 
     // The class def a ship's HULL stats come from — pools, vision, signature, default equipment, the
-    // flight block. Unknown class falls back to the Scout def, mirroring HullFor. A pod flies the Pod
+    // flight block. Unknown class falls back to the Scout def. A pod flies the Pod
     // def (no slots, no pools), so every hull rule resolves the SAME effective class. The per-ship
     // shield and afterburner come from the EQUIPPED parts instead (Simulation.Equipment.cs).
     private ShipClassDef HullDefFor(byte cls) => ShipDefs.TryGetValue(cls, out var d) ? d : ShipDefs[FlightModel.ClassScout];
 
     private ShipClassDef HullDefFor(ShipSim s) => HullDefFor(s.IsPod ? GameContent.PodClassId : s.Class);
 
-    // The single damage seam: every ship-damage site routes through here so the shield rule is
-    // applied ONCE and consistently. The energy shield absorbs first — a hit scaled by the weapon's
-    // shieldMult (1.0 for collisions/boundary that carry no weapon). While the shield holds, the
-    // hull is untouched; when a hit pops it, the raw damage it couldn't absorb spills into the hull
-    // the same tick. ShieldDamageTick stamps this tick so the recharge sweep waits out the delay.
-    // Death is still resolved by the end-of-step Health<=0 pass, not here.
+    // The single damage seam: every ship-damage site routes through here so the shield rule
+    // (WeaponRules.Hit) is applied ONCE and consistently. `by` is the weapon behind the hit: the damage
+    // table scales it against the shield and the hull it meets. Null = no weapon (a collision, the sector
+    // boundary), which does its plain damage to both. ShieldDamageTick stamps this tick so the recharge
+    // sweep waits out the delay. Death is still resolved by the end-of-step Health<=0 pass, not here.
     //
     // attackerClientId is the PILOT behind the damage (-1 = nobody — a PIG, a collision, the sector
     // boundary, an ownerless mine), and it is the ONE place kill credit is stamped. Credit only
@@ -149,45 +142,58 @@ public sealed partial class Simulation
     // and leaves the previous stamp alone, matching the agreed "damaged the hull" rule. Friendly
     // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal), so
     // the self-hit guard below is the only ownership check needed.
-    private void ApplyDamage(ShipSim s, float dmg, uint tick, float shieldMult = 1f, int attackerClientId = -1)
+    //
+    // attackerShipId is the SHIP behind it, drones included (0 = none). It feeds the pilot's "who is hurting me
+    // most" key and, unlike credit, counts what the shield took too.
+    private void ApplyDamage(
+        ShipSim s,
+        float dmg,
+        uint tick,
+        WeaponDef? by = null,
+        int attackerClientId = -1,
+        ulong attackerShipId = 0
+    )
     {
         if (dmg <= 0f)
             return;
-        float cap = ShieldsEnabled ? ShieldCapacityFor(s) : 0f;
-        if (cap > 0f && s.Shield > 0f && shieldMult > 0f)
+        float shield = ShieldsEnabled && ShieldCapacityFor(s) > 0f ? s.Shield : 0f;
+        float before = shield;
+        float hullDmg = WeaponRules.Hit(
+            dmg,
+            by?.VsShield(s.ShieldPart) ?? 1f,
+            by?.Against(HullDefFor(s).DefenseType) ?? 1f,
+            ref shield
+        );
+        if (shield != before)
         {
+            s.Shield = shield;
             s.ShieldDamageTick = tick;
-            float shieldDmg = dmg * shieldMult; // raw damage as felt by the shield pool
-            if (shieldDmg <= s.Shield)
-            {
-                s.Shield -= shieldDmg;
-                return; // shield held; hull untouched
-            }
-            // Shield pops: it absorbed s.Shield of shield-damage = s.Shield/shieldMult raw; the rest spills.
-            dmg -= s.Shield / shieldMult;
-            s.Shield = 0f;
-            if (dmg <= 0f)
-                return;
         }
+        float taken = before - shield + MathF.Max(hullDmg, 0f);
+        if (attackerShipId != 0 && taken > 0f && s.OwnerClientId >= 0)
+            (s.HurtBy ??= new DamageTrack()).Add(attackerShipId, taken, tick);
+        if (hullDmg <= 0f)
+            return; // the shield held, or this weapon does nothing to this kind of armor
         if (attackerClientId >= 0 && attackerClientId != s.OwnerClientId)
         {
             s.LastHitByClient = attackerClientId;
             s.LastHitTick = tick;
         }
-        s.Health -= dmg;
+        s.Health -= hullDmg;
     }
 
     // Nanite heal: a healing bolt hitting a same-team ship restores hull only. Shields are never
     // touched (no ShieldDamageTick stamp, no shield pool change) and the hull is clamped to the
-    // hull's max (HullFor). The health stream carries the new value to clients like any other change,
-    // so the HUD shows the bar rise naturally — no separate wire event. Enemy hits never reach here
-    // (FireBolt only targets same-team ships for a healing weapon); self-hits are excluded there too.
-    private void ApplyHeal(ShipSim s, float power)
+    // hull's max (HullFor). The damage table scales a repair like a hit. The health stream carries the new
+    // value to clients like any other change, so the HUD shows the bar rise naturally — no separate wire
+    // event. Enemy hits never reach here (FireBolt only targets same-team ships for a healing weapon);
+    // self-hits are excluded there too.
+    private void ApplyHeal(ShipSim s, float power, WeaponDef by)
     {
+        power *= by.Against(HullDefFor(s).DefenseType);
         if (power <= 0f)
             return;
-        float max = HullFor(s.IsPod ? GameContent.PodClassId : s.Class);
-        s.Health = MathF.Min(s.Health + power, max);
+        s.Health = MathF.Min(s.Health + power, HullFor(s));
     }
 
     // The EFFECTIVE weapon id at a ship's weapon-hardpoint barrel: the spawn-validated override
@@ -198,8 +204,8 @@ public sealed partial class Simulation
 
     // A class's AUTHORED primary gun — the first Bolt-kind muzzle, or the Scout gun if the hull
     // carries no bolt weapon (missile racks are ignored). Class-based by design: it only drives
-    // the PIG threat heuristic (bots always fly authored loadouts, and a rough per-class damage
-    // guess is fine for an enemy that may have swapped guns).
+    // the PIG threat heuristic (a rough per-class damage guess is fine for an enemy that may have
+    // swapped guns or flown a researched tier).
     private WeaponDef PrimaryWeapon(byte cls)
     {
         var m = cls < ClassMuzzles.Length ? ClassMuzzles[cls] : System.Array.Empty<Muzzle>();
@@ -207,18 +213,6 @@ public sealed partial class Simulation
             if (WeaponDefs.TryGetValue(mz.WeaponId, out var wd) && wd.Kind.IsGun() && !wd.IsHealing)
                 return wd; // a healing gun (ER Nanite) is never a threat weapon — skip it
         return WeaponDefs[GameContent.ScoutWeaponId];
-    }
-
-    // The first AUTHORED missile mount for a class + its projected WeaponDef, or null if the hull
-    // has none. Class-based: the PIG spawn/heuristic path only (bots fly authored loadouts).
-    // Player paths (ammo seeding, TryFireMissile, UpdateLock, siege orders) use the ship-aware
-    // overload below so an emptied/swapped rack is honored.
-    private (Muzzle mount, WeaponDef w)? MissileMountFor(byte cls)
-    {
-        var mounts = cls < ClassMissileMounts.Length ? ClassMissileMounts[cls] : System.Array.Empty<Muzzle>();
-        if (mounts.Length == 0)
-            return null;
-        return (mounts[0], WeaponDefs[mounts[0].WeaponId]);
     }
 
     // The first EFFECTIVE Missile-kind mount for this ship (per-ship loadout aware) + its def, or
@@ -234,15 +228,17 @@ public sealed partial class Simulation
     }
 
     // Flight stats for a hull + its EQUIPPED afterburner (null = none), derived from the LOADED defs
-    // via the SAME path the client takes (ShipStats.FromDef(hull, afterburner)) — so server authority
-    // and client prediction integrate bit-identically. Memoized per (class, afterburner id): a
-    // handful of combinations per match. Read through ShipSim.Stats (set once by ApplyEquipment), so
-    // every consumer flies the ship's real booster, never the class default.
-    private ShipStats StatsFor(ShipClassDef hull, EquipmentDef? afterburner)
+    // via the SAME path the client takes (ShipStats.FromDef(hull, afterburner, boost)) — so server authority
+    // and client prediction integrate bit-identically. Memoized per (class, afterburner id, team
+    // multipliers): a handful of combinations per match. Read through ShipSim.Stats (set by ApplyEquipment
+    // and again when research changes the multipliers), so every consumer flies the ship's real booster,
+    // never the class default.
+    private ShipStats StatsFor(ShipClassDef hull, EquipmentDef? afterburner, byte team)
     {
-        var key = (hull.ClassId, afterburner?.EquipmentId ?? EquipmentDef.NoEquipment);
+        var boost = FlightBoostFor(team);
+        var key = (hull.ClassId, afterburner?.EquipmentId ?? EquipmentDef.NoEquipment, boost);
         if (!_stats.TryGetValue(key, out var st))
-            _stats[key] = st = ShipStats.FromDef(hull, afterburner);
+            _stats[key] = st = ShipStats.FromDef(hull, afterburner, boost);
         return st;
     }
 
@@ -278,8 +274,9 @@ public sealed partial class Simulation
         // migrated); null = the class's DefaultEquipment — every drone and pod, and any pilot who
         // launched the defaults unmigrated (MountWeaponIds' "null = authored" fast path: no wire row).
         // Fixed for the sortie. ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
-        // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart)
-        // — all set once by ApplyEquipment, so no consumer re-resolves the class default.
+        // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart, the
+        // team's multipliers) — all set by ApplyEquipment, so no consumer re-resolves the class default.
+        // Only Stats changes in flight, when research moves the multipliers (ApplyTeamAttributes).
         public ushort[]? EquipmentIds;
         public EquipmentDef? ShieldPart;
         public EquipmentDef? AfterburnerPart;
@@ -309,8 +306,9 @@ public sealed partial class Simulation
         // ---- Per-ship weapon loadout (hangar mount overrides, validated at spawn) ----
         // MountWeaponIds[barrel] = the EFFECTIVE weapon id at that weapon-hardpoint barrel
         // (HardpointDef.NoWeapon = deliberately-empty slot); null = the authored class default
-        // (PIGs/pods/miners always null). Geometry always comes from ClassMuzzles — an override
-        // swaps WHAT a mount fires, never WHERE it sits. Read through WeaponIdAt.
+        // (pods/miners always null; a PIG only when research upgraded it). Geometry always comes from
+        // ClassMuzzles — an override swaps WHAT a mount fires, never WHERE it sits. Read through
+        // WeaponIdAt.
         public uint[]? MountWeaponIds;
 
         // TurretWeaponIds[station] = the EFFECTIVE gun at that crew-served TURRET station, in
@@ -403,6 +401,13 @@ public sealed partial class Simulation
         // ages out after Scoring.CreditWindowSeconds. Never serialized.
         public int LastHitByClient = -1;
         public uint LastHitTick;
+
+        // What its own pilot is told about being noticed (AwarenessMessage): who has hurt it lately (null = nobody
+        // yet; only kept for a player's ship), and its signature as the last vision sweep measured it (0 = no sweep
+        // yet, or no fog of war).
+        public DamageTrack? HurtBy;
+        public float RadarSignature;
+        public ulong LastMissileId; // 0 = none fired yet
 
         // Server-side autopilot engaged on this ship (player-requested navigation, WP1). While set,
         // InputFor synthesizes steering instead of using the client's held input, and WriteShip raises
@@ -525,6 +530,9 @@ public sealed partial class Simulation
         public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → coast)
         public uint ExpireAtTick; // launch tick + ProjectileLifeTicks
 
+        public float Health; // damage it still takes before it blows up (WeaponDef.HitPoints; 0 = can't be shot)
+        public bool Gone; // blew up earlier this step; StepMissiles takes it off the list at its end
+
         // Chaff substitution latch (D5): once a chaff puff wins the decoy roll, the seeker breaks its
         // ship lock (TargetShipId=0) and homes on this puff instead. 0 = not decoyed. Track A fills.
         public ulong DecoyChaffId;
@@ -543,14 +551,28 @@ public sealed partial class Simulation
     // have died, docked or reconnected by the tick the shot resolves, and the ledger is keyed by
     // client id, not by a live ShipSim. -1 = nobody (a PIG's bolt).
     private readonly record struct PendingShot(
-        ulong TargetShipId,
-        int BaseIndex,
-        float Damage,
-        float ShieldMult,
-        ulong TargetProbeId = 0,
-        bool Heal = false,
-        int AttackerClientId = -1
+        ShotHit Hit,
+        ulong TargetId, // of the ship, probe, missile or rock; a base's index
+        float Damage, // to what it hits, blast included
+        WeaponDef Weapon,
+        float Scale, // the shooter's team damage upgrades, for the blast
+        byte Team,
+        uint Sector,
+        Vec3 Pos, // where it ends
+        int AttackerClientId,
+        ulong AttackerShipId // 0 = not fired by a ship
     );
+
+    private enum ShotHit : byte
+    {
+        Nothing, // reached the end of its flight
+        Wall, // stopped by something it does nothing to: a gate, or a base it can't hurt
+        Ship,
+        Base,
+        Probe,
+        Missile,
+        Rock,
+    }
 
     // Settable (not readonly) so a map switch can swap in a fresh arena at match start (StartMatch,
     // sim thread). Reads across the sim keep working — it's a reference field, reassignment is atomic.
@@ -766,6 +788,8 @@ public sealed partial class Simulation
         // come from the shared classes' initializers when a block/knob is unauthored.
         _mech = content.World.Mechanics;
         _combat = content.World.Combat;
+        int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
+        _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
         // Salvage: hold the tuning block by REFERENCE (a console suite mutates content.World.Salvage
         // before constructing the sim), and precompute the per-tick forms the item loop needs —
@@ -787,16 +811,6 @@ public sealed partial class Simulation
         WeaponDefs = content.Weapons.ToDictionary(w => w.WeaponId);
         ShipDefs = content.Ships.ToDictionary(d => d.ClassId);
         ClassMuzzles = BuildMuzzles(content.Ships);
-        // Missile-kind subset of the muzzles, filtered once against the resolved WeaponDefs.
-        ClassMissileMounts = new Muzzle[ClassMuzzles.Length][];
-        for (int c = 0; c < ClassMuzzles.Length; c++)
-        {
-            var mis = new List<Muzzle>();
-            foreach (var m in ClassMuzzles[c])
-                if (WeaponDefs.TryGetValue(m.WeaponId, out var wd) && wd.Kind == WeaponKind.Missile)
-                    mis.Add(m);
-            ClassMissileMounts[c] = mis.ToArray();
-        }
         ClassTurretGuns = BuildTurretGuns(content.Ships, ClassMuzzles.Length);
         ClassTurretStations = BuildTurretStations(content.Ships, ClassMuzzles.Length); // Simulation.Crew.cs
         _equipDefs = BuildEquipmentTable(content.Equipment); // Simulation.Equipment.cs
@@ -834,12 +848,8 @@ public sealed partial class Simulation
         // cargo display names). Must run AFTER the two loops above, which it reads.
         _fuelCargoId = InitSalvageIndexes(content);
 
-        // PIG lead-prediction constants off the scout gun (all server weapons share these today).
-        var pigShot = WeaponDefs[GameContent.ScoutWeaponId];
-        PigShotSpeed = pigShot.ProjectileSpeed;
-        PigShotLifeTicks = pigShot.ProjectileLifeTicks;
-        PigShotSpeedSq = PigShotSpeed * PigShotSpeed;
-        PigMaxLead = PigShotLifeTicks * FlightModel.Dt;
+        // PIG lead prediction off the scout gun (all server weapons share these today).
+        _pigGun = WeaponDefs[GameContent.ScoutWeaponId];
 
         PigsEnabled = (System.Environment.GetEnvironmentVariable("SIM_PIGS") ?? "") is "1" or "true";
         _shotRing = new List<PendingShot>[ShotRingSize];
@@ -951,7 +961,8 @@ public sealed partial class Simulation
         // Live rock shrink deltas accumulate on World across a step; clear alongside the other
         // change flags so a later wire stream drains only this step's changed rocks (nothing yet).
         World.RocksChangedThisStep.Clear();
-        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions) drained by the hub
+        World.RocksRemovedThisStep.Clear(); // rock despawns (constructor completions, broken rocks) drained by the hub
+        World.RocksBrokenThisStep.Clear();
 
         DrainQueues(tick);
         ExpireHeldOrphans(tick);
@@ -981,6 +992,7 @@ public sealed partial class Simulation
             // Ships spawn only into a live match. The hub already refuses a MsgSpawn outside Active;
             // this also stops a join or respawn queued just before the latch landing in the Ended hold.
             ProcessRespawns(tick);
+            AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
@@ -993,8 +1005,8 @@ public sealed partial class Simulation
             else if (!FogEnabled)
                 CommitPendingRockRemovals(); // no vision worker → safe to mutate the rock grid now
         }
+        RebuildShipGrid(); // before the shots: an exploding one looks for ships around it
         ResolveDueShots(tick);
-        RebuildShipGrid();
 
         // Being-locked warning is recomputed from scratch each tick: clear every ship's threat
         // state, then Pass A's UpdateLock raises it on whatever ships are currently being locked.
@@ -1480,7 +1492,7 @@ public sealed partial class Simulation
         foreach (var ring in _shotRing)
             ring.Clear();
         // Fresh economy each match: reset every team to its starting credits + base unlocks. SEEDED
-        // BEFORE ResetMatchBases (v41): the team attr cache resolves off the freshly-seeded OwnedTechs,
+        // BEFORE ResetMatchBases (v41): the team attr cache resolves off the freshly cleared CompletedDevs,
         // so ResetMatchBases stamps base health with the correct Iron ×1.15 station-armor factor.
         World.SeedEconomy(Content.Start);
         // Fresh scoreboard too — StartMatch is the ONLY place the ledger clears, so a finished
@@ -1501,6 +1513,7 @@ public sealed partial class Simulation
         ResolveTeamUnlocks();
         SeedMinerSlots(Tick); // one free miner slot per team, on the fresh economy + world
         DespawnAllConstructors(); // constructors are bought, never seeded — clear any from a prior match
+        ResetAiCommanders(Tick);
         ClearAllCrew(); // no hangar crew survives a match start (Simulation.Crew.cs)
         ResetVision(); // clear/reseed per-team fog vision, drain any in-flight compute (Simulation.Vision.cs)
         Events.TeamStateChanged = true;
@@ -1538,19 +1551,27 @@ public sealed partial class Simulation
     private static readonly int AttrCount = System.Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length;
 
     // The team's resolved multiplier for one attribute (1.0 when unseeded/disabled). ALL consumption
-    // (gun/missile damage, station armor, signature, mining) goes through this single accessor.
+    // goes through this single accessor.
     private float TeamAttr(byte team, Allegiance.Factions.Model.GameAttribute a) => World.TeamAttr(team, (int)a);
 
+    // The team's flight multipliers, for ShipStats.FromDef. The client builds the same value from the
+    // streamed vector (TeamStateStore.FlightBoostOf).
+    private FlightBoost FlightBoostFor(byte team) =>
+        new(
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxSpeed),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.Thrust),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.TurnRate),
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.TurnTorque)
+        );
+
     // Rebuild every team's resolved multiplier cache = faction base-attributes × each COMPLETED
-    // development (a dev counts as completed when the team owns all its granted techs — the same proxy
-    // MaybePreUpgradeSpawnedBase uses). Uses the library AttributeResolver so the multiplicative combine
-    // has ONE implementation. Called at match start (fresh economy ⇒ faction-base only) and on research
-    // completion. MaxEnergy / MaxShieldShip / ShieldRegenerationShip are read LIVE per ship (the
-    // equipment PR: ResourceStatsFor / ShieldCapacityFor), so a recompute reaches every flying ship on
-    // the next tick, and Frames.TeamState streams the cache so clients resolve the same maxima.
-    // INTENTIONALLY UNCONSUMED (resolved into the cache but no sim consumer): MaxShieldStation (no
-    // station-shield model). A mid-match dev that changed MaxArmorStation would NOT retro-rescale live
-    // base health (slice devs carry no attributes — noted).
+    // development (TeamState.CompletedDevs). Uses the library AttributeResolver so the multiplicative
+    // combine has ONE implementation. Called at match start (nothing completed yet ⇒ the faction's own) and
+    // on research completion. Almost everything reads the cache live, so a change reaches flying ships on
+    // the next tick; the values that are stored instead are brought up to date by ApplyTeamAttributes.
+    // Frames.TeamState streams the cache so clients resolve the same numbers.
+    // NOTHING READS THESE YET: the station shield and station regeneration attributes (stations have no
+    // shields and don't repair themselves) and DevelopmentCost / DevelopmentTime.
     private void RecomputeTeamAttributes()
     {
         if (!AttributesEnabled)
@@ -1559,17 +1580,59 @@ public sealed partial class Simulation
             return;
         }
         var faction = Content.Catalog.Factions.Single();
-        var devs = Content.Catalog.Developments;
+        var devs = Content.Catalog.Developments; // same order as Content.Developments, which CompletedDevs indexes
         foreach (var (team, ts) in World.TeamStates)
         {
-            bool Completed(Allegiance.Factions.Model.Development d) =>
-                d.GrantedTechs.Count > 0 && d.GrantedTechs.All(t => ts.OwnedTechs.Contains(t));
-            var resolved = Allegiance.Factions.Resolution.AttributeResolver.Resolve(faction, devs.Where(Completed));
+            var resolved = Allegiance.Factions.Resolution.AttributeResolver.Resolve(
+                faction,
+                devs.Where((_, i) => ts.CompletedDevs.Contains((ushort)i))
+            );
             var arr = new float[AttrCount];
             for (int i = 0; i < arr.Length; i++)
                 arr[i] = (float)resolved.Get((Allegiance.Factions.Model.GameAttribute)i);
+            float shipArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip);
+            float stationArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation);
             World.SetTeamAttributes(team, arr);
+            ApplyTeamAttributes(team, shipArmor, stationArmor);
         }
+    }
+
+    // Bring what is already in play up to a team's new multipliers: each ship's flight profile, and the hull
+    // of its ships and stations. Hulls keep their FRACTION, as in Allegiance: an undamaged ship stays
+    // undamaged, a half-dead one stays half dead. `oldShipArmor` / `oldStationArmor` = the multipliers the
+    // current hulls were scaled with.
+    private void ApplyTeamAttributes(byte team, float oldShipArmor, float oldStationArmor)
+    {
+        static float Rescale(float health, float oldMax, float newMax) =>
+            oldMax > 0f ? MathF.Min(health / oldMax, 1f) * newMax : health;
+
+        foreach (var s in _order)
+        {
+            if (s.Team != team)
+                continue;
+            var hull = HullDefFor(s);
+            s.Stats = StatsFor(hull, s.AfterburnerPart, team);
+            if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip) != oldShipArmor)
+                s.Health = Rescale(s.Health, hull.MaxHull * oldShipArmor, HullFor(s));
+        }
+
+        if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation) == oldStationArmor)
+            return;
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            if (b.Team != team)
+                continue;
+            float oldMax = World.BaseMaxHealthOf(b.BaseTypeId) * oldStationArmor;
+            float newMax = World.BaseMaxHealthOf(b.BaseTypeId, team);
+            World.BaseHealth[i] = Rescale(World.BaseHealth[i], oldMax, newMax);
+            // What each team last saw scales too, or a station nobody has hit would look damaged to an enemy.
+            foreach (var tv in _teamVisions.Values)
+                lock (tv.DiscoverLock)
+                    if (tv.LastKnownBaseHealth.TryGetValue(b.Id, out float known))
+                        tv.LastKnownBaseHealth[b.Id] = Rescale(known, oldMax, newMax);
+        }
+        Events.BasesChanged = true;
     }
 
     // -> Lobby. Tears down every match entity (DespawnMatchEntities — already done at the Ended latch
@@ -1674,7 +1737,7 @@ public sealed partial class Simulation
         ApplyEquipment(s, equipIds);
         s.State.Mass = s.Stats.Mass;
         s.State.Fuel = s.Stats.MaxFuel; // dock-refill: dock despawns, relaunch = full tank
-        s.Health = HullFor(cls);
+        s.Health = HullFor(s);
         s.Shield = ShieldsEnabled ? ShieldCapacityFor(s) : 0f; // full shield at spawn; relaunch = full recharge
         s.ShieldDamageTick = 0;
         s.MountWeaponIds = mountIds;
@@ -1836,9 +1899,8 @@ public sealed partial class Simulation
     // Resolve a spawn request's weapon-slot overrides + consumable hold + equipment picks into the
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
-    // team-tech-owned weapon the mount's TYPE accepts (HardpointDef.MountAccepts — a gun mount takes
-    // guns, a missile mount takes racks, an untyped mount takes either; dispensers never mount); every
-    // cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
+    // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
+    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
     // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
@@ -1880,13 +1942,13 @@ public sealed partial class Simulation
         if (wantMounts)
         {
             var barrelByIndex = new Dictionary<byte, int>();
-            var mountByIndex = new Dictionary<byte, WeaponMountKind>();
+            var mountByIndex = new Dictionary<byte, HardpointDef>();
             int barrel = 0;
             foreach (var h in def!.Hardpoints)
                 if (h.Kind == HardpointKind.Weapon)
                 {
                     barrelByIndex[h.Index] = barrel++;
-                    mountByIndex[h.Index] = h.Mount;
+                    mountByIndex[h.Index] = h;
                 }
             foreach (var (hpIndex, weaponId) in mounts!)
             {
@@ -1900,12 +1962,10 @@ public sealed partial class Simulation
                     effective[b] = HardpointDef.NoWeapon; // deliberately-empty slot
                     continue;
                 }
-                if (
-                    !WeaponDefs.TryGetValue(weaponId, out var w) || !HardpointDef.MountAccepts(mountByIndex[hpIndex], w.Kind)
-                )
+                if (!WeaponDefs.TryGetValue(weaponId, out var w) || !mountByIndex[hpIndex].Takes(w))
                 {
-                    // Unknown, a dispenser (D8: not mountable), or the wrong category for this
-                    // mount's type (missile on a gun mount / gun on a missile mount).
+                    // Unknown, a dispenser (D8: not mountable), or it doesn't fit this mount: the wrong
+                    // category (a missile on a gun mount), or a family this hull doesn't take.
                     Log.SpawnMountInvalid(_log, hpIndex, weaponId, cls);
                     return (null, fallbackCargo, null);
                 }
@@ -2243,7 +2303,11 @@ public sealed partial class Simulation
         if (s.IsPig && s.IsPod)
             return PodThink(s, tick);
         if (s.IsPig)
-            return PigExecute(s, tick);
+        {
+            var fly = PigExecute(s, tick);
+            fly.DropProbe = PigWantsProbe(s);
+            return fly;
+        }
         if (s.IsMiner)
             return MinerExecute(s, tick); // server-driven drone: no input ring, no autopilot flags
         if (s.Kind == ShipKind.Constructor)
@@ -2996,7 +3060,6 @@ public sealed partial class Simulation
             Kind = ShipKind.Pod,
             IsPig = dead.IsPig,
             Alive = true,
-            Health = HullFor(GameContent.PodClassId),
             LastInputTick = tick,
             State = new ShipState
             {
@@ -3011,6 +3074,7 @@ public sealed partial class Simulation
         // signature bias and flight profile. Its pools are the Pod def's too — empty (no energy, no
         // magazine, no packs: the wreck's hold never rides the pod).
         ApplyEquipment(pod, null);
+        pod.Health = HullFor(pod);
         pod.State.Mass = pod.Stats.Mass;
         pod.State.Fuel = pod.Stats.MaxFuel; // 0 today; content-driven if pods ever get boost
         pod.Shield = ShieldCapacityFor(pod); // 0: the pod def carries no shield part

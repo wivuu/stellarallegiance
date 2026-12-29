@@ -331,7 +331,8 @@ Check(
         && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
         && mineW.BlastPower == 60f
-        && mineW.ProjectileLifeTicks == 1800
+        && mineW.ProjectileLifeTicks == 450
+        && mineW.MineEndurance == 300f
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
@@ -344,11 +345,12 @@ Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 4800f
         && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProjectileLifeTicks == 36000
+        && probeW.ProbeLifeTicks() == 36000
+        && !probeW.IsArmedProbe()
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
     "loader projected the probe-dispenser (probe-kind WeaponDef)",
-    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProjectileLifeTicks}, cargo {probeW.CargoId}, model {probeW.ModelName})"
+    $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProbeLifeTicks()}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
 
 // Fighter default consumable hold, authored order: 2x sensor-decoy (cargo-id 3) then 1 fuel pod
@@ -692,6 +694,77 @@ Check(
     Check(refused, "a negative turret.default-slew-deg refuses to load", "a negative turret.default-slew-deg loaded");
     File.Delete(sweptPath);
 }
+
+// Ordnance that no stock weapon uses yet (issue #136), authored into a copy of the bundle: a gun whose shot explodes
+// and ignores the ship's speed, a rack that fires a salvo, and an armed probe.
+{
+    string core = Path.GetDirectoryName(stockPath)!,
+        copy = Path.Combine(AppContext.BaseDirectory, "content", "ordnance");
+    foreach (string from in Directory.GetFiles(core, "*.yaml", SearchOption.AllDirectories))
+    {
+        string to = Path.Combine(copy, Path.GetRelativePath(core, from));
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to, overwrite: true);
+    }
+    void Author(string file, string entry, string lines)
+    {
+        string path = Path.Combine(copy, file);
+        string yaml = File.ReadAllText(path);
+        if (!yaml.Contains($"- id: {entry}\n"))
+            throw new InvalidOperationException($"{file} has no {entry}");
+        File.WriteAllText(path, yaml.Replace($"- id: {entry}\n", $"- id: {entry}\n{lines}"));
+    }
+    Author(
+        "projectiles.yaml",
+        "gat-bolt-1",
+        "    blast-power: 11.25\n    blast-radius: 10\n    ignore-ship-velocity: true\n"
+    );
+    Author("launchers.yaml", "seeker-rack-1", "    launch-count: 5\n");
+    Author("expendables.yaml", "mrm-seeker-1", "    dispersion: 0.5\n");
+    Author(
+        "expendables.yaml",
+        "ews-probe-1",
+        "    projectile-id: gat-bolt-1\n    burst-time: 0.2\n    dispersion: 0.01\n    accuracy: 0.9\n    ammo: -1\n    arm-delay: 5\n"
+            + "    abilities: [shoot-ships, shoot-missiles, shoot-stations]\n"
+    );
+    // The probe takes its shot's flight time from the projectile, which guns author in ticks of their own.
+    string shots = Path.Combine(copy, "projectiles.yaml");
+    File.WriteAllText(shots, File.ReadAllText(shots).Replace("- id: gat-bolt-1\n", "- id: gat-bolt-1\n    lifespan: 2\n"));
+
+    var weapons = ContentLoader.Load(Path.Combine(copy, "core.manifest.yaml"), worldPath).Weapons;
+    var gun = weapons.First(w => w.WeaponId == 0);
+    var rack = weapons.First(w => w.WeaponId == 3);
+    var tower = weapons.First(w => w.WeaponId == 8);
+    Check(
+        gun is { BlastPower: 11.25f, BlastRadius: 10f, IgnoreShipVelocity: true } && gun.Explodes(),
+        "a projectile's blast and ignore-ship-velocity reach the gun that fires it",
+        $"gun: blast {gun.BlastPower} r {gun.BlastRadius}, ignores speed {gun.IgnoreShipVelocity}"
+    );
+    Check(
+        rack is { LaunchCount: 5, SpreadRad: 0.5f },
+        "a rack's launch-count and its missile's dispersion reach the rack",
+        $"rack: {rack.LaunchCount} at once, spread {rack.SpreadRad}"
+    );
+    Check(
+        tower.IsArmedProbe()
+            && tower is { Damage: 10f, ProjectileSpeed: 200f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
+            && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
+            && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
+            && tower.DamageVs.SequenceEqual(gun.DamageVs)
+            && tower.ProbeLifeTicks() == 36000,
+        "a probe with a projectile is armed: its gun, timing and targets come through",
+        $"probe: damage {tower.Damage}, speed {tower.ProjectileSpeed}, life {tower.ProjectileLifeTicks}, every {tower.ProbeFireTicks}, "
+            + $"arms in {tower.ProbeArmTicks}, accuracy {tower.ProbeAccuracy}, ammo {tower.ProbeAmmo}, targets {tower.ProbeTargets}"
+    );
+    var plain = stock.Weapons;
+    Check(
+        plain.All(w => w.LaunchCount == 1 && !w.IgnoreShipVelocity && !w.IsArmedProbe())
+            && plain.Where(w => w.Kind is WeaponKind.Bolt or WeaponKind.Beam).All(w => !w.Explodes()),
+        "no stock weapon has any of it yet",
+        "a stock weapon explodes, fires a salvo, ignores its ship's speed or is an armed probe"
+    );
+    Directory.Delete(copy, recursive: true);
+}
 Check(
     devastatorTurrets.Count == 4
         && Z(devastatorTurrets[0]).Y > 0.9f // T1 dorsal
@@ -798,7 +871,7 @@ Check(
         && stock.World.Ai.JukePeriodSeconds == 0.65f
         && stock.World.Combat.CollisionDamageMinSpeed == 4f
         && stock.World.Mechanics.RescueRadiusMult == 4f
-        && stock.World.Seeding.BeltAreaDensity == 2.4e-5f
+        && stock.World.Seeding.BeltAreaDensity == 1.4e-5f
         && stock.World.AlephRadarSignature == 1.4f,
     "loader projected the world tuning blocks (ai/combat/mechanics/seeding)",
     $"tuning wrong (pigs {stock.World.Ai.MaxPigsPerTeam}, juke {stock.World.Ai.JukePeriodSeconds}, "
@@ -816,7 +889,7 @@ Check(
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
         && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.12 }
         && worldDef.Mechanics is { PaycheckSeconds: 60, ReconnectGraceSeconds: 5 }
-        && worldDef.Seeding is { FieldAreaDensity: 4.5e-6, BaseYJitter: 80, BeltRockMax: 40 }
+        && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
     "world.yaml tuning blocks (ai/combat/mechanics/seeding) parse from kebab-case keys",
@@ -829,13 +902,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 43
-        && stock.TechIndexById.Count == 43
+    stock.Techs.Count == 48
+        && stock.TechIndexById.Count == 48
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
-        && stock.TechIndexById["ripcord-1"] == 42,
-    "loader projected 43 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42)",
+        && stock.TechIndexById["ripcord-1"] == 42
+        && stock.TechIndexById["ship-shield-1"] == 47,
+    "loader projected 48 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -850,11 +924,38 @@ Check(
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
 );
 Check(
-    stock.Developments.Count == 40 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 40 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39)",
+    stock.Developments.Count == 50 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 50 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
+
+// Stat boosts (#137): per tier, what each multiplies. Tier 1 opens with the Supremacy, tier 2 with its Adv
+// upgrade and tier 1. Only tier 1 grants a tech.
+var boosts = new (string id, string attrs)[]
+{
+    ("missile-damage", "22x1.1"),
+    ("ripcord-speed", "20x1.15"),
+    ("ship-hull", "8x1.1"),
+    ("ship-sensors", "11x1.1"),
+    ("ship-shield", "9x1.1 10x1.1"),
+};
+string BoostRow(DevelopmentDef d) =>
+    $"{d.Price}/{d.BuildTimeSeconds}s {(d.TechOnly ? "tech-only " : "")}"
+    + $"needs {string.Join("+", d.RequiredTechIdx.Select(t => stock.Techs[t].Id))} "
+    + $"grants [{string.Join("+", d.GrantedTechIdx.Select(t => stock.Techs[t].Id))}] "
+    + string.Join(" ", d.Attributes.Select(m => $"{m.Attr}x{m.Mult}"));
+foreach (var (id, attrs) in boosts)
+{
+    string one = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-1"));
+    string two = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-2"));
+    Check(
+        one == $"120/24s needs supremacy-1 grants [{id}-1] {attrs}"
+            && two == $"150/30s needs supremacy-adv+{id}-1 grants [] {attrs}",
+        $"stat boost {id}: two tiers of {attrs}",
+        $"stat boost {id} wrong: 1 = {one}; 2 = {two}"
+    );
+}
 
 // Station catalog (Phase 4): 9 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
@@ -978,9 +1079,9 @@ Check(
         $"ripcord delays wrong [{delays}]"
     );
     Check(
-        rip.DelaySeconds(2f, 1.5f, 0.5f) == 15f,
-        "the ripcord countdown multiplies hull, target and team",
-        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 0.5f)})"
+        rip.DelaySeconds(2f, 1.5f, 2f) == 15f,
+        "the ripcord countdown multiplies hull and target, and divides by the team's ripcord speed",
+        $"ripcord formula wrong ({rip.DelaySeconds(2f, 1.5f, 2f)})"
     );
 
     // Values that differ from stock, so a key that failed to parse can't hide behind a default.
@@ -1037,6 +1138,32 @@ Check(
             $"world.yaml ripcord {bad} was not refused by name ('{refusal}')"
         );
     }
+}
+
+// A rock too big for the collision lookup would have edges that ships and shots pass through.
+foreach (
+    var (seeding, fits) in new[]
+    {
+        ("field-rock-max: 150, special-rock-radius-mult: 1.25", true),
+        ("field-rock-max: 200, special-rock-radius-mult: 1", false),
+        ("belt-rock-max: 160, special-rock-radius-mult: 1.25", false),
+    }
+)
+{
+    string refusal = "";
+    try
+    {
+        WorldLoader.Project(ServerYaml.Deserialize<WorldDef>($"seeding: {{ {seeding} }}"));
+    }
+    catch (InvalidDataException e)
+    {
+        refusal = e.Message;
+    }
+    Check(
+        fits ? refusal.Length == 0 : refusal.StartsWith("seeding: the biggest rock"),
+        $"world.yaml seeding {(fits ? "takes" : "refuses")} {seeding}",
+        $"world.yaml seeding {seeding}: '{refusal}'"
+    );
 }
 
 // The bomber ShipClassDef still PROJECTS — tech gating is availability (UnlockedClasses), not
@@ -1611,6 +1738,70 @@ Check(
     $"validator missed the cross-kind successor: {string.Join("; ", crossKindErrors)}"
 );
 
+var otherFamilyErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 40,
+            Name = "Tier 1",
+            SucceededByWeaponId = 41,
+            FamilyBit = 1,
+        },
+        new WeaponDef
+        {
+            WeaponId = 41,
+            Name = "Tier 2",
+            FamilyBit = 2,
+        },
+    },
+    new[] { okBase }
+);
+Check(
+    otherFamilyErrors.Any(e => e.Contains("another mount-family")),
+    "validator flags a weapon tier whose successor has another mount family",
+    $"validator missed the successor's mount family: {string.Join("; ", otherFamilyErrors)}"
+);
+foreach (var kind in new[] { HardpointKind.Weapon, HardpointKind.Turret })
+{
+    ShipClassDef FamilyShip(uint accepts) =>
+        new()
+        {
+            ClassId = 76,
+            Name = "Family",
+            MaxHull = 50f,
+            PayloadCapacity = 100f,
+            Hardpoints = new()
+            {
+                new HardpointDef
+                {
+                    Kind = kind,
+                    WeaponId = 5,
+                    Mount = WeaponMountKind.Gun,
+                    AcceptMask = accepts,
+                    DirZ = 1f,
+                },
+            },
+        };
+    var gun = new WeaponDef
+    {
+        WeaponId = 5,
+        Name = "Gun",
+        FamilyBit = 1,
+    };
+    List<string> Errors(uint accepts) =>
+        ContentValidator
+            .Validate(new[] { FamilyShip(accepts) }, new[] { gun }, new[] { okBase })
+            .Where(e => e.Contains("mount-family"))
+            .ToList();
+    Check(
+        Errors(2).Count == 1 && Errors(3).Count == 0 && Errors(0).Count == 0,
+        $"validator refuses a default gun its {kind} mount doesn't accept, and only that",
+        $"{kind} mount-family check wrong ({Errors(2).Count}, {Errors(3).Count}, {Errors(0).Count})"
+    );
+}
+
 // 3d. Booster fuel authoring rules: the tank belongs to the afterburner SLOT (an allowed afterburner
 // in the equipment catalog). A slot needs a tank, a tank without a slot is dead data, and the in-flight
 // recharge must lag the drain of EVERY allowed booster — the most frugal one decides. Mirrors factions/
@@ -1714,6 +1905,36 @@ Check(
     noSiegeErrors.Any(e => e.Contains("can-damage-base")),
     "validator flags a bundle with no can-damage-base default loadout (unwinnable)",
     "validator missed an unwinnable bundle (no ship mounts a can-damage-base weapon)"
+);
+
+var harmlessSiegeErrors = ContentValidator.Validate(
+    System.Array.Empty<ShipClassDef>(),
+    new[]
+    {
+        new WeaponDef
+        {
+            WeaponId = 52,
+            Name = "Harmless",
+            CanDamageBase = true,
+            DamageVs = new[] { 1f, 0f },
+        },
+    },
+    new[]
+    {
+        new BaseDef
+        {
+            Name = "B",
+            Radius = 1f,
+            MaxHealth = 1f,
+            RadarSignature = 1f,
+            DefenseType = 1,
+        },
+    }
+);
+Check(
+    harmlessSiegeErrors.Any(e => e.Contains("does nothing to any station")),
+    "validator flags a can-damage-base weapon whose damage type does nothing to any station",
+    $"validator missed a harmless siege weapon: {string.Join("; ", harmlessSiegeErrors)}"
 );
 
 // ...and accepts a bundle where the SAME ship mounts a can-damage-base weapon.

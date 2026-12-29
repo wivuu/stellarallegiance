@@ -42,10 +42,13 @@
 #   loadout slot at all: hidden in the hangar, rejected by the server. To expose an EMPTY assignable
 #   mount, author an entry with `mount: gun|missile|any` and no weapon-id (the mesh node carries no
 #   gun/missile distinction, so its type must be authored). `mount:` on a bound entry overrides the
-#   derivation; CoreValidator refuses a `mount:` that contradicts the bound weapon. The category is
-#   the ONLY gate today: any gun fits any gun-typed mount and any rack any missile-typed mount, on
-#   every hull (IGC's partMasks are not enforced). Per-ship restrictions authored in YAML are
-#   planned — .PLAN/README.md → *Per-ship part restrictions*.
+#   derivation; CoreValidator refuses a `mount:` that contradicts the bound weapon.
+#   Mount families: on top of the category, `accepts` lists the kinds of gun and rack this hull's mounts and
+#   turret stations take, by the `mount-family` each weapon names (weapons.yaml, launchers.yaml) — IGC's part
+#   masks with names. A hardpoint's own `accepts` replaces the hull's list for that mount. A hull that lists
+#   nothing takes anything of the right category. The same rule covers the hangar, the launch, turret picks and
+#   salvaged guns, and a default weapon that breaks it refuses to boot.
+#   Armor: defense-type is what the hull is made of, which decides how much each weapon hurts it (damage.yaml).
 #   Equipment (shield / afterburner / cloak) lives on the PARTS in equipment.yaml, one per slot, picked
 #   per ship in the hangar. A hull has a slot only if its `allowed-parts` lists that key (shield /
 #   afterburner / cloak — IGC pmEquipment); a listed part also allows its successor tiers. Its
@@ -72,6 +75,9 @@
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
 #   ripcord-cost is the energy a jump takes out of a ripcord PROBE (expendables.yaml ripcord-energy; bases
 #   need none), by hull size: scout 25, enh fighter 35, adv fighter 40, bomber 60, devastator 100.
+#
+# abilities is-fighter and threat-to-station say which target keys pick a hull: threat-to-station is the bomber key,
+#   is-fighter without it the fighter key. Both as IGC has them, where every hull but a capital ship is a fighter.
 hulls:
   # Scout (class-id 0): fastest hull, one PW Gat Gun. IGC 1×0x3 mount.
   - id: scout
@@ -91,6 +97,7 @@ hulls:
     drift-yaw-deg: 5
     drift-pitch-deg: 5
     armor-hit-points: 69
+    defense-type: light
     # No afterburner slot and so no tank: IGC fits only the Retro Booster here (not ported; IGC maxFuel 4).
     max-energy: 1200            # IGC; ×1.2 Iron = 1440 — feeds an ER Nanite and the cloak
     energy-recharge-rate: 60    # IGC, per second
@@ -108,11 +115,13 @@ hulls:
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
+    abilities: [is-fighter]
     required-capabilities: [base]
     # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
     # Thruster_0, Light_0..2.
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack]   # IGC gun mask 0x3, rack mask 0x81
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
@@ -142,6 +151,7 @@ hulls:
     max-fuel: 13          # IGC; 13 ÷ 1.2221 ≈ 10.6 s on Booster 1 (≈ 59 s on the frugal Lt Booster 1)
     ab-fuel-recharge: 0   # dock-only: no in-flight regen — spent tank reloads from fuel pods or relaunch
     armor-hit-points: 206
+    defense-type: medium
     max-energy: 600             # IGC
     energy-recharge-rate: 50    # IGC, per second
     max-ammo: 540               # IGC; twin Mini-Guns draw 2 per shot each (~20 s of fire)
@@ -155,11 +165,12 @@ hulls:
     price: 150
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
-    abilities: [no-ripcord]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
+    abilities: [is-fighter, no-ripcord]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
     required-capabilities: [base]
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
     # this mesh arms it with { kind: weapon, index: 0, weapon-id: N }, listed after 1 and 2.
+    accepts: [mini-gun]   # IGC gun mask 0x18 (0x10 is the EMP Cannon, not here yet)
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
       - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
@@ -189,6 +200,7 @@ hulls:
     max-fuel: 17          # IGC; 17 ÷ 1.2221 ≈ 13.9 s on Booster 1
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 120
+    defense-type: light
     max-energy: 1200            # IGC
     energy-recharge-rate: 60    # IGC, per second
     max-ammo: 720               # IGC; three Gats draw 2 per shot each (~24 s of fire)
@@ -205,9 +217,11 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.9   # IGC ripcord time 9 s
     ripcord-cost: 35
+    abilities: [is-fighter]
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
+    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -241,6 +255,7 @@ hulls:
     max-fuel: 20          # IGC; 20 ÷ 1.2221 ≈ 16.4 s on Booster 1 (≈ 7.1 s on the Hvy Booster)
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 154
+    defense-type: light
     max-energy: 1500            # IGC
     energy-recharge-rate: 90    # IGC, per second
     max-ammo: 1020              # IGC; three Gats draw 2 per shot each (~34 s of fire)
@@ -259,10 +274,12 @@ hulls:
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.8   # IGC ripcord time 8 s
     ripcord-cost: 40
+    abilities: [is-fighter]
     required-capabilities: [base]
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
     # ic_fighter.glb.
+    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81 (its first gun mount also takes the Galvonic, 0x4, not here yet)
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -294,6 +311,7 @@ hulls:
     drift-yaw-deg: 8
     drift-pitch-deg: 8
     armor-hit-points: 274
+    defense-type: medium
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 1500            # IGC
     energy-recharge-rate: 90    # IGC, per second
@@ -310,19 +328,22 @@ hulls:
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
+    abilities: [is-fighter, threat-to-station]
     required-capabilities: [base]
     required-techs: [bomber]
     # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
     # low indices, rack last. The two turret entries are crew-served gun stations (see the header note).
+    accepts: [standard-gun]   # the cheek guns, IGC 0x1; the other mounts list their own
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # starboard cheek PW Gat Gun 1
-      - { kind: weapon, index: 1, weapon-id: 12 }  # port chin PW AutoCan 1
-      - { kind: weapon, index: 2, weapon-id: 12 }  # starboard chin PW AutoCan 1
+      - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }   # port chin PW AutoCan 1 (IGC 0x4000)
+      - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }   # starboard chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
-      - { kind: weapon, index: 4, weapon-id: 5 }   # SRM Anti-Base rack (port missile rack)
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126, the other three racks are not here yet)
+      # IGC's bomber turrets take the AutoCan (0x4000); ours start with a Gat Gun and take either.
       # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
-      - { kind: turret, index: 0, weapon-id: 0, turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
-      - { kind: turret, index: 1, weapon-id: 0, turret-size: 1.0 }   # crew station T2, tail box (PW Gat Gun 1)
+      - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
+      - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box (PW Gat Gun 1)
     default-cargo:
       - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
@@ -361,6 +382,7 @@ hulls:
     drift-yaw-deg: 10
     drift-pitch-deg: 10
     armor-hit-points: 1200
+    defense-type: heavy
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 2500            # IGC
     energy-recharge-rate: 100   # IGC, per second
@@ -377,6 +399,7 @@ hulls:
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
     ripcord-cost: 100         # a full ripcord probe
+    abilities: [threat-to-station]
     required-capabilities: [base]
     required-techs: [shipyard-1]   # both granted by shipyard-1 for now (should be heavy-class, shipyard-dry later)
     launch-station-classes: [shipyard]  # capital hull: launches from / docks at Shipyard(3) + Shipyard Dry(6) only (both class: shipyard), largest door only
@@ -385,8 +408,9 @@ hulls:
     # note). Light_0..8 append. The mesh has no cockpit node, so the eye is authored: just ahead of the
     # bridge windows. Its one HP_Thruster_0 sits in the gap between the four engines, so the entries below
     # move it into the big port nozzle and add the other three (boosters glow smaller: the small pair).
+    accepts: [autocan]   # IGC gun mask 0xc000 (0x8000 is the SkyCap, not here yet); no missile racks
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 33 }   # HP_Weapon_0, on the centre line at the bow (Rail Gun)
+      - { kind: weapon, index: 0, weapon-id: 33, accepts: [rail-gun, autocan] }   # HP_Weapon_0, on the centre line at the bow (Rail Gun)
       - { kind: weapon, index: 1, mount: gun }      # empty
       - { kind: weapon, index: 2, mount: gun }      # empty
       - { kind: weapon, index: 3, mount: gun }      # empty
@@ -426,6 +450,7 @@ hulls:
     drift-yaw-deg: 8
     drift-pitch-deg: 8
     armor-hit-points: 500  # tougher than a fighter (120) — it soaks hits it can't shoot back at
+    defense-type: utility
     # Unarmed: no energy pool, magazine or tank (IGC 0 / 0 / 0). A medium shield over the hull.
     allowed-parts:
       shield: [med-shield-1]  # IGC pmEquipment shield 0x2
@@ -468,6 +493,7 @@ hulls:
     drift-yaw-deg: 8
     drift-pitch-deg: 8
     armor-hit-points: 500
+    defense-type: utility
     # Unarmed like the miner: no energy pool, magazine or tank. A medium shield over the hull.
     allowed-parts:
       shield: [med-shield-1]
@@ -497,6 +523,7 @@ hulls:
     drift-yaw-deg: 8
     drift-pitch-deg: 8
     armor-hit-points: 20
+    defense-type: light
     # No equipment slots, pools or tank: a bare lifeboat.
     vision-sphere-radius: 250 # no cone — a lifepod has no forward sensor, just a short proximity bubble
     radar-signature: 0.35     # tiny lifeboat — hard to spot fleeing a wreck

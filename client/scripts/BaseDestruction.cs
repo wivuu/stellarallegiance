@@ -70,7 +70,7 @@ public partial class BaseDestruction : Node3D
         while (_bursts.TryPeek(out var burst) && burst.At <= _age)
         {
             _bursts.Dequeue();
-            var boom = ExplosionEffect.CreateStationBlast(burst.Radius, burst.Pieces);
+            var boom = ExplosionEffect.CreateSized(burst.Radius, burst.Pieces);
             boom.Position = burst.Pos;
             AddChild(boom);
             if (burst.At < ChainSeconds)
@@ -121,6 +121,12 @@ public partial class BaseDestruction : Node3D
 // stays because the hull is still solid, on the server and in prediction.
 public sealed class BaseWreck
 {
+    private static readonly StringName ScorchesParam = "scorches";
+    private static readonly StringName BurntParam = "burnt";
+    private static readonly StringName PowerParam = "power";
+    private static readonly StringName HeatParam = "heat";
+    private static readonly StringName ScorchHeatParam = "scorch_heat";
+
     internal const double CoolSeconds = 30;
     private const double BurnLead = 0.25; // the hull starts to go this long before the main blast
     private const double BurnSeconds = 1.6;
@@ -184,11 +190,11 @@ public sealed class BaseWreck
         float power = sinceBlast < 0 ? 1f - 0.8f * (float)(age / BaseDestruction.ChainSeconds) : 0f;
         foreach (var material in _materials)
         {
-            material.SetShaderParameter("scorches", _scorches);
-            material.SetShaderParameter("burnt", burnt);
-            material.SetShaderParameter("power", power);
-            material.SetShaderParameter("heat", 1f - (float)Math.Clamp(sinceBlast / CoolSeconds, 0, 1));
-            material.SetShaderParameter("scorch_heat", 1f - (float)Math.Clamp((sinceBlast - 0.5) / 5.0, 0, 1));
+            material.SetShaderParameter(ScorchesParam, _scorches);
+            material.SetShaderParameter(BurntParam, burnt);
+            material.SetShaderParameter(PowerParam, power);
+            material.SetShaderParameter(HeatParam, 1f - (float)Math.Clamp(sinceBlast / CoolSeconds, 0, 1));
+            material.SetShaderParameter(ScorchHeatParam, 1f - (float)Math.Clamp((sinceBlast - 0.5) / 5.0, 0, 1));
         }
     }
 

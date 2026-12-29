@@ -10,8 +10,9 @@
 //
 // The field is ONE damage VOLUME (cloud-radius sphere): the scattered meshes are cosmetic, nothing
 // is hit-detected per-mine, and an armed field damages every enemy inside by a per-tick amount SCALED
-// BY THE VICTIM'S SPEED (static mines — a fast plow-through hurts, a parked ship takes ~0). AliveMask
-// never depletes; a rate-limited MsgMineGone(reason 2) ping drives the client hit FX.
+// BY THE VICTIM'S SPEED (static mines — a fast plow-through hurts, a parked ship takes ~0). What it gives
+// wears it out, and the meshes still standing (AliveMask) show how much is left; a rate-limited
+// MsgMineGone(reason 2) ping drives the client hit FX.
 //
 // Scenarios:
 //   1. Deploy: a held DropMine drops exactly ONE field (cadence gate holds), MineAmmo -= 1 (one field
@@ -19,8 +20,11 @@
 //      inside cloud-radius of center).
 //   2. Arming: a ship moving through an unarmed field takes zero damage and triggers no FX; the first
 //      tick at/after arming it takes speed-scaled damage and a reason-2 hit-FX ping fires.
-//   3. Speed scaling: a fast pass takes more damage than a slow one and a parked ship takes ~0;
-//      AliveMask never depletes; a friendly moving through its own field takes nothing.
+//   3. Speed scaling: a fast pass takes more damage than a slow one and a parked ship takes ~0; a
+//      friendly moving through its own field takes nothing.
+//   3b. Wear: a field gives its endurance and no more, hits as hard as it has strength left, loses its
+//      mines in step (nearest the victim first), and a spent one is gone before its time. An endurance of
+//      0 never wears. Explosions wear a field too, and break up one that is nearly spent.
 //   4. Volume: every enemy inside the sphere takes damage the same tick; a friendly inside and an
 //      enemy outside cloud-radius take nothing.
 //   5. Expiry: an untouched field vanishes at ExpireAtTick with no FX pings; the change flag fires.
@@ -62,15 +66,16 @@ string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "wo
 // An unregistered sector id: a clean, boundless, asteroid-free patch of space (see MissileTest).
 const uint EmptySector = 999;
 
-Simulation BootSim(ulong seed)
+Simulation BootSim(ulong seed, Action<ContentSet>? tweak = null)
 {
     var content = ContentLoader.Load(stockPath, worldPath);
+    tweak?.Invoke(content);
     // The bomber (class 2) is tech-gated behind the `bomber` tech at match start (StrategyTest's
     // subject); this suite lays mines from bombers, so seed the tech so StartMatch unlocks class 2.
     content.Start.BaseTechs.Add("bomber");
     content.Start.BaseTechs.Add("supremacy-1"); // unlock the Enh Fighter hull (gated since Phase 4)
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
-    var sim = new Simulation(world, content);
+    var sim = new Simulation(world, content, rngSeed: 7); // seeded: where an ejected pod flies decides which mines go
     sim.PigsEnabled = false;
     sim.MinersEnabled = false; // isolate from the auto-seeded team miner (mirrors PigsEnabled)
     sim.ShieldsEnabled = false; // isolate raw mine damage from shield absorption (ShieldTest covers shields)
@@ -122,9 +127,13 @@ void PlaceMoving(Simulation.ShipSim s, Vec3 pos, Vec3 vel)
 // Spawn a bomber (team 0) as the mine layer, park it at the origin facing +Z in the empty sector, and
 // force its mine dispenser ammo/weapon-id directly (bypassing the hangar payload budget). Returns the
 // layer ship + the projected proximity-mine WeaponDef (weapon-id 7).
-(Simulation sim, Simulation.ShipSim layer, WeaponDef mineW) SetupLayer(ulong seed, byte mineAmmo)
+(Simulation sim, Simulation.ShipSim layer, WeaponDef mineW) SetupLayer(
+    ulong seed,
+    byte mineAmmo,
+    Action<ContentSet>? tweak = null
+)
 {
-    var sim = BootSim(seed);
+    var sim = BootSim(seed, tweak);
     sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassBomber);
     sim.Step();
     var layer = sim.Ships.First(s => s.OwnerClientId == 1);
@@ -242,7 +251,7 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
     );
 }
 
-// ---- 3. Speed scaling (fast > slow > parked); AliveMask never depletes; friendly is immune -------
+// ---- 3. Speed scaling (fast > slow > parked); friendly is immune ---------------------------------
 {
     // Total damage a team-1 enemy takes over 10 armed ticks while held at the field center moving at
     // `vel`. Each fresh sim uses the same seed so the field geometry matches — only speed differs.
@@ -272,29 +281,6 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
         $"speed scaling broken (fast {fast:F2}, slow {slow:F2}, parked {still:F2})"
     );
 
-    // AliveMask never depletes: a fresh field swept by a fast enemy keeps its full mask.
-    {
-        var (sim, layer, _) = SetupLayer(seed: 3, mineAmmo: 8);
-        var enemy = JoinShip(sim, 2, team: 1);
-        var field = Deploy(sim, layer);
-        ulong fieldId = field.FieldId;
-        ulong maskStart = field.AliveMask;
-        ParkAt(enemy, new Vec3(5000f, 0f, 0f));
-        while (sim.Tick < field.ArmAtTick)
-            sim.Step();
-        for (int i = 0; i < 10; i++)
-        {
-            PlaceMoving(enemy, field.Center, new Vec3(200f, 0f, 0f));
-            sim.Step();
-        }
-        var f = FindField(sim, fieldId);
-        Check(
-            f is not null && f.AliveMask == maskStart,
-            $"AliveMask never depletes as a ship plows through (mines are cosmetic, mask stays 0x{maskStart:X})",
-            $"AliveMask changed under a plow-through (was 0x{maskStart:X}, now 0x{(FindField(sim, fieldId)?.AliveMask ?? 0UL):X})"
-        );
-    }
-
     // Friendly immunity: a team-0 ship moving through its own field takes nothing and pings no FX.
     {
         var (sim2, layer2, _) = SetupLayer(seed: 33, mineAmmo: 8);
@@ -319,6 +305,132 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
             $"friendly field hit a friendly (ping={friendlyPinged}, health {friendlyStart} -> {friendly.Health})"
         );
     }
+}
+
+// ---- 3b. Wear ----------------------------------------------------------------------------------
+{
+    // Two enemies fly through the middle until the field is gone, repaired every tick so they last.
+    var (sim, layer, mineW) = SetupLayer(seed: 34, mineAmmo: 1);
+    Simulation.ShipSim[] enemies = [JoinShip(sim, 2, team: 1), JoinShip(sim, 3, team: 1)];
+    var field = Deploy(sim, layer);
+    while (sim.Tick + 1 < field.ArmAtTick)
+        sim.Step();
+
+    float vsHull = mineW.Against(sim.Content.Ships.First(s => s.ClassId == FlightModel.ClassFighter).DefenseType);
+    float given = 0f,
+        first = 0f;
+    bool inStep = true,
+        weaker = true;
+    Vec3 at = field.Center + new Vec3(0f, 30f, 0f);
+    while (sim.Minefields.Count > 0 && sim.Tick < field.ExpireAtTick)
+    {
+        float strength = field.Strength;
+        foreach (var e in enemies)
+        {
+            PlaceMoving(e, at, new Vec3(400f, 0f, 0f));
+            e.Health = 1000f;
+        }
+        sim.Step();
+        float took = enemies.Sum(e => 1000f - e.Health) / vsHull;
+        given += took;
+        first = first == 0f ? took : first;
+        weaker &= MathF.Abs(took - first * strength / mineW.MineEndurance) < 0.02f;
+        if (field.AliveMask != 0)
+            inStep &= PopCount(field.AliveMask) == (int)MathF.Ceiling(64f * field.Strength / mineW.MineEndurance);
+    }
+    Check(
+        sim.Minefields.Count == 0 && sim.Tick < field.ExpireAtTick && sim.Events.MinefieldsChanged,
+        $"a spent field is gone before its time (tick {sim.Tick} of {field.ExpireAtTick})",
+        $"fields left {sim.Minefields.Count}, tick {sim.Tick}, expires {field.ExpireAtTick}, strength {field.Strength}"
+    );
+    Check(
+        given <= mineW.MineEndurance && given > mineW.MineEndurance - 2f,
+        $"it gave its endurance and no more ({given} of {mineW.MineEndurance}), shared by the ships in it",
+        $"it gave {given} of {mineW.MineEndurance}"
+    );
+    Check(weaker, "it hits as hard as it has strength left", "its damage doesn't follow its strength");
+    Check(inStep, "its mines go in step with its strength", "the mines left don't match its strength");
+}
+{
+    var (sim, layer, _) = SetupLayer(seed: 34, mineAmmo: 1);
+    var enemy = JoinShip(sim, 2, team: 1);
+    var field = Deploy(sim, layer);
+    while (sim.Tick + 1 < field.ArmAtTick)
+        sim.Step();
+    Vec3 vel = new Vec3(400f, 0f, 0f);
+    Vec3 at = field.Center + new Vec3(0f, 30f, 0f);
+    for (int i = 0; i < 60; i++)
+    {
+        PlaceMoving(enemy, at - vel * FlightModel.Dt, vel); // it is at `at` when the field looks
+        enemy.Health = 1000f;
+        sim.Step();
+    }
+    var byDistance = Enumerable.Range(0, 64).OrderBy(i => (field.MinePos[i] - at).Length()).ToList();
+    int gone = 64 - PopCount(field.AliveMask);
+    var wentFirst = byDistance.Where(i => (field.AliveMask >> i & 1) == 0).ToHashSet();
+    int expected = byDistance.Take(gone).Count(wentFirst.Contains);
+    Check(
+        gone > 5 && expected >= gone - 1, // the last one may be a tie within the ship's drift
+        $"the mines nearest the victim go first ({gone} gone)",
+        $"{gone} gone, of which {expected} are the nearest {gone}"
+    );
+}
+{
+    var (sim, layer, mineW) = SetupLayer(seed: 35, mineAmmo: 1, c =>
+        c.Weapons.First(w => w.WeaponId == 7).MineEndurance = 0f
+    );
+    var enemy = JoinShip(sim, 2, team: 1);
+    var field = Deploy(sim, layer);
+    ulong mask = field.AliveMask;
+    while (sim.Tick + 1 < field.ExpireAtTick)
+    {
+        PlaceMoving(enemy, field.Center, new Vec3(400f, 0f, 0f));
+        enemy.Health = 1000f;
+        sim.Step();
+    }
+    Check(
+        field.AliveMask == mask && enemy.Health < 1000f,
+        "without an endurance a field never wears out",
+        $"mask {field.AliveMask:X}, was {mask:X}; the ship has {enemy.Health}"
+    );
+}
+{
+    // An Anti-Base missile of the layer's own side goes off in the field, coasting out at the end of its flight or
+    // on the enemy parked there. The enemy stands still, so only the explosions wear the field.
+    var (sim, layer, mineW) = SetupLayer(seed: 36, mineAmmo: 1);
+    var enemy = JoinShip(sim, 2, team: 1);
+    var field = Deploy(sim, layer);
+    var missile = sim.Content.Weapons.First(w => w.WeaponId == 5);
+    int blasts = 0;
+    float before = field.Strength;
+    List<float> left = [];
+    layer.LockProgress = 0;
+    while (sim.Minefields.Count > 0 && sim.Tick < field.ExpireAtTick - 1 && blasts < 40)
+    {
+        ParkAt(enemy, field.Center);
+        enemy.Health = 10000f;
+        ParkAt(layer, field.Center - new Vec3(0f, 0f, 150f));
+        layer.MissileAmmo = 5;
+        layer.LastMissileTick = 0;
+        layer.HeldInput = new ShipInputState { Firing2 = true };
+        sim.Step();
+        foreach (var g in sim.Events.MissileGone.Where(g => g.reason == 1))
+        {
+            blasts++;
+            left.Add(field.Strength);
+        }
+    }
+    float once = mineW.MineEndurance * MathF.Exp(-missile.BlastPower / mineW.MineEndurance);
+    Check(
+        left.Count > 1 && MathF.Abs(left[0] - once) < 0.1f && before == mineW.MineEndurance,
+        $"an explosion in a field wears it by its splash ({before} -> {left.FirstOrDefault()})",
+        $"after {blasts} blasts: {string.Join(", ", left)}, expected {once} after the first"
+    );
+    Check(
+        sim.Minefields.Count == 0 && left[^1] > 1f && left[^1] < 0.25f * mineW.MineEndurance,
+        $"and one that is down to a quarter breaks it up for good (after {blasts})",
+        $"fields left {sim.Minefields.Count} after {blasts} blasts: {string.Join(", ", left)}"
+    );
 }
 
 // ---- 4. Volume (everyone inside is hit; friendly-in and enemy-out are spared) -------------------
@@ -437,8 +549,8 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
     var healthTL = new List<(float, float)>();
     for (int i = 0; i < minePos.Length; i++)
     {
-        // Move the enemy through the field center so speed-scaled damage actually accrues — the
-        // AliveMask stays full (cosmetic) while the health timeline exercises the damage path.
+        // Move the enemy through the field center so speed-scaled damage actually accrues, and the
+        // field wears.
         PlaceMoving(enemy, field.Center, new Vec3(150f, 0f, 0f));
         sim.Step();
         maskTL.Add(FindField(sim, fieldId)?.AliveMask ?? 0UL);

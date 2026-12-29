@@ -12,7 +12,7 @@ using StellarAllegiance.Shared;
 //  via Load(); there is no database and no compile-time fallback.
 //
 //  Determinism: TryGetStats rebuilds the SAME shared ShipStats the server derives
-//  (ShipStats.FromDef(hull, equipped afterburner)), so the client's prediction and the
+//  (ShipStats.FromDef(hull, equipped afterburner, team multipliers)), so the client's prediction and the
 //  server's authority integrate bit-identically. There is deliberately NO compile-time
 //  tuning fallback: a def the client doesn't have yet makes the getter return false and the
 //  caller GUARDS (holds authority, doesn't predict) rather than flying stale baked numbers.
@@ -43,11 +43,14 @@ public partial class DefRegistry : Node, IShipCostSource
     // the same per-charge refill and load time. Null until the defs arrive (or content with no pack).
     private CargoItemDef? _ammoPackItem;
 
-    // Derived ShipStats memo keyed by (def id, equipped afterburner id): ShipStats.Create runs an
-    // Exp() — too costly to repeat per-ship per-tick — and a match only ever sees a handful of
-    // hull × booster pairs (the server memoizes the same key). Pure function of the defs, so it
+    // Derived ShipStats memo keyed by (def id, equipped afterburner id, team multipliers): ShipStats.Create
+    // runs an Exp() — too costly to repeat per-ship per-tick — and a match only ever sees a handful of
+    // combinations (the server memoizes the same key). Pure function of the defs and the key, so it
     // never breaks determinism; cleared whenever the defs are reloaded.
-    private readonly Dictionary<(byte DefId, ushort Afterburner), ShipStats> _statsCache = [];
+    private readonly Dictionary<(byte DefId, ushort Afterburner, FlightBoost Boost), ShipStats> _statsCache = [];
+
+    // Guns with a team's range research applied (TeamGun), so a bolt doesn't build a def per shot. Same lifetime.
+    private readonly Dictionary<(uint Weapon, float Speed, float Life), WeaponDef> _boostedGuns = [];
     private readonly Dictionary<byte, List<(HardpointDef hp, WeaponDef? weapon)>> _slotsCache = [];
 
     // Cached method-group delegates for the shared rules' def lookups (a method group converts to a
@@ -92,6 +95,7 @@ public partial class DefRegistry : Node, IShipCostSource
         _equipmentById.Clear();
         _ammoPackItem = null;
         _statsCache.Clear();
+        _boostedGuns.Clear();
         _slotsCache.Clear();
         foreach (var s in ships)
             _ships[s.ClassId] = s;
@@ -208,30 +212,46 @@ public partial class DefRegistry : Node, IShipCostSource
 
     // ---- Ship flight stats ------------------------------------------------
 
-    // Build the shared ShipStats for one ship — its hull's authored flight block plus the
-    // afterburner part it actually CARRIES — bit-identical to the server's per-ship Stats, since
-    // both run ShipStats.FromDef(hull, afterburner) on the same bits. A pod resolves to PodClassId
+    // Build the shared ShipStats for one ship — its hull's authored flight block, the afterburner part
+    // it actually CARRIES and its team's multipliers — bit-identical to the server's per-ship Stats, since
+    // both run ShipStats.FromDef(hull, afterburner, boost) on the same bits. A pod resolves to PodClassId
     // (no slots: no afterburner). `equipIds` = the ship's effective equipment by slot (null = the
     // hull's DefaultEquipment — pass null for any ship absent from the loadout table). No default
-    // argument, like FromDef: every caller decides which parts the ship flies. False until the def
-    // arrives, or while an equipped part's def is missing — the caller guards rather than flying
-    // baked defaults.
-    public bool TryGetStats(byte classId, bool isPod, ushort[]? equipIds, out ShipStats stats)
+    // argument, like FromDef: every caller decides which parts the ship flies. False until the def and the
+    // team's multipliers arrive, or while an equipped part's def is missing — the caller guards rather
+    // than flying baked defaults.
+    public bool TryGetStats(
+        byte team,
+        byte classId,
+        bool isPod,
+        ushort[]? equipIds,
+        TeamStateStore teams,
+        out ShipStats stats
+    )
     {
         byte defId = isPod ? PodClassId : classId;
         if (
-            !_ships.TryGetValue(defId, out var hull)
+            !teams.HasAttributes(team)
+            || !_ships.TryGetValue(defId, out var hull)
             || !EquipmentSet.TryResolve(hull, isPod ? null : equipIds, EquipmentLookup, out var parts)
         )
         {
             stats = default;
             return false;
         }
-        var key = (defId, parts.Afterburner?.EquipmentId ?? EquipmentDef.NoEquipment);
+        var boost = teams.FlightBoostOf(team);
+        var key = (defId, parts.Afterburner?.EquipmentId ?? EquipmentDef.NoEquipment, boost);
         if (!_statsCache.TryGetValue(key, out stats))
-            _statsCache[key] = stats = ShipStats.FromDef(hull, parts.Afterburner);
+            _statsCache[key] = stats = ShipStats.FromDef(hull, parts.Afterburner, boost);
         return true;
     }
+
+    // The ship's full hull: its def's × the team's live MaxArmorShip attribute, as Simulation.HullFor. 0 until
+    // the def arrives.
+    public float MaxHull(byte team, byte classId, bool isPod, TeamStateStore teams) =>
+        _ships.TryGetValue(isPod ? PodClassId : classId, out var hull)
+            ? hull.MaxHull * teams.TeamAttr(team, TeamStateStore.AttrMaxArmorShip)
+            : 0f;
 
     // ---- Equipment (equipment PR; empty until MsgDefs lands — callers guard) ----
 
@@ -472,6 +492,20 @@ public partial class DefRegistry : Node, IShipCostSource
     }
 
     public WeaponDef? GetWeapon(uint weaponId) => _weapons.TryGetValue(weaponId, out var w) ? w : null;
+
+    // A gun as `team` fires it, range upgrades included (WeaponRules.Boosted): the client half of
+    // Simulation.TeamGun. Whatever draws, predicts or aims a shot must resolve its gun through this.
+    public WeaponDef TeamGun(byte team, WeaponDef w, TeamStateStore teams)
+    {
+        float speed = teams.TeamAttr(team, TeamStateStore.AttrAmmoSpeed);
+        float life = teams.TeamAttr(team, TeamStateStore.AttrEnergyLifespan);
+        if (speed == 1f && life == 1f)
+            return w;
+        var key = (w.WeaponId, speed, life);
+        if (!_boostedGuns.TryGetValue(key, out var gun))
+            _boostedGuns[key] = gun = w.Boosted(speed, life);
+        return gun;
+    }
 
     // The DISPLAY application of the shared weapon-tier succession rule (shared/WeaponTier.cs): a
     // saved/authored Gat Gun 1 reads as Gat Gun 2 once gat-2 is researched, because that is what

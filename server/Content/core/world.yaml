@@ -74,6 +74,8 @@ ai:
   threat-bomber-bonus: 2.0 # extra threat score for Bomber-class enemies
   wander-period-seconds: 60   # before a pig re-rolls its wander sector
   bomber-respawn-seconds: 15  # cooldown before a team's bomber relaunches
+  boost-close-seconds: 2    # a chasing drone afterburns while reaching gun range would take longer than this; lower = more overshoot
+  probe-gate-clearance: 300 # how far from a gate a scout drops its probe (probes are solid)
   # Per-slot aiming skill spread: lead accuracy, turn snappiness, residual wobble.
   turn-gain-min: 2.2
   turn-gain-max: 4.4
@@ -115,6 +117,20 @@ ai:
   dock-facing-dot: 0.995       # Align -> Creep: nose-onto-door facing threshold
   dock-roll-tol: 0.10          # Align -> Creep: |localUp.X| roll-alignment tolerance
 
+# AI commander: runs a side with no pilots while PIGs are on (/pigs on, or SIM_PIGS=1). It scouts,
+# buys miners, builds bases, researches and sends its drones to defend and attack, under the same
+# prices and limits as a human commander. It hands over the moment a player joins the side, unless the
+# server gives it every side (--ai-commanders, SIM_AI_COMMANDERS=1, or /aicommanders on).
+ai-commander:
+  think-seconds: 2             # between decisions; at most one purchase each time
+  takeover-seconds: 15         # a side must stay empty this long first (a dropped player keeps the credits)
+  target-miners: 3             # miners it works up to (mining.max-miners-per-team still caps it)
+  max-outposts: 2              # forward bases it builds
+  reinforce-seconds: 30        # before a lost drone relaunches on its side
+  attack-after-seconds: 480    # match time before the first attack wave (it also needs the Bomber researched); the bomber stays home until then
+  attack-min-drones: 3         # live scouts + fighters needed to start a wave
+  attack-cooldown-seconds: 120 # regroup time after a wave loses its bomber
+
 # Collision damage + sector-boundary hazard (kinematics stay in the shared CollisionConfig —
 # the client predicts bounces; damage is server-only).
 combat:
@@ -127,6 +143,9 @@ combat:
   boundary-max-dps: 60
   mine-speed-ref: 40               # closing speed a minefield deals full authored DPS at; scales speed/ref
   mine-max-speed-mult: 2.5         # cap on the minefield speed multiplier (a near-static ship takes ~0)
+  rock-defense-type: asteroid      # the damage.yaml column asteroids take damage by; a weapon with no damage type never hurts one
+  rock-hit-points: 11              # damage an asteroid takes before it breaks up, per unit of its spawn radius (Allegiance: 5, on rocks 4x our size)
+  he3-rock-hit-points: 22          # the same for a helium-3 rock (Allegiance: about 22)
 
 # Warp gates, docking, escape pods, economy cadence, match flow.
 mechanics:
@@ -172,7 +191,7 @@ salvage:
 # Ripcord: the emergency jump. A pilot picks a sector, the server picks a receiver there (a station or
 # deployed probe with the ripcord ability), the ship drifts for a countdown, then appears at it.
 # Countdown = base-delay-seconds × the hull's ripcord-multiplier (hulls.yaml) × the receiver's
-# ripcord-multiplier (or the default for its kind below) × the team's ripcord-time attribute.
+# ripcord-multiplier (or the default for its kind below) ÷ the team's ripcord-time attribute.
 # Server-side only, except min-distance (streamed).
 ripcord:
   enabled: true              # false refuses every ripcord request
@@ -199,22 +218,23 @@ ripcord:
 seeding:
   field-fill-frac: 0.9       # disc radius as a fraction of the sector radius
   field-flatten: 0.1         # disc half-thickness as a fraction of its radius (shallow)
-  field-area-density: 4.5e-6 # field rocks per unit² of disc footprint (at asteroid-density 1)
-  field-rock-min: 8
-  field-rock-max: 55
+  field-area-density: 2.6e-6 # field rocks per unit² of disc footprint (at asteroid-density 1)
+  field-rock-min: 40         # rock radius (Allegiance's 200 to 400 would be 74 to 148 at the size of our ships)
+  field-rock-max: 100        # no rock may pass 190, special-rock-radius-mult included (the loader refuses it)
   belt-inner-frac: 0.25      # belt inner radius / sector radius
   belt-outer-frac: 0.95      # belt outer radius / sector radius
   belt-flatten: 0.13         # belt half-thickness / sector radius (shallow)
-  belt-area-density: 2.4e-5  # belt rocks per unit² of annulus (at asteroid-density 1)
-  belt-rock-min: 6
-  belt-rock-max: 40
+  belt-area-density: 1.4e-5  # belt rocks per unit² of annulus (at asteroid-density 1)
+  belt-rock-min: 40
+  belt-rock-max: 100
   rock-size-skew: 1.8        # power-law size skew (> 1 biases toward small rocks)
   base-inner-frac: 0.14      # garrison radial band, as fractions of the sector radius
   base-outer-frac: 0.30
   base-y-jitter: 80          # garrison vertical jitter (y drawn in ± half this)
-  rock-min-gap: 8            # min surface-to-surface gap between any two rocks (0 = allow overlap)
+  rock-min-gap: 60           # min surface-to-surface gap between any two rocks (0 = allow overlap)
   base-clearance: 250        # min gap between a rock's surface and a base's collision sphere (0 = off)
   aleph-min-gap: 2400         # min centre-to-centre gap between two gate mouths in ONE sector (0 = off)
+  aleph-rock-clearance: 150  # min gap between a rock's surface and a gate mouth (0 = off)
   he3-per-sector: 4          # guaranteed He3 rocks per ordinary (non-home) sector
   he3-per-home-sector: 2     # a team's HOME (garrison) sector is leaner: exactly 2 He3 rocks
   special-per-sector: 1      # RARE special rocks per sector; everything else is common Regolith
@@ -224,7 +244,7 @@ seeding:
   # map may override this PER SECTOR (sectors[].special-weights) to guarantee/bias a class — e.g.
   # carbonaceous:1 silicon:0 uranium:0 forces Carbonaceous (the class the Supremacy Center builds on).
   # special-weights: { carbonaceous: 1, silicon: 1, uranium: 1 }
-  special-rock-radius-mult: 3 # landmark sizing for the rare specials (1 = no change)
+  special-rock-radius-mult: 1.6 # landmark sizing for the rare specials (1 = no change)
   special-edge-margin: 200    # keep a special rock's (oversized) surface ≥ this far inside the sector edge (0 = off)
 
 # Mining + ore economy: how the AI miner economy is tuned and how much ore a He3 rock holds (which
@@ -240,7 +260,7 @@ mining:
   credits-per-ore-unit: 1     # team credits granted per ore unit offloaded at base
   offload-delay-seconds: 5      # dwell after an offload before the miner relaunches
   ore-capacity-min: 8000        # per-He3-rock capacity FLOOR (a min-size rock; the hard clamp lower bound)
-  ore-capacity-max: 32000       # per-He3-rock capacity CEILING (a max-size rock); midpoint ~20000 vs the 2000-unit miner hold
+  ore-capacity-max: 22000       # per-He3-rock capacity CEILING (a max-size rock); the average is ~11500 vs the 2000-unit miner hold
   shrink-floor-frac: 0.4        # a fully-mined rock shrinks toward this fraction of its spawn radius
   miner-standoff: 50            # harvest range from a target rock's surface, world units
   retreat-health-frac: 0.8      # hull fraction below which a miner abandons mining and returns to base
@@ -257,7 +277,7 @@ constructor:
   approach-speed: 8             # creep speed standoff -> surface contact, world units/second
   sink-speed: 3                 # creep speed surface contact -> embedded, world units/second
   standoff: 60                  # extra reach past the rock surface where ToRock "arrives" (align shell)
-  sink-depth-frac: 0.65         # embed depth: fraction of the rock radius below the surface
+  sink-depth-frac: 0.3          # embed depth: fraction of the rock radius below the surface
   sink-backstop-seconds: 30     # force the build to start if the embed creep stalls this long
 
 # Build pipeline: the PER-GARRISON order queue shared by constructor AND miner purchases from the

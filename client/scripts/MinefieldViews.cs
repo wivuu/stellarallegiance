@@ -12,7 +12,8 @@ using StellarAllegiance.Shared;
 //  A field is a single MultiMeshInstance3D of the mine model (assets/mines/<ModelName>.glb, e.g.
 //  prox-mine) — one draw call for up to 64 mine meshes. The mesh instances are COSMETIC only: the
 //  server treats the whole field as one damage volume (see server StepMines / DamageFieldVolume),
-//  so nothing is ever hit-detected here and the meshes never individually pop. Each mesh's local
+//  so nothing is ever hit-detected here. A field that wears out loses its meshes one by one
+//  (AliveMask), which shows how much of it is left. Each mesh's local
 //  offset is regenerated from the field Seed via the shared MinefieldLayout.Positions (the exact
 //  generator the server uses), so no per-mine position is ever sent; a deterministic per-instance
 //  rotation (seed-keyed) gives the cloud variety without popping on a resync. A field self-frees on
@@ -50,6 +51,7 @@ public partial class MinefieldViews : Node3D
         public Vector3[] FinalOrigins = null!;
         public Basis[] Bases = null!;
         public float DeployElapsed = -1f; // seconds into the expand; < 0 = not animating / done
+        public ulong AliveMask; // the mines still drawn
         public float[]? DeployBuf; // MultiMesh buffer reused across the deploy frames (null when idle)
     }
 
@@ -70,12 +72,11 @@ public partial class MinefieldViews : Node3D
             // Live field: just refresh the self-free countdown (fields stream on a coarse keepalive).
             existing.SecondsLeft = row.ExpireAtTick > serverTick ? (row.ExpireAtTick - serverTick) * FlightModel.Dt : 0f;
             existing.Sector = (int)row.SectorId; // stays constant for a field's life, but keep it authoritative
+            DropMines(existing, row.AliveMask);
             return;
         }
 
-        // Mine count = highest set bit + 1 (AliveMask begins contiguous from bit 0). The server keeps
-        // it full for the field's life, so this is the cosmetic mesh count.
-        int n = HighBitCount(row.AliveMask);
+        int n = Mathf.Clamp(def.MineCloudCount, 0, 64);
         bool armed = serverTick >= row.ArmAtTick;
 
         var node = BuildCloud(row, def, n, out var finalOrigins, out var bases);
@@ -90,6 +91,7 @@ public partial class MinefieldViews : Node3D
             SecondsLeft = row.ExpireAtTick > serverTick ? (row.ExpireAtTick - serverTick) * FlightModel.Dt : 0f,
             FinalOrigins = finalOrigins,
             Bases = bases,
+            AliveMask = ulong.MaxValue,
             DeployElapsed = armed ? -1f : 0f, // only a freshly-laid (un-armed) field animates open
         };
         _fields[row.FieldId] = fv;
@@ -106,12 +108,29 @@ public partial class MinefieldViews : Node3D
                 mm.SetInstanceTransform(i, new Transform3D(bases[i], finalOrigins[i] * StartFactor));
         }
 
+        DropMines(fv, row.AliveMask);
+
         // Deploy cue: a field first seen while still arming was just laid (fields discovered mid-life —
         // sector entry, reconnect — stay silent). The layer has no HUD row focus, so this is the
         // pilot's confirmation the drop happened. Sector-gated like node.Visible above: these
         // positions are sector-LOCAL, so a field laid in another sector must not sound adjacent.
         if (!armed && node.Visible)
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.DeployMine, node.Position, volumeDb: -6f);
+    }
+
+    // Take away the mines the server has cleared: shrunk to nothing, in Bases too, so the deploy animation
+    // doesn't bring them back.
+    private static void DropMines(FieldView fv, ulong alive)
+    {
+        ulong gone = fv.AliveMask & ~alive;
+        fv.AliveMask = alive;
+        for (int i = 0; i < fv.Bases.Length; i++)
+        {
+            if ((gone >> i & 1) == 0)
+                continue;
+            fv.Bases[i] = Basis.FromScale(Vector3.Zero);
+            fv.Node.Multimesh.SetInstanceTransform(i, new Transform3D(fv.Bases[i], fv.FinalOrigins[i]));
+        }
     }
 
     // Build the field's MultiMeshInstance3D: n mine meshes at their seed-regenerated local offsets,
@@ -279,18 +298,6 @@ public partial class MinefieldViews : Node3D
     {
         fv.Node.QueueFree();
         _fields.Remove(fieldId);
-    }
-
-    // Highest set bit index + 1 (== the mine count, since AliveMask begins contiguous from bit 0).
-    private static int HighBitCount(ulong mask)
-    {
-        int n = 0;
-        while (mask != 0UL)
-        {
-            n++;
-            mask >>= 1;
-        }
-        return n;
     }
 
     // Extract the mine Mesh from assets/mines/<modelName>.glb (once, cached) + the uniform scale that

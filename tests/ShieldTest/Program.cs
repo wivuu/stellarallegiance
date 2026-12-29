@@ -7,8 +7,8 @@
 // tick-by-tick. Covers: spawn capacity from the EQUIPPED shield part (equipment PR — a hull's shield
 // is its default shield part); the shield absorbs damage while it holds (hull untouched); overflow
 // spills into the hull when a hit pops the shield; the recharge delay + rate; stock continuous regen
-// (a part authoring no delay regenerates on the tick after a hit); and the per-weapon shield-damage
-// multiplier (bomber cannon = 0.5 vs shields).
+// (a part authoring no delay regenerates on the tick after a hit); and the weapon's multiplier against
+// shields (the AutoCan's 0.75). The damage table itself is tests/DamageTest.
 //
 // Stock shield parts author recharge-delay 0 (Allegiance's continuous regen), so the delay mechanic
 // needs a delay to measure: BootSim gives the FIGHTER's default shield part (shared with the scout) a
@@ -63,6 +63,8 @@ Simulation BootSim(ulong seed, bool attributes = false, bool shieldDelay = true)
     // would find no ship.
     content.Start.BaseTechs.Add("bomber");
     content.Start.BaseTechs.Add("supremacy-1");
+    foreach (var h in content.Ships.SelectMany(s => s.Hardpoints))
+        h.AcceptMask = 0; // §5 flies an AutoCan on a Scout, which no stock mount allows
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content);
     sim.PigsEnabled = false;
@@ -326,10 +328,10 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     );
 }
 
-// ---- 5. Per-weapon shield-damage multiplier (damage-type interaction) --------------------------
-// PW AutoCan 1 (weapon-id 12 — the bomber's heavy AP gun) authors shield-damage-multiplier 0.5 —
-// half-effective vs shields. Firing it from a single-barrel scout (hp0 overridden to the AutoCan) so
-// exactly one bolt lands: it must remove only 0.5*Damage from the target's shield, hull untouched.
+// ---- 5. The weapon's multiplier against shields -------------------------------------------------
+// PW AutoCan 1 (weapon-id 12 — the bomber's heavy gun) does 0.75 of its damage to a ship shield (damage.yaml).
+// Firing it from a single-barrel scout (hp0 overridden to the AutoCan) so exactly one bolt lands: it must
+// remove only that from the target's shield, hull untouched.
 {
     const uint AutoCan1 = 12;
     var sim = BootSim(seed: 5);
@@ -349,10 +351,11 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     Park(attacker, new Vec3(0f, 0f, 0f));
     Park(target, new Vec3(0f, 0f, 40f));
     var cannon = sim.Content.Weapons.First(w => w.WeaponId == AutoCan1);
+    float vsShield = cannon.VsShield(target.ShieldPart);
     Check(
-        Near(cannon.ShieldMult, 0.5f),
-        $"AutoCan 1 carries the authored shield-mult 0.5 ({cannon.ShieldMult})",
-        $"AutoCan shield-mult wrong ({cannon.ShieldMult})"
+        Near(vsShield, 0.75f),
+        $"AutoCan 1 does 0.75 of its damage to a ship shield ({vsShield})",
+        $"AutoCan against a ship shield wrong ({vsShield})"
     );
 
     float cap = ShieldCap(sim, FlightModel.ClassFighter);
@@ -367,9 +370,9 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
             hitSeen = true;
     }
     Check(
-        hitSeen && Near(target.Shield, cap - cannon.Damage * cannon.ShieldMult),
-        $"AutoCan bolt took only shieldMult*Damage from the shield ({cap} -> {target.Shield}, dmg {cannon.Damage}*{cannon.ShieldMult})",
-        $"AutoCan bolt shield damage wrong (shield {target.Shield}, expected {cap - cannon.Damage * cannon.ShieldMult}, hitSeen={hitSeen})"
+        hitSeen && Near(target.Shield, cap - cannon.Damage * vsShield),
+        $"AutoCan bolt took only that from the shield ({cap} -> {target.Shield}, dmg {cannon.Damage}*{vsShield})",
+        $"AutoCan bolt shield damage wrong (shield {target.Shield}, expected {cap - cannon.Damage * vsShield}, hitSeen={hitSeen})"
     );
     Check(
         Near(target.Health, hullBefore),
@@ -410,10 +413,11 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
         if (!Near(target.Shield, shieldBefore))
             hitSeen = true;
     }
-    float ironShieldHit = cannon.Damage * 1.1f * cannon.ShieldMult; // GunDamage ×1.10, then shield-mult
+    float vsShield = cannon.VsShield(target.ShieldPart);
+    float ironShieldHit = cannon.Damage * 1.1f * vsShield; // GunDamage ×1.10, then the shield multiplier
     Check(
         hitSeen && Near(target.Shield, cap - ironShieldHit),
-        $"Iron GunDamage ×1.10: AutoCan bolt removed {ironShieldHit:F3} shield ({cannon.Damage}×1.1×{cannon.ShieldMult})",
+        $"Iron GunDamage ×1.10: AutoCan bolt removed {ironShieldHit:F3} shield ({cannon.Damage}×1.1×{vsShield})",
         $"bolt GunDamage multiplier wrong (shield {target.Shield}, expected {cap - ironShieldHit}, hitSeen={hitSeen})"
     );
 }

@@ -196,7 +196,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     // (3) is the server sweeping the finished match out of the world — all despawn without a blast.
     // Duration of the fog lost-contact mesh fade — brief, so the ship visibly slips out of sight.
     private const byte GoneClean = 1;
-    private const byte GoneLostContact = 2;
+    public const byte GoneLostContact = 2;
     private const byte GoneMatchEnd = 3;
     private const float ContactFadeSec = 0.5f;
 
@@ -229,10 +229,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     {
         if (row.IsPod || !_nodes.TryGetValue(row.ShipId, out var node))
             return;
-        // The class's maximum, not the predictor's: that one is the health the ship had when it appeared.
-        if (!_defs.TryGetShipDef((byte)row.Class, out var def) || def.MaxHull <= 0f)
+        float max = _defs.MaxHull(row.Team, (byte)row.Class, isPod: false, _teams);
+        if (max <= 0f)
             return;
-        float hull = Mathf.Clamp(row.Health / def.MaxHull, 0f, 1f);
+        float hull = Mathf.Clamp(row.Health / max, 0f, 1f);
         HullDamage.Of(node, row.ShipId, make: HullDamage.Shows(hull))?.Observe(hull, firstSight);
     }
 
@@ -242,10 +242,12 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         && team >= 0
         && _nodes.TryGetValue(shipId, out var node)
         && node is RemoteShip target
-        && WeaponRules.Kills(
+        && _defs.TryGetShipDef(target.IsPod ? GameContent.PodClassId : (byte)target.Class, out var hull)
+        && weapon.Kills(
             weapon.Damage * power * _teams.TeamAttr((byte)team, TeamStateStore.AttrGunDamage),
-            weapon.ShieldMult,
+            target.Equipment.Shield,
             _shield.TryGetValue(shipId, out var shield) && !shield.Latch.Broken ? shield.Charge : 0f,
+            hull,
             target.Health
         );
 
@@ -1124,14 +1126,18 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             return;
 
         Node3D node;
+        long probe = FrameProbe.Now();
         if (local)
         {
             var pc = new PredictionController { Name = $"Ship_{row.ShipId}" };
             node = pc;
             _container.AddChild(pc);
             pc.AddChild(ShipModelLoader.Build(_defs, row.Class, row.IsPod, _shipMaterial(row.Team, row.IsPig)));
+            FrameProbe.Mark("..build", probe);
             ShipModelLoader.AttachEngineGlow(pc, _defs, row.Class, row.IsPod, row.Team);
+            FrameProbe.Mark("..glow", probe);
             pc.Initialize(row, _defs, _teams);
+            FrameProbe.Mark("..init", probe);
             // Seed the loadout + equipment prediction flies with, in priority order: the authoritative
             // MsgShipLoadout row when it already landed (reliable, sent the spawn tick right after
             // YouAre — it normally precedes this insert); the defaults when a table since YouAre
@@ -1193,6 +1199,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             _nodes[row.ShipId] = node;
             _sectors.SetNodeSector(node, row.SectorId);
             // Follow the local ship's sector and re-show that sector's world.
+            FrameProbe.Mark("localShip", probe);
             _warp.EnterSector(row.SectorId);
             Log.Print($"[WorldRenderer] local ship {row.ShipId} spawned (team {row.Team}, sector {row.SectorId})");
             return;
@@ -1222,6 +1229,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         // follow lands HERE on that ordering (SetRiding found no node to read a sector off).
         if (_ridingShipId == row.ShipId && LocalShip == null && row.SectorId != _sectors.LocalSector)
             EnterRiddenSector(row.SectorId);
+        FrameProbe.Mark("remoteShip", probe);
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
         if (perfMs > 2)
             Log.Print($"[perf] remote ship {row.ShipId} (class {row.Class}) insert {perfMs}ms");
@@ -1265,7 +1273,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 // spring easing across the discontinuity) and hand the cover→swap→reveal to the coordinator.
                 bool warped = newRow.SectorId != _sectors.LocalSector;
                 pc.OnAuthoritative(newRow, warped || ripcorded);
-                pc.SetMeta("sector", (int)newRow.SectorId);
+                pc.SetMeta(SectorView.SectorMeta, (int)newRow.SectorId);
                 _ripcordReveal |= ripcorded;
                 if (warped)
                     _warp.BeginWarp(newRow.SectorId, ripcorded);

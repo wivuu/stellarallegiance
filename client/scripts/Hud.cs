@@ -147,7 +147,7 @@ public partial class Hud : CanvasLayer
         // (the own hull, or the one a crew gunner rides).
         var systemRing = new SystemRing { Name = "SystemRing" };
         AddChild(systemRing);
-        systemRing.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs);
+        systemRing.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs, _net);
 
         // Always-on sector minimap, bottom-left.
         var minimap = new Minimap { Name = "Minimap" };
@@ -455,13 +455,26 @@ public partial class Hud : CanvasLayer
         {
             if (_hangar.OpenedForSpawn)
                 return; // the active ship-select can't be F4-dismissed — launch to leave
-            _hangar.QueueFree();
-            _hangar = null;
+            CloseHangar();
         }
         else
         {
             OpenHangar(forSpawn: false);
         }
+    }
+
+    // Off the screen at once, but destroyed a little later: closing it for a launch falls in the frame that also
+    // builds the ship, and its few hundred controls take a quarter of a frame to free.
+    private void CloseHangar()
+    {
+        var hangar = _hangar!;
+        _hangar = null;
+        RemoveChild(hangar);
+        GetTree().CreateTimer(0.5).Timeout += () =>
+        {
+            if (IsInstanceValid(hangar))
+                hangar.QueueFree();
+        };
     }
 
     private void OpenHangar(bool forSpawn)
@@ -638,8 +651,7 @@ public partial class Hud : CanvasLayer
         }
         else if (hangarUp && _hangar!.OpenedForSpawn && !shipInbound)
         {
-            _hangar.QueueFree();
-            _hangar = null;
+            CloseHangar();
         }
 
         // Match scoreboard lifecycle. The Active→Ended edge auto-opens the post-match board, once the
@@ -713,7 +725,7 @@ public partial class Hud : CanvasLayer
         bool firing2 =
             inputFree
             && (
-                Input.IsActionPressed("fire_secondary")
+                Input.IsActionPressed(InputNames.FireSecondary)
                 || (Input.MouseMode == Input.MouseModeEnum.Captured && Input.IsMouseButtonPressed(MouseButton.Right))
             );
         // One rising-edge blip rule for every consumable key. `pressed` is this frame's key state,
@@ -732,9 +744,9 @@ public partial class Hud : CanvasLayer
             _consumableHeld[slot] = pressed;
         }
         EmptyBlip(0, firing2, missileMount != null && _net.LocalMissileAmmo == 0);
-        EmptyBlip(1, inputFree && Input.IsActionPressed("drop_chaff"), dispensersLive && _net.LocalChaffAmmo == 0);
-        EmptyBlip(2, inputFree && Input.IsActionPressed("drop_mine"), dispensersLive && _net.LocalMineAmmo == 0);
-        EmptyBlip(3, inputFree && Input.IsActionPressed("drop_probe"), dispensersLive && _net.LocalProbeAmmo == 0);
+        EmptyBlip(1, inputFree && Input.IsActionPressed(InputNames.DropChaff), dispensersLive && _net.LocalChaffAmmo == 0);
+        EmptyBlip(2, inputFree && Input.IsActionPressed(InputNames.DropMine), dispensersLive && _net.LocalMineAmmo == 0);
+        EmptyBlip(3, inputFree && Input.IsActionPressed(InputNames.DropProbe), dispensersLive && _net.LocalProbeAmmo == 0);
 
         // Fuel-pod auto-load: the tank runs dry mid-boost, a pod is committed, and the afterburner
         // stays dead for the pod's load time. SystemRing draws the sweep; this is the cue that the

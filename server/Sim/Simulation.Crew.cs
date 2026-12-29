@@ -53,13 +53,13 @@ public sealed partial class Simulation
         public ShipSim? Ship;
     }
 
-    // One authored turret station: where it sits on the hull (the wire's seat index), what the mount
-    // accepts, the authored gun every reject falls back to, its GEOMETRY — Off is the ship-local
+    // One authored turret station: where it sits on the hull (the wire's seat index), its mount (what fits
+    // it), the authored gun every reject falls back to, its GEOMETRY — Off is the ship-local
     // muzzle offset a turret bolt leaves from, Zenith the station's outward mount normal (the
     // HardpointDef.Dir the geometry merge already flipped for a turret node), which is the axis the
     // shared TurretAim arc is measured around — and its TRAVERSE (Slew = speed cap rad/s, Accel =
     // wind-up rad/s², the streamed HardpointDef numbers the gunner's client runs the same rule on).
-    private readonly record struct TurretStation(byte HpIndex, WeaponMountKind Mount, uint WeaponId, Vec3 Off, Vec3 Zenith);
+    private readonly record struct TurretStation(byte HpIndex, HardpointDef Mount, uint WeaponId, Vec3 Off, Vec3 Zenith);
 
     // Per-class turret stations in hardpoint declaration order — the SAME order ClassTurretGuns /
     // AuthoredTurretIds / ShipSim.TurretWeaponIds / CrewShip.Seat*Ids use. Assigned in the ctor
@@ -81,7 +81,7 @@ public sealed partial class Simulation
                     (rows ??= new()).Add(
                         new TurretStation(
                             h.Index,
-                            h.Mount,
+                            h,
                             h.WeaponId,
                             new Vec3(h.OffX, h.OffY, h.OffZ),
                             new Vec3(h.DirX, h.DirY, h.DirZ)
@@ -205,7 +205,7 @@ public sealed partial class Simulation
     // ---- turret gun resolution --------------------------------------------------------------
 
     // One station's effective gun. MIRRORS the mount gate in ResolveLoadout — a pick must name a
-    // known weapon, be a BOLT gun the station's mount type accepts, and be researched by the team —
+    // known weapon, be a gun that fits the station (HardpointDef.Takes), and be researched by the team —
     // but REJECTS PER SEAT (falling back to that station's authored gun) instead of reverting the
     // whole request: a crew roster is shared state, so one bad station must not blank the others.
     // The surviving id then rides the same team-wide tier migration mounted barrels do.
@@ -218,11 +218,7 @@ public sealed partial class Simulation
         uint want = requested;
         if (want != authored)
         {
-            if (
-                !WeaponDefs.TryGetValue(want, out var w)
-                || !w.Kind.IsGun()
-                || !HardpointDef.MountAccepts(st[slot].Mount, w.Kind)
-            )
+            if (!WeaponDefs.TryGetValue(want, out var w) || !st[slot].Mount.Takes(w))
             {
                 Log.TurretPickInvalid(_log, slot, want, cls);
                 want = authored;

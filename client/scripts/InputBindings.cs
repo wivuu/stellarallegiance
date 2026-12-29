@@ -17,6 +17,7 @@ public static class InputBindings
     {
         Flight,
         Combat,
+        Targeting,
         View,
     }
 
@@ -55,10 +56,40 @@ public static class InputBindings
         new("drop_mine", "Drop Mine", Category.Combat),
         new("drop_probe", "Deploy Probe", Category.Combat),
         new("toggle_cloak", "Toggle Cloak", Category.Combat),
-        new("cycle_target", "Cycle Target", Category.Combat),
         new("engage_autopilot", "Engage Autopilot", Category.Combat),
         new("ripcord", "Ripcord / Cancel Ripcord", Category.Combat),
+        // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
+        new("cycle_target", "Cycle Target", Category.Targeting),
+        new("target_nearest", "Nearest Instead (Hold)", Category.Targeting),
+        new("target_previous", "Previous Instead (Hold)", Category.Targeting),
+        new("target_enemy", "Enemy Ship", Category.Targeting),
+        new("target_enemy_fighter", "Enemy Fighter", Category.Targeting),
+        new("target_enemy_bomber", "Enemy Bomber", Category.Targeting),
+        new("target_enemy_miner", "Enemy Miner", Category.Targeting),
+        new("target_enemy_constructor", "Enemy Constructor", Category.Targeting),
+        new("target_enemy_base", "Enemy Base", Category.Targeting),
+        new("target_friendly", "Friendly Ship", Category.Targeting),
+        new("target_friendly_fighter", "Friendly Fighter", Category.Targeting),
+        new("target_friendly_bomber", "Friendly Bomber", Category.Targeting),
+        new("target_friendly_miner", "Friendly Miner", Category.Targeting),
+        new("target_friendly_constructor", "Friendly Constructor", Category.Targeting),
+        new("target_friendly_pod", "Friendly Escape Pod", Category.Targeting),
+        new("target_friendly_base", "Friendly Base", Category.Targeting),
+        new("target_attacker", "Whoever Is Hurting Me Most", Category.Targeting),
+        new("target_reticle", "Under My Reticle", Category.Targeting),
+        new("target_order", "Target Of My Order", Category.Targeting),
+        new("target_clear", "Clear Target", Category.Targeting),
+        new("drop_order", "Drop My Order", Category.Targeting),
+        new("cycle_labels", "Labels: All / Default / Target / None", Category.Targeting),
         new("toggle_view", "Toggle View", Category.View),
+        new("look_left", "Look Left (Hold)", Category.View),
+        new("look_right", "Look Right (Hold)", Category.View),
+        new("look_back", "Look Back (Hold)", Category.View),
+        new("view_target", "Target Camera", Category.View),
+        new("view_missile", "Missile Camera", Category.View),
+        new("view_flyby", "Flyby Camera", Category.View),
+        new("view_orbit", "Orbit Camera", Category.View),
+        new("view_track", "Tracking Camera", Category.View),
         new("scope_zoom_in", "Scope / Zoom In", Category.View),
         new("scope_zoom_out", "Scope Zoom Out", Category.View),
     };
@@ -78,16 +109,23 @@ public static class InputBindings
         if (_initialized)
             return;
         _defaults = BuildDefaults();
+        // A key the player bound themselves is theirs: a default (one of a later version, say) gives way to it.
+        var taken = new HashSet<string>();
+        foreach (Action a in All)
+            if (UserPrefs.HasBinding(a.Id))
+                taken.UnionWith(UserPrefs.GetBinding(a.Id));
         foreach (Action a in All)
             RegisterEvents(a.Id, LoadOrDefault(a.Id));
         _initialized = true;
-    }
 
-    private static List<InputEvent> LoadOrDefault(string action)
-    {
-        if (UserPrefs.HasBinding(action))
-            return DecodeEvents(UserPrefs.GetBinding(action));
-        return CloneDefaults(action);
+        List<InputEvent> LoadOrDefault(string action)
+        {
+            if (UserPrefs.HasBinding(action))
+                return DecodeEvents(UserPrefs.GetBinding(action));
+            var events = CloneDefaults(action);
+            events.RemoveAll(e => Encode(e) is { } key && taken.Contains(key));
+            return events;
+        }
     }
 
     // ---- Query / describe ----------------------------------------------------
@@ -170,9 +208,10 @@ public static class InputBindings
             InputMap.ActionSetDeadzone(a.Id, UserPrefs.PadDeadzone);
     }
 
-    // Allegiance's keyboard and mouse layout; gamepad bindings go back to the defaults. Its chords and the
-    // keys our menus own have no counterpart here, so ripcord is plain R and the probe sits on B. The primary
-    // trigger has no key: the left button always fires in flight.
+    // Allegiance's keyboard and mouse layout; gamepad bindings go back to the defaults. Its Shift and Ctrl on a
+    // target key are our two held keys. Its other chords and the keys our menus own have no counterpart here, so
+    // ripcord is plain R, the probe sits on N and our own target cycle on Y. The primary trigger has no key: the
+    // left button always fires in flight.
     public static void ApplyAllegianceKeys()
     {
         EnsureInit();
@@ -188,9 +227,15 @@ public static class InputBindings
             ["afterburner"] = [K(Key.Space)],
             ["drop_chaff"] = [K(Key.Z)],
             ["drop_mine"] = [K(Key.C)],
-            ["drop_probe"] = [K(Key.B)],
+            ["drop_probe"] = [K(Key.N)],
             ["toggle_cloak"] = [K(Key.G)],
-            ["cycle_target"] = [K(Key.F)],
+            ["cycle_target"] = [K(Key.Y)],
+            ["target_nearest"] = [K(Key.Shift)],
+            ["target_previous"] = [K(Key.Ctrl)],
+            ["target_enemy"] = [K(Key.F)],
+            ["target_friendly"] = [K(Key.T)],
+            ["target_friendly_base"] = [K(Key.B)],
+            ["target_friendly_bomber"] = [K(Key.K)],
             ["engage_autopilot"] = [K(Key.P)],
             ["scope_zoom_in"] = [K(Key.KpAdd), K(Key.Apostrophe)],
             ["scope_zoom_out"] = [K(Key.KpSubtract), K(Key.Semicolon)],
@@ -372,6 +417,10 @@ public static class InputBindings
                     Key.Backslash => "\\",
                     Key.Minus => "-",
                     Key.Equal => "=",
+                    Key.Comma => ",",
+                    Key.Period => ".",
+                    Key.Slash => "/",
+                    Key.Quoteleft => "`",
                     _ => OS.GetKeycodeString(pk),
                 };
                 return string.IsNullOrEmpty(s) ? null : s.ToUpperInvariant();
@@ -463,8 +512,28 @@ public static class InputBindings
         // stick click (L3) were both unbound.
         K("toggle_cloak", Key.K);
         Pad("toggle_cloak", JoyButton.LeftStick);
+        // Targeting: Allegiance's letters where ours are free (U O I H J). Friendly fighters, bombers and
+        // constructors have no key. P stays out of it: Ctrl+P is a debug key, and Ctrl is held for Previous.
         K("cycle_target", Key.Tab);
         Pad("cycle_target", JoyButton.RightStick);
+        K("target_nearest", Key.Quoteleft);
+        K("target_previous", Key.Ctrl);
+        K("target_enemy", Key.N);
+        K("target_enemy_fighter", Key.Comma);
+        K("target_enemy_bomber", Key.O);
+        K("target_enemy_miner", Key.I);
+        K("target_enemy_constructor", Key.Key4);
+        K("target_enemy_base", Key.U);
+        K("target_friendly", Key.Y);
+        K("target_friendly_miner", Key.H);
+        K("target_friendly_pod", Key.J);
+        K("target_friendly_base", Key.Period);
+        K("target_attacker", Key.Key5);
+        K("target_reticle", Key.Key6);
+        K("target_order", Key.Key7);
+        K("target_clear", Key.Slash);
+        K("drop_order", Key.Delete);
+        K("cycle_labels", Key.F2);
         // Autopilot toggle: T on keyboard; D-pad Down on the pad (D-pad Up is Toggle View, the
         // other D-pad directions strafe, so Down is the one unused D-pad button).
         K("engage_autopilot", Key.T);
@@ -475,6 +544,17 @@ public static class InputBindings
         // View (scope zoom stays keyboard-only by default — a niche control).
         K("toggle_view", Key.V);
         Pad("toggle_view", JoyButton.DpadUp);
+        K("look_left", Key.Key8);
+        K("look_left", Key.Kp4);
+        K("look_back", Key.Key9);
+        K("look_back", Key.Kp2);
+        K("look_right", Key.Key0);
+        K("look_right", Key.Kp6);
+        K("view_target", Key.F6);
+        K("view_missile", Key.F7);
+        K("view_flyby", Key.F8);
+        K("view_orbit", Key.F10);
+        K("view_track", Key.F12); // F11 is macOS's Show Desktop
         K("scope_zoom_in", Key.Equal);
         Add("scope_zoom_in", new InputEventKey { PhysicalKeycode = Key.KpAdd });
         K("scope_zoom_out", Key.Minus);

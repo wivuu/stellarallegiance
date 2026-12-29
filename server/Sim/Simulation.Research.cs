@@ -100,6 +100,12 @@ public partial class Simulation
                         return;
                     }
                 }
+                // Once is enough: a stat upgrade that isn't tech-only would otherwise stay on offer and stack.
+                if (ts.CompletedDevs.Contains(devIndex))
+                {
+                    Events.ResearchNotices.Add((cid, $"{dev.Name} is already researched."));
+                    return;
+                }
                 // Availability = the exact offer rule the unlock gate uses (required techs/caps
                 // owned, not obsoleted, not an already-granted tech-only development).
                 bool offered = false;
@@ -269,12 +275,13 @@ public partial class Simulation
         if (!World.TeamStates.TryGetValue(team, out var ts))
             return;
         var dev = Content.Developments[devIndex];
+        ts.CompletedDevs.Add(devIndex);
         foreach (ushort t in dev.GrantedTechIdx)
             ts.OwnedTechs.Add(Content.Techs[t].Id);
         foreach (byte c in dev.GrantedCaps)
             ts.OwnedCapabilities.Add((Allegiance.Factions.Model.Capability)c);
         ResolveTeamUnlocks();
-        RecomputeTeamAttributes(); // v41: a completed dev may carry team-wide stat multipliers
+        RecomputeTeamAttributes(); // a completed dev may carry team-wide stat multipliers
         Events.TeamStateChanged = true;
         Events.ResearchTeamNotices.Add((team, $"RESEARCH COMPLETE: {dev.Name}."));
 
@@ -391,15 +398,14 @@ public partial class Simulation
         int idx = World.Bases.FindIndex(b => b.Id == baseId);
         if (idx < 0)
             return;
-        devs:
-        foreach (var dev in Content.Developments)
+        for (int d = 0; d < Content.Developments.Count; d++)
         {
-            if (dev.UpgradeScope != (byte)Allegiance.Factions.Model.UpgradeScope.All || dev.GrantedTechIdx.Length == 0)
+            var dev = Content.Developments[d];
+            if (
+                dev.UpgradeScope != (byte)Allegiance.Factions.Model.UpgradeScope.All
+                || !ts.CompletedDevs.Contains((ushort)d)
+            )
                 continue;
-            // The dev counts as completed when the team owns every tech it grants.
-            foreach (ushort t in dev.GrantedTechIdx)
-                if (t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
-                    continue devs;
             var ups = TriggeredUpgrades(dev);
             int mi = ups.FindIndex(u => u.FromType == builtType);
             if (mi >= 0)

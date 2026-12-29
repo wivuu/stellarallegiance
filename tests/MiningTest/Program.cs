@@ -379,6 +379,31 @@ WorldConfig FieldConfig(
         $"base clearance violated: {detail}"
     );
 
+    // Gates keep their distance from rocks (as spawned: a special rock grows afterwards). Without the knob
+    // some gate lands closer, so the check isn't vacuous.
+    float NearestRockToAGate(float clearance)
+    {
+        float asStocked = s.AlephRockClearance;
+        s.AlephRockClearance = clearance;
+        float nearest = float.MaxValue;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var w = MakeWorld(seed, stockCfg);
+            foreach (var g in w.Alephs)
+            foreach (var r in w.Asteroids.Where(r => r.SectorId == g.SectorId))
+                nearest = MathF.Min(nearest, (r.Pos - g.Pos).Length() - SpawnRadius(w, r.Id, r.Radius));
+        }
+        s.AlephRockClearance = asStocked;
+        return nearest;
+    }
+    float kept = NearestRockToAGate(s.AlephRockClearance),
+        unkept = NearestRockToAGate(0f);
+    Check(
+        s.AlephRockClearance > 0f && kept >= s.AlephRockClearance - 1e-2f && unkept < s.AlephRockClearance,
+        $"no rock within aleph-rock-clearance of a gate (20 seeds: nearest {kept:F0}, without the knob {unkept:F0})",
+        $"a rock is {kept:F0} from a gate, want {s.AlephRockClearance} (without the knob {unkept:F0})"
+    );
+
     // Knobs at 0 disable spacing entirely: the rock count equals the analytic area formula (no
     // rejection ever drops a rock), and the enabled stock world keeps ≳ that count too (the retry
     // loop relocates rocks instead of dropping them at stock density).
@@ -1248,7 +1273,16 @@ WorldMiningTuning LoopMining() =>
         OffloadDelaySeconds = 1f,
         MinerStandoff = 60f,
     };
-WorldSeedingTuning LoopSeeding(int he3 = 2) => new() { He3PerSector = he3 };
+
+// Small rocks, so the 500 u sector these scenarios fly in holds several.
+WorldSeedingTuning LoopSeeding(int he3 = 2) =>
+    new()
+    {
+        He3PerSector = he3,
+        FieldRockMin = 8f,
+        FieldRockMax = 55f,
+        FieldAreaDensity = 4.5e-6f,
+    };
 
 // Collect this step's miner notices (cleared per step — sample after every Step()).
 List<string> noticesSeen = new();
@@ -1305,6 +1339,36 @@ void StepAndCollect(Simulation sim)
         relaunched && sameRock,
         "after the offload delay the miner relaunched at the SAME rock (preference c)",
         $"relaunch/preference wrong (relaunched={relaunched}, sameRock={sameRock})"
+    );
+}
+
+// ---- 17b. MiningYield: the same load of ore pays more. ----
+{
+    // Credits for the first load brought home.
+    int FirstPay(float yield)
+    {
+        var w = MakeWorld(90210, FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f));
+        var sim = new Simulation(w, content);
+        sim.StartMatch();
+        var attrs = new float[Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length];
+        Array.Fill(attrs, 1f);
+        attrs[(int)Allegiance.Factions.Model.GameAttribute.MiningYield] = yield;
+        w.SetTeamAttributes(0, attrs);
+        int before = w.TeamStates[0].Credits;
+        for (int i = 0; i < 1650; i++)
+        {
+            sim.Step();
+            if (w.TeamStates[0].Credits != before)
+                return w.TeamStates[0].Credits - before;
+        }
+        return 0;
+    }
+    int plain = FirstPay(1f),
+        rich = FirstPay(1.5f);
+    Check(
+        plain > 0 && MathF.Abs(rich - plain * 1.5f) <= 1f,
+        $"mining yield +50% pays half as much again for the same load ({plain} -> {rich})",
+        $"yield pay {plain} -> {rich}"
     );
 }
 

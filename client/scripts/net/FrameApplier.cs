@@ -100,6 +100,13 @@ public sealed class FrameApplier
 
     public int HostId { get; private set; } = -1;
 
+    // What the server last told us about the ship we are on (its ShipId says which), and the order we were given.
+    public AwarenessMessage Awareness { get; private set; }
+    public PilotOrderMessage? Order { get; private set; }
+    public Dictionary<ulong, ulong> HitBy { get; } = new(); // ship → when it last hit ours (Time.GetTicksMsec)
+
+    public void DropOrder() => Order = null;
+
     // The server's standing notice (MsgServerNotice). Per CONNECTION, not per Welcome: the server
     // re-Welcomes mid-session (match start, a fog team change) without re-sending it, so it must survive
     // those - it is cleared only when a new connection attempt starts or the session is torn down.
@@ -218,6 +225,9 @@ public sealed class FrameApplier
         _salvage.Clear();
         _lastSalvageLogCount = -1;
         _localMissileLoadTick = _localChaffLoadTick = _localMineLoadTick = _localProbeLoadTick = 0;
+        Awareness = default;
+        Order = null;
+        HitBy.Clear();
     }
 
     // A fresh connect attempt (BeginConnect): forget the ship binding and the decode caches, but KEEP
@@ -318,6 +328,19 @@ public sealed class FrameApplier
                 break;
             case LobbyStateMessage.MsgId:
                 ApplyLobbyState(LobbyStateMessage.Parse(f));
+                break;
+            case AwarenessMessage.MsgId:
+                Awareness = AwarenessMessage.Parse(f);
+                break;
+            case PilotOrderMessage.MsgId:
+            {
+                var m = PilotOrderMessage.Parse(f);
+                m.Text = m.Text.ToUpperInvariant(); // as the HUD shows it
+                Order = m.TargetKind == PilotOrderMessage.KindClear ? null : m;
+                break;
+            }
+            case HitByMessage.MsgId:
+                HitBy[HitByMessage.Parse(f).AttackerId] = Time.GetTicksMsec();
                 break;
             case ServerNoticeMessage.MsgId:
             {
@@ -436,10 +459,16 @@ public sealed class FrameApplier
                 ApplyConstructorState(ConstructorStateMessage.Parse(f));
                 break;
             case RockGoneMessage.MsgId:
-                // Rocks a finished constructor base consumed. Unknown ids (still fogged) are a no-op.
-                foreach (ulong id in RockGoneMessage.Parse(f).RockIds)
+            {
+                // Rocks a finished constructor base consumed, and those shot apart. Unknown ids (still fogged) are
+                // a no-op.
+                var m = RockGoneMessage.Parse(f);
+                foreach (ulong id in m.RockIds)
                     _world.Asteroids.NetRemoveRock(id);
+                foreach (ulong id in m.BrokenIds)
+                    _world.Asteroids.NetRemoveRock(id, broken: true);
                 break;
+            }
             case ShipLoadoutMessage.MsgId:
                 ApplyShipLoadout(ShipLoadoutMessage.Parse(f));
                 break;
@@ -452,6 +481,13 @@ public sealed class FrameApplier
             case TurretsMessage.MsgId:
                 _world.Ships.ApplyTurrets(TurretsMessage.Parse(f));
                 break;
+            case ProbeShotsMessage.MsgId:
+            {
+                var m = ProbeShotsMessage.Parse(f);
+                foreach (var shot in m.Shots)
+                    _world.Bolts.SpawnProbeBolt(shot, m.Tick, m.Sector);
+                break;
+            }
             case SalvageMessage.MsgId:
                 ApplySalvage(SalvageMessage.Parse(f));
                 break;
@@ -470,6 +506,7 @@ public sealed class FrameApplier
     private void ApplyYouAre(ulong shipId)
     {
         LocalShipId = shipId;
+        HitBy.Clear();
         _ghostShipDeadline = 0; // a fresh binding supersedes any armed ghost heal
         // Make this YouAre authoritative about which node is local: forget any prior row
         // and drop a stale remote node for the same id (possible on a reconnect reclaim
@@ -725,7 +762,7 @@ public sealed class FrameApplier
             _world.Minefields.NetMinefieldGone(id);
     }
 
-    // Per-team economy (credits/score) + owned techs/caps + the resolved stat multipliers. Low-rate —
+    // Per-team economy (credits/score) + owned techs/caps + finished research + the resolved stat multipliers. Low-rate —
     // the renderer holds the latest snapshot for the HUD, the chat slash-commands and the own-ship
     // resource predictor (which derives its energy maximum from the exact attribute bits) to read.
     private void ApplyTeamState(TeamStateMessage m)
@@ -747,7 +784,8 @@ public sealed class FrameApplier
                     t.MinerCount,
                     t.MinerCap,
                     t.BuildQueueLimit,
-                    attrs
+                    attrs,
+                    t.CompletedDevs
                 )
             );
         }
@@ -795,6 +833,7 @@ public sealed class FrameApplier
         // and any ships that died/left while we were away (whose ShipGone we missed) don't linger
         // as ghosts. During the dead window itself no Welcome arrives, so the frozen world stays
         // up behind the reconnecting overlay. The first connect has nothing to reset.
+        Order = null; // it named things in the world this Welcome replaces
         if (_worldLoaded)
         {
             _world.Reset();
@@ -1213,6 +1252,12 @@ public sealed class FrameApplier
     // reason: 0 = destroyed (fiery blast), 1 = clean despawn (voluntary dock / pod rescue).
     private void ApplyShipGone(ulong shipId, byte reason)
     {
+        if (reason != ShipRenderer.GoneLostContact)
+        {
+            HitBy.Remove(shipId);
+            if (Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == shipId)
+                Order = null;
+        }
         _spareRows.Remove(shipId);
         if (_rows.Remove(shipId, out var row))
             _world.Ships.NetDeleteShip(row, reason);

@@ -271,6 +271,8 @@ public partial class ResearchTab : Control
         long sig = team + 1L + devs.Count * 131L;
         foreach (ushort t in _world!.TeamState.OwnedTechs(team))
             sig ^= (t + 1) * 2654435761L;
+        foreach (ushort d in _world.TeamState.CompletedDevs(team))
+            sig ^= (d + 3L) * 3266489917L;
         foreach (var (id, r) in _world.TeamState.AllResearch())
         {
             sig ^= unchecked((long)(id * 1000003UL));
@@ -537,10 +539,15 @@ public partial class ResearchTab : Control
             return Status.Locked;
         byte team = Team;
 
-        // done: all grants owned (tech-only devs vanish from "researchable" once granted).
+        // done: researched, or a tech-only dev whose grants the team already has (from the start, or from a
+        // station), which the server no longer offers.
         if (
-            (dev.GrantedTechIdx.Length > 0 || dev.GrantedCaps.Length > 0)
-            && _world.TeamState.HasAll(team, dev.GrantedTechIdx, dev.GrantedCaps)
+            _world.TeamState.HasCompleted(team, idx)
+            || (
+                dev.TechOnly
+                && (dev.GrantedTechIdx.Length > 0 || dev.GrantedCaps.Length > 0)
+                && _world.TeamState.HasAll(team, dev.GrantedTechIdx, dev.GrantedCaps)
+            )
         )
             return Status.Done;
         // in-progress / on-deck at any friendly base.
@@ -619,8 +626,8 @@ public partial class ResearchTab : Control
         foreach (ushort t in dev.GrantedTechIdx)
             names.Add(_defs!.GetTech(t)?.Name ?? $"TECH {t}");
 
-        // Team-wide stat multipliers this dev grants (v41), as readable signed-percent effect lines
-        // ("Gun damage +10%"). Slice devs carry none ⇒ dormant, but wired for a faction that authors them.
+        // Team-wide stat multipliers this dev grants, as readable signed-percent effect lines
+        // ("Gun damage +10%").
         foreach (var m in dev.Attributes)
             names.Add($"{AttrName(m.Attr)} {SignedPercent(m.Mult)}");
 
@@ -660,26 +667,35 @@ public partial class ResearchTab : Control
     }
 
     // Readable name for a GameAttribute wire byte (order mirrors the factions library GameAttribute enum,
-    // shared/AttrMod carries the byte). Only the attributes a dev can plausibly carry are named; anything
-    // else falls back to a generic label so a future faction never renders a blank line.
+    // shared/AttrMod carries the byte). An unknown byte falls back to a generic label.
     private static string AttrName(byte attr) =>
         attr switch
         {
             0 => "Top speed",
             1 => "Thrust",
             2 => "Turn rate",
+            3 => "Turn acceleration",
             4 => "Station armor",
+            5 => "Station repair",
             6 => "Station shield",
+            7 => "Station shield recharge",
             8 => "Ship armor",
             9 => "Ship shield",
+            10 => "Ship shield recharge",
             11 => "Scan range",
-            12 => "Signature",
+            12 => "Stealth", // Signature divides how far off the team is seen, so more is quieter
             13 => "Max energy",
+            14 => "Ammo gun range",
+            15 => "Energy gun range",
+            16 => "Missile turn rate",
             17 => "Mining rate",
             18 => "Mining yield",
             19 => "Mining capacity",
+            20 => "Ripcord speed",
             21 => "Gun damage",
             22 => "Missile damage",
+            23 => "Research cost",
+            24 => "Research time",
             _ => $"Attr {attr}",
         };
 
@@ -848,8 +864,8 @@ public partial class ResearchTab : Control
                 "▲ COMMANDER AUTHORIZATION REQUIRED",
                 ButtonVariant.Danger,
                 null,
-                HasCommander(Team)
-                    ? "Only the commander can authorize research."
+                _net?.AiCommandsMyTeam ?? false
+                    ? "The AI commander runs this team and picks its research."
                     : "Only the team commander can authorize research.",
                 DesignTokens.Warn
             );
@@ -976,10 +992,6 @@ public partial class ResearchTab : Control
             return "— superseded";
         return "an unmet requirement";
     }
-
-    // Whether `team` currently has a commander assigned at all (GameNetClient exposes only the
-    // commander's client id — no friendly name is guaranteed, so callers inline their own copy).
-    private bool HasCommander(byte team) => (_net?.CommanderIdOf(team) ?? -1) >= 0;
 
     private static (string, StatusPill.Kind, bool) PillFor(Status s) =>
         s switch

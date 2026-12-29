@@ -2,6 +2,9 @@
 # width→projectile-radius (the per-weapon fire-interval/life ticks live on the weapon, in the
 # tick domain, to avoid seconds→tick rounding drift).
 #
+# damage-type names the shot's row in damage.yaml: what `power` is multiplied by against each kind of armor and
+# shield. Left out = the same against everything.
+#
 # Iron Coalition gun line (Phase 2, PCore014.igc). Anchors (plan Adaptation §3 + Phase-2 brief):
 #   - DAMAGE: per-gun DPS preserves the IGC DPS ratio vs PW Gat Gun 1, anchored at our Gat 1 =
 #     10 dmg / 6 ticks = 50 dmg/s. IGC DPS = |proj power| / dtimeBurst. Our conversion:
@@ -33,6 +36,7 @@ projectiles:
   - id: gat-bolt-1
     name: Gat Bolt 1
     power: 10.0     # 50 dmg/s × 6/30
+    damage-type: gat
     speed: 200
     width: 1
     bolt:
@@ -46,6 +50,7 @@ projectiles:
   - id: gat-bolt-2
     name: Gat Bolt 2
     power: 12.5     # 62.5 dmg/s × 6/30
+    damage-type: gat
     speed: 200
     width: 1
     bolt:
@@ -59,6 +64,7 @@ projectiles:
   - id: gat-bolt-3
     name: Gat Bolt 3
     power: 15.6     # 78.1 dmg/s × 6/30
+    damage-type: gat
     speed: 200
     width: 1
     bolt:
@@ -74,6 +80,7 @@ projectiles:
   - id: minigun-bolt-1
     name: Mini-Gun Bolt 1
     power: 13.0     # 78.1 dmg/s × 5/30
+    damage-type: mini-gun
     speed: 167
     width: 1
     bolt:
@@ -89,6 +96,7 @@ projectiles:
   - id: minigun-bolt-2
     name: Mini-Gun Bolt 2
     power: 16.7     # 100.2 dmg/s × 5/30
+    damage-type: mini-gun
     speed: 167
     width: 1
     bolt:
@@ -104,6 +112,7 @@ projectiles:
   - id: minigun-bolt-3
     name: Mini-Gun Bolt 3
     power: 20.4     # 122.1 dmg/s × 5/30
+    damage-type: mini-gun
     speed: 167
     width: 1
     bolt:
@@ -121,6 +130,7 @@ projectiles:
   - id: autocan-bolt-1
     name: AutoCan Bolt 1
     power: 30.7     # 184.3 dmg/s × 5/30
+    damage-type: autocan
     speed: 333
     width: 1
     bolt:
@@ -136,6 +146,7 @@ projectiles:
   - id: autocan-bolt-2
     name: AutoCan Bolt 2
     power: 38.9     # 233.2 dmg/s × 5/30
+    damage-type: autocan
     speed: 333
     width: 1
     bolt:
@@ -151,6 +162,7 @@ projectiles:
   - id: autocan-bolt-3
     name: AutoCan Bolt 3
     power: 48.6     # 291.6 dmg/s × 5/30
+    damage-type: autocan
     speed: 333
     width: 1
     bolt:
@@ -174,6 +186,7 @@ projectiles:
   - id: nanite-bolt-1
     name: Nanite Bolt 1
     power: 70.3     # 140.6 HP/s × 15/30 (heal, not damage)
+    damage-type: nanite
     speed: 133
     width: 1
     bolt:
@@ -191,6 +204,7 @@ projectiles:
   - id: nanite-bolt-2
     name: Nanite Bolt 2
     power: 93.8     # 187.5 HP/s × 15/30
+    damage-type: nanite
     speed: 133
     width: 1
     bolt:
@@ -208,6 +222,7 @@ projectiles:
   - id: nanite-bolt-3
     name: Nanite Bolt 3
     power: 117.2    # 234.4 HP/s × 15/30
+    damage-type: nanite
     speed: 133
     width: 1
     bolt:

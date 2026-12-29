@@ -11,6 +11,8 @@ using Godot;
 // grit at speed without cluttering the view.
 public partial class DustField : Node3D
 {
+    private static readonly StringName FadeParam = "fade";
+
     private const float BoxHalf = 90f; // tight, so that motes are near enough to slide past noticeably
     private const int Count = 1400; // in the thickest dust
     private const float ClearShare = 90f / Count; // of them in clear space
@@ -93,7 +95,7 @@ public partial class DustField : Node3D
         _motes.Visible = _fade > 0.001f;
         if (!_motes.Visible)
             return;
-        _mat.SetShaderParameter("fade", _fade);
+        _mat.SetShaderParameter(FadeParam, _fade);
 
         // Centred on the ship, nudged along its FACING (which is where the chase camera looks) so dust always
         // fills the view whichever way the ship is translating.

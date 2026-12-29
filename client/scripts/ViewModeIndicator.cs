@@ -1,8 +1,8 @@
 using Godot;
 using StellarAllegiance.Ui;
 
-// Transient "VIEW FPV / VIEW 3RD" readout that flashes briefly whenever the camera flips between
-// first and third person, then fades out — just enough feedback to confirm the toggle without
+// Transient "VIEW FPV / 3RD / TARGET / MISSILE / FLYBY / ORBIT / TRACKING" readout that flashes briefly
+// whenever the player changes the view, then fades out — just enough feedback to confirm the toggle without
 // leaving chrome on screen during flight. A pure overlay: reads CameraRig's published view-mode
 // statics and draws a mono tag/value chip on a dark scrim, matching the ZoomView readout style
 // (DesignTokens + UiFonts.Mono, per DESIGN.md). Wired up by the Hud like the other overlays.
@@ -44,7 +44,7 @@ public partial class ViewModeIndicator : Control
         const int size = 13;
         Font font = UiFonts.Mono;
         const string tag = "VIEW";
-        string value = CameraRig.ViewIsFirstPerson ? "FPV" : "3RD";
+        string value = CameraRig.ViewLabel;
         float tagW = font.GetStringSize(tag + " ", HorizontalAlignment.Left, -1, size).X;
         float totalW = font.GetStringSize(tag + " " + value, HorizontalAlignment.Left, -1, size).X;
 

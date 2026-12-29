@@ -26,6 +26,8 @@ const uint GatGun1 = 0;
     var content = ContentLoader.Load(stockPath, worldPath);
     content.Start.BaseTechs.Add("supremacy-1"); // the Enh Fighter
     content.Start.BaseTechs.Add("shipyard-1"); // the Rail Gun
+    foreach (var h in content.Ships.SelectMany(s => s.Hardpoints))
+        h.AcceptMask = 0; // the fighter stands in for the Devastator, whose bow mount is the only one that takes it
     var sim = new Simulation(
         new World(7, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships),
         content,

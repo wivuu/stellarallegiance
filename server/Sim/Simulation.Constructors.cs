@@ -89,7 +89,7 @@ public sealed partial class Simulation
     // completion tick to a vision-worker-quiescent boundary. The vision worker reads the rock grid
     // lock-free as "immutable", so mutating it mid-compute would race it — CommitPendingRockRemovals
     // drains this only when the worker is joined (fog on: the VisionStep join; fog off: no worker).
-    private readonly List<ulong> _pendingRockRemovals = new();
+    private readonly List<(ulong id, bool broken)> _pendingRockRemovals = new();
 
     // Buy queue: (team, stationTypeId, launchBaseId). Drained under _qLock in DrainQueues.
     private readonly Queue<(byte Team, byte StationType, ulong LaunchBase)> _constructorBuyQueue = new();
@@ -546,7 +546,7 @@ public sealed partial class Simulation
         // with the hull's (empty) pools — they fly no guns.
         ApplyEquipment(s, null);
         s.State.Mass = s.Stats.Mass;
-        s.Health = HullFor(s.Class);
+        s.Health = HullFor(s);
         FillPools(s);
         _ships[s.ShipId] = s;
         _order.Add(s);
@@ -567,6 +567,7 @@ public sealed partial class Simulation
         _nextConstructorId = 1;
         _rocksWithBase.Clear();
         _pendingRockRemovals.Clear();
+        _rockDamage.Clear();
     }
 
     private void KillConstructor(ShipSim s, uint tick)
@@ -695,7 +696,7 @@ public sealed partial class Simulation
         // out under it — see World.RemoveRock / MsgRockGone). The STRUCTURAL removal mutates the rock
         // grid, which the vision worker reads lock-free as immutable — so we QUEUE it and commit at a
         // worker-quiescent boundary (CommitPendingRockRemovals). rock.Pos was already read for CreateBase.
-        _pendingRockRemovals.Add(slot.TargetRockId);
+        _pendingRockRemovals.Add((slot.TargetRockId, false));
         // Grant the station's techs/capabilities to the team and re-resolve unlocks (mid-match), then
         // reveal the new base to the owning team so it appears immediately (enemies discover it by fog).
         GrantStationUnlocks(slot.Team, slot.BuildStationTypeId);
@@ -719,8 +720,8 @@ public sealed partial class Simulation
     {
         if (_pendingRockRemovals.Count == 0)
             return;
-        foreach (var id in _pendingRockRemovals)
-            World.RemoveRock(id);
+        foreach (var (id, broken) in _pendingRockRemovals)
+            World.RemoveRock(id, broken);
         _pendingRockRemovals.Clear();
     }
 

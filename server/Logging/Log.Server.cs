@@ -44,6 +44,13 @@ internal static partial class Log
     public static partial void AutostartOn(ILogger logger);
 
     [LoggerMessage(
+        EventId = 1009,
+        Level = LogLevel.Information,
+        Message = "ai-commanders on — the AI commands every team, also those with players.{Suffix}"
+    )]
+    public static partial void AiCommandersOn(ILogger logger, string suffix);
+
+    [LoggerMessage(
         EventId = 1006,
         Level = LogLevel.Information,
         Message = "map: '{Name}' ({Sectors} sector override(s)){Suffix}"

@@ -145,7 +145,7 @@ def parse_projectile(b):
     return dict(model=cstr(b[24:37]), radius=u('<f',b,o+16),
         power=u('<f',b,o+52), blastPower=u('<f',b,o+56), blastRadius=u('<f',b,o+60),
         speed=u('<f',b,o+64), lifespan=u('<f',b,o+68),
-        projID=u('<h',b,o+72), damageType=u('<B',b,o+74), width=u('<f',b,o+80))
+        projID=u('<h',b,o+72), damageType=u('<B',b,o+74), absolute=bool(b[o+75]), width=u('<f',b,o+80))
 
 def parse_station(b):
     d=parse_buyable(b); o=BUY
@@ -316,13 +316,13 @@ _A = dict(hull_speed=100.0, hull_armor=120.0, hull_mass=36.0, hull_thrust=25.0, 
 #               (cap fast turners to ~120-200 deg/s by judgment — raw conversion overshoots at our
 #               scale) | fire-interval-ticks = round(loadTime*15) (15 ticks/s is a starting anchor,
 #               judgment-adjusted per line, not a measured tick rate)
-#     mine    : power x0.15 | endurance x0.03 -> lifespan (seconds) | radius x0.8
+#     mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is
 #     chaff   : chaffStrength x2/3
 #     probe   : scannerRange x9.6 -> sight-radius
 #     magazine: amount x0.6
 _O = dict(missile_power=0.75, missile_lock=0.75, missile_accel=2/3, missile_turn_rad2deg=83.3,
           missile_turn_cap_lo=120.0, missile_turn_cap_hi=200.0, missile_fi_ticks_per_sec=15.0,
-          mine_power=0.15, mine_endurance=0.03, mine_radius=0.8,
+          mine_power=0.15, mine_endurance=0.15, mine_radius=0.8,
           chaff_strength=2/3, probe_scanner=9.6, magazine_amount=0.6)
 
 def _pick(lst, name):
@@ -435,7 +435,7 @@ def iron_slice_report(data):
     print("    missile : power x0.75 | lock-time x0.75 | acceleration x2/3 | turn-rate rad/s x83.3 -> deg/s")
     print("              (cap fast turners ~120-200 deg/s by judgment) | fire-interval-ticks =")
     print("              round(loadTime*15)  (judgment-adjusted per line)")
-    print("    mine    : power x0.15 | endurance x0.03 -> lifespan(s) | radius x0.8")
+    print("    mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is")
     print("    chaff   : chaffStrength x2/3")
     print("    probe   : scannerRange x9.6 -> sight-radius")
     print("    magazine: amount x0.6\n")
@@ -474,14 +474,14 @@ def iron_slice_report(data):
 
     def print_mine(o):
         tr_power=rnd(o['power']*O['mine_power'],1)
-        tr_life =rnd(o['endurance']*O['mine_endurance'],1)
+        tr_endurance =rnd(o['endurance']*O['mine_endurance'],1)
         tr_radius=rnd(o['radius']*O['mine_radius'],1)
         print(f"  {o['name']} [expendableTypeID {o['expendableTypeID']} model {o['model']!r} price {o['price']} "
               f"req {o['req']}]")
         print(f"    raw : power {o['power']:.1f}  endurance {o['endurance']:.1f}  radius {o['radius']:.1f}  "
               f"damageType {o['damageType']}  loadTime {o['loadTime']:.2f}  lifespan {o['lifespan']:.1f}  "
               f"hitPoints {o['hitPoints']:.0f}  mass {o['mass']:.1f}")
-        print(f"    yaml: power {tr_power}  lifespan-s {tr_life}  radius {tr_radius}")
+        print(f"    yaml: power {tr_power}  endurance {tr_endurance}  lifespan-s {o['lifespan']:.0f}  radius {tr_radius}")
         print_magazines(o['expendableTypeID'])
 
     def print_chaff(o):

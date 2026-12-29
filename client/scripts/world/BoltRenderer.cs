@@ -3,23 +3,27 @@ using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 // Client-synthesized projectile visuals — every live bolt (no server Projectile rows exist): the local
-// ship's from fire prediction (SpawnLocalBolt), remote ships' rebuilt from LastFireTick (SpawnBoltFor).
+// ship's from fire prediction (SpawnLocalBolt), remote ships' rebuilt from LastFireTick (SpawnBoltFor), armed
+// probes' from MsgProbeShots (SpawnProbeBolt).
 // Bolts are cosmetic; the server resolved the real damage analytically at fire time. Each bolt's flight
 // time is clipped at spawn against the static ClipCache geometry (rocks + base hulls), and per-frame the
-// swept path is tested against ships/probes/alephs for a hit spark (CheckBoltImpacts); expired bolts are
-// culled (CullTick). Owns its bolt nodes under the injected `_projectiles` container.
+// swept path is tested against ships/probes/missiles/alephs for a hit spark (CheckBoltImpacts); expired bolts
+// are culled (CullTick). Owns its bolt nodes under the injected `_projectiles` container.
 public sealed class BoltRenderer
 {
     private readonly Node3D _projectiles;
     private readonly DefRegistry _defs;
+    private readonly TeamStateStore _teams; // range research decides how fast and far a team's shots go
     private readonly SectorView _sectors;
     private readonly ClipCache _clip;
     private readonly CollisionWorld _collisionWorld;
     private readonly IEffectSink _effects;
     private readonly ShipRenderer _ships; // concrete: needs Nodes/TryHitShield/LocalShip + MountsFor/MountShadow
     private readonly IProbeQuery _probes;
+    private readonly IMissileQuery _missiles;
     private readonly IAlephQuery _aleph;
     private readonly Func<float> _pingMs;
 
@@ -29,7 +33,7 @@ public sealed class BoltRenderer
 
     // Client-side hit-spark tuning. A bolt sparks when its swept path this frame passes within
     // VisualHitRadius of a ship's rendered centre, or enters the hull of a ship bigger than that. The
-    // firing ship is excluded by bolt OwnerShipId (see CheckBoltImpacts), so a shot never sparks on its
+    // firing ship is excluded by bolt OwnerId (see CheckBoltImpacts), so a shot never sparks on its
     // own hull; otherwise team-agnostic by design (friendly fire sparks too).
     private const float VisualHitRadius = 5f;
 
@@ -67,12 +71,14 @@ public sealed class BoltRenderer
     public BoltRenderer(
         Node3D projectiles,
         DefRegistry defs,
+        TeamStateStore teams,
         SectorView sectors,
         ClipCache clip,
         CollisionWorld collisionWorld,
         IEffectSink effects,
         ShipRenderer ships,
         IProbeQuery probes,
+        IMissileQuery missiles,
         IAlephQuery aleph,
         Func<float> pingMs,
         float shotMaskMs
@@ -80,12 +86,14 @@ public sealed class BoltRenderer
     {
         _projectiles = projectiles;
         _defs = defs;
+        _teams = teams;
         _sectors = sectors;
         _clip = clip;
         _collisionWorld = collisionWorld;
         _effects = effects;
         _ships = ships;
         _probes = probes;
+        _missiles = missiles;
         _aleph = aleph;
         _pingMs = pingMs;
         _shotMaskMs = shotMaskMs;
@@ -143,6 +151,7 @@ public sealed class BoltRenderer
             var (hp, weapon) = slots[barrel];
             if (weapon is null)
                 continue; // (the gate only ever fires a bolt gun — this just narrows the nullable)
+            weapon = _defs.TeamGun(row.Team, weapon, _teams);
             Vec3 fwd = state.Rot.Rotate(new Vec3(hp.DirX, hp.DirY, hp.DirZ));
             Vec3 shotDir = FlightModel.SpreadDirection(fwd, weapon.SpreadRad, row.ShipId, row.LastFireTick, barrel);
             if (weapon.Kind == WeaponKind.Beam)
@@ -161,7 +170,7 @@ public sealed class BoltRenderer
                 continue;
             }
             Vec3 mp = firePos + state.Rot.Rotate(new Vec3(hp.OffX, hp.OffY, hp.OffZ));
-            Vec3 mv = shotDir * weapon.ProjectileSpeed + state.Vel;
+            Vec3 mv = weapon.ShotVelocity(shotDir, state.Vel);
 
             AddBolt(
                 ShipMath.ToGodot(mp),
@@ -169,6 +178,7 @@ public sealed class BoltRenderer
                 ShipMath.ToGodot(shotDir),
                 row.SectorId,
                 row.ShipId,
+                row.Team,
                 ShotMaskLeadSec(),
                 weapon
             );
@@ -192,6 +202,7 @@ public sealed class BoltRenderer
     // observed advance is exactly one shot.
     public void SpawnTurretBolt(Ship row, HardpointDef hp, WeaponDef weapon, Vec3 aimShipLocal, uint fireTick)
     {
+        weapon = _defs.TeamGun(row.Team, weapon, _teams);
         var state = ShipMath.StateFromRow(row);
         Vec3 off = new Vec3(hp.OffX, hp.OffY, hp.OffZ);
         Vec3 fwd,
@@ -247,7 +258,7 @@ public sealed class BoltRenderer
             return;
         }
         Vec3 mp = pivot + fwd * barrel;
-        Vec3 mv = shotDir * weapon.ProjectileSpeed + shipVel;
+        Vec3 mv = weapon.ShotVelocity(shotDir, shipVel);
 
         AddBolt(
             ShipMath.ToGodot(mp),
@@ -255,6 +266,7 @@ public sealed class BoltRenderer
             ShipMath.ToGodot(shotDir),
             row.SectorId,
             row.ShipId,
+            row.Team,
             ShotMaskLeadSec(),
             weapon
         );
@@ -267,6 +279,21 @@ public sealed class BoltRenderer
             );
     }
 
+    // An armed probe fired (MsgProbeShots). It says where the shot was aimed; the scatter is the server's, seeded by
+    // the probe and the tick.
+    public void SpawnProbeBolt(in ProbeShotRecord shot, uint tick, uint sector)
+    {
+        if (_defs.GetWeapon(shot.WeaponId) is not { } def)
+            return;
+        WeaponDef weapon = _defs.TeamGun(shot.Team, def, _teams);
+        Vec3 dir = FlightModel.SpreadDirection(shot.Aim, weapon.SpreadRad, shot.ProbeId, tick, 0);
+        Vector3 muzzle = ShipMath.ToGodot(shot.Pos);
+        Vector3 aim = ShipMath.ToGodot(dir);
+        Vector3 vel = ShipMath.ToGodot(weapon.ShotVelocity(dir, default));
+        AddBolt(muzzle, vel, aim, sector, shot.ProbeId, shot.Team, ShotMaskLeadSec(), weapon);
+        FlashAt(_probes.Nodes.GetValueOrDefault(shot.ProbeId), muzzle, aim, weapon);
+    }
+
     // The LOCAL gunner's own turret prediction produced a shot (TurretController). Like SpawnLocalBolt
     // — no masking lead, the shot is already now-correct — but the owner is the CAPTAIN'S ship we ride,
     // so the tracer never sparks on the hull it left.
@@ -275,7 +302,7 @@ public sealed class BoltRenderer
         if (weapon.Kind == WeaponKind.Beam)
             FireBeam(pos, aimDir, _sectors.LocalSector, ownerShipId, weapon);
         else
-            AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, 0f, weapon);
+            AddBolt(pos, vel, aimDir, _sectors.LocalSector, ownerShipId, TeamOf(ownerShipId), 0f, weapon);
         FlashAt(_ships.RidingNode, pos, aimDir, weapon);
     }
 
@@ -287,9 +314,11 @@ public sealed class BoltRenderer
         if (weapon.Kind == WeaponKind.Beam)
             FireBeam(pos, aimDir, _sectors.LocalSector, shipId, weapon);
         else
-            AddBolt(pos, vel, aimDir, _sectors.LocalSector, shipId, 0f, weapon);
+            AddBolt(pos, vel, aimDir, _sectors.LocalSector, shipId, TeamOf(shipId), 0f, weapon);
         FlashAt(_ships.LocalShip, pos, aimDir, weapon);
     }
+
+    private int TeamOf(ulong shipId) => _ships.Nodes.TryGetValue(shipId, out var ship) ? ShipRenderer.ShipTeamOf(ship) : -1;
 
     // For shots that start on the hull as drawn this frame: `pos` and `dir` are in world space.
     private static void FlashAt(Node3D? ship, Vector3 pos, Vector3 dir, WeaponDef weapon)
@@ -339,14 +368,19 @@ public sealed class BoltRenderer
         if (sector == _sectors.LocalSector)
         {
             GatherBoltTargets();
+            int team = TeamOf(ownerShipId);
             if (!weapon.IsHealing)
-                foreach (var (c, r) in _probeTargets)
+            {
+                foreach (var (_, c, r) in _probeTargets)
                     spark |= Meets(c, r);
+                foreach (var m in _missileTargets)
+                    if (m.Team != team)
+                        spark |= Meets(m.Pos, m.Radius);
+            }
             foreach (var c in _alephTargets)
                 if (Meets(c, AlephView.BlockRadius))
                     spark = false; // a gate swallows it
 
-            int team = _ships.Nodes.TryGetValue(ownerShipId, out var owner) ? ShipRenderer.ShipTeamOf(owner) : -1;
             _beamHits.Clear();
             foreach (var (shipId, pose, _) in _shipTargets)
             {
@@ -397,13 +431,14 @@ public sealed class BoltRenderer
     // FireBeam's ships on the line, reused per call.
     private readonly List<(float At, ulong ShipId)> _beamHits = new();
 
-    // `pos` is the muzzle.
+    // `pos` is the muzzle; `ownerId` is the ship or probe that fired.
     private void AddBolt(
         Vector3 pos,
         Vector3 vel,
         Vector3 aimDir,
         uint sector,
-        ulong ownerShipId,
+        ulong ownerId,
+        int team,
         float leadSec,
         WeaponDef weapon
     )
@@ -415,7 +450,8 @@ public sealed class BoltRenderer
         float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry);
         // The mesh is centred on its position, so start it half a length down the shot: its tail leaves from the
         // muzzle and nothing trails back through the gun.
-        pv.Initialize(pos + aimDir * weapon.Look.Length * 0.5f, vel, aimDir, ttl, ownerShipId, leadSec);
+        pv.Initialize(pos + aimDir * weapon.Look.Length * 0.5f, vel, aimDir, ttl, ownerId, leadSec);
+        pv.Team = team;
         // Carry the static-surface impact (if any) so the TTL-expiry cull sparks it (see CullTick).
         pv.ImpactPoint = impact;
         pv.ImpactAtExpiry = impactAtExpiry;
@@ -629,7 +665,8 @@ public sealed class BoltRenderer
     // two native calls per bolt per ship.
     // BigHull is set only for a ship that reaches beyond VisualHitRadius; Pose is its rendered transform.
     private readonly List<(ulong Id, Transform3D Pose, ConvexHull? BigHull)> _shipTargets = new();
-    private readonly List<(Vector3 Pos, float Radius)> _probeTargets = new();
+    private readonly List<(ulong Id, Vector3 Pos, float Radius)> _probeTargets = new();
+    private readonly List<(Vector3 Pos, Vector3 Vel, float Radius, byte Team)> _missileTargets = new();
     private readonly List<Vector3> _alephTargets = new();
 
     private void GatherBoltTargets()
@@ -639,9 +676,15 @@ public sealed class BoltRenderer
             if (ship.Visible)
                 _shipTargets.Add((shipId, ship.GlobalTransform, _ships.BigHull(shipId, VisualHitRadius)));
         _probeTargets.Clear();
-        foreach (var probe in _probes.Nodes.Values)
+        foreach (var (probeId, probe) in _probes.Nodes)
             if (probe.Visible)
-                _probeTargets.Add((probe.GlobalPosition, Mathf.Max(VisualHitRadius, probe.HitRadius)));
+                _probeTargets.Add((probeId, probe.GlobalPosition, Mathf.Max(VisualHitRadius, probe.HitRadius)));
+        _missileTargets.Clear();
+        foreach (var missile in _missiles.Nodes.Values)
+            if (missile.Visible && missile.HitRadius > 0f)
+                _missileTargets.Add(
+                    (missile.GlobalPosition, missile.Velocity, missile.HitRadius + ShotRadius, missile.Team)
+                );
         _alephTargets.Clear();
         foreach (var node in _aleph.Nodes.Values)
             if (node.Visible)
@@ -655,12 +698,15 @@ public sealed class BoltRenderer
     // sector — sectors share world coordinates, so this also avoids cross-sector hits.
     public void CheckBoltImpacts(double delta)
     {
-        if (_bolts.Count == 0 || (_ships.Nodes.Count == 0 && _probes.Nodes.Count == 0 && _aleph.Nodes.Count == 0))
+        if (
+            _bolts.Count == 0
+            || (_ships.Nodes.Count == 0 && _probes.Nodes.Count == 0 && _missiles.Nodes.Count == 0 && _aleph.Nodes.Count == 0)
+        )
             return;
 
         uint localSector = _sectors.LocalSector;
         bool gathered = false; // targets are gathered on the first visible bolt (none visible = no work)
-        // A bolt consumed by a ship or probe skips the remaining target kinds: `continue bolts`.
+        // A bolt consumed by one target skips the rest: `continue bolts`.
         bolts:
         for (int i = _bolts.Count - 1; i >= 0; i--)
         {
@@ -680,7 +726,7 @@ public sealed class BoltRenderer
                 // Never spark on the firing ship. Skipping by owner id (rather than a static muzzle-distance
                 // gate) holds even when the ship flies forward with its own bolt — flying straight while
                 // shooting no longer sparks on your own hull.
-                if (shipId == pv.OwnerShipId)
+                if (shipId == pv.OwnerId)
                     continue;
                 Vector3 hit = ClosestPointOnSegment(a, b, c);
                 if (
@@ -689,22 +735,35 @@ public sealed class BoltRenderer
                 )
                 {
                     StrikeShip(shipId, pv.Weapon, hit, pv.Velocity);
-                    pv.QueueFree();
-                    _bolts.RemoveAt(i);
+                    EndBolt(i, hit);
                     continue bolts;
                 }
             }
 
             // A deployed probe is a solid, shootable object too: spark + consume the bolt where it meets a
             // visible probe (the server resolved the real damage). Team-agnostic, like ships.
-            foreach (var (c, r) in _probeTargets)
+            foreach (var (id, c, r) in _probeTargets)
             {
                 Vector3 hit = ClosestPointOnSegment(a, b, c);
-                if (c.DistanceSquaredTo(hit) <= r * r)
+                if (id != pv.OwnerId && c.DistanceSquaredTo(hit) <= r * r)
                 {
                     Spark(hit, localSector);
-                    pv.QueueFree();
-                    _bolts.RemoveAt(i);
+                    EndBolt(i, hit);
+                    continue bolts;
+                }
+            }
+
+            // Missiles in flight can be shot too, but only the enemy's: a pilot's own guns fire past the missile
+            // they just launched. Swept against the missile, which is about as fast as the bolt.
+            foreach (var m in _missileTargets)
+            {
+                if (m.Team == pv.Team || pv.Weapon is { IsHealing: true })
+                    continue;
+                Vector3 from = b - (pv.Velocity - m.Vel) * (float)delta;
+                if (m.Pos.DistanceSquaredTo(ClosestPointOnSegment(from, b, m.Pos)) <= m.Radius * m.Radius)
+                {
+                    Spark(m.Pos, localSector);
+                    EndBolt(i, m.Pos);
                     continue bolts;
                 }
             }
@@ -717,12 +776,24 @@ public sealed class BoltRenderer
                 Vector3 hit = ClosestPointOnSegment(a, b, c);
                 if (c.DistanceSquaredTo(hit) <= AlephView.BlockRadius * AlephView.BlockRadius)
                 {
-                    pv.QueueFree();
-                    _bolts.RemoveAt(i);
+                    EndBolt(i, hit);
                     break;
                 }
             }
         }
+    }
+
+    // A bolt's flight is over: take it away, and if it is the kind that explodes, do that where it ended.
+    private void EndBolt(int i, Vector3 at)
+    {
+        var pv = _bolts[i];
+        if (pv.Weapon is { } weapon && weapon.Explodes())
+        {
+            _effects.SpawnEffect(ExplosionEffect.CreateBlast(weapon.BlastRadius), at, pv.Sector);
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, at, pitch: 1.6f, volumeDb: -8f);
+        }
+        pv.QueueFree();
+        _bolts.RemoveAt(i);
     }
 
     // What a shot does where it meets a ship in the local sector. Cosmetic/predicted.
@@ -777,7 +848,7 @@ public sealed class BoltRenderer
     // base's visible surface sparks + sounds there before it frees — the same client-side interception
     // CheckBoltImpacts does for ships, at the stored impact point in the bolt's own sector (not necessarily
     // the local one). Bolts that simply outran their flight in open space (ImpactAtExpiry false) expire
-    // silently, as before.
+    // silently, unless they explode.
     public void CullTick()
     {
         for (int i = _bolts.Count - 1; i >= 0; i--)
@@ -787,8 +858,7 @@ public sealed class BoltRenderer
             {
                 if (pv.ImpactAtExpiry)
                     Spark(pv.ImpactPoint, pv.Sector);
-                pv.QueueFree();
-                _bolts.RemoveAt(i);
+                EndBolt(i, pv.ImpactAtExpiry ? pv.ImpactPoint : pv.Position);
             }
         }
     }

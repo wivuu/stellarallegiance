@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace SimServer;
 
 // Sim-layer log messages: Simulation (1400–1409), World (1410), salvage (1411–1414), crew
-// (1415–1419), equipment + cargo spawn validation (1420–1424). See Log.Server.cs for the map.
+// (1415–1419), equipment + cargo spawn validation (1420–1424), AI commander (1425–1427). See Log.Server.cs for the map.
 internal static partial class Log
 {
     [LoggerMessage(EventId = 1401, Level = LogLevel.Information, Message = "match started")]
@@ -174,4 +174,13 @@ internal static partial class Log
         Message = "spawn cargo {First} and {Second} both need the one probe bay — using authored loadout"
     )]
     public static partial void SpawnTwoProbeCargoes(ILogger logger, uint first, uint second);
+
+    [LoggerMessage(EventId = 1425, Level = LogLevel.Information, Message = "AI commander took over team {Team}")]
+    public static partial void AiCommanderTookOver(ILogger logger, byte team);
+
+    [LoggerMessage(EventId = 1426, Level = LogLevel.Information, Message = "AI commander stood down from team {Team}")]
+    public static partial void AiCommanderStoodDown(ILogger logger, byte team);
+
+    [LoggerMessage(EventId = 1427, Level = LogLevel.Information, Message = "AI commander (team {Team}): {Decision}")]
+    public static partial void AiCommanderDecision(ILogger logger, byte team, string decision);
 }

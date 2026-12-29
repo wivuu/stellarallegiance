@@ -20,9 +20,10 @@
 #  loaded separately at boot (SIM_WORLD / --world overrides it).
 # =====================================================================
 
-version: "2026.12.25-ripcord"
+version: "2026.12.27-combat-mechanics"
 
 catalog:
+  - damage.yaml
   - hulls.yaml
   - projectiles.yaml
   - weapons.yaml

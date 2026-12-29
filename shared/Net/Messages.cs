@@ -546,7 +546,8 @@ public partial struct ConstructorStateMessage
 [WireMessage(27)]
 public partial struct RockGoneMessage
 {
-    public ulong[] RockIds;
+    public ulong[] RockIds; // used up by a finished base: they fade out under it
+    public ulong[] BrokenIds; // shot apart: they blow up
 }
 
 // Full per-ship loadout table, reconcile-by-omission (an absent ship flies its authored loadout and
@@ -641,4 +642,61 @@ public partial struct RipcordFxMessage
 
     public const byte PhaseDepart = 0;
     public const byte PhaseArrive = 1;
+}
+
+// The shots armed probes near this client fired this tick, all in the sector it is in. Lossy and sent whether or
+// not it can see the probe: fire coming in is no secret. The client draws each one with the spread seed the server
+// rolled it from (the probe's id, this tick, barrel 0).
+[WireMessage(36)]
+public partial struct ProbeShotsMessage
+{
+    public uint Tick;
+    public ushort Sector;
+    public ProbeShotRecord[] Shots;
+}
+
+// What a pilot (or the gunner riding with them) is told about the ship they are on, and nobody else is: whether
+// the enemy sees it, who is hurting it, and its last missile. Reliable, sent when something in it changed (the
+// radar half only moves on a vision sweep, twice a second).
+[WireMessage(37)]
+public partial struct AwarenessMessage
+{
+    public ulong ShipId; // the ship this is about
+    public byte Flags;
+
+    [Wire(WireEnc.Half)]
+    public float Signature; // how far off it is seen, 1 = the listed ranges; 0 = not measured yet, or no fog of war
+
+    public ulong WorstAttacker; // the ships that did it the most damage lately, 0 = none
+    public ulong NextAttacker;
+    public ulong LastMissile; // the last missile it fired, for the missile camera; 0 = none yet
+
+    public const byte FlagSeen = 1; // an enemy team has it on radar
+}
+
+// An order given to this pilot (MsgOrder with their ship as its subject), so the client can target what it is
+// about. Advice, like the chat line that goes with it. Reliable.
+[WireMessage(38)]
+public partial struct PilotOrderMessage
+{
+    public byte TargetKind; // as OrderMessage: 0 ship, 1 base, 2 rock, 3 point, 4 sector, 255 clear
+    public ulong TargetId;
+    public uint Sector; // where that is; 0 for a ship, which moves
+    public Vec3 Pos;
+    public string Text; // the order in words, as in the chat line
+
+    public const byte KindShip = 0;
+    public const byte KindBase = 1;
+    public const byte KindRock = 2;
+    public const byte KindPoint = 3;
+    public const byte KindSector = 4;
+    public const byte KindClear = 255;
+}
+
+// A ship just hit the one this pilot (or gunner) is on, shields included: at most twice a second per attacker
+// (DamageTrack.HitTicks). The client marks that ship when it can see it. Reliable.
+[WireMessage(39)]
+public partial struct HitByMessage
+{
+    public ulong AttackerId;
 }

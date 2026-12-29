@@ -5,7 +5,7 @@
 name: Vesper Crown
 mode: Conquest
 
-sector-radius: 900
+sector-radius: 1600   # × the world sector-scale (2.25) = 3600 for the four neutral sectors
 
 # Ring topology around the hexagon, plus one chord across the middle (0↔3) as a contested shortcut.
 links:
@@ -44,6 +44,7 @@ sectors:
     name: Halcyon Reach
     map-pos: [0.866, 0.5]
     asteroids: belt
+    asteroid-density: 0.32       # belts fill by area: this keeps the ring near 150 rocks at this radius
     environment:
       sun:
         azimuth: -10
@@ -103,11 +104,11 @@ sectors:
         color-b: [0.44, 0.22, 0.34]
         intensity: 0.09
 
-  - id: 4        # Cinderlow — lower-left point; a tight rusty belt
+  - id: 4        # Cinderlow — lower-left point; a rusty belt
     name: Cinderlow
     map-pos: [-0.866, -0.5]
     asteroids: belt
-    asteroid-density: 1.25
+    asteroid-density: 0.4        # as Halcyon Reach, near 190 rocks
     environment:
       sun:
         azimuth: 150

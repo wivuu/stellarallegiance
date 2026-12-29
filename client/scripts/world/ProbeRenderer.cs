@@ -66,8 +66,8 @@ public sealed class ProbeRenderer : IProbeQuery
         // the same reason: these positions are sector-LOCAL.
         if (
             def is not null
-            && def.ProjectileLifeTicks > 0
-            && row.TicksLeft + FreshDeployTicks >= def.ProjectileLifeTicks
+            && def.ProbeLifeTicks() > 0
+            && row.TicksLeft + FreshDeployTicks >= def.ProbeLifeTicks()
             && row.SectorId == _sectors.ViewSector
         )
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.DeployObject, pos, volumeDb: -6f);

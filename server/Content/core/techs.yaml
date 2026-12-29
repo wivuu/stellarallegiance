@@ -154,3 +154,21 @@ techs:
   - id: ripcord-1
     name: Ripcord
     description: "Teleport receivers and ripcord probes — forward points your ships can jump to."
+
+  # ---- Enhancements (granted by the tier-1 stat boosts in developments.yaml) ----
+  # Each opens the boost's second tier. The boost itself is the development's `attributes:`, not the tech.
+  - id: missile-damage-1
+    name: Missile Damage 1
+    description: "Improved missile warheads."
+  - id: ripcord-speed-1
+    name: Ripcord Speed 1
+    description: "Faster ripcord charging."
+  - id: ship-hull-1
+    name: Ship Hull 1
+    description: "Improved ship hulls."
+  - id: ship-sensors-1
+    name: Ship Sensors 1
+    description: "Improved sensors."
+  - id: ship-shield-1
+    name: Ship Shield 1
+    description: "Improved ship shields."

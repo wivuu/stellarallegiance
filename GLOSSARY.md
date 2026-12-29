@@ -16,7 +16,7 @@ Single `ulong` from which the whole static arena — base positions, asteroid fi
   - `server/Sim/World.cs` — `Seed`; `DetRng` streams for bases (`seed ^ 0xB453…`), asteroids/alephs (`DetRng(seed)`), dust (own RNG)
   - `tests/FogTest/Program.cs` — same-seed identical / different-seed differ layout assertions
 - **Related:** [[Minefield]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
-- **Notes:** Each rolled match seed is logged (`match world: … seed=…`) so any live layout is reproducible with `--seed`. Asteroids + alephs share `DetRng(seed)` (reroll together by design); dust runs on its own RNG so it never perturbs rock/aleph placement. Rock placement enforces minimum spawn spacing (`seeding.rock-min-gap` rock↔rock, `seeding.base-clearance` rock↔base; surface-to-surface, 0 disables) by deterministic rejection sampling — a rock that can't fit after a fixed attempt count is dropped, and ore classes are assigned afterwards from the survivors so guaranteed He3/special counts are unaffected. Aleph gate mouths in the SAME sector are likewise spaced (`seeding.aleph-min-gap`, centre-to-centre, 0 disables) so two gates never overlap by chance — but a gate is REQUIRED for connectivity and is never dropped: if no roll clears the gap the best-separated one is kept.
+- **Notes:** Each rolled match seed is logged (`match world: … seed=…`) so any live layout is reproducible with `--seed`. Asteroids + alephs share `DetRng(seed)` (reroll together by design); dust runs on its own RNG so it never perturbs rock/aleph placement. Rock placement enforces minimum spawn spacing (`seeding.rock-min-gap` rock↔rock, `seeding.base-clearance` rock↔base; surface-to-surface, 0 disables) by deterministic rejection sampling — a rock that can't fit after a fixed attempt count is dropped, and ore classes are assigned afterwards from the survivors so guaranteed He3/special counts are unaffected. Aleph gate mouths in the SAME sector are likewise spaced (`seeding.aleph-min-gap`, centre-to-centre, 0 disables) so two gates never overlap by chance — but a gate is REQUIRED for connectivity and is never dropped: if no roll clears the gap the best-separated one is kept. They also stay `seeding.aleph-rock-clearance` from every rock's surface, by the same rolls.
 
 ### Flight Model
 Core deterministic physics system shared between server and client for ship movement, thrust, and rotation.
@@ -121,7 +121,7 @@ Every frame and record on the wire is a partial C# type in `shared/Net/` (`Messa
   - `tools/wire-gen/WireGenerator.cs` — the generator; generated partials land under `shared/obj/.../generated/` for inspection
   - `tests/WireTest` — legacy-writer equivalence, client-layout equivalence, round-trips, hostile input, pinned goldens (`--print-goldens` re-pins after an intended layout change)
 - **Related:** [[Snapshot]], [[Reliable / Lossy Outbound Tiers]], [[YAML Content Pipeline]]
-- **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion`, re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
+- **Notes:** Decision + alternatives in `docs/adr/0003-wire-format-source-generator.md`. A layout change = edit the field list, bump `Wire.ProtocolVersion` (once per release: not if it is already above the last release's), re-pin the goldens. Generated bodies are straight-line little-endian span writes (no reflection/boxing/delegates) — zero runtime cost over the hand writers they replace. Optional trailing fields read as EMPTY ("" / empty collection) when absent.
 
 ### Compound Base Hull (COL_ parts)
 Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into the base GLB (e.g. `ic_garrison.glb`, `ic_outpost.glb`) each become one sub-hull, replacing the single QuickHull shrink-wrap so ships bounce off the real superstructure and cannot fly into the hollow interior. Parts are GENERATED from the visual mesh volume (voxel solid-fill → marching cubes → CoACD convex decomposition) by `tools/collision-hull/bake.py --kind base --glb <glb>` — never hand-placed.
@@ -151,7 +151,7 @@ The jump (default **R**, or right-click a sector on the minimap). The pilot name
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
-(a base 1, a probe 1.5 unless it authors its own) × the team's `RipcordTime` attribute.
+(a base 1, a probe 1.5 unless it authors its own) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
 - **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
@@ -165,7 +165,8 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
   (0.5 s), then normal at once. See [[Radar Signature (dynamic pipeline)]].
 - **Arrival:** out of a base's `HP_DockingExit` at launch speed, or at rest `arrival-standoff` from a probe. The point is
   chosen clear of ships, rocks, bases, gates and probes. Missiles chasing the ship lose their lock.
-- **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod) and every computer-flown ship.
+- **Drones** jump on a commander's order into another sector, when that beats the flight (`TryDroneRipcord`).
+- **Who can't:** hulls with the `no-ripcord` ability (Lt Interceptor, escape pod), miners and constructors.
 - **Receivers:** the **Teleport Receiver** station (base type 8, class `ripcord`, no launching or docking:
   `DockRules.ClassAllowed`) and the Ripcord Probe (cargo 7), both unlocked by `dev-ripcord`. Any station becomes one
   with `ripcord` in its `abilities` (`stations.yaml`); the garrisons don't have it.
@@ -180,7 +181,7 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
 - **Notes:** Protocol 48. Inputs are stamped a few ticks ahead, so a request waits up to 1/3 s for neutral controls before it is refused. No `_rng` draw anywhere in it.
 
 ### Rock Class / Ore (Mining)
-Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` (Carbonaceous / Silicon / Uranium / Helium3, append-only in `shared/Defs.cs`) chosen by a **per-sector deterministic selection pass** — per-rock derived hashes (`Mix(seed, rock.Id)`), never extra draws on the shared world `DetRng` stream, so pinned-seed layouts stay byte-identical (guard-tested golden). Only **Helium-3** is harvestable: each He3 rock rolls an ore capacity (radius-cubed volume factor × world/map richness knobs) and **shrinks volume-proportionally** as it's mined down to a floor fraction, through the single seam `World.SetOreRemaining` (recomputes `CurrentRadius`, re-scales the collision body, flags the change). Live shrink streams as `MsgRockUpdate` (on-change only; fog on → per-team, discovered rocks only); Welcome/Reveal rock statics carry class + current radius + ore % so late joiners are never stale. **A rock's mesh/texture now reflects its class**: after the class pass, `World.AssignVariants` overwrites each rock's cosmetic `Variant` with one from that class's pool (`AsteroidShapes.VariantForClass`, keyed on the same per-rock `OreMix` hash — never the shared RNG, so positions stay byte-stable), and the rare **special** rocks (Carbonaceous/Silicon/Uranium — not He3) are landmark-**oversized** by `SpecialRockRadiusMult` (stock 3×). Each of the 5 classes owns a pool of `tools/asteroid-gen` variants sharing that class's PBR "kind" (He3 = pale-cyan crystal, Regolith = dull grey-brown dust, Uranium = green-steel, Silicon = tan, Carbonaceous = charcoal). The client stays dumb (loads the streamed variant name); the server's collision hull keys off the same class-derived `Variant`, so hull and visual match.
+Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` (Carbonaceous / Silicon / Uranium / Helium3, append-only in `shared/Defs.cs`) chosen by a **per-sector deterministic selection pass** — per-rock derived hashes (`Mix(seed, rock.Id)`), never extra draws on the shared world `DetRng` stream, so pinned-seed layouts stay byte-identical (guard-tested golden). Only **Helium-3** is harvestable: each He3 rock rolls an ore capacity (radius-cubed volume factor × world/map richness knobs) and **shrinks volume-proportionally** as it's mined down to a floor fraction, through the single seam `World.SetOreRemaining` (recomputes `CurrentRadius`, re-scales the collision body, flags the change). Live shrink streams as `MsgRockUpdate` (on-change only; fog on → per-team, discovered rocks only); Welcome/Reveal rock statics carry class + current radius + ore % so late joiners are never stale. **A rock's mesh/texture now reflects its class**: after the class pass, `World.AssignVariants` overwrites each rock's cosmetic `Variant` with one from that class's pool (`AsteroidShapes.VariantForClass`, keyed on the same per-rock `OreMix` hash — never the shared RNG, so positions stay byte-stable), and the rare **special** rocks (Carbonaceous/Silicon/Uranium — not He3) are landmark-**oversized** by `SpecialRockRadiusMult` (stock 1.6×). Each of the 5 classes owns a pool of `tools/asteroid-gen` variants sharing that class's PBR "kind" (He3 = pale-cyan crystal, Regolith = dull grey-brown dust, Uranium = green-steel, Silicon = tan, Carbonaceous = charcoal). The client stays dumb (loads the streamed variant name); the server's collision hull keys off the same class-derived `Variant`, so hull and visual match.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/World.cs` — `RockOre` (OreState dict), `RockClassOf`, `RockCurrentRadius`, `SetOreRemaining`, class/capacity seeding, `AssignVariants` (class→mesh); `shared/Defs.cs` — `RockClass`, `WorldSeedingTuning` rock-class knobs (`He3PerSector`/`He3PerHomeSector`/`SpecialPerSector`/`HomeSpecialChance`/`SpecialRockRadiusMult`; per-sector `He3Count`/`SpecialCount` overrides on `SectorConfig`), `WorldMiningTuning` (harvest/economy + ore capacity)
@@ -218,7 +219,8 @@ depth), then **Building**: the sphere envelops the asteroid over the station's `
 before the base appears fully constructed and its capabilities are granted. **The finished base CONSUMES its asteroid**: `CompleteConstruction` calls
 `World.RemoveRock` (drops the rock from the asteroid list, spatial grid, ore + collision-body state, and
 the id cache), and the removal broadcasts as `MsgRockGone=27` (reliable, fog-agnostic) so every client
-deletes its rock node + client collision — nothing lingers under the new base. The swap is hidden under
+deletes its rock node + client collision — nothing lingers under the new base (a rock that was shot apart goes the same
+way, in the message's `BrokenIds`: [[Breakable Rocks]]). The swap is hidden under
 the build sphere (full envelop + opaque core); the client caches the rock's last radius (`_buildRockRadius`)
 so the sphere keeps growing after the node is gone. The **collision-flicker** fix is related: a
 constructor skips asteroid collision with **its own target rock** while Aligning/Sinking/Building
@@ -271,13 +273,18 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 ## Weapons & Combat
 
 ### Missile
-Guided projectile with seekers, can lock targets, detonate via proximity or time-out.
+Guided projectile with seekers, can lock targets, detonate via proximity or time-out. Enemy fire can shoot one
+down: it has `hit-points` (Allegiance's 20, the Anti-Base 40), a `hit-radius` and a `defense-type`, and one that
+runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
+`launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
+`dispersion` (no stock rack does yet).
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
-  - `client/scripts/MissileView.cs` — client-side missile rendering
+  - `server/Sim/Simulation.Missiles.cs` — `LaunchMissile` (salvo), `DamageMissile`, `Detonate`, `ApplyBlast`; `tests/MissileTest`
+  - `client/scripts/MissileView.cs` — client-side missile rendering; `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
   - `server/Net/Protocol.cs` — MsgMissiles message separate from ship snapshots
-- **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]]
+- **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]], [[Damage Table]]
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
 
 ### Seeker
@@ -304,18 +311,21 @@ Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls
 
 ### Minefield
 A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCount` mines within
-`MineCloudRadius`, arms after `MineArmTicks`, then each triggers an enemy within `MineTriggerRadius`
-for a `BlastPower`/`BlastRadius` splash; the field depletes mine-by-mine.
+`MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
+`BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
+in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
+disappear in step, nearest the victim first. A spent field is gone before its time (15/18/21 s). Explosions of
+either side wear it too, and break up one that is down to a quarter.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Mine.cs` — mine model (CloudRadius/CloudCount/ArmDelay/BlastRadius)
   - `shared/MinefieldLayout.cs` — splitmix64 seed→cloud offsets, shared by sim/client/tests
-  - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines (Track B fills)
+  - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines, `SpendMinefield` (THE wear rule), `WearMinefields` (explosions); `tests/MineTest`
   - `server/Net/Protocol.cs` — `MsgMinefields=13` (41-B seed records, per anchor sector) + `MsgMineGone=14`
   - `client/scripts/MinefieldViews.cs` — client sprite clouds (Track B fills) + deploy expand animation
   - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, per-def `MineSignature`)
 - **Related:** [[Chaff]], [[Blast Radius]], [[Expendables]], [[Fog of War (Team Vision)]]
-- **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) self-heals a resync.
+- **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) is which mines are left.
   Fog on: own fields always stream; an enemy field streams once ARMED and radar-detected (signature-scaled,
   probe-style — arming window is radar-silent) OR its center is in direct LOS; a freshly-laid field's cloud
   expands from center (~0.35 s) and a team-colored hazard-burst HUD glyph marks any visible field while on-screen
@@ -339,7 +349,9 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 ### Radar Signature (dynamic pipeline)
 A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
 composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking)`. Firing (guns/missiles, decaying window)
+boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking) ÷ team Signature`. The team attribute
+divides, as in Allegiance (Iron's 0.85 = seen from 18% farther), and also applies to the team's stations, probes and
+minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]). Firing (guns/missiles, decaying window)
 and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
 (regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
 the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a
@@ -349,7 +361,8 @@ additive equipment seam: `Simulation.Equipment.cs`'s `ApplyEquipment` re-seeds i
 equip/re-equip as `Hull.Signature + ShieldPart.Signature + AfterburnerPart.Signature +
 CloakPart.Signature` (stock parts all author 0 — Allegiance never actually applies part signatures,
 see [[Equipment (per-ship slots)]]'s Notes). Computed on the sim thread at vision capture
-(`SignatureModel.Compute`); server-only — never streamed, no protocol impact. All world knobs default
+(`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is told their own ship's value
+and nobody else's (see [[Awareness (SEEN / SIG)]]). All world knobs default
 neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 - **Frequency:** Core (fog-only; stock world.yaml authors boost 1.4 / shield 1.15 / dust 0.5)
 - **Key Files:**
@@ -357,7 +370,7 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
   - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `DustCoverageAt`, `_sigKnobs` cache
   - `server/Content/core/world.yaml` — `boost/shield/dust-signature-mult`, `signature-min/max-mult` rails
   - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment`'s `SigBias` re-seed (hull + equipped parts)
-- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
+- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (SEEN / SIG)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** tests/FogTest section 0 (unit) + 21 (live-sim boost/shield/dust/bias) guard the pipeline;
   new cloak-after-clamp and cloaked-hull-undetected cases were added alongside (equipment PR).
 
@@ -445,15 +458,22 @@ size (256 / 512 / 768).
 - **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
-Deployable, invulnerable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
+Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
-(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Streams only to the owning team.
+(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
+An **armed probe** (one that authors a `projectile-id`; none in stock yet) also shoots: from `arm-delay` on, every
+`burst-time`, at the closest enemy its team sees within reach. Its `shoot-ships` / `shoot-missiles` /
+`shoot-stations` abilities say what at (stations first, and an exploding shot prefers missiles to ships), and
+`shoot-only-target` limits it to what its pilot had targeted when dropping it. `accuracy` is how much of the target's
+motion it leads by. It dies with its last shot (`ammo`, -1 = endless), shooting gives it away to enemies in the
+sector, and its kills go to the pilot who dropped it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Probe.cs` — probe model (SightRadius/Lifespan/ModelName)
   - `server/Sim/Simulation.Probes.cs` — `ProbeSim` + `TryDeployProbe`/`StepProbes`; feeds an extra unoccluded
     sphere viewer into `Simulation.Vision.cs`'s `CaptureVisionInput` (no new worker code path)
-  - `server/Net/Protocol.cs` — `MsgProbes=18` (owner-team-only, minefield-style cadence), `MsgProbeGone=19`
+  - `server/Sim/Simulation.Probes.cs` `TryFireProbe`/`AimProbe` — the gun; shots run through the guns' own `CastShot`; `tests/OrdnanceTest`
+  - `server/Net/Protocol.cs` — `MsgProbes=18` (own probes, and enemy ones that are detected), `MsgProbeGone=19`, `MsgProbeShots=36` (→ `BoltRenderer.SpawnProbeBolt`)
   - `client/scripts/ProbeView.cs` — stationary GLB visual (`assets/probes/<ModelName>.glb`), team-tinted fallback
 - **Related:** [[Fog of War (Team Vision)]], [[Minefield]], [[Chaff]], [[Expendables]], [[Ripcord]]
 - **Notes:** Proto v23: `WeaponKind.Probe` dispenser, ammo/cadence rides the same D6/D9 seam as chaff/mine.
@@ -617,6 +637,56 @@ Warning that an enemy missile-armed ship is locking you: `ShipSim.ThreatLockStat
   - `client/scripts/GameNetClient.cs` — decodes flags → `Ship.ThreatLock` / `LocalThreatLock`
 - **Related:** [[Target Lock]], [[Missile]]
 
+### Awareness (SEEN / SIG)
+What the server tells a pilot about their own ship and nobody else (`MsgAwareness=37`, reliable, sent only when it
+changes; a gunner gets the ridden ship's): whether an enemy team has it on radar, its live
+[[Radar Signature (dynamic pipeline)]], the two ships that hurt it most lately, and its last missile. The
+system ring (`SystemRing`) shows the first two as `SEEN` and `SIG nn%` (100% = seen from exactly the viewer's listed range),
+only with fog on. Who hurt it comes from `DamageTrack`: damage per attacking ship, shield damage included, in eight
+slots of 5 s each, as in Allegiance. Each hit is also told on its own (`MsgHitBy=39`, at most two a second per
+attacker): a red arc outside the ring points at the attacker, whose marker flashes and shows its type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/DamageTrack.cs` — the ledger, on `ShipSim.HurtBy` (player ships only); fed by `Simulation.ApplyDamage`
+  - `server/Sim/Simulation.Vision.cs` — `OnEnemyRadar`
+  - `server/Net/ClientHub.cs` — `SendAwareness`
+  - `client/scripts/SystemRing.cs` — the two readouts and the red arcs (`FindHits`)
+  - `client/scripts/TargetMarkers.cs` — `DrawEnemyShip`: the flash
+  - `tests/AwarenessTest/`
+- **Related:** [[Fog of War (Team Vision)]], [[Target Keys]], [[Threat Lock (being-locked warning)]]
+- **Notes:** a probe's shots count against nobody, since there is no ship to target; a mine's count against its layer.
+  Only an attacker in sight gets an arc or a flash, so a hit from the dark doesn't give its place away. Damage from
+  leaving the sector or from a collision has no attacker.
+
+### Target Keys
+One key per kind of target, beside the Tab cycle: enemy or friendly ship, fighter, bomber, miner, constructor, base,
+and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
+them for that instead. Single keys: whoever hurts us most (else the nearest enemy), what is under the reticle, the
+target of our order, and clear. Settings → CONTROLS → TARGETING lists and rebinds them all.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/TargetPicker.cs` — which contact a key picks (no Godot types; `tests/TargetPickerTest`)
+  - `client/scripts/TargetMarkers.cs` — `HandleTargetKeys`, `GatherContacts`, `TargetMyOrder`
+  - `client/scripts/InputBindings.cs` — `Category.Targeting` and both sets of default keys
+  - `server/Content/core/hulls.yaml` — `abilities: is-fighter / threat-to-station` → `ShipClassDef.Roles` (`HullRoles`)
+- **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (SEEN / SIG)]], [[Commander Order]]
+- **Notes:** the fighter keys leave out bombers, miners and pods. Only what the team can see in the viewed sector is
+  picked, with one exception: with no such base in this sector, a base key puts the NAV waypoint on the closest one the
+  team knows of elsewhere, by jumps (`SeekBase`, `TargetPicker.Route`), and pressing again steps outward. An order
+  about a base, rock or place out of sight becomes the waypoint too. While the waypoint is in another sector, the gate
+  to take is marked `NAV`.
+
+### Labels
+How many marks and names the HUD shows, stepped by one key (`cycle_labels`, F2) and remembered separately for flight
+and the F3 map (`UserPrefs.LabelMode`). ALL: names on everything. DEFAULT: all marks, few names. TARGET: enemies and
+what concerns us, no names. NONE: only our target, our order's target and whoever is hitting us. Flight starts on
+DEFAULT and the map on ALL.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/TargetMarkers.cs` — `Labels`, `Marked` (ships) and a check in each draw pass
+  - `client/scripts/RemoteShip.cs` — the pilot nameplate follows `TargetMarkers.Marks`
+- **Related:** [[Target Keys]], [[Awareness (SEEN / SIG)]]
+
 ### Target Pane
 Flight-HUD inspector for the Tab-focused target, docked right of the minimap at its height (issue #97): a
 private-world SubViewport renders the target's real model seen down the line of sight from your hull
@@ -742,8 +812,8 @@ the new maximum is smaller. Absorbs incoming damage before the hull; overflow fr
 spills into the hull the same tick; regen resumes the part's `recharge-delay` seconds after the last
 hit (stock parts author 0 = Allegiance's CONTINUOUS regen — it recovers even under fire). No shield
 part equipped (an emptied slot, or a hull with no shield slot at all, like the Lt Interceptor) = no
-shield: 0 capacity, 0 regen. A per-weapon `shield-damage-multiplier` (default 1.0) is the damage-type
-interaction.
+shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Table]]'s number for the shield's
+`defense-type`, times the weapon's own `shield-damage-multiplier` (default 1.0, unused in stock).
 - **Frequency:** Common
 - **Key Files:**
   - `server/Content/core/equipment.yaml` — the Sm/Med/Lrg Shield 1-3 parts (`max-strength`/`regen-rate`/`recharge-delay`)
@@ -758,6 +828,42 @@ interaction.
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
   is the determinism guard (its fighter now authors a 3 s `recharge-delay` in a per-boot content tweak
   so the delay-tick math can't underflow, plus a separate zero-delay continuous-regen check).
+
+### Damage Table
+What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,
+missile and mine names a `damage-type` (a row), every hull, shield, station, probe and missile a `defense-type` (a
+column; all asteroids share world.yaml's `rock-defense-type`), and `damage.yaml` holds the multiplier for each pair. 0 = no effect; a pair left out, or a weapon or
+target that names no type, is 1. The numbers are Allegiance's own (PCore014), except stations: IGC ÷ 10, to
+match our station armor. The Rail Gun is ours and names no type. A shield and the hull behind it are looked up
+apart: the shield takes the hit at its number, and what it can't hold goes on to the hull at the hull's. A
+healing gun's repairs scale by the hull's number too. Collisions and the sector boundary have no type.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Content/core/damage.yaml` — `defense-types` + `damage-types`, with the rows for weapons still to come
+  - `shared/Defs.cs` — `WeaponDef.DamageVs` (the weapon's own row, streamed) and the `DefenseType` on hull, shield, base and probe; `WeaponRules`: `Against`, `VsShield`, `Hit` (THE hit rule) and `Kills`
+  - `server/Sim/Simulation.cs` `ApplyDamage` / `ApplyHeal`, `Simulation.Firing.cs` `ApplyBaseDamage`, `Simulation.Probes.cs` `DamageProbe`
+  - `client/scripts/world/ShipRenderer.cs` `WouldKill` — the beam's kill forecast runs the same rule
+  - `server/Content/FactionsContentProjection.cs` `CombatIds` — names to indices and rows; `tests/DamageTest`
+- **Related:** [[Shield]], [[Projectile]], [[Missile]], [[Minefield]], [[Kill Credit]]
+- **Notes:** `can-damage-base` still decides whether a weapon can hit a station at all; the table then scales
+  it. ContentValidator refuses a `can-damage-base` weapon whose row does nothing to any station. Asteroids are the one
+  target that takes nothing from a weapon without a row ([[Breakable Rocks]]).
+
+### Breakable Rocks
+A rock takes damage from weapons whose `damage-type` has a number for `asteroid`: Allegiance's siege weapons, the
+Galvonic Blaster and SkyRip at ×1 and the Seismic weapons at ×15. In stock that is the Anti-Base missile alone. Only
+the shot or missile that hits it counts, never a blast nearby. It has `rock-hit-points` per unit of radius (world.yaml
+`combat:`; helium rocks `he3-rock-hit-points`, double), doesn't shrink or heal, and breaks up for good when they are
+gone. Miners, constructors and orders that were after it find it gone, as when a base used it up.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Rocks.cs` — `DamageRock`; `Simulation.Constructors.cs` `CommitPendingRockRemovals` takes it out of the world
+  - `shared/Net/Messages.cs` — `RockGoneMessage.BrokenIds`; `client/scripts/world/AsteroidRenderer.cs` blows it up
+  - `tests/OrdnanceTest` §3
+- **Related:** [[Damage Table]], [[Rock Class / Ore (Mining)]], [[Constructor (AI base-builder drone) & per-type Bases]]
+- **Notes:** The numbers are ours: Allegiance's rocks are about ten times the size of ours, so its 500–2235 hit points
+  became a rate that costs our biggest common rock about as many Anti-Base missiles (4) as one of its own (3). With fog on
+  a broken rock leaves at the next vision step, up to half a second later.
 
 ### Energy Pool
 Per-ship rechargeable resource that energy guns (the ER Nanite) and an engaged/ramping [[Cloak]] draw
@@ -931,14 +1037,18 @@ same live team-attribute function [[Shield]] uses.
   one-round-trip resync, not a bug.
 
 ### Blast Radius
-Damage falloff zone around explosion epicenter; damps based on distance and intervening obstacles.
+How far an explosion reaches: every enemy ship, probe and missile inside takes its `blast-power`, and any minefield
+wears. Rocks, stations, friends and pods take nothing. Two rules for how it fades:
+a **missile**'s is full inside its fuse radius, then falls with the inverse square, measured from the target's middle; a
+**gun shot**'s (`blast-power`/`blast-radius` on the projectile, no stock gun yet) is Allegiance's (1 − d/r)², measured
+from the target's surface (`WeaponRules.BlastLeft`). What the shot hits takes the hit and the full blast, and a shot that
+hits nothing explodes at the end of its flight.
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — blast_radius, blast_power fields
-  - `server/Sim/World.cs` — collision query and damage propagation
-  - `server/Sim/Simulation.cs` — blast resolution
-- **Related:** [[Missile]], [[Direct Hit Multiplier]]
-- **Notes:** Tuned via YAML; falloff curve is inverse-distance-squared
+  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` and `Model/Projectile.cs` — the two numbers
+  - `server/Sim/Simulation.Missiles.cs` — `ApplyBlast`, for both; `Simulation.Firing.cs` `ResolveDueShots` for guns
+  - `client/scripts/world/BoltRenderer.cs` — `EndBolt` draws a gun shot's explosion; `tests/OrdnanceTest` §1
+- **Related:** [[Missile]], [[Direct Hit Multiplier]], [[Projectile]]
 
 ### Direct Hit Multiplier
 Damage multiplier for projectiles striking target hull directly (vs. proximity detonation).
@@ -950,7 +1060,10 @@ Damage multiplier for projectiles striking target hull directly (vs. proximity d
 - **Notes:** Scales all projectile damage (ballistic + guided); tuned in YAML
 
 ### Projectile
-Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side.
+Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
+carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
+`absoluteF`: Disruptor, Sniper, Galvonic; no stock gun yet). Whatever fires, predicts or aims one asks
+`WeaponRules.ShotVelocity` / `CarriedVelocity`.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/ProjectileView.cs` — render and interpolation
@@ -1011,7 +1124,24 @@ loadout AND its hull's `DefaultEquipment`).
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
 - **Related:** [[Projectile]], [[Dock Refund]], [[Held-Input Replay]], [[Equipment (per-ship slots)]]
-- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot — via `HardpointDef.MountAccepts`, enforced hangar-side and in ResolveLoadout). Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+
+### Mount Family
+The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
+`mount-family` (`standard-gun`, `mini-gun`, `autocan`, `nanite`, `rail-gun`, `mrm-rack`, `dumbfire-rack`,
+`anti-base-rack`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
+`accepts` replaces that list for one mount. A hull that lists nothing takes anything of the mount's type. So
+only the Scout carries the ER Nanite, only the Bomber the SRM Anti-Base, and a Lt Interceptor only Mini-Guns.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Defs.cs` — `HardpointDef.Takes(weapon)`, THE rule; `HardpointDef.AcceptMask` and `WeaponDef.FamilyBit` (both streamed)
+  - `server/Content/core/hulls.yaml` (`accepts`), `weapons.yaml` / `launchers.yaml` (`mount-family`)
+  - Who asks it: `LoadoutState` (hangar), `Simulation.ResolveLoadout` (launch), `ResolveTurretWeapon` (turret picks), `EquipSalvagePart` (a loose gun), `ContentValidator` (default weapons)
+  - `tests/LoadoutTest` §4c — what every stock mount takes
+- **Related:** [[Hardpoint]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Crew / Turret Station]], [[Weapon Tier Migration]]
+- **Notes:** The bits come from the order the families first appear in the catalog, at most 32, and are never
+  authored. Every tier of a line shares one family; the validator refuses a successor with another. Dispensers
+  (mines, chaff, probes) have none: they are fed from the hold.
 
 ### Crew / Turret Station
 A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that binds a mesh `HP_Turret_N` node and names a default gun; a **crew** is the set of pilots seated in a hull's stations. A docked **captain** advertises their selected turret hull + per-station gun picks (`MsgHangarIntent`=17); a shipless teammate claims / moves / leaves a **seat** (`MsgCrewSeat`=18); the server streams each team's roster (`MsgCrew`=32, reliable, full reconcile) so the sidebar lists CREWED SHIPS, the captain sees who mans what, and a seated **gunner** rides along once the captain launches (no ship of their own; camera follows the captain's ship). Once launched, the gunner AIMS and FIRES the station: a turret hardpoint's `Dir` is its **zenith** (outward mount normal — mesh `HP_Turret` nodes point +Z into the hull, so the geometry merge negates them) and the firing **arc** is a 105° cone around it (a hemisphere plus 15° of depression under the mount's horizon, `TurretAim.ArcHalfAngleRad`); the gunner's client runs a FREE LOOK (`TurretLook`: the mouse turns a ship-local look basis about its own axes, the arc edge is the only fence; wheel-in past the tightest gun cam or `toggle_view` sits the gunner INSIDE the turret with the ridden hull hidden; the telescopic scope `ZoomView` works from the seat too — `ScopePose` looks down the station's aim and the mouse gain divides by the magnification) and sends the ship-local aim + fire flag (`MsgTurretInput`=19, held-input, latest wins); turret aim is CLIENT-AUTHORITATIVE — `MsgTurretInput` carries the gun's ACTUAL aim, and the server's only edit is `TurretAim.Clamp` into the arc (so a stale or forged aim can never fire through the hull); the station's authored `slew-deg` (streamed as `HardpointDef.TurretSlewRad`; a station that authors none takes world.yaml `turret.default-slew-deg`, stock 180°/s; Devastator 110; the sibling `turret-size`, streamed as `HardpointDef.TurretSize`, only scales the drawn gun and where its bolts visibly start, and the hull's `turret-model` names that gun's GLB) is the CLIENT-side limit on the look's — and so the gun's — SUSTAINED turn rate. It is a **slew bucket** (`TurretAim.SlewLimit`: a token bucket holding `SlewWindowSec` = 0.15 s of traverse, refilled at the slew rate), so a motion smaller than the bucket passes 1:1 on EVERY mount and only a held spin is brought down to the rate; mouse → angle is strictly linear (`TurretStations.RadPerStickUnit`, ~0.07°/px at default sensitivity) — there is no wind-up and no lag between sight and gun. The server fires the station's gun on its own per-station cadence along the ACTUAL aim (spread seed barrel `0x80|index`, never touching the pilot's `LastFireTick`), credits hits to the GUNNER, and streams every manned station's aim + own `LastFireTick` to clients in range (`MsgTurrets`=33, per-client AOI, lossy) so they rebuild the bolt and turn the drawn turret. Slice 1 (protocol 41) = seats + gun assignment + ride-along; slice 2 (protocol 42) = aim + fire.
@@ -1101,7 +1231,7 @@ An RGBA texture blended over a ship or base GLB's base color, so two hulls, or t
 - **Notes:** Untextured surfaces (glass, engine glow, trim) are never painted; roughness, metal and normals stay the mesh's own. Preview a base's paint with `FxShowcase --fx=base --fx-model=… --fx-paint=…`
 
 ### Hardpoint
-Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — the hangar and `ResolveLoadout` both reject a weapon of the wrong category via `HardpointDef.MountAccepts`.
+Mount point on a hull/base: weapon muzzle, engine nozzle, nav light, turret, docking entrance/exit, cockpit eye. The GLB mesh's `HP_<Kind>_<Index>` empty nodes (local +Z = forward) are the AUTHORITATIVE inventory and geometry; YAML `hardpoints:` entries only bind weapon-ids and override pos/dir when `off-*`/`dir-*` are explicitly authored. An unbound mesh Weapon node that no YAML entry binds or types streams as `NonMountable` (`HardpointDef.NoWeapon`, hidden — not a loadout slot); author a `mount:` entry (no `weapon-id`) to expose it as an empty assignable mount. Every Weapon mount carries a MOUNT TYPE (`WeaponMountKind` any/gun/missile/non-mountable, streamed): authored via `mount:` in YAML or derived from the bound weapon (gun→gun, rack→missile, unauthored empty→non-mountable) — and may list which kinds of gun or rack it takes ([[Mount Family]]). The hangar and `ResolveLoadout` both ask `HardpointDef.Takes`.
 - **Frequency:** Very common
 - **Key Files:**
   - `server/Content/HardpointGeometryMerge.cs` — the mesh→def merge pass (in ContentLoader.Load)
@@ -1161,6 +1291,10 @@ The team investment tree: a commander spends credits at a friendly base to resea
 `heavy-ordnance` is researched). Per-base research runs in configurable slots plus one on-deck queue
 slot; credits deduct at start and at queue-reservation; cancel refunds 100%. State encodes
 startTick+duration — the client derives live progress from ServerTick.
+What a team has finished is kept in its own right (`TeamState.CompletedDevs`, streamed as
+`TeamStateRecord.CompletedDevs`), not read off the owned techs. That is what lets a **stat boost** (the
+ENHANCEMENTS group: `attributes:`, not `tech-only`) count although its second tier grants no tech, and
+keeps it from being bought twice.
 **Research is scoped per base FAMILY:** a development is researched at the base family whose
 tech/capability unlocks it — guns/missiles at the Supremacy, the starter lines (Mini-Gun/Mine/
 Counter/Nanite/Bomber, gated only on `base`) at the Garrison, single-scope upgrades at their
@@ -1184,32 +1318,38 @@ development started at the wrong family (mirrored derivation — keep the two in
 ---
 
 ### Team Attribute Vector (`TeamStateRecord.Attributes`)
-How team-wide stat multipliers (Allegiance's `GameAttribute`s — `MaxEnergy`, `MaxShieldShip`,
-`ShieldRegenerationShip`, gun/missile damage, sensors, …) reach the CLIENT, not just the sim.
+The team-wide stat multipliers (Allegiance's `GameAttribute`s) and how they reach both the sim and the CLIENT.
 `Simulation.RecomputeTeamAttributes` resolves faction base × completed developments into
-`World.TeamAttr` at match start and on every research completion (pre-existing); the equipment PR adds
-the wire half: `TeamStateRecord.Attributes` streams only the NON-NEUTRAL entries (`AttrMod[]`, sorted
-by attribute byte, != 1.0), exact f32, on the existing low-rate team-state stream. This closes the
-loop for [[Equipment (per-ship slots)]] and [[Shield]]: every EFFECTIVE maximum (a hull's live
-`MaxEnergy`, a ship's live shield strength/regen) is read from ONE shared function on both peers, off
+`World.TeamAttr` at match start and on every research completion. `TeamStateRecord.Attributes` streams
+only the NON-NEUTRAL entries (`AttrMod[]`, sorted by attribute byte, != 1.0), exact f32, on the low-rate
+team-state stream. Every effective value is then computed by ONE shared function on both peers, off
 the SAME bits — the client is never guessing a multiplier from local defs.
+
+| Attribute | What it multiplies | Rule |
+| --- | --- | --- |
+| MaxSpeed, Thrust, TurnRate, TurnTorque | the flight profile (Thrust: engine and afterburner) | `FlightBoost` into `ShipStats.FromDef` |
+| MaxArmorShip, MaxArmorStation | full hull; hulls in play keep their fraction when it changes | `HullFor` / `DefRegistry.MaxHull`, `BaseMaxHealthOf` |
+| MaxShieldShip, ShieldRegenerationShip, MaxEnergy | the ship's pools | [[Shield]], [[Energy Pool]] |
+| AmmoSpeed, EnergyLifespan | shot speed of ammo guns, shot life or beam length of energy guns: both mean range | `WeaponRules.Boosted`, via `TeamGun` on each side |
+| GunDamage, MissileDamage, MissileTurnRate | damage, seeker turn rate | server |
+| ScanRange | sight of ships, stations and probes | server ([[Fog of War]]) |
+| Signature | DIVIDES how far off the team's ships, stations, probes and mines are seen: above 1 = stealthier | server ([[Radar Signature (dynamic pipeline)]]) |
+| MiningRate, MiningYield, MiningCapacity | harvest speed, credits per load, hold size | server |
+| RipcordTime | DIVIDES the countdown | `WorldRipcordTuning.DelaySeconds` |
+
+Not read by anything yet: the station shield and station regeneration attributes, and DevelopmentCost / DevelopmentTime.
 - **Frequency:** Domain-specific (streams only while a team owns a non-neutral attribute)
 - **Key Files:**
   - `shared/Net/Records.cs` — `TeamStateRecord.Attributes` (`AttrMod[]`, required — an array element, not `[WireOptional]`)
-  - `server/Sim/Simulation.cs` — `RecomputeTeamAttributes`, `TeamAttr(team, attribute)` (the live read `ShieldCapacityFor`/`ResourceStatsFor` and the client-mirrored accessors both ultimately trace to)
+  - `server/Sim/Simulation.cs` — `RecomputeTeamAttributes`, `ApplyTeamAttributes` (brings the ships and stations in play up to a change), `TeamAttr(team, attribute)` (the live read everything traces to)
   - `server/Net/Frames.cs` — fills the team-state row's `Attributes` tail
-  - `client/scripts/world/TeamStateStore.cs` — `TeamAttr(team, attr)`, `HasAttributes(team)`, the wire-byte consts (`AttrMaxShieldShip=9`, `AttrShieldRegenerationShip=10`, `AttrMaxEnergy=13`)
+  - `client/scripts/world/TeamStateStore.cs` — `TeamAttr(team, attr)`, `FlightBoostOf(team)`, `HasAttributes(team)`, the wire-byte consts (`Attr…`)
   - `shared/Defs.cs` — `AttrMod`; the factions model's `GameAttribute` enum (APPEND-ONLY — the wire byte IS the list index)
-  - `tests/TeamStateStoreTest` — wire + store coverage
+  - `tests/TeamBoostTest` — what each multiplier does in the sim; `tests/TeamStateStoreTest` — the client store
 - **Related:** [[Tech Paths / Research]], [[Equipment (per-ship slots)]], [[Shield]], [[Energy Pool]]
-- **Notes:** Protocol 44. Only 9 of 25 `GameAttribute`s are consumed by a live reader today (MaxEnergy,
-  MaxShieldShip and ShieldRegenerationShip newly, plus the 6 that already had one); see
-  `.PLAN/README.md` → *Stat-boost research* for the rest. `TeamStateStore.HasAttributes(team)` gates
-  the client's own-ship resource predictor — it waits for the first attribute frame rather than
-  assuming 1.0 neutral, since a guessed multiplier would gate shots the server refuses (or allow ones
-  it gates) until corrected. A stat-only development that grants no tech still needs a marker tech for
-  `Simulation.cs`'s "completed" check (`GrantedTechs.Count > 0`, `Simulation.cs:1439`) to see it as
-  done — recorded as an open gotcha, not yet fixed.
+- **Notes:** `TeamStateStore.HasAttributes(team)` gates the client's own-ship flight and resource
+  prediction: it waits for the first attribute frame rather than assuming 1.0 neutral, since a guessed
+  multiplier would fly a different ship than the server's (or gate shots the server allows) until corrected.
 
 ---
 
@@ -1452,6 +1592,18 @@ How the client absorbs a heavy sector (dense belt + dust) without dropping frame
 - **Related:** [[WorldRenderer]], [[Fog of War]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** Queued rocks still honor MsgRockUpdate/MsgRockGone (rows mutate/drop in the queue); the warp settle window stays open while the drain runs, so the flash covers the streaming. `[perf]`-tagged threshold logs at these seams stay in the build for future spike attribution.
 
+### Warm-Up (`RenderWarmup` / `MethodWarmup`)
+Doing the expensive "first time" work behind the menus instead of in the fight. The graphics driver compiles a pipeline the first time a shader+mesh mix is DRAWN and the frame waits for it; loading the model or the shader does not trigger that. `RenderWarmup` therefore plays one of everything a match can show (hulls, stations, rocks, blasts, shots, ripcord, gates) on a tiny hidden stage after `AssetPreloader` has loaded the models, and prepares the hangar's symbols and part pictures. `MethodWarmup` JIT-compiles the client's own methods on a background thread; a packaged game has them precompiled (ReadyToRun).
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/RenderWarmup.cs` — the stage and its acts; **a new effect needs an act here**, or its first use stalls again
+  - `client/scripts/MethodWarmup.cs` — background JIT
+  - `client/scripts/ScriptKeeper.cs` — keeps every C# script loaded, or Godot reloads a class's script each time its last instance is gone
+  - `client/scripts/ui/UiFonts.cs` — `Symbols`: **a new UI symbol or hull glyph that our fonts lack goes here**, or finding it in the system's fonts drops a frame
+  - `client/scripts/AssetPreloader.cs` — starts both
+- **Related:** [[Sector-Entrance Streaming (Time-Sliced Inserts & Prewarm)]], [[Frame Probe (`--frame-probe`)]], [[VFX (Visual Effects)]]
+- **Notes:** Pipelines depend on the view's anti-aliasing, so every SubViewport that shows game models copies the root's `Msaa3D`. Drivers keep compiled pipelines on disk: the long warm-up happens in the first session after an install, a driver update or a shader change.
+
 ### GLB
 3D model format (glTF binary): embeds textures, used for hulls, asteroids, and collision geometry.
 - **Frequency:** Very common
@@ -1615,14 +1767,28 @@ Circular picture-in-picture magnifier centred on screen: a second Camera3D rende
 The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; winding the wheel IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewIsFirstPerson` statics, `--view-demo` self-drive
+  - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
   - `client/scripts/PredictionController.cs` — hides the own ShipModel/TeamTrail/glow/nameplate while `FirstPersonActive && !SectorOverview.Active`
   - `client/scripts/EngineGlow.cs` — `Suppressed` flag folded into the per-frame `Visible` recompute
   - `client/scripts/ViewModeIndicator.cs` — transient "VIEW FPV/3RD" chip flashed on a toggle
   - `client/scripts/UserPrefs.cs` — `FirstPersonView` persisted pref
   - `server/Content/core/hulls.yaml` — the `kind: cockpit` hardpoint (eye point) on each hull
-- **Related:** [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
+- **Related:** [[Looks and Outside Cameras]], [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
 - **Notes:** `Cockpit` = `HardpointKind` byte 8 (append-only, client-only — no wire/sim change); marker `HP_Cockpit_0` resolved to ship-local space, fallback `(0, 0.5, 1)`; F3 sector overview un-hides the own ship
+
+### Looks and Outside Cameras
+Other views for a pilot. LOOKS turn the view left, right or back while the key is held (two keys together: over that
+shoulder). OUTSIDE CAMERAS stay on until their key or `V` is pressed: TARGET (close up on the focused thing, from our
+side), FLYBY (side-on, us and the focused thing both in frame), MISSILE (behind our last missile, at what it is
+after; one after nothing looks back at us), ORBIT (slowly round our own ship) and TRACKING (behind our ship, always
+facing the focused thing: Allegiance's external target view). The ship is flown as before in all of them.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/CameraRig.cs` — `HeldLook`, `OutsideCamera`, `OutsideShot`, `LookingAway`
+  - `client/scripts/SystemRing.cs` / `VelocityIndicator.cs` / `TargetMarkers.cs` — the ring, the velocity marker and the reticle hide while `LookingAway`
+- **Related:** [[First-Person View (Cockpit Camera)]], [[Target Keys]], [[Awareness (SEEN / SIG)]]
+- **Notes:** a lost subject holds the last shot for 1 s (TRACKING not at all); then TARGET, FLYBY and TRACKING end, and MISSILE goes back to the normal
+  view until the next launch. Not for crew gunners, who have their own cameras.
 
 ### Match Finale
 The shot that ends a match: every client's camera goes to the losing team's last garrison and holds on it blowing up for 4.6 s before the post-match board opens (F5 skips to the board). Client only. Skipped when our team never discovered that garrison.
@@ -1702,14 +1868,15 @@ Server-side AI decision system: 5 Hz decision tick, evaluates targets/actions, s
   - `server/Sim/Simulation.Pig.cs` — PigBrainTick and decision logic
   - `server/Sim/PigDecision.cs` — steering action encoding
   - `server/Sim/Simulation.cs` — decision caching and re-steering
-- **Related:** [[SimTick]], [[Flight Model]], [[Commander Order]], [[PIG Rearm]]
-- **Notes:** Decoupled from SimTick (30 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table
+- **Related:** [[SimTick]], [[Flight Model]], [[AI Commander]], [[Commander Order]], [[PIG Rearm]]
+- **Notes:** Decoupled from SimTick (30 Hz vs 5 Hz); PigBrainTick evaluates fresh targets; SimTick re-steers from cache; safe to hot-swap scheduled table. A squad launches as soon as PIGs are live (`DronesLive`: the match is on and a pilot is on a side, docked or flying) and patrols on its own until it gets orders; once all of it is lost, the next one follows `ai.squad-delay-seconds` later (an [[AI Commander]]'s side replaces each loss instead). Drones on every side launch only what their team has unlocked, though free of charge: `DroneHullFor` turns the slot's role into a hull (a fighter flies the Lt Interceptor until the Enh Fighter is unlocked; the bomber slot stays home until the Bomber is), and `ResolveLoadout` picks its gun, rack and equipment tiers as for a player spawn. One already flying keeps what it launched with. A drone aims with its own gun (`PigLeadGun`), whose shot speed and life set its lead and reach. Chasing (`PigChaseInput`), it holds its booster while reaching gun range would take longer than `ai.boost-close-seconds`. A scout leaves one [[Recon Probe]] in every sector away from home that its team has none in, clear of the gates (`PigWantsProbe`), until it has none left. Ordered into another sector, it [[Ripcord]]s when a receiver there beats the flight (`TryDroneRipcord`); a scouting sweep always flies
 
 ### PIG Rearm
 The drone half of Allegiance's sortie → dock → rearm rhythm (equipment PR): a PIG whose guns have run
 dry (`PigNeedsRearm` — every BOLT gun it flies costs ammo, the shared magazine is below the cheapest of
 them with no pack aboard or loading, AND it carries no missile rack or has emptied it; an energy-only
-or gunless drone is never "dry") flies home and docks instead of fighting (`PigKindRearm` / `TryRearm`),
+or gunless drone is never "dry"; a SIEGE hull, whose rack damages bases, is dry as soon as that rack is
+empty, because it never fires guns at a base) flies home and docks instead of fighting (`PigKindRearm` / `TryRearm`),
 via the SAME nearest-dockable-base search, gate routing (`World.NextGateTo`) and 3-phase `DockApproach`
 that pods, miners and player autopilot use. `TryRearm` sits in `PigDecide` right after `TryRescue` —
 a downed teammate still outranks going home, but a dry drone outranks every offensive goal (an order, a
@@ -1741,19 +1908,34 @@ Per-team AI decision authority (proto 34): the ONE pilot whose orders AI vessels
   - `server/Net/ClientHub.cs` — `CommanderOrWarn` gate, `/commander` hand-off
   - `client/scripts/GameNetClient.cs` — `CommanderIdOf` / `IsCommander`
   - `tests/LobbyTest/` — seed / fall-through / manual-set coverage
-- **Related:** [[Commander Order]], [[Lobby]], [[Team]]
-- **Notes:** Does NOT survive reconnect (new client id → rank falls to next senior; re-promote manually); host is a separate server-wide role
+- **Related:** [[Commander Order]], [[AI Commander]], [[Lobby]], [[Team]]
+- **Notes:** A side with no pilots has no commander (`CommanderOf` = -1); while PIGs are on, the [[AI Commander]] runs it. With `--ai-commanders` it runs every side: `ClientHub.CommanderOf` (what every gate and the roster ask) is then -1 for all, while the lobby still remembers who commands once it is off. Does NOT survive reconnect (new client id → rank falls to next senior; re-promote manually); host is a separate server-wide role
+
+### AI Commander
+The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM_PIGS=1`): it scouts, buys miners, builds bases, researches, defends and eventually attacks. It takes over once a side has been empty for `takeover-seconds` and hands back within one brain tick of a pilot joining (its drones' orders are dropped; purchases, research and constructors carry on), with one system chat line each way. It acts only through the `Enqueue*` seams the hub uses for a human commander, so prices, tech gates, queue limits and caps apply to it unchanged, and it plays by the fog: only discovered bases/rocks/sectors and live radar contacts.
+
+**Every side** (`AiCommandersForAll`; `--ai-commanders`, `SIM_AI_COMMANDERS=1`, host's `/aicommanders on|off`): it also runs sides WITH pilots, at once, and they only fly. Still tied to PIGs being on (`AiCommandsEverySide`): with PIGs off, pilots command as usual.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Simulation.AiCommander.cs` — takeover (`AiCommanderStep`), spending (`AiSpend`), constructor sites, mining sectors, drone jobs (`AiDirectDrones`)
+  - `server/Sim/Simulation.Pig.cs` — launch rules on an AI-run side (`SimulatePigLifecycle`: losses replaced after `reinforce-seconds`, bomber held until a wave)
+  - `server/Net/ClientHub.cs` — sets `TeamHasPilot` from the lobby roster, announces `Events.AiCommandChanges`, `/aicommanders`
+  - `server/Content/core/world.yaml` — `ai-commander:` tuning (`WorldAiCommanderTuning` in `shared/Defs.cs`)
+  - `tests/AiCommanderTest/` — run with `--trace [--seed N]` to print every decision of a match with its time
+- **Related:** [[Commander]], [[Commander Order]], [[PigBrain]], [[Tech Paths / Research]], [[Miner (AI ore drone)]], [[Fog of War]]
+- **Notes:** Opening: ripcord research and a Teleport Receiver in the garrison's sector (so scouts can jump home to defend it), then an Outpost in the nearest empty sector, then the economy; `AiSpend` holds the order. At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a hull its drones fly (`AiUnlocksDroneHull`, bought ahead of further miners and outposts, since no attack starts without the Bomber), a tier of what those hulls launch with and use (guns, racks, shields, boosters, probes), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering. Its drone orders are not announced in chat (they change every few seconds); its pilots get a gold line when an attack starts or ends (`AiTellTeam`)
 
 ### Commander Order
-An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`).
+An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the bottom of the HUD, and the order key in [[Target Keys]] targets them.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder` verb inference, `TryObeyOrder`
   - `server/Net/ClientHub.cs` — `HandleOrder` routing/authorization
   - `client/scripts/SectorOverview.cs` — selection + right-click dispatch
+  - `client/scripts/TargetMarkers.cs` — the pilot's order line (`DrawOrder`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
 - **Related:** [[Commander]], [[PigBrain]], [[Fog of War]]
-- **Notes:** Orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the commander is not told. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
 
 ### NativeAOT Server (static contexts)
 How the sim server ships: `dotnet publish` compiles it ahead-of-time into one native executable (no JIT, no .NET runtime in the container), while `dotnet run`/`build` and every test suite stay on the JIT. The consequence that shapes server code: **no runtime reflection over our own types** — serialization is source-generated, and the trim/AOT warnings are build errors.
@@ -1894,6 +2076,14 @@ Validates missile mechanics: acceleration, seeker targeting, chaff substitution.
 - **Key Files:**
   - `tests/MissileTest/` — test cases
 - **Related:** [[Missile]], [[Seeker]], [[Chaff]]
+
+### Frame Probe (`--frame-probe`)
+Opt-in recording of every client frame: where its time went (script / tweens and deferred / draw / waiting), pipelines compiled, garbage collections, and named marks from the code that ran. `--frame-probe=<csv>` writes them all; slow frames are also logged. `--frame-probe-fx` opens the hangar, launches, plays each blast twice and quits.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/FrameProbe.cs` — flags, CSV columns, `Mark`
+- **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]]
+- **Notes:** Put the flags BEFORE `--` and set `SA_DISPLAY_PREFS=1`, or the run measures without the default anti-aliasing. A second run is always "warm"; a true first-session run needs an empty Metal/driver cache.
 
 ### Content Validator
 Ensures YAML content compiles consistently: no missing references, type safety.

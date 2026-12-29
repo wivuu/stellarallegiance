@@ -152,9 +152,8 @@ public sealed class LoadoutState
 
     // Whether a weapon may be assigned to a turret station. Stations are GUN stations by content rule
     // (CoreValidator refuses a rack on a turret), so the filter is narrower than Compatible: a real
-    // station (NonMountable = an unauthored mesh node, not a station) mounting a Bolt gun.
-    public static bool TurretAccepts(HardpointDef hp, WeaponDef w) =>
-        hp.Kind == HardpointKind.Turret && hp.Mount != WeaponMountKind.NonMountable && w.Kind.IsGun();
+    // station (NonMountable = an unauthored mesh node, not a station) and a gun of a family it takes.
+    public static bool TurretAccepts(HardpointDef hp, WeaponDef w) => hp.Kind == HardpointKind.Turret && hp.Takes(w);
 
     // ---- Equipment (shield / afterburner / cloak slots; equipment PR) --------
     // One part per slot, picked from the hull's AllowedEquipment. Picks ride MsgSpawn as an
@@ -336,11 +335,7 @@ public sealed class LoadoutState
         return used;
     }
 
-    // Whether a weapon fits a hardpoint: the streamed mount type decides (a gun mount takes guns,
-    // a missile mount takes racks, an untyped mount takes either; dispensers never mount). The
-    // rule itself is shared/HardpointDef.MountAccepts, and hp.Mount is resolved server-side at
-    // projection (hulls.yaml `mount:`, else derived from the authored weapon) — so this filter and
-    // the server's ResolveLoadout gate can never disagree.
-    public static bool Compatible(HardpointDef hp, WeaponDef w) =>
-        hp.Kind == HardpointKind.Weapon && HardpointDef.MountAccepts(hp.Mount, w.Kind);
+    // Whether a weapon fits a hardpoint: its type and family against the mount's, both streamed. The rule is
+    // shared/HardpointDef.Takes, the same one the server's ResolveLoadout runs, so the two can never disagree.
+    public static bool Compatible(HardpointDef hp, WeaponDef w) => hp.Kind == HardpointKind.Weapon && hp.Takes(w);
 }

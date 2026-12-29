@@ -44,7 +44,7 @@ whole stack including this server, listening on `ws://localhost:8090/game`; `SIM
 stack already lists it on the local public lobby.
 
 For a raw run outside Aspire (perf/benchmark measurements, or just this project):
-`dotnet run --project server -c Release -- [--port 8090] [--seed N] [--secret PW] [--autostart]`.
+`dotnet run --project server -c Release -- [--port 8090] [--seed N] [--secret PW] [--autostart] [--ai-commanders]`.
 
 ### Config
 
@@ -52,6 +52,9 @@ For a raw run outside Aspire (perf/benchmark measurements, or just this project)
 - **Auth** — `SIM_SECRET` / `--secret` sets a shared-secret password. **Empty = open server**
   (fine for LAN/dev/benchmarking; set a secret before exposing to untrusted networks).
 - **Autostart** — `SIM_AUTOSTART=1` / `--autostart` bypasses the lobby gate.
+- **AI commanders** — while AI drones are on (`SIM_PIGS=1` or `/pigs on` in chat), the AI commands any
+  team without players. `SIM_AI_COMMANDERS=1` / `--ai-commanders` gives it every team: players then only
+  fly. The host can switch that live with `/aicommanders on|off`.
 - **World seed** — the base/asteroid/aleph layout is deterministic in a seed. **By default the seed is
   random per match** (rolled fresh at each match start, even on the same map — so players explore
   rather than memorize). Pin it with `SIM_SEED` / `--seed N` (flag wins over env) to reproduce an

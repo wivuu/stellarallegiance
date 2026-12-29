@@ -6,6 +6,12 @@ using StellarAllegiance.Shared;
 // the ship, so it stays on the gun however fast the ship flies, and frees itself.
 public partial class MuzzleFlash : MeshInstance3D
 {
+    private static readonly StringName TintParam = "tint";
+    private static readonly StringName CoreTintParam = "core_tint";
+    private static readonly StringName GlowParam = "glow";
+    private static readonly StringName SeedParam = "seed";
+    private static readonly StringName AgeParam = "age";
+
     private const float LifeSec = 0.08f;
     private const float SizePerBolt = 1.6f; // flare radius, in bolt radii (glow included)
 
@@ -33,10 +39,10 @@ public partial class MuzzleFlash : MeshInstance3D
                 at
             ),
         };
-        flash.SetInstanceShaderParameter("tint", BoltModels.ColorOf(look.Color));
-        flash.SetInstanceShaderParameter("core_tint", BoltModels.ColorOf(look.CoreColor));
-        flash.SetInstanceShaderParameter("glow", look.Glow);
-        flash.SetInstanceShaderParameter("seed", GD.Randf());
+        flash.SetInstanceShaderParameter(TintParam, BoltModels.ColorOf(look.Color));
+        flash.SetInstanceShaderParameter(CoreTintParam, BoltModels.ColorOf(look.CoreColor));
+        flash.SetInstanceShaderParameter(GlowParam, look.Glow);
+        flash.SetInstanceShaderParameter(SeedParam, GD.Randf());
         ship.AddChild(flash);
     }
 
@@ -46,7 +52,7 @@ public partial class MuzzleFlash : MeshInstance3D
         if (_age >= 1f)
             QueueFree();
         else
-            SetInstanceShaderParameter("age", _age);
+            SetInstanceShaderParameter(AgeParam, _age);
     }
 
     // Two quads the shader places: the flare (UV2.x = 0) faces the camera, the jet (1) turns around the shot.

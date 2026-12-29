@@ -436,6 +436,7 @@ public partial class WorldRenderer
         _base = new BaseRenderer(
             _bases,
             _defs,
+            TeamState, // station hull research → each base's full health
             _team0Mat,
             _team1Mat,
             _collisionWorld,
@@ -444,7 +445,17 @@ public partial class WorldRenderer
             RehomePreLaunch,
             () => _player.LocalTeam
         );
-        _rocks = new AsteroidRenderer(_asteroids, _asteroidMat, _collisionWorld, _clip, _sectorView, _clock, _warp, this);
+        _rocks = new AsteroidRenderer(
+            _asteroids,
+            _asteroidMat,
+            _collisionWorld,
+            _clip,
+            _sectorView,
+            _clock,
+            _warp,
+            this,
+            this
+        );
         _environment = new EnvironmentRenderer(sectorEnv, _base, _rocks);
         _shipRenderer = new ShipRenderer(
             _ships,
@@ -483,12 +494,14 @@ public partial class WorldRenderer
         _bolts = new BoltRenderer(
             _projectiles,
             _defs,
+            TeamState, // range research → how fast and far each team's shots go
             _sectorView,
             _clip,
             _collisionWorld,
             this, // IEffectSink
             _shipRenderer,
             _probeRenderer, // IProbeQuery
+            _missileRenderer, // IMissileQuery
             _aleph, // IAlephQuery
             () =>
             {
@@ -678,14 +691,14 @@ public partial class WorldRenderer
     {
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
-            if (child is Node3D n && n.HasMeta("sector"))
+            if (child is Node3D n && n.HasMeta(SectorView.SectorMeta))
                 ShowNodeInstant(n, InSector(n, ViewSector));
 
         // Transient groups (ships/bolts/alephs/effects) always toggle instantly — a sector cut is hard
         // between the two sectors' live action, and fading brief effects would just smear them.
         foreach (var group in _transientGroups)
         foreach (var child in group.GetChildren())
-            if (child is Node3D n && n.HasMeta("sector"))
+            if (child is Node3D n && n.HasMeta(SectorView.SectorMeta))
                 // Keep a build-embedded constructor hidden (see SetNodeSector) across this sector re-eval.
                 n.Visible = InSector(n, ViewSector) && n is not RemoteShip { HideForBuild: true };
     }
@@ -700,12 +713,12 @@ public partial class WorldRenderer
     {
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
-            if (child is Node3D n && n.HasMeta("sector") && !InSector(n, destSector))
+            if (child is Node3D n && n.HasMeta(SectorView.SectorMeta) && !InSector(n, destSector))
                 ShowNodeInstant(n, false);
 
         foreach (var group in _transientGroups)
         foreach (var child in group.GetChildren())
-            if (child is Node3D n && n.HasMeta("sector") && !InSector(n, destSector))
+            if (child is Node3D n && n.HasMeta(SectorView.SectorMeta) && !InSector(n, destSector))
                 n.Visible = false;
     }
 
@@ -777,6 +790,8 @@ public partial class WorldRenderer
         ulong t1 = Time.GetTicksUsec();
         RefreshSectorVisibility();
         ulong t2 = Time.GetTicksUsec();
+        if (FrameProbe.Enabled)
+            FrameProbe.Mark($"enterSector:env={(t1 - t0) / 1000.0:0.0}:refresh={(t2 - t1) / 1000.0:0.0}");
         // Unlike a warp this path runs UNCOVERED (spawn/home-reset — no flash), so its cost is a raw
         // gameplay-frame hitch; keep the timing visible whenever it's non-trivial.
         if (t2 - t0 > 2000)
@@ -808,9 +823,11 @@ public partial class WorldRenderer
     // warp mid-effect simply hides it).
     public void SpawnEffect(Node3D fx, Vector3 pos, uint sector)
     {
+        long probe = FrameProbe.Now();
         _effects.AddChild(fx);
         fx.Position = pos;
         SetNodeSector(fx, sector);
+        FrameProbe.Mark("effect", probe);
     }
 
     // IContactLostSink — forwarded to FogStore (resolves the Ships↔Fog construction-order cycle).
@@ -934,7 +951,7 @@ public partial class WorldRenderer
         // Proximity audio: hum the nearest rocks (near-miss woosh) and ping probes the ship is close to.
         // Gated to the local ship's sector — sectors share world coordinates, so an untagged sector would
         // let a neighbouring sector's rocks/probes leak in. Listener = camera (else ship), same as shadows.
-        _ambience.Tick((float)delta, ShadowRefPos(), _localSector, _rocks.Nodes, _probeRenderer.Nodes);
+        _ambience.Tick((float)delta, ShadowRefPos(), _localSector, _rocks.Rows, _probeRenderer.Nodes);
 
         // Cull bolts whose (obstruction-clipped) flight life has elapsed (a bolt clipped against a base's
         // visible surface sparks + sounds at its stored impact point before it frees).

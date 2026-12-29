@@ -8,11 +8,9 @@ using StellarAllegiance.Ui;
 // set can't drift between the sites.
 public static class InputGate
 {
-    public static bool FlightInputFree =>
-        !Chat.Capturing
-        && !SectorOverview.Active
-        && !ShipLoadout.Active
-        && !EscapeMenu.Active
-        && !SettingsDialog.Active
-        && !WorldRenderer.MatchOver;
+    public static bool FlightInputFree => TargetInputFree && !SectorOverview.Active;
+
+    // The target keys also work over the F3 map.
+    public static bool TargetInputFree =>
+        !Chat.Capturing && !ShipLoadout.Active && !EscapeMenu.Active && !SettingsDialog.Active && !WorldRenderer.MatchOver;
 }

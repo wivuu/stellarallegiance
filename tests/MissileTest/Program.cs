@@ -27,6 +27,10 @@
 //      same offset and an enemy parked outside BlastRadius take nothing.
 //   17. SRM Dumbfire (Iron ordnance import, weapon-id 24): quick-locks in LockTicks==15, then
 //       steers (low turn-rate) onto an off-boresight target and hits it.
+//   19. Salvo: a rack with a launch count fires that many rounds at once, fanned out, and what is left of a
+//       magazine that has fewer.
+//   20. Shot down: enemy fire takes a missile's hit points and sets it off where it is; its own side's shots pass it.
+//   21. Enemy missiles that meet destroy each other; two of the same side fly on.
 //   18. SRM Dumbfire is non-siege: never locks a base lock id, and an unlocked launch at a base
 //       detonates without damaging it (CanDamageBase is false for the whole line).
 
@@ -1510,6 +1514,132 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
         "the dumbfire's base impact leaves BaseHealth unchanged (non-siege weapon, CanDamageBase false)",
         $"BaseHealth changed from a non-siege dumbfire impact ({baseHealthBefore} -> {sim.World.BaseHealth[baseIdx]})"
     );
+}
+
+// ---- 19. Salvo ---------------------------------------------------------------------------------
+{
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 19);
+    (seeker.LaunchCount, seeker.SpreadRad) = (5, 0.5f);
+    attacker.MissileAmmo = 7;
+    target.State.Pos = new Vec3(9000f, 0f, 0f);
+    attacker.HeldInput = new ShipInputState { Firing2 = true };
+    sim.Step();
+    var salvo = sim.Missiles.ToList();
+    // How far left (-) or right (+) of the nose each one leaves, in launch order.
+    var yaw = salvo.Select(m => MathF.Atan2(m.Vel.X, m.Vel.Z)).ToList();
+    Check(
+        salvo.Count == 5 && attacker.MissileAmmo == 2 && salvo.Select(m => m.MissileId).Distinct().Count() == 5,
+        "one pull of the trigger fires five missiles out of the magazine",
+        $"{salvo.Count} missiles, {attacker.MissileAmmo} left of 7"
+    );
+    Check(
+        yaw.Zip(yaw.Skip(1)).All(p => p.Second > p.First + 0.05f)
+            && yaw[0] < -0.25f
+            && yaw[^1] > 0.25f
+            && yaw.All(y => MathF.Abs(y) <= 0.5f),
+        $"they fan out side by side within the rack's spread ({string.Join(", ", yaw.Select(y => $"{y:F2}"))})",
+        $"directions: {string.Join(", ", yaw)}"
+    );
+    for (int i = 0; i < 200 && attacker.MissileAmmo > 0; i++)
+        sim.Step();
+    Check(
+        sim.Missiles.Count(m => !salvo.Contains(m)) == 2,
+        "the next pull fires the two that are left",
+        $"{sim.Missiles.Count(m => !salvo.Contains(m))} more, {attacker.MissileAmmo} left"
+    );
+}
+
+// ---- 20. Shot down -------------------------------------------------------------------------------
+// Launch a Seeker from `attacker`, and put it where the test wants it, flying along +Z at 40 u/s.
+Simulation.MissileSim Launch(Simulation sim, Simulation.ShipSim from, Vec3 pos)
+{
+    from.HeldInput = new ShipInputState { Firing2 = true };
+    sim.Step();
+    from.HeldInput = new ShipInputState();
+    var m = sim.Missiles[^1];
+    (m.Pos, m.Vel) = (pos, new Vec3(0f, 0f, 40f));
+    return m;
+}
+foreach (bool friendly in new[] { false, true })
+{
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 20);
+    var gat = sim.Content.Weapons.First(w => w.WeaponId == 0);
+    (gat.SpreadRad, seeker.HitRadius, seeker.HitPoints) = (0f, 5f, gat.Damage * 1.5f); // two hits; easy to line up
+    var shooter = friendly ? attacker : target;
+    shooter.State.Pos = default;
+    var other = friendly ? target : attacker;
+    other.State.Pos = new Vec3(5000f, 0f, 0f);
+    var gun = sim.Content.Ships.First(s => s.ClassId == shooter.Class).Hardpoints.First(h => h.WeaponId == 0);
+    Vec3 inSights = new Vec3(gun.OffX, gun.OffY, gun.OffZ + 60f);
+    var mis = Launch(sim, attacker, inSights);
+    float full = mis.Health;
+    List<float> health = [];
+    bool blew = false;
+    for (int i = 0; i < 60 && !blew; i++)
+    {
+        shooter.State.Pos = default;
+        (mis.Pos, mis.Vel) = (inSights, new Vec3(0f, 0f, 40f));
+        shooter.HeldInput = new ShipInputState { Firing = true };
+        sim.Step();
+        if (health.LastOrDefault(full) != mis.Health)
+            health.Add(mis.Health);
+        blew = sim.Events.MissileGone.Any(g => g.id == mis.MissileId && g.reason == 1);
+    }
+    if (friendly)
+        Check(
+            !blew && health.Count == 0,
+            "its own side's shots pass a missile by",
+            $"it was hit {health.Count} times, blew up: {blew}"
+        );
+    else
+        Check(
+            full == seeker.HitPoints && blew && health.Count > 0 && health[^1] <= 0f && sim.Missiles.Count == 0,
+            $"enemy fire wears a missile down and sets it off ({full} -> {string.Join(" -> ", health)})",
+            $"{full} -> {string.Join(" -> ", health)}, blew up: {blew}, {sim.Missiles.Count} missiles left"
+        );
+}
+{
+    var stock = BootSim(20).Content.Weapons;
+    float gat = stock.First(w => w.WeaponId == 0).Damage;
+    int Hits(uint id) => (int)MathF.Ceiling(stock.First(w => w.WeaponId == id).HitPoints / gat);
+    Check(
+        stock.Where(w => w.Kind == WeaponKind.Missile).All(w => w is { HitPoints: > 0f, HitRadius: > 0f })
+            && Hits(3) == 2
+            && Hits(5) == 4,
+        "every stock missile can be shot down: a Seeker with two Gat 1 hits, an Anti-Base with four",
+        $"a Seeker takes {Hits(3)} hits, an Anti-Base {Hits(5)}"
+    );
+}
+
+// ---- 21. Missiles that meet ----------------------------------------------------------------------
+foreach (bool enemies in new[] { true, false })
+{
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 21);
+    var first = Launch(sim, attacker, default);
+    attacker.LastMissileTick = 0;
+    attacker.MissileAmmo = 5;
+    var second = Launch(sim, attacker, default);
+    (attacker.State.Pos, target.State.Pos) = (new Vec3(5000f, 0f, 0f), new Vec3(-5000f, 0f, 0f));
+    if (enemies)
+        second.Team = 1;
+    (first.Pos, first.Vel) = (default, new Vec3(0f, 0f, 90f));
+    (second.Pos, second.Vel) = (new Vec3(1f, 0f, 30f), new Vec3(0f, 0f, -90f));
+    List<(ulong Id, byte Reason, Vec3 Pos)> gone = [];
+    for (int i = 0; i < 20; i++)
+    {
+        sim.Step();
+        gone.AddRange(sim.Events.MissileGone.Select(g => (g.id, g.reason, g.pos)));
+    }
+    if (enemies)
+        Check(
+            gone.Count == 2
+                && gone.All(g => g.Reason == 1)
+                && (gone[0].Pos - gone[1].Pos).Length() <= 2f * seeker.HitRadius + 0.1f,
+            "two enemy missiles that meet blow each other up",
+            $"{gone.Count} gone: {string.Join(", ", gone)}"
+        );
+    else
+        Check(gone.Count == 0, "two of the same side fly past each other", $"{gone.Count} gone");
 }
 
 Console.WriteLine(failures == 0 ? "\nALL MISSILE TESTS PASSED" : $"\n{failures} MISSILE TEST(S) FAILED");

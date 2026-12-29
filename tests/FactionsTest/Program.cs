@@ -66,7 +66,7 @@ var stock = CoreSerializer.Load(stockManifest);
 var stockVr = CoreValidator.Validate(stock);
 Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle invalid: {string.Join("; ", stockVr.Errors)}");
 
-// Ripcord authoring rules, each tried on the stock bundle and undone again.
+// Ripcord and stat-upgrade authoring rules, each tried on the stock bundle and undone again.
 {
     void Refuses(string rule, string expect, Action apply, Action undo)
     {
@@ -131,6 +131,27 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         "without ripcord-energy",
         () => ewsProbe.RipcordRecharge = 1,
         () => ewsProbe.RipcordRecharge = 0
+    );
+    var hull2 = stock.Developments.First(d => d.Id == "dev-ship-hull-2");
+    Refuses(
+        "a tech-only development that grants nothing",
+        "is tech-only but grants nothing",
+        () => hull2.TechOnly = true,
+        () => hull2.TechOnly = false
+    );
+    Refuses(
+        "a development attribute of 0",
+        "must be > 0",
+        () => hull2.Attributes[GameAttribute.Signature] = 0,
+        () => hull2.Attributes.Remove(GameAttribute.Signature)
+    );
+    var factionAttributes = stock.Factions.Single().BaseAttributes;
+    double signature = factionAttributes[GameAttribute.Signature];
+    Refuses(
+        "a faction attribute of 0",
+        "must be > 0",
+        () => factionAttributes[GameAttribute.Signature] = 0,
+        () => factionAttributes[GameAttribute.Signature] = signature
     );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
@@ -455,10 +476,11 @@ Check(
         && mine.CloudRadius == 80
         && mine.CloudCount == 64
         && mine.ArmDelay == 1
-        && mine.Lifespan == 60
+        && mine.Lifespan == 15
+        && mine.Endurance == 300
         && mine.ModelName == "prox-mine",
     "stock prox-mine-1 carries field/blast/arming stats",
-    $"prox-mine-1 wrong (cargo {mine.CargoId}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
+    $"prox-mine-1 wrong (cargo {mine.CargoId}, lifespan {mine.Lifespan}, endurance {mine.Endurance}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
 );
 var decoy = stock.Chaffs.Single(c => c.Id == "counter-1");
 Check(

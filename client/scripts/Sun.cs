@@ -7,6 +7,8 @@ using Godot;
 // come from the light, so a sector's streamed sun and the disc always agree.
 public partial class Sun : MeshInstance3D
 {
+    private static readonly StringName EnergyParam = "energy";
+
     // Beyond any sector geometry but inside the camera's far plane.
     public const float Distance = 4500f;
 
@@ -85,7 +87,7 @@ public partial class Sun : MeshInstance3D
         GlobalPosition = cam.GlobalPosition + SkyDirection * Distance;
         _glare.Track(cam, (float)delta);
         // A gate's wall lets a twentieth through, and a twentieth of the disc is still white.
-        _mat.SetShaderParameter("energy", DiscEnergy * _glare.GatesClear);
+        _mat.SetShaderParameter(EnergyParam, DiscEnergy * _glare.GatesClear);
     }
 
     // Limb darkening: a real star is dimmer and redder toward its edge.

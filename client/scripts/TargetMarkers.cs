@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 using Kind = StellarAllegiance.Ui.MarkerDraw.Kind;
 
@@ -190,6 +191,42 @@ public partial class TargetMarkers : Control
     // Ids carry the FocusedId encoding (raw ship / BaseLockId / AsteroidFocusId).
     private readonly List<(int Rank, float AimDist2, ulong Id)> _visible = new();
 
+    // The target keys, one per family (InputBindings' TARGETING group).
+    private static readonly (string Action, TargetFamily Family)[] FamilyKeys =
+    {
+        ("target_enemy", TargetFamily.Enemy),
+        ("target_enemy_fighter", TargetFamily.EnemyFighter),
+        ("target_enemy_bomber", TargetFamily.EnemyBomber),
+        ("target_enemy_miner", TargetFamily.EnemyMiner),
+        ("target_enemy_constructor", TargetFamily.EnemyConstructor),
+        ("target_enemy_base", TargetFamily.EnemyBase),
+        ("target_friendly", TargetFamily.Friendly),
+        ("target_friendly_fighter", TargetFamily.FriendlyFighter),
+        ("target_friendly_bomber", TargetFamily.FriendlyBomber),
+        ("target_friendly_miner", TargetFamily.FriendlyMiner),
+        ("target_friendly_constructor", TargetFamily.FriendlyConstructor),
+        ("target_friendly_pod", TargetFamily.FriendlyPod),
+        ("target_friendly_base", TargetFamily.FriendlyBase),
+    };
+
+    // Everything targetable in sight, rebuilt when a target key is pressed.
+    private readonly List<TargetContact> _contacts = new();
+
+    // What came of a key that changed nothing in view, fading like the autopilot toast.
+    private string _note = "";
+    private Color _noteColor;
+    private double _noteUntil;
+
+    // How much gets marked and named, in flight and on the F3 map (UserPrefs has them across runs).
+    private static readonly UserPrefs.LabelMode[] _labels = { UserPrefs.Labels(map: false), UserPrefs.Labels(map: true) };
+    private static UserPrefs.LabelMode Labels => _labels[SectorOverview.Active ? 1 : 0];
+
+    // The known bases of the kind a base key wants, when this sector has none.
+    private readonly List<(ulong Id, int Jumps)> _remoteBases = new();
+
+    private const double HitFlashSec = 0.25; // a ship's marker flashes for this long when it hits us
+    private const double HitMarkSec = 2.5; // and stays marked, with its type, for this long
+
     // Scratch for the asteroid proximity-label pass (nearest few in-view rocks near the local ship get
     // a dim class/ore caption). Reused each frame so the pass allocates nothing.
     private readonly List<(float Dist, ulong Id, Vector3 Pos)> _nearRocks = new();
@@ -256,6 +293,8 @@ public partial class TargetMarkers : Control
         // the telescopic scope is up: brackets/reticle/lead project through the MAIN camera and
         // would sit wrong over the magnified image.
         Visible = !ZoomView.Active && !MatchFinale.Active;
+        HandleHudKeys();
+        EndFinishedOrder();
         HandleFocusCycle();
         FocusedId = _focused ?? 0; // publish for ShipController's missile-lock input
         // Flag a same-team ship focus so WireLockId strips it from the missile-lock slot (a friendly
@@ -311,7 +350,7 @@ public partial class TargetMarkers : Control
             return;
         }
 
-        bool tab = Input.IsActionPressed("cycle_target");
+        bool tab = Input.IsActionPressed(InputNames.CycleTarget);
         bool pressed = tab && !_tabHeld;
         _tabHeld = tab;
 
@@ -336,30 +375,11 @@ public partial class TargetMarkers : Control
         // remaining enemy ship instead of dropping focus outright.
         if (_focused is ulong f)
         {
-            bool stillValid;
-            if (GameContent.IsBaseLock(f))
-            {
-                // A focused base stays valid whether enemy (health-filtered Bases.LockableEnemy) OR
-                // friendly (any visible same-team base — a navigation/dock destination), so a Tab-focused
-                // friendly base isn't dropped and re-aimed at the nearest enemy each frame.
-                ulong bid = GameContent.BaseIdOf(f);
-                stillValid = ContainsBaseId(bases, bid) || ContainsFriendlyBaseId(bid);
-            }
-            else if (GameContent.IsAsteroidFocus(f))
-            {
-                // A rock a constructor has claimed for a base is no longer a nav/lock target — drop
-                // it the moment construction begins (it'll be consumed into a base shortly).
-                ulong rid = GameContent.AsteroidIdOf(f);
-                stillValid = !_world.IsRockUnderConstruction(rid) && ContainsRockId(_world.Asteroids.InView(), rid);
-            }
-            else
-                // A raw ship-id focus stays valid whether it's an ENEMY (combat) or a same-team FRIENDLY
-                // (fly-to / follow) ship — else a focused teammate would be dropped and re-aimed at the
-                // nearest enemy every frame. FriendlyShips() uses a separate scratch from `enemies`.
-                stillValid = ContainsId(enemies, f) || IsFriendlyShipId(f);
-            if (!stillValid)
+            if (!InSight(f, enemies, bases))
                 _focused = NearestEnemy(enemies, shooter.Origin);
         }
+
+        HandleTargetKeys(shooter, enemies, bases);
 
         if (!pressed)
             return;
@@ -440,6 +460,292 @@ public partial class TargetMarkers : Control
             PlayRetargetCue(); // stepped outward; wrapping past the last to "none" stays quiet
     }
 
+    // Whether a focus id names something that can be targeted right now.
+    private bool InSight(ulong f, List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
+    {
+        if (GameContent.IsBaseLock(f))
+        {
+            // A focused base stays valid whether enemy (health-filtered Bases.LockableEnemy) OR
+            // friendly (any visible same-team base — a navigation/dock destination), so a Tab-focused
+            // friendly base isn't dropped and re-aimed at the nearest enemy each frame.
+            ulong bid = GameContent.BaseIdOf(f);
+            return ContainsBaseId(bases, bid) || ContainsFriendlyBaseId(bid);
+        }
+        if (GameContent.IsAsteroidFocus(f))
+        {
+            // A rock a constructor has claimed for a base is no longer a nav/lock target — drop
+            // it the moment construction begins (it'll be consumed into a base shortly).
+            ulong rid = GameContent.AsteroidIdOf(f);
+            return !_world.IsRockUnderConstruction(rid) && ContainsRockId(_world.Asteroids.InView(), rid);
+        }
+        // A raw ship-id focus stays valid whether it's an ENEMY (combat) or a same-team FRIENDLY
+        // (fly-to / follow) ship — else a focused teammate would be dropped and re-aimed at the
+        // nearest enemy every frame. FriendlyShips() uses a separate scratch from `enemies`.
+        return ContainsId(enemies, f) || IsFriendlyShipId(f);
+    }
+
+    // The keys that go straight to a kind of target. A key that finds nobody leaves the target alone.
+    private void HandleTargetKeys(in HudSubject shooter, List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
+    {
+        if (!InputGate.TargetInputFree)
+            return;
+        ulong current = _focused ?? 0;
+        if (Input.IsActionJustPressed(InputNames.TargetClear))
+            SetFocus(0);
+        else if (Input.IsActionJustPressed(InputNames.TargetOrder))
+            TargetMyOrder(enemies, bases);
+        else if (Input.IsActionJustPressed(InputNames.TargetAttacker))
+        {
+            GatherContacts(shooter, enemies, bases);
+            var seen = _net.Awareness;
+            Take(TargetPicker.Attacker(_contacts, seen.WorstAttacker, seen.NextAttacker, current));
+        }
+        else if (Input.IsActionJustPressed(InputNames.TargetReticle))
+        {
+            GatherContacts(shooter, enemies, bases);
+            Take(TargetPicker.UnderReticle(_contacts));
+        }
+        else
+            foreach (var (action, family) in FamilyKeys)
+                if (Input.IsActionJustPressed(action))
+                {
+                    GatherContacts(shooter, enemies, bases);
+                    var step =
+                        Input.IsActionPressed(InputNames.TargetNearest) ? TargetStep.Nearest
+                        : Input.IsActionPressed(InputNames.TargetPrevious) ? TargetStep.Previous
+                        : TargetStep.Next;
+                    ulong id = TargetPicker.Pick(_contacts, family, step, current);
+                    if (id == 0 && family is TargetFamily.EnemyBase or TargetFamily.FriendlyBase)
+                        SeekBase(family == TargetFamily.FriendlyBase, step);
+                    else
+                        Take(id);
+                    break;
+                }
+
+        void Take(ulong id)
+        {
+            if (id != 0)
+                SetFocus(id);
+        }
+    }
+
+    private void GatherContacts(HudSubject shooter, List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
+    {
+        _contacts.Clear();
+        foreach (var e in enemies)
+            AddShip(e, friendly: false);
+        foreach (var fr in _world.Ships.FriendlyShips())
+            if (fr.ShipId != _world.Ships.RidingShipId) // a gunner's own ride
+                AddShip(fr, friendly: true);
+        foreach (var (id, pos) in bases)
+            Add(GameContent.BaseLockId(id), false, ContactKind.Base, 0, pos);
+        if (_world.LocalTeam is byte lt)
+            foreach (var (id, pos, team) in _world.Bases.AllVisible())
+                if (team == lt)
+                    Add(GameContent.BaseLockId(id), true, ContactKind.Base, 0, pos);
+        foreach (var (id, node) in _world.Asteroids.InView())
+            if (!_world.IsRockUnderConstruction(id))
+                Add(GameContent.AsteroidFocusId(id), false, ContactKind.Rock, 0, node.GlobalPosition);
+
+        void AddShip(RemoteShip s, bool friendly)
+        {
+            var kind =
+                s.IsPod ? ContactKind.Pod
+                : s.IsMiner ? ContactKind.Miner
+                : s.IsConstructor ? ContactKind.Constructor
+                : ContactKind.Ship;
+            byte roles = _defs.TryGetShipDef((byte)s.Class, out var def) ? def.Roles : (byte)0;
+            Add(s.ShipId, friendly, kind, roles, s.GlobalPosition);
+        }
+
+        void Add(ulong id, bool friendly, ContactKind kind, byte roles, Vector3 pos) =>
+            _contacts.Add(
+                new TargetContact(
+                    id,
+                    friendly,
+                    kind,
+                    roles,
+                    shooter.Origin.DistanceSquaredTo(pos),
+                    (pos - shooter.Muzzle).Normalized().Dot(shooter.Fwd)
+                )
+            );
+    }
+
+    // No such base in this sector: put the NAV waypoint on the closest one the team knows of elsewhere, or on the
+    // next one out when it is there already.
+    private void SeekBase(bool friendly, TargetStep step)
+    {
+        _remoteBases.Clear();
+        ulong current = 0;
+        foreach (var (id, sector, team, alive, _) in _world.Bases.Known())
+            if (alive && team == _world.LocalTeam == friendly && RouteTo(sector) is { } way)
+            {
+                _remoteBases.Add((id, way.Jumps));
+                if (Waypoint == (true, sector, PlaceOf(id)))
+                    current = id;
+            }
+        ulong found = TargetPicker.RemoteBase(_remoteBases, step, current);
+        if (found == 0)
+        {
+            Note(friendly ? "NO FRIENDLY BASE KNOWN" : "NO ENEMY BASE KNOWN", DesignTokens.Warn);
+            return;
+        }
+        foreach (var (id, sector, _, _, _) in _world.Bases.Known())
+            if (id == found)
+            {
+                SetFocus(0); // autopilot prefers a focus to the waypoint
+                SetWaypoint(sector, PlaceOf(id));
+                Note(
+                    $"NAV SET TO {BaseName(id)}  ·  {_world.SectorName(sector)}".ToUpperInvariant(),
+                    DesignTokens.TeamAccent
+                );
+            }
+
+        Vector3 PlaceOf(ulong id) => _world.Bases.Info(id)!.Value.Node.GlobalPosition;
+    }
+
+    private string BaseName(ulong id) =>
+        _world.Bases.Info(id) is { } b && _defs.GetBaseDef(b.TypeId) is { } def ? def.Name : "";
+
+    private (int Jumps, uint First)? RouteTo(uint sector) =>
+        TargetPicker.Route(_world.Alephs.Links, _world.LocalSector, sector);
+
+    // Keys that work with or without a ship.
+    private void HandleHudKeys()
+    {
+        if (!InputGate.TargetInputFree)
+            return;
+        if (Input.IsActionJustPressed(InputNames.CycleLabels))
+        {
+            bool map = SectorOverview.Active;
+            var next = (UserPrefs.LabelMode)(((int)Labels + 1) % 4);
+            _labels[map ? 1 : 0] = next;
+            UserPrefs.SetLabels(map, next);
+            Note($"{(map ? "MAP LABELS" : "LABELS")}  {next.ToString().ToUpperInvariant()}", DesignTokens.TeamAccent);
+        }
+        if (Input.IsActionJustPressed(InputNames.DropOrder))
+        {
+            Note(_net.Order is null ? "NO ORDER" : "ORDER DROPPED", DesignTokens.Warn);
+            _net.DropOrder();
+        }
+    }
+
+    // Whether the label mode leaves a ship its marker and name. Our target, our order's target and whoever is
+    // hitting us always keep theirs.
+    public static bool Marks(RemoteShip ship) => _instance?.Marked(ship) ?? true;
+
+    private bool Marked(RemoteShip s) =>
+        Labels switch
+        {
+            UserPrefs.LabelMode.None => false,
+            UserPrefs.LabelMode.Target => s.Team != _world.LocalTeam,
+            _ => true,
+        }
+        || s.ShipId == _focused
+        || (_net.Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == s.ShipId)
+        || _net.SinceHitBy(s.ShipId) < HitMarkSec;
+
+    // An order is over when its base has fallen, when we are where it sent us, or with the match. (One about a ship
+    // ends with that ship: FrameApplier.)
+    private void EndFinishedOrder()
+    {
+        if (_net.Order is not { } order)
+            return;
+        bool there = _world.Ships.LocalShip is not null && _world.LocalSector == order.Sector;
+        bool done = order.TargetKind switch
+        {
+            PilotOrderMessage.KindBase => _world.Bases.Info(order.TargetId) is { HealthFrac: <= 0f },
+            PilotOrderMessage.KindPoint => there
+                && ReachedWaypoint(_world.Ships.LocalShip!.GlobalPosition, ShipMath.ToGodot(order.Pos)),
+            PilotOrderMessage.KindSector => there,
+            _ => false,
+        };
+        if (done || _world.Phase != MatchPhase.Active)
+            _net.DropOrder();
+    }
+
+    // Where our order's target is, as far as we know. A place in the order itself is the commander's word, but the
+    // one of a base or rock only counts once the team has found it.
+    private (uint Sector, Vector3 Pos)? OrderPlace(in PilotOrderMessage order)
+    {
+        ulong id = order.TargetId;
+        switch (order.TargetKind)
+        {
+            case PilotOrderMessage.KindShip:
+                if (_world.Ships.FriendlyShipById(id) is { } mate) // in any sector
+                    return (SectorView.SectorOf(mate), mate.GlobalPosition);
+                foreach (var e in _world.Ships.EnemyShips())
+                    if (e.ShipId == id)
+                        return (_world.ViewSector, e.GlobalPosition);
+                return null;
+            case PilotOrderMessage.KindBase when _world.Bases.Info(id) is null:
+            case PilotOrderMessage.KindRock when _world.Asteroids.GetAsteroid(id) is null:
+                return null;
+            default:
+                return (order.Sector, ShipMath.ToGodot(order.Pos));
+        }
+    }
+
+    // Our order, at the bottom of the view until it is done, withdrawn or dropped: what it is, and how far.
+    private void DrawOrder(Vector2 view)
+    {
+        if (_net.Order is not { } order || _world.Ships.LocalShip is not { } ship)
+            return;
+        string far = "OUT OF SIGHT";
+        if (OrderPlace(order) is { } place)
+        {
+            far = _world.SectorName(place.Sector).ToUpperInvariant();
+            if (place.Sector == _world.LocalSector)
+                far += $"  ·  {ship.GlobalPosition.DistanceTo(place.Pos):0} u";
+            else if (RouteTo(place.Sector) is { } way)
+                far += way.Jumps == 1 ? "  ·  1 JUMP" : $"  ·  {way.Jumps} JUMPS";
+        }
+        // Over the F3 map's hint line.
+        var at = new Vector2(view.X * 0.5f, view.Y - (SectorOverview.Active ? 62f : 24f));
+        _mk.OrderLine(at, order.Text, far);
+    }
+
+    // Focus what our order is about. A place, or a base or rock that is out of sight, becomes the NAV waypoint
+    // instead; a ship we can't see is nowhere we know of.
+    private void TargetMyOrder(List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
+    {
+        if (_net.Order is not { } order)
+        {
+            Note("NO ORDER", DesignTokens.Warn);
+            return;
+        }
+        ulong id = order.TargetKind switch
+        {
+            PilotOrderMessage.KindShip => order.TargetId,
+            PilotOrderMessage.KindBase => GameContent.BaseLockId(order.TargetId),
+            PilotOrderMessage.KindRock => GameContent.AsteroidFocusId(order.TargetId),
+            _ => 0,
+        };
+        if (id != 0 && InSight(id, enemies, bases))
+            SetFocus(id);
+        else if (order.TargetKind == PilotOrderMessage.KindShip || OrderPlace(order) is not { } place)
+            Note("ORDER TARGET OUT OF SIGHT", DesignTokens.Warn);
+        else
+        {
+            SetFocus(0); // autopilot prefers a focus to the waypoint
+            SetWaypoint(place.Sector, place.Pos);
+            Note("NAV SET TO YOUR ORDER", DesignTokens.TeamAccent);
+        }
+    }
+
+    private void Note(string text, Color color)
+    {
+        _note = text;
+        _noteColor = color;
+        _noteUntil = Now + ApToastSec;
+    }
+
+    private void DrawNote(Vector2 view)
+    {
+        if (Now < _noteUntil)
+            _mk.CenterBanner(view, 0.76f, _note, 13, new Color(_noteColor, (float)((_noteUntil - Now) / ApToastSec)));
+    }
+
     // Index of a ShipId within the aim-distance-sorted _visible list, or -1.
     private int VisibleIndexOf(ulong id)
     {
@@ -478,13 +784,13 @@ public partial class TargetMarkers : Control
         return false;
     }
 
-    // Whether `id` names a visible FRIENDLY (same-team) non-pod ship. Used both to keep a Tab-focused
-    // teammate valid across frames and to strip a friendly focus from the missile-lock wire slot.
-    // Pods are excluded to match the cycle set (a drifting pod isn't a target).
+    // Whether `id` names a visible FRIENDLY (same-team) ship. Used both to keep a focused teammate valid across
+    // frames and to strip a friendly focus from the missile-lock wire slot. Pods count: Tab skips them, but they
+    // have a target key of their own.
     private bool IsFriendlyShipId(ulong id)
     {
         foreach (var fr in _world.Ships.FriendlyShips())
-            if (fr.ShipId == id && !fr.IsPod)
+            if (fr.ShipId == id)
                 return true;
         return false;
     }
@@ -631,8 +937,7 @@ public partial class TargetMarkers : Control
         DrawFocusedBaseAndAsteroid(view, focusedBasePos, focusedBaseTeam, focusedBaseEnemy, rangeFrom);
         DrawRockLabelsPass(view);
 
-        // The navigation waypoint diamond (F3-dropped), drawn in the ship's-sector view whenever its
-        // sector matches the viewed sector. Reprojects through the F3 cam too, so it shows on both.
+        // Reprojects through the F3 cam too, so it shows on both.
         DrawWaypoint(view);
 
         DrawAlephsPass(view);
@@ -653,10 +958,10 @@ public partial class TargetMarkers : Control
 
         DrawFocusTagsPass(view, focusedShip, focusedFriendly, rangeFrom);
 
-        // The firing-line reticule (aim reticle + lead crosshair) is meaningless in the F3 orbit view
-        // and impossible with nothing to shoot with — skip it there and pre-launch. A crew GUNNER has
-        // a shooter without a hull, so this is gated on the resolved shooter, not on the own ship.
-        if (!SectorOverview.Active && shooter is { } sh)
+        // The firing-line reticule (aim reticle + lead crosshair) is meaningless in the F3 orbit view or while
+        // looking away from the nose, and impossible with nothing to shoot with — skip it there and pre-launch.
+        // A crew GUNNER has a shooter without a hull, so this is gated on the resolved shooter, not on the own ship.
+        if (!SectorOverview.Active && !CameraRig.LookingAway && shooter is { } sh)
             DrawFiringSolution(view, sh, focusedShip);
 
         // The missile / autopilot readouts are OWN-HULL state: a gunner carries no launcher, is never
@@ -676,6 +981,8 @@ public partial class TargetMarkers : Control
         // the gone frame can land the same tick the collector dies, and a toast that vanished mid-fade
         // would read as a bug.
         DrawSalvageToast(view);
+        DrawNote(view);
+        DrawOrder(view);
         PerfBuckets.Add(PerfBuckets.MkDraw, t0);
     }
 
@@ -709,8 +1016,12 @@ public partial class TargetMarkers : Control
     // The focused base is skipped here — it's drawn bright/bracketed below instead.
     private void DrawBasesPass(Vector2 view, Vector3? focusedBasePos)
     {
-        foreach (var (pos, team, dead) in _world.Bases.Visible())
-            if (focusedBasePos is Vector3 fbp && pos == fbp)
+        ulong orderBase = _net.Order is { TargetKind: PilotOrderMessage.KindBase } order ? order.TargetId : 0;
+        bool none = Labels == UserPrefs.LabelMode.None;
+        foreach (var (pos, team, dead, id) in _world.Bases.Visible())
+            if (none && id != orderBase)
+                continue;
+            else if (focusedBasePos is Vector3 fbp && pos == fbp)
             {
                 /* focused base: skip the dim pass; drawn bright/bracketed below */
             }
@@ -720,9 +1031,20 @@ public partial class TargetMarkers : Control
                 // wreckage, not a live station.
                 _mk.StaleBase(Cam, view, pos, TeamColor(team));
             else
-                _mk.Entity(Cam, view, pos, Kind.Base, TeamColor(team), focused: false, friendly: true);
-        foreach (var (pos, frac) in _world.Bases.VisibleHealth())
-            _mk.BaseHealthBar(Cam, view, pos, frac);
+                _mk.Entity(
+                    Cam,
+                    view,
+                    pos,
+                    Kind.Base,
+                    TeamColor(team),
+                    focused: false,
+                    friendly: true,
+                    label: Labels == UserPrefs.LabelMode.All ? BaseName(id) : "",
+                    hideOffScreen: Labels == UserPrefs.LabelMode.Target && team == _world.LocalTeam
+                );
+        if (!none)
+            foreach (var (pos, frac) in _world.Bases.VisibleHealth())
+                _mk.BaseHealthBar(Cam, view, pos, frac);
     }
 
     // The focused base itself: same bright bracket + TARGET tag treatment as a focused ship, in
@@ -769,25 +1091,24 @@ public partial class TargetMarkers : Control
 
     // Asteroid type labels: a dim mono caption (class name + He3 ore readout) at each rock so you
     // can read what's out there without focusing it. Two modes, same RockLabel text:
-    //   • In flight — anchored to your ship: only the nearest 3 rocks you're flying close to (surface
+    //   • Labels at Default — anchored to your ship: only the nearest 3 rocks you're flying close to (surface
     //     distance under clamp(3·radius, 80, 400)), so a dense field never floods the cockpit HUD.
-    //   • In the F3 overview — anchored to the orbit CAMERA: label the whole sector's He3 + special
-    //     rocks (the gameplay-relevant ones) always, plus the nearest commons up to a cap, so the map
-    //     reads rock types like the in-ship view (and works pre-launch, where there's no own ship).
+    //   • Labels at All (the F3 map's own default) — anchored to the CAMERA: the whole sector's He3 + special
+    //     rocks up to a cap, so the map reads rock types like the in-ship view (and works pre-launch,
+    //     where there's no own ship).
     // The focused rock is skipped (it shows its detail via DrawRockDetail); fog gating is free
     // (undiscovered rocks never reach the client).
     private void DrawRockLabelsPass(Vector2 view)
     {
         Camera3D rockCam = Cam;
-        bool f3Rocks = SectorOverview.Active;
+        bool every = Labels == UserPrefs.LabelMode.All;
         PredictionController? rockAnchorShip = _world.Ships.LocalShip;
-        if (f3Rocks || rockAnchorShip != null)
+        if (every || (Labels == UserPrefs.LabelMode.Default && rockAnchorShip != null))
         {
-            const float F3CameraFar = 1e9f; // interesting rocks sort ahead of every common in F3
-            const int F3MaxRockLabels = 14; // cap total F3 captions so a huge field never floods
+            const int MaxRockLabels = 14; // cap total captions so a huge field never floods
             ulong focusedRockId =
                 _focused is ulong rfl && GameContent.IsAsteroidFocus(rfl) ? GameContent.AsteroidIdOf(rfl) : 0UL;
-            Vector3 anchor = f3Rocks ? rockCam.GlobalPosition : rockAnchorShip!.GlobalPosition;
+            Vector3 anchor = every ? rockCam.GlobalPosition : rockAnchorShip!.GlobalPosition;
             _nearRocks.Clear();
             foreach (var (id, node) in _world.Asteroids.InView())
             {
@@ -800,20 +1121,12 @@ public partial class TargetMarkers : Control
                     continue;
                 Vector3 rp = node.GlobalPosition;
                 float surfDist = (anchor - rp).Length() - rock.CurrentRadius;
-                if (f3Rocks)
-                    // In F3, label every special/He3 rock in the sector (sort key is unused among them
-                    // since they all qualify; the cap only guards a degenerate special-heavy field).
-                    _nearRocks.Add((-F3CameraFar, id, rp));
-                else
-                {
-                    float threshold = Mathf.Clamp(3f * rock.CurrentRadius, 80f, 400f);
-                    if (surfDist < threshold)
-                        _nearRocks.Add((surfDist, id, rp));
-                }
+                if (every || surfDist < Mathf.Clamp(3f * rock.CurrentRadius, 80f, 400f))
+                    _nearRocks.Add((surfDist, id, rp));
             }
             _nearRocks.Sort(static (a, b) => a.Dist.CompareTo(b.Dist));
             int shown = 0,
-                cap = f3Rocks ? F3MaxRockLabels : 3;
+                cap = every ? MaxRockLabels : 3;
             foreach (var (_, id, rp) in _nearRocks)
             {
                 if (shown >= cap)
@@ -850,17 +1163,16 @@ public partial class TargetMarkers : Control
     // sector id 0 is a real sector (the stock map's home hub), not a "no destination" sentinel.
     private void DrawAlephsPass(Vector2 view)
     {
+        if (Labels == UserPrefs.LabelMode.None)
+            return;
+        uint? nav = NavGate;
         foreach (var (pos, dest) in _world.Alephs.Visible())
-            _mk.Entity(
-                Cam,
-                view,
-                pos,
-                Kind.Aleph,
-                AlephColor,
-                focused: false,
-                friendly: true,
-                label: _world.SectorName(dest)
-            );
+        {
+            string label = Labels == UserPrefs.LabelMode.Target ? "" : _world.SectorName(dest);
+            if (dest == nav)
+                label = label.Length == 0 ? "NAV" : $"NAV · {label}";
+            _mk.Entity(Cam, view, pos, Kind.Aleph, AlephColor, focused: false, friendly: true, label: label);
+        }
     }
 
     // Recon probes: a subtle team-tinted beacon glyph, drawn like the neutral gate markers
@@ -872,11 +1184,15 @@ public partial class TargetMarkers : Control
     // matching how alephs/ghosts fully render there.
     private void DrawProbesPass(Vector2 view)
     {
+        if (Labels == UserPrefs.LabelMode.None)
+            return;
         PredictionController? probeRef = _world.Ships.LocalShip;
         foreach (var probe in _world.Probes.Visible())
         {
             var (pos, team) = (probe.GlobalPosition, probe.Team);
             bool friendlyProbe = probeRef != null && team == probeRef.Team;
+            if (friendlyProbe && Labels == UserPrefs.LabelMode.Target)
+                continue;
             bool beyondRange =
                 probeRef != null
                 && pos.DistanceSquaredTo(probeRef.GlobalPosition) > ProbeEdgeMarkerRange * ProbeEdgeMarkerRange;
@@ -914,6 +1230,8 @@ public partial class TargetMarkers : Control
     // arrow, so a field off to the side or behind never clutters. friendly: true = quiet glyph.
     private void DrawMinefieldsPass(Vector2 view)
     {
+        if (Labels == UserPrefs.LabelMode.None)
+            return;
         foreach (var (pos, team) in _world.Minefields.VisibleMinefields())
             _mk.Entity(Cam, view, pos, Kind.Mine, TeamColor(team), focused: false, friendly: true, hideOffScreen: true);
     }
@@ -925,35 +1243,40 @@ public partial class TargetMarkers : Control
     // item, regardless of whose wreck it came from: salvage is a reward, not a contact, and tinting it
     // by the dead ship's team would read as a live enemy marker.
     //
-    // Captions use the rock-label idiom: in flight the nearest few items within SalvageLabelRange of
-    // the local ship (or the camera pre-launch); in the F3 overview every item up to a cap, so the map
-    // reads what is lying around the sector. Both sort a reused scratch — no per-frame allocation.
+    // Captions use the rock-label idiom: with labels at Default the nearest few items within SalvageLabelRange
+    // of the local ship (or the camera pre-launch); at All every item up to a cap, so the map reads what is lying
+    // around the sector. At Target the items beyond that range go unmarked. Both sort a reused scratch — no per-frame allocation.
     private void DrawSalvagePass(Vector2 view)
     {
-        const int F3MaxSalvageLabels = 14; // cap F3 captions so a heavy wreck field never floods the map
-        const int FlightSalvageLabels = 3; // in flight, only what you could actually turn toward
+        const int MaxSalvageLabels = 14; // so a heavy wreck field never floods the view
+        const int NearSalvageLabels = 3; // only what you could actually turn toward
+        var labels = Labels;
+        if (labels == UserPrefs.LabelMode.None)
+            return;
 
         var items = _world.Salvage.Visible(); // shared scratch — consumed before anything else calls it
         if (items.Count == 0)
             return;
 
         Camera3D cam = Cam;
-        bool f3 = SectorOverview.Active;
+        bool every = labels == UserPrefs.LabelMode.All;
         PredictionController? anchorShip = _world.Ships.LocalShip;
-        Vector3 anchor = !f3 && anchorShip != null ? anchorShip.GlobalPosition : cam.GlobalPosition;
+        Vector3 anchor = !SectorOverview.Active && anchorShip != null ? anchorShip.GlobalPosition : cam.GlobalPosition;
 
         _nearSalvage.Clear();
         foreach (var (pos, _, label) in items)
         {
-            _mk.Entity(cam, view, pos, Kind.Salvage, DesignTokens.Ok, focused: false, friendly: true, hideOffScreen: true);
             float dist = (anchor - pos).Length();
-            if (f3 || dist <= SalvageLabelRange)
+            if (labels == UserPrefs.LabelMode.Target && dist > SalvageLabelRange)
+                continue;
+            _mk.Entity(cam, view, pos, Kind.Salvage, DesignTokens.Ok, focused: false, friendly: true, hideOffScreen: true);
+            if (every || (labels == UserPrefs.LabelMode.Default && dist <= SalvageLabelRange))
                 _nearSalvage.Add((dist, pos, label));
         }
 
         _nearSalvage.Sort(static (a, b) => a.Dist.CompareTo(b.Dist));
         int shown = 0,
-            cap = f3 ? F3MaxSalvageLabels : FlightSalvageLabels;
+            cap = every ? MaxSalvageLabels : NearSalvageLabels;
         foreach (var (_, pos, label) in _nearSalvage)
         {
             if (shown >= cap)
@@ -986,14 +1309,14 @@ public partial class TargetMarkers : Control
     // Friendly ships: a subtle team glyph, or — when Tab-focused — the same bright focus bracket as
     // an enemy (in a shade of the team color), so a focused teammate reads distinctly. A focused
     // friendly draws with friendly:false so DrawEntity paints the bracket; the lock arc is added
-    // enemy-only below. Pods can't be focused (excluded from the cycle), so a pod always draws quiet.
+    // enemy-only below.
     private (RemoteShip? focusedFriendly, RemoteShip? focusedShip) DrawShipsPass(Vector2 view)
     {
-        // On the F3 tactical map every contact gets a text type caption ("Miner", "Shipyard
-        // Constructor", the hull name) so roles read at a glance — the shared miner/constructor
-        // glyphs are ambiguous at map scale. The flight HUD stays uncluttered (only the focused
-        // ship is tagged there, via DrawFocusTagsPass), so this is gated on the map being open.
-        bool f3 = SectorOverview.Active;
+        // With labels at All (the F3 map's own default) every contact gets a text type caption ("Miner",
+        // "Shipyard Constructor", the hull name) so roles read at a glance — the shared miner/constructor
+        // glyphs are ambiguous at map scale. The flight HUD's default stays uncluttered: only the focused
+        // ship is tagged there, via DrawFocusTagsPass.
+        bool named = Labels == UserPrefs.LabelMode.All;
 
         // Distance-cap anchor: the local ship while flying, else the active camera (pre-launch / F3
         // orbit). Squared distance to this point ranks which contacts survive the cap (nearest kept).
@@ -1003,7 +1326,7 @@ public partial class TargetMarkers : Control
         // ship is always drawn even past the cap. Tab targeting is untouched — this is draw-only.
         Vector3 anchor = _world.Ships.LocalShip?.GlobalPosition ?? Cam.GlobalPosition;
         int cap = ShipController.MarkerCap;
-        bool capped = !f3 && cap != 0;
+        bool capped = !SectorOverview.Active && cap != 0;
         int enemyCap = cap > 0 ? cap : MaxEnemyMarkers;
         int friendlyCap = cap > 0 ? cap * 3 / 4 : MaxFriendlyMarkers;
 
@@ -1012,15 +1335,15 @@ public partial class TargetMarkers : Control
         _shipSort.Clear();
         foreach (var fr in _world.Ships.FriendlyShips())
         {
-            if (!fr.IsPod && _focused is ulong ff && ff == fr.ShipId)
+            if (_focused is ulong ff && ff == fr.ShipId)
                 focusedFriendly = fr;
             if (capped)
                 _shipSort.Add(((fr.GlobalPosition - anchor).LengthSquared(), fr));
             else
-                DrawFriendlyShip(view, f3, fr);
+                DrawFriendlyShip(view, named, fr);
         }
         if (capped)
-            DrawNearestCapped(view, f3, friendlyCap, focusedFriendly, friendly: true);
+            DrawNearestCapped(view, named, friendlyCap, focusedFriendly, friendly: true);
 
         // ---- Enemy ships ---- (already fog-filtered by EnemyShips(), so the cap can only hide, not leak)
         RemoteShip? focusedShip = null;
@@ -1032,10 +1355,10 @@ public partial class TargetMarkers : Control
             if (capped)
                 _shipSort.Add(((e.GlobalPosition - anchor).LengthSquared(), e));
             else
-                DrawEnemyShip(view, f3, e);
+                DrawEnemyShip(view, named, e);
         }
         if (capped)
-            DrawNearestCapped(view, f3, enemyCap, focusedShip, friendly: false);
+            DrawNearestCapped(view, named, enemyCap, focusedShip, friendly: false);
 
         return (focusedFriendly, focusedShip);
     }
@@ -1043,7 +1366,7 @@ public partial class TargetMarkers : Control
     // Draw the nearest `limit` ships from the pre-filled _shipSort (squared distance, nearest-first),
     // plus the focused/locked target if it fell beyond the cap (exemption). One pass over the shared
     // scratch; `friendly` picks the friendly vs enemy per-ship draw. Called only in the capped path.
-    private void DrawNearestCapped(Vector2 view, bool f3, int limit, RemoteShip? focusedExempt, bool friendly)
+    private void DrawNearestCapped(Vector2 view, bool named, int limit, RemoteShip? focusedExempt, bool friendly)
     {
         _shipSort.Sort(static (a, b) => a.D2.CompareTo(b.D2));
         int n = Mathf.Min(limit, _shipSort.Count);
@@ -1052,9 +1375,9 @@ public partial class TargetMarkers : Control
         {
             RemoteShip s = _shipSort[i].S;
             if (friendly)
-                DrawFriendlyShip(view, f3, s);
+                DrawFriendlyShip(view, named, s);
             else
-                DrawEnemyShip(view, f3, s);
+                DrawEnemyShip(view, named, s);
             focusDrawn |= ReferenceEquals(s, focusedExempt);
         }
         // Exemption: the focused/locked target always draws, even past the cap, so its bracket/tag/lock
@@ -1062,32 +1385,39 @@ public partial class TargetMarkers : Control
         if (focusedExempt != null && !focusDrawn)
         {
             if (friendly)
-                DrawFriendlyShip(view, f3, focusedExempt);
+                DrawFriendlyShip(view, named, focusedExempt);
             else
-                DrawEnemyShip(view, f3, focusedExempt);
+                DrawEnemyShip(view, named, focusedExempt);
         }
     }
 
     // Draw one friendly ship's marker (subtle team glyph, or the bright focus bracket when Tab-focused).
-    // The F3 map adds a type caption under each non-focused contact (the focused one is tagged by
+    // `named` adds a type caption under each non-focused contact (the focused one is tagged by
     // DrawFocusTagsPass — skip it here so it isn't double-labelled).
-    private void DrawFriendlyShip(Vector2 view, bool f3, RemoteShip fr)
+    private void DrawFriendlyShip(Vector2 view, bool named, RemoteShip fr)
     {
-        bool focused = !fr.IsPod && _focused is ulong ff && ff == fr.ShipId;
+        if (!Marked(fr))
+            return;
+        bool focused = _focused is ulong ff && ff == fr.ShipId;
         Color color = focused ? FocusTint(fr.Team) : TeamColor(fr.Team);
         _mk.Entity(Cam, view, fr.GlobalPosition, KindOf(fr), color, focused, friendly: !focused, GlyphOf(fr));
-        if (f3 && !focused)
+        if (named && !focused)
             _mk.TypeLabel(Cam, view, fr.GlobalPosition, ShipTypeLabel(fr), TeamColor(fr.Team));
     }
 
-    // Draw one enemy ship's marker (bracket reticle + class glyph, brighter when Tab-focused). Same F3
-    // type-caption rule as the friendly draw above.
-    private void DrawEnemyShip(Vector2 view, bool f3, RemoteShip e)
+    // Draw one enemy ship's marker (bracket reticle + class glyph, brighter when Tab-focused). Same
+    // type-caption rule as the friendly draw above. One that is hitting us flashes with its hits and shows its type.
+    private void DrawEnemyShip(Vector2 view, bool named, RemoteShip e)
     {
+        if (!Marked(e))
+            return;
         bool focused = _focused is ulong f && f == e.ShipId;
+        double sinceHit = _net.SinceHitBy(e.ShipId);
         Color color = focused ? FocusTint(e.Team) : TeamColor(e.Team);
+        if (sinceHit < HitFlashSec)
+            color = color.Lightened(0.75f);
         _mk.Entity(Cam, view, e.GlobalPosition, KindOf(e), color, focused, friendly: false, GlyphOf(e));
-        if (f3 && !focused)
+        if ((named || sinceHit < HitMarkSec) && !focused)
             _mk.TypeLabel(Cam, view, e.GlobalPosition, ShipTypeLabel(e), TeamColor(e.Team));
     }
 
@@ -1195,7 +1525,7 @@ public partial class TargetMarkers : Control
             focusedShip != null
             && TryLead(
                 sh.Muzzle,
-                sh.Velocity,
+                ShipMath.ToGodot(gun.CarriedVelocity(ShipMath.ToShared(sh.Velocity))),
                 focusedShip.GlobalPosition,
                 focusedShip.Velocity,
                 gun.ProjectileSpeed,
@@ -1375,6 +1705,8 @@ public partial class TargetMarkers : Control
     // radar-visible / live-row-nearby suppression, so whatever it returns is safe to draw straight.
     private void DrawGhosts(Vector2 view)
     {
+        if (Labels == UserPrefs.LabelMode.None)
+            return;
         foreach (var g in _world.Fog.GhostContacts(_world.ViewSector))
             _mk.GhostMarker(
                 Cam,
@@ -1473,17 +1805,32 @@ public partial class TargetMarkers : Control
         _mk.RockDetail(Cam, view, worldPos, RockLabel(rock), rock.RockClass, AsteroidFocusColor);
     }
 
-    // The navigation waypoint: a hollow cyan (chrome) diamond with a center dot at the dropped point,
-    // shown only while its sector matches the viewed sector. On screen it sits at the point; off
+    // The navigation waypoint: a hollow cyan (chrome) diamond with a center dot at the dropped point, or on the
+    // gate that leads there while it is in another sector. On screen it sits at the point; off
     // screen (or behind the camera) it clamps to the viewport edge with an arrow pointing the way —
     // the same edge treatment as live entities. Distinct from the enemy-red brackets and the amber
     // focus chrome so a nav destination never reads as a threat.
     private void DrawWaypoint(Vector2 view)
     {
-        if (!Waypoint.Has || Waypoint.Sector != _world.ViewSector)
+        if (!Waypoint.Has)
             return;
-        _mk.WaypointMarker(Cam, view, Waypoint.Pos);
+        if (Waypoint.Sector == _world.ViewSector)
+            _mk.WaypointMarker(Cam, view, Waypoint.Pos);
+        else if (NavGate is { } gate)
+            foreach (var (pos, dest) in _world.Alephs.Visible())
+                if (dest == gate)
+                {
+                    // The gate's own label says NAV, unless labels are off.
+                    _mk.WaypointMarker(Cam, view, pos, Labels == UserPrefs.LabelMode.None ? "NAV" : "");
+                    break;
+                }
     }
+
+    // Where the gate to take leads, for a waypoint in another sector; null when there is no such waypoint or way.
+    private uint? NavGate =>
+        Waypoint.Has && Waypoint.Sector != _world.ViewSector && _world.ViewSector == _world.LocalSector
+            ? RouteTo(Waypoint.Sector)?.First
+            : null;
 
     // Solve the constant-velocity intercept in the SHOOTER's frame and return the world
     // point the player must aim the nose at to hit. Everything is relative to the

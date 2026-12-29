@@ -69,14 +69,33 @@ public partial class GameNetClient : Node, INetClientHost
     // The server's standing notice (today: "an update is staged, this server restarts once everyone has
     // left"). ServerNotice.None when there is nothing to show.
     public ServerNotice ServerNotice => _frames.ServerNotice;
+
+    // How the ship we fly, or ride, stands with the enemy; default (ship 0) until the server has said so about it.
+    public AwarenessMessage Awareness =>
+        _frames.Awareness is { ShipId: > 0 and var id } told && (id == LocalShipId || id == _world.Ships.RidingShipId)
+            ? told
+            : default;
+
+    // Seconds since that ship last hit ours; endless when it hasn't.
+    public double SinceHitBy(ulong shipId) =>
+        _frames.HitBy.TryGetValue(shipId, out ulong at) ? (Time.GetTicksMsec() - at) / 1000.0 : double.PositiveInfinity;
+
+    // The order we are under, or null.
+    public PilotOrderMessage? Order => _frames.Order;
+
+    public void DropOrder() => _frames.DropOrder();
+
     public bool IsHost => HostId >= 0 && HostId == LocalClientId;
     public string SelectedMap => _frames.SelectedMap;
 
-    // Per-team commanders (v34, MsgLobbyState tail). -1 = side empty/unknown. The commander is the
+    // Per-team commanders (v34, MsgLobbyState tail). -1 = side empty/unknown, or run by the AI. The commander is the
     // only pilot whose orders AI vessels execute; everyone else's are advisory.
     public int CommanderIdOf(byte team) => _frames.CommanderIdOf(team);
 
     public bool IsCommander => MyTeam < TeamCount && CommanderIdOf(MyTeam) == LocalClientId;
+
+    // A side with a pilot on it (us) has a commander unless the server gave every side to the AI.
+    public bool AiCommandsMyTeam => MyTeam < TeamCount && CommanderIdOf(MyTeam) < 0;
 
     // Available maps (from MsgMapList, sent once after Defs). Read by the Lobby sector pane + map
     // picker; MapListChanged fires when it arrives.
@@ -911,6 +930,8 @@ public partial class GameNetClient : Node, INetClientHost
             perfFrames++;
         }
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
+        if (perfMs > 0 && FrameProbe.Enabled)
+            FrameProbe.Mark($"net:{perfFrames}={perfMs}");
         if (perfMs > 5)
             Log.Print($"[perf] net drain: {perfFrames} frames in {perfMs}ms");
 

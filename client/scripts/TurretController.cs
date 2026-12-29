@@ -320,7 +320,9 @@ public partial class TurretController : Node
         if (TurretStations.Find(_defs.GetHardpoints(seat.ClassId), seat.SeatIndex) is not { } hp)
             return null;
         var gun = _defs.GetWeapon(seat.WeaponId) ?? _defs.GetWeapon(hp.WeaponId);
-        return (hp, gun is not null && gun.Kind.IsGun() ? gun : null, seat.ShipId);
+        if (gun is null || !gun.Kind.IsGun())
+            return (hp, null, seat.ShipId);
+        return (hp, _defs.TeamGun(_net.MyTeam, gun, _world.TeamState), seat.ShipId);
     }
 
     private void Activate(ulong shipId, HardpointDef hp)
@@ -403,7 +405,7 @@ public partial class TurretController : Node
         bool look = Input.MouseMode == Input.MouseModeEnum.Captured && InputGate.FlightInputFree;
         _firing =
             look
-            && (Input.IsActionPressed("fire_primary") || Input.IsMouseButtonPressed(MouseButton.Left))
+            && (Input.IsActionPressed(InputNames.FirePrimary) || Input.IsMouseButtonPressed(MouseButton.Left))
             && !Scoreboard.PostMatchActive;
         if (DemoDrive)
         {
@@ -558,7 +560,7 @@ public partial class TurretController : Node
             t.Origin
             + t.Basis * new Vector3(hp.OffX, hp.OffY, hp.OffZ)
             + fwdG.Normalized() * _world.Ships.TurretBarrelLength(shipId, hp);
-        Vector3 vel = dir * gun.ProjectileSpeed + ShipRenderer.ShipVelocityOf(ridden);
+        Vector3 vel = ShipMath.ToGodot(gun.ShotVelocity(shotDir, ShipMath.ToShared(ShipRenderer.ShipVelocityOf(ridden))));
         _world.Bolts.SpawnLocalTurretBolt(muzzle, vel, dir, gun, shipId);
     }
 }

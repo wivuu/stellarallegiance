@@ -4,6 +4,8 @@ using Godot;
 // belongs to HullDamage. It is a child of the ship, so it stays on a moving hull, and frees itself.
 public partial class HullHit : MeshInstance3D
 {
+    private static readonly StringName AgeParam = "age";
+
     private const float LifeSec = 0.35f;
     private const int SparkCount = 6;
 
@@ -37,7 +39,7 @@ public partial class HullHit : MeshInstance3D
         if (_age >= 1f)
             QueueFree();
         else
-            SetInstanceShaderParameter("age", _age);
+            SetInstanceShaderParameter(AgeParam, _age);
     }
 
     // One quad per element, placed by the shader: UV2.x = 0 is the flash, the rest are sparks.

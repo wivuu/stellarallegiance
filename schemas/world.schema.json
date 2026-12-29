@@ -267,6 +267,20 @@
           ],
           "description": "Cooldown before a team\u0027s bomber relaunches, seconds."
         },
+        "boost-close-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A chasing drone holds its afterburner while reaching gun range would take longer than this, seconds. Lower = it burns harder and later, and overshoots more."
+        },
+        "probe-gate-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How far from every gate a scout drone must be before it drops its probe, world units."
+        },
         "turn-gain-min": {
           "type": [
             "number",
@@ -467,6 +481,72 @@
       "description": "PIG drone AI \u002B server-side navigation/docking tuning (never streamed). Null -\u003E stock values.",
       "additionalProperties": false
     },
+    "ai-commander": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "think-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds between decisions; it makes at most one purchase per decision. Must be \u003E 0."
+        },
+        "takeover-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a side must stay empty before the AI runs it, so a brief disconnect keeps its credits."
+        },
+        "target-miners": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Miners it works up to (mining.max-miners-per-team still caps the fleet)."
+        },
+        "max-outposts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Forward bases (garrison-class stations a constructor can build) it raises. 0 = none."
+        },
+        "reinforce-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before a lost drone relaunches on an AI-run side."
+        },
+        "attack-after-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Match time in seconds before its first attack wave; its bomber stays home until then."
+        },
+        "attack-min-drones": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Live scouts and fighters needed to start an attack wave."
+        },
+        "attack-cooldown-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds it regroups after a wave loses its bomber."
+        }
+      },
+      "description": "AI commander tuning: how a side with no pilots is run while PIGs are on (never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
     "combat": {
       "type": [
         "object",
@@ -535,6 +615,27 @@
             "null"
           ],
           "description": "Cap on the minefield speed multiplier \u2014 a fast pass can\u0027t exceed this \u00D7 the authored DPS."
+        },
+        "rock-defense-type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one."
+        },
+        "rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Damage an asteroid takes before it breaks up, per unit of its spawn radius."
+        },
+        "he3-rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The same for a helium-3 asteroid, which is worth more to both sides."
         }
       },
       "description": "Collision-damage / boundary-hazard tuning (server-side only). Null -\u003E stock.",
@@ -975,6 +1076,13 @@
           ],
           "description": "Minimum centre-to-centre gap between two aleph gate mouths in the same sector, world units (0 = allow overlap)."
         },
+        "aleph-rock-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum gap between a rock\u0027s surface and an aleph gate mouth, world units (0 = off)."
+        },
         "he3-per-sector": {
           "type": [
             "integer",
@@ -1039,7 +1147,7 @@
             "number",
             "null"
           ],
-          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 3 = oversized by 200%."
+          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger."
         },
         "special-edge-margin": {
           "type": [

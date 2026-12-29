@@ -106,6 +106,9 @@ public sealed partial class ClientHub
         public OutboundChannel Out = null!;
         public ulong ShipId;
 
+        // The last AwarenessMessage sent, so only a change goes out (default = none yet: no ship has id 0).
+        public AwarenessMessage Awareness;
+
         // Reconnect token, minted at Hello and handed to the client in its Welcome. A returning
         // client re-presents it to reclaim a ship the sim is still holding (held-orphans). Stored
         // as hex for the token<->orphan dictionary key.
@@ -348,6 +351,9 @@ public sealed partial class ClientHub
         // Order directives name player attack-targets by pilot; the directory is concurrent, so
         // the sim thread may read it directly.
         _sim.PlayerNameOf = players.NameOf;
+        // A side with no pilots is the AI commander's to run (while PIGs are on). The sim asks outside
+        // its queue lock, so this never nests against RosterSnapshot's lobby-then-sim order.
+        _sim.TeamHasPilot = team => _lobby.CommanderOf(team) >= 0;
         RegisterStreams();
 
         if (SnapshotWorkers > 0)
@@ -448,7 +454,7 @@ public sealed partial class ClientHub
             _pilotIdentity[e.Id] = new PilotIdentity(e.Name, e.Team, e.PlayerId);
         var teams = new (string Name, int Commander)[TeamCount];
         for (byte t = 0; t < TeamCount; t++)
-            teams[t] = (_teamNames[t], _lobby.CommanderOf(t));
+            teams[t] = (_teamNames[t], CommanderOf(t));
         var frame = Protocol.BuildLobbyState(_sim.Phase, _sim.Winner, roster, teams, _hostId, _selectedMap);
         foreach (var c in _clients.Values)
             c.Out.SendReliable(OutFrame.Whole(frame));
@@ -1060,7 +1066,7 @@ public sealed partial class ClientHub
     }
 
     // In-game slash commands (text starting with '/'). Consumed here, never relayed as chat.
-    // /pigs toggles AI drone spawns. (Miner buying moved from /buyminer to the MsgBuyMiner Build-tab
+    // /pigs toggles AI drone spawns, /aicommanders who commands the teams. (Miner buying moved from /buyminer to the MsgBuyMiner Build-tab
     // button — commander-gated, results come back as team-scoped Events.MinerNotices chat.)
     private void HandleCommand(Client client, string text)
     {
@@ -1081,6 +1087,33 @@ public sealed partial class ClientHub
                 bool on = sw == "on";
                 _sim.PigsEnabled = on;
                 SystemAll(client, $"AI drones turned {(on ? "ON" : "OFF")} by {_players.NameOf(client.Id)}");
+                if (_sim.AiCommandersForAll)
+                    BroadcastLobby(); // without drones there is no AI commander: command changes hands
+                break;
+            }
+            case "aicommanders":
+            {
+                // Hand every side to the AI commander, or back to its pilots. Host only: it takes command
+                // away from both sides' commanders.
+                string sw = arg.ToLowerInvariant();
+                if (sw != "on" && sw != "off")
+                {
+                    SystemTo(client, "Usage: /aicommanders on|off");
+                    break;
+                }
+                if (client.Id != _hostId)
+                {
+                    SystemTo(client, "Only the host can change who commands the teams.");
+                    break;
+                }
+                bool on = sw == "on";
+                _sim.AiCommandersForAll = on;
+                SystemAll(
+                    client,
+                    $"AI commanders for every team turned {(on ? "ON" : "OFF")} by {_players.NameOf(client.Id)}."
+                        + (on && !_sim.PigsEnabled ? " They start once AI drones are on (/pigs on)." : "")
+                );
+                BroadcastLobby(); // CMDR badge + IsCommander flip everywhere
                 break;
             }
             case "buildconstructor":
@@ -1164,7 +1197,12 @@ public sealed partial class ClientHub
             {
                 if (TeamOrWarn(client) is not byte team)
                     break;
-                int cur = _lobby.CommanderOf(team);
+                if (_sim.AiCommandsEverySide)
+                {
+                    SystemTo(client, "The AI commands every team. The host can change that with /aicommanders off.");
+                    break;
+                }
+                int cur = CommanderOf(team);
                 if (arg.Length == 0)
                 {
                     SystemTo(client, cur >= 0 ? $"Team commander: {_players.NameOf(cur)}." : "Your team has no commander.");
@@ -1207,20 +1245,24 @@ public sealed partial class ClientHub
         return null;
     }
 
+    // The pilot in command of a side, or -1: nobody is on it, or the AI commands every side. Everything
+    // that asks who may command goes through here; the lobby only knows who would.
+    private int CommanderOf(byte team) => _sim.AiCommandsEverySide ? -1 : _lobby.CommanderOf(team);
+
     // The sender's team when they are its COMMANDER, or null + a warn naming who is. Gates the
     // AI-authority seams (MsgBuyMiner, MsgOrder with an AI subject).
     private byte? CommanderOrWarn(Client client)
     {
         if (TeamOrWarn(client) is not byte team)
             return null;
-        int cmdr = _lobby.CommanderOf(team);
+        int cmdr = CommanderOf(team);
         if (cmdr == client.Id)
             return team;
         SystemTo(
             client,
             cmdr >= 0
                 ? $"Only the commander can direct AI vessels — ask {_players.NameOf(cmdr)}."
-                : "Only the commander can direct AI vessels."
+                : "The AI commander runs your team. You can't give its orders."
         );
         return null;
     }
@@ -1279,18 +1321,51 @@ public sealed partial class ClientHub
                 continue;
             if (e.Team != team || e.Id == client.Id)
                 return; // enemy pilots aren't commandable; self-orders are the autopilot's job
-            string text = $"{e.Name}: {DescribeOrderTarget(team, targetKind, targetId, sector)}";
-            bool gold = _lobby.CommanderOf(team) == client.Id;
-            var frame = Protocol.BuildChatRelay(gold ? (byte)2 : (byte)1, team, _players.NameOf(client.Id), text);
+            string text = DescribeOrderTarget(team, targetKind, targetId, sector);
+            bool gold = CommanderOf(team) == client.Id;
+            var frame = Protocol.BuildChatRelay(
+                gold ? (byte)2 : (byte)1,
+                team,
+                _players.NameOf(client.Id),
+                $"{e.Name}: {text}"
+            );
             foreach (var c in _clients.Values)
                 if (_lobby.TeamOf(c.Id) == team)
                     c.Out.SendReliable(OutFrame.Whole(frame));
+            if (_clients.TryGetValue(e.Id, out var pilot))
+            {
+                (sector, pos) = PlaceOfOrderTarget(team, targetKind, targetId, sector, pos);
+                pilot.Out.SendReliable(OutFrame.Whole(Protocol.BuildPilotOrder(targetKind, targetId, sector, pos, text)));
+            }
             return;
         }
 
         if (CommanderOrWarn(client) is not byte cmdTeam)
             return;
         _sim.EnqueueCommandOrder(client.Id, _players.NameOf(client.Id), cmdTeam, subject, targetKind, targetId, sector, pos);
+    }
+
+    // Where the target of an order to a human pilot is: that of the base or rock it names, if their team has found
+    // it, else the place the order came with. Same data as DescribeOrderTarget, for the same reason.
+    private (uint Sector, Vec3 Pos) PlaceOfOrderTarget(byte team, byte targetKind, ulong targetId, uint sector, Vec3 pos)
+    {
+        if (_sim.FogEnabled)
+        {
+            if (_sim.VisionFor(team) is not { } vision)
+                return (sector, pos);
+            lock (vision.DiscoverLock)
+                if (!(targetKind == 1 ? vision.DiscoveredBases : vision.DiscoveredRocks).Contains(targetId))
+                    return (sector, pos);
+        }
+        if (targetKind == 1)
+            foreach (var b in _sim.World.Bases)
+                if (b.Id == targetId)
+                    return (b.SectorId, b.Pos);
+        if (targetKind == 2)
+            foreach (var r in _sim.World.Asteroids)
+                if (r.Id == targetId)
+                    return (r.SectorId, r.Pos);
+        return (sector, pos);
     }
 
     // Advisory-directive verb+target for a HUMAN subject, composed from connection-layer data only:
@@ -1318,7 +1393,7 @@ public sealed partial class ClientHub
                     if (r.Id == targetId)
                         return $"hold near the asteroid in {world.SectorName(r.SectorId)}";
                 return "hold near the marked asteroid";
-            case 3: // point
+            case PilotOrderMessage.KindPoint or PilotOrderMessage.KindSector:
                 return $"move to {world.SectorName(sector)}";
             case 255:
                 return "disregard previous orders";
@@ -1331,9 +1406,11 @@ public sealed partial class ClientHub
     private void SystemTo(Client client, string text) =>
         client.Out.SendReliable(OutFrame.Whole(Protocol.BuildChatRelay(0, _lobby.TeamOf(client.Id), "★", text)));
 
-    private void SystemAll(Client origin, string text)
+    private void SystemAll(Client origin, string text) => SystemAll(_lobby.TeamOf(origin.Id), text);
+
+    private void SystemAll(byte team, string text)
     {
-        var frame = Protocol.BuildChatRelay(0, _lobby.TeamOf(origin.Id), "★", text);
+        var frame = Protocol.BuildChatRelay(0, team, "★", text);
         foreach (var c in _clients.Values)
             c.Out.SendReliable(OutFrame.Whole(frame));
     }
@@ -1565,6 +1642,11 @@ public sealed partial class ClientHub
             byte[] BuildDirectiveFrame() => Protocol.BuildChatRelay(2, team, issuer, msg);
             SendToTeam(team, BuildDirectiveFrame);
         }
+
+        // The AI commander taking or handing back a side: both sides hear it (the other side now has a
+        // real opponent, or a human one).
+        foreach (var (team, inCommand) in _sim.Events.AiCommandChanges)
+            SystemAll(team, $"AI commander {(inCommand ? "is now running" : "has handed over")} {_teamNames[team]}.");
     }
 
     // Build every one-shot event frame this tick might send, ONCE, before any client is touched, and
@@ -1755,6 +1837,29 @@ public sealed partial class ClientHub
         };
     }
 
+    // Tell a client who just hit its ship, and how that ship stands with the enemy (AwarenessMessage) when that
+    // changed.
+    private void SendAwareness(Client client, Simulation.ShipSim ship, uint tick)
+    {
+        if (ship.HurtBy is { } hurtBy)
+            foreach (ulong attacker in hurtBy.HitsAt(tick))
+                client.Out.SendReliable(OutFrame.Whole(Protocol.BuildHitBy(attacker)));
+        var (worst, next) = ship.HurtBy?.Worst(tick) ?? default;
+        var now = new AwarenessMessage
+        {
+            ShipId = ship.ShipId,
+            Flags = _sim.OnEnemyRadar(ship) ? AwarenessMessage.FlagSeen : (byte)0,
+            Signature = ship.RadarSignature,
+            WorstAttacker = worst,
+            NextAttacker = next,
+            LastMissile = ship.LastMissileId,
+        };
+        if (now.Equals(client.Awareness))
+            return;
+        client.Awareness = now;
+        client.Out.SendReliable(OutFrame.Whole(now.ToBytes()));
+    }
+
     // One client's slice of AfterStep's pre-pass: resolve its controlled ship / anchor / team (the
     // ShipIdOf call needs the sim's queue lock, so this whole pass stays sequential/off the parallel
     // snapshot path), then send this tick's frames in the fixed order below. Returns true if this
@@ -1844,6 +1949,10 @@ public sealed partial class ClientHub
                 }
             client.AnchorSector = anchor;
         }
+
+        ulong aboard = sid != 0 ? sid : riding;
+        if (aboard != 0 && _shipIndexById.TryGetValue(aboard, out int ai))
+            SendAwareness(client, ships[ai], tick);
 
         // RELIABLE: a ShipGone is sent exactly once, and the client never removes ships by
         // omission — a lost one leaves a ghost hull (and a stuck "IN FLIGHT" hangar when it
@@ -2006,6 +2115,13 @@ public sealed partial class ClientHub
             if (turretFrame is not null)
                 client.Out.SendLossy(OutFrame.Whole(turretFrame));
         }
+
+        // Armed probes' shots around the client's anchor.
+        if (
+            _sim.Events.ProbeShots.Count > 0
+            && Frames.ProbeShots(_sim, client.AnchorSector, client.AnchorPos, FullRateRadiusSq) is { } probeShots
+        )
+            client.Out.SendLossy(OutFrame.Whole(probeShots.ToBytes()));
 
         return rosterDirty;
     }

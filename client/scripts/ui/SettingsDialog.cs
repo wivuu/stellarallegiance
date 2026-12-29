@@ -496,6 +496,7 @@ public partial class SettingsDialog : Control
         page.AddChild(presets);
         AddBindGroup(page, "FLIGHT", InputBindings.Category.Flight);
         AddBindGroup(page, "COMBAT", InputBindings.Category.Combat);
+        AddBindGroup(page, "TARGETING", InputBindings.Category.Targeting);
         AddBindGroup(page, "VIEW", InputBindings.Category.View);
 
         return page;

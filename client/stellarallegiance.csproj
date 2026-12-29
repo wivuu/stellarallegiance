@@ -27,4 +27,9 @@
          which is dependency-free); compiled in here so both sides serialize candidates identically. -->
     <Compile Include="../shared/Net/WebRtcSdp.cs" Link="scripts/WebRtcSdp.cs" />
   </ItemGroup>
+  <!-- An exported game (Godot publishes it as ExportRelease) ships machine code beside the IL, for our code and for
+       GodotSharp: otherwise .NET compiles every method the first time it runs, while the player waits. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
+  </PropertyGroup>
 </Project>

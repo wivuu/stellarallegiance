@@ -63,7 +63,8 @@ public partial class VelocityIndicator : Control
 
     public override void _Process(double delta)
     {
-        Visible = !ZoomView.Active && !SectorOverview.Active; // hidden while the telescopic scope or F3 map owns the centre HUD
+        // Hidden while the telescopic scope or F3 map owns the centre HUD, or the view is off the nose.
+        Visible = !ZoomView.Active && !SectorOverview.Active && !CameraRig.LookingAway;
         if (!Visible)
             return;
         bool wasVisible = _visible;

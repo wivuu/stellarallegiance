@@ -114,6 +114,9 @@ public sealed class WorldDef
     /// <summary>PIG drone AI + server-side navigation/docking tuning (never streamed). Null -&gt; stock values.</summary>
     public WorldAiDef? Ai { get; set; }
 
+    /// <summary>AI commander tuning: how a side with no pilots is run while PIGs are on (never streamed). Null -&gt; stock.</summary>
+    public WorldAiCommanderDef? AiCommander { get; set; }
+
     /// <summary>Collision-damage / boundary-hazard tuning (server-side only). Null -&gt; stock.</summary>
     public WorldCombatDef? Combat { get; set; }
 
@@ -158,6 +161,39 @@ public sealed class WorldTurretDef
     /// motion smaller than ~0.15 s of traverse is never limited on any mount.
     /// </summary>
     public double? DefaultSlewDeg { get; set; }
+}
+
+/// <summary>
+/// AI commander tuning, authored under <c>ai-commander:</c> — the server-side stand-in that buys,
+/// builds, researches and gives orders for a side with no pilots while PIGs are on. Every field is
+/// optional; null falls back to the stock value (the shared <c>WorldAiCommanderTuning</c>
+/// initializers). Durations are authored in SECONDS.
+/// </summary>
+public sealed class WorldAiCommanderDef
+{
+    /// <summary>Seconds between decisions; it makes at most one purchase per decision. Must be &gt; 0.</summary>
+    public double? ThinkSeconds { get; set; }
+
+    /// <summary>Seconds a side must stay empty before the AI runs it, so a brief disconnect keeps its credits.</summary>
+    public double? TakeoverSeconds { get; set; }
+
+    /// <summary>Miners it works up to (<c>mining.max-miners-per-team</c> still caps the fleet).</summary>
+    public int? TargetMiners { get; set; }
+
+    /// <summary>Forward bases (garrison-class stations a constructor can build) it raises. 0 = none.</summary>
+    public int? MaxOutposts { get; set; }
+
+    /// <summary>Seconds before a lost drone relaunches on an AI-run side.</summary>
+    public double? ReinforceSeconds { get; set; }
+
+    /// <summary>Match time in seconds before its first attack wave; its bomber stays home until then.</summary>
+    public double? AttackAfterSeconds { get; set; }
+
+    /// <summary>Live scouts and fighters needed to start an attack wave.</summary>
+    public int? AttackMinDrones { get; set; }
+
+    /// <summary>Seconds it regroups after a wave loses its bomber.</summary>
+    public double? AttackCooldownSeconds { get; set; }
 }
 
 /// <summary>
@@ -240,6 +276,12 @@ public sealed class WorldAiDef
 
     /// <summary>Cooldown before a team's bomber relaunches, seconds.</summary>
     public double? BomberRespawnSeconds { get; set; }
+
+    /// <summary>A chasing drone holds its afterburner while reaching gun range would take longer than this, seconds. Lower = it burns harder and later, and overshoots more.</summary>
+    public double? BoostCloseSeconds { get; set; }
+
+    /// <summary>How far from every gate a scout drone must be before it drops its probe, world units.</summary>
+    public double? ProbeGateClearance { get; set; }
 
     // Per-slot aiming skill spread: lead accuracy, turn snappiness, residual wobble.
     /// <summary>Minimum per-pig turn-rate gain in the aiming-skill spread.</summary>
@@ -363,6 +405,15 @@ public sealed class WorldCombatDef
 
     /// <summary>Cap on the minefield speed multiplier — a fast pass can't exceed this × the authored DPS.</summary>
     public double? MineMaxSpeedMult { get; set; }
+
+    /// <summary>The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one.</summary>
+    public string? RockDefenseType { get; set; }
+
+    /// <summary>Damage an asteroid takes before it breaks up, per unit of its spawn radius.</summary>
+    public double? RockHitPoints { get; set; }
+
+    /// <summary>The same for a helium-3 asteroid, which is worth more to both sides.</summary>
+    public double? He3RockHitPoints { get; set; }
 }
 
 /// <summary>
@@ -577,6 +628,9 @@ public sealed class WorldSeedingDef
     /// <summary>Minimum centre-to-centre gap between two aleph gate mouths in the same sector, world units (0 = allow overlap).</summary>
     public double? AlephMinGap { get; set; }
 
+    /// <summary>Minimum gap between a rock's surface and an aleph gate mouth, world units (0 = off).</summary>
+    public double? AlephRockClearance { get; set; }
+
     // Rock-class seeding: which rocks become He3 / special at world-gen.
     /// <summary>Guaranteed He3 rocks per ordinary sector (clamped to the sector's actual rock count). A map's per-sector he3-count override wins.</summary>
     public int? He3PerSector { get; set; }
@@ -593,7 +647,7 @@ public sealed class WorldSeedingDef
     /// <summary>Default relative weights for which special CLASS (carbonaceous/silicon/uranium) each special rock becomes; omitted → uniform. A map may override per sector. See <c>SpecialWeightsDef</c>.</summary>
     public SpecialWeightsDef? SpecialWeights { get; set; }
 
-    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 3 = oversized by 200%.</summary>
+    /// <summary>Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger.</summary>
     public double? SpecialRockRadiusMult { get; set; }
 
     /// <summary>Minimum clearance (world units) between a special rock's oversized surface and the sector boundary; 0 = specials may land anywhere. Keeps landmark rocks from spawning half-outside a sector.</summary>
@@ -836,6 +890,8 @@ public static class WorldLoader
             t.LeadFracMax = F(ai.LeadFracMax, t.LeadFracMax);
             t.AimWobbleMaxRad = F(ai.AimWobbleMaxRad, t.AimWobbleMaxRad);
             t.AimWobbleRate = F(ai.AimWobbleRate, t.AimWobbleRate);
+            t.BoostCloseSeconds = F(ai.BoostCloseSeconds, t.BoostCloseSeconds);
+            t.ProbeGateClearance = F(ai.ProbeGateClearance, t.ProbeGateClearance);
             t.MissileHoldSeconds = F(ai.MissileHoldSeconds, t.MissileHoldSeconds);
             t.JukeRange = F(ai.JukeRange, t.JukeRange);
             t.JukePeriodSeconds = F(ai.JukePeriodSeconds, t.JukePeriodSeconds);
@@ -862,6 +918,19 @@ public static class WorldLoader
         // Unconditional: the stock initializers satisfy every rule, so this costs nothing on an
         // omitted `ai:` block and still refuses boot on a bad sweep.
         ValidateAi(cfg.Ai);
+        if (w.AiCommander is { } ac)
+        {
+            var t = cfg.AiCommander;
+            t.ThinkSeconds = F(ac.ThinkSeconds, t.ThinkSeconds);
+            t.TakeoverSeconds = F(ac.TakeoverSeconds, t.TakeoverSeconds);
+            t.TargetMiners = ac.TargetMiners ?? t.TargetMiners;
+            t.MaxOutposts = ac.MaxOutposts ?? t.MaxOutposts;
+            t.ReinforceSeconds = F(ac.ReinforceSeconds, t.ReinforceSeconds);
+            t.AttackAfterSeconds = F(ac.AttackAfterSeconds, t.AttackAfterSeconds);
+            t.AttackMinDrones = ac.AttackMinDrones ?? t.AttackMinDrones;
+            t.AttackCooldownSeconds = F(ac.AttackCooldownSeconds, t.AttackCooldownSeconds);
+            ValidateAiCommander(t);
+        }
         if (w.Combat is { } co)
         {
             var t = cfg.Combat;
@@ -874,6 +943,13 @@ public static class WorldLoader
             t.BoundaryMaxDps = F(co.BoundaryMaxDps, t.BoundaryMaxDps);
             t.MineSpeedRef = F(co.MineSpeedRef, t.MineSpeedRef);
             t.MineMaxSpeedMult = F(co.MineMaxSpeedMult, t.MineMaxSpeedMult);
+            t.RockDefenseType = co.RockDefenseType ?? t.RockDefenseType;
+            t.RockHitPoints = F(co.RockHitPoints, t.RockHitPoints);
+            t.He3RockHitPoints = F(co.He3RockHitPoints, t.He3RockHitPoints);
+            if (!(t.RockHitPoints > 0f && t.He3RockHitPoints > 0f))
+                throw new InvalidDataException(
+                    $"combat.rock-hit-points and combat.he3-rock-hit-points: must be > 0 (got {t.RockHitPoints}, {t.He3RockHitPoints})."
+                );
         }
         if (w.Mechanics is { } me)
         {
@@ -951,6 +1027,7 @@ public static class WorldLoader
             t.RockMinGap = F(se.RockMinGap, t.RockMinGap);
             t.BaseClearance = F(se.BaseClearance, t.BaseClearance);
             t.AlephMinGap = F(se.AlephMinGap, t.AlephMinGap);
+            t.AlephRockClearance = F(se.AlephRockClearance, t.AlephRockClearance);
             t.He3PerSector = se.He3PerSector ?? t.He3PerSector;
             t.He3PerHomeSector = se.He3PerHomeSector ?? t.He3PerHomeSector;
             t.SpecialPerSector = se.SpecialPerSector ?? t.SpecialPerSector;
@@ -959,6 +1036,12 @@ public static class WorldLoader
                 t.SpecialWeights = sw;
             t.SpecialRockRadiusMult = F(se.SpecialRockRadiusMult, t.SpecialRockRadiusMult);
             t.SpecialEdgeMargin = F(se.SpecialEdgeMargin, t.SpecialEdgeMargin);
+            float biggest = MathF.Max(t.FieldRockMax, t.BeltRockMax) * MathF.Max(1f, t.SpecialRockRadiusMult);
+            if (!(biggest <= Sim.World.MaxRockRadius))
+                throw new InvalidDataException(
+                    $"seeding: the biggest rock (field-rock-max or belt-rock-max, x special-rock-radius-mult) has radius {biggest}; "
+                        + $"past {Sim.World.MaxRockRadius} ships and shots would pass through its edges."
+                );
         }
         if (w.Mining is { } mi)
         {
@@ -1014,6 +1097,27 @@ public static class WorldLoader
 
     // Authored-override resolve: a knob the author wrote wins; null keeps the stock default.
     private static float F(double? authored, float stock) => authored is { } v ? (float)v : stock;
+
+    // A zero think interval would divide by zero in the cadence test, and a negative duration or count
+    // has no meaning. Refuse boot with the offending key named.
+    private static void ValidateAiCommander(WorldAiCommanderTuning t)
+    {
+        void AtLeastZero(float v, string key)
+        {
+            if (!(v >= 0f))
+                throw new InvalidDataException($"ai-commander.{key}: must be >= 0 (got {v}).");
+        }
+
+        if (!(t.ThinkSeconds > 0f))
+            throw new InvalidDataException($"ai-commander.think-seconds: must be > 0 (got {t.ThinkSeconds}).");
+        AtLeastZero(t.TakeoverSeconds, "takeover-seconds");
+        AtLeastZero(t.TargetMiners, "target-miners");
+        AtLeastZero(t.MaxOutposts, "max-outposts");
+        AtLeastZero(t.ReinforceSeconds, "reinforce-seconds");
+        AtLeastZero(t.AttackAfterSeconds, "attack-after-seconds");
+        AtLeastZero(t.AttackMinDrones, "attack-min-drones");
+        AtLeastZero(t.AttackCooldownSeconds, "attack-cooldown-seconds");
+    }
 
     // Cross-knob invariants on the resolved `ai:` navigation/docking tuning. These are the rules the
     // DockApproach state machine's comments document: break one and the maneuver doesn't misbehave
