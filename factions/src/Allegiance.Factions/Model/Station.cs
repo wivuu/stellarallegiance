@@ -56,7 +56,7 @@ public record Station : Buildable
     public string? DefenseTypeShield { get; set; }
 
     /// <summary>
-    /// Capability flags this station carries. The runtime reads <c>start</c>, <c>restart</c>, <c>flag</c>,
+    /// Capability flags this station carries. The runtime reads <c>start</c>, <c>flag</c>,
     /// <c>capture</c> and <c>ripcord</c> (stations.yaml says what each does).
     /// </summary>
     public List<StationAbility> Abilities { get; set; } = new();

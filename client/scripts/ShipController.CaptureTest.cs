@@ -6,13 +6,14 @@ using StellarAllegiance.Ui;
 
 // --capture-test: takes the nearest enemy station and launches from it, logging each step: fly to its sector, shoot
 // its shield down, let the autopilot dock there, then spawn at it. Needs server content whose Scout has `can-capture`
-// and a gun that hurts `station-shield`, and fog off (the station must be known).
+// and a gun that hurts `station-shield`. Under fog it first looks for a station, sector by sector.
 public partial class ShipController
 {
     private bool _captureTest;
     private int _captureTestStep;
     private double _captureTestClock;
     private double _captureTestRetry;
+    private int _captureTestTour;
     private ulong _captureTestBase;
     private byte _captureTestTeam;
 
@@ -50,7 +51,15 @@ public partial class ShipController
         {
             var enemy = _world.Bases.Known().FirstOrDefault(b => b.Team != pc.Team && b.Alive);
             if (enemy.Id == 0)
+            {
+                // Fog: look for one in the other sectors, one after another.
+                if (_captureTestRetry <= 0 && _world.MapSectors.OrderBy(x => x.SectorId).ToList() is { Count: > 0 } map)
+                {
+                    _captureTestRetry = 20;
+                    _net!.SetAutopilot(1, 3, 0, map[++_captureTestTour % map.Count].SectorId, Vector3.Zero);
+                }
                 return;
+            }
             (_captureTestBase, _captureTestTeam) = (enemy.Id, pc.Team);
             Next($"flying to station {enemy.Id} in sector {enemy.Sector}");
             _net!.SetAutopilot(1, 3, 0, enemy.Sector, Vector3.Zero);

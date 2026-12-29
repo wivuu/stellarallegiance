@@ -91,6 +91,13 @@ static class StationShieldTests
                 $"an ER Nanite mends a friendly station's hull by a tenth of its power ({gun.Damage * 0.1f}), not its shield",
                 $"mended {sim.World.BaseHealth[home] - hurt}, shield {sim.World.BaseShield[home]}"
             );
+            sim.World.BaseHealth[home] = hurt * 2f;
+            Shoot(sim, healer, home);
+            check(
+                sim.World.BaseShield[home] == 50f,
+                "on a whole hull it does nothing: it never charges the shield",
+                $"shield {sim.World.BaseShield[home]}"
+            );
             Shoot(sim, healer, theirs);
             check(
                 sim.World.BaseHealth[theirs] == hurt,

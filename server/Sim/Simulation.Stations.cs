@@ -12,8 +12,8 @@ namespace SimServer.Sim;
 // - A hull with HullRoles.Capture that flies in through a dock door of an enemy station whose shield is down
 //   (StationCanBeCapturedBy) takes it. Everything that reads BaseSite.Team follows by itself; CaptureBase hands
 //   over the rest.
-// - A side is out once it has no `restart` station left. In a conquest game it also wins by holding enough of the
-//   `flag` stations.
+// - A side is out once it has no major station (`flag` ability) left; Outposts don't keep it in, though its pilots
+//   could still launch from one. In a conquest game a side also wins by holding enough of all major stations.
 public sealed partial class Simulation
 {
     private readonly WorldStationTuning _stations; // world.yaml `stations:`
@@ -26,15 +26,17 @@ public sealed partial class Simulation
 
     public string BaseTypeName(byte typeId) => BaseDefForType(typeId)?.Name ?? "base";
 
-    // The garrison: where drones launch from. Losing it does not lose the match, see TeamCanRespawn.
+    // The garrison: where drones launch from. Losing it does not lose the match, see SettleMatch.
     private bool IsHeadquarters(byte typeId) => BaseDefForType(typeId)?.Headquarters ?? false;
 
-    private bool HoldsLiveBase(byte team, Func<BaseDef, bool> kind)
+    // Stations still standing that keep this side in the match.
+    private int MajorStationsOf(byte team)
     {
+        int n = 0;
         for (int i = 0; i < World.Bases.Count; i++)
-            if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && BaseDefOf(i) is { } def && kind(def))
-                return true;
-        return false;
+            if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && BaseDefOf(i) is { Major: true })
+                n++;
+        return n;
     }
 
     // ---- Shield, hull and repair -------------------------------------------------------------------
@@ -255,15 +257,13 @@ public sealed partial class Simulation
 
     // ---- Winning -----------------------------------------------------------------------------------
 
-    private bool TeamCanRespawn(byte team) => HoldsLiveBase(team, def => def.Respawn);
-
     // Decide the match after a station was lost by `loser` (destroyed or captured), or raised (null). A side
-    // without a station to respawn at is out; in a conquest game a big enough share of the major stations wins.
+    // without a major station is out; in a conquest game a big enough share of all of them wins.
     private void SettleMatch(int baseIndex, byte? loser, uint tick)
     {
         if (Phase != PhaseActive)
             return;
-        if (loser is byte team && !TeamCanRespawn(team))
+        if (loser is byte team && MajorStationsOf(team) == 0)
             EndMatch((byte)(team == 0 ? 1 : 0), baseIndex, conquest: false, tick);
         else if (ConquestWinner() is byte winner)
             EndMatch(winner, baseIndex, conquest: true, tick);
