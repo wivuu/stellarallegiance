@@ -948,7 +948,7 @@ missiles:
     lock-angle: 0.35
     max-lock: 1100
     chaff-resistance: 2.5
-    power: 600
+    power: 800            # ac_20 on our station scale: 8000 a hit there, stations x 0.1
     damage-type: anti-base
     hit-points: 40
     defense-type: probe
@@ -977,7 +977,7 @@ missiles:
     lock-angle: 0.35
     max-lock: 1400
     chaff-resistance: 2.5
-    power: 750
+    power: 1000           # ac_20: 10000
     damage-type: anti-base
     hit-points: 40
     defense-type: probe

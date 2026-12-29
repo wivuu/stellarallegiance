@@ -1323,7 +1323,7 @@ hulls:
     price: 875          # IGC 1000 × 0.875
     payload-capacity: 16
     cargo-capacity: 5
-    magazine-capacity: 64      # IGC 80: 4 nukes, 5 Hunter Killers, 26 swarm missiles
+    magazine-capacity: 96      # 6 nukes, 8 Hunter Killers, 40 swarm missiles. More than IGC's 80 (4 nukes here): there it reloads from its hold
     abilities: [threat-to-station, no-ripcord]
     required-capabilities: [base]
     required-techs: [shipyard-1, medium-class]
