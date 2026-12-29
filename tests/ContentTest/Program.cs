@@ -1617,10 +1617,10 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
     string Lays(string id) => stock.Weapons.Single(w => w.WeaponId == layers[id].WeaponId).Name;
     Check(
         layers.Count == 3
-            && layers["tower-ac-layer"] is { Price: 60, RequiredTechIdx.Length: 0 }
-            && layers["tower-sc-layer"].Price == 90
+            && layers["tower-ac-layer"] is { Price: 114, RequiredTechIdx.Length: 0 }
+            && layers["tower-sc-layer"].Price == 171
             && Needs(layers["tower-sc-layer"].RequiredTechIdx) == "tower-sc"
-            && layers["caltrop-layer-drone"] is { Price: 90, RequiredTechIdx.Length: 0 }
+            && layers["caltrop-layer-drone"] is { Price: 171, RequiredTechIdx.Length: 0 }
             && Lays("tower-ac-layer") == "Tower AC"
             && Lays("tower-sc-layer") == "Tower SC"
             && Lays("caltrop-layer-drone") == "Caltrop Mine",
