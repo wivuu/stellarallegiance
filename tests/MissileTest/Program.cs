@@ -1560,7 +1560,14 @@ foreach (byte tier in new byte[] { 0, 4 }) // Garrison, Garrison (Str)
     var content = ContentLoader.Load(stockPath, worldPath);
     foreach (string t in new[] { "shipyard-1", "medium-class" })
         content.Start.BaseTechs.Add(t);
-    var world = new World(190, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships, baseDefs: content.Bases);
+    var world = new World(
+        190,
+        content.World,
+        content.Bases[0].MaxHealth,
+        content.Start,
+        content.Ships,
+        baseDefs: content.Bases
+    );
     var sim = new Simulation(world, content)
     {
         PigsEnabled = false,
