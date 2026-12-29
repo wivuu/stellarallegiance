@@ -555,8 +555,8 @@ Check(
     $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, price {devastator.Price}, techs [{string.Join(",", devastator.RequiredTechs)}], launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(
-    stock.Hulls.Where(h => h.Id != "devastator").All(h => h.LaunchStationClasses.Count == 0),
-    "every other stock hull authors NO launch-station-classes (unrestricted)",
+    stock.Hulls.Where(h => h.Id is not ("devastator" or "attack-carrier")).All(h => h.LaunchStationClasses.Count == 0),
+    "every stock hull but the two capital ships authors NO launch-station-classes (unrestricted)",
     "an unexpected stock hull authors launch-station-classes"
 );
 

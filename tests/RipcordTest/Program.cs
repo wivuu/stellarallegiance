@@ -150,7 +150,7 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.EnqueueRipcord(1, Nearest, 0);
     sim.Step();
     Check(
-        s.RipEndTick != 0 && s.RipTargetIsBase && s.RipTargetId == receiver,
+        s.RipEndTick != 0 && (s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipTargetId == receiver,
         "and a receiver beside it is the one picked",
         $"picked {s.RipTargetId}, wanted {receiver}"
     );
@@ -262,9 +262,9 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.EnqueueRipcord(1, Sector, 500);
     sim.Step();
     Check(
-        s.RipTargetIsBase && s.RipTargetId == receiver,
+        (s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipTargetId == receiver,
         "in a sector with both, the base wins over the probe",
-        $"picked base={s.RipTargetIsBase} id={s.RipTargetId}"
+        $"picked base={(s.RipTargetKind == Simulation.RipcordReceiver.Base)} id={s.RipTargetId}"
     );
 
     // A second request retargets and starts over.
@@ -292,9 +292,9 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.EnqueueRipcord(2, Nearest, 0);
     sim.Step();
     Check(
-        n1.RipTargetIsBase && n1.RipTargetId == home.Id,
+        (n1.RipTargetKind == Simulation.RipcordReceiver.Base) && n1.RipTargetId == home.Id,
         "nearest picks the receiver in the ship's own sector",
-        $"nearest picked base={n1.RipTargetIsBase} id={n1.RipTargetId}"
+        $"nearest picked base={(n1.RipTargetKind == Simulation.RipcordReceiver.Base)} id={n1.RipTargetId}"
     );
     var n2 = Spawn(sim, 3);
     Park(n2, home.SectorId, home.Pos + new Vec3(0f, 800f, 0f));
@@ -329,9 +329,9 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.EnqueueRipcord(1, Nearest, 0);
     sim.Step();
     Check(
-        hops > 0 && !s.RipTargetIsBase && s.RipTargetSector == foe.SectorId,
+        hops > 0 && !(s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipTargetSector == foe.SectorId,
         "nearest takes a probe here over a base through a gate",
-        $"route order wrong (hops {hops}, base {s.RipTargetIsBase}, sector {s.RipTargetSector})"
+        $"route order wrong (hops {hops}, base {(s.RipTargetKind == Simulation.RipcordReceiver.Base)}, sector {s.RipTargetSector})"
     );
 }
 
@@ -477,9 +477,9 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.World.BaseHealth[sim.World.Bases.FindIndex(b => b.Id == id)] = 0f;
     Run(sim, 1, 1);
     Check(
-        !s.RipTargetIsBase && s.RipEndTick == s.RipStartTick + 450,
+        !(s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipEndTick == s.RipStartTick + 450,
         "a destroyed receiver hands over to the sector's probe, with the probe's longer countdown",
-        $"re-pick wrong (base {s.RipTargetIsBase}, ticks {s.RipEndTick - s.RipStartTick})"
+        $"re-pick wrong (base {(s.RipTargetKind == Simulation.RipcordReceiver.Base)}, ticks {s.RipEndTick - s.RipStartTick})"
     );
     sim.Probes[^1].ExpireAtTick = sim.Tick + 1;
     var n = Run(sim, 1, 5);
@@ -817,9 +817,9 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.Step();
     var s = Ship(sim, 1);
     Check(
-        s.RipEndTick != 0 && s.RipTargetIsBase,
+        s.RipEndTick != 0 && (s.RipTargetKind == Simulation.RipcordReceiver.Base),
         "nearest passes over a drained probe",
-        $"nearest took the drained probe (base {s.RipTargetIsBase}, end {s.RipEndTick})"
+        $"nearest took the drained probe (base {(s.RipTargetKind == Simulation.RipcordReceiver.Base)}, end {s.RipEndTick})"
     );
 }
 {
@@ -831,7 +831,79 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     Check(big.Contains("can't hold enough"), "a ship that needs more than a full probe is told so", $"got: {big}");
 }
 
-// ---- 12. Determinism ------------------------------------------------------------------------------------------------------------------
+// ---- 12. Ships as receivers -----------------------------------------------------------------------------------------------------------
+{
+    // Two pilots' ships in 501: the receiver, and the ship that jumps to it.
+    (Simulation, Simulation.ShipSim, Simulation.ShipSim) Pair(string receiver, string jumper)
+    {
+        var sim = BootSim(garrisons: false);
+        byte Class(string name) => sim.Content.Ships.First(s => s.Name == name).ClassId;
+        foreach (var d in sim.Content.Ships)
+        {
+            d.LaunchClassMask = 0;
+            sim.World.TeamStates[0].UnlockedClasses.Add(d.ClassId);
+        }
+        sim.World.TeamStates[0].Credits = 100000;
+        var r = Spawn(sim, 1, cls: Class(receiver));
+        Park(r, 501, default);
+        return (sim, r, Spawn(sim, 2, cls: Class(jumper)));
+    }
+
+    var (sim, carrier, scout) = Pair("Attack Carrier", "Scout");
+    carrier.State.Vel = new Vec3(30f, 0f, 0f);
+    float full = carrier.Pools.Energy;
+    int ticks = TicksToJump(sim, 2, Sector, 501);
+    float gap = (scout.State.Pos - carrier.State.Pos).Length();
+    Check(
+        ticks > 0 && scout.SectorId == 501 && gap < 120f && MathF.Abs((full - carrier.Pools.Energy) - 1000f) < 10f,
+        $"a scout jumps to a friendly carrier, {gap:0} u off, and takes 1000 of its {full:0} energy",
+        $"ticks {ticks}, sector {scout.SectorId}, gap {gap}, energy {full} -> {carrier.Pools.Energy}"
+    );
+    Check(
+        (scout.State.Vel - carrier.State.Vel).Length() < 5f,
+        "it arrives with the carrier's own velocity",
+        $"arrived at {scout.State.Vel}, the carrier flies {carrier.State.Vel}"
+    );
+
+    (sim, carrier, _) = Pair("Attack Carrier", "Scout");
+    carrier.Pools.Energy = 0f;
+    sim.EnqueueRipcord(2, Sector, 501);
+    string dry = Say(Run(sim, 2, 1));
+    Check(dry.Contains("recharging"), "a carrier short of energy refuses", $"got: {dry}");
+
+    (sim, carrier, scout) = Pair("Attack Carrier", "Scout");
+    sim.EnqueueRipcord(2, Sector, 501);
+    sim.Step();
+    carrier.Pools.Energy = 0f;
+    sim.World.TeamStates[0].Credits = 0;
+    string spent = Say(Run(sim, 2, 600, () => scout.RipEndTick == 0 || (carrier.Pools.Energy = 0f) != 0f));
+    Check(
+        spent.Contains("ran out of energy") && scout.SectorId == EmptySector,
+        "a jump fails when the carrier's pilot has spent the energy meanwhile",
+        $"got: {spent}, sector {scout.SectorId}"
+    );
+
+    (sim, _, _) = Pair("Attack Carrier", "Bomber");
+    sim.EnqueueRipcord(2, Sector, 501);
+    string heavy = Say(Run(sim, 2, 1));
+    Check(heavy.Contains("No ripcord receiver"), "a bomber can't jump to a carrier", $"got: {heavy}");
+
+    (sim, _, _) = Pair("Bomber", "Scout");
+    sim.EnqueueRipcord(2, Sector, 501);
+    string none = Say(Run(sim, 2, 1));
+    Check(none.Contains("No ripcord receiver"), "no other ship is a receiver", $"got: {none}");
+
+    // The Assault Ship's rule: every ship that can ripcord may use it.
+    (sim, carrier, var bomber) = Pair("Attack Carrier", "Bomber");
+    sim.Content.Ships.First(s => s.ClassId == carrier.Class).Roles |= HullRoles.RipcordTarget;
+    Check(
+        TicksToJump(sim, 2, Sector, 501) > 0 && bomber.SectorId == 501,
+        "a hull that is everyone's ripcord target takes a bomber",
+        $"the bomber is in {bomber.SectorId}"
+    );
+}
+
+// ---- 13. Determinism ------------------------------------------------------------------------------------------------------------------
 {
     (Vec3, Quat) Once()
     {

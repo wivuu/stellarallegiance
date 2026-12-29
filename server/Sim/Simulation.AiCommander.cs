@@ -301,8 +301,13 @@ public sealed partial class Simulation
     {
         if (!RipcordEnabled || !Content.World.Ripcord.Enabled)
             return null;
-        if (RipcordTargets(team).Any(t => t.IsBase && t.Sector == garrison.SectorId))
-            return null;
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            bool receiver = World.BaseHealth[i] > 0f && _ripcordMultByBaseType[b.BaseTypeId] > 0f;
+            if (receiver && b.Team == team && b.SectorId == garrison.SectorId)
+                return null;
+        }
         if (AiConstructorsFor(team, t => _ripcordMultByBaseType[t] > 0f) > 0)
             return null;
         StationCatalogDef? best = null;

@@ -745,6 +745,7 @@ public partial class TargetPane : Control
         {
             ShipKind.Miner => "Miner Drone",
             ShipKind.Constructor => _defs.IsDroneHull((byte)t.Class) ? "Drone" : "Constructor Drone",
+            ShipKind.Carrier => "Carrier Drone",
             ShipKind.Pod => "Escape Pod",
             _ => t.IsPig ? "AI Pilot" : "Unknown Pilot",
         };

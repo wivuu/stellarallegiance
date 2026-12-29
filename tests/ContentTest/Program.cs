@@ -582,8 +582,9 @@ Check(
     $"Devastator LaunchClassMask wrong (got {devastatorDef.LaunchClassMask})"
 );
 Check(
-    stock.Ships.Where(s => s.ClassId != 7).All(s => s.LaunchClassMask == 0),
-    "every other stock hull projects LaunchClassMask 0 (unrestricted)",
+    stock.Ships.Single(s => s.Name == "Attack Carrier").LaunchClassMask == 1 << 2
+        && stock.Ships.Where(s => s.ClassId != 7 && s.Name != "Attack Carrier").All(s => s.LaunchClassMask == 0),
+    "the Attack Carrier is a Shipyard's too, and every other stock hull projects LaunchClassMask 0 (unrestricted)",
     $"unexpected LaunchClassMask on [{string.Join(",", stock.Ships.Where(s => s.ClassId != 7 && s.LaunchClassMask != 0).Select(s => s.Name))}]"
 );
 
@@ -906,14 +907,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 68
-        && stock.TechIndexById.Count == 68
+    stock.Techs.Count == 70
+        && stock.TechIndexById.Count == 70
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 68 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67)",
+    "loader projected 70 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, carriers 68-69)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -932,9 +933,18 @@ Check(
     "the Supremacy counts as a research base",
     "the Supremacy doesn't grant research-base"
 );
+{
+    ushort attackCarrier = stock.TechIndexById["attack-carrier"];
+    Check(
+        stock.StationCatalog.Single(x => x.Id == "supremacy").GrantedTechIdx.Contains(attackCarrier)
+            && stock.Developments.Single(d => d.Id == "dev-upgrade-heavy-class").GrantedTechIdx.Contains(attackCarrier),
+        "a Supremacy or Upgrade Heavy Class opens the Attack Carrier",
+        "the Attack Carrier's tech is not granted by the Supremacy and Upgrade Heavy Class"
+    );
+}
 Check(
-    stock.Developments.Count == 69 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 69 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68)",
+    stock.Developments.Count == 70 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 70 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, Enh Carrier Drone 69)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );

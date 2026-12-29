@@ -197,15 +197,23 @@ void Park(Simulation.ShipSim s, Vec3 pos)
 // ---- 3. The hulls behind the target keys ----
 {
     const byte Fighter = HullRoles.Fighter,
-        Threat = HullRoles.ThreatToStation;
+        Threat = HullRoles.ThreatToStation,
+        Lands = HullRoles.LandsOnCarrier,
+        LightRip = HullRoles.LightRipcord,
+        Carries = HullRoles.Carrier | HullRoles.LightRipcordTarget;
     var want = new Dictionary<string, byte>
     {
-        ["Scout"] = Fighter,
-        ["Lt Interceptor"] = Fighter,
-        ["Enh Fighter"] = Fighter,
-        ["Adv Fighter"] = Fighter,
-        ["Bomber"] = Fighter | Threat,
+        ["Scout"] = Fighter | Lands | LightRip,
+        ["Lt Interceptor"] = Fighter | Lands,
+        ["Enh Fighter"] = Fighter | Lands | LightRip,
+        ["Adv Fighter"] = Fighter | Lands | LightRip,
+        ["Bomber"] = Fighter | Threat | Lands,
         ["Devastator"] = Threat,
+        ["Carrier"] = Carries,
+        ["Enh Carrier"] = Carries,
+        ["Attack Carrier"] = Carries,
+        ["Miner"] = 0,
+        ["Constructor"] = 0,
     };
     var ships = Boot().Content.Ships;
     var odd = want.Where(w => ships.First(s => s.Name == w.Key).Roles != w.Value).Select(w => w.Key);

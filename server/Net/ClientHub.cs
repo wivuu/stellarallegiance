@@ -938,6 +938,12 @@ public sealed partial class ClientHub
                     _sim.EnqueueSetAutopilot(client.Id, ap.Mode, ap.Kind, ap.Id, ap.Sector, ap.Pos);
                     break;
                 }
+                case Protocol.MsgShieldSwitch:
+                {
+                    if (ShieldSwitchMessage.TryParse(buffer.AsSpan(0, count), out var shield))
+                        _sim.EnqueueShieldSwitch(client.Id, shield.Down);
+                    break;
+                }
                 case Protocol.MsgRipcord:
                 {
                     // Start / retarget / cancel a ripcord countdown. One-shot like MsgSetAutopilot: the sim
@@ -1650,6 +1656,9 @@ public sealed partial class ClientHub
         foreach (var (cid, msg) in _sim.Events.PilotNotices)
             if (_clients.TryGetValue(cid, out var pc))
                 SystemTo(pc, msg);
+        foreach (var (cid, carrierId) in _sim.Events.CarrierLandings)
+            if (_clients.TryGetValue(cid, out var lc))
+                lc.Out.SendReliable(OutFrame.Whole(Protocol.BuildCarrierLanding(carrierId)));
 
         // Commander-order feedback (same accumulate-in-Step contract): issuer-only rejections/acks
         // as system lines, and team-wide GOLD directives (MsgChatRelay scope 2) once the sim has

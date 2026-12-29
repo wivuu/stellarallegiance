@@ -244,3 +244,9 @@ techs:
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
 
   # ---- Carriers (#142, ac_20.igc) ----
+  - id: enh-carrier
+    name: Enh Carrier
+    description: "A faster, tougher and quieter carrier drone."
+  - id: attack-carrier
+    name: Attack Carrier
+    description: "Granted by a Supremacy, Expansion or Tactical base, or by either Shipyard class upgrade."

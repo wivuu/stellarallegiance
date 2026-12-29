@@ -891,6 +891,20 @@
           ],
           "description": "Countdown multiplier for a receiver probe that authors no ripcord-multiplier \u2014 must be positive."
         },
+        "ship-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver ship (a hull with the is-ripcord-target or is-light-ripcord-target ability) \u2014 must be positive."
+        },
+        "ship-energy-per-cost": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Energy a receiver ship pays for each point of the jumping hull\u0027s ripcord-cost \u2014 at least 0."
+        },
         "min-distance": {
           "type": [
             "number",

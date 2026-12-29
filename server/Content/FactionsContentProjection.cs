@@ -454,6 +454,11 @@ public static class FactionsContentProjection
             Roles = (byte)(
                 (h.Abilities.Contains(Factions.HullAbility.IsFighter) ? HullRoles.Fighter : 0)
                 | (h.Abilities.Contains(Factions.HullAbility.ThreatToStation) ? HullRoles.ThreatToStation : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.IsCarrier) ? HullRoles.Carrier : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.CanLandOnCarrier) ? HullRoles.LandsOnCarrier : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.IsRipcordTarget) ? HullRoles.RipcordTarget : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.IsLightRipcordTarget) ? HullRoles.LightRipcordTarget : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.CanLightRipcord) ? HullRoles.LightRipcord : 0)
             ),
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,

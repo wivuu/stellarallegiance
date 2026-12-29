@@ -33,6 +33,7 @@ catalog:
   - stations.yaml
   - techs.yaml
   - developments.yaml
+  - drones.yaml
 
 factions:
   - factions/iron-coalition.yaml

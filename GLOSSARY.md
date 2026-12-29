@@ -149,9 +149,9 @@ Server-side hands-off navigation for player ships (protocol v30), reusing the PI
 ### Ripcord
 The jump (default **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
-multiplier. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
+multiplier, or a friendly receiver ship. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
-(a base 1, a probe 1.5 unless it authors its own) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
+(a base 1, a probe 1.5 unless it authors its own, a ship `ship-multiplier`, 1) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
 - **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
@@ -159,6 +159,11 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
   passed over, or refused with the wait. A running countdown reserves its share, so a later ship can't take it. Bases need none.
   `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker;
   `ProbeView` dims the lens of `ripcord-probe.glb` (its `Charge` material) with it.
+- **Ships as receivers:** a hull with `is-ripcord-target` takes every ship that can ripcord; one with
+  `is-light-ripcord-target` (the [[Carrier]]s) only hulls with `can-light-ripcord`: scouts, fighters and stealth ships
+  (`CanRipcordTo` in `shared/Defs.cs`). The receiver pays `ripcord-cost` × `ship-energy-per-cost` (40) out of its energy
+  pool; one that can't is passed over or refused with the wait, as a probe is. The ship arrives beside it. Player ships and
+  combat drones only: miners, constructors and carrier drones jump to bases alone.
 - **Receiver lost:** another in the same sector takes over and the countdown can only get longer; with none, it cancels.
 - **Probe trade-off:** a ripcord probe is loud (`signature` 5, more than any ship or station) and lives only 2 minutes.
 - **Radar spike:** an arriving ship's radar signature is `arrival-signature-mult` (8) times as loud for one vision sweep
@@ -172,7 +177,7 @@ multiplier. The fastest target wins, so bases beat probes. A receiver in the shi
   with `ripcord` in its `abilities` (`stations.yaml`); the garrisons don't have it.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Sim/Simulation.Ripcord.cs` — request, target pick, countdown, arrival; `server/Content/core/world.yaml` `ripcord:` — tuning
+  - `server/Sim/Simulation.Ripcord.cs` — request, target pick (`RipcordReceiver`: Base, Probe, Ship), countdown, arrival; `server/Content/core/world.yaml` `ripcord:` — tuning
   - `shared/Defs.cs` — the countdown formula and `RipcordMult`/`ProbeRipcordMult`; `shared/Net/Messages.cs` — `RipcordMessage` (client → server), `RipcordFxMessage` (fog-gated: a viewer is told only of the end it can see); `ShipRecord.RipcordLeft` — countdown in 0.2 s steps
   - `client/scripts/ShipController.cs` — R, cancel, `CanRipcordTo`; `client/scripts/TargetMarkers.cs` — the HUD countdown
   - `client/scripts/RipcordFx.cs` — charge sparks, the collapse into a point, the arrival; `client/scripts/ui/JumpWarp.cs` — the screen bend (setting JUMP DISTORTION); preview with `FxShowcase --fx=ripcord --fx-view=leave|arrive|probe|chase|pilot`
@@ -260,6 +265,33 @@ hull can launch from.
   - `client/scripts/ui/BuildTab.cs` — the drone cards and roster rows
   - `tests/ConstructorTest` — scenario 1f
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Build Tab]]
+
+### Carrier
+A ship that others land on and ripcord to (`HullRoles.Carrier`, from the hull ability `is-carrier`). The Carrier and Enh
+Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by players from a Shipyard.
+- **Flight bay:** open through the hull, 20 × 10 u, stern to bow. With the shield down a carrier collides as its mesh's
+  `COL_` parts, which leave the bay open (`ShipBay`); with it up, as its one merged hull, which has no hole.
+  `ShipFlags.BayOpen` tells clients which of the two it is.
+- **Landing:** a friendly ship whose hull has `can-land-on-carrier` is refitted as it crosses a landing door, at no cost:
+  hull, shield, fuel, energy, ammo and the missiles, mines and packs it launched with (what it picked up stays). It keeps
+  flying and leaves by the bow. One refit per visit: it must get clear of the carrier before the next.
+  The pilot gets `CarrierLandingMessage` (52). Capitals, miners, constructors and pods can't land.
+- **Shield switch:** `toggle_shield` (default **P**) sends `ShieldSwitchMessage` (51). Lowering it drops the charge to 0
+  and opens the bay; raising it closes the bay (once no friend is inside) and the shield recharges from empty. The HUD says BAY OPEN · SHIELD DOWN. The
+  drones have no shield, so their bays are always open.
+- **Carrier drone:** bought in the Build tab ([[Drone Catalog]], `pilot: carrier`). It takes move, hold and follow orders from
+  F3, never flees or fights, and docks only at its own Shipyards, for repair. A drone launched or repaired after the Enh
+  Carrier research is an Enh Carrier. Orders past the sector's edge stop at the edge.
+- **Attack Carrier:** needs a Shipyard and the `attack-carrier` tech, which several stations and class upgrades grant.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Carriers.cs` — shield switch, landing and refit, the drone's launch, orders and steering
+  - `shared/Collision/ShipBay.cs` — the bay's box and walls, shared by server and client prediction
+  - `client/scripts/world/CollisionSystem.cs`, `PredictionController.cs` — predicting a flight through the bay (a refilled tank is adopted, see `RefuelMargin`)
+  - `client/scripts/TargetMarkers.cs` — the bay banner and the landing note
+  - `server/Content/core/hulls.yaml`, `drones.yaml` — under "Carriers"
+  - `tests/CarrierTest`, `tests/CollisionTest` (bay walls), `tests/RipcordTest` (section 12); live: `--fighter --carrier-test` (`ShipController.CarrierTest.cs`: buy a drone, fly through its bay while it moves, ripcord back to it)
+- **Related:** [[Ripcord]], [[Drone Catalog]], [[Shield]], [[Launch Station Classes (hull base restriction)]]
 
 ### Rock-Discovery Construction Gate (DiscoveredRockClasses)
 A constructor station is only buyable once the team's fog of war has **revealed at least one asteroid

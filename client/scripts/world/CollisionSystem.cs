@@ -27,7 +27,14 @@ public sealed class CollisionSystem
     // Visible local-sector ships collected each CheckCollisions sweep (reused buffer). Per-ship pose +
     // collision hull + bounding radius is captured ONCE here so the O(n²) pair sweep does no per-pair
     // interop reads (GlobalPosition/Quaternion) or ShipClassOf/ShipHull lookups — it reads these fields.
-    private readonly List<(ulong Id, Vector3 Pos, Quaternion Rot, ConvexHull? Hull, float Bound)> _pairScratch = new();
+    private readonly List<(
+        ulong Id,
+        Vector3 Pos,
+        Quaternion Rot,
+        ConvexHull? Hull,
+        float Bound,
+        ConvexHull[]? Bay
+    )> _pairScratch = new();
 
     public CollisionSystem(
         CollisionWorld collisionWorld,
@@ -95,7 +102,17 @@ public sealed class CollisionSystem
             // ONLY ShipHull lookup per ship; bound falls back to the ShipRadius sphere exactly like the
             // old per-pair `ha?.Bound ?? ShipRadius`.
             var hull = _collisionWorld.ShipHull(_defs, thudCls, thudPod);
-            _pairScratch.Add((shipId, c, ship.Quaternion, hull?.Hull, hull?.Bound ?? CollisionConfig.ShipRadius));
+            bool bayOpen = ship is RemoteShip { BayOpen: true } or PredictionController { BayOpen: true };
+            _pairScratch.Add(
+                (
+                    shipId,
+                    c,
+                    ship.Quaternion,
+                    hull?.Hull,
+                    hull?.Bound ?? CollisionConfig.ShipRadius,
+                    bayOpen ? hull?.Bay?.Parts : null
+                )
+            );
         }
         PerfBuckets.Add(PerfBuckets.ColStatic, statT0);
 
@@ -106,8 +123,8 @@ public sealed class CollisionSystem
         for (int i = 0; i < _pairScratch.Count; i++)
         for (int j = i + 1; j < _pairScratch.Count; j++)
         {
-            var (idA, pa, qa, ha, ba) = _pairScratch[i];
-            var (idB, pb, qb, hb, bb) = _pairScratch[j];
+            var (idA, pa, qa, ha, ba, bayA) = _pairScratch[i];
+            var (idB, pb, qb, hb, bb, bayB) = _pairScratch[j];
             var key = idA < idB ? (idA, idB) : (idB, idA);
             // Radius-sum broad-phase: a pair beyond the summed bounding radii can't contact. This is
             // EXACTLY ShipShipContact's own first-line reject (`bound = boundA + boundB`; both hulls null
@@ -131,7 +148,9 @@ public sealed class CollisionSystem
                 bb,
                 CollisionConfig.ShipRadius,
                 out _,
-                out _
+                out _,
+                bayA,
+                bayB
             );
             if (now && _collidingPairs.Add(key))
                 PlayCollisionSfx((pa + pb) * 0.5f);

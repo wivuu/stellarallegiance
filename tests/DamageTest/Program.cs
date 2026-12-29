@@ -126,6 +126,9 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         ["Fighter/Bomber"] = "light",
         ["Gunship"] = "medium",
         ["Hvy Bomber"] = "medium",
+        ["Carrier"] = "utility",
+        ["Enh Carrier"] = "utility",
+        ["Attack Carrier"] = "heavy",
     };
     string Name(byte type) => type < defense.Length ? defense[type] : "plain";
     var odd = c

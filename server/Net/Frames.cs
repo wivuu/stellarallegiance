@@ -22,7 +22,14 @@ public static class Frames
             ShipId = s.ShipId,
             Team = s.Team,
             Class = s.Class,
-            Flags = ShipRecord.FlagsFor(s.IsPig, s.Kind, s.ThreatLockState, s.ApEngaged, s.IsHarvesting),
+            Flags = ShipRecord.FlagsFor(
+                s.IsPig,
+                s.Kind,
+                s.ThreatLockState,
+                s.ApEngaged,
+                s.IsHarvesting,
+                s.BayOpen
+            ),
             Sector = (ushort)s.SectorId,
             Pos = s.State.Pos,
             Rot = s.State.Rot,
@@ -876,6 +883,7 @@ public static class Frames
                 // EyeballMultiplier stays server-side only — deliberately NOT streamed.
                 FogOfWar = content.World.FogOfWar,
                 RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
+                RipcordShipEnergyPerCost = content.World.Ripcord.ShipEnergyPerCost,
             },
             Techs = content.Techs,
             Developments = content.Developments,

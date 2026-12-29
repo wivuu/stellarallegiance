@@ -184,6 +184,9 @@ public partial class PredictionController : Node3D
     // The cloak latch this ship is flying with (ShipController's toggle, sent as the input LEVEL).
     public bool CloakEngaged { get; set; }
 
+    public bool BayOpen { get; private set; } // a carrier with its shield down: its walls collide, its bay doesn't
+    private const float RefuelMargin = 0.05f; // of a full tank: more than the prediction's own rounding
+
     public EquipmentSet Equipment => _defs.EffectiveEquipment((byte)_class, IsPod, _equipIds);
     public bool HasCloak => !IsPod && Equipment.Cloak is not null;
     public bool HasAfterburner => _hasStats && _stats.AbThrust != 0f;
@@ -236,7 +239,7 @@ public partial class PredictionController : Node3D
     // the local ship is predicting — not the rendered (interp-delayed) pose. Reconcile replay passes each
     // replayed entry's own tick, so replay is time-aligned too.
     private System.Func<uint, IReadOnlyList<Collide.MovingShip>>? _shipObstacles;
-    private System.Func<(ConvexHull Hull, float Bound)?>? _localHull;
+    private System.Func<(ConvexHull Hull, float Bound, ConvexHull[]? Bay)?>? _localHull;
 
     // [predict-stats] sep_at_hit probe (measurement only): given the local ship's predicted position
     // (Godot space) returns the surface separation to the nearest remote ship's RENDERED pose. Invoked
@@ -245,7 +248,7 @@ public partial class PredictionController : Node3D
 
     public void SetShipCollisionProvider(
         System.Func<uint, IReadOnlyList<Collide.MovingShip>> ships,
-        System.Func<(ConvexHull Hull, float Bound)?> localHull,
+        System.Func<(ConvexHull Hull, float Bound, ConvexHull[]? Bay)?> localHull,
         System.Func<Vector3, float>? renderedSep = null
     )
     {
@@ -277,7 +280,8 @@ public partial class PredictionController : Node3D
                 lh?.Bound ?? CollisionConfig.ShipRadius,
                 ships,
                 CollisionConfig.CollisionRestitution,
-                out _
+                out _,
+                lh?.Bay
             );
             if (live && shipHit && InterpStats.Enabled)
             {
@@ -566,6 +570,7 @@ public partial class PredictionController : Node3D
         Kind = row.Kind;
         Health = row.Health;
         Shield = row.Shield;
+        BayOpen = row.BayOpen;
         _class = row.Class;
         _defs = defs;
         _teams = teams;
@@ -801,6 +806,7 @@ public partial class PredictionController : Node3D
 
         Health = row.Health;
         Shield = row.Shield;
+        BayOpen = row.BayOpen;
         var authState = ShipMath.StateFromRow(row);
 
         // Follow-authority: while the server steers us, don't reconcile-replay our (neutral) input
@@ -850,8 +856,10 @@ public partial class PredictionController : Node3D
         // The server saw this ship get lighter (a missile or a mine gone) at tick N: the ticks predicted
         // since flew the old mass, so replay them even though the pose at N agrees. Not a misprediction.
         bool massChanged = row.Mass != _buffer[idx].Predicted.Mass;
+        // It landed on a carrier at or before tick N: the tank is fuller than any prediction makes it.
+        bool refuelled = _hasStats && row.Fuel - _buffer[idx].Predicted.Fuel > RefuelMargin * _stats.MaxFuel;
         bool poseGood = posErr <= PosTolerance && rotErr <= RotTolerance;
-        if (poseGood && !massChanged)
+        if (poseGood && !massChanged && !refuelled)
         {
             // Prediction good — retire acknowledged history, and resync the pod reserve against the
             // acked tick so a server-side disagreement can't persist: the delta between the count
@@ -939,6 +947,7 @@ public partial class PredictionController : Node3D
     {
         Health = row.Health;
         Shield = row.Shield;
+        BayOpen = row.BayOpen;
         _state = ShipMath.StateFromRow(row);
         _prevState = _state;
         _predFuelPods = row.FuelPodAmmo;

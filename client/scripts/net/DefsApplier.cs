@@ -38,6 +38,7 @@ public sealed class DefsApplier
             FogOfWar = d.World.FogOfWar,
         };
         cfg.Ripcord.MinDistance = d.World.RipcordMinDistance;
+        cfg.Ripcord.ShipEnergyPerCost = d.World.RipcordShipEnergyPerCost;
         _defs.Load(
             d.Ships,
             d.Weapons,

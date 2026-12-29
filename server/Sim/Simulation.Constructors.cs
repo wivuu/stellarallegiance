@@ -48,6 +48,7 @@ public sealed partial class Simulation
         // of the DroneDef catalog (Simulation.Drones.cs). BuildStationTypeId is unused by both.
         public BuildProduct Product;
         public byte DroneIndex; // Carrier and Layer: the catalog entry it was bought as
+        public CarrierErrand Carrier; // Carrier: what MoveTo is about (Simulation.Carriers.cs)
         public bool ProducesMiner => Product == BuildProduct.Miner;
         public uint ProductionTicks; // Producing duration for THIS slot (constructor production dwell, or a miner's order-time)
         public ConstructorState State;
@@ -580,7 +581,7 @@ public sealed partial class Simulation
         for (int i = 0; i < _constructors.Count; i++)
             if (ReferenceEquals(_constructors[i].Ship, s))
             {
-                Events.ConstructorNotices.Add((s.Team, "Constructor destroyed."));
+                Events.ConstructorNotices.Add((s.Team, $"{DroneOf(_constructors[i])?.Name ?? "Constructor"} destroyed."));
                 _constructors.RemoveAt(i);
                 Events.ConstructorChanged = true;
                 break;

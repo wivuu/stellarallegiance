@@ -95,7 +95,7 @@ string mapsDir = Path.Combine(AppContext.BaseDirectory, "content", "maps");
 Console.WriteLine("---- 1. fixed sizes + message ids ----");
 var sizePins = new (string, int, int)[]
 {
-    ("ShipRecord", ShipRecord.Size, 81),
+    ("ShipRecord", ShipRecord.Size, 82),
     ("ShipPools", ShipPools.Size, 11),
     ("EquipmentOverrideRecord", EquipmentOverrideRecord.Size, 3),
     ("MissileRecord", MissileRecord.Size, 35),
@@ -120,7 +120,7 @@ var sizePins = new (string, int, int)[]
     ("HardpointDef", HardpointDef.Size, 43),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
-    ("WorldConfigWire", WorldConfigWire.Size, 16),
+    ("WorldConfigWire", WorldConfigWire.Size, 20),
     ("InputMessage", InputMessage.Size, 38),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
     ("OrderMessage", OrderMessage.Size, 34),
@@ -132,6 +132,8 @@ var sizePins = new (string, int, int)[]
     ("CrewSeatMessage", CrewSeatMessage.Size, 7),
     ("TurretInputMessage", TurretInputMessage.Size, 18),
     ("RipcordMessage", RipcordMessage.Size, 6),
+    ("ShieldSwitchMessage", ShieldSwitchMessage.Size, 2),
+    ("CarrierLandingMessage", CarrierLandingMessage.Size, 9),
     ("MissileGoneMessage", MissileGoneMessage.Size, 18),
     ("ProbeGoneMessage", ProbeGoneMessage.Size, 18),
     ("MineGoneMessage", MineGoneMessage.Size, 19),
@@ -181,6 +183,7 @@ var idPairs = new (string, byte, byte)[]
     ("CrewSeat", CrewSeatMessage.MsgId, 18),
     ("TurretInput", TurretInputMessage.MsgId, 19),
     ("Ripcord", RipcordMessage.MsgId, 20),
+    ("ShieldSwitch", ShieldSwitchMessage.MsgId, 51),
     ("Welcome", WelcomeMessage.MsgId, 1),
     ("YouAre", YouAreMessage.MsgId, 2),
     ("Snapshot", SnapshotMessage.MsgId, 3),
@@ -221,6 +224,7 @@ var idPairs = new (string, byte, byte)[]
     ("PilotOrder", PilotOrderMessage.MsgId, 38),
     ("HitBy", HitByMessage.MsgId, 39),
     ("GateBlast", GateBlastMessage.MsgId, 40),
+    ("CarrierLanding", CarrierLandingMessage.MsgId, 52),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -238,7 +242,9 @@ Check(
         && ShipFlags.Autopilot == 16
         && ShipFlags.Miner == 32
         && ShipFlags.Mining == 64
-        && ShipFlags.Constructor == 128,
+        && ShipFlags.Constructor == 128
+        && ShipFlags.Carrier == 256
+        && ShipFlags.BayOpen == 512,
     "ShipFlags bits pinned",
     "ship flag bits moved"
 );
@@ -1177,6 +1183,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
     );
     Check(
         d.World.RipcordMinDistance == content.World.Ripcord.MinDistance
+            && d.World.RipcordShipEnergyPerCost == content.World.Ripcord.ShipEnergyPerCost
             && d.Bases.Zip(content.Bases).All(p => p.First.RipcordMult == p.Second.RipcordMult),
         "Defs: the ripcord multipliers and minimum distance survive the round-trip",
         "Defs: ripcord fields"
@@ -2817,6 +2824,7 @@ var synthDefs = new DefsMessage
         DebugNoFire = true,
         FogOfWar = true,
         RipcordMinDistance = 1500f,
+        RipcordShipEnergyPerCost = 40f,
     },
     Techs = new List<TechDef>
     {
@@ -3274,14 +3282,14 @@ static class Goldens
     public static readonly Dictionary<string, string> Table = new()
     {
         ["ShipRecord.hex"] =
-            "887766554433221100010007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
+            "88776655443322110001000007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
         ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
-        ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "9B30B05EA870E98048FE65C0C1D65D40E60F6FF692DD7DC12C916AB2AF0E02AC",
+        ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
+        ["Defs.sha"] = "B0EB5A3C17FD75DCFB9B33AA774923B613D99D4FE7516D5CA5116E48B52D0B32",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

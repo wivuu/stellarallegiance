@@ -103,6 +103,7 @@ public sealed class FrameApplier
     // What the server last told us about the ship we are on (its ShipId says which), and the order we were given.
     public AwarenessMessage Awareness { get; private set; }
     public PilotOrderMessage? Order { get; private set; }
+    public ulong LandedAt { get; private set; } // when our ship last landed on a carrier (Time.GetTicksMsec), 0 = never
     public Dictionary<ulong, ulong> HitBy { get; } = new(); // ship → when it last hit ours (Time.GetTicksMsec)
 
     public void DropOrder() => Order = null;
@@ -341,6 +342,9 @@ public sealed class FrameApplier
             }
             case HitByMessage.MsgId:
                 HitBy[HitByMessage.Parse(f).AttackerId] = Time.GetTicksMsec();
+                break;
+            case CarrierLandingMessage.MsgId:
+                LandedAt = Time.GetTicksMsec();
                 break;
             case ServerNoticeMessage.MsgId:
             {
@@ -1201,6 +1205,7 @@ public sealed class FrameApplier
             row.Autopilot = rec.Autopilot; // server is steering this ship
             row.Kind = rec.Kind;
             row.IsMining = rec.IsMining; // actively transferring ore (drives beam/roll VFX)
+            row.BayOpen = rec.BayOpen;
             row.ChaffAmmo = rec.ChaffAmmo;
             row.MineAmmo = rec.MineAmmo;
             row.ProbeAmmo = rec.ProbeAmmo;
