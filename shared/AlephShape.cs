@@ -4,7 +4,8 @@ namespace StellarAllegiance.Shared
 {
     // The shape of a warp gate's funnel: a horn running from the star at the end of its throat out to a wide
     // rim, open toward the sector's centre. One copy for both sides: the client draws it (AlephView) and the
-    // server warps a player who touches it (Simulation.TryWarp), so what you see is what carries you off.
+    // server warps a ship that flies through its mouth, and a player who touches it (Simulation.TryWarp), so what
+    // you see is what carries you off.
     // Lengths are in units, measured from the gate's position; "height" runs along the mouth axis.
     public static class AlephShape
     {
@@ -29,8 +30,28 @@ namespace StellarAllegiance.Shared
         public static ReadOnlySpan<(float Radius, float Height)> WallPoints => Wall;
         public const int WallSteps = 24;
 
+        // The mouth: the flat opening level with the gate's position, out to the wall.
+        public static readonly float MouthRadius = RadiusAt(0f);
+
         // The farthest any part of the wall is from the gate's position.
         private const float Reach = OuterRadius * Depth + 4f;
+
+        // Did a sphere touch the plane of the mouth, or pass through it, on its way from `offset - moved` to `offset`?
+        // Either side counts. `offset` and `axis` as in TouchesWall.
+        public static bool CrossesMouth(Vec3 offset, Vec3 moved, Vec3 axis, float radius)
+        {
+            float height = Vec3.Dot(offset, axis);
+            float before = height - Vec3.Dot(moved, axis);
+            if (MathF.Abs(height) > radius)
+            {
+                if (height * before >= 0f)
+                    return false;
+                // Went through since the last tick: look where it did.
+                offset -= moved * (height / (height - before));
+                height = 0f;
+            }
+            return (offset - axis * height).LengthSquared() <= MouthRadius * MouthRadius;
+        }
 
         // Is a sphere touching the dust of the funnel's wall, from inside or outside? `offset` is its centre relative to
         // the gate, `axis` the unit vector out of the mouth. The open space inside the horn does not count.
@@ -55,6 +76,17 @@ namespace StellarAllegiance.Shared
                     return true;
             }
             return false;
+        }
+
+        private static float RadiusAt(float height)
+        {
+            for (int i = 1; i < Wall.Length; i++)
+                if (Wall[i].Height >= height)
+                {
+                    var (ar, ah) = Wall[i - 1];
+                    return ar + (Wall[i].Radius - ar) * (height - ah) / (Wall[i].Height - ah);
+                }
+            return Wall[^1].Radius;
         }
 
         // Follows radius_at, wall_radius and funnel_point in AlephView's shader, less the slow waves.

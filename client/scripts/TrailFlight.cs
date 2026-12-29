@@ -18,12 +18,16 @@ public partial class TrailFlight : Node3D
     public float Distance = 45f;
     public float BoostSeconds = float.MaxValue; // when the boost is let go
     public float Cloak; // 0..1, as another player sees it
+    public AlephView? Gate; // fly into this one, from GateFrom units away
+    public float GateFrom = 400f;
 
     private readonly List<(Node3D Ship, EngineGlow Glow, Vector3 Slot)> _ships = [];
     private readonly List<MissileView> _missiles = [];
     private Vector3 _leader;
     private float _heading;
     private float _age;
+    private AlephWake? _wake;
+    private AlephWake.Body? _body;
 
     private bool IsMissile => Model == "missile";
 
@@ -38,6 +42,13 @@ public partial class TrailFlight : Node3D
                 AddMissile(slot);
             else
                 AddShip(slot);
+        }
+        if (Gate != null)
+        {
+            _leader = Gate.Position - Forward * GateFrom;
+            if (CollisionModels.Load($"res://assets/ships/{Model}.glb") is { } solid)
+                _body = new AlephWake.Body(solid.Hull.Scaled(Length / solid.LongestAxis));
+            AddChild(_wake = new AlephWake());
         }
 
         // The leader flies in the middle, the rest in widening rows above, below and beside it.
@@ -118,10 +129,22 @@ public partial class TrailFlight : Node3D
         var facing = ModelGeom.BasisFacingZ(Forward);
         foreach (var missile in _missiles)
             missile.OnAuthoritative(missile.Position, Forward * Speed);
+        _wake?.Advance(delta, View == "first");
         foreach (var (ship, glow, slot) in _ships)
         {
+            if (_wake != null && _body != null && _age > delta)
+                Shed(ship.Transform);
             ship.Transform = new Transform3D(facing, _leader + facing * slot);
             glow.SetThrottle(1f, _age < BoostSeconds ? 1f : 0f);
+        }
+        if (Gate != null && _leader.DistanceTo(Gate.Position) < Speed * delta + 3f)
+            _leader = Gate.Position - Forward * GateFrom; // and again
+
+        void Shed(Transform3D ship)
+        {
+            Vector3 to = Gate!.Position - ship.Origin;
+            float rate = AlephWake.Rate(to.Length(), to.Normalized().Dot(Forward) * Speed);
+            _wake!.Shed(ship, _body!, Forward * Speed, rate, delta, View == "first");
         }
 
         Vector3 right = facing.X;

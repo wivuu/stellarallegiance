@@ -10,7 +10,7 @@ public partial class AlephSwallow : Node3D
     // The snatch, start to finish.
     private const float Seconds = 0.1f;
 
-    // How far short of the gate's centre the hull's nose is when it starts, on a course into the mouth; a ship
+    // How far short of the mouth's plane the hull's nose is when it starts, on a course into the mouth; a ship
     // on any other course starts at the wall. The copy covers the way there as the ship was flying, for
     // CoastSeconds at most (a ship that drifted in would hang about otherwise).
     private const float StartDistance = 4f;
@@ -44,23 +44,22 @@ public partial class AlephSwallow : Node3D
     public static bool Entering(AlephView gate, Vector3 pos, Vector3 velocity)
     {
         Vector3 offset = pos - gate.GlobalPosition;
-        if (offset.Length() < 85f && HeadedForMouth(-offset, velocity))
+        Vector3 mouth = gate.GlobalBasis.Y.Normalized();
+        if (offset.Length() < 85f && HeadedForMouth(offset, velocity, mouth, out _))
             return true;
         const int steps = 8;
         for (int i = 0; i <= steps; i++)
-            if (TouchesWall(offset + velocity * (LagSeconds * i / steps), gate.GlobalBasis.Y.Normalized()))
+            if (TouchesWall(offset + velocity * (LagSeconds * i / steps), mouth))
                 return true;
         return false;
     }
 
-    // `to` runs from the ship to the gate. The radius is the server's: the mouth's (world.yaml) plus the ship's.
-    private static bool HeadedForMouth(Vector3 to, Vector3 velocity)
+    // Does this course go through the mouth's plane, inside the funnel, and in how many seconds?
+    private static bool HeadedForMouth(Vector3 offset, Vector3 velocity, Vector3 mouth, out float seconds)
     {
-        float speed = velocity.Length();
-        if (speed < 1f)
-            return false;
-        float ahead = to.Dot(velocity) / speed;
-        return ahead > 0f && to.LengthSquared() - ahead * ahead < 21f * 21f;
+        float closing = -velocity.Dot(mouth);
+        seconds = Mathf.Abs(closing) < 1f ? -1f : offset.Dot(mouth) / closing;
+        return seconds > 0f && (offset + velocity * seconds).Length() < AlephShape.MouthRadius;
     }
 
     private static bool TouchesWall(Vector3 offset, Vector3 mouth) =>
@@ -81,7 +80,12 @@ public partial class AlephSwallow : Node3D
             _velocity = velocity,
             _gate = gate.GlobalPosition,
             _mouth = gate.GlobalBasis.Y.Normalized(),
-            _intoMouth = HeadedForMouth(gate.GlobalPosition - ship.GlobalPosition, velocity),
+            _intoMouth = HeadedForMouth(
+                ship.GlobalPosition - gate.GlobalPosition,
+                velocity,
+                gate.GlobalBasis.Y.Normalized(),
+                out _
+            ),
             _star = gate.StarPosition,
             _bounds = bounds,
             _hullBasis = ship.GlobalBasis.Orthonormalized(),
@@ -101,9 +105,11 @@ public partial class AlephSwallow : Node3D
         if (!_snatched)
         {
             float speed = _velocity.Length();
-            float left =
-                speed < 1f ? 0f : (_gate - _from).Dot(_velocity) / speed - Ends(_velocity / speed).Front - StartDistance;
-            bool arrived = _intoMouth ? left <= 0f : _coasted >= LagSeconds || TouchesWall(_from - _gate, _mouth);
+            float left = 0f;
+            if (speed >= 1f && HeadedForMouth(_from - _gate, _velocity, _mouth, out float seconds))
+                left = seconds * speed - Ends(_velocity / speed).Front - StartDistance;
+            // Not zero: far from the origin the last step can be too small to move it, and it would hang there.
+            bool arrived = _intoMouth ? left <= 0.05f : _coasted >= LagSeconds || TouchesWall(_from - _gate, _mouth);
             if (!arrived && speed >= 1f && _coasted < CoastSeconds)
             {
                 float step = _intoMouth ? Mathf.Min((float)delta, left / speed) : (float)delta;

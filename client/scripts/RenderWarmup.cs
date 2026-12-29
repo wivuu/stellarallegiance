@@ -430,6 +430,9 @@ public partial class RenderWarmup : Node
             gate.AddChild(wave);
             wave.Set(20f, 0.1f, 1f, 5f, 1f, 0f, 0f);
         }
+        var wake = new AlephWake(); // of a ship on its way in
+        wake.Add(Vector3.Zero, Vector3.Forward, Vector3.Up);
+        Show(wake);
     }
 
     // In every text style, as each has its own font and size.

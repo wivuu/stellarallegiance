@@ -39,7 +39,7 @@ public partial class AlephView : Node3D
     private const float OuterRadius = AlephShape.OuterRadius;
 
     // The horn runs from the star, Depth behind the node origin, to the rim, Lift in front of it (both
-    // fractions of OuterRadius). A ship warps about 20 units short of the origin, so without the lift it
+    // fractions of OuterRadius). A ship warps level with the origin, so without the lift it
     // would only ever see a dish ahead; with it, the pilot is inside the walls before the warp.
     private const float Depth = AlephShape.Depth;
     private const float Lift = AlephShape.Lift;

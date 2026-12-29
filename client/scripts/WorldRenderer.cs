@@ -61,6 +61,7 @@ public partial class WorldRenderer
     // Warp gates (alephs): funnel meshes + minimap link map. Built in _Ready (needs the Alephs container
     // + SectorView).
     private AlephRenderer _aleph = null!;
+    private AlephWakeRenderer _alephWake = null!;
 
     // Static bolt/sun-occlusion geometry (rock spheres + base hull rays), filled once from the Welcome
     // frame. Produced by the asteroid/base insert paths; iterated by ClipBoltTtl/SunVisibility.
@@ -486,6 +487,7 @@ public partial class WorldRenderer
             _aleph, // IAlephQuery
             id => _collision.ForgetShip(id)
         );
+        _alephWake = new AlephWakeRenderer(this, _aleph, _shipRenderer, _collisionWorld, _defs);
         _missileRenderer = new MissileRenderer(_projectiles, _defs, _sectorView, this);
         _probeRenderer = new ProbeRenderer(_projectiles, _defs, _sectorView, _collisionWorld, this);
         _salvageRenderer = new SalvageRenderer(
@@ -653,6 +655,7 @@ public partial class WorldRenderer
         MatchStats.Clear(); // the scoreboard ledger is per-session; the server re-sends it after Welcome
         _collision.Reset();
         _aleph.Reset();
+        _alephWake.Clear();
         _fog.Reset(); // ghosts + radar tier + chime-priming + the CONTACT LOST window
         _clip.Clear();
         _collisionWorld.Clear();
@@ -706,6 +709,7 @@ public partial class WorldRenderer
     // reveals (SetNodeSectorFading) — those aren't sector transitions.
     private void RefreshSectorVisibility()
     {
+        _alephWake.Clear();
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta))
@@ -728,6 +732,7 @@ public partial class WorldRenderer
     // before), to be shown in Phase B — nothing new is shown here.
     private void HideForWarp(uint destSector)
     {
+        _alephWake.Clear();
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta) && !InSector(n, destSector))
@@ -954,6 +959,7 @@ public partial class WorldRenderer
 
         _mining.Tick(ShadowRefPos());
         _construction.Tick();
+        _alephWake.Tick((float)delta);
 
         // Quick discover fade for static geometry (asteroids + bases), then the warp-settle window that
         // holds the WarpFlash until the warped-into sector's rocks have finished streaming in.

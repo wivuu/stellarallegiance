@@ -1813,6 +1813,16 @@ fades as the hull is repaired.
   edge, a ship first seen damaged) gets a place derived from the ship's id. It hangs under `ShipModel`, so first person
   shows only the sparks. A cloaked ship doesn't smoke or smoulder. Tune the look with `FxShowcase --fx=damage`.
 
+### Aleph Wake
+Blue motes a ship sheds as it closes on a gate (aleph): from 100 units out, faster the closer it gets. Client visual only.
+None from a ship that stands still, flies away from the gate or is cloaked.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `client/scripts/AlephWake.cs` — distance, rate and look, and the one pool of motes all ships share
+  - `client/scripts/world/AlephWakeRenderer.cs` — which ships shed them
+- **Related:** [[VFX (Visual Effects)]], [[Cloak]]
+- **Notes:** In a cockpit the motes leave the middle of the view clear. Preview with `FxShowcase --fx=trail --fx-gate=blue`.
+
 ### VFX (Visual Effects)
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common

@@ -447,7 +447,7 @@ public sealed class WorldCombatDef
 /// </summary>
 public sealed class WorldMechanicsDef
 {
-    /// <summary>Distance from a gate's middle at which a ship warps. Players also warp on touching the funnel.</summary>
+    /// <summary>Radius of a gate's middle, which absorbs bolts and missiles. A warping ship appears this far out from the other gate, plus warp-exit-offset. Ships warp at the plane of the mouth, whatever this is.</summary>
     public double? AlephTriggerRadius { get; set; }
 
     /// <summary>How far beyond the destination mouth a warping ship exits.</summary>

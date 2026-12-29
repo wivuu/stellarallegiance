@@ -1452,7 +1452,7 @@ namespace StellarAllegiance.Shared
     // Server-side only; durations are seconds.
     public sealed class WorldMechanicsTuning
     {
-        public float AlephTriggerRadius = 18f; // distance from a gate's middle at which a ship warps (a player also on touching the funnel: AlephShape)
+        public float AlephTriggerRadius = 18f; // size of a gate's middle: absorbs bolts and missiles, and sets how far out a warping ship appears (where ships warp: AlephShape)
 
         // (also the radius of the solid gate-mouth sphere that absorbs bolts/missiles — see FireBolt)
         public float WarpExitOffset = 60f; // how far beyond the destination mouth a ship exits
