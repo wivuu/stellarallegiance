@@ -196,7 +196,8 @@ production. `docker-compose.yml` wires the same for a single box (`lobby-db` + o
 
 A server that holds a **Verified** listing reports every match to the lobby with its own access
 token: `POST /matches` when a match starts and `POST /matches/{id}/result` when it ends
-(win-condition, or a non-counting `reset`/`shutdown` ending). Reports are spooled to disk first
+(win-condition, or a non-counting `reset`/`shutdown` ending; a win over a side no pilot flew for
+doesn't count either). Reports are spooled to disk first
 (`SIM_REPORT_SPOOL`, default `report-spool/` beside `sim-cache/`) and retried with backoff until the
 lobby answers, so a lobby outage or a server crash never loses a result — leftovers are re-sent on
 the next boot. A result the lobby refuses as implausible (a pilot who never took a join token for

@@ -256,6 +256,12 @@ static partial class Suite
         await grains
             .GetGrain<IPlayerGrain>(pilotId)
             .RecordJoinToken(Guid.NewGuid().ToString("N"), doomedId, doomedListing, now, now.AddMinutes(1));
+        // An opponent: a win over a side nobody flew for doesn't count.
+        await DevPlayerTokenAsync(http, "Doomed Rival");
+        var rivalId = (await query.FindPlayerIdByDisplayName("Doomed Rival"))!.Value;
+        await grains
+            .GetGrain<IPlayerGrain>(rivalId)
+            .RecordJoinToken(Guid.NewGuid().ToString("N"), doomedId, doomedListing, now, now.AddMinutes(1));
         await grains.GetGrain<IMatchGrain>(doomedMatch).Start(doomedId, doomedListing, "Doomed Map", now, now);
         Eq(
             MatchCompleteOutcome.Accepted,
@@ -271,8 +277,11 @@ static partial class Suite
                             now.AddMinutes(5),
                             0,
                             MatchEndReason.WinCondition,
-                            [new MatchTeamLine(0, 1, 1, 100)],
-                            [new MatchPilotLine(pilotId, "Doomed Pilot", 0, 3, 1, 0, 40, true)]
+                            [new MatchTeamLine(0, 1, 1, 100), new MatchTeamLine(1, 0, 0, 10)],
+                            [
+                                new MatchPilotLine(pilotId, "Doomed Pilot", 0, 3, 1, 0, 40, true),
+                                new MatchPilotLine(rivalId, "Doomed Rival", 1, 1, 3, 0, 10, true),
+                            ]
                         ),
                         now.AddMinutes(5)
                     )

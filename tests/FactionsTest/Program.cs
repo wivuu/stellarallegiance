@@ -538,7 +538,7 @@ Check(
 );
 
 // Devastator (Phase 4 capital hull, class-id 7): one Rail Gun (weapon-id 33) and three empty hull mounts,
-// tech-gated on shipyard-1 (the authored placeholder — heavy-class/shipyard-dry later, see hulls.yaml)
+// tech-gated on the Shipyard plus Upgrade Heavy Class (which grants shipyard-dry + heavy-class)
 // and base-gated on launch-station-classes: [shipyard] (2026-07-21 — launches from / docks at
 // shipyard-class stations only). ic_devastator.glb exposes exactly four HP_Weapon nodes.
 var devastator = stock.Hulls.Single(h => h.Id == "devastator");
@@ -548,10 +548,11 @@ Check(
         && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 857
         && devGuns.SequenceEqual(new uint?[] { 33, null, null, null })
-        && devastator.RequiredTechs.Contains("shipyard-1")
+        && devastator.Price == 1750
+        && devastator.RequiredTechs.ToHashSet().SetEquals(new[] { "shipyard-1", "shipyard-dry", "heavy-class" })
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7, one Rail Gun and three empty mounts, gated on shipyard-1 + launch-station-classes [shipyard]",
-    $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, launch [{string.Join(",", devastator.LaunchStationClasses)}])"
+    "stock Devastator is class-id 7, one Rail Gun and three empty mounts, 1750 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
+    $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, price {devastator.Price}, techs [{string.Join(",", devastator.RequiredTechs)}], launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(
     stock.Hulls.Where(h => h.Id != "devastator").All(h => h.LaunchStationClasses.Count == 0),

@@ -697,6 +697,21 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         "completing the Shipyard grants the shipyard-1 tech to the team",
         $"shipyard-1 not granted (owned: {string.Join(",", world.TeamStates[0].OwnedTechs)})"
     );
+
+    // The Shipyard alone doesn't sell the Devastator: Upgrade Heavy Class, researched there, does.
+    byte devastator = content.Ships.First(s => s.Name == "Devastator").ClassId;
+    bool soldEarly = world.TeamStates[0].UnlockedClasses.Contains(devastator);
+    world.TeamStates[0].Credits = 100000;
+    ushort heavyClass = DevIdx("dev-upgrade-heavy-class");
+    sim.EnqueueResearchOp(1, 0, Simulation.ResearchOpStart, world.Bases[yardIdx].Id, heavyClass);
+    int heavyTicks = (int)(content.Developments[heavyClass].BuildTimeSeconds * Simulation.TickHz) + 60;
+    for (int i = 0; i < heavyTicks && !world.TeamStates[0].OwnedTechs.Contains("heavy-class"); i++)
+        sim.Step();
+    Check(
+        !soldEarly && world.TeamStates[0].UnlockedClasses.Contains(devastator),
+        "the Devastator unlocks with Upgrade Heavy Class, not with the Shipyard",
+        $"Devastator gate wrong (with the Shipyard: {soldEarly}, after Heavy Class: {world.TeamStates[0].UnlockedClasses.Contains(devastator)})"
+    );
     Check(
         sim.Phase == Simulation.PhaseActive,
         "building forward bases never ends the match (none are win-condition)",
