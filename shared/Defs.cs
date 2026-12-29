@@ -260,6 +260,15 @@ namespace StellarAllegiance.Shared
         // Mass of missiles this hull's racks have room for; 0 = no limit.
         public float MagazineCapacity;
 
+        // The part families the hull itself lists (`accepts:` in hulls.yaml), one WeaponDef.FamilyBit each. Its
+        // mounts carry their own copy (HardpointDef.AcceptMask); this one is for what has no mount, see Stocks.
+        public uint AcceptMask;
+
+        // Whether this hull's hold feeds this dispenser. One without a family fits every hull; one with a family
+        // (the Hvy Counter) only a hull that lists it. The hangar, the spawn loadout, salvage pickup and the content
+        // validator all ask here.
+        public bool Stocks(WeaponDef dispenser) => dispenser.FamilyBit == 0 || (AcceptMask & dispenser.FamilyBit) != 0;
+
         // The rounds a full rack of this kind holds on this hull.
         public byte MagazineOf(WeaponDef rack) =>
             MagazineCapacity > 0f && rack.RoundMass > 0f

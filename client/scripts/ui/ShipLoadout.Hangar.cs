@@ -329,23 +329,24 @@ public partial class ShipLoadout
         return panel;
     }
 
-    // The cargo lines the team may load. One whose dispenser is not researched is HIDDEN, like the arsenal's
-    // weapons: the server would refuse the hold and launch the default one.
+    // The cargo lines the team may load on the picked hull. One whose dispenser is not researched, or that this hull
+    // doesn't stock, is HIDDEN, like the arsenal's weapons: the server would refuse the hold and launch the default one.
     private List<CargoItemDef> VisibleCargo()
     {
         byte team = Team;
+        ShipClassDef? hull = _classId is byte cls && _defs.TryGetShipDef(cls, out ShipClassDef def) ? def : null;
         return _defs
             .AllCargoItems()
             .FindAll(item =>
                 _defs.DispenserForCargo(item.CargoId) is not WeaponDef w
-                || Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
+                || (hull is null || hull.Stocks(w))
+                    && Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
             );
     }
 
-    // Do two cargo lines share the one probe or the one mine bay?
+    // Do two cargo lines share the one probe bay, the one mine bay or the one chaff dispenser?
     private bool SharesBay(uint a, uint b) =>
-        _defs.DispenserForCargo(a) is { Kind: WeaponKind.Probe or WeaponKind.Mine } bay
-        && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
+        _defs.DispenserForCargo(a) is { } bay && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
 
     private void RefreshCargoSection(List<CargoItemDef> items)
     {
@@ -503,7 +504,7 @@ public partial class ShipLoadout
         if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         int cur = _state.GetCargoCount(classId, itemId);
-        // Every probe type shares one bay and every mine type another, so loading one takes the others out.
+        // Every probe type shares one bay, every mine type another and every chaff type a third, so loading one takes the others out.
         List<(uint itemId, Label count, int had)> swapped = [];
         if (delta > 0)
             foreach ((uint other, Label label) in _cargoCounts)

@@ -14,7 +14,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     // One MsgShipLoadout row, decoded (FrameApplier.ApplyShipLoadout): the ship's effective per-barrel
     // weapon ids, its inert hold, the gun at each crew-served turret station, its effective
     // equipment by slot (EquipmentDef.Slot*; NoEquipment = an empty slot) and the cargo lines in its
-    // probe and mine bays (0 = none).
+    // probe, mine and chaff bays (0 = none).
     public readonly record struct LoadoutRow(
         ulong ShipId,
         uint[] WeaponIds,
@@ -22,11 +22,12 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         uint[] TurretGuns,
         ushort[] EquipmentIds,
         uint ProbeCargoId,
-        uint MineCargoId
+        uint MineCargoId,
+        uint ChaffCargoId
     );
 
-    // Ship id -> the cargo lines in its probe and mine bays, rebuilt from every loadout table.
-    private readonly Dictionary<ulong, (uint Probe, uint Mine)> _bays = new();
+    // Ship id -> the cargo lines in its probe, mine and chaff bays, rebuilt from every loadout table.
+    private readonly Dictionary<ulong, (uint Probe, uint Mine, uint Chaff)> _bays = new();
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -666,7 +667,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _bays.Clear();
         foreach (var row in table)
         {
-            _bays[row.ShipId] = (row.ProbeCargoId, row.MineCargoId);
+            _bays[row.ShipId] = (row.ProbeCargoId, row.MineCargoId, row.ChaffCargoId);
             _loadoutScratch.Remove(row.ShipId);
             localListed |= row.ShipId == localShipId;
             PushHold(row.ShipId, row.Hold);
@@ -760,7 +761,8 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     public ushort[]? EquipmentOf(ulong shipId) => _equipment.TryGetValue(shipId, out var e) ? e : null;
 
     // The cargo line in a ship's probe bay; 0 = no row says, so any probes aboard are the first line.
-    public (uint Probe, uint Mine) BaysOf(ulong shipId) => _bays.TryGetValue(shipId, out var bays) ? bays : default;
+    public (uint Probe, uint Mine, uint Chaff) BaysOf(ulong shipId) =>
+        _bays.TryGetValue(shipId, out var bays) ? bays : default;
 
     // A ship's effective turret station guns (null = the authored stations).
     public uint[]? TurretGunsOf(ulong shipId) => _turretGuns.TryGetValue(shipId, out var g) ? g : null;

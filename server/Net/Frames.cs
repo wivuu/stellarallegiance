@@ -753,6 +753,7 @@ public static class Frames
                     EquipmentIds = sim.EffectiveEquipmentIds(s),
                     ProbeCargoId = s.ProbeCargoId,
                     MineCargoId = s.MineCargoId,
+                    ChaffCargoId = s.ChaffCargoId,
                 }
             );
         }

@@ -182,6 +182,20 @@ internal static partial class Log
     )]
     public static partial void SpawnTwoMineCargoes(ILogger logger, uint first, uint second);
 
+    [LoggerMessage(
+        EventId = 1480,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {First} and {Second} both need the one chaff dispenser — using authored loadout"
+    )]
+    public static partial void SpawnTwoChaffCargoes(ILogger logger, uint first, uint second);
+
+    [LoggerMessage(
+        EventId = 1481,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {CargoId} doesn't fit class {Cls} — using authored loadout"
+    )]
+    public static partial void SpawnCargoNotStocked(ILogger logger, uint cargoId, byte cls);
+
     [LoggerMessage(EventId = 1425, Level = LogLevel.Information, Message = "AI commander took over team {Team}")]
     public static partial void AiCommanderTookOver(ILogger logger, byte team);
 

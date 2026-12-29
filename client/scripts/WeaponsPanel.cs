@@ -123,9 +123,11 @@ public partial class WeaponsPanel : Control
         // none of these rows and none of the hold rows either.
         byte cls = local.ClassId;
         PredictionController? pilot = local.Pilot;
-        WeaponDef? chaffDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Chaff, _net.LocalChaffAmmo);
-        // Probes and mines come in several lines sharing one bay each, so the loadout row names the one aboard.
-        (uint probeCargo, uint mineCargo) = pilot is null ? default : _world.Ships.BaysOf(pilot.ShipId);
+        // Each kind comes in several lines sharing one bay, so the loadout row names the one aboard.
+        (uint probeCargo, uint mineCargo, uint chaffCargo) = pilot is null ? default : _world.Ships.BaysOf(pilot.ShipId);
+        WeaponDef? chaffDisp = pilot is null
+            ? null
+            : _defs.DispenserForCargo(chaffCargo) ?? DispenserFor(cls, WeaponKind.Chaff, _net.LocalChaffAmmo);
         WeaponDef? mineDisp = pilot is null
             ? null
             : _defs.DispenserForCargo(mineCargo) ?? DispenserFor(cls, WeaponKind.Mine, _net.LocalMineAmmo);
