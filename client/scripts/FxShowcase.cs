@@ -43,6 +43,8 @@ using StellarAllegiance.Shared;
 //   --fx-gate=blue|brown with --fx=sky, sun or dust: put a warp gate in the picture, at
 //                        --fx-gate-at=x,y,distance (degrees off the middle of the view, and units away; 0,0,150)
 //                        --fx-gate-turn=20 (degrees its mouth is turned away from the camera)
+//   --fx=gate            no blast: a resonator goes off in the gate of --fx-gate, with the sky options above and
+//                        --fx-fuse=4 (seconds it throbs first) --fx-radius=800 (the blast's)
 //   --fx=trail           no blast: a boosting ship (TrailFlight) flying past at game speed, with
 //                        --fx-model=ic_fighter (or any ship, or missile) --fx-length=5.5 --fx-team=0|1
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
@@ -145,6 +147,13 @@ public partial class FxShowcase : Node3D
         {
             FrameSky(cam);
             AddGate();
+        }
+        if (_kind == "gate")
+        {
+            GetTree().Root.Msaa3D = Viewport.Msaa.Msaa2X; // the game's default
+            FrameSky(cam);
+            SetOffGate();
+            return;
         }
         if (_kind == "sun")
         {
@@ -573,7 +582,7 @@ public partial class FxShowcase : Node3D
         }
         main.Free();
         _sky = GetNode<Starscape>("Starscape");
-        var env = _kind is "sky" or "sun" ? SkyEnv() : null;
+        var env = _kind is "sky" or "sun" or "gate" ? SkyEnv() : null;
         _sky.SetSector((uint)Number("--fx-sector", 0), env);
         if (_kind == "sun")
             GetNode<SectorEnvironment>("SectorEnvironment").Apply(0, env);
@@ -690,24 +699,52 @@ public partial class FxShowcase : Node3D
     }
 
     // A warp gate in front of the camera as it stands now.
-    private void AddGate()
+    private AlephView? AddGate()
     {
         if (!_args.TryGetValue("--fx-gate", out string? style))
-            return;
+            return null;
         var at = Numbers("--fx-gate-at") is { Length: 3 } v ? v : [0f, 0f, 150f];
         Vector3 ahead =
             new Basis(Vector3.Up, Mathf.DegToRad(-at[0]))
             * new Basis(Vector3.Right, Mathf.DegToRad(at[1]))
             * Vector3.Forward;
         Vector3 mouth = new Basis(Vector3.Up, Mathf.DegToRad(Number("--fx-gate-turn", 20f))) * -ahead;
-        AddChild(
-            new AlephView
+        var gate = new AlephView
+        {
+            Style = style == "brown" ? AlephStyle.Brown : AlephStyle.Blue,
+            Position = _cam.GlobalTransform * (ahead * at[2]),
+            Quaternion = new Quaternion(Vector3.Up, (_cam.GlobalBasis * mouth).Normalized()),
+        };
+        AddChild(gate);
+        return gate;
+    }
+
+    // Among rocks and ships, so that there is something to see bent.
+    private void SetOffGate()
+    {
+        _args.TryAdd("--fx-gate", "blue");
+        var gate = AddGate()!;
+        var stage = _cam.GlobalTransform;
+        foreach (var (at, radius) in new[] { (new Vector3(-150f, 30f, -330f), 60f), (new Vector3(190f, -60f, -420f), 80f) })
+            AddRock("regolith-cobble", radius).Rock.Position = stage * at;
+        AddShip("ic_fighter", 5.5f, stage * new Vector3(-5f, -3.4f, -13f), 35f);
+        AddShip("ic_bomber", 9.6f, stage * new Vector3(38f, 14f, -90f), -50f);
+        float fuse = Number("--fx-fuse", 4f);
+        GateBlast? blast = null;
+        bool gone = false;
+        _dig = () =>
+        {
+            if (blast == null)
             {
-                Style = style == "brown" ? AlephStyle.Brown : AlephStyle.Blue,
-                Position = _cam.GlobalTransform * (ahead * at[2]),
-                Quaternion = new Quaternion(Vector3.Up, (_cam.GlobalBasis * mouth).Normalized()),
+                gate.AddChild(blast = new GateBlast());
+                blast.Count(fuse);
             }
-        );
+            else if (!gone && _age >= fuse)
+            {
+                gone = true;
+                blast.GoOff(Number("--fx-radius", 800f));
+            }
+        };
     }
 
     private void WatchSky(double delta)
@@ -778,9 +815,13 @@ public partial class FxShowcase : Node3D
         if (_bench)
         {
             _benchFrames++;
+            _benchGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
             if (_age < 1.5)
                 return;
-            GD.Print($"FX_BENCH: {_age * 1000.0 / _benchFrames:0.00} ms per frame over {_benchFrames} frames");
+            GD.Print(
+                $"FX_BENCH: {_age * 1000.0 / _benchFrames:0.00} ms per frame, "
+                    + $"{_benchGpu / _benchFrames:0.00} ms GPU, over {_benchFrames} frames"
+            );
             GetTree().Quit();
             return;
         }

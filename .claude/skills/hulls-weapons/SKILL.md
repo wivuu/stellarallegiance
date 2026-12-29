@@ -41,6 +41,11 @@ table blindly after edits):
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
 | 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo) | launchers | 0 |
+| 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
+| 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
+| 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM Aleph Resonator 1/2/3 | launchers | see file |
+| 46/47 | mine-pack dispensers (cargo-id 8; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
+| 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers | launchers | 0 |
 | 34 | ripcord-probe dispenser (cargo-id 7; shares the one probe bay with the EWS line, and must stay listed AFTER it, because the first probe launcher names the default line) | launchers | 0 |
 
 Tier-2/3 ids (18–32) are the appended higher tiers of each line, chained via
@@ -116,6 +121,8 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Salvo (Killer Swarm) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
 | Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: 20 hit points, siege missiles 40) | expendables |
 | Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
+| Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
+| Probe that takes in pods (Rescue Probe) | `abilities: [rescue]` | expendables |
 | Probe that shoots (tower drones) | `projectile-id`, `burst-time`, `accuracy`, `dispersion`, `ammo` (-1 = endless), `arm-delay`, `abilities: [shoot-ships, shoot-missiles, shoot-stations, shoot-only-target]`; the projectile needs `speed` and `lifespan` | expendables, projectiles |
 
 ## Equipment slots (shield / afterburner / cloak)
@@ -185,12 +192,12 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, devastator 5. Not validated again
 
 - **Win condition** (`shared/ContentValidator.cs` ~L330-348): at least one hull's *default* loadout must
   mount a `can-damage-base` weapon, else "bases can never be destroyed, matches can never end" and
-  boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5), and
+  boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5) and **Hvy Bomber** (id 10), and
   the **Rail Gun** (id 33), mounted by the **Devastator**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
   shield part needs a positive `regen-rate` (else it never comes back) and `recharge-delay >= 0`
-  (0 = Allegiance's continuous regen); an afterburner part needs `max-thrust > 0` (refuses the
-  never-ported Retro Booster) and `fuel-consumption > 0`.
+  (0 = Allegiance's continuous regen); an afterburner part needs a `max-thrust` that isn't 0
+  (negative = a Retro Booster, which pushes backward) and `fuel-consumption > 0`.
 - **Afterburner fuel pairing**: a hull with an `afterburner` key in `allowed-parts` MUST author
   `max-fuel > 0` (and vice-versa); `ab-fuel-recharge` must stay BELOW the lowest `fuel-consumption`
   of any allowed booster (never net-refills in flight). `ab-fuel-recharge: 0` = valid "dock-only"

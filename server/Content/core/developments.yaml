@@ -13,8 +13,8 @@
 developments:
   # ---- Hull unlock (researchable from match start) ----
   # group: SHIPS gives hull-certifying research its own cluster in the Research canvas (distinct from
-  # WEAPONS/UPGRADES) so a ship reads as a ship. Future imported hull-research devs (Gunship, Hvy
-  # Bomber, Adv Scout, …) belong here too. Hulls unlocked as a side effect of a station UPGRADE
+  # WEAPONS/UPGRADES) so a ship reads as a ship. The later hull-research devs (Gunship, Hvy
+  # Bomber, Adv Scout, …) are here too. Hulls unlocked as a side effect of a station UPGRADE
   # (Adv Fighter ← Upgrade Supremacy, Devastator ← Upgrade Heavy Class) stay in UPGRADES — the upgrade
   # is the real action and its detail panel already lists the hull it certifies.
   - id: dev-bomber
@@ -515,3 +515,178 @@ developments:
     build-time-seconds: 30
     required-techs: [supremacy-adv, ship-shield-1]
     attributes: { max-shield-ship: 1.1, shield-regeneration-ship: 1.1 }
+
+  # ---- Supremacy completion (PCore014.igc). Price = IGC × 0.06, build time = price ÷ 5 seconds. ----
+  - id: dev-disruptor-2
+    name: EW Disruptor 2
+    description: "Uprate the Disruptor line to tier 2."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-1]
+    granted-techs: [disruptor-2]
+  - id: dev-disruptor-3
+    name: EW Disruptor 3
+    description: "Uprate the Disruptor line to tier 3."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-adv, disruptor-2]
+    granted-techs: [disruptor-3]
+  - id: dev-galvonic
+    name: EW Galvonic Blaster
+    description: "Certify the heavy energy gun for the Adv Fighter."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-adv, disruptor-2]
+    granted-techs: [galvonic]
+  - id: dev-fighter-bomber
+    name: Fighter/Bomber
+    description: "Certify the fighter that carries anti-base missiles."
+    group: SHIPS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [supremacy-adv, bomber]
+    granted-techs: [fighter-bomber]
+  - id: dev-mine-pack-1
+    name: Mine Pack 1
+    description: "Certify the Mine Pack: a small, short-lived and violent minefield."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-1]
+    granted-techs: [mine-pack-1]
+  - id: dev-mine-pack-2
+    name: Mine Pack 2
+    description: "Uprate the Mine Pack to tier 2."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-adv, mine-pack-1]
+    granted-techs: [mine-pack-2]
+  - id: dev-xrm-anti-base-1
+    name: XRM Anti-Base 1
+    description: "Certify the long-range siege missile for the Hvy Bomber."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-1]
+    granted-techs: [xrm-anti-base-1]
+  - id: dev-xrm-anti-base-2
+    name: XRM Anti-Base 2
+    description: "Uprate the XRM Anti-Base to tier 2."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [supremacy-adv, xrm-anti-base-1]
+    granted-techs: [xrm-anti-base-2]
+  - id: dev-ripcord-2
+    name: Ripcord Probe 2
+    description: "Halve the time a ship takes to jump to a ripcord probe."
+    group: EQUIPMENT
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [supremacy-adv, ripcord-1]
+    granted-techs: [ripcord-2]
+
+  # ---- Garrison completion (PCore014.igc) ----
+  - id: dev-adv-scout
+    name: Adv Scout
+    description: "Certify the faster, tougher and quieter scout."
+    group: SHIPS
+    price: 450
+    build-time-seconds: 90
+    tech-only: true
+    required-techs: [garrison-str]
+    granted-techs: [adv-scout]
+  - id: dev-gunship
+    name: Gunship
+    description: "Certify the armored escort with two crewed turrets."
+    group: SHIPS
+    price: 600
+    build-time-seconds: 120
+    tech-only: true
+    required-techs: [garrison-str]
+    granted-techs: [gunship]
+  - id: dev-hvy-bomber
+    name: Hvy Bomber
+    description: "Certify the heavily armored bomber."
+    group: SHIPS
+    price: 600
+    build-time-seconds: 120
+    tech-only: true
+    required-techs: [garrison-str, bomber]
+    granted-techs: [hvy-bomber]
+  - id: dev-hvy-cloak-1
+    name: Hvy Cloak 1
+    description: "Certify the heavy cloak: nearly invisible, but it drains fast."
+    group: EQUIPMENT
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [hvy-cloak-1]
+  - id: dev-hvy-cloak-2
+    name: Hvy Cloak 2
+    description: "Uprate the heavy cloak to tier 2."
+    group: EQUIPMENT
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [garrison-str, hvy-cloak-1]
+    granted-techs: [hvy-cloak-2]
+  - id: dev-seismic
+    name: SRM Seismic
+    description: "Certify the missile that breaks up asteroids."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [seismic]
+  - id: dev-resonator-1
+    name: LRM Aleph Resonator 1
+    description: "Certify the gate bomb: 15 seconds after it goes in, both ends of the gate blow up."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [garrison-str]
+    granted-techs: [resonator-1]
+  - id: dev-resonator-2
+    name: LRM Aleph Resonator 2
+    description: "Widen the Resonator blast."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [garrison-str, resonator-1]
+    granted-techs: [resonator-2]
+  - id: dev-resonator-3
+    name: LRM Aleph Resonator 3
+    description: "Widen the Resonator blast again."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [garrison-str, resonator-2]
+    granted-techs: [resonator-3]
+  - id: dev-retro-booster
+    name: Retro Booster
+    description: "Certify the forward-pointing booster for scouts."
+    group: EQUIPMENT
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [retro-booster]

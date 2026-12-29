@@ -399,6 +399,193 @@ missiles:
     trail-scale: 0.6
     trail-color: "ff9060ff"
 
+  # XRM Anti-Base 1/2 (weapon-ids 42/43 rack): the Hvy Bomber's stand-off siege missile. A third of the SRM's punch
+  # from twice its range. Slow off the rail and quick at the end, so it is best launched from far away.
+  - id: xrm-anti-base-1
+    name: XRM Anti-Base 1
+    description: Long-range siege ordnance. Locks onto enemy stations.
+    mass: 6
+    load-time: 5.25
+    lifespan: 14
+    initial-speed: 40
+    acceleration: 28
+    max-speed: 300
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 2800
+    chaff-resistance: 4.0
+    power: 90
+    damage-type: anti-base
+    hit-points: 30
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 18
+    blast-radius: 20
+    can-damage-base: true
+    model-name: xrm-cruise
+    model-size: 2.6
+    trail-lifetime: 1.2
+    trail-scale: 0.6
+    trail-color: "ffb090ff"
+  - id: xrm-anti-base-2
+    name: XRM Anti-Base 2
+    description: Long-range siege ordnance. Locks onto enemy stations.
+    mass: 6
+    load-time: 4.4
+    lifespan: 14
+    initial-speed: 40
+    acceleration: 28
+    max-speed: 300
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 2800
+    chaff-resistance: 4.0
+    power: 112
+    damage-type: anti-base
+    hit-points: 30
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 22
+    blast-radius: 20
+    can-damage-base: true
+    model-name: xrm-cruise
+    model-size: 2.6
+    trail-lifetime: 1.2
+    trail-scale: 0.6
+    trail-color: "ffb090ff"
+  # SRM Seismic (weapon-id 44 rack): breaks up asteroids (damage.yaml: 15 times its power) and barely scratches a
+  # station. Nothing locks onto a rock: aim the ship and fire.
+  - id: srm-seismic
+    name: SRM Seismic
+    description: Breaks up asteroids. Fire it straight at the rock.
+    mass: 6
+    load-time: 3.5
+    lifespan: 5
+    initial-speed: 60
+    acceleration: 20
+    max-speed: 140
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 500
+    chaff-resistance: 1.0
+    power: 150
+    damage-type: seismic
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 15
+    blast-radius: 20
+    can-damage-base: true
+    model-name: seismic
+    model-size: 2.0
+    trail-lifetime: 1.0
+    trail-scale: 0.6
+    trail-color: "c8b0ffff"
+  # LRM Aleph Resonator 1/2/3 (weapon-ids 49/50/51 rack): the gate bomb. It hurts nothing it flies into; carried into
+  # a gate (warp-bomb-dual) it goes off fuse-delay seconds later at BOTH mouths, and power / blast-radius are that blast.
+  # It hits everybody in reach, friends and pods too, but not asteroids or stations. blast-power is IGC 5000 x0.343, the
+  # scale of our ship armor; damage upgrades don't raise it and nobody gets the kill, as in Allegiance.
+  # The gate stays open throughout. It locks onto gates only.
+  - id: lrm-resonator-1
+    name: LRM Aleph Resonator 1
+    description: Gate bomb. 15 seconds after it enters a gate, both ends blow up.
+    mass: 12
+    load-time: 6
+    lifespan: 10
+    initial-speed: 40
+    acceleration: 20
+    max-speed: 230
+    turn-rate: 15
+    lock-time: 1.0
+    lock-angle: 0.35
+    max-lock: 1300
+    chaff-resistance: 99
+    power: 1715
+    damage-type: resonator
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 1715
+    blast-radius: 800
+    abilities: [warp-bomb-dual]
+    fuse-delay: 15
+    model-name: lrm-aleph-resonator
+    model-size: 3.0
+    trail-lifetime: 1.2
+    trail-scale: 0.7
+    trail-color: "99ccffff"
+  - id: lrm-resonator-2
+    name: LRM Aleph Resonator 2
+    description: Gate bomb. 15 seconds after it enters a gate, both ends blow up.
+    mass: 12
+    load-time: 6
+    lifespan: 12
+    initial-speed: 40
+    acceleration: 20
+    max-speed: 230
+    turn-rate: 15
+    lock-time: 1.0
+    lock-angle: 0.35
+    max-lock: 1800
+    chaff-resistance: 99
+    power: 1715
+    damage-type: resonator
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 1715
+    blast-radius: 1600
+    abilities: [warp-bomb-dual]
+    fuse-delay: 15
+    model-name: lrm-aleph-resonator
+    model-size: 3.0
+    trail-lifetime: 1.2
+    trail-scale: 0.7
+    trail-color: "99ccffff"
+  - id: lrm-resonator-3
+    name: LRM Aleph Resonator 3
+    description: Gate bomb. 15 seconds after it enters a gate, both ends blow up.
+    mass: 12
+    load-time: 6
+    lifespan: 14
+    initial-speed: 40
+    acceleration: 20
+    max-speed: 230
+    turn-rate: 15
+    lock-time: 1.0
+    lock-angle: 0.35
+    max-lock: 2300
+    chaff-resistance: 99
+    power: 1715
+    damage-type: resonator
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 1715
+    blast-radius: 2400
+    abilities: [warp-bomb-dual]
+    fuse-delay: 15
+    model-name: lrm-aleph-resonator
+    model-size: 3.0
+    trail-lifetime: 1.2
+    trail-scale: 0.7
+    trail-color: "99ccffff"
+
 mines:
   # Deployed as a FIELD that behaves as ONE damage VOLUME: a drop scatters cloud-count mine MESHES
   # within cloud-radius behind the ship (cosmetic only — the meshes are never hit-detected). After
@@ -456,6 +643,41 @@ mines:
     cloud-radius: 100
     cloud-count: 64
     arm-delay: 1
+    signature: 1.0
+
+  # Mine Pack 1/2 — small, short-lived and violent (IGC power 700/900, endurance 1400/1800, radius 75, 5 seconds):
+  # dropped in a pursuer's face, not left as a barrier. It shares the one mine dispenser with the Prox Mine, so a
+  # ship carries one or the other. Same model as the Prox Mine, packed much tighter.
+  - id: mine-pack-1
+    name: Mine Pack
+    description: Small, violent minefield for a pursuer's face; gone after 5 seconds.
+    cargo-id: 8
+    mass: 1
+    load-time: 5.5
+    charges-per-pack: 2  # IGC: half a Prox Mine's size
+    glyph: "◆"
+    model-name: prox-mine
+    lifespan: 5
+    endurance: 210
+    power: 105
+    damage-type: mine
+    cloud-radius: 60
+    cloud-count: 48
+    arm-delay: 0.5
+    signature: 1.0
+  - id: mine-pack-2
+    name: Mine Pack 2
+    description: Small, violent minefield for a pursuer's face; gone after 5 seconds.
+    mass: 1
+    load-time: 5.5
+    model-name: prox-mine
+    lifespan: 5
+    endurance: 270
+    power: 135
+    damage-type: mine
+    cloud-radius: 60
+    cloud-count: 48
+    arm-delay: 0.5
     signature: 1.0
 
 chaffs:
@@ -567,6 +789,45 @@ probes:
     abilities: [ripcord]
     ripcord-energy: 100      # each ship arriving takes its hull's ripcord-cost (hulls.yaml): 4 scouts, or 1 devastator
     ripcord-recharge: 1      # energy per second, so an empty probe is full again in 100 s
+
+  # Ripcord Probe 2 — the same buoy, twice as quick to jump to (IGC 15 s against 30 s). No cargo-id: the hangar keeps
+  # one Ripcord Probe row and the server deploys the researched tier.
+  - id: ripcord-probe-2
+    name: Ripcord Probe 2
+    description: Deployable jump point for friendly ships. Easily detected and destructible; expires after 2 minutes.
+    mass: 2
+    load-time: 5.5
+    model-name: ripcord-probe
+    model-size: 7.004
+    lifespan: 120
+    sight-radius: 1200
+    hit-points: 25
+    defense-type: probe
+    hit-radius: 4
+    signature: 5.0
+    abilities: [ripcord]
+    ripcord-multiplier: 0.75 # half of world.yaml's probe-multiplier
+    ripcord-energy: 100
+    ripcord-recharge: 1
+  # Rescue Probe — picks up its own team's escape pods: one that reaches it is home, as if a ship had rescued it. An
+  # Iron starting item. Shares the probe dispenser, so a ship carries this, the EWS or the Ripcord Probe.
+  - id: rescue-probe-1
+    name: Rescue Probe
+    description: Picks up friendly escape pods that reach it. Destructible; expires after 20 minutes.
+    cargo-id: 9
+    mass: 2
+    load-time: 5.5
+    charges-per-pack: 1
+    glyph: "◍"
+    model-name: rescue-probe
+    model-size: 8.0
+    lifespan: 1200
+    sight-radius: 4800
+    hit-points: 25
+    defense-type: probe
+    hit-radius: 4.6          # its panel corners reach 4.59
+    signature: 0.67
+    abilities: [rescue]
 
 fuels:
   # Auxiliary afterburner fuel carried in the hold. Pure cargo (nothing is fired or deployed):

@@ -71,7 +71,7 @@ public partial class RipcordStage : Node3D
             _probe.Initialize(
                 There + new Vector3(-7f, -2f, -3f),
                 0,
-                new WeaponDef { ModelName = "ripcord-probe", ProbeModelSize = 7f }
+                new WeaponDef { ModelName = "ripcord-probe", ModelSize = 7f }
             );
         }
         else

@@ -93,6 +93,7 @@ public static class Protocol
     public const byte MsgProbeShots = ProbeShotsMessage.MsgId;
     public const byte MsgAwareness = AwarenessMessage.MsgId;
     public const byte MsgPilotOrder = PilotOrderMessage.MsgId;
+    public const byte MsgGateBlast = GateBlastMessage.MsgId;
 
     // ---- MsgInput flags byte ----
     public const byte FlagFiring = InputFlags.Firing;
@@ -180,6 +181,15 @@ public static class Protocol
             Reason = reason,
             Sector = (ushort)sector,
             Pos = pos,
+        }.ToBytes();
+
+    public static byte[] BuildGateBlast(uint sector, Vec3 pos, float radius, byte secondsLeft) =>
+        new GateBlastMessage
+        {
+            Sector = (ushort)sector,
+            Pos = pos,
+            Radius = (ushort)radius,
+            SecondsLeft = secondsLeft,
         }.ToBytes();
 
     public static byte[] BuildProbeGone(ulong id, byte reason, uint sector, Vec3 pos) =>

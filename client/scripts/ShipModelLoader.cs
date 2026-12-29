@@ -129,6 +129,12 @@ public static class ShipModelLoader
         Node3D? hull = GlbLoader.Load($"res://assets/ships/{def.ModelName}.glb");
         if (hull == null)
             return null;
+        foreach (var part in ModelPoses.Of(def.ModelPose))
+            if (hull.FindChild(part.Node, recursive: true, owned: false) is Node3D node)
+                node.Transform = new Transform3D(
+                    new Basis(new Quaternion(part.Rot.X, part.Rot.Y, part.Rot.Z, part.Rot.W).Normalized()),
+                    new Vector3(part.Pos.X, part.Pos.Y, part.Pos.Z)
+                );
         GlbLoader.NormalizeLongestAxis(hull, TargetLength(defs, cls, isPod));
         ModelPaint.Apply(hull, ModelPaint.Ships, def.Paint);
         return hull;

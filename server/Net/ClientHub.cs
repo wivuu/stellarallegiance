@@ -1566,6 +1566,7 @@ public sealed partial class ClientHub
         public byte[][]? RipcordFxFrames;
         public Dictionary<byte, HashSet<int>>? RipcordFxVisByTeam;
         public byte[][]? MineGoneFrames;
+        public byte[][]? GateBlastFrames;
         public List<byte[]>? ProbeGoneFrames;
         public List<byte[]>? SalvageGoneFrames;
 
@@ -1826,6 +1827,12 @@ public sealed partial class ClientHub
             RipcordFxFrames = ripcordFxFrames,
             RipcordFxVisByTeam = ripcordFxVisByTeam,
             MineGoneFrames = mineGoneFrames,
+            GateBlastFrames =
+                _sim.Events.GateBlasts.Count == 0
+                    ? null
+                    : _sim
+                        .Events.GateBlasts.Select(b => Protocol.BuildGateBlast(b.sector, b.pos, b.radius, b.secondsLeft))
+                        .ToArray(),
             ProbeGoneFrames = probeGoneFrames,
             SalvageGoneFrames = salvageGoneFrames,
             TurretUpdates = turretUpdates,
@@ -2048,6 +2055,10 @@ public sealed partial class ClientHub
 
         if (ev.MineGoneFrames is not null)
             foreach (var f in ev.MineGoneFrames)
+                client.Out.SendReliable(OutFrame.Whole(f));
+
+        if (ev.GateBlastFrames is not null)
+            foreach (var f in ev.GateBlastFrames)
                 client.Out.SendReliable(OutFrame.Whole(f));
 
         // Recon probes: gone events broadcast to everyone (unknown ids no-op client-side).

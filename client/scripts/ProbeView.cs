@@ -13,7 +13,7 @@ using StellarAllegiance.Shared;
 // =====================================================================
 public partial class ProbeView : Node3D
 {
-    // Guard fallback for the longest-axis normalization when a def carries no authored ProbeModelSize
+    // Guard fallback for the longest-axis normalization when a def carries no authored ModelSize
     // (0). NOT a tuning default — the authored value (expendables.yaml model-size) is the real size.
     private const float FallbackSize = 1.2f;
 
@@ -59,7 +59,7 @@ public partial class ProbeView : Node3D
     {
         Team = team;
         Position = pos;
-        float size = def is { ProbeModelSize: > 0f } ? def.ProbeModelSize : FallbackSize;
+        float size = def is { ModelSize: > 0f } ? def.ModelSize : FallbackSize;
         HitRadius = def is { HitRadius: > 0f } ? def.HitRadius : size;
         RipcordMult = def?.ProbeRipcordMult ?? 0f;
         RipcordEnergy = def?.ProbeRipcordEnergy ?? 0f;

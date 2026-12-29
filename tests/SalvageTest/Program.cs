@@ -88,6 +88,7 @@ const uint SeekerRack1 = 3;
 const uint QuickfireRack1 = 4;
 const uint MineCargo = 2;
 const uint ChaffCargo = 3;
+const byte ClassBomber = FlightModel.ClassBomber;
 const uint ProbeCargo = 4;
 const uint FuelCargo = 5;
 const uint AmmoCargo = 6;
@@ -786,20 +787,45 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    var sim = BootSim();
+    // The mine bay works the same way: prox mines aboard keep salvaged Mine Packs in the hold.
+    const uint MinePack = 8;
+    var sim = BootSim(techs: ["mine-pack-1"]);
+    var layer = Spawn(sim, 1, team: 0, cls: ClassScout, cargo: [(2, 1)]);
+    Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout, cargo: [(MinePack, 1)]));
+    var pack = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == MinePack);
+    IsolateItem(sim, pack);
+    var notices = PressItemOnShip(sim, pack, layer, 2);
+    bool stowed = layer.Hold is [(1, MinePack, _)] && layer is { MineAmmo: 1, MineCargoId: 2 };
+    layer.Hold?.Clear();
+    layer.MineAmmo = 0;
+    Kill(sim, Spawn(sim, 3, team: 0, cls: ClassScout, cargo: [(MinePack, 1)]));
+    pack = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == MinePack);
+    IsolateItem(sim, pack);
+    PressItemOnShip(sim, pack, layer, 2);
+    Check(
+        stowed
+            && notices.Any(n => n.Contains("mine bay in use"))
+            && layer is { MineAmmo: > 0, MineWeaponId: 46, MineCargoId: MinePack }
+            && sim.HasLoadoutRow(layer),
+        "Mine Packs are stowed while prox mines are in the bay, and load once those are spent",
+        $"mine bay wrong (stowed {stowed}, notices {string.Join(" | ", notices)}, ammo {layer.MineAmmo}, cargo {layer.MineCargoId})"
+    );
+}
+{
+    var sim = BootSim(techs: ["bomber"]);
     var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor); // authored hold: 2 fuel pods
-    var scout = Spawn(sim, 2, team: 0, cls: ClassScout); // no fuel model at all
+    var tankless = Spawn(sim, 2, team: 0, cls: ClassBomber); // no fuel model at all
     Kill(sim, Spawn(sim, 3, team: 0, cls: ClassInterceptor, cargo: [(FuelCargo, 2)]));
     var fuel = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == FuelCargo);
     IsolateItem(sim, fuel);
 
-    // Scout: no tank, but a 2-slot hold — the pack is carried inert, and the interceptor never
+    // Bomber: no tank, but a hold — the pack is carried inert, and the interceptor never
     // sees it. Prove the bounce on a hold-less world below.
-    var stowed = PressItemOnShip(sim, fuel, scout, 2);
+    var stowed = PressItemOnShip(sim, fuel, tankless, 2);
     Check(
-        !sim.Salvage.Contains(fuel) && scout.Hold is [(1, FuelCargo, 2)] && scout.FuelPodAmmo == 0,
+        !sim.Salvage.Contains(fuel) && tankless.Hold is [(1, FuelCargo, 2)] && tankless.FuelPodAmmo == 0,
         "a fuel pod on a tankless hull with a hold is STOWED (no tank is ever created)",
-        $"tankless stow wrong (alive {sim.Salvage.Contains(fuel)}, hold {scout.Hold?.Count}, pods {scout.FuelPodAmmo})"
+        $"tankless stow wrong (alive {sim.Salvage.Contains(fuel)}, hold {tankless.Hold?.Count}, pods {tankless.FuelPodAmmo})"
     );
     Check(
         stowed.Count == 1 && stowed[0].Contains("no fuel tank"),
@@ -807,19 +833,19 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         $"tankless notice wrong ({string.Join(" | ", stowed)})"
     );
 
-    var simNoHold = BootSim(hold: 0);
-    var scoutNoHold = Spawn(simNoHold, 1, team: 0, cls: ClassScout);
+    var simNoHold = BootSim(hold: 0, techs: ["bomber"]);
+    var tanklessNoHold = Spawn(simNoHold, 1, team: 0, cls: ClassBomber);
     Kill(simNoHold, Spawn(simNoHold, 2, team: 0, cls: ClassInterceptor, cargo: [(FuelCargo, 2)]));
     var fuelNoHold = simNoHold.Salvage.First(i => i.Kind == 1 && i.ItemId == FuelCargo);
     IsolateItem(simNoHold, fuelNoHold);
-    var rejected = PressItemOnShip(simNoHold, fuelNoHold, scoutNoHold, 4);
+    var rejected = PressItemOnShip(simNoHold, fuelNoHold, tanklessNoHold, 4);
     Check(
         simNoHold.Salvage.Contains(fuelNoHold) && rejected.Count(n => n.Contains("no fuel tank")) == 1,
         "a fuel pod bounces off a hold-less hull with no tank ('no fuel tank', said once)",
         $"fuel-less case wrong (alive {simNoHold.Salvage.Contains(fuelNoHold)}, notices {string.Join(" | ", rejected)})"
     );
 
-    // A fresh pack for the interceptor (the first one is in the scout's hold now).
+    // A fresh pack for the interceptor (the first one is in the bomber's hold now).
     Kill(sim, Spawn(sim, 4, team: 0, cls: ClassInterceptor, cargo: [(FuelCargo, 2)]));
     fuel = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == FuelCargo);
     IsolateItem(sim, fuel);
@@ -1103,7 +1129,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
                 rowEquipment.Add(BitConverter.ToUInt16(frame, o));
                 o += 2;
             }
-            o += 4; // the probe bay's cargo line
+            o += 8; // the probe and mine bays' cargo lines
             if (shipId != bomber.ShipId)
                 continue;
             found = true;

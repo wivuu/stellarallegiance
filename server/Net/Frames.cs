@@ -752,6 +752,7 @@ public static class Frames
                     TurretWeaponIds = s.TurretWeaponIds ?? sim.AuthoredTurretIds(s.Class),
                     EquipmentIds = sim.EffectiveEquipmentIds(s),
                     ProbeCargoId = s.ProbeCargoId,
+                    MineCargoId = s.MineCargoId,
                 }
             );
         }

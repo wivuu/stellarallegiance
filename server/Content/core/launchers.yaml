@@ -189,6 +189,83 @@ launchers:
     required-capabilities: [base]
     required-techs: [dumbfire-3]
 
+  # ---- XRM Anti-Base 1/2 (weapon-ids 42/43) — IGC mask 0x400: only the Hvy Bomber takes it. ----
+  - id: xrm-anti-base-rack-1
+    name: XRM Anti-Base 1
+    slot: magazine
+    mass: 4
+    mount-family: xrm-anti-base-rack
+    amount: 8
+    expendable-id: xrm-anti-base-1
+    weapon-id: 42
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [xrm-anti-base-1]
+    obsoleted-by-techs: [xrm-anti-base-2]
+    successor-part-id: xrm-anti-base-rack-2
+  - id: xrm-anti-base-rack-2
+    name: XRM Anti-Base 2
+    slot: magazine
+    mass: 4
+    mount-family: xrm-anti-base-rack
+    amount: 8
+    expendable-id: xrm-anti-base-2
+    weapon-id: 43
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [xrm-anti-base-2]
+  # ---- SRM Seismic (weapon-id 44) — fits wherever the SRM Anti-Base does (IGC mask 0x4 on both). ----
+  - id: seismic-rack-1
+    name: SRM Seismic
+    slot: magazine
+    mass: 4
+    mount-family: anti-base-rack
+    amount: 2
+    expendable-id: srm-seismic
+    weapon-id: 44
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [seismic]
+  # ---- LRM Aleph Resonator 1/2/3 (weapon-ids 49/50/51) — IGC mask 0x200: only the Hvy Bomber takes it, one at a
+  # time. The heavy rack is the price: Allegiance also charges 1000 to 2000 credits a missile. ----
+  - id: resonator-rack-1
+    name: LRM Aleph Resonator 1
+    slot: magazine
+    mass: 10
+    mount-family: resonator-rack
+    amount: 1
+    expendable-id: lrm-resonator-1
+    weapon-id: 49
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [resonator-1]
+    obsoleted-by-techs: [resonator-2]
+    successor-part-id: resonator-rack-2
+  - id: resonator-rack-2
+    name: LRM Aleph Resonator 2
+    slot: magazine
+    mass: 10
+    mount-family: resonator-rack
+    amount: 1
+    expendable-id: lrm-resonator-2
+    weapon-id: 50
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [resonator-2]
+    obsoleted-by-techs: [resonator-3]
+    successor-part-id: resonator-rack-3
+  - id: resonator-rack-3
+    name: LRM Aleph Resonator 3
+    slot: magazine
+    mass: 10
+    mount-family: resonator-rack
+    amount: 1
+    expendable-id: lrm-resonator-3
+    weapon-id: 51
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [resonator-3]
+
   # ---- Chaff / mine / probe dispensers. Unlike the racks above these are NOT mounted on a hull
   # hardpoint — they project to Chaff/Mine/Probe-kind WeaponDefs the sim resolves from a ship's spawn
   # cargo via the dispensed expendable's cargo-id (tier 1 only — see header). mass 0: the payload
@@ -307,3 +384,48 @@ launchers:
     fire-interval-ticks: 150
     required-capabilities: [base]
     required-techs: [ripcord-1]
+    obsoleted-by-techs: [ripcord-2]
+    successor-part-id: ripcord-probe-dispenser-2
+  - id: ripcord-probe-dispenser-2
+    name: Ripcord Probe Dispenser 2
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: ripcord-probe-2
+    weapon-id: 45
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [ripcord-2]
+  # Mine Pack dispensers: like the ripcord line, listed after the bay's default (the Prox Mine).
+  - id: mine-pack-dispenser-1
+    name: Mine Pack Dispenser
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: mine-pack-1
+    weapon-id: 46
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [mine-pack-1]
+    obsoleted-by-techs: [mine-pack-2]
+    successor-part-id: mine-pack-dispenser-2
+  - id: mine-pack-dispenser-2
+    name: Mine Pack Dispenser 2
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: mine-pack-2
+    weapon-id: 47
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [mine-pack-2]
+  # Rescue Probe dispenser.
+  - id: rescue-probe-dispenser-1
+    name: Rescue Probe Dispenser
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: rescue-probe-1
+    weapon-id: 48
+    fire-interval-ticks: 150
+    required-capabilities: [base]

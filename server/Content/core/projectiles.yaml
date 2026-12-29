@@ -250,3 +250,131 @@ projectiles:
       glow: 1.2
       halo: 7
       after-image: 0.9
+
+  # ---- EW Disruptor line (DPS ratio 0.40 / 0.50 / 0.625 vs Gat 1) — weak on paper, but it does triple damage to
+  # shields and four times to capital hulls (damage.yaml). IGC speed 1250 → 417, not helped by the ship's own speed. ----
+  - id: disruptor-bolt-1
+    name: Disruptor Bolt 1
+    power: 5.33     # 20 dmg/s × 8/30
+    damage-type: disruptor
+    speed: 417
+    width: 1
+    ignore-ship-velocity: true
+    bolt:
+      shape: twist
+      radius: 0.13
+      length: 2.2
+      color: "d05cff"
+      core-color: "fbe8ff"
+      glow: 1
+      halo: 3
+      spin: 4
+      count: 2
+      thickness: 0.22
+  - id: disruptor-bolt-2
+    name: Disruptor Bolt 2
+    power: 6.67     # 25 dmg/s × 8/30
+    damage-type: disruptor
+    speed: 417
+    width: 1
+    ignore-ship-velocity: true
+    bolt:
+      shape: twist
+      radius: 0.145
+      length: 2.4
+      color: "d05cff"
+      core-color: "fbe8ff"
+      glow: 1.15
+      halo: 3
+      spin: 4
+      count: 2
+      thickness: 0.22
+  - id: disruptor-bolt-3
+    name: Disruptor Bolt 3
+    power: 8.33     # 31.3 dmg/s × 8/30
+    damage-type: disruptor
+    speed: 417
+    width: 1
+    ignore-ship-velocity: true
+    bolt:
+      shape: twist
+      radius: 0.16
+      length: 2.7
+      color: "d05cff"
+      core-color: "fbe8ff"
+      glow: 1.3
+      halo: 3
+      spin: 4
+      count: 3
+      thickness: 0.22
+
+  # ---- EW Galvonic Blaster (DPS ratio 0.875 vs Gat 1) — the Disruptor's damage row at twice the power, and it
+  # breaks rocks. ----
+  - id: galvonic-bolt-1
+    name: Galvonic Bolt
+    power: 11.7     # 43.8 dmg/s × 8/30
+    damage-type: galvonic
+    speed: 417
+    width: 1
+    ignore-ship-velocity: true
+    bolt:
+      shape: twist
+      radius: 0.21
+      length: 3.2
+      color: "4fe3ff"
+      core-color: "effcff"
+      glow: 1.3
+      halo: 3.2
+      spin: 3
+      count: 4
+      thickness: 0.2
+
+  # ---- PW Mini-AC line (DPS ratio 2.82 / 3.11 / 3.41 vs Gat 1) — the AutoCan's lighter brother, on the Gunship ----
+  - id: mini-ac-bolt-1
+    name: Mini-AC Bolt 1
+    power: 23.5     # 141.2 dmg/s × 5/30
+    damage-type: autocan
+    speed: 333
+    width: 1
+    bolt:
+      shape: drill
+      radius: 0.12
+      length: 2.2
+      color: "ff6a2c"
+      core-color: "ffe0b0"
+      glow: 0.9
+      halo: 3.2
+      spin: 3
+      count: 3
+  - id: mini-ac-bolt-2
+    name: Mini-AC Bolt 2
+    power: 25.9     # 155.3 dmg/s × 5/30
+    damage-type: autocan
+    speed: 333
+    width: 1
+    bolt:
+      shape: drill
+      radius: 0.13
+      length: 2.4
+      color: "ff6a2c"
+      core-color: "ffe0b0"
+      glow: 1.05
+      halo: 3.2
+      spin: 3
+      count: 3
+  - id: mini-ac-bolt-3
+    name: Mini-AC Bolt 3
+    power: 28.5     # 170.7 dmg/s × 5/30
+    damage-type: autocan
+    speed: 333
+    width: 1
+    bolt:
+      shape: drill
+      radius: 0.14
+      length: 2.6
+      color: "ff6a2c"
+      core-color: "ffe0b0"
+      glow: 1.2
+      halo: 3.2
+      spin: 3
+      count: 3

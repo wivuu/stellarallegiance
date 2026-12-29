@@ -672,17 +672,19 @@ public class ValidationTests
         Assert.Contains(result.Errors, e => e.Contains("afterburner 'booster'") && e.Contains("on-rate > 0"));
     }
 
-    // Allegiance's Retro Booster (negative thrust) is not supported.
+    // Negative thrust is the Retro Booster; none at all is a mistake.
     [Fact]
-    public void NegativeThrustBooster_IsReported()
+    public void ThrustlessBooster_IsReported()
     {
         var core = new Core { Afterburners = { ValidBooster("retro") } };
         core.Afterburners[0].MaxThrust = -58.3;
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("max-thrust"));
+        core.Afterburners[0].MaxThrust = 0;
 
         var result = CoreValidator.Validate(core);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.Contains("afterburner 'retro'") && e.Contains("max-thrust > 0"));
+        Assert.Contains(result.Errors, e => e.Contains("afterburner 'retro'") && e.Contains("needs a max-thrust"));
     }
 
     // A full (1.0) cloak would make the ship permanently undetectable — strictly below 1.

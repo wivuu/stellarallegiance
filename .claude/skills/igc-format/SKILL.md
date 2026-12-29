@@ -62,8 +62,8 @@ to anchor against, unlike the HULL/GUN/STATION anchors in `_A` above — eyeball
 - **shield**: yaml `regen`/`max` = raw `rateRegen`/`maxStrength` × **0.342857** (same multiplier, both fields).
 - **afterburner**: yaml `max-thrust` = `maxThrust` × **1.2** (a force on the hull mass scale); yaml `fuel-consumption` = `fuelConsumption` ×
   `maxThrust` (recovers fuel burned per second at full burn, since IGC's `fuelConsumption` is a fuel/thrust
-  ratio). A **negative** `maxThrust` (reverse/retro thrust, e.g. "Retro Booster") has no our-side analogue —
-  flagged `NOT PORTED` rather than translated.
+  ratio). A **negative** `maxThrust` (reverse/retro thrust, e.g. "Retro Booster") translates by the same rule
+  (equipment.yaml `retro-booster`), though the tool still prints `NOT PORTED` for it.
 - **gun cost-per-shot**: `fire_interval_ticks = round(dtimeBurst × 40)`; `cost_per_shot = IGC_cost ×
   fire_interval_ticks / (20 × dtimeBurst)`, applied once with `IGC_cost = energyPerShot` and once with
   `IGC_cost = cAmmoPerShot`. Ammo must land on a whole unit, so both the exact value and its `ceil()` are

@@ -402,6 +402,40 @@ Simulation.ShipSim Spawn(
     );
 }
 
+// ---- 4a. The one mine bay, and a hull with little room in its rack -------------------------------
+{
+    const uint prox = 2,
+        pack = 8;
+    Simulation.ShipSim Load(string[] techs, params (uint cargoId, byte count)[] cargo) =>
+        Spawn(BootSim(86, techs), 1, team: 0, cls: FlightModel.ClassScout, cargo: cargo);
+
+    var one = Load(["mine-pack-1"], (pack, 2));
+    var two = Load(["mine-pack-1", "mine-pack-2"], (pack, 1));
+    Check(
+        one is { MineAmmo: 4, MineWeaponId: 46, MineCargoId: pack } && two is { MineAmmo: 2, MineWeaponId: 47 },
+        "Mine Packs load two charges a pack, and research upgrades them",
+        $"mine packs wrong (ammo {one.MineAmmo}/{two.MineAmmo}, weapon {one.MineWeaponId}/{two.MineWeaponId}, cargo {one.MineCargoId})"
+    );
+    var locked = Load([], (pack, 2));
+    var both = Load(["mine-pack-1"], (prox, 1), (pack, 1));
+    Check(
+        locked is { MineAmmo: 3, MineCargoId: prox } && both is { MineAmmo: 3, MineCargoId: prox },
+        "unresearched Mine Packs, or both kinds of mine at once, revert the hold to the authored one",
+        $"mine hold accepted (locked {locked.MineAmmo}/{locked.MineCargoId}, both {both.MineAmmo}/{both.MineCargoId})"
+    );
+
+    var sim = BootSim(87, "bomber", "fighter-bomber");
+    var bomber = Spawn(sim, 1, team: 0, cls: FlightModel.ClassBomber);
+    var strike = Spawn(sim, 2, team: 0, cls: 11);
+    Check(
+        bomber.MissileAmmo == 8 && strike.MissileAmmo == 2 && WeaponDefOf(sim, 5).MagazineSize == 8,
+        "the same rack holds 8 torpedoes on a Bomber and 2 on a Fighter/Bomber (magazine-capacity)",
+        $"rounds wrong (Bomber {bomber.MissileAmmo}, Fighter/Bomber {strike.MissileAmmo})"
+    );
+
+    static WeaponDef WeaponDefOf(Simulation sim, uint id) => sim.Content.Weapons.First(w => w.WeaponId == id);
+}
+
 // ---- 4b. Mount-type gate: a mount only takes its own weapon category ----------------------------
 // Mount types resolve at projection from the authored weapon (gun -> gun mount, rack -> missile
 // mount) or hulls.yaml `mount:`; the scout's belly hp1 is authored MISSILE-typed (accepts racks,
@@ -431,25 +465,25 @@ Simulation.ShipSim Spawn(
     // Every stock mount and turret station against every tier-1 part, as Allegiance's part masks have it.
     var takes = new Dictionary<string, string>
     {
-        ["Scout W0"] = "PW Gat Gun 1, ER Nanite 1",
+        ["Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
         ["Scout W1"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
         ["Lt Interceptor W1"] = "PW Mini-Gun 1",
         ["Lt Interceptor W2"] = "PW Mini-Gun 1",
-        ["Enh Fighter W0"] = "PW Gat Gun 1",
-        ["Enh Fighter W1"] = "PW Gat Gun 1",
-        ["Enh Fighter W3"] = "PW Gat Gun 1",
+        ["Enh Fighter W0"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Enh Fighter W1"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Enh Fighter W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Enh Fighter W2"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
-        ["Adv Fighter W0"] = "PW Gat Gun 1",
-        ["Adv Fighter W1"] = "PW Gat Gun 1",
-        ["Adv Fighter W3"] = "PW Gat Gun 1",
+        ["Adv Fighter W0"] = "PW Gat Gun 1, EW Disruptor 1, EW Galvonic Blaster",
+        ["Adv Fighter W1"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Adv Fighter W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Adv Fighter W2"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
-        ["Bomber W0"] = "PW Gat Gun 1",
+        ["Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Bomber W1"] = "PW AutoCan 1",
         ["Bomber W2"] = "PW AutoCan 1",
-        ["Bomber W3"] = "PW Gat Gun 1",
-        ["Bomber W4"] = "SRM Anti-Base 1",
-        ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1",
-        ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1",
+        ["Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic",
+        ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Devastator W0"] = "PW AutoCan 1, Rail Gun",
         ["Devastator W1"] = "PW AutoCan 1", // W1-W3 start empty
         ["Devastator W2"] = "PW AutoCan 1",
@@ -458,6 +492,23 @@ Simulation.ShipSim Spawn(
         ["Devastator T1"] = "PW AutoCan 1",
         ["Devastator T2"] = "PW AutoCan 1",
         ["Devastator T3"] = "PW AutoCan 1",
+        ["Adv Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
+        ["Adv Scout W1"] = "MRM Seeker 1, MRM Quickfire 1, SRM Dumbfire 1",
+        ["Gunship W2"] = "PW Gat Gun 1, EW Disruptor 1, PW Mini-AC 1",
+        ["Gunship W4"] = "MRM Seeker 1, MRM Quickfire 1",
+        ["Gunship T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Gunship T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Hvy Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Hvy Bomber W1"] = "PW AutoCan 1",
+        ["Hvy Bomber W2"] = "PW AutoCan 1",
+        ["Hvy Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Hvy Bomber W4"] = "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM Aleph Resonator 1",
+        ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Fighter/Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Fighter/Bomber W1"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Fighter/Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
+        ["Fighter/Bomber W2"] = "MRM Seeker 1, MRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, SRM Seismic",
     };
     var later = content.Weapons.Select(w => w.SucceededByWeaponId).ToHashSet();
     var tier1 = content.Weapons.Where(w => !later.Contains(w.WeaponId)).ToList();
@@ -646,11 +697,11 @@ Simulation.ShipSim Spawn(
 // ---- 10. Fuel cargo: hull gate + payload accounting ---------------------------------------------
 // Fuel pods (cargo-id 5) have no dispenser WeaponDef — ResolveLoadout accepts them through the
 // _fuelPerCharge path, but ONLY on a hull that models fuel (MaxFuel > 0). The interceptor
-// (cls 3, payload 12, 2×mini-gun mass 2 mounted) is the fuel hull; the scout is the reject case.
+// (cls 3, payload 12, 2×mini-gun mass 2 mounted) is the fuel hull; the bomber is the reject case.
 {
     const byte ClassInterceptor = 3;
     const uint FuelPod = 5;
-    var sim = BootSim(seed: 10);
+    var sim = BootSim(seed: 10, "bomber");
 
     // (a) accepted on the interceptor: the requested hold replaces the authored one (2 decoy +
     // 2 pod), so the reserve is exactly the request and the decoys are gone.
@@ -661,14 +712,13 @@ Simulation.ShipSim Spawn(
         $"fuel cargo wrong (pods {a.FuelPodAmmo}, chaff {a.ChaffAmmo})"
     );
 
-    // (b) whole-request reject on the fuel-less scout: authored hold seeded instead (3 mine +
-    // 1 decoy + 1 probe — the same control counts scenario 4 leans on), zero pods.
-    var control = Spawn(sim, 9, team: 1, cls: FlightModel.ClassScout);
-    var b = Spawn(sim, 2, team: 0, cls: FlightModel.ClassScout, cargo: [(FuelPod, 1)]);
+    // (b) whole-request reject on the fuel-less bomber: authored hold seeded instead, zero pods.
+    var control = Spawn(sim, 9, team: 1, cls: FlightModel.ClassBomber);
+    var b = Spawn(sim, 2, team: 0, cls: FlightModel.ClassBomber, cargo: [(FuelPod, 1)]);
     Check(
         b.FuelPodAmmo == 0 && b.MineAmmo == control.MineAmmo && b.ChaffAmmo == control.ChaffAmmo && b.MineAmmo > 0,
-        "fuel cargo on the fuel-less scout rejects the whole request (authored hold back, no pods)",
-        $"scout fuel reject wrong (pods {b.FuelPodAmmo}, mine {b.MineAmmo}/{control.MineAmmo}, chaff {b.ChaffAmmo}/{control.ChaffAmmo})"
+        "fuel cargo on the fuel-less bomber rejects the whole request (authored hold back, no pods)",
+        $"bomber fuel reject wrong (pods {b.FuelPodAmmo}, mine {b.MineAmmo}/{control.MineAmmo}, chaff {b.ChaffAmmo}/{control.ChaffAmmo})"
     );
 
     // (c) payload boundary: guns 2 + 11 pods = 13 > 12 rejects (authored hold back: 2 decoys +

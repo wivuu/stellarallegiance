@@ -74,7 +74,7 @@
 #   probe takes longer than a base) and world.yaml's base-delay-seconds; 0/omitted = 1. The values are
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
 #   ripcord-cost is the energy a jump takes out of a ripcord PROBE (expendables.yaml ripcord-energy; bases
-#   need none), by hull size: scout 25, enh fighter 35, adv fighter 40, bomber 60, devastator 100.
+#   need none), by hull size: scout 25, adv scout 20, enh fighter 35, adv fighter 40, bomber 60, devastator 100.
 #
 # abilities is-fighter and threat-to-station say which target keys pick a hull: threat-to-station is the bomber key,
 #   is-fighter without it the fighter key. Both as IGC has them, where every hull but a capital ship is a fighter.
@@ -98,13 +98,15 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 69
     defense-type: light
-    # No afterburner slot and so no tank: IGC fits only the Retro Booster here (not ported; IGC maxFuel 4).
+    max-fuel: 4                 # IGC; feeds only the Retro Booster (~2.3 s)
+    ab-fuel-recharge: 0         # dock-only
     max-energy: 1200            # IGC; ×1.2 Iron = 1440 — feeds an ER Nanite and the cloak
     energy-recharge-rate: 60    # IGC, per second
     max-ammo: 960               # IGC; the Gat Gun draws 2 per shot (~96 s of fire)
     allowed-parts:
       shield: [sm-shield-1]     # IGC pmEquipment shield 0x1 (the Sm Shield line)
-      cloak: [sig-cloak-1]      # NOT IGC (Iron Scout pmEquipment cloak 0): the cloak stand-in until the stealth hulls land
+      afterburner: [retro-booster]           # IGC pmEquipment afterburner 0x10
+      cloak: [sig-cloak-1, hvy-cloak-1]      # NOT IGC (Iron Scout pmEquipment cloak 0): the cloak stand-in until the stealth hulls land
     preferred-parts: [sm-shield-1]  # default: Sm Shield 1; the cloak slot starts EMPTY (fit it in the hangar)
     vision-cone-length: 2400
     vision-cone-angle-deg: 30
@@ -279,9 +281,9 @@ hulls:
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
     # ic_fighter.glb.
-    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81 (its first gun mount also takes the Galvonic, 0x4, not here yet)
+    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 0, weapon-id: 0, accepts: [standard-gun, galvonic] }   # IGC 0x5: one gun mount takes the Galvonic Blaster
       - { kind: weapon, index: 1, weapon-id: 0 }
       - { kind: weapon, index: 3, weapon-id: 0 }
       - { kind: weapon, index: 2, mount: missile } # empty belly rack
@@ -530,3 +532,216 @@ hulls:
     abilities: [is-lifepod, no-ripcord]
     required-capabilities: [base]
     # The mesh supplies the cockpit eye, the stern trail anchor (HP_MainEngine_0) and nav lights.
+
+  # ---- Garrison and Supremacy hulls (#141). Appended: the classes above keep their places. ----
+
+  # Adv Scout (class-id 8): the Scout's successor. Faster, better eyes, quieter. IGC speed 230, turn 50, armor 225.
+  - id: adv-scout
+    name: Adv Scout
+    glyph: "▲"
+    role: RECON
+    description: "Faster, quieter and sharper-eyed than the Scout, with the energy to keep a cloak or a Nanite running."
+    model-name: ic_scout
+    paint: ic_adv-scout
+    model-length: 4.0
+    class-id: 8
+    mass: 48
+    speed: 191.7
+    thrust: 30
+    max-turn-rates: { yaw: 50, pitch: 50, roll: 50 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.25
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 77
+    defense-type: light
+    max-fuel: 5                 # IGC; feeds only the Retro Booster (~2.9 s)
+    ab-fuel-recharge: 0
+    max-energy: 1500
+    energy-recharge-rate: 60
+    max-ammo: 1000
+    allowed-parts:
+      shield: [sm-shield-1]
+      afterburner: [retro-booster]
+      cloak: [sig-cloak-1, hvy-cloak-1]   # the Scout's stand-in (see there)
+    preferred-parts: [sm-shield-1]
+    vision-cone-length: 2570
+    vision-cone-angle-deg: 30
+    vision-sphere-radius: 1157
+    radar-signature: 0.33
+    price: 150
+    payload-capacity: 14 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 7 free
+    cargo-capacity: 2
+    ripcord-multiplier: 1.0
+    ripcord-cost: 20
+    abilities: [is-fighter]
+    required-capabilities: [base]
+    required-techs: [adv-scout]
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, mount: missile }
+      - { kind: cockpit }
+    default-cargo:
+      - { item: prox-mine-1, count: 3 }
+      - { item: counter-1, count: 1 }
+      - { item: ews-probe-1, count: 1 }
+
+  # Gunship (class-id 9): a bomber frame turned escort. Quick for its size, two AutoCan turrets and a fixed
+  # Mini-AC, and no answer to a station. The Bomber's mesh under its own paint, its rack pods folded onto the back.
+  - id: gunship
+    name: Gunship
+    glyph: "⬢"
+    role: ESCORT
+    description: "A bomber frame that trades its siege rack for speed and guns. Two turrets keep fighters off whatever it escorts."
+    model-name: ic_bomber
+    model-pose: gunship         # folds the rack pods onto the back (shared/ModelPoses.cs)
+    paint: ic_gunship
+    turret-model: small-turret
+    model-length: 9.6
+    class-id: 9
+    mass: 60
+    speed: 66.7
+    thrust: 15
+    max-turn-rates: { yaw: 28.6, pitch: 28.6, roll: 28.6 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 411
+    defense-type: medium
+    max-fuel: 5                 # IGC; ~23 s on the Lt Booster
+    ab-fuel-recharge: 0
+    max-energy: 1500
+    energy-recharge-rate: 90
+    max-ammo: 1440
+    allowed-parts:
+      shield: [med-shield-1]
+      afterburner: [lt-booster-1]   # IGC pmEquipment afterburner 0x1
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 1000
+    vision-cone-angle-deg: 18
+    vision-sphere-radius: 400
+    radar-signature: 1.75
+    price: 220
+    payload-capacity: 20
+    cargo-capacity: 4
+    ripcord-multiplier: 1.5     # IGC ripcord time 15 s
+    ripcord-cost: 60
+    abilities: [is-fighter]
+    required-capabilities: [base]
+    required-techs: [gunship]
+    accepts: [standard-gun, mini-autocan]
+    # HP_Weapon_4 and the first two lights sit on the rack pods, so their folded places are authored.
+    hardpoints:
+      - { kind: weapon, index: 2, weapon-id: 39 }   # starboard chin PW Mini-AC 1
+      - { kind: weapon, index: 4, weapon-id: 3, accepts: [mrm-rack], off-x: 0.448, off-y: 0.603, off-z: 1.245 }   # folded port rack (MRM Seeker 1)
+      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
+      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box
+      - { kind: light, index: 0, off-x: 0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
+      - { kind: light, index: 1, off-x: -0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
+    default-cargo:
+      - { item: counter-1, count: 3 }
+
+  # Hvy Bomber (class-id 10): the Bomber's successor, and the only hull for the XRM Anti-Base and the Aleph Resonator.
+  - id: hvy-bomber
+    name: Hvy Bomber
+    glyph: "⬢"
+    role: ASSAULT
+    description: "Half again the Bomber's armor, more speed, and racks nothing else can carry: siege missiles from long range and gate bombs."
+    model-name: ic_hvy-bomber
+    turret-model: small-turret
+    model-length: 9.82   # the Bomber's scale: a longer nose on the same frame
+    class-id: 10
+    mass: 60
+    speed: 62.5
+    thrust: 15
+    max-turn-rates: { yaw: 25, pitch: 25, roll: 25 }
+    strafe-thrust-multiplier: 0.5
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 8
+    drift-pitch-deg: 8
+    armor-hit-points: 411
+    defense-type: medium
+    max-energy: 1500
+    energy-recharge-rate: 90
+    max-ammo: 1440
+    allowed-parts:
+      shield: [med-shield-1]
+    preferred-parts: [med-shield-1]
+    vision-cone-length: 1250
+    vision-cone-angle-deg: 18
+    vision-sphere-radius: 500
+    radar-signature: 1.75
+    price: 350
+    payload-capacity: 24
+    cargo-capacity: 4
+    ripcord-multiplier: 1.0
+    ripcord-cost: 60
+    abilities: [is-fighter, threat-to-station]
+    required-capabilities: [base]
+    required-techs: [hvy-bomber]
+    accepts: [standard-gun]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }
+      - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack] }   # IGC 0x726
+      - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
+      - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0 }
+    default-cargo:
+      - { item: prox-mine-1, count: 8 }
+      - { item: counter-1, count: 1 }
+
+  # Fighter/Bomber (class-id 11): an Enh Fighter that gives up speed for two siege torpedoes. IGC speed 70.
+  - id: fighter-bomber
+    name: Fighter/Bomber
+    glyph: "◆"
+    role: STRIKE
+    description: "A fighter with two siege torpedoes under it. Slow and easy to see, but it turns and shoots like a fighter."
+    model-name: ic_fighter
+    paint: ic_fighter-bomber
+    model-length: 6.05
+    class-id: 11
+    mass: 36
+    speed: 58.3
+    thrust: 25
+    max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
+    strafe-thrust-multiplier: 0.7
+    reverse-thrust-multiplier: 0.7
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    max-fuel: 4                 # IGC; ~18 s on the Lt Booster
+    ab-fuel-recharge: 0
+    armor-hit-points: 154
+    defense-type: light
+    max-energy: 1500
+    energy-recharge-rate: 90
+    max-ammo: 1020
+    allowed-parts:
+      shield: [sm-shield-1]
+      afterburner: [lt-booster-1, crs-booster]
+    preferred-parts: [sm-shield-1]
+    vision-cone-length: 1500
+    vision-cone-angle-deg: 20
+    vision-sphere-radius: 560
+    radar-signature: 1.5
+    price: 220
+    payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + 2x decoy 2 = 9 -> 11 free
+    cargo-capacity: 3
+    magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
+    ripcord-multiplier: 1.0
+    ripcord-cost: 50
+    abilities: [is-fighter, threat-to-station]
+    required-capabilities: [base]
+    required-techs: [fighter-bomber]
+    accepts: [standard-gun]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 0 }
+      - { kind: weapon, index: 1, weapon-id: 0 }
+      - { kind: weapon, index: 3, weapon-id: 0 }
+      - { kind: weapon, index: 2, weapon-id: 5, accepts: [mrm-rack, dumbfire-rack, anti-base-rack] }   # belly rack (SRM Anti-Base 1)
+      - { kind: cockpit }
+    default-cargo:
+      - { item: counter-1, count: 2 }

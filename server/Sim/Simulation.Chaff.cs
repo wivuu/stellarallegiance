@@ -124,8 +124,8 @@ public sealed partial class Simulation
         }
 
         // (2) Only a live SHIP-locked seeker can be decoyed. A dumbfire / already-coasting missile
-        // (TargetShipId==0) or a base-lock never substitutes onto chaff.
-        if (mis.TargetShipId == 0 || GameContent.IsBaseLock(mis.TargetShipId))
+        // (TargetShipId==0), a base-lock or a gate-lock never substitutes onto chaff.
+        if (mis.TargetShipId == 0 || GameContent.IsBaseLock(mis.TargetShipId) || GameContent.IsGateLock(mis.TargetShipId))
             return false;
 
         // (3) Fresh roll: scan puffs in list order (deterministic). First enemy puff, same sector,

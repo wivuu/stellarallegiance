@@ -424,7 +424,12 @@ public partial class RenderWarmup : Node
     private void Gates()
     {
         foreach (var style in Enum.GetValues<AlephStyle>())
-            Show(new AlephView { Style = style });
+        {
+            var gate = Show(new AlephView { Style = style });
+            var wave = gate.MakeWave(); // of a resonator going off in it
+            gate.AddChild(wave);
+            wave.Set(20f, 0.1f, 1f, 5f, 1f, 0f, 0f);
+        }
     }
 
     // In every text style, as each has its own font and size.

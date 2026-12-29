@@ -124,12 +124,14 @@ public partial class WeaponsPanel : Control
         byte cls = local.ClassId;
         PredictionController? pilot = local.Pilot;
         WeaponDef? chaffDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Chaff, _net.LocalChaffAmmo);
-        WeaponDef? mineDisp = pilot is null ? null : DispenserFor(cls, WeaponKind.Mine, _net.LocalMineAmmo);
-        // Probes come in several lines sharing one bay, so the loadout row names the one aboard.
+        // Probes and mines come in several lines sharing one bay each, so the loadout row names the one aboard.
+        (uint probeCargo, uint mineCargo) = pilot is null ? default : _world.Ships.BaysOf(pilot.ShipId);
+        WeaponDef? mineDisp = pilot is null
+            ? null
+            : _defs.DispenserForCargo(mineCargo) ?? DispenserFor(cls, WeaponKind.Mine, _net.LocalMineAmmo);
         WeaponDef? probeDisp = pilot is null
             ? null
-            : _defs.DispenserForCargo(_world.Ships.ProbeCargoOf(pilot.ShipId))
-                ?? DispenserFor(cls, WeaponKind.Probe, _net.LocalProbeAmmo);
+            : _defs.DispenserForCargo(probeCargo) ?? DispenserFor(cls, WeaponKind.Probe, _net.LocalProbeAmmo);
 
         // The cargo hold (v40): one HOLD row per inert salvaged item, and nothing at all when the
         // hold is empty — the common case, which must cost the panel no height.
@@ -480,7 +482,8 @@ public partial class WeaponsPanel : Control
             // Ammo (pips) + authoritative lock state, from the local ship's snapshot.
             (bool locked, int prog) = DecodeLockState(_net.LocalLockState);
             int ammo = _net.LocalMissileAmmo;
-            int mag = System.Math.Max(w.MagazineSize, (byte)ammo);
+            byte full = _defs.TryGetShipDef(local.ClassId, out ShipClassDef hull) ? hull.MagazineOf(w) : w.MagazineSize;
+            int mag = System.Math.Max(full, (byte)ammo);
 
             (string txt, Color col, bool pulse) = LauncherStatus(ammo, locked, prog);
             // Loading the next round out of the rack outranks the lock readout: the tube is empty,

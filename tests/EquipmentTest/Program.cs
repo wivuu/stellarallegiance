@@ -248,6 +248,42 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     );
 }
 
+// ---- 1c. The Retro Booster pushes backward -------------------------------------------------------
+{
+    var sim = BootSim(4, c => c.Start.BaseTechs.Add("retro-booster"));
+    var retro = Part(sim, "Retro Booster");
+    var hull = Hull(sim, ClassScout);
+    var s = Spawn(sim, 1, 0, ClassScout, equipment: [(SlotAb, retro.EquipmentId)]);
+    float top = s.Stats.MaxSpeed;
+    s.State.Vel = new Vec3(0f, 0f, top);
+    int ticks = 0;
+    for (; ticks < 300 && s.State.Fuel > 0f; ticks++)
+    {
+        s.HeldInput = new ShipInputState { Thrust = 1f, Boost = true };
+        sim.Step();
+    }
+    float braked = s.State.Vel.Z;
+    Check(
+        ReferenceEquals(s.AfterburnerPart, retro)
+            && Near(ticks * FlightModel.Dt, hull.MaxFuel / retro.FuelDrain, 0.05f)
+            && braked < 0.6f * top,
+        $"a Scout at full speed holding its Retro Booster is down to {braked:0} of {top:0} when the tank is dry ({ticks * FlightModel.Dt:0.0} s)",
+        $"retro braking wrong (part {s.AfterburnerPart?.Name}, {ticks} ticks, speed {braked} of {top})"
+    );
+    for (int i = 0; i < 600; i++)
+    {
+        s.State.Fuel = hull.MaxFuel;
+        s.HeldInput = new ShipInputState { Thrust = 1f, Boost = true };
+        sim.Step();
+    }
+    float back = top * (1f + s.Stats.AbThrust / s.Stats.Thrust);
+    Check(
+        back < 0f && Near(s.State.Vel.Z, back, 1f),
+        $"with fuel to spare it backs away at {-back:0}, nose still forward",
+        $"retro cruise wrong ({s.State.Vel.Z}, expected {back})"
+    );
+}
+
 // ---- 2. Flight stats come from the equipped booster ----------------------------------------------
 {
     var sim = BootSim(3);

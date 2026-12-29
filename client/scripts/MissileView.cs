@@ -17,9 +17,9 @@ using StellarAllegiance.Shared;
 // =====================================================================
 public partial class MissileView : Node3D
 {
-    // Longest local axis (world units) a loaded missile GLB is uniform-scaled to — small, so a
-    // seeker reads as a dart against the ships it chases whatever scale the art was authored at.
-    private const float TargetLength = 1.5f;
+    // Longest local axis (world units) a missile GLB is uniform-scaled to when its def names no ModelSize —
+    // small, so a seeker reads as a dart against the ships it chases whatever scale the art was authored at.
+    private const float DefaultLength = 1.5f;
 
     // How fast the rendered node eases toward the dead-reckoned authoritative position. High
     // enough that a correction resolves within a frame or two at 30 Hz without a visible pop.
@@ -49,14 +49,17 @@ public partial class MissileView : Node3D
     public void Initialize(Vector3 pos, Vector3 vel, byte team, WeaponDef? def)
     {
         Team = team;
-        BlastRadius = def?.BlastRadius ?? 0f;
+        // A gate bomb only fizzles where it lands; its blast is the gate's (AlephRenderer.NetBlast).
+        BlastRadius = def is null or { GateFuseTicks: > 0 } ? 0f : def.BlastRadius;
         HitRadius = def?.HitRadius ?? 0f;
         Position = pos;
         _targetPos = pos;
         _vel = vel;
 
-        // Hull: authored GLB (normalized to the fixed dart length) or the procedural fallback.
-        Node3D hull = LoadHull(def?.ModelName) ?? BuildPlaceholderMesh();
+        float length = def is { ModelSize: > 0f } ? def.ModelSize : DefaultLength;
+
+        // Hull: authored GLB (normalized to its length) or the procedural fallback.
+        Node3D hull = LoadHull(def?.ModelName, length) ?? BuildPlaceholderMesh(length);
         AddChild(hull);
 
         // Rear booster plume tuned from the def's trail knobs. TrailScale sizes the flame, the
@@ -69,7 +72,7 @@ public partial class MissileView : Node3D
         _glow = new EngineGlow
         {
             Name = "EngineGlow",
-            Nozzles = new[] { new Vector3(0f, 0f, -TargetLength * 0.45f) }, // rear face (−Z)
+            Nozzles = new[] { new Vector3(0f, 0f, -length * 0.45f) }, // rear face (−Z)
             NozzleRadius = radius,
             PlumeLength = 2.0f * trailScale,
             LightRange = 6f * trailScale,
@@ -109,26 +112,26 @@ public partial class MissileView : Node3D
 
     // Load `assets/missiles/<name>.glb` normalized to the dart length, or null when it's absent
     // (Initialize then builds the capsule placeholder). Mirrors ShipModelLoader.LoadHull.
-    private static Node3D? LoadHull(string? modelName)
+    private static Node3D? LoadHull(string? modelName, float length)
     {
         if (string.IsNullOrEmpty(modelName))
             return null;
         Node3D? hull = GlbLoader.Load($"res://assets/missiles/{modelName}.glb");
         if (hull == null)
             return null;
-        GlbLoader.NormalizeLongestAxis(hull, TargetLength);
+        GlbLoader.NormalizeLongestAxis(hull, length);
         return hull;
     }
 
     // Procedural fallback: a slim capsule pointing local +Z (the flight-forward axis), self-lit
     // so it reads even with no scene lighting on it.
-    private static MeshInstance3D BuildPlaceholderMesh() =>
+    private static MeshInstance3D BuildPlaceholderMesh(float length) =>
         new()
         {
             Mesh = new CapsuleMesh
             {
                 Radius = 0.16f,
-                Height = TargetLength,
+                Height = length,
                 RadialSegments = 8,
                 Rings = 4,
             },

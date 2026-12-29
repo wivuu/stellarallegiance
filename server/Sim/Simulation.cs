@@ -140,8 +140,8 @@ public sealed partial class Simulation
     // boundary, an ownerless mine), and it is the ONE place kill credit is stamped. Credit only
     // lands on damage that actually reached the HULL: a hit the shield fully absorbs returns early
     // and leaves the previous stamp alone, matching the agreed "damaged the hull" rule. Friendly
-    // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal), so
-    // the self-hit guard below is the only ownership check needed.
+    // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal) but for a gate
+    // bomb's, which passes no attacker at all, so the self-hit guard below is the only ownership check needed.
     //
     // attackerShipId is the SHIP behind it, drones included (0 = none). It feeds the pilot's "who is hurting me
     // most" key and, unlike credit, counts what the shield took too.
@@ -460,6 +460,7 @@ public sealed partial class Simulation
         public uint LastMineTick;
         public uint ChaffWeaponId;
         public uint MineWeaponId;
+        public uint MineCargoId; // the cargo line in the one mine bay (Prox Mine or Mine Pack), like ProbeCargoId
 
         // ---- Recon-probe dispenser state (0 on hulls carrying no probe cargo) — same D6/D9 seam
         // as the chaff/mine ammo above (Simulation.Probes.cs). ----
@@ -1041,7 +1042,7 @@ public sealed partial class Simulation
             // and the tank stays at 0 for the whole load, so the afterburner really does die while
             // the charge is loading. An authored load time of 0 completes in this same tick —
             // byte-identical to the pre-reload "no gap, no AbPower decay" behavior.
-            if (!s.IsPod && stats.MaxFuel > 0f && stats.AbThrust > 0f)
+            if (!s.IsPod && stats.MaxFuel > 0f && stats.AbThrust != 0f)
             {
                 if (
                     s.FuelLoadEndTick == 0
@@ -1100,6 +1101,7 @@ public sealed partial class Simulation
         // Guided missiles: steer + sweep + damage, between Pass A (which may have launched some this
         // tick) and Pass C. A missile launched this tick coasts its first partial segment next tick.
         StepMissiles(tick, dt);
+        StepGateBlasts(tick); // Simulation.Missiles.cs
 
         // Mines: expire/deplete fields + proximity-trigger armed mines against the ship grid.
         StepMines(tick); // Simulation.Mines.cs
@@ -1153,6 +1155,22 @@ public sealed partial class Simulation
                     break;
                 }
             }
+        }
+        // The same for a pod that reaches one of its team's rescue probes.
+        foreach (var probe in _probes)
+        {
+            if (!WeaponDefs[probe.WeaponId].RescuesPods)
+                continue;
+            float reach = RescueRadius + WeaponDefs[probe.WeaponId].HitRadius;
+            foreach (var pod in _order)
+                if (
+                    pod.IsPod
+                    && pod.Alive
+                    && pod.Team == probe.Team
+                    && pod.SectorId == probe.SectorId
+                    && (pod.State.Pos - probe.Pos).LengthSquared() <= reach * reach
+                )
+                    DockShip(pod, tick);
         }
         ApplyStructural();
 
@@ -1673,6 +1691,7 @@ public sealed partial class Simulation
         foreach (var mis in _missiles)
             Events.MissileGone.Add((mis.MissileId, 0, mis.SectorId, mis.Pos));
         _missiles.Clear();
+        _gateBlasts.Clear();
         // Tear down chaff + minefields too (a fresh match starts with none). Flag the change so the
         // hub streams an empty minefield frame and live clients drop any lingering field.
         _chaff.Clear();
@@ -1748,7 +1767,7 @@ public sealed partial class Simulation
         Events.LoadoutsChanged = true;
 
         if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
-            s.MissileAmmo = mw.MagazineSize;
+            s.MissileAmmo = MagazineOf(s, mw);
         // D7: remember what the team paid for this hull (TryReserveSpawn just deducted it) so a
         // voluntary dock can refund it. PIGs/pods never go through here, so they keep PaidCost 0.
         s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
@@ -1882,10 +1901,11 @@ public sealed partial class Simulation
                 s.ChaffAmmo = charges;
                 s.ChaffWeaponId = w.WeaponId;
             }
-            else if (w.Kind == WeaponKind.Mine)
+            else if (w.Kind == WeaponKind.Mine && charges > 0) // like the probes below
             {
                 s.MineAmmo = charges;
                 s.MineWeaponId = w.WeaponId;
+                s.MineCargoId = cargoId;
             }
             else if (w.Kind == WeaponKind.Probe && charges > 0) // an empty line must not unseat the other probe line
             {
@@ -1900,7 +1920,7 @@ public sealed partial class Simulation
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
-    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line: they share a bay), fuel or ammo
+    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line and ONE mine line: each shares a bay), fuel or ammo
     // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
@@ -2017,6 +2037,7 @@ public sealed partial class Simulation
             if (WeaponDefs.TryGetValue(effective[i], out var wm))
                 used += wm.Mass;
         uint probeCargo = 0; // the probe line this request loads: a ship has one probe bay
+        uint mineCargo = 0; // and one mine bay
         foreach (var (cargoId, count) in cargo)
         {
             bool isFuel = _fuelPerCharge.ContainsKey(cargoId);
@@ -2056,6 +2077,15 @@ public sealed partial class Simulation
                         return (null, fallbackCargo, null);
                     }
                     probeCargo = cargoId;
+                }
+                if (disp.Kind == WeaponKind.Mine)
+                {
+                    if (mineCargo != 0 && mineCargo != cargoId)
+                    {
+                        Log.SpawnTwoMineCargoes(_log, mineCargo, cargoId);
+                        return (null, fallbackCargo, null);
+                    }
+                    mineCargo = cargoId;
                 }
             }
             used += count * (_cargoMass.TryGetValue(cargoId, out var m) ? m : 0f);

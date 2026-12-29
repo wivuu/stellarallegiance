@@ -1166,11 +1166,13 @@ public partial class TargetMarkers : Control
         if (Labels == UserPrefs.LabelMode.None)
             return;
         uint? nav = NavGate;
-        foreach (var (pos, dest) in _world.Alephs.Visible())
+        foreach (var (pos, dest, blastIn) in _world.Alephs.Visible())
         {
             string label = Labels == UserPrefs.LabelMode.Target ? "" : _world.SectorName(dest);
             if (dest == nav)
                 label = label.Length == 0 ? "NAV" : $"NAV · {label}";
+            if (blastIn >= 0)
+                label = $"{label}  BLAST {blastIn}".TrimStart(); // a resonator is in it: stay clear
             _mk.Entity(Cam, view, pos, Kind.Aleph, AlephColor, focused: false, friendly: true, label: label);
         }
     }
@@ -1817,7 +1819,7 @@ public partial class TargetMarkers : Control
         if (Waypoint.Sector == _world.ViewSector)
             _mk.WaypointMarker(Cam, view, Waypoint.Pos);
         else if (NavGate is { } gate)
-            foreach (var (pos, dest) in _world.Alephs.Visible())
+            foreach (var (pos, dest, _) in _world.Alephs.Visible())
                 if (dest == gate)
                 {
                     // The gate's own label says NAV, unless labels are off.

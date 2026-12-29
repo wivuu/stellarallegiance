@@ -137,6 +137,7 @@ var sizePins = new (string, int, int)[]
     ("ChaffMessage", ChaffMessage.Size, 28),
     ("RipcordFxMessage", RipcordFxMessage.Size, 19),
     ("SalvageGoneMessage", SalvageGoneMessage.Size, 26),
+    ("GateBlastMessage", GateBlastMessage.Size, 12),
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
     ("PongMessage", PongMessage.Size, 5),
@@ -217,6 +218,7 @@ var idPairs = new (string, byte, byte)[]
     ("Awareness", AwarenessMessage.MsgId, 37),
     ("PilotOrder", PilotOrderMessage.MsgId, 38),
     ("HitBy", HitByMessage.MsgId, 39),
+    ("GateBlast", GateBlastMessage.MsgId, 40),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1209,6 +1211,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.TurretModel == c.TurretModel
                 && a.RipcordMult == c.RipcordMult
                 && a.RipcordCost == c.RipcordCost
+                && a.ModelPose == c.ModelPose
+                && a.MagazineCapacity == c.MagazineCapacity
                 && a.DefenseType == c.DefenseType
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
@@ -1255,6 +1259,9 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.MineSignature == 0f
                 && a.HitPoints == 0f
                 && a.HitRadius == c.HitRadius
+                && a.ModelSize == c.ModelSize
+                && a.GateFuseTicks == c.GateFuseTicks
+                && !a.RescuesPods
                 && a.IgnoreShipVelocity == c.IgnoreShipVelocity
                 && a.MineEndurance == 0f
                 && a.ProbeSignature == 0f
@@ -2327,6 +2334,7 @@ var synthLoadouts = new ShipLoadoutMessage
             TurretWeaponIds = new uint[] { 0, 12 },
             EquipmentIds = new ushort[] { 1, 9, EquipmentDef.NoEquipment },
             ProbeCargoId = 7,
+            MineCargoId = 8,
         },
         // An equipment-only row (default guns, empty hold, no stations) — rides the same record.
         new ShipLoadoutRecord
@@ -2347,6 +2355,7 @@ RoundTrip("ShipLoadout (synthetic)", synthLoadouts.ToBytes(), b => ShipLoadoutMe
             && back.Ships[0].EquipmentIds.SequenceEqual(new ushort[] { 1, 9, EquipmentDef.NoEquipment })
             && back.Ships[0].TurretWeaponIds.SequenceEqual(new uint[] { 0, 12 })
             && back.Ships[0].ProbeCargoId == 7
+            && back.Ships[0].MineCargoId == 8
             && back.Ships[1].ShipId == 2
             && back.Ships[1]
                 .EquipmentIds.SequenceEqual(new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 }),
@@ -2579,6 +2588,14 @@ var synthPilotOrder = new PilotOrderMessage
 RoundTrip("PilotOrder", synthPilotOrder.ToBytes(), b => PilotOrderMessage.Parse(b), v => v.ToBytes());
 var synthHitBy = new HitByMessage { AttackerId = 0x1122334455667788 };
 RoundTrip("HitBy", synthHitBy.ToBytes(), b => HitByMessage.Parse(b), v => v.ToBytes());
+var synthGateBlast = new GateBlastMessage
+{
+    Sector = 3,
+    Pos = new Vec3(100f, -250f, 1000f),
+    Radius = 900,
+    SecondsLeft = 15,
+};
+RoundTrip("GateBlast", synthGateBlast.ToBytes(), b => GateBlastMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -2629,6 +2646,8 @@ var synthDefs = new DefsMessage
             TurretModel = "small-turret",
             RipcordMult = 2f,
             RipcordCost = 25f,
+            ModelPose = "gunship",
+            MagazineCapacity = 12,
             DefenseType = 2,
             Roles = HullRoles.Fighter | HullRoles.ThreatToStation,
             RequiredTechIdx = new ushort[] { 1, 2 },
@@ -2696,6 +2715,9 @@ var synthDefs = new DefsMessage
             ShieldMult = 1f,
             HitPoints = 9f,
             HitRadius = 2f,
+            ModelSize = 3.5f,
+            GateFuseTicks = 450,
+            RescuesPods = true,
             IgnoreShipVelocity = true,
             LaunchCount = 5,
             MineEndurance = 9f,
@@ -2910,7 +2932,8 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Weapons[0].MineSignature == 0f
             && d.Weapons[0]
                 is { HitPoints: 0f, MineEndurance: 0f, LaunchCount: 1, ProbeAmmo: 0, ProbeTargets: ProbeTargets.None }
-            && d.Weapons[0] is { HitRadius: 2f, IgnoreShipVelocity: true }
+            && d.Weapons[0]
+                is { HitRadius: 2f, IgnoreShipVelocity: true, ModelSize: 3.5f, GateFuseTicks: 450, RescuesPods: false }
             && d.Developments[0].Attributes[1].Mult == 0.5f
             && d.Developments[0].Attributes[1].Attr == 7
             && d.Ships[0].Hardpoints[0].Mount == WeaponMountKind.Gun
@@ -3136,6 +3159,7 @@ Golden("ProbeShots.hex", synthProbeShots.ToBytes(), hash: false);
 Golden("Awareness.hex", synthAwareness.ToBytes(), hash: false);
 Golden("PilotOrder.hex", synthPilotOrder.ToBytes(), hash: false);
 Golden("HitBy.hex", synthHitBy.ToBytes(), hash: false);
+Golden("GateBlast.hex", synthGateBlast.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3236,7 +3260,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "36549EEDAD45F109415440B41A409AB2215473EAB4B41941122C08EEF50F697C",
+        ["Defs.sha"] = "C169A657920C1FE92FAFC5343DF29ABB489227ABD82997E622A3D465AC9F7ABF",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3245,7 +3269,7 @@ static class Goldens
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
         ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
-        ["ShipLoadout.sha"] = "21C5652FA593C3C2AC5B244E759FDFCC0EFC7A19B49589BFFD1A63410E2A7918",
+        ["ShipLoadout.sha"] = "7C0E8AD2AEFDA348E2FBF756AA87CCC7DA810A4154E4A1A8E5C0D8DDD703CC66",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",
@@ -3253,6 +3277,7 @@ static class Goldens
         ["PilotOrder.hex"] =
             "26010700000000000000030000000000C84200007AC300007A44140061747461636B2074686520527573742062617365",
         ["HitBy.hex"] = "278877665544332211",
+        ["GateBlast.hex"] = "280300900118FCA00F84030F",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

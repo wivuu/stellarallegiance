@@ -70,6 +70,14 @@ public record Missile : Expendable
     /// <summary>Smoke-trail tint as a 6- or 8-digit hex string (RRGGBB[AA]); parsed to u32 at projection.</summary>
     public string? TrailColor { get; set; }
 
+    /// <summary>Client visual normalization length of the missile model, in u (projected onto WeaponDef.ModelSize).
+    /// 0/omitted keeps the client's default.</summary>
+    public double ModelSize { get; set; }
+
+    /// <summary>Gate bombs only (the <c>warp-bomb-dual</c> ability): seconds from flying into a gate to the blast at
+    /// both of its mouths (projected onto WeaponDef.GateFuseTicks).</summary>
+    public double FuseDelay { get; set; }
+
     /// <summary>True if this missile's warhead applies damage to bases (station siege ordnance).</summary>
     public bool CanDamageBase { get; set; }
 }

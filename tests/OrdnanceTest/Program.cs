@@ -5,6 +5,7 @@
 //   2. Shots that ignore the motion of the ship that fires them.
 //   3. Rocks shot apart, by guns and by missiles.
 //   4. Armed probes: when, at what and how well they shoot, and who gets the kill.
+//   5. The Aleph Resonator: the lock on a gate, the 15 second fuse and the blast at both mouths, which spares nobody.
 // Salvos and missiles that are shot down are in tests/MissileTest, mines that wear out in tests/MineTest.
 using SimServer.Content;
 using SimServer.Sim;
@@ -507,6 +508,121 @@ foreach (float accuracy in new[] { 1f, 0f })
         probe.Exposed && !before && Seen(),
         "with fog on, a probe gives itself away when it shoots",
         $"seen before: {before}, shot: {probe.Exposed}, seen after: {Seen()}"
+    );
+}
+
+// ---- 5. The Aleph Resonator -------------------------------------------------------------------------------------
+{
+    const uint Resonator1 = 49;
+    var sim = Boot(c => c.Start.BaseTechs.Add("resonator-1"));
+    var w = Weapon(sim, Resonator1);
+    var gate = sim.World.Alephs[0];
+    int gates = sim.World.Alephs.Count;
+    Vec3 ahead = gate.Pos + new Vec3(0f, 0f, -150f);
+    var a = Spawn(sim, 1, 0, default, rack: Resonator1);
+    var near = Spawn(sim, 2, 1, default); // an enemy at this mouth
+    var beyond = Spawn(sim, 3, 1, default); // one at the other
+    var away = Spawn(sim, 4, 1, default); // one out of reach
+    var friend = Spawn(sim, 5, 0, default);
+    var far = Spawn(sim, 8, 1, default); // one near the edge
+    float farOut = w.BlastRadius * 0.85f;
+    // A damage upgrade, which must not count.
+    var attrs = Enumerable.Repeat(1f, Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length).ToArray();
+    attrs[(int)Allegiance.Factions.Model.GameAttribute.MissileDamage] = 2f;
+    sim.World.SetTeamAttributes(0, attrs);
+    sim.AttributesEnabled = true;
+    int rocks = sim.World.Asteroids.Count;
+    var all = new[] { near, beyond, away, friend, far };
+    var full = all.Select(s => s.Health).ToArray();
+    var seconds = new List<(uint Sector, byte Left)>();
+    ulong locked = 0;
+    int entered = -1,
+        blew = -1;
+    float[]? before = null;
+    for (int i = 0; i < 900 && blew < 0; i++)
+    {
+        Park(a, ahead, gate.SectorId);
+        Park(friend, ahead + new Vec3(0f, 120f, 0f), gate.SectorId);
+        Park(near, gate.Pos + new Vec3(0f, 200f, 0f), gate.SectorId);
+        Park(beyond, gate.PartnerPos + new Vec3(0f, 200f, 0f), gate.DestSectorId);
+        Park(far, gate.Pos + new Vec3(farOut, 0f, 0f), gate.SectorId);
+        Park(away, gate.Pos + new Vec3(0f, w.BlastRadius + 100f, 0f), gate.SectorId);
+        a.HeldInput = new ShipInputState { Firing2 = a.Locked };
+        if (a.Locked)
+            locked = a.LockTargetId;
+        before = all.Select(s => s.Health).ToArray();
+        sim.Step();
+        seconds.AddRange(sim.Events.GateBlasts.Select(b => (b.sector, b.secondsLeft)));
+        if (entered < 0 && sim.Events.GateBlasts.Count > 0)
+            entered = i;
+        if (sim.Events.GateBlasts.Any(b => b.secondsLeft == 0))
+            blew = i;
+    }
+    Check(
+        locked == GameContent.GateLockId(gate.Id) && a.MissileAmmo == 0,
+        "a resonator locks onto the gate ahead by itself",
+        $"locked {locked:X}, rounds left {a.MissileAmmo}"
+    );
+    Check(
+        blew - entered == 450
+            && before!.SequenceEqual(full)
+            && seconds.Count == 32
+            && seconds
+                .Where(s => s.Sector == gate.DestSectorId)
+                .Select(s => (int)s.Left)
+                .SequenceEqual(Enumerable.Range(0, 16).Reverse()),
+        "15 seconds pass between the missile entering the gate and the blast, counted down at both mouths, and nobody is hurt before",
+        $"entered {entered}, blew {blew}, {seconds.Count} notices, health {string.Join("/", before!)}"
+    );
+    Check(
+        near.Health <= 0f
+            && beyond.Health <= 0f
+            && friend.Health <= 0f
+            && a.Health <= 0f
+            && away.Health == full[2]
+            && sim.World.Alephs.Count == gates,
+        "it destroys everybody at both ends, a friend and its own bomber too, spares a ship out of reach, and leaves the gate open",
+        $"health {string.Join("/", all.Select(s => s.Health))}, gates {sim.World.Alephs.Count}"
+    );
+
+    float size = sim.World.ShipHull(far.Class, false)!.Value.BoundingRadius;
+    var hull = sim.Content.Ships.First(h => h.ClassId == far.Class);
+    float expected = w.BlastPower * WeaponRules.BlastLeft(farOut - size, w.BlastRadius) * w.Against(hull.DefenseType);
+    Check(
+        far.Health > 0f && MathF.Abs(full[4] - far.Health - expected) < 0.5f,
+        $"it fades towards its edge, and damage upgrades don't raise it ({full[4]} -> {far.Health})",
+        $"at {farOut} it took {full[4] - far.Health}, expected {expected}"
+    );
+    Check(
+        all.All(s => s.LastHitByClient < 0),
+        "nobody gets the kills",
+        $"credited to {string.Join("/", all.Select(s => s.LastHitByClient))}"
+    );
+    sim.Step();
+    Check(
+        rocks > 0 && sim.World.Asteroids.Count == rocks,
+        $"it leaves all {rocks} rocks alone",
+        $"{rocks - sim.World.Asteroids.Count} rocks broke"
+    );
+
+    // Something in the way: it is wasted.
+    var b = Spawn(sim, 6, 0, default, rack: Resonator1);
+    var wall = Spawn(sim, 7, 1, default);
+    float whole = wall.Health;
+    int notices = 0;
+    for (int i = 0; i < 700; i++)
+    {
+        Park(b, ahead, gate.SectorId);
+        Park(wall, ahead + new Vec3(0f, 0f, 60f), gate.SectorId);
+        Park(a, new Vec3(0f, 0f, 0f));
+        b.HeldInput = new ShipInputState { Firing2 = b.Locked };
+        sim.Step();
+        notices += sim.Events.GateBlasts.Count;
+    }
+    Check(
+        b.MissileAmmo == 0 && wall.Health == whole && notices == 0,
+        "a ship in its way stops a resonator, unhurt, and no gate blows up",
+        $"rounds {b.MissileAmmo}, the ship lost {whole - wall.Health}, {notices} notices"
     );
 }
 
