@@ -576,6 +576,7 @@ public sealed partial class Simulation
 
     private void KillConstructor(ShipSim s, uint tick)
     {
+        _toRemove.Add(s); // GoneDestroyed → clients play the death blast
         for (int i = 0; i < _constructors.Count; i++)
             if (ReferenceEquals(_constructors[i].Ship, s))
             {
