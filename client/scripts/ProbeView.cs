@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Shared;
 
@@ -9,7 +10,8 @@ using StellarAllegiance.Shared;
 //  probe itself never moves once deployed — the server never sends a new position for it, so unlike
 //  MissileView there's no dead-reckoning/easing here. A soft additive billboard puff (ChaffFx's
 //  team-tinted fallback) covers the rare case the GLB fails to load. A slow self-rotation is purely
-//  cosmetic — it just reads as a live sensor buoy rather than a static prop.
+//  cosmetic — it just reads as a live sensor buoy rather than a static prop. A tower drone does not
+//  spin: it turns to face what it shoots at (Fire) and stays that way.
 // =====================================================================
 public partial class ProbeView : Node3D
 {
@@ -19,6 +21,14 @@ public partial class ProbeView : Node3D
 
     // Slow cosmetic yaw spin (deg/s) so a stationary probe still reads as "alive".
     private const float SpinRateDeg = 12f;
+
+    // How fast a tower comes round to a new target: it closes this share of the angle per second (exponential).
+    private const float TurnRate = 14f;
+
+    private bool _tower;
+    private Quaternion _facing = Quaternion.Identity;
+    private readonly List<Node3D> _muzzles = new();
+    private int _nextMuzzle;
 
     public byte Team { get; private set; }
 
@@ -66,6 +76,10 @@ public partial class ProbeView : Node3D
         Node3D hull = LoadHull(def?.ModelName, team, size);
         AddChild(hull);
         TakeChargeGlow(hull);
+        _tower = def?.IsArmedProbe() ?? false;
+        if (_tower)
+            foreach (Node node in hull.FindChildren("HP_Weapon_*", "Node3D", owned: false))
+                _muzzles.Add((Node3D)node);
     }
 
     private void TakeChargeGlow(Node node)
@@ -83,8 +97,20 @@ public partial class ProbeView : Node3D
             TakeChargeGlow(child);
     }
 
+    // The tower fired along `aim`: turn to it. Returns the muzzle this shot leaves, or `from` if the model has none.
+    public Vector3 Fire(Vector3 aim, Vector3 from)
+    {
+        _facing = ModelGeom.BasisFacingZ(aim).GetRotationQuaternion();
+        return _muzzles.Count == 0 ? from : _muzzles[_nextMuzzle++ % _muzzles.Count].GlobalPosition;
+    }
+
     public override void _Process(double delta)
     {
+        if (_tower)
+        {
+            Quaternion = Quaternion.Slerp(_facing, 1f - Mathf.Exp(-TurnRate * (float)delta)).Normalized();
+            return;
+        }
         RotateY(Mathf.DegToRad(SpinRateDeg) * (float)delta);
     }
 
