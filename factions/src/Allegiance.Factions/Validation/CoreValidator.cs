@@ -71,6 +71,7 @@ public static class CoreValidator
         foreach (var hull in core.Hulls)
         {
             CheckRef(result, hullIds, hull.SuccessorHullId, $"hull '{hull.Id}' successor-hull-id");
+            CheckSuccessors(result, core, hull);
             foreach (var partId in hull.PreferredParts)
                 CheckRef(result, partIds, partId, $"hull '{hull.Id}' preferred-parts");
             foreach (var (slot, allowed) in hull.AllowedParts)
@@ -280,6 +281,33 @@ public static class CoreValidator
             // is a legal authoring choice, anything else is a typo.
             if (hull.CargoCapacity is < 0 or > 255)
                 result.Error($"hull '{hull.Id}' cargo-capacity {hull.CargoCapacity} must be within 0..255.");
+        }
+    }
+
+    // A hull's replacement models: each one must fly, do the same job (or a miner would come back as something that
+    // can't mine), and the chain must end.
+    private static void CheckSuccessors(ValidationResult result, Core core, Hull hull)
+    {
+        const int longest = 8; // ShipClassDef.MaxSuccessors
+        var at = hull;
+        for (int n = 0; core.Hulls.Find(h => h.Id == at.SuccessorHullId) is { } next; n++)
+        {
+            string ctx = $"hull '{hull.Id}' successor-hull-id leads to '{next.Id}'";
+            if (n == longest)
+            {
+                result.Error($"{ctx}: more than {longest} models, or a loop.");
+                return;
+            }
+            if (next.ClassId is null)
+                result.Error($"{ctx}, which has no class-id.");
+            if (
+                next.OreCapacity > 0 != hull.OreCapacity > 0
+                || next.Abilities.Contains(HullAbility.IsBuilder) != hull.Abilities.Contains(HullAbility.IsBuilder)
+            )
+                result.Error(
+                    $"{ctx}, which does another job: a miner is replaced by a miner, a constructor by a constructor."
+                );
+            at = next;
         }
     }
 

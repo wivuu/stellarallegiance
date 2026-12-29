@@ -144,7 +144,7 @@ namespace StellarAllegiance.Shared
                 ValidateVision(d, equipment, errors);
             }
 
-            ValidateWinnable(ships, weaponsById, errors);
+            ValidateWinnable(ships, weaponsById, bases, errors);
 
             // The map seeds a team base + the win condition reads its hull from content, so a bundle
             // must define at least one base.
@@ -517,10 +517,11 @@ namespace StellarAllegiance.Shared
 
         // A base can only take damage from a weapon flagged CanDamageBase, so if no ship's
         // default loadout mounts one, no team can ever reduce the enemy base's health — a match
-        // that can never end.
+        // that can never end. One that only brings down station shields (SRM EMP) doesn't count.
         private static void ValidateWinnable(
             IReadOnlyList<ShipClassDef> ships,
             Dictionary<uint, WeaponDef> weaponsById,
+            IReadOnlyList<BaseDef> bases,
             List<string> errors
         )
         {
@@ -529,7 +530,12 @@ namespace StellarAllegiance.Shared
                 if (ship.Hardpoints is null)
                     continue;
                 foreach (var h in ship.Hardpoints)
-                    if (h.Kind == HardpointKind.Weapon && weaponsById.TryGetValue(h.WeaponId, out var w) && w.CanDamageBase)
+                    if (
+                        h.Kind == HardpointKind.Weapon
+                        && weaponsById.TryGetValue(h.WeaponId, out var w)
+                        && w.CanDamageBase
+                        && (bases.Count == 0 || bases.Any(b => w.Against(b.DefenseType) > 0f))
+                    )
                         return;
             }
             errors.Add(

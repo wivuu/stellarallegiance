@@ -12,8 +12,8 @@ namespace SimServer.Sim;
 //   EnqueueRipcord -> DrainQueues parks the ask on the ship -> InputFor starts it once the controls are
 //   neutral (TryStartRipcord), then flies the countdown (RipcordInput) -> Pass A jumps (TryRipcordJump).
 //
-// Combat drones jump too, on a commander's order (TryDroneRipcord); miners and constructors never do. No draw
-// from _rng anywhere here, so a match in which nobody ripcords is unchanged.
+// Combat drones jump too, on a commander's order (TryDroneRipcord); miners and constructors by themselves
+// (Simulation.UtilityRipcord.cs). No draw from _rng anywhere here, so a match in which nobody ripcords is unchanged.
 public sealed partial class Simulation
 {
     // Test kill-switch (the ShieldsEnabled precedent); world.yaml `ripcord.enabled` is the server's own.

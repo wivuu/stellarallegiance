@@ -1361,6 +1361,48 @@ Check(
     $"rng seeds 1 and 2 launched from {launchedFrom.Count} door(s); pick two that differ"
 );
 
+// ---- 17a. A better model: the miner in flight keeps its hull until it docks, and comes out as the new one. ----
+{
+    var w = MakeWorld(90210, FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f));
+    var sim = new Simulation(w, content);
+    sim.StartMatch();
+    byte Class(string name) => content.Ships.First(s => s.Name == name).ClassId;
+    byte first = Class("Miner"),
+        enh = Class("Enh Miner"),
+        adv = Class("Adv Miner");
+    Check(
+        sim.BestHullOf(0, first) == first && sim.BestHullOf(0, FlightModel.ClassScout) == FlightModel.ClassScout,
+        "with nothing researched a miner is a Miner, and a Scout has no better model",
+        $"best miner {sim.BestHullOf(0, first)}"
+    );
+    var flown = new List<byte>(); // each hull the miner launched in
+    for (int i = 0; i < LoopTicks && flown.Count < 2; i++)
+    {
+        bool wasDocked = sim.MinerSlotsView()[0].Ship is null;
+        sim.Step();
+        if (sim.MinerSlotsView()[0].Ship is not { } ship)
+            continue;
+        if (wasDocked)
+            flown.Add(ship.Class);
+        w.TeamStates[0].UnlockedClasses.Add(enh); // the research lands while it is out
+        if (ship.Class != flown[^1])
+            flown.Add(255); // changed in flight
+    }
+    Check(
+        flown.SequenceEqual([first, enh]),
+        "a miner takes the new model when it docks, not before",
+        $"launched as [{string.Join(",", flown)}], expected [{first},{enh}]"
+    );
+    w.TeamStates[0].UnlockedClasses.Add(adv);
+    byte best = sim.BestHullOf(0, first);
+    w.TeamStates[0].UnlockedClasses.Remove(enh);
+    Check(
+        best == adv && sim.BestHullOf(0, first) == adv && sim.BestHullOf(1, first) == first,
+        "the furthest model wins, also past one the team can't build, and only for its own team",
+        $"best {best}, without the middle one {sim.BestHullOf(0, first)}, the other team {sim.BestHullOf(1, first)}"
+    );
+}
+
 // ---- 17b. MiningYield: the same load of ore pays more. ----
 {
     // Credits for the first load brought home.

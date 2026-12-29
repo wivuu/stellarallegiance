@@ -55,8 +55,7 @@ stations:
   # ONLY by researching dev-upgrade-garrison at its garrison (upgrade-scope: single), which swaps the
   # hosting garrison's type in place. Same mesh/radius as the garrison and it
   # KEEPS `start`, so it remains the headquarters.
-  # required-techs is the tier gate the dev grants (garrison-str); it grants nothing new of its own —
-  # dev-minigun-3 keys off the garrison-str tech directly.
+  # required-techs is the tier gate the dev grants (garrison-str); it grants nothing new of its own.
   - id: garrison-str
     name: Garrison (Str)
     base-type-id: 4
@@ -267,5 +266,51 @@ stations:
     required-techs: [ripcord-1]
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # Expansion Complex — the interceptor and mining base. Built like the Supremacy, on a Uranium asteroid.
+  - id: expansion
+    name: Expansion Complex
+    base-type-id: 9
+    class: mining
+    model-name: ic_expansion   # res://assets/bases/ic_expansion.glb
+    description: "Interceptor and mining hub — unlocks better interceptors, troop transports and mining research."
+    radius: 62.6         # half the mesh's 125.2 length
+    max-armor: 1333      # IGC 13333 x0.1 kept-magnitude
+    armor-regen: 2.7
+    max-shield: 667
+    shield-regen: 6.6
+    defense-type-armor: station
+    defense-type-shield: station-shield
+    vision-sphere-radius: 2400
+    radar-signature: 2.0
+    price: 600
+    income: 0
+    align-time-seconds: 5
+    build-time-seconds: 50
+    build-on-rock-class: uranium
+    research-slots: 2
+    abilities: [restart, land, repair, capture, flag]
+    required-capabilities: [base]
+    granted-techs: [expansion-1, research-base]
+    successor-station-id: expansion-adv   # dev-upgrade-expansion swaps this base to Adv Expansion
+
+  # Adv Expansion Complex — the upgraded tier on the same mesh, reached only by dev-upgrade-expansion.
+  - id: expansion-adv
+    name: Adv Expansion Complex
+    base-type-id: 10
+    class: mining
+    model-name: ic_expansion
+    description: "Advanced interceptor and mining hub — the Hvy Interceptor, the Hvy Troop Transport and the top mining research."
+    radius: 62.6
+    max-armor: 2000      # IGC 20000 x0.1
+    armor-regen: 4
+    max-shield: 1000
+    shield-regen: 10
+    defense-type-armor: station
+    defense-type-shield: station-shield
+    vision-sphere-radius: 3000
+    radar-signature: 2.0
+    research-slots: 2
+    abilities: [restart, land, repair, capture, flag]
+    required-techs: [expansion-adv]
 
   # ---- Tactical (#140, ac_20.igc) ----

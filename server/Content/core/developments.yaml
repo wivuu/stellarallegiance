@@ -5,9 +5,7 @@
 # APPEND ONLY: a development's position is its index on the wire and in the tests.
 #
 # Iron Coalition weapon/hull research (ac_20.igc). Prices are IGC ×0.06; build-times are
-# scaled in line with the existing dev magnitudes (150→30s, 300→60s, 600→120s). Research homing
-# (plan Adaptation §1): the IGC Expansion base is absent from the slice, so Mini-Gun tiers home at the
-# Garrison — Mini-Gun 2 needs only `base` (researchable at start), Mini-Gun 3 behind garrison-str.
+# scaled in line with the existing dev magnitudes (150→30s, 300→60s, 600→120s).
 # Gat/AutoCan 2 require supremacy-1, Gat/AutoCan 3 require supremacy-adv (granted by the Supremacy
 # base tiers in Phase 3/4) — until then those tiers show truthfully LOCKED.
 developments:
@@ -47,7 +45,7 @@ developments:
     required-techs: [supremacy-adv, gat-2]
     granted-techs: [gat-3]
 
-  # ---- PW Mini-Gun line (homed at the Garrison: tier 2 needs only `base`, tier 3 behind garrison-str) ----
+  # ---- PW Mini-Gun line (at the Expansion: tier 2 behind expansion-1, tier 3 behind expansion-adv) ----
   - id: dev-minigun-2
     name: PW Mini-Gun 2
     description: "Uprate the Mini-Gun line to tier 2."
@@ -55,7 +53,7 @@ developments:
     price: 300
     build-time-seconds: 60
     tech-only: true
-    required-capabilities: [base]
+    required-techs: [expansion-1]
     granted-techs: [minigun-2]
   - id: dev-minigun-3
     name: PW Mini-Gun 3
@@ -64,7 +62,7 @@ developments:
     price: 300
     build-time-seconds: 60
     tech-only: true
-    required-techs: [garrison-str, minigun-2]
+    required-techs: [expansion-adv, minigun-2]
     granted-techs: [minigun-3]
 
   # ---- PW AutoCan line (tier 2 behind supremacy-1, tier 3 behind supremacy-adv + autocan-2) ----
@@ -94,7 +92,7 @@ developments:
   # one of these at a base that isn't the from-type of its chain.
   - id: dev-upgrade-garrison
     name: Upgrade Garrison
-    description: "Structurally reinforce this garrison — more armor, same headquarters role. Unlocks the top Mini-Gun tier."
+    description: "Structurally reinforce this garrison — more armor, same headquarters role. Opens the Gunship, the Hvy Bomber and the best miners and constructors."
     group: UPGRADES
     price: 720
     build-time-seconds: 144
@@ -123,8 +121,8 @@ developments:
     required-techs: [shipyard-1, medium-class, research-base]
     granted-techs: [heavy-class, shipyard-dry]   # unlocks heavy hulls AND upgrades the shipyard tier
 
-  # ---- ER Nanite line (Phase 5, healing gun) — homed at the Garrison like the Mini-Gun line: tier 2
-  # needs only `base` (researchable from match start), tier 3 behind garrison-str. Authored at the VERY
+  # ---- ER Nanite line (Phase 5, healing gun) — homed at the Garrison: tier 2
+  # needs only `base` (researchable from match start), tier 3 behind garrison-str and any research base. Authored at the VERY
   # END (indices 10/11) so the Phase-2/4 weapon + station-upgrade dev wire indices above stay stable
   # (StrategyTest drives research ops by dev index). ----
   - id: dev-nanite-2
@@ -143,7 +141,7 @@ developments:
     price: 300
     build-time-seconds: 60
     tech-only: true
-    required-techs: [garrison-str, nanite-2]
+    required-techs: [garrison-str, nanite-2, research-base]
     granted-techs: [nanite-3]
 
   # ---- Outpost upgrade (station upgrade, single-scope). Appended at the VERY END so every dev wire
@@ -166,9 +164,7 @@ developments:
   # (indices 13-26) so every dev wire index above stays stable (StrategyTest drives research ops by
   # dev index). All group: WEAPONS, tech-only, each granting its same-named tech. Missiles/chaff/
   # probes price 150cr/30s, mines 300cr/60s (IGC 2500/5000 x0.06, matching the gun-dev price points).
-  # Research homing (missile/anti-base lines are IGC-faithful at Supremacy; mine/chaff are re-homed
-  # to the Garrison — same precedent as the Mini-Gun line — because the IGC Expansion base that hosts
-  # them in the original game is absent from this slice). ----
+  # Missiles, anti-base and probes are researched at the Supremacy, mines at the Expansion, chaff at the Garrison. ----
   - id: dev-seeker-2
     name: MRM Seeker 2
     description: "Uprate the MRM Seeker line to tier 2."
@@ -248,7 +244,7 @@ developments:
     price: 300
     build-time-seconds: 60
     tech-only: true
-    required-capabilities: [base]
+    required-techs: [expansion-1]
     granted-techs: [mine-2]
   - id: dev-mine-3
     name: Prox Mine 3
@@ -257,7 +253,7 @@ developments:
     price: 300
     build-time-seconds: 60
     tech-only: true
-    required-techs: [garrison-str, mine-2]
+    required-techs: [expansion-adv, mine-2]
     granted-techs: [mine-3]
   - id: dev-chaff-2
     name: Counter 2
@@ -428,8 +424,7 @@ developments:
   # `attributes:` multiply what every ship, station and shot of the team already has, and tiers stack: two
   # +10% tiers = +21%. Not tech-only: a finished boost is remembered as such, not read off its techs, and
   # tier 2 grants none. Tier 1 opens with the base, tier 2 with its Adv upgrade.
-  # These are the Supremacy ones. Expansion's and Tactical's wait for those stations: authored now they would
-  # sit locked under the Garrison.
+  # These are the Supremacy ones; each research base's own are in its section below.
   - id: dev-missile-damage-1
     name: Missile Damage 1
     description: "Improve missile damage by 10%."
@@ -694,6 +689,239 @@ developments:
     granted-techs: [retro-booster]
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # Price = IGC × 0.06, build time = price ÷ 5 seconds. A development runs at the station that grants the first of
+  # its required techs with a station of its own, so the better miners, constructors and the Hvy Scout (Garrison
+  # (Str) first) stay at the Garrison.
+  - id: dev-upgrade-expansion
+    name: Upgrade Expansion
+    description: "Advance this Expansion Complex to its top tier — opens the Hvy Interceptor, the Hvy Troop Transport and the top interceptor research."
+    group: UPGRADES
+    price: 1800
+    build-time-seconds: 360
+    tech-only: true
+    upgrade-scope: single
+    required-techs: [expansion-1]
+    granted-techs: [expansion-adv]
+  - id: dev-hvy-scout
+    name: Hvy Scout
+    description: "Certify the toughest scout, with the longest eyes and quick-loading missiles."
+    group: SHIPS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [garrison-str, adv-scout, research-base]
+    granted-techs: [hvy-scout]
+  - id: dev-hvy-troop-transport
+    name: Hvy Troop Transport
+    description: "Certify the armored transport whose troops take enemy stations."
+    group: SHIPS
+    price: 900
+    build-time-seconds: 180
+    tech-only: true
+    required-techs: [expansion-adv]
+    granted-techs: [hvy-troop-transport]
+  # Replacements: the team's miners and constructors come out as the best model it has (successor-hull-id, hulls.yaml).
+  - id: dev-enh-miner
+    name: Enh Miner
+    description: "Replace your miners with a tougher, faster and quieter model."
+    group: SHIPS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [enh-miner]
+  - id: dev-adv-miner
+    name: Adv Miner
+    description: "Replace your miners with the toughest, fastest and quietest model."
+    group: SHIPS
+    price: 450
+    build-time-seconds: 90
+    tech-only: true
+    required-techs: [garrison-str, enh-miner]
+    granted-techs: [adv-miner]
+  - id: dev-enh-constructor
+    name: Enh Constructor
+    description: "Replace your constructors with a tougher, faster and quieter model."
+    group: SHIPS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-capabilities: [base]
+    granted-techs: [enh-constructor]
+  - id: dev-adv-constructor
+    name: Adv Constructor
+    description: "Replace your constructors with the toughest, fastest and quietest model."
+    group: SHIPS
+    price: 450
+    build-time-seconds: 90
+    tech-only: true
+    required-techs: [garrison-str, enh-constructor]
+    granted-techs: [adv-constructor]
+  - id: dev-emp-cannon-1
+    name: PW EMP Cannon 1
+    description: "Certify a cannon for interceptors and the Hvy Troop Transport whose shots burst on shields."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [expansion-1]
+    granted-techs: [emp-cannon-1]
+  - id: dev-emp-cannon-2
+    name: PW EMP Cannon 2
+    description: "Uprate the EMP Cannon to tier 2."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [expansion-adv, emp-cannon-1]
+    granted-techs: [emp-cannon-2]
+  - id: dev-srm-emp
+    name: SRM EMP
+    description: "Certify the missile that strips a shield in one hit, for bombers and the Hvy Troop Transport."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [expansion-adv]
+    granted-techs: [srm-emp]
+  - id: dev-pulse-probe-1
+    name: Pulse Probe 1
+    description: "Certify a probe for interceptors that shows a whole sector for a few seconds."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [expansion-1]
+    granted-techs: [pulse-probe-1]
+  - id: dev-pulse-probe-2
+    name: Pulse Probe 2
+    description: "Uprate the Pulse Probe to tier 2 — it lasts longer."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [expansion-adv, pulse-probe-1]
+    granted-techs: [pulse-probe-2]
+  # Enhancements: like the Supremacy's above.
+  - id: dev-mining-rate-1
+    name: Faster He3 1
+    description: "Mine helium-3 10% faster."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [mining-rate-1]
+    attributes: { mining-rate: 1.1 }
+  - id: dev-mining-rate-2
+    name: Faster He3 2
+    description: "Mine helium-3 10% faster."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, mining-rate-1]
+    attributes: { mining-rate: 1.1 }
+  - id: dev-mining-yield-1
+    name: He3 Yield 1
+    description: "Earn 10% more from helium-3."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [mining-yield-1]
+    attributes: { mining-yield: 1.1 }
+  - id: dev-mining-yield-2
+    name: He3 Yield 2
+    description: "Earn 10% more from helium-3."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, mining-yield-1]
+    attributes: { mining-yield: 1.1 }
+  - id: dev-gun-range-1
+    name: PW Range 1
+    description: "Improve the range of guns that use ammo by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [gun-range-1]
+    attributes: { ammo-speed: 1.1 }
+  - id: dev-gun-range-2
+    name: PW Range 2
+    description: "Improve the range of guns that use ammo by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, gun-range-1]
+    attributes: { ammo-speed: 1.1 }
+  - id: dev-gun-damage-1
+    name: PW&EW Damage 1
+    description: "Improve gun damage by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [gun-damage-1]
+    attributes: { gun-damage: 1.1 }
+  - id: dev-gun-damage-2
+    name: PW&EW Damage 2
+    description: "Improve gun damage by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, gun-damage-1]
+    attributes: { gun-damage: 1.1 }
+  - id: dev-ship-acceleration-1
+    name: Ship Acceleration 1
+    description: "Improve ship acceleration by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [ship-acceleration-1]
+    attributes: { thrust: 1.1 }
+  - id: dev-ship-acceleration-2
+    name: Ship Acceleration 2
+    description: "Improve ship acceleration by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, ship-acceleration-1]
+    attributes: { thrust: 1.1 }
+  - id: dev-ship-signature-1
+    name: Ship Signature 1
+    description: "Cut the distance your ships and stations are seen from by 9%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [ship-signature-1]
+    attributes: { signature: 1.1 }
+  - id: dev-ship-signature-2
+    name: Ship Signature 2
+    description: "Cut the distance your ships and stations are seen from by 9%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, ship-signature-1]
+    attributes: { signature: 1.1 }
+  - id: dev-station-defense-1
+    name: Station Defense 1
+    description: "Improve station hulls, shields and repairs by 10%."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [expansion-1]
+    granted-techs: [station-defense-1]
+    attributes: { max-armor-station: 1.1, armor-regeneration-station: 1.1, max-shield-station: 1.1, shield-regeneration-station: 1.1 }
+  - id: dev-station-defense-2
+    name: Station Defense 2
+    description: "Improve station hulls, shields and repairs by 10%."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [expansion-adv, station-defense-1]
+    attributes: { max-armor-station: 1.1, armor-regeneration-station: 1.1, max-shield-station: 1.1, shield-regeneration-station: 1.1 }
 
   # ---- Tactical (#140, ac_20.igc) ----
 

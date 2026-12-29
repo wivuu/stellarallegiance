@@ -51,6 +51,10 @@ table blindly after edits):
 | 97/98/99 | hvy-counter dispensers 1/2/3 (cargo-id 25; only hulls that accept `hvy-counter` stock them, and they share the one chaff bay with the Counter) | launchers | 0 |
 | 46/47 | mine-pack dispensers (cargo-id 8; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
 | 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers | launchers | 0 |
+| 52/53 | PW EMP Cannon 1/2 — hurts shields, not hulls; explodes (`blast-power`) | weapons | 1 |
+| 54 | SRM EMP — bombers and the Hvy Troop Transport | launchers | 4 |
+| 55/56/57 · 58/59/60 | quick-load Seeker / Dumbfire 1/2/3 — the Hvy Scout only | launchers | 4 |
+| 61/62 | pulse-probe dispensers (cargo-id 10, `mount-family: pulse-probe`) — Interceptor and Hvy Interceptor only | launchers | 0 |
 | 34 | ripcord-probe dispenser (cargo-id 7; shares the one probe bay with the EWS line, and must stay listed AFTER it, because the first probe launcher names the default line) | launchers | 0 |
 
 Tier-2/3 ids (18–32) are the appended higher tiers of each line, chained via
@@ -152,6 +156,9 @@ part's `EquipmentId` is its position in that order — append within a section, 
   (so the default is always buildable the moment the hull is — a research-locked preferred part is
   skipped, never handed out free). A researched tier then migrates that default live at spawn — no
   YAML change needed when a new tier lands.
+- **A default GUN or rack may be locked.** One the team hasn't researched (and the hull itself doesn't require) launches
+  as an empty mount and fills by itself once it is (`WeaponTier.DefaultLocked`, server and hangar). The Hvy Troop
+  Transport's EMP weapons are the stock case.
 - **No payload cost, but it weighs.** Equipment never counts against `payload-capacity`; its `mass` does
   add to the ship's flight mass (with guns, missiles and packs), × world.yaml `load-mass-scale`.
 - **Energy + ammo pools** are hull fields, not equipment: `max-energy`/`energy-recharge-rate`
@@ -198,9 +205,10 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruis
 
 - **Capturing** (GLOSSARY "Station Shields, Repair & Capture"): a hull with `abilities: [can-capture]` takes an enemy
   station by docking while its shield is under 10%. Give a weapon a `station-shield` value in `damage.yaml` and
-  `can-damage-base` if it is meant to bring those shields down.
+  `can-damage-base` if it is meant to bring those shields down. The Hvy Troop Transport is the hull; its SRM EMP
+  (`emp`: 0 against the hull, 0.29 against the shield) is the weapon.
 - **Win condition** (`shared/ContentValidator.cs` ~L330-348): at least one hull's *default* loadout must
-  mount a `can-damage-base` weapon, else "bases can never be destroyed, matches can never end" and
+  mount a `can-damage-base` weapon that hurts a station's hull, else "bases can never be destroyed, matches can never end" and
   boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5) and **Hvy Bomber** (id 10), and
   the **Rail Gun** (id 33), mounted by the **Devastator**, and the **Tactical Nuke** (id 95), mounted by the **Frigate** and the **Cruiser**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
@@ -241,8 +249,10 @@ unlock) — this gates WHERE, not WHETHER.
 
 A hull's `ripcord-multiplier` scales its ripcord countdown: `ripcord.base-delay-seconds` (world.yaml, 10 s) × hull ×
 target ÷ team attribute. Omitted = 1. Stock values are Allegiance's per-hull seconds ÷ 10: scout and bomber 1.0, enh
-fighter 0.9, adv fighter 0.8, devastator and cruiser 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod, frigate, assault ship), and
-authoring both fails boot. GLOSSARY "Ripcord".
+fighter 0.9, adv fighter 0.8, devastator and cruiser 2.0. `abilities: [no-ripcord]` forbids the jump (the interceptors, pod,
+frigate, assault ship), and authoring both fails boot. Miners and constructors have 3.0 and jump to stations by themselves. GLOSSARY "Ripcord".
+
+`successor-hull-id` replaces a miner or constructor with a better model once it is researched. GLOSSARY "Replacement Models".
 
 `ripcord-cost` is the energy a jump takes out of a ripcord PROBE, by hull size (scout 25, enh fighter 35, adv fighter 40,
 bomber 60, devastator and cruiser 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a

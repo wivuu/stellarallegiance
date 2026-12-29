@@ -554,6 +554,12 @@ public partial class BuildTab : Control
             "An autonomous mining drone. It prospects your team's sectors for "
                 + "helium-3, harvests it, and offloads at a friendly base as team credits. A destroyed "
                 + "drone is not replaced automatically — buy another."
+                + (
+                    miner != null
+                    && _defs.TryGetShipDef(_defs.BestHullOf(team, miner.ClassId, _world.TeamState), out var model)
+                        ? $" Launches as: {model.Name}."
+                        : ""
+                )
         );
         int orderSec = miner?.OrderTimeSeconds ?? 0;
         _detail.SetMeta(
