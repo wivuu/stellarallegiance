@@ -123,9 +123,10 @@ public sealed partial class Simulation
         return found;
     }
 
-    // ---- Gate blasts (the Aleph Resonator) ----
+    // ---- Gate blasts (the Aleph Resonators) ----
 
-    // A gate a resonator has flown into: at AtTick both of its mouths blow up. The gate itself stays open throughout.
+    // A gate a resonator has flown into: at AtTick both of its mouths blow up, or only the far one
+    // (WeaponDef.GateFarOnly). The gate itself stays open throughout.
     private readonly record struct GateBlast(uint AtTick, World.Gate Gate, WeaponDef Weapon, byte Team);
 
     private readonly List<GateBlast> _gateBlasts = new();
@@ -139,7 +140,8 @@ public sealed partial class Simulation
             bool due = tick >= b.AtTick;
             if (!due && (b.AtTick - tick) % FlightModel.TickRate != 0)
                 continue;
-            Mouth(b.Gate.SectorId, b.Gate.Pos);
+            if (!b.Weapon.GateFarOnly)
+                Mouth(b.Gate.SectorId, b.Gate.Pos);
             Mouth(b.Gate.DestSectorId, b.Gate.PartnerPos);
             if (due)
                 _gateBlasts.RemoveAt(i--);

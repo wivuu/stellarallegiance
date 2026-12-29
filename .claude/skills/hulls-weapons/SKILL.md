@@ -37,13 +37,13 @@ table blindly after edits):
 | 12/13/14 | PW AutoCan 1/2/3 — heavy assault gun | weapons | 1 |
 | 15/16/17 | ER Nanite 1/2/3 — the **healing** gun | weapons | 2 |
 | 3/18/19 | MRM Seeker 1/2/3 | launchers | 4 |
-| 4/20/21 | MRM Quickfire 1/2/3 | launchers | 2 |
+| 4/20/21 | SRM Quickfire 1/2/3 (ids `mrm-quickfire-*`) | launchers | 2 |
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
 | 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo) | launchers | 0 |
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
-| 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM Aleph Resonator 1/2/3 | launchers | see file |
+| 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side / 2-Side 2 Resonator | launchers | see file |
 | 46/47 | mine-pack dispensers (cargo-id 8; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
 | 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers | launchers | 0 |
 | 34 | ripcord-probe dispenser (cargo-id 7; shares the one probe bay with the EWS line, and must stay listed AFTER it, because the first probe launcher names the default line) | launchers | 0 |
@@ -117,11 +117,11 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Mechanic | Keys | File |
 |----------|------|------|
 | Gun shot that explodes (EMP Cannon, SkyCap) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
-| Shot that ignores its ship's speed (Disruptor, Sniper, Galvonic) | `ignore-ship-velocity: true` | projectiles |
+| Shot that ignores its ship's speed (no stock gun does) | `ignore-ship-velocity: true` | projectiles |
 | Salvo (Killer Swarm) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
-| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: 20 hit points, siege missiles 40) | expendables |
+| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles) | expendables |
 | Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
-| Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
+| Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` (both mouths blow up) or `[warp-bomb-single]` (only the far one) + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
 | Probe that takes in pods (Rescue Probe) | `abilities: [rescue]` | expendables |
 | Probe that shoots (tower drones) | `projectile-id`, `burst-time`, `accuracy`, `dispersion`, `ammo` (-1 = endless), `arm-delay`, `abilities: [shoot-ships, shoot-missiles, shoot-stations, shoot-only-target]`; the projectile needs `speed` and `lifespan` | expendables, projectiles |
 
@@ -154,7 +154,7 @@ part's `EquipmentId` is its position in that order — append within a section, 
   otherwise.
 - **Per-shot costs on `weapons.yaml`**: `ammo-per-shot` (u16) and/or `energy-per-shot` (float) per
   gun. Keep Allegiance's drain PER SECOND at our cadence: `cost = IGC cost × fire-interval-ticks ÷
-  (20 × IGC dtimeBurst)`, rounded UP to a whole round for ammo. A shot the ship's pools can't cover
+  (30 × IGC dtimeBurst)`, rounded to a whole round for ammo. A shot the ship's pools can't cover
   doesn't fire and doesn't stamp cooldown — CoreValidator/ContentValidator refuse a default loadout
   whose cheapest gun can't afford one shot from a full pool on its hull.
 - **REMOVED / tombstoned hull keys** — `shield-capacity`/`-recharge`/`-delay` and

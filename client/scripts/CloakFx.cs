@@ -33,7 +33,7 @@ public static class CloakFx
     private static readonly StringName TintParam = "tint";
 
     // Transparency at a FULL (1.0) cloaked fraction: the own ship stays readable to its chase cam,
-    // other viewers see it ghost further. A part's MaxCloaking scales both (Sig Cloak 1 = 0.625).
+    // other viewers see it ghost further. A part's MaxCloaking scales both (Sig Cloak 1 = 0.4).
     public const float OwnMaxTransparency = 0.75f;
     public const float OtherMaxTransparency = 0.85f;
 

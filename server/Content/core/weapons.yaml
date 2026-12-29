@@ -9,15 +9,15 @@
 # ammo packs in the hold (expendables.yaml), the energy pool recharges over time. Per-shot costs keep
 # Allegiance's drain PER SECOND at our cadence (our guns fire at half the IGC rate, see below):
 #   cost = IGC cost × fire-interval-ticks ÷ (30 × IGC dtimeBurst), rounded to a whole round.
-#   Gat 1 × 6 ÷ (30 × 0.100) = 2 exactly; Mini-Gun 1 × 5 ÷ (30 × 0.080) = 2.08 → 2 (Mini-Gun 2's
-#   0.078 burst: 2.14 → 2); AutoCan 1 × 5 ÷ (30 × 0.083) = 2.01 → 2 — the rounding makes the Mini-Gun
-#   4-6% thriftier than Allegiance. ER Nanite 30 energy × 15 ÷ (30 × 0.25) = 60.
+#   Gat 1 × 6 ÷ (30 × 0.100) = 2 exactly; Mini-Gun 1 × 5 ÷ (30 × 0.080) = 2.08 → 2; AutoCan
+#   1 × 5 ÷ (30 × 0.083) = 2.01 → 2 — the rounding makes the Mini-Gun 4% thriftier than Allegiance.
+#   ER Nanite 30 energy × 15 ÷ (30 × 0.25) = 60.
 # The core `reload-time` field here is IGC dtimeReady and is NOT read at runtime (fire-interval-ticks
 # supersedes it), and the RELOAD mechanic — the time to pull a charge out of the hold — is authored as
 # `load-time` on the EXPENDABLES a launcher carries (expendables.yaml). ContentValidator refuses to
 # boot a bolt weapon that somehow reaches the sim with a load time.
 #
-# Iron Coalition gun line (Phase 2, PCore014.igc). Three tiered lines share the gun weapon-id space
+# Iron Coalition gun line (ac_20.igc). Three tiered lines share the gun weapon-id space
 # with the launchers (launchers.yaml claims 3–8):
 #   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
 #   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, homed at the Garrison
@@ -77,7 +77,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
     fire-interval-ticks: 6
-    projectile-life-ticks: 30
+    projectile-life-ticks: 28   # a faster bolt, the same reach
     projectile-id: gat-bolt-3
     model-name: gat-gun
     required-capabilities: [base]
@@ -103,7 +103,7 @@ weapons:
     weapon-id: 10
     mass: 1
     mount-family: mini-gun
-    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.078) = 2.14, rounded
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
     projectile-life-ticks: 24
@@ -173,7 +173,7 @@ weapons:
 
   # ---- ER Nanite 1/2/3 (weapon-ids 15/16/17) — the HEALING gun (IGC partMask 0x2) ----
   # is-healing: a bolt striking a SAME-team ship restores hull only (clamp to max, shields untouched);
-  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 → fire-interval-ticks 15. Only
+  # an enemy hit is a no-op. IGC mass 2, dtimeBurst 0.25 / 0.225 / 0.20 → fire-interval-ticks 15 / 14 / 12. Only
   # the Scout's mounts take it (IGC 0x3), and its authored default stays the Gat gun. Tier 2/3 gate on research.
   - id: nanite-1
     name: ER Nanite 1
@@ -195,9 +195,9 @@ weapons:
     weapon-id: 16
     mass: 2
     mount-family: nanite
-    energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
+    energy-per-shot: 62.2 # IGC 30 × 14 ÷ (30 × 0.225) — 133 energy/s
     dispersion: 0.005
-    fire-interval-ticks: 15
+    fire-interval-ticks: 14
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-2
     model-name: nanite
@@ -211,9 +211,9 @@ weapons:
     weapon-id: 17
     mass: 2
     mount-family: nanite
-    energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
+    energy-per-shot: 60   # IGC 30 × 12 ÷ (30 × 0.20) — 150 energy/s
     dispersion: 0.005
-    fire-interval-ticks: 15
+    fire-interval-ticks: 12
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-3
     model-name: nanite
@@ -308,7 +308,7 @@ weapons:
     weapon-id: 39
     mass: 1
     mount-family: mini-autocan
-    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
     fire-interval-ticks: 5
     projectile-life-ticks: 30
@@ -322,7 +322,7 @@ weapons:
     weapon-id: 40
     mass: 1
     mount-family: mini-autocan
-    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
     fire-interval-ticks: 5
     projectile-life-ticks: 30
@@ -337,7 +337,7 @@ weapons:
     weapon-id: 41
     mass: 1
     mount-family: mini-autocan
-    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
     fire-interval-ticks: 5
     projectile-life-ticks: 30

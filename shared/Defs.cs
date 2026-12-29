@@ -630,10 +630,14 @@ namespace StellarAllegiance.Shared
         [WireIgnore]
         public ProbeTargets ProbeTargets;
 
-        // Gate bombs (the Aleph Resonator): sim ticks from flying into a gate to the blast at both of its mouths, with
+        // Gate bombs (the Aleph Resonators): sim ticks from flying into a gate to the blast at its mouths, with
         // this def's BlastPower and BlastRadius. It harms nothing else it hits, and locks onto gates only. 0 = an
         // ordinary missile.
         public uint GateFuseTicks;
+
+        // ... and whether only the far mouth blows up (the 1-Side Resonator), not the one it flew into.
+        [WireIgnore]
+        public bool GateFarOnly;
 
         // Probe dispensers: the probe takes in its own team's escape pods.
         [WireIgnore]

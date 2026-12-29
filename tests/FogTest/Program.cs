@@ -321,7 +321,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     // dust-buried ship drops BELOW the MinMult floor (the rails bound the loudness terms, not the
     // cloak), a full-cloak level hides exactly its fraction, and firing does not break the cloak — the
     // fire boost still multiplies, the cloak then hides its share of the louder signature.
-    const float cloakMax = 0.625f; // Sig Cloak 1's max-cloaking (any 0 < c < 1 would do)
+    const float cloakMax = 0.4f; // Sig Cloak 1's max-cloaking (any 0 < c < 1 would do)
     Check(
         Close(SignatureModel.Compute(At(cloak: cloakMax), neutral), 2f * (1f - cloakMax)),
         "a full cloak hides exactly its fraction of the signature",

@@ -175,13 +175,13 @@ var scout = stock.Hulls.Single(h => h.Id == "scout");
 Check(
     scout.ClassId == 0
         && scout.Mass == 48
-        && scout.Speed == 173.3
+        && scout.Speed == 133.3
         && scout.Thrust == 30
         && scout.MaxTurnRates.Yaw == 50
         && scout.ArmorHitPoints == 69
         && scout.DriftYawDeg == 5
         && scout.StrafeThrustMultiplier == 0.5
-        && scout.ReverseThrustMultiplier == 0.25,
+        && scout.ReverseThrustMultiplier == 0.5,
     "stock scout carries derived + extend flight fields (Iron Coalition)",
     $"stock scout fields wrong (class {scout.ClassId}, mass {scout.Mass}, speed {scout.Speed}, drift {scout.DriftYawDeg})"
 );
@@ -211,7 +211,7 @@ Check(
 );
 
 // Phase 6: the live faction IS Iron Coalition, carrying the 8-multiplier GAS block (kebab-case
-// GameAttribute keys) imported from PCore014.igc + the ×0.875 economy modifier.
+// GameAttribute keys) imported from the core + the ×0.875 economy modifier.
 var ironFaction = stock.Factions.Single();
 var ga = ironFaction.BaseAttributes;
 Check(
@@ -286,7 +286,7 @@ Check(
 // Booster fuel: the tank (max-fuel, IGC 17) and the dock-only recharge bind onto the fighter hull;
 // the drain moved to the afterburner PART, so the old hull keys stay unauthored (null tombstones).
 Check(
-    fighter.MaxFuel == 17
+    fighter.MaxFuel == 13
         && fighter.AbFuelRecharge == 0
         && stock.Hulls.All(h =>
             h.AbAccel is null
@@ -297,7 +297,7 @@ Check(
             && h.ShieldRecharge is null
             && h.ShieldDelay is null
         ),
-    "stock fighter carries its tank (max-fuel 17, ab-fuel-recharge 0) and no hull authors a moved shield/boost key",
+    "stock fighter carries its tank (max-fuel 13, ab-fuel-recharge 0) and no hull authors a moved shield/boost key",
     $"stock fighter fuel wrong (max {fighter.MaxFuel}, recharge {fighter.AbFuelRecharge}) or a tombstone key is authored"
 );
 
@@ -313,8 +313,8 @@ Check(
         && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
-        && booster1 is { MaxThrust: 1320, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
-        && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.625, OnRate: 0.25, OffRate: 0.25, Mass: 3 }
+        && booster1 is { MaxThrust: 1080, FuelConsumption: 0.9999, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
+        && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.4, OnRate: 0.15, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
     "stock equipment catalog: 9 shields, 8 afterburners, 3 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
     $"stock equipment wrong (shields {stock.Shields.Count}, afterburners {stock.Afterburners.Count}, cloaks {stock.Cloaks.Count})"
@@ -362,10 +362,12 @@ Check(
             || w.Id.StartsWith("autocan-")
             || w.Id.StartsWith("mini-ac-")
         )
-        .All(w => w.AmmoPerShot == 2 && w.EnergyPerShot == 0)
-        && stock.Weapons.Where(w => w.Id.StartsWith("nanite-")).All(w => w.EnergyPerShot == 60 && w.AmmoPerShot == 0)
+        .All(w => w.AmmoPerShot == (w.Id.StartsWith("mini-ac-") ? 4 : 2) && w.EnergyPerShot == 0)
+        && stock
+            .Weapons.Where(w => w.Id.StartsWith("nanite-"))
+            .All(w => w.EnergyPerShot == (w.Id == "nanite-2" ? 62.2 : 60) && w.AmmoPerShot == 0)
         && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 12,
-    "stock guns carry per-shot costs (12 ammo guns at 2 rounds, 3 ER Nanites at 60 energy)",
+    "stock guns carry per-shot costs (9 ammo guns at 2 rounds, 3 Mini-ACs at 4, 3 ER Nanites at 60 / 62.2 / 60 energy)",
     $"stock gun costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.Id}:{w.AmmoPerShot}/{w.EnergyPerShot}"))}])"
 );
 var seeker = stock.Missiles.Single(m => m.Id == "mrm-seeker-1");
@@ -388,7 +390,7 @@ Check(
         && seeker.Acceleration == 40
         && seeker.MaxSpeed == 220
         && seeker.TurnRate == 80
-        && seeker.LockTime == 2.0
+        && seeker.LockTime == 0.75
         && seeker.LockAngle == 0.5
         && seeker.MaxLock == 1200
         && seeker.Power == 45
@@ -449,15 +451,15 @@ Check(
     $"stock anti-base-rack-1 wrong (weapon-id {torpedoRack.WeaponId}, amount {torpedoRack.Amount}, fire {torpedoRack.FireIntervalTicks}, expendable {torpedoRack.ExpendableId})"
 );
 
-// MRM Quickfire 1 (weapon-id 4 rack, the dart-rack analog): fast, weak, barely tracks; mass drops
+// SRM Quickfire 1 (weapon-id 4 rack, the dart-rack analog): fast, weak, barely tracks; mass drops
 // 3->2 and the rack keeps its harasser numbers (Iron ordnance import D5).
 var quickfire = stock.Missiles.Single(m => m.Id == "mrm-quickfire-1");
 Check(
     quickfire.Mass == 3
         && quickfire.InitialSpeed == 180
         && quickfire.TurnRate == 120
-        && quickfire.LockTime == 0.25
-        && quickfire.Power == 30
+        && quickfire.LockTime == 0.15
+        && quickfire.Power == 22.5
         && quickfire.ModelName == "mrm-quickfire",
     "stock mrm-quickfire-1 carries its fast/weak/barely-tracking harasser stats",
     $"mrm-quickfire-1 wrong (mass {quickfire.Mass}, speed {quickfire.InitialSpeed}, turn {quickfire.TurnRate}, lock {quickfire.LockTime}, power {quickfire.Power}, model {quickfire.ModelName})"
@@ -478,7 +480,7 @@ var mine = stock.Mines.Single(m => m.Id == "prox-mine-1");
 Check(
     mine.CargoId == 2
         && mine.Mass == 1
-        && mine.Power == 60
+        && mine.Power == 49
         && mine.CloudRadius == 80
         && mine.CloudCount == 64
         && mine.ArmDelay == 1
@@ -544,7 +546,7 @@ var devGuns = devastator.Hardpoints.Where(hp => hp.Kind == RuntimeHardpointKind.
 Check(
     devastator.ClassId == 7
         && devastator.ModelName == "ic_devastator"
-        && devastator.ArmorHitPoints == 1200
+        && devastator.ArmorHitPoints == 857
         && devGuns.SequenceEqual(new uint?[] { 33, null, null, null })
         && devastator.RequiredTechs.Contains("shipyard-1")
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),

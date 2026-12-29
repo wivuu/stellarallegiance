@@ -312,10 +312,10 @@ public enum ExpendableAbility
     /// <summary>Can capture (not just damage) its target.</summary>
     Capture,
 
-    /// <summary>Requires two cooperating warp-bombers to detonate.</summary>
+    /// <summary>A gate bomb: some seconds after it flies into a gate, both of its mouths blow up.</summary>
     WarpBombDual,
 
-    /// <summary>Can be warp-bombed by a single ship.</summary>
+    /// <summary>A gate bomb that blows up only the far mouth of the gate it flies into.</summary>
     WarpBombSingle,
 
     /// <summary>Has a short ready/arm time before it can be used again.</summary>

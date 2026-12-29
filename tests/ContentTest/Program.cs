@@ -48,7 +48,7 @@ Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle 
 // 2a. The loader maps fields correctly (guards a mis-mapped/swapped key).
 var scout = stock.Ships.First(s => s.ClassId == FlightModel.ClassScout);
 Check(
-    scout.MaxSpeed == 173.3f && scout.Mass == 48f && scout.MaxHull == 69f,
+    scout.MaxSpeed == 133.3f && scout.Mass == 48f && scout.MaxHull == 69f,
     "loader parsed scout flight stats (Iron Coalition)",
     $"scout stats wrong (speed {scout.MaxSpeed}, mass {scout.Mass}, hull {scout.MaxHull})"
 );
@@ -282,7 +282,7 @@ Check(
         && seekerW.Mass == 4f
         && seekerW.FireIntervalTicks == 45
         && seekerW.MagazineSize == 6
-        && seekerW.LockTicks == 60
+        && seekerW.LockTicks == 22
         && seekerW.LockAngleRad == 0.5f
         && seekerW.LockRange == 1200f
         && seekerW.MissileAccel == 40f
@@ -330,7 +330,7 @@ Check(
         && mineW.MineCloudCount == 64
         && mineW.MineArmTicks == 30
         && mineW.MineCloudRadius == 80f
-        && mineW.BlastPower == 60f
+        && mineW.BlastPower == 49f
         && mineW.ProjectileLifeTicks == 450
         && mineW.MineEndurance == 300f
         && mineW.CargoId == 2
@@ -531,8 +531,8 @@ float DefaultBoosterDrain(ShipClassDef h) =>
         : 0f;
 var fighter = stock.Ships.First(s => s.ClassId == FlightModel.ClassFighter);
 Check(
-    fighter.MaxFuel == 17f && fighter.AbFuelRecharge == 0f && DefaultBoosterDrain(fighter) == 1.2221f,
-    "loader projected fighter tank (IGC 17, dock-only) + default Booster 1 drain (1.2221/s)",
+    fighter.MaxFuel == 13f && fighter.AbFuelRecharge == 0f && DefaultBoosterDrain(fighter) == 0.9999f,
+    "loader projected fighter tank (IGC 13, dock-only) + default Booster 1 drain (0.9999/s)",
     $"fighter fuel wrong (max {fighter.MaxFuel}, drain {DefaultBoosterDrain(fighter)}, recharge {fighter.AbFuelRecharge})"
 );
 Check(
@@ -551,8 +551,8 @@ Check(
 // authored default hold carries the 2-pod fuel reserve (cargo-id 5) alongside the decoys.
 var interceptor = stock.Ships.First(s => s.ClassId == 3);
 Check(
-    interceptor.MaxFuel == 13f && DefaultBoosterDrain(interceptor) == 1.2221f && interceptor.AbFuelRecharge == 0f,
-    "loader projected interceptor booster fuel (IGC tank 13 / Booster 1 drain 1.2221 / dock-only)",
+    interceptor.MaxFuel == 13f && DefaultBoosterDrain(interceptor) == 0.9999f && interceptor.AbFuelRecharge == 0f,
+    "loader projected interceptor booster fuel (IGC tank 13 / Booster 1 drain 0.9999 / dock-only)",
     $"interceptor fuel wrong (max {interceptor.MaxFuel}, drain {DefaultBoosterDrain(interceptor)}, recharge {interceptor.AbFuelRecharge})"
 );
 Check(
@@ -761,9 +761,9 @@ Check(
     );
     var plain = stock.Weapons;
     Check(
-        plain.All(w => w.LaunchCount == 1 && w.IgnoreShipVelocity == w.Name.StartsWith("EW ") && !w.IsArmedProbe())
+        plain.All(w => w.LaunchCount == 1 && !w.IgnoreShipVelocity && !w.IsArmedProbe())
             && plain.Where(w => w.Kind is WeaponKind.Bolt or WeaponKind.Beam).All(w => !w.Explodes()),
-        "no stock weapon has any of it yet, but for the EW guns' shots",
+        "no stock weapon has any of it yet",
         "a stock weapon explodes, fires a salvo, ignores its ship's speed or is an armed probe"
     );
     Directory.Delete(copy, recursive: true);
@@ -938,7 +938,7 @@ Check(
 var boosts = new (string id, string attrs)[]
 {
     ("missile-damage", "22x1.1"),
-    ("ripcord-speed", "20x1.15"),
+    ("ripcord-speed", "20x1.1"),
     ("ship-hull", "8x1.1"),
     ("ship-sensors", "11x1.1"),
     ("ship-shield", "9x1.1 10x1.1"),
@@ -1078,8 +1078,8 @@ Check(
     }
     string delays = string.Join(" ", new byte[] { 0, 1, 6, 2, 7 }.Select(Delays));
     Check(
-        delays == "10/15 9/13.5 8/12 10/15 20/30",
-        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 9/13.5, adv fighter 8/12, devastator 20/30",
+        delays == "10/15 8.5/12.8 7/10.5 10/15 20/30",
+        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 8.5/12.8, adv fighter 7/10.5, devastator 20/30",
         $"ripcord delays wrong [{delays}]"
     );
     Check(
@@ -1306,25 +1306,25 @@ Check(
 var booster1 = eq[9];
 var hvyBooster = eq[15];
 Check(
-    Near(booster1.AbThrust, 1100 * 1.2)
-        && Near(booster1.FuelDrain, 0.001111 * 1100)
+    Near(booster1.AbThrust, 900 * 1.2)
+        && Near(booster1.FuelDrain, 0.001111 * 900)
         && booster1.AbOnRate == 0.5f
         && booster1.AbOffRate == 2f
         && booster1.ModelName == "booster"
-        && Near(hvyBooster.AbThrust, 2000 * 1.2)
-        && Near(hvyBooster.FuelDrain, 0.0014 * 2000)
-        && hvyBooster.AbOnRate == 1f
+        && Near(hvyBooster.AbThrust, 1350 * 1.2)
+        && Near(hvyBooster.FuelDrain, 0.0007 * 1350)
+        && hvyBooster.AbOnRate == 0.5f
         && Near(eq[CrsBooster].AbThrust, 750 * 1.2)
         && eq[CrsBooster].AbOnRate == 0.25f
         && eq.Skip(9).Take(7).All(e => e.MaxStrength == 0f && e.RegenRate == 0f && e.EnergyDrain == 0f),
-    "equipment afterburners: max-thrust = IGC × 1.2 (Booster 1 1320, Hvy 2400), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
+    "equipment afterburners: max-thrust = IGC × 1.2 (Booster 1 1080, Hvy 1620), fuel/s = IGC coefficient × maxThrust (1, 0.945), IGC spool rates",
     $"booster stats wrong (b1 {booster1.AbThrust}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbThrust}/{hvyBooster.FuelDrain})"
 );
 var sigCloak = eq[17];
 Check(
     sigCloak.EnergyDrain == 115f
-        && sigCloak.MaxCloaking == 0.625f
-        && sigCloak.OnRate == 0.25f
+        && sigCloak.MaxCloaking == 0.4f
+        && sigCloak.OnRate == 0.15f
         && sigCloak.OffRate == 0.25f
         && sigCloak.Mass == 3f
         && sigCloak.ModelName == "sig-cloak"
@@ -1332,7 +1332,7 @@ Check(
         && sigCloak.SucceededById == NoEq
         && sigCloak.MaxStrength == 0f
         && sigCloak.AbThrust == 0f,
-    "Sig Cloak 1: 115 energy/s, max-cloaking 0.625, 0.25/s ramps, mass 3, no tech gate, top tier",
+    "Sig Cloak 1: 115 energy/s, max-cloaking 0.4, ramps 0.15/s up and 0.25/s down, mass 3, no tech gate, top tier",
     $"cloak stats wrong (drain {sigCloak.EnergyDrain}, max {sigCloak.MaxCloaking}, on/off {sigCloak.OnRate}/{sigCloak.OffRate})"
 );
 Check(
@@ -1406,7 +1406,7 @@ HullEquipment(
     1200f,
     60f,
     720,
-    17f
+    13f
 );
 
 // The Adv Fighter PREFERS the Hvy Booster (IGC order) but that part is research-locked behind a tech
@@ -1419,31 +1419,31 @@ HullEquipment(
     1500f,
     90f,
     1020,
-    20f
+    13f
 );
 HullEquipment(2, "Bomber", new ushort[] { 3, 4, 5 }, new ushort[] { 3, NoEq, NoEq }, 1500f, 90f, 1440, 0f);
-HullEquipment(7, "Devastator", new ushort[] { 6, 7, 8 }, new ushort[] { 6, NoEq, NoEq }, 2500f, 100f, 3600, 0f);
+HullEquipment(7, "Devastator", new ushort[] { 6, 7, 8 }, new ushort[] { 6, NoEq, NoEq }, 2500f, 100f, 2888, 0f);
 HullEquipment(4, "Miner", new ushort[] { 3, 4, 5 }, new ushort[] { 3, NoEq, NoEq }, 0f, 0f, 0, 0f);
 HullEquipment(5, "Constructor", new ushort[] { 3, 4, 5 }, new ushort[] { 3, NoEq, NoEq }, 0f, 0f, 0, 0f);
 HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushort>(), 0f, 0f, 0, 0f);
 
 // Gun per-shot costs (IGC drain per second at our cadence): the Gat / Mini-Gun / AutoCan lines draw 2
-// rounds per shot, the ER Nanite line 60 energy, the Rail Gun 250 (the Devastator's own recharge); racks and dispensers never draw either.
+// rounds per shot, the ER Nanite line 60 energy (62.2 for tier 2), the Rail Gun 250 (the Devastator's own recharge); racks and dispensers never draw either.
 Check(
     new uint[] { 0, 1, 2, 9, 10, 11, 12, 13, 14 }.All(id =>
         stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 2, EnergyPerShot: 0f }
     )
         && new uint[] { 15, 16, 17 }.All(id =>
-            stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 0, EnergyPerShot: 60f }
+            stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 0 } w && w.EnergyPerShot == (id == 16 ? 62.2f : 60f)
         )
         && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 250f }
         && stock.Weapons.Where(w => !w.Kind.IsGun()).All(w => w.AmmoPerShot == 0 && w.EnergyPerShot == 0f),
-    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 energy, Rail Gun 250; launchers 0)",
+    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 / 62.2 / 60 energy, Rail Gun 250; launchers 0)",
     $"per-shot costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.WeaponId}:{w.AmmoPerShot}a/{w.EnergyPerShot}e"))}])"
 );
 
 // Equipment research: 12 tech-only EQUIPMENT devs appended at 27-38, each granting its same-named
-// tech (Lrg Shields cost 300, the rest 150; build-time = price ÷ 5).
+// tech (Lrg Shields cost 225, the rest 150; build-time = price ÷ 5).
 var equipDevs = stock.Developments.Skip(27).Take(12).ToList();
 string[] equipDevIds =
 {
@@ -1466,11 +1466,11 @@ Check(
             d.Group == "EQUIPMENT"
             && d.TechOnly
             && d.BuildTimeSeconds * 5 == d.Price
-            && d.Price == (d.Id.StartsWith("dev-lrg-") ? 300 : 150)
+            && d.Price == (d.Id.StartsWith("dev-lrg-") ? 225 : 150)
             && d.GrantedTechIdx.Length == 1
             && stock.Techs[d.GrantedTechIdx[0]].Id == d.Id["dev-".Length..]
         ),
-    "equipment research appended at dev 27-38 (group EQUIPMENT, tech-only, 150/30s — Large Shields 300/60s — each granting its same-named tech)",
+    "equipment research appended at dev 27-38 (group EQUIPMENT, tech-only, 150/30s — Large Shields 225/45s — each granting its same-named tech)",
     $"equipment developments wrong ([{string.Join(",", equipDevs.Select(d => $"{d.Id}:{d.Price}/{d.BuildTimeSeconds}"))}])"
 );
 

@@ -461,10 +461,12 @@ public static class CoreValidator
                     );
                 if (missile.ModelSize < 0)
                     result.Error($"{ctx} missile '{missile.Id}' model-size must not be negative.");
-                bool gateBomb = missile.Abilities.Contains(ExpendableAbility.WarpBombDual);
+                bool gateBomb =
+                    missile.Abilities.Contains(ExpendableAbility.WarpBombDual)
+                    || missile.Abilities.Contains(ExpendableAbility.WarpBombSingle);
                 if (gateBomb ? !(missile.FuseDelay > 0 && missile.FuseDelay <= 255) : missile.FuseDelay != 0)
                     result.Error(
-                        $"{ctx} missile '{missile.Id}' fuse-delay {missile.FuseDelay} is wrong: 0 to 255 seconds, above 0, with the warp-bomb-dual ability, and none without it."
+                        $"{ctx} missile '{missile.Id}' fuse-delay {missile.FuseDelay} is wrong: 0 to 255 seconds, above 0, with the warp-bomb-dual or warp-bomb-single ability, and none without them."
                     );
                 if (missile.DirectHitMultiplier <= 0)
                     result.Error($"{ctx} missile '{missile.Id}' needs direct-hit-multiplier > 0.");

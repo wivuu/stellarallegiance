@@ -646,8 +646,8 @@ public static class FactionsContentProjection
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
             def.ModelName = m.ModelName ?? "";
             def.ModelSize = (float)m.ModelSize;
-            if (m.Abilities.Contains(Factions.ExpendableAbility.WarpBombDual))
-                def.GateFuseTicks = (uint)Math.Round(m.FuseDelay * FlightModel.TickRate);
+            def.GateFuseTicks = (uint)Math.Round(m.FuseDelay * FlightModel.TickRate); // CoreValidator: gate bombs only
+            def.GateFarOnly = m.Abilities.Contains(Factions.ExpendableAbility.WarpBombSingle);
             def.TrailLifetime = (float)m.TrailLifetime;
             def.TrailScale = (float)m.TrailScale;
             def.TrailColor = ParseColor(m.TrailColor);

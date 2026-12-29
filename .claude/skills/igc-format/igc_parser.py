@@ -507,7 +507,7 @@ def iron_slice_report(data):
     print("--- MISSILES ---")
     for name in ['SRM Dumbfire 1','SRM Dumbfire 2','SRM Dumbfire 3',
                  'MRM Seeker 1','MRM Seeker 2','MRM Seeker 3',
-                 'MRM Quickfire 1','MRM Quickfire 2','MRM Quickfire 3',
+                 'SRM Quickfire 1','SRM Quickfire 2','SRM Quickfire 3',  # 'MRM Quickfire' in PCore014
                  'SRM Anti-Base 1','SRM Anti-Base 2','SRM Anti-Base 3']:
         o=_pick(r['missiles'], name)
         if not o: print(f"  {name!r}: NOT FOUND in Iron roster"); continue

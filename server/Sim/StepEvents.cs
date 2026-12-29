@@ -30,7 +30,7 @@ public sealed class StepEvents
     // A ripcord's two flashes, where the ship left and where it appeared (phase = RipcordFxMessage.Phase*).
     public readonly List<(ulong shipId, byte team, uint sector, Vec3 pos, byte phase)> RipcordFx = new();
 
-    // Mouths of a gate a resonator is about to blow up, told once a second (secondsLeft 0 = it just did).
+    // Gate mouths a resonator is about to blow up, told once a second (secondsLeft 0 = it just did).
     public readonly List<(uint sector, Vec3 pos, float radius, byte secondsLeft)> GateBlasts = new();
 
     // Single mines that popped: per-mine FX + aliveMask reconcile.

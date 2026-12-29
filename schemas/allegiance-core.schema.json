@@ -2255,7 +2255,7 @@
           },
           "fuse-delay": {
             "type": "number",
-            "description": "Gate bombs only (the warp-bomb-dual ability): seconds from flying into a gate to the blast at both of its mouths (projected onto WeaponDef.GateFuseTicks)."
+            "description": "Gate bombs only (the warp-bomb-dual and warp-bomb-single abilities): seconds from flying into a gate to the blast (projected onto WeaponDef.GateFuseTicks)."
           },
           "can-damage-base": {
             "type": "boolean",

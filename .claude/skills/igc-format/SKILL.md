@@ -7,7 +7,8 @@ description: "Read, decode, and reason about Allegiance binary static-core files
 
 An `.igc` static core is Allegiance's **compiled game database**: every faction, ship, part,
 station, tech/development, drone, and expendable, packed as **raw memcpy'd MSVC C-structs**.
-There is no SQL/XML in the repo — only the compiled binary + the C++ loader. Cores are in
+There is no SQL/XML in the repo — only the compiled binary + the C++ loader. **Our stats come from `ac_20.igc`**
+(`pick-assets/ac_20.igc`, gitignored; the same file as Allegiance's `artwork-full/ac_20.igc`). Cores are in
 `artwork-full/*.igc` (canonical default: `static_core.igc`, `#define IGC_STATIC_CORE_FILENAME`).
 The struct definitions are the ground truth in `src/Igc/igc.h`; the loader is
 `src/Igc/missionigc.cpp`. See also `FACTION-AND-TECH-TREE-FORMAT.md` in the repo root.

@@ -983,7 +983,7 @@ public partial class ShipLoadout : Control
     }
 
     // The equipped-slot row's and arsenal row's stat line, one format per slot kind — e.g.
-    // "STR 51 · REGEN 0.69/s · DELAY 0s", "THRUST 1320 · FUEL 1.22/s", "CLOAK 62% · DRAIN 115/s".
+    // "STR 51 · REGEN 0.69/s · DELAY 0s", "THRUST 1080 · FUEL 1/s", "CLOAK 40% · DRAIN 115/s".
     private static string EquipmentStatLine(EquipmentDef e) =>
         e.Slot switch
         {

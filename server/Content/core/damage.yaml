@@ -13,7 +13,7 @@
 # number of 0 stops the hit at the shield. A healing gun's repairs scale by the hull's number too. Collisions
 # and the sector boundary have no damage type.
 #
-# The numbers are Allegiance's own (PCore014.igc constants record; the comment on each row gives the IGC damage
+# The numbers are Allegiance's own (ac_20.igc constants record; the comment on each row gives the IGC damage
 # type), except `station`: that is IGC ÷ 10, because our stations carry a tenth of the IGC armor (stations.yaml).
 # Left out because nothing here uses them: IGC's light and ultralight stations and station shields.
 # Rows for weapons we don't have yet are here so that adding one is only a matter of naming its row.
@@ -31,18 +31,18 @@ defense-types:
 
 damage-types:
   # ---- Guns ----
-  - { id: gat,       versus: { medium: 0.75, heavy: 0.75, super-heavy: 0.5, utility: 0.5, station: 0, ship-shield: 0.5, large-shield: 0.5, asteroid: 0 } }     # IGC 2: PW Gat Gun
-  - { id: mini-gun,  versus: { medium: 0.7, heavy: 0.5, super-heavy: 0.25, utility: 0.22, station: 0, ship-shield: 0.5, large-shield: 0.5, asteroid: 0 } }     # IGC 5: PW Mini-Gun
+  - { id: gat,       versus: { medium: 0.75, heavy: 0.75, super-heavy: 0.5, utility: 0.4, station: 0, ship-shield: 0.5, large-shield: 0.5, asteroid: 0 } }     # IGC 2: PW Gat Gun
+  - { id: mini-gun,  versus: { medium: 0.7, heavy: 0.5, super-heavy: 0.4, utility: 0.25, station: 0, ship-shield: 0.5, large-shield: 0.5, asteroid: 0 } }     # IGC 5: PW Mini-Gun; also the EW Sniper
   - { id: autocan,   versus: { medium: 0.85, heavy: 0.5, super-heavy: 0.25, utility: 0.5, station: 0, ship-shield: 0.75, large-shield: 0.75, asteroid: 0 } }   # IGC 11: PW AutoCan, SkyCap
-  - { id: nanite,    versus: { heavy: 0.75, super-heavy: 0.75, utility: 1.1, station: 0.1, asteroid: 0 } }                                                     # IGC 10: ER Nanite (repairs)
+  - { id: nanite,    versus: { heavy: 1.1, super-heavy: 1.2, utility: 1.1, station: 0.1, asteroid: 0 } }                                                     # IGC 10: ER Nanite (repairs)
   - { id: utility-cannon, versus: { medium: 0.5, heavy: 0.5, super-heavy: 0.25, utility: 2, station: 0, large-shield: 0.75, asteroid: 0 } }                    # IGC 1: EW Utl Cannon
-  - { id: disruptor, versus: { medium: 1.6, heavy: 4, super-heavy: 4, utility: 0.5, station: 0, ship-shield: 3, large-shield: 3, asteroid: 0 } }               # IGC 3: Disruptor; also the LRM Killer and Killer Swarm
+  - { id: disruptor, versus: { medium: 1.6, heavy: 3, super-heavy: 3, utility: 0.5, station: 0, ship-shield: 3, large-shield: 3, asteroid: 0 } }               # IGC 3: Disruptor; also the LRM Killer and Killer Swarm
   - { id: galvonic,  versus: { medium: 1.5, heavy: 4, super-heavy: 4, utility: 0.5, station: 0, ship-shield: 3, large-shield: 3 } }                            # IGC 7: Galvonic Blaster
   - { id: skyrip,    versus: { heavy: 2.5, super-heavy: 2, station: 0.1, ship-shield: 1.5, large-shield: 1.5 } }                                               # IGC 15: SkyRip
 
   # ---- Missiles ----
-  - { id: warhead,   versus: { heavy: 1.33, utility: 0.5, station: 0, asteroid: 0 } }                                                                          # IGC 4: Seeker, Dumbfire, Hunter, Hunter Killer, Torpedo; also the EW Sniper
-  - { id: quickfire, versus: { medium: 0.85, heavy: 0.25, super-heavy: 0.25, utility: 0.25, station: 0, ship-shield: 0.5, large-shield: 0.25, asteroid: 0 } }  # IGC 14: MRM Quickfire
+  - { id: warhead,   versus: { heavy: 1.33, utility: 0.5, station: 0, asteroid: 0 } }                                                                          # IGC 4: Seeker, Dumbfire, Hunter, Hunter Killer, Torpedo
+  - { id: quickfire, versus: { medium: 0.85, heavy: 0.25, super-heavy: 0.25, utility: 0.25, station: 0, ship-shield: 0.5, large-shield: 0.25, asteroid: 0 } }  # IGC 14: SRM Quickfire
   - { id: resonator, versus: { medium: 1.5, heavy: 4, super-heavy: 4, utility: 0.5, station: 0, ship-shield: 3, large-shield: 0.94, asteroid: 0 } }            # IGC 6: Aleph Resonator (IGC 4 against "(Lt)" stations, which nothing here is)
   - { id: anti-base, versus: {} }                                                                                                                              # IGC 8: Anti-Base, Nuke, Cruise (10 against stations = 1 here)
   - { id: seismic,   versus: { station: 0.1, asteroid: 15 } }                                                                                                  # IGC 9: Seismic

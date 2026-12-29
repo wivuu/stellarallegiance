@@ -223,7 +223,7 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     uint sec = sim.World.Bases.First(b => b.Team == 0).SectorId;
     Spawn(sim, 1, cls: FlightModel.ClassFighter);
     int fighter = TicksToJump(sim, 1, Sector, sec);
-    Check(fighter == 270, "an Enh Fighter (0.9) takes 9 s", $"fighter took {fighter} ticks");
+    Check(fighter == 255, "an Enh Fighter (0.85) takes 8.5 s", $"fighter took {fighter} ticks");
 
     var at = new Vec3(0f, 5000f, 0f);
     sim.World.CreateBase(0, Receiver, 500, at);

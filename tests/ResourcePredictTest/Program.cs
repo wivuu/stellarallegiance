@@ -41,7 +41,7 @@
 //
 // Content facts (server/Content/core, Iron Coalition — team attributes ON, so MaxEnergy is ×1.2): Scout
 // (cls 0) one PW Gat Gun (2 ammo/shot every 4 ticks), MaxAmmo 960, energy 1200 +60/s, a cloak slot
-// (Sig Cloak 1: 115 energy/s, max 0.625); Enh Fighter (cls 1) three Gats + an empty rack mount; Bomber
+// (Sig Cloak 1: 115 energy/s, max 0.4); Enh Fighter (cls 1) three Gats + an empty rack mount; Bomber
 // (cls 2) two Gats + two AutoCans + a rack, two crew stations (Gats); ER Nanite 1 = weapon-id 15 (60
 // energy/shot every 10 ticks). Every rule input is read from the content or the wire, never hardcoded.
 

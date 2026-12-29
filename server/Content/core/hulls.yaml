@@ -3,7 +3,7 @@
 #   strafe/reverse-thrust-multiplier→side/back-mult. class-id, drift-*-deg, ab-fuel-recharge, and
 #   hardpoints are explicit runtime extensions.
 #
-#   Iron Coalition combat roster (Phase 2, PCore014.igc). Flight stats are the --iron-slice
+#   Iron Coalition combat roster (ac_20.igc). Flight stats are the --iron-slice
 #   anchor-translation (plan Adaptation §3): IGC Enh Fighter ↔ our fighter (mass ×1.2, speed ×0.8333,
 #   thrust ÷ IGC mass, hitPoints ×0.342857). side/back-mult come straight from IGC. The resource pools —
 #   max-energy / energy-recharge-rate / max-ammo / max-fuel — are raw IGC values (the per-shot gun costs
@@ -89,16 +89,16 @@ hulls:
     model-length: 4.0   # 5.5 × 10.9/14.9 (IGC length ratio)
     class-id: 0
     mass: 48
-    speed: 173.3
+    speed: 133.3
     thrust: 30   # IGC thrust ÷ IGC mass, as on every hull: 1200 ÷ 40
     max-turn-rates: { yaw: 50, pitch: 50, roll: 50 }
     strafe-thrust-multiplier: 0.5   # IGC sideMult
-    reverse-thrust-multiplier: 0.25 # IGC backMult
+    reverse-thrust-multiplier: 0.5  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
     armor-hit-points: 69
     defense-type: light
-    max-fuel: 4                 # IGC; feeds only the Retro Booster (~2.3 s)
+    max-fuel: 4                 # IGC; feeds only the Retro Booster (~4.6 s)
     ab-fuel-recharge: 0         # dock-only
     max-energy: 1200            # IGC; ×1.2 Iron = 1440 — feeds an ER Nanite and the cloak
     energy-recharge-rate: 60    # IGC, per second
@@ -150,7 +150,7 @@ hulls:
     reverse-thrust-multiplier: 1.0  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
-    max-fuel: 13          # IGC; 13 ÷ 1.2221 ≈ 10.6 s on Booster 1 (≈ 59 s on the frugal Lt Booster 1)
+    max-fuel: 13          # IGC; 13 s on Booster 1 (≈ 59 s on the frugal Lt Booster 1)
     ab-fuel-recharge: 0   # dock-only: no in-flight regen — spent tank reloads from fuel pods or relaunch
     armor-hit-points: 206
     defense-type: medium
@@ -199,7 +199,7 @@ hulls:
     reverse-thrust-multiplier: 0.85  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
-    max-fuel: 17          # IGC; 17 ÷ 1.2221 ≈ 13.9 s on Booster 1
+    max-fuel: 13          # IGC; 13 s on Booster 1
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 120
     defense-type: light
@@ -217,7 +217,7 @@ hulls:
     price: 200
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
-    ripcord-multiplier: 0.9   # IGC ripcord time 9 s
+    ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
     abilities: [is-fighter]
     required-capabilities: [base]
@@ -250,11 +250,11 @@ hulls:
     speed: 100
     thrust: 25
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
-    strafe-thrust-multiplier: 1.0   # IGC sideMult
+    strafe-thrust-multiplier: 0.85  # IGC sideMult
     reverse-thrust-multiplier: 1.0  # IGC backMult
     drift-yaw-deg: 5
     drift-pitch-deg: 5
-    max-fuel: 20          # IGC; 20 ÷ 1.2221 ≈ 16.4 s on Booster 1 (≈ 7.1 s on the Hvy Booster)
+    max-fuel: 13          # IGC; 13 s on Booster 1 (≈ 13.8 s on the Hvy Booster)
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 154
     defense-type: light
@@ -274,7 +274,7 @@ hulls:
     price: 300
     payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
-    ripcord-multiplier: 0.8   # IGC ripcord time 8 s
+    ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
     abilities: [is-fighter]
     required-capabilities: [base]
@@ -351,10 +351,11 @@ hulls:
       - { item: counter-1, count: 1 }
 
   # Devastator (class-id 7): the Iron capital hull — one Rail Gun on the centre line and four AutoCan
-  # turrets. IGC gave it four hull AutoCans (4×0xc000) and a SkyRip mount (0xc400, unauthored); three of the four
-  # HP_Weapon mounts of ic_devastator.glb start empty. Gated behind BOTH heavy-class AND shipyard-dry (granted together by
+  # turrets. IGC gives it one hull mount (0xc400, for the SkyRip) and three turrets (0xc000); ours keeps the four
+  # turrets its mesh has. Three of the four HP_Weapon mounts of ic_devastator.glb start empty.
+  # Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
-  # speed 62.5, armor 1200, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
+  # speed 62.5, armor 857, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
   # rule gave 833.33, but our `thrust` field is an ACCELERATION (u/s²), and the rule only equals
   # IGC thrust/mass at the anchor hull's mass 30. At the capital's IGC mass 2500 it overshot the
   # real IGC acceleration (25000/2500 = 10 u/s²) 83× — full stop in 0.1 s, zero capital momentum.
@@ -383,12 +384,12 @@ hulls:
     reverse-thrust-multiplier: 0.5  # IGC backMult
     drift-yaw-deg: 10
     drift-pitch-deg: 10
-    armor-hit-points: 1200
+    armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 2500            # IGC
     energy-recharge-rate: 100   # IGC, per second
-    max-ammo: 3600              # IGC; feeds the four turret AutoCans
+    max-ammo: 2888              # IGC; feeds the four turret AutoCans
     allowed-parts:
       shield: [lrg-shield-1]    # IGC pmEquipment shield 0x4 (the Lrg Shield line, needs a Shipyard)
     preferred-parts: [lrg-shield-1]
@@ -396,7 +397,7 @@ hulls:
     vision-cone-angle-deg: 16
     vision-sphere-radius: 500
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
-    price: 100           # IGC 4000 x0.875 (bomber anchor: IGC 400 -> our 350)
+    price: 100           # IGC 2000 x0.875 (bomber anchor: IGC 400 -> our 350)
     payload-capacity: 12 # rail gun (4) + 8 mine = 12
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
@@ -535,7 +536,7 @@ hulls:
 
   # ---- Garrison and Supremacy hulls (#141). Appended: the classes above keep their places. ----
 
-  # Adv Scout (class-id 8): the Scout's successor. Faster, better eyes, quieter. IGC speed 230, turn 50, armor 225.
+  # Adv Scout (class-id 8): the Scout's successor. Faster, better eyes, quieter. IGC speed 180, turn 50, armor 225.
   - id: adv-scout
     name: Adv Scout
     glyph: "▲"
@@ -546,16 +547,16 @@ hulls:
     model-length: 4.0
     class-id: 8
     mass: 48
-    speed: 191.7
+    speed: 150
     thrust: 30
     max-turn-rates: { yaw: 50, pitch: 50, roll: 50 }
     strafe-thrust-multiplier: 0.5
-    reverse-thrust-multiplier: 0.25
+    reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 5
     drift-pitch-deg: 5
     armor-hit-points: 77
     defense-type: light
-    max-fuel: 5                 # IGC; feeds only the Retro Booster (~2.9 s)
+    max-fuel: 5                 # IGC; feeds only the Retro Booster (~5.7 s)
     ab-fuel-recharge: 0
     max-energy: 1500
     energy-recharge-rate: 60
@@ -643,12 +644,12 @@ hulls:
     default-cargo:
       - { item: counter-1, count: 3 }
 
-  # Hvy Bomber (class-id 10): the Bomber's successor, and the only hull for the XRM Anti-Base and the Aleph Resonator.
+  # Hvy Bomber (class-id 10): the Bomber's successor, and the only hull for the Aleph Resonator.
   - id: hvy-bomber
     name: Hvy Bomber
     glyph: "⬢"
     role: ASSAULT
-    description: "Half again the Bomber's armor, more speed, and racks nothing else can carry: siege missiles from long range and gate bombs."
+    description: "Half again the Bomber's armor, more speed, siege missiles from long range, and the only rack that takes gate bombs."
     model-name: ic_hvy-bomber
     turret-model: small-turret
     model-length: 9.82   # the Bomber's scale: a longer nose on the same frame
@@ -669,9 +670,9 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1250
+    vision-cone-length: 1143    # the Bomber's × 1600/1400, the IGC scanner ratio
     vision-cone-angle-deg: 18
-    vision-sphere-radius: 500
+    vision-sphere-radius: 457
     radar-signature: 1.75
     price: 350
     payload-capacity: 24
@@ -741,7 +742,7 @@ hulls:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
       - { kind: weapon, index: 3, weapon-id: 0 }
-      - { kind: weapon, index: 2, weapon-id: 5, accepts: [mrm-rack, dumbfire-rack, anti-base-rack] }   # belly rack (SRM Anti-Base 1)
+      - { kind: weapon, index: 2, weapon-id: 5, accepts: [mrm-rack, dumbfire-rack, anti-base-rack, xrm-anti-base-rack] }   # belly rack (SRM Anti-Base 1)
       - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }

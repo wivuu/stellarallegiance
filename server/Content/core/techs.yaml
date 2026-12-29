@@ -4,7 +4,7 @@
 # then gate on it via required-techs. These are v1 unlock-only nodes: owning the tech opens
 # buildables, it carries no stat modifier of its own.
 #
-# Iron Coalition tech tree (Phase 2, PCore014.igc). Some nodes are FORWARD-DECLARED for later phases
+# Iron Coalition tech tree (ac_20.igc). Some nodes are FORWARD-DECLARED for later phases
 # (their granting base/dev doesn't exist yet) — the gun/hull items that require them stay truthfully
 # locked until Phase 3/4 lands the base that grants the tech. That is intentional and legal
 # (CoreValidator only requires a referenced tech to exist in this catalog, not to be reachable).
@@ -65,7 +65,7 @@ techs:
     name: Outpost (Hvy)
     description: "Granted by upgrading an Outpost — reinforces this forward base to its heavy tier."
 
-  # ---- Iron Coalition ordnance research (Phase 6, PCore014.igc; granted by developments.yaml) ----
+  # ---- Iron Coalition ordnance research (ac_20.igc; granted by developments.yaml) ----
   # Appended at the tail (indices 16-29) — wire indices are list order, so nothing above this line
   # may ever be reordered.
   - id: seeker-2
@@ -75,11 +75,11 @@ techs:
     name: MRM Seeker 3
     description: "Top-tier MRM Seeker — the hardest-hitting seeker in the arsenal."
   - id: quickfire-2
-    name: MRM Quickfire 2
-    description: "Uprated MRM Quickfire — faster, harder-hitting harasser missiles."
+    name: SRM Quickfire 2
+    description: "Uprated SRM Quickfire — faster, harder-hitting harasser missiles."
   - id: quickfire-3
-    name: MRM Quickfire 3
-    description: "Top-tier MRM Quickfire — the fleet's fastest missile line."
+    name: SRM Quickfire 3
+    description: "Top-tier SRM Quickfire — the fleet's fastest missile line."
   - id: dumbfire-2
     name: SRM Dumbfire 2
     description: "Uprated SRM Dumbfire — quicker lock, heavier punch."
@@ -111,7 +111,7 @@ techs:
     name: EWS Probe 3
     description: "Top-tier EWS Probe — the fleet's longest-ranged sensor buoy."
 
-  # ---- Iron Coalition equipment research (equipment PR, PCore014.igc; granted by developments.yaml,
+  # ---- Iron Coalition equipment research (ac_20.igc; granted by developments.yaml,
   # group EQUIPMENT). Appended at the tail (indices 30-41) — wire indices are list order, so nothing
   # above this line may ever be reordered. Sm Shield 1, Med Shield 1, Booster 1 and Sig Cloak 1 need no
   # tech (Iron starting techs); Lrg Shield 1 gates on shipyard-1. ----
@@ -135,10 +135,10 @@ techs:
     description: "Top-tier capital-ship shield — the fleet's heaviest shield."
   - id: booster-2
     name: Booster 2
-    description: "Uprated booster — more thrust from every unit of fuel."
+    description: "Uprated booster — the same thrust for a fifth less fuel."
   - id: booster-3
     name: Booster 3
-    description: "Top-tier booster — the most thrust and efficiency of the Booster line."
+    description: "Top-tier booster — the most efficient of the Booster line."
   - id: lt-booster-1
     name: Lt Booster 1
     description: "Light booster — frugal fuel burn, gentle thrust."
@@ -150,7 +150,7 @@ techs:
     description: "Cruise booster — efficient long burns with a slow spool."
   - id: hvy-booster
     name: Hvy Booster
-    description: "Heavy booster — a huge sprint for a thirsty burn."
+    description: "Heavy booster — half again the thrust of Booster 1."
   - id: ripcord-1
     name: Ripcord
     description: "Teleport receivers and ripcord probes — forward points your ships can jump to."
@@ -173,7 +173,7 @@ techs:
     name: Ship Shield 1
     description: "Improved ship shields."
 
-  # ---- Supremacy and Garrison completion (PCore014.igc; granted by developments.yaml) ----
+  # ---- Supremacy and Garrison completion (ac_20.igc; granted by developments.yaml) ----
   - id: disruptor-2
     name: EW Disruptor 2
     description: "Uprated Disruptor — a harder-hitting shield breaker."
@@ -212,22 +212,22 @@ techs:
     description: "The heavily armored bomber that carries every siege missile."
   - id: hvy-cloak-1
     name: Hvy Cloak 1
-    description: "A cloak that hides a ship almost completely, for as long as its energy lasts."
+    description: "A cloak that hides a ship far better than the Sig Cloak, and drains its energy far faster."
   - id: hvy-cloak-2
     name: Hvy Cloak 2
-    description: "A thriftier Hvy Cloak."
+    description: "A stronger and thriftier Hvy Cloak."
   - id: seismic
     name: SRM Seismic
     description: "A missile that breaks up asteroids."
   - id: resonator-1
-    name: LRM Aleph Resonator 1
+    name: LRM 2-Side Resonator
     description: "A bomb carried into a gate that blows up at both of its ends."
   - id: resonator-2
-    name: LRM Aleph Resonator 2
-    description: "A Resonator with a wider blast."
+    name: LRM 1-Side Resonator
+    description: "A bomb carried into a gate that blows up at the far end only."
   - id: resonator-3
-    name: LRM Aleph Resonator 3
-    description: "The widest Resonator blast."
+    name: LRM 2-Side Resonator 2
+    description: "A 2-Side Resonator with a wider blast."
   - id: retro-booster
     name: Retro Booster
     description: "A booster that points forward, for scouts: brakes hard and backs away."
