@@ -424,6 +424,25 @@ Simulation.ShipSim Spawn(
         $"mine hold accepted (locked {locked.MineAmmo}/{locked.MineCargoId}, both {both.MineAmmo}/{both.MineCargoId})"
     );
 
+    // A dispenser with a family fits only a hull whose own list has it.
+    ShipClassDef hull = null!;
+    byte MinesAboard(uint family, uint accepts)
+    {
+        var picky = BootSim(88, "mine-pack-1");
+        picky.Content.Weapons.First(w => w.CargoId == pack).FamilyBit = family;
+        hull = picky.Content.Ships.First(d => d.ClassId == FlightModel.ClassScout);
+        hull.AcceptMask = accepts;
+        return Spawn(picky, 1, team: 0, cls: FlightModel.ClassScout, cargo: [(pack, 1)]).MineCargoId == pack
+            ? (byte)1
+            : (byte)0;
+    }
+    uint free = 1u << 31;
+    Check(
+        (MinesAboard(0, 0), MinesAboard(free, free), MinesAboard(free, 1), MinesAboard(free, 0)) == (1, 1, 0, 0),
+        "a dispenser with a mount family loads only on a hull that lists it; one without fits every hull",
+        "the dispenser family rule let the wrong hull load it"
+    );
+
     var sim = BootSim(87, "bomber", "fighter-bomber");
     var bomber = Spawn(sim, 1, team: 0, cls: FlightModel.ClassBomber);
     var strike = Spawn(sim, 2, team: 0, cls: 11);

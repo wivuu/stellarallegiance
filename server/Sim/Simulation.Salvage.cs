@@ -629,6 +629,11 @@ public sealed partial class Simulation
             reason = _cargoNameById.ContainsKey(cargoId) ? "nothing uses it" : null;
             return false;
         }
+        if (!def.TakesDispenser(w))
+        {
+            reason = "doesn't fit this ship";
+            return false;
+        }
         // One probe bay and one mine bay: another line's packs wait in the hold until the ones aboard are spent.
         if (w.Kind == WeaponKind.Probe && s.ProbeAmmo > 0 && s.ProbeCargoId != cargoId)
         {

@@ -1920,7 +1920,7 @@ public sealed partial class Simulation
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
-    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line and ONE mine line: each shares a bay), fuel or ammo
+    // dispensers never mount); every cargo id must be dispenser (tech owned, on a hull that takes it, and only ONE probe line and ONE mine line: each shares a bay), fuel or ammo
     // cargo; and the EFFECTIVE mount mass + hold mass must fit
     // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
@@ -2069,6 +2069,11 @@ public sealed partial class Simulation
                         Log.SpawnCargoTechLocked(_log, cargoId, team);
                         return (null, fallbackCargo, null);
                     }
+                if (def?.TakesDispenser(disp) != true)
+                {
+                    Log.SpawnCargoNotAccepted(_log, cargoId, cls);
+                    return (null, fallbackCargo, null);
+                }
                 if (disp.Kind == WeaponKind.Probe)
                 {
                     if (probeCargo != 0 && probeCargo != cargoId)

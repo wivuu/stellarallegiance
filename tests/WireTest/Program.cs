@@ -1215,6 +1215,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RipcordCost == c.RipcordCost
                 && a.ModelPose == c.ModelPose
                 && a.MagazineCapacity == c.MagazineCapacity
+                && a.AcceptMask == c.AcceptMask
                 && a.DefenseType == c.DefenseType
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
@@ -2650,6 +2651,7 @@ var synthDefs = new DefsMessage
             RipcordCost = 25f,
             ModelPose = "gunship",
             MagazineCapacity = 12,
+            AcceptMask = 0b1010,
             DefenseType = 2,
             Roles = HullRoles.Fighter | HullRoles.ThreatToStation,
             RequiredTechIdx = new ushort[] { 1, 2 },
@@ -3281,7 +3283,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "9B30B05EA870E98048FE65C0C1D65D40E60F6FF692DD7DC12C916AB2AF0E02AC",
+        ["Defs.sha"] = "CE40BEBAD992A97565327F2CD536D281913DF298BE768FDB08A2D36A15547ED9",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
