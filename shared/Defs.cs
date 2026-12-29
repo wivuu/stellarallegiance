@@ -982,6 +982,28 @@ namespace StellarAllegiance.Shared
                 : r < wc + ws ? RockClass.Silicon
                 : RockClass.Uranium;
         }
+
+        // The classes of one sector's special rocks, one hash per rock: every class with a weight comes up
+        // once before any comes up twice, so a sector with three specials at equal weights holds all three.
+        // The first rock draws exactly as Pick does.
+        public RockClass[] Deal(IReadOnlyList<ulong> hashes)
+        {
+            var dealt = new RockClass[hashes.Count];
+            var left = new SpecialWeights();
+            for (int i = 0; i < dealt.Length; i++)
+            {
+                if (i == 0 || !left.AnyPositive)
+                    (left.Carbonaceous, left.Silicon, left.Uranium) = (Carbonaceous, Silicon, Uranium);
+                dealt[i] = left.Pick(hashes[i]);
+                if (dealt[i] == RockClass.Carbonaceous)
+                    left.Carbonaceous = 0f;
+                else if (dealt[i] == RockClass.Silicon)
+                    left.Silicon = 0f;
+                else
+                    left.Uranium = 0f;
+            }
+            return dealt;
+        }
     }
 
     // A team's home base (garrison) in a sector. The SET of garrisons across a map's sectors

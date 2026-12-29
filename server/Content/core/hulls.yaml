@@ -748,3 +748,11 @@ hulls:
       - { kind: cockpit }
     default-cargo:
       - { item: counter-1, count: 2 }
+
+  # ---- Expansion (#139, ac_20.igc) ----
+
+  # ---- Tactical (#140, ac_20.igc) ----
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+
+  # ---- Carriers (#142, ac_20.igc) ----

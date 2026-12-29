@@ -588,6 +588,12 @@ missiles:
     trail-scale: 0.7
     trail-color: "99ccffff"
 
+  # ---- Expansion (#139, ac_20.igc) ----
+
+  # ---- Tactical (#140, ac_20.igc) ----
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+
 mines:
   # Deployed as a FIELD that behaves as ONE damage VOLUME: a drop scatters cloud-count mine MESHES
   # within cloud-radius behind the ship (cosmetic only — the meshes are never hit-detected). After
