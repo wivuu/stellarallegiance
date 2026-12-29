@@ -66,17 +66,30 @@ public sealed partial class Simulation
         if (ConsumeDispenserCharge(ref ship.MineAmmo, ship.MineWeaponId, ref ship.LastMineTick, tick) is not WeaponDef w)
             return;
 
+        // Just aft of the ship (local -Z): CloudRadius + a small hull clearance back, so the cluster
+        // sits right behind the tail rather than far downrange.
+        Vec3 aft = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f)) * -1f;
+        Vec3 center = ship.State.Pos + aft * (w.MineCloudRadius + _mech.MineEjectClearance);
+        PlaceMinefield(w, ship.Team, ship.SectorId, center, tick, ship.OwnerClientId, ship.ShipId);
+    }
+
+    // Put a minefield into space, from a ship's dispenser or a layer drone.
+    private void PlaceMinefield(
+        WeaponDef w,
+        byte team,
+        uint sector,
+        Vec3 center,
+        uint tick,
+        int ownerClient,
+        ulong ownerShip
+    )
+    {
         // Mesh count is the authored cosmetic density; it is NOT tied to how many mines the ship
         // carries — one deploy costs exactly one mine-cargo unit. ContentValidator refuses a bundle
         // whose MineCloudCount leaves 1..64 at boot, so the aliveMask below always has room for it.
         int n = w.MineCloudCount;
 
         ulong fieldId = _nextShipId++;
-        // Just aft of the ship (local -Z): CloudRadius + a small hull clearance back, so the cluster
-        // sits right behind the tail rather than far downrange.
-        Vec3 aft = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f)) * -1f;
-        Vec3 center = ship.State.Pos + aft * (w.MineCloudRadius + _mech.MineEjectClearance);
-
         // Deterministic uint seed from (fieldId, World.Seed) — the wire carries this exact value, so
         // the client regenerates the same offsets. Hash01 gives a stable [0,1) roll; scale to a uint.
         uint seed = (uint)(MinefieldLayout.Hash01(fieldId, World.Seed) * 4294967295.0);
@@ -92,10 +105,10 @@ public sealed partial class Simulation
             {
                 FieldId = fieldId,
                 WeaponId = w.WeaponId,
-                OwnerClientId = ship.OwnerClientId,
-                OwnerShipId = ship.ShipId,
-                Team = ship.Team,
-                SectorId = ship.SectorId,
+                OwnerClientId = ownerClient,
+                OwnerShipId = ownerShip,
+                Team = team,
+                SectorId = sector,
                 Center = center,
                 Seed = seed,
                 ArmAtTick = tick + w.MineArmTicks,

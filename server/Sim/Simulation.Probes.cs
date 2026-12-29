@@ -39,7 +39,7 @@ public sealed partial class Simulation
         public float Health; // remaining hit points (seeded from WeaponDef.HitPoints; 0 = invulnerable)
 
         // Armed probes only.
-        public int OwnerClientId = -1; // the pilot who dropped it, credited with its kills (-1 = a PIG)
+        public int OwnerClientId = -1; // the pilot who dropped it, credited with its kills (-1 = a PIG or a layer drone)
         public ulong TargetId; // what that pilot had targeted, for a probe that shoots nothing else
         public uint NextFireTick; // it may shoot from this tick on (deploy tick + ProbeArmTicks at first)
         public int Ammo; // shots left; -1 = endless
@@ -70,19 +70,25 @@ public sealed partial class Simulation
         float hitR = w.HitRadius > 0f ? w.HitRadius : 4f;
         Vec3 pos = ship.State.Pos - fwd * (World.ShipRadius + hitR + _mech.ProbeEjectClearance);
 
+        PlaceProbe(w, ship.Team, ship.SectorId, pos, tick, ship.OwnerClientId, ship.LockTargetId);
+    }
+
+    // Put a probe into space, from a ship's dispenser or a layer drone.
+    private void PlaceProbe(WeaponDef w, byte team, uint sector, Vec3 pos, uint tick, int ownerClient, ulong target)
+    {
         _probes.Add(
             new ProbeSim
             {
                 ProbeId = _nextShipId++,
-                Team = ship.Team,
+                Team = team,
                 WeaponId = w.WeaponId,
-                SectorId = ship.SectorId,
+                SectorId = sector,
                 Pos = pos,
                 ExpireAtTick = tick + w.ProbeLifeTicks(),
                 RipcordEnergy = w.ProbeRipcordEnergy,
                 Health = w.HitPoints, // 0 = authored-invulnerable (no combat target this deploy)
-                OwnerClientId = ship.OwnerClientId,
-                TargetId = ship.LockTargetId,
+                OwnerClientId = ownerClient,
+                TargetId = target,
                 NextFireTick = tick + w.ProbeArmTicks,
                 Ammo = w.ProbeAmmo,
             }
