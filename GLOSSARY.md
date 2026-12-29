@@ -215,10 +215,12 @@ A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull cla
 
 ### Replacement Models
 A hull's `successor-hull-id` (`ShipClassDef.SuccessorClassId`) names the model that takes its place once the team can build
-it: Miner → Enh → Adv, Constructor → Enh → Adv. `Simulation.BestHullOf` walks the chain to the furthest one the team can
+it: Miner → Enh → Adv, Constructor → Enh → Adv, and for pilots Scout → Adv → Hvy, Lt Interceptor → Interceptor → Hvy,
+Enh Fighter → Adv, Stealth Fighter → Adv Stl, Bomber → Hvy. `Simulation.BestHullOf` walks the chain to the furthest one the team can
 build. New drones launch as that model at the first model's price; a miner in flight changes when it docks to offload; a
-constructor never docks, so it keeps its hull. The player hulls don't use it.
-- **Key Files:** `server/Sim/Simulation.Successors.cs`; `DefRegistry.BestHullOf` (Build tab); `CoreValidator.CheckSuccessors` (same job, no loop)
+constructor never docks, so it keeps its hull. The hangar lists only the best model of each hull (`DefRegistry.Offered`);
+that is display only, the server still launches an older one it is asked for.
+- **Key Files:** `server/Sim/Simulation.Successors.cs`; `DefRegistry.BestHullOf` (Build tab, hangar); `CoreValidator.CheckSuccessors` (same job, no loop)
 - **Related:** [[Miner (AI ore drone)]], [[Constructor (AI base-builder drone) & per-type Bases]], [[Tech Paths / Research]]
 
 ### Constructor (AI base-builder drone) & per-type Bases

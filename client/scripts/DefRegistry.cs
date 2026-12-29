@@ -510,7 +510,12 @@ public partial class DefRegistry : Node, IShipCostSource
         return best;
     }
 
-    // The model a team's drone of this class really launches as: the display half of Simulation.BestHullOf.
+    // Is this hull on a pilot's list? Not while it is locked, and no longer once the team can build a better model of it.
+    public bool Offered(byte team, byte cls, TeamStateStore teams) =>
+        teams.CheckSpawnGate(team, cls) != TeamStateStore.SpawnGate.Locked && BestHullOf(team, cls, teams) == cls;
+
+    // The best model of this hull the team can build: what its drones launch as (Simulation.BestHullOf) and what the
+    // hangar shows a pilot.
     public byte BestHullOf(byte team, byte cls, TeamStateStore teams)
     {
         byte best = cls;

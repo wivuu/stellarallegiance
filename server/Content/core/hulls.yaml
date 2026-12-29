@@ -127,6 +127,7 @@ hulls:
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
+    successor-hull-id: adv-scout
     required-capabilities: [base]
     # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
@@ -177,6 +178,7 @@ hulls:
     payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
+    successor-hull-id: interceptor
     required-capabilities: [base]
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
@@ -229,6 +231,7 @@ hulls:
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
+    successor-hull-id: adv-fighter
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
@@ -340,6 +343,7 @@ hulls:
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
+    successor-hull-id: hvy-bomber
     required-capabilities: [base]
     required-techs: [bomber]
     # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
@@ -587,6 +591,7 @@ hulls:
     ripcord-multiplier: 1.0
     ripcord-cost: 20
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
+    successor-hull-id: hvy-scout
     required-capabilities: [base]
     required-techs: [adv-scout]
     accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]
@@ -797,6 +802,7 @@ hulls:
     payload-capacity: 12
     cargo-capacity: 2
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
+    successor-hull-id: hvy-interceptor
     required-capabilities: [base]
     required-techs: [expansion-1]
     accepts: [mini-gun, emp-cannon, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
@@ -1118,6 +1124,7 @@ hulls:
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
+    successor-hull-id: adv-stl-fighter
     required-capabilities: [base]
     required-techs: [tactical-1]
     accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, emp-mine]

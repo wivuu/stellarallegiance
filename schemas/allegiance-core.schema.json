@@ -170,7 +170,7 @@
               "string",
               "null"
             ],
-            "description": "The model that takes this one\u0027s place once the team can build it; references another hull id. The runtime reads it for miners and constructors. Projected onto ShipClassDef.SuccessorClassId."
+            "description": "The model that takes this one\u0027s place once the team can build it; references another hull id. Miners and constructors launch as it, and the hangar lists it instead of this one. Projected onto ShipClassDef.SuccessorClassId."
           },
           "preferred-parts": {
             "type": "array",

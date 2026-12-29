@@ -446,8 +446,8 @@ public partial class ShipLoadout : Control
 
         // 1..9 select the Nth hull — the old buy menu's 1/2/3 spawn hotkeys, now scoped
         // to selection (LAUNCH/Enter-free so chat and launch stay deliberate). The order
-        // matches the VISIBLE card strip: tech-locked hulls are hidden there, so they
-        // don't consume a number either. A gunner picks no hull, so the strip — and these
+        // matches the VISIBLE card strip: tech-locked and replaced hulls are hidden there, so
+        // they don't consume a number either. A gunner picks no hull, so the strip — and these
         // hotkeys with it — is gone in crewing mode.
         if (_crewMode || _hangarContent == null)
             return;
@@ -456,7 +456,7 @@ public partial class ShipLoadout : Control
         {
             byte hotkeyTeam = Team;
             List<ShipClassDef> ships = _defs.BuildableShips();
-            ships.RemoveAll(s => _world.TeamState.CheckSpawnGate(hotkeyTeam, s.ClassId) == TeamStateStore.SpawnGate.Locked);
+            ships.RemoveAll(s => !_defs.Offered(hotkeyTeam, s.ClassId, _world.TeamState));
             if (slot < ships.Count)
             {
                 SelectShip(ships[slot].ClassId);
@@ -621,20 +621,20 @@ public partial class ShipLoadout : Control
     }
 
     // The card to highlight when the picker first opens with no in-session pick yet: the hull the
-    // pilot last docked with (UserPrefs.LastShip), if it's still in the buildable set AND not
+    // pilot last docked with (UserPrefs.LastShip) or its best model, if it's still in the buildable set AND not
     // tech-locked (locked hulls have no card — a fresh match can lock a previously flown hull),
     // otherwise the first unlocked ship. Keeps a returning pilot in their preferred ship.
     private byte DefaultShipClassId(List<ShipClassDef> ships)
     {
         byte team = Team;
-        bool Unlocked(byte cls) => _world.TeamState.CheckSpawnGate(team, cls) != TeamStateStore.SpawnGate.Locked;
         int last = UserPrefs.LastShip;
-        if (last >= 0 && Unlocked((byte)last))
-            foreach (ShipClassDef s in ships)
-                if (s.ClassId == last)
-                    return (byte)last;
+        if (last >= 0)
+            last = _defs.BestHullOf(team, (byte)last, _world.TeamState);
         foreach (ShipClassDef s in ships)
-            if (Unlocked(s.ClassId))
+            if (s.ClassId == last && _defs.Offered(team, s.ClassId, _world.TeamState))
+                return s.ClassId;
+        foreach (ShipClassDef s in ships)
+            if (_defs.Offered(team, s.ClassId, _world.TeamState))
                 return s.ClassId;
         return ships[0].ClassId;
     }

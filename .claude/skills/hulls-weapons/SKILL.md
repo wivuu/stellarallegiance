@@ -257,7 +257,7 @@ target ÷ team attribute. Omitted = 1. Stock values are Allegiance's per-hull se
 fighter 0.9, adv fighter 0.8, devastator and cruiser 2.0. `abilities: [no-ripcord]` forbids the jump (the interceptors, pod,
 frigate, assault ship), and authoring both fails boot. Miners and constructors have 3.0 and jump to stations by themselves. GLOSSARY "Ripcord".
 
-`successor-hull-id` replaces a miner or constructor with a better model once it is researched. GLOSSARY "Replacement Models".
+`successor-hull-id` replaces a hull with a better model once it is researched: drones launch as it, and the hangar stops listing the old one. GLOSSARY "Replacement Models".
 
 `ripcord-cost` is the energy a jump takes out of a ripcord PROBE, by hull size (scout 25, enh fighter 35, adv fighter 40,
 bomber 60, devastator and cruiser 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a
