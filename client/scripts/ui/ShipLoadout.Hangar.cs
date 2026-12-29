@@ -329,18 +329,16 @@ public partial class ShipLoadout
         return panel;
     }
 
-    // The cargo lines the team may load on the picked hull. One whose dispenser is not researched, or that this hull
-    // doesn't stock, is HIDDEN, like the arsenal's weapons: the server would refuse the hold and launch the default one.
+    // The cargo lines the team may load. One whose dispenser is not researched is HIDDEN, like the arsenal's
+    // weapons: the server would refuse the hold and launch the default one.
     private List<CargoItemDef> VisibleCargo()
     {
         byte team = Team;
-        ShipClassDef? hull = _classId is byte cls && _defs.TryGetShipDef(cls, out ShipClassDef def) ? def : null;
         return _defs
             .AllCargoItems()
             .FindAll(item =>
                 _defs.DispenserForCargo(item.CargoId) is not WeaponDef w
-                || (hull is null || hull.Stocks(w))
-                    && Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
+                || Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
             );
     }
 
@@ -383,6 +381,16 @@ public partial class ShipLoadout
             )
                 continue;
             uint itemId = item.CargoId;
+            // A dispenser some hulls don't take (the Pulse Probe): hidden on those.
+            if (
+                _defs.DispenserForCargo(itemId) is { } dispenser
+                && !(
+                    _classId is byte cls
+                    && _defs.TryGetShipDef(cls, out ShipClassDef cargoHull)
+                    && cargoHull.TakesDispenser(dispenser)
+                )
+            )
+                continue;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
             var glyph = UiKit.MakeLabel(item.Glyph, UiKit.TextStyle.Data, DesignTokens.Secondary);

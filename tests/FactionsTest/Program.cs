@@ -173,6 +173,12 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         }
     );
     Refuses(
+        "Hvy Counters on a hull that doesn't accept them",
+        "needs mount-family 'hvy-counter'",
+        () => frigate.Accepts.Remove("hvy-counter"),
+        () => frigate.Accepts.Add("hvy-counter")
+    );
+    Refuses(
         "two kinds of chaff in one default hold",
         "two kinds of chaff",
         () =>

@@ -761,7 +761,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a launcher: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a chaff, mine or probe dispenser, which has no mount: only a hull that lists the family can load it, and a dispenser without one fits every hull."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -938,7 +938,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a launcher: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a chaff, mine or probe dispenser, which has no mount: only a hull that lists the family can load it, and a dispenser without one fits every hull."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1112,7 +1112,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a launcher: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a chaff, mine or probe dispenser, which has no mount: only a hull that lists the family can load it, and a dispenser without one fits every hull."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1286,7 +1286,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a launcher: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a chaff, mine or probe dispenser, which has no mount: only a hull that lists the family can load it, and a dispenser without one fits every hull."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1470,7 +1470,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a launcher: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a chaff, mine or probe dispenser, which has no mount: only a hull that lists the family can load it, and a dispenser without one fits every hull."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",

@@ -622,7 +622,7 @@ public sealed partial class Simulation
             reason = _cargoNameById.ContainsKey(cargoId) ? "nothing uses it" : null;
             return false;
         }
-        if (!def.Stocks(w))
+        if (!def.TakesDispenser(w))
         {
             reason = "doesn't fit this ship";
             return false;

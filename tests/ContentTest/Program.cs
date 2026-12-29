@@ -634,35 +634,6 @@ Check(
     );
 }
 
-// A dispenser with a mount-family only feeds hulls that accept it: Hvy Counters in a Frigate, never as a Scout's default.
-{
-    var frigate = stock.Ships.First(s => s.ClassId == 30);
-    uint accepts = frigate.AcceptMask;
-    List<string> Refusals() =>
-        ContentValidator
-            .Validate(
-                stock.Ships,
-                stock.Weapons,
-                stock.Bases,
-                stock.CargoItems,
-                stock.Techs,
-                stock.Developments,
-                stock.StationCatalog,
-                stock.Equipment
-            )
-            .Where(e => e.Contains("whose mount-family the hull doesn't accept"))
-            .ToList();
-    int before = Refusals().Count;
-    frigate.AcceptMask = 0;
-    var refused = Refusals();
-    frigate.AcceptMask = accepts;
-    Check(
-        before == 0 && refused.Count > 0 && refused.All(e => e.Contains("Frigate")),
-        "a default hold the hull can't stock refuses boot",
-        $"stock refusals {before}, without the family [{string.Join(" | ", refused)}]"
-    );
-}
-
 // Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
 // pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
 // weapon-id 5). Guns at the low indices, rack last. bomber's

@@ -93,8 +93,8 @@ hardpoints:
 - **Mount families** (which guns and racks): each gun and rack names one `mount-family`, and a hull lists the
   families its mounts and turret stations take in `accepts`; a hardpoint's own `accepts` replaces that list for
   one mount. No `accepts` = anything of the mount's type. A new weapon line needs a family, and every hull
-  that should carry it must list it. A dispenser may name a family too (`hvy-counter`): then only hulls that list
-  it can stock its cargo (`ShipClassDef.Stocks`). A default weapon its mount doesn't take refuses boot. The values are
+  that should carry it must list it. A dispenser (chaff/mine/probe launcher) may name one too: only hulls whose own
+  `accepts` lists it can load its cargo, and without one it fits every hull. A default weapon its mount doesn't take refuses boot. The values are
   Allegiance's part masks; `--dump hulls` and `--dump parts` in the `igc-format` skill print them.
   ```yaml
   accepts: [standard-gun, mrm-rack, dumbfire-rack]

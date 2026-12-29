@@ -484,11 +484,6 @@ namespace StellarAllegiance.Shared
             if (ship.DefaultCargo is not null)
                 foreach (var load in ship.DefaultCargo)
                 {
-                    foreach (var d in weaponsById.Values)
-                        if (load.CargoId != 0 && d.CargoId == load.CargoId && load.Count > 0 && !ship.Stocks(d))
-                            errors.Add(
-                                $"class \"{ship.Name}\" ({ship.ClassId}) default cargo id {load.CargoId} feeds \"{d.Name}\", whose mount-family the hull doesn't accept"
-                            );
                     if (cargoById.TryGetValue(load.CargoId, out var item))
                     {
                         used += load.Count * item.Mass;

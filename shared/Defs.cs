@@ -260,20 +260,19 @@ namespace StellarAllegiance.Shared
         // Mass of missiles this hull's racks have room for; 0 = no limit.
         public float MagazineCapacity;
 
-        // The part families the hull itself lists (`accepts:` in hulls.yaml), one WeaponDef.FamilyBit each. Its
-        // mounts carry their own copy (HardpointDef.AcceptMask); this one is for what has no mount, see Stocks.
-        public uint AcceptMask;
-
-        // Whether this hull's hold feeds this dispenser. One without a family fits every hull; one with a family
-        // (the Hvy Counter) only a hull that lists it. The hangar, the spawn loadout, salvage pickup and the content
-        // validator all ask here.
-        public bool Stocks(WeaponDef dispenser) => dispenser.FamilyBit == 0 || (AcceptMask & dispenser.FamilyBit) != 0;
-
         // The rounds a full rack of this kind holds on this hull.
         public byte MagazineOf(WeaponDef rack) =>
             MagazineCapacity > 0f && rack.RoundMass > 0f
                 ? (byte)System.Math.Min(rack.MagazineSize, (int)(MagazineCapacity / rack.RoundMass))
                 : rack.MagazineSize;
+
+        // The families in the hull's own `accepts` list, one WeaponDef.FamilyBit each. Mounts have their own
+        // (HardpointDef.AcceptMask); this one is for what is carried in the hold: TakesDispenser.
+        public uint AcceptMask;
+
+        // Can this hull carry the cargo a dispenser (chaff / mine / probe) deploys? Unlike a mount, every hull takes
+        // one with no family, and one with a family needs a hull that lists it.
+        public bool TakesDispenser(WeaponDef w) => w.FamilyBit == 0 || (AcceptMask & w.FamilyBit) != 0;
 
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
