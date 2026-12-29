@@ -583,8 +583,8 @@ Check(
     $"Devastator LaunchClassMask wrong (got {devastatorDef.LaunchClassMask})"
 );
 Check(
-    stock.Ships.All(s => s.LaunchClassMask == (s.ClassId is 7 or 30 or 31 or 32 ? 1 << 2 : 0)),
-    "the Devastator, Frigate, Assault Ship and Cruiser launch from Shipyards only; every other hull is unrestricted",
+    stock.Ships.All(s => s.LaunchClassMask == (s.ClassId is 7 or 30 or 31 or 32 or 37 ? 1 << 2 : 0)),
+    "the Devastator, Frigate, Assault Ship, Cruiser and Attack Carrier launch from Shipyards only; every other hull is unrestricted",
     $"wrong LaunchClassMask: [{string.Join(",", stock.Ships.Where(s => s.LaunchClassMask != 0).Select(s => $"{s.Name} {s.LaunchClassMask}"))}]"
 );
 
@@ -607,7 +607,7 @@ Check(
         ),
         (
             31,
-            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 0"
+            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 16"
         ),
         (
             32,
@@ -973,14 +973,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 125
-        && stock.TechIndexById.Count == 125
+    stock.Techs.Count == 127
+        && stock.TechIndexById.Count == 127
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 125 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Expansion 20, Tactical 21, then capital ships and heavy weapons)",
+    "loader projected 127 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -999,9 +999,21 @@ Check(
     "the Supremacy counts as a research base",
     "the Supremacy doesn't grant research-base"
 );
+{
+    ushort attackCarrier = stock.TechIndexById["attack-carrier"];
+    Check(
+        stock
+            .StationCatalog.Where(x => x.Id is "supremacy" or "expansion")
+            .All(x => x.GrantedTechIdx.Contains(attackCarrier))
+            && stock.Developments.Single(d => d.Id == "dev-upgrade-medium-class").GrantedTechIdx.Contains(attackCarrier)
+            && stock.Developments.Single(d => d.Id == "dev-upgrade-heavy-class").GrantedTechIdx.Contains(attackCarrier),
+        "a Supremacy, an Expansion or Upgrade Medium or Heavy Class opens the Attack Carrier",
+        "the Attack Carrier's tech is not granted by the Supremacy, the Expansion and both class upgrades"
+    );
+}
 Check(
-    stock.Developments.Count == 136 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 136 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Expansion 26, Tactical 25, then capital ships and heavy weapons)",
+    stock.Developments.Count == 137 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 137 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
@@ -1554,7 +1566,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
     var tac = Station("tactical");
     Check(
         tac is { Price: 600, BuildRockClass: (byte)RockClass.Silicon }
-            && Needs(tac.GrantedTechIdx) == "research-base+tactical-1"
+            && Needs(tac.GrantedTechIdx) == "research-base+tactical-1+attack-carrier"
             && tac.SuccessorBaseTypeId == Station("tactical-adv").BaseTypeId
             && stock.Bases.Single(b => b.BaseTypeId == tac.BaseTypeId)
                 is { MaxHealth: 1333f, MaxShield: 667f, Major: true, Capturable: true, ModelName: "ic_tactical" }

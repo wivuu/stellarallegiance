@@ -437,7 +437,7 @@ public sealed partial class Simulation
         public uint RipStartTick;
         public uint RipEndTick; // the tick the ship jumps; 0 = not ripcording
         public uint RipHelmTick; // miners and constructors: the last tick their brain wanted the countdown
-        public bool RipTargetIsBase; // the receiver: a base id or a probe id
+        public RipcordReceiver RipTargetKind; // the receiver: whose id it is
         public ulong RipTargetId;
         public uint RipTargetSector; // where a replacement is looked for if it is lost
         public byte RipcordLeft; // the ship record's countdown, 0.2 s steps
@@ -494,6 +494,12 @@ public sealed partial class Simulation
         // completed. Reset to 0 every tick before Pass A, raised by UpdateLock on the TARGET; the
         // wire flags byte carries it to the client (ShipFlagLockingMe/LockedMe).
         public byte ThreatLockState;
+
+        // ---- Carriers (Simulation.Carriers.cs) ----
+        public bool ShieldLowered; // the pilot of a carrier has switched its shield off
+        public bool BayOpen; // a carrier other ships can fly into: its shield is down, or not up again yet
+        public ulong LandedOnShip; // the carrier that refitted this ship and that it hasn't left behind yet; 0 = none
+        public (uint cargoId, byte count)[]? LaunchHold; // the packs it launched with, for a refit; null = the hull's own
 
         // Credits this ship's spawn deducted from the team (D7 dock refund). Set in SpawnCombatShip
         // from the class Cost that TryReserveSpawn charged; 0 for PIGs/pods (they pay nothing).
@@ -1119,6 +1125,8 @@ public sealed partial class Simulation
         // ship-vs-ship pass runs; items dropped later THIS tick (ResolveDeath) first move next tick.
         StepSalvage(tick); // Simulation.Salvage.cs
 
+        StepCarriers(tick); // open bays and the ships landing in them (Simulation.Carriers.cs)
+
         // Pass C: ship-vs-ship collisions between ALL ships regardless of team (mass-weighted
         // impulse, module-identical), O(n²) over live ships — 200 ships = 20k pairs, trivial natively.
         for (int i = 0; i < _order.Count; i++)
@@ -1186,7 +1194,7 @@ public sealed partial class Simulation
         // maximum is read live: a pool a smaller MaxShieldShip no longer covers clamps DOWN here.
         foreach (var s in _order)
         {
-            if (!ShieldsEnabled || !s.Alive)
+            if (!ShieldsEnabled || !s.Alive || s.BayOpen)
                 continue;
             float cap = ShieldCapacityFor(s);
             if (s.Shield > cap)
@@ -1315,6 +1323,8 @@ public sealed partial class Simulation
                 CaptureBase(baseIndex, s, tick); // then it docks, like any ship at its own base
             if (s.IsMiner)
                 OffloadMiner(s, b, tick);
+            else if (s.Kind == ShipKind.Carrier)
+                DockCarrierDrone(s, b, tick);
             else
                 DockShip(s, tick);
         }
@@ -1458,6 +1468,7 @@ public sealed partial class Simulation
                 ship.ApDockPhaseTick = tick;
             }
             DrainRipcordQueue(tick); // Simulation.Ripcord.cs
+            DrainShieldSwitchQueue(); // Simulation.Carriers.cs
             DrainMinerQueues(tick); // miner buys (Simulation.Mining.cs)
             DrainConstructorQueues(tick); // constructor buys (Simulation.Constructors.cs)
             DrainCommandOrders(); // commander orders for AI vessels (Simulation.Orders.cs)
@@ -1786,6 +1797,7 @@ public sealed partial class Simulation
         s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
         // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
         SeedDispenserAmmo(s, hold);
+        s.LaunchHold = hold;
         s.State.Mass = FlightMass(s); // now that the racks and the hold are full
         // Crew-served turret aim/fire state (v42): allocated for EVERY hull that authors stations,
         // crewed or not — a PIG bomber simply never has a gunner holding fire — so Pass A never has
@@ -2385,6 +2397,8 @@ public sealed partial class Simulation
             return EndUnwantedRipcord(s, tick, MinerExecute(s, tick)); // server-driven drone: no input ring, no autopilot flags
         if (s.Kind == ShipKind.Constructor)
             return EndUnwantedRipcord(s, tick, ConstructorExecute(s, tick)); // server-driven build drone (Simulation.Constructors.cs)
+        if (s.Kind == ShipKind.Carrier)
+            return CarrierExecute(s, tick); // Simulation.Carriers.cs
 
         int slot = (int)(tick % InputRingSize);
         if (s.InputRingTick[slot] == tick)
@@ -3081,7 +3095,7 @@ public sealed partial class Simulation
             DropSalvage(s, tick);
         if (s.IsMiner)
             KillMiner(s, tick); // slot dies with the drone — no pod, repurchase only
-        else if (s.Kind == ShipKind.Constructor)
+        else if (s.Kind is ShipKind.Constructor or ShipKind.Carrier)
             KillConstructor(s, tick); // slot dies with the drone — no pod, repurchase only
         else if (s.IsPod)
             KillPod(s, tick);

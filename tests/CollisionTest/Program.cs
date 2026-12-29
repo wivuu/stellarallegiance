@@ -873,6 +873,38 @@ if (glbPath is not null)
     ];
     Check("ic_carrier.glb: floor, roof, walls, engines and deck are solid", inside.All(p => Hits(p, 0.1f)));
     Check("ic_carrier.glb: the gap between the engines is open", !Hits(new Vec3(0f, -11.5f, -35f), 2f));
+
+    // The bay another ship meets: open it is the parts, closed the one hull over all of them.
+    Check("ship bay: only a carrier has one", ShipBay.Build(new ShipClassDef(), carrier, 1f) is null);
+    var bay = ShipBay.Build(new ShipClassDef { Roles = HullRoles.Carrier }, carrier, 1f)!;
+    bool Meets(Vec3 at, ConvexHull[]? parts) =>
+        Collide.ShipShipContact(
+            at,
+            Quat.Identity,
+            null,
+            CollisionConfig.ShipRadius,
+            default,
+            Quat.Identity,
+            carrier.Hull,
+            carrier.Hull.BoundingRadius,
+            CollisionConfig.ShipRadius,
+            out _,
+            out _,
+            null,
+            parts
+        );
+    Vec3 middle = new(0f, 2.5f, 0f);
+    Check("ship bay: closed it is solid, open it is not", Meets(middle, null) && !Meets(middle, bay.Parts));
+    Check("ship bay: the walls stay solid when it is open", Meets(new Vec3(11f, 2.5f, 10f), bay.Parts));
+    Quat turned = new(0f, MathF.Sin(0.6f), 0f, MathF.Cos(0.6f));
+    Vec3 door = new Vec3(500f, -40f, 9f) + turned.Rotate(new Vec3(0f, 2.5f, -20.5f));
+    Vec3 inward = turned.Rotate(new Vec3(0f, 0f, 60f));
+    Vec3 drift = new(35f, 0f, -20f);
+    Vec3 center = new(500f, -40f, 9f);
+    Check(
+        "ship bay: a ship crosses the door of a moving, turned carrier inbound only",
+        bay.Crosses(door, drift + inward, center, turned, drift) && !bay.Crosses(door, drift - inward, center, turned, drift)
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

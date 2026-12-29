@@ -71,6 +71,7 @@ public partial class DefRegistry : Node, IShipCostSource
     // A receiver in the ship's own sector closer than this is never offered for a ripcord;
     // negative = the server has ripcord turned off.
     public float RipcordMinDistance => _world.Ripcord.MinDistance;
+    public float RipcordShipEnergyPerCost => _world.Ripcord.ShipEnergyPerCost;
 
     // A station whose shield holds less than this fraction can be captured.
     public float StationShieldDown => _world.Stations.ShieldDownFraction;

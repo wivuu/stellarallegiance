@@ -189,7 +189,7 @@ salvage:
   max-items-per-sector: 64   # oldest expires first; keeps the per-sector frame's u8 count honest
 
 # Ripcord: the emergency jump. A pilot picks a sector, the server picks a receiver there (a station or
-# deployed probe with the ripcord ability), the ship drifts for a countdown, then appears at it.
+# deployed probe with the ripcord ability, or a ship that takes this one), the ship drifts for a countdown, then appears at it.
 # Countdown = base-delay-seconds × the hull's ripcord-multiplier (hulls.yaml) × the receiver's
 # ripcord-multiplier (or the default for its kind below) ÷ the team's ripcord-time attribute.
 # Server-side only, except min-distance (streamed).
@@ -198,6 +198,9 @@ ripcord:
   base-delay-seconds: 10
   station-multiplier: 1.0    # stations that author no ripcord-multiplier
   probe-multiplier: 1.5      # probes that author none: a probe is the slower, cheaper way in
+  ship-multiplier: 1.0       # receiver ships: carriers (scouts and fighters only) and the Assault Ship
+  ship-energy-per-cost: 40   # energy a receiver ship pays per point of the jumper's ripcord-cost: a Scout (25)
+                             # costs a carrier 1000, as in Allegiance
   min-distance: 1500         # u, a receiver in your own sector nearer than this is not offered
   arrival-standoff: 60       # u from a probe the ship appears at
   arrival-clearance: 25      # u of free space an arrival point needs

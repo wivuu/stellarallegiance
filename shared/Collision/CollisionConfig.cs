@@ -11,6 +11,9 @@ namespace StellarAllegiance.Shared;
 public static class CollisionConfig
 {
     public const float ShipRadius = 3f; // every ship is this sphere vs static geometry (matches server)
+
+    // The largest ship (bounding radius) that can be inside a carrier's flight bay (Collide.ShipShipContact).
+    public const float BayShipMaxBound = 15f;
     public const float BaseRadius = 90f; // base sphere-collision fallback radius (no hull)
 
     // Base meshes are authored with a -90° pitch error about their local X axis. Correct it uniformly

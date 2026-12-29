@@ -566,6 +566,12 @@ public sealed class WorldRipcordDef
     /// <summary>Countdown multiplier for a receiver probe that authors no ripcord-multiplier — must be positive.</summary>
     public double? ProbeMultiplier { get; set; }
 
+    /// <summary>Countdown multiplier for a receiver ship (a hull with the <c>is-ripcord-target</c> or <c>is-light-ripcord-target</c> ability) — must be positive.</summary>
+    public double? ShipMultiplier { get; set; }
+
+    /// <summary>Energy a receiver ship pays for each point of the jumping hull's <c>ripcord-cost</c> — at least 0.</summary>
+    public double? ShipEnergyPerCost { get; set; }
+
     /// <summary>A same-sector receiver nearer than this (world units) is not a target; 0 = no limit.</summary>
     public double? MinDistance { get; set; }
 
@@ -1025,6 +1031,8 @@ public static class WorldLoader
             t.BaseDelaySeconds = F(rc.BaseDelaySeconds, t.BaseDelaySeconds);
             t.StationMultiplier = F(rc.StationMultiplier, t.StationMultiplier);
             t.ProbeMultiplier = F(rc.ProbeMultiplier, t.ProbeMultiplier);
+            t.ShipMultiplier = F(rc.ShipMultiplier, t.ShipMultiplier);
+            t.ShipEnergyPerCost = F(rc.ShipEnergyPerCost, t.ShipEnergyPerCost);
             t.MinDistance = F(rc.MinDistance, t.MinDistance);
             t.ArrivalStandoff = F(rc.ArrivalStandoff, t.ArrivalStandoff);
             t.ArrivalClearance = F(rc.ArrivalClearance, t.ArrivalClearance);
@@ -1280,6 +1288,8 @@ public static class WorldLoader
         Positive(t.BaseDelaySeconds, "base-delay-seconds");
         Positive(t.StationMultiplier, "station-multiplier");
         Positive(t.ProbeMultiplier, "probe-multiplier");
+        Positive(t.ShipMultiplier, "ship-multiplier");
+        NotNegative(t.ShipEnergyPerCost, "ship-energy-per-cost");
         Positive(t.ArrivalStandoff, "arrival-standoff");
         NotNegative(t.MinDistance, "min-distance");
         NotNegative(t.ArrivalClearance, "arrival-clearance");

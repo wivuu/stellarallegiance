@@ -271,6 +271,14 @@ public partial struct RipcordMessage
     public const byte ModeNearest = 2; // the nearest receiver by route
 }
 
+// Switch the shield of the carrier this pilot flies off or on (Simulation.Carriers.cs). Off opens the flight bay to
+// other ships; on again starts from nothing, and waits until friends are out of the bay. Ignored on any other ship.
+[WireMessage(51)]
+public partial struct ShieldSwitchMessage
+{
+    public bool Down;
+}
+
 // ---- server -> client -------------------------------------------------------------------------
 
 // The handshake: version + identity + reconnect token + the world statics this client may see
@@ -709,6 +717,13 @@ public partial struct PilotOrderMessage
 public partial struct HitByMessage
 {
     public ulong AttackerId;
+}
+
+// This pilot's ship just flew through a friendly carrier's bay and was repaired, refuelled and rearmed. Reliable.
+[WireMessage(52)]
+public partial struct CarrierLandingMessage
+{
+    public ulong CarrierId;
 }
 
 // A gate mouth that a resonator is going to blow up: sent once a second until it does. To everyone, since the

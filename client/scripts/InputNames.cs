@@ -33,6 +33,7 @@ public static class InputNames
     public static readonly StringName DropMine = "drop_mine";
     public static readonly StringName DropProbe = "drop_probe";
     public static readonly StringName ToggleCloak = "toggle_cloak";
+    public static readonly StringName ToggleShield = "toggle_shield";
     public static readonly StringName EngageAutopilot = "engage_autopilot";
     public static readonly StringName Ripcord = "ripcord";
     public static readonly StringName CycleTarget = "cycle_target";

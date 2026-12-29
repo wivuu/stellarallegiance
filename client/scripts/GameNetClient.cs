@@ -577,6 +577,13 @@ public partial class GameNetClient : Node, INetClientHost
     public void SendRipcord(byte mode, uint sector) =>
         _tx.Writer.TryWrite(new RipcordMessage { Mode = mode, Sector = sector }.ToBytes());
 
+    // Lower a carrier's shield, which opens its bay, or raise it again.
+    public void SendShieldSwitch(bool down) => _tx.Writer.TryWrite(new ShieldSwitchMessage { Down = down }.ToBytes());
+
+    // Seconds since our ship last landed on a carrier; endless when it hasn't.
+    public double SinceLanding =>
+        _frames.LandedAt > 0 ? (Time.GetTicksMsec() - _frames.LandedAt) / 1000.0 : double.PositiveInfinity;
+
     // Advertise (or retract) the hull this DOCKED captain intends to launch, so teammates can claim one
     // of its crew-served turret stations before it flies (v41 crews). classId 0xFF clears the intent and
     // dissolves the crew. `picks` is the FULL station list — one entry per authored turret hardpoint,

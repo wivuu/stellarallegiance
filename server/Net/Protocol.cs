@@ -54,6 +54,7 @@ public static class Protocol
     public const byte MsgCrewSeat = CrewSeatMessage.MsgId;
     public const byte MsgTurretInput = TurretInputMessage.MsgId;
     public const byte MsgRipcord = RipcordMessage.MsgId;
+    public const byte MsgShieldSwitch = ShieldSwitchMessage.MsgId;
 
     // ---- server -> client ----
     public const byte MsgWelcome = WelcomeMessage.MsgId;
@@ -107,14 +108,16 @@ public static class Protocol
     public const byte FlagVectorLock = InputFlags.VectorLock;
 
     // ---- ship-record flags byte ----
-    public const byte ShipFlagPig = ShipFlags.Pig;
-    public const byte ShipFlagPod = ShipFlags.Pod;
-    public const byte ShipFlagLockingMe = ShipFlags.LockingMe;
-    public const byte ShipFlagLockedMe = ShipFlags.LockedMe;
-    public const byte ShipFlagAutopilot = ShipFlags.Autopilot;
-    public const byte ShipFlagMiner = ShipFlags.Miner;
-    public const byte ShipFlagMining = ShipFlags.Mining;
-    public const byte ShipFlagConstructor = ShipFlags.Constructor;
+    public const ushort ShipFlagPig = ShipFlags.Pig;
+    public const ushort ShipFlagPod = ShipFlags.Pod;
+    public const ushort ShipFlagLockingMe = ShipFlags.LockingMe;
+    public const ushort ShipFlagLockedMe = ShipFlags.LockedMe;
+    public const ushort ShipFlagAutopilot = ShipFlags.Autopilot;
+    public const ushort ShipFlagMiner = ShipFlags.Miner;
+    public const ushort ShipFlagMining = ShipFlags.Mining;
+    public const ushort ShipFlagConstructor = ShipFlags.Constructor;
+    public const ushort ShipFlagCarrier = ShipFlags.Carrier;
+    public const ushort ShipFlagBayOpen = ShipFlags.BayOpen;
 
     // ---- fog reveal slice caps / rock-update chunking ----
     public const int RevealMaxBases = Frames.RevealMaxBases;
@@ -223,6 +226,9 @@ public static class Protocol
             Pos = pos,
             Text = text,
         }.ToBytes();
+
+    public static byte[] BuildCarrierLanding(ulong carrierId) =>
+        new CarrierLandingMessage { CarrierId = carrierId }.ToBytes();
 
     public static byte[] BuildHitBy(ulong attackerId) => new HitByMessage { AttackerId = attackerId }.ToBytes();
 

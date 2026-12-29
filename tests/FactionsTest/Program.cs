@@ -586,8 +586,8 @@ Check(
         .Hulls.Where(h => h.LaunchStationClasses.Count > 0)
         .Select(h => h.Id)
         .ToHashSet()
-        .SetEquals(new[] { "devastator", "frigate", "assault-ship", "cruiser" }),
-    "only the four capital ships author launch-station-classes",
+        .SetEquals(new[] { "devastator", "frigate", "assault-ship", "cruiser", "attack-carrier" }),
+    "only the four capital ships and the Attack Carrier author launch-station-classes",
     $"launch-station-classes on [{string.Join(",", stock.Hulls.Where(h => h.LaunchStationClasses.Count > 0).Select(h => h.Id))}]"
 );
 

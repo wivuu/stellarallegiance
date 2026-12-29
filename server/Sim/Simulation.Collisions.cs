@@ -41,7 +41,9 @@ public sealed partial class Simulation
                 hb?.BoundingRadius ?? World.ShipRadius,
                 World.ShipRadius,
                 out Vec3 n,
-                out float pen
+                out float pen,
+                OpenBayParts(a),
+                OpenBayParts(b)
             )
         )
             return;

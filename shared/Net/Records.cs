@@ -17,17 +17,19 @@ namespace StellarAllegiance.Shared.Net;
 //  Wire.ProtocolVersion when one changes.
 // =====================================================================
 
-// Ship-record flags byte (ShipRecord.Flags). Role bits are mutually exclusive: Combat sets none.
+// Ship-record flags (ShipRecord.Flags). Role bits are mutually exclusive: Combat sets none.
 public static class ShipFlags
 {
-    public const byte Pig = 1; // AI combat drone (orthogonal to the role bits: a PIG pod is Pig | Pod)
-    public const byte Pod = 2; // ejected escape pod (ShipKind.Pod)
-    public const byte LockingMe = 4; // a missile-armed enemy is locking THIS ship
-    public const byte LockedMe = 8; // that lock completed — a launch can come any moment
-    public const byte Autopilot = 16; // server-steered autopilot engaged (owner follows authority)
-    public const byte Miner = 32; // AI mining ship (ShipKind.Miner)
-    public const byte Mining = 64; // that miner is actively moving ore this tick
-    public const byte Constructor = 128; // AI base-builder drone (ShipKind.Constructor)
+    public const ushort Pig = 1; // AI combat drone (orthogonal to the role bits: a PIG pod is Pig | Pod)
+    public const ushort Pod = 2; // ejected escape pod (ShipKind.Pod)
+    public const ushort LockingMe = 4; // a missile-armed enemy is locking THIS ship
+    public const ushort LockedMe = 8; // that lock completed — a launch can come any moment
+    public const ushort Autopilot = 16; // server-steered autopilot engaged (owner follows authority)
+    public const ushort Miner = 32; // AI mining ship (ShipKind.Miner)
+    public const ushort Mining = 64; // that miner is actively moving ore this tick
+    public const ushort Constructor = 128; // AI base-builder drone (ShipKind.Constructor)
+    public const ushort Carrier = 256; // AI carrier drone (ShipKind.Carrier)
+    public const ushort BayOpen = 512; // a carrier whose flight bay is open: its shield is down (Simulation.Carriers.cs)
 }
 
 // MsgInput flags byte (InputMessage.Flags).
@@ -43,7 +45,7 @@ public static class InputFlags
     public const byte VectorLock = 128; // vector lock: a held LEVEL too. The byte is now full
 }
 
-// One ship snapshot record (81 bytes). Position is raw f32 and rotation a 20-bit smallest-three
+// One ship snapshot record (82 bytes). Position is raw f32 and rotation a 20-bit smallest-three
 // quaternion (exact enough to render a remote hull off directly — see the Pos comment below);
 // rates/power/health are f16 (WireQuant), whose budget only feeds interpolation tangents and HUD;
 // the resource pools are exact (see Pools).
@@ -53,7 +55,7 @@ public partial struct ShipRecord
     public ulong ShipId;
     public byte Team;
     public byte Class;
-    public byte Flags; // ShipFlags bits
+    public ushort Flags; // ShipFlags bits
     public ushort Sector;
 
     // Pose is carried at FULL precision: raw f32 position (the server's exact float) and a 20-bit
@@ -111,6 +113,7 @@ public partial struct ShipRecord
     public bool IsPig => (Flags & ShipFlags.Pig) != 0;
     public bool Autopilot => (Flags & ShipFlags.Autopilot) != 0;
     public bool IsMining => (Flags & ShipFlags.Mining) != 0;
+    public bool BayOpen => (Flags & ShipFlags.BayOpen) != 0;
 
     // 0 none, 1 an enemy is locking me, 2 locked.
     public byte ThreatLock =>
@@ -120,16 +123,24 @@ public partial struct ShipRecord
 
     // Role bits are mutually exclusive; Combat (no bit) is the default.
     public ShipKind Kind =>
-        (Flags & ShipFlags.Constructor) != 0 ? ShipKind.Constructor
+        (Flags & ShipFlags.Carrier) != 0 ? ShipKind.Carrier
+        : (Flags & ShipFlags.Constructor) != 0 ? ShipKind.Constructor
         : (Flags & ShipFlags.Miner) != 0 ? ShipKind.Miner
         : (Flags & ShipFlags.Pod) != 0 ? ShipKind.Pod
         : ShipKind.Combat;
 
-    // The flags byte for a ship in the given state — the one rule both the writer and any test
+    // The flags for a ship in the given state — the one rule both the writer and any test
     // that fabricates a record use.
-    public static byte FlagsFor(bool isPig, ShipKind kind, byte threatLockState, bool autopilot, bool harvesting)
+    public static ushort FlagsFor(
+        bool isPig,
+        ShipKind kind,
+        byte threatLockState,
+        bool autopilot,
+        bool harvesting,
+        bool bayOpen = false
+    )
     {
-        byte f = 0;
+        ushort f = 0;
         if (isPig)
             f |= ShipFlags.Pig;
         f |= kind switch
@@ -137,7 +148,8 @@ public partial struct ShipRecord
             ShipKind.Pod => ShipFlags.Pod,
             ShipKind.Miner => ShipFlags.Miner,
             ShipKind.Constructor => ShipFlags.Constructor,
-            _ => (byte)0,
+            ShipKind.Carrier => ShipFlags.Carrier,
+            _ => (ushort)0,
         };
         if (threatLockState >= 1)
             f |= ShipFlags.LockingMe;
@@ -147,6 +159,8 @@ public partial struct ShipRecord
             f |= ShipFlags.Autopilot;
         if (harvesting)
             f |= ShipFlags.Mining;
+        if (bayOpen)
+            f |= ShipFlags.BayOpen;
         return f;
     }
 }
@@ -688,5 +702,6 @@ public partial struct WorldConfigWire
     public bool DebugNoFire;
     public bool FogOfWar;
     public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance; negative = ripcord is off on this server
+    public float RipcordShipEnergyPerCost; // WorldRipcordTuning.ShipEnergyPerCost
     public float StationShieldDown; // WorldStationTuning.ShieldDownFraction: below it a station can be captured
 }

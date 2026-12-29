@@ -184,6 +184,12 @@ public sealed partial class Simulation
             return;
         }
 
+        if (ctor is { Product: BuildProduct.Carrier } carrier)
+        {
+            ApplyCarrierOrder(cid, carrier, ship, targetKind, targetId, sector, pos);
+            return;
+        }
+
         if (ctor is ConstructorSlot cs)
         {
             ApplyConstructorCommandOrder(cid, issuer, team, cs, targetKind, targetId, sector, pos);

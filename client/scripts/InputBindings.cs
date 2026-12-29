@@ -56,6 +56,7 @@ public static class InputBindings
         new("drop_mine", "Drop Mine", Category.Combat),
         new("drop_probe", "Deploy Probe", Category.Combat),
         new("toggle_cloak", "Toggle Cloak", Category.Combat),
+        new("toggle_shield", "Lower / Raise Shield (Carrier)", Category.Combat),
         new("engage_autopilot", "Engage Autopilot", Category.Combat),
         new("ripcord", "Ripcord / Cancel Ripcord", Category.Combat),
         // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
@@ -229,6 +230,7 @@ public static class InputBindings
             ["drop_mine"] = [K(Key.C)],
             ["drop_probe"] = [K(Key.N)],
             ["toggle_cloak"] = [K(Key.G)],
+            ["toggle_shield"] = [K(Key.Bracketleft)],
             ["cycle_target"] = [K(Key.Y)],
             ["target_nearest"] = [K(Key.Shift)],
             ["target_previous"] = [K(Key.Ctrl)],
@@ -512,6 +514,8 @@ public static class InputBindings
         // stick click (L3) were both unbound.
         K("toggle_cloak", Key.K);
         Pad("toggle_cloak", JoyButton.LeftStick);
+        // A carrier's shield closes its bay. No pad default: every button is taken.
+        K("toggle_shield", Key.P);
         // Targeting: Allegiance's letters where ours are free (U O I H J). Friendly fighters, bombers and
         // constructors have no key. P stays out of it: Ctrl+P is a debug key, and Ctrl is held for Previous.
         K("cycle_target", Key.Tab);

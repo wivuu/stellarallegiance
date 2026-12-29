@@ -39,7 +39,7 @@ public partial class RemoteShip : Node3D
     // Kind (a PIG pod is IsPig && Kind.Pod). TargetMarkers uses it to highlight drones distinctly.
     public bool IsPig { get; private set; }
 
-    // The ship's ROLE (Ship.Kind): Combat / Pod / Miner / Constructor. Single source of truth for the
+    // The ship's ROLE (Ship.Kind): Combat / Pod / Miner / Constructor / Carrier. Single source of truth for the
     // derived reads below; TargetMarkers switches on it to pick the HUD glyph.
     public ShipKind Kind { get; private set; }
 
@@ -50,6 +50,9 @@ public partial class RemoteShip : Node3D
     // AI mining ship (Kind.Miner): a non-combat harvester. TargetMarkers tags a focused one "MINER".
     public bool IsMiner => Kind == ShipKind.Miner;
     public bool IsConstructor => Kind == ShipKind.Constructor;
+
+    // A carrier whose shield is down (Ship.BayOpen): ships collide with its walls and fly through its bay.
+    public bool BayOpen { get; private set; }
 
     // A constructor drone that has sunk into its target rock and is now BUILDING: the opaque build
     // sphere fully envelops it, so WorldRenderer hides the mesh to stop it poking through. Once set it
@@ -267,6 +270,7 @@ public partial class RemoteShip : Node3D
         Shield = row.Shield;
         Mass = row.Mass;
         Pools = row.Pools;
+        BayOpen = row.BayOpen;
         IsMining = row.IsMining; // per-tick mining flag → drives the beam (WorldRenderer) + model roll (_Process)
 
         if (first)

@@ -170,7 +170,7 @@
               "string",
               "null"
             ],
-            "description": "Hull upgrade target; references another hull id."
+            "description": "The model that takes this one\u0027s place once the team can build it; references another hull id. The runtime reads it for miners and constructors. Projected onto ShipClassDef.SuccessorClassId."
           },
           "preferred-parts": {
             "type": "array",
