@@ -299,7 +299,9 @@ gate's label counts down.
   - `server/Content/core/expendables.yaml` — `abilities: [warp-bomb-dual]` + `fuse-delay`; `launchers.yaml` `resonator-rack-*`
   - `shared/Defs.cs` — `WeaponDef.GateFuseTicks`, `GameContent.GateLockId` / `IsGateLock` (a gate's id in the lock field)
   - `server/Sim/Simulation.Missiles.cs` — `GateAhead`, `StepGateBlasts`; `tests/OrdnanceTest` §5
-  - `client/scripts/GateBlastFx.cs` — the charge and the blast; `client/scripts/world/AlephRenderer.cs` `NetBlast`
+  - `client/scripts/GateBlastFx.cs` — what it looks like: the star throbs, the whirlpool is blown
+    out as a shockwave round a black hole (`AlephView.Wave`), a new funnel grows from the star; `client/scripts/world/AlephRenderer.cs` `NetBlast`.
+    Preview: `FxShowcase --fx=gate`
 - **Related:** [[Missile]], [[Blast Radius]], [[Target Lock]]
 - **Notes:** Allegiance has you target the gate, and charges 1000-2000 credits a missile; here the lock is automatic and
   the limit is a rack of one. Chaff can't draw it away.

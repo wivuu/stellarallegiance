@@ -25,7 +25,7 @@ public partial class AlephView : Node3D
     public uint DestSectorId;
 
     // The star at the end of the throat, in world space.
-    public Vector3 StarPosition => ToGlobal(new Vector3(0, -OuterRadius * Depth, 0));
+    public Vector3 StarPosition => _star.GlobalPosition;
 
     // Colours of this gate. Set before the node enters the tree.
     public AlephStyle Style;
@@ -93,13 +93,22 @@ public partial class AlephView : Node3D
         };
 
     // The materials that differ between styles; they share their shaders and textures.
-    private sealed record Skin(Material Funnel, Material Veil, Material Motes, Material Star, Color Light);
+    private sealed record Skin(
+        Material Funnel,
+        Material Veil,
+        Material Motes,
+        Material Star,
+        Material Wave,
+        Material Bend,
+        Color Light
+    );
 
     private static Skin[] _skins = [];
 
     // Everything below is identical for every gate, so it is built ONCE and shared: AssetPreloader
     // calls WarmShaders at startup and the first streamed gate costs only a few node inserts.
     private static PlaneMesh? _lensMesh;
+    private static SphereMesh? _bendMesh;
     private static ArrayMesh? _funnelMesh;
     private static ArrayMesh? _moteMesh;
     private static QuadMesh? _starMesh;
@@ -134,6 +143,18 @@ public partial class AlephView : Node3D
         _moteMesh.CustomAabb = bounds;
         var moteMat = MakeMaterial(MoteShader);
         var starMat = new ShaderMaterial { Shader = new Shader { Code = StarShader } };
+        var waveMat = MakeMaterial(WaveShader);
+        var bendMat = new ShaderMaterial
+        {
+            Shader = new Shader { Code = BendShader },
+            RenderPriority = -1,
+        }; // as the lens
+        foreach (string map in new[] { "stream_map", "wisp_map" })
+        {
+            waveMat.SetShaderParameter(map, funnelMat.GetShaderParameter(map));
+            bendMat.SetShaderParameter(map, funnelMat.GetShaderParameter(map));
+        }
+        _bendMesh = new SphereMesh { Radius = 1f, Height = 2f };
 
         _starMesh = new QuadMesh
         {
@@ -149,7 +170,15 @@ public partial class AlephView : Node3D
             var funnel = Tinted(funnelMat, p);
             var veil = Tinted(funnelMat, p);
             veil.SetShaderParameter("veil", 1f);
-            return new Skin(funnel, veil, Tinted(moteMat, p), Tinted(starMat, p), p.Light);
+            return new Skin(
+                funnel,
+                veil,
+                Tinted(moteMat, p),
+                Tinted(starMat, p),
+                Tinted(waveMat, p),
+                Tinted(bendMat, p),
+                p.Light
+            );
         }
 
         static ShaderMaterial Tinted(ShaderMaterial source, Palette p)
@@ -183,7 +212,7 @@ public partial class AlephView : Node3D
         WarmShaders();
         Feed((ShaderMaterial)_lensMesh!.Material);
         foreach (var skin in _skins)
-        foreach (var mat in new[] { skin.Funnel, skin.Veil, skin.Motes, skin.Star })
+        foreach (var mat in new[] { skin.Funnel, skin.Veil, skin.Motes, skin.Star, skin.Wave })
             Feed((ShaderMaterial)mat);
 
         void Feed(ShaderMaterial mat)
@@ -201,11 +230,14 @@ public partial class AlephView : Node3D
         var starPos = new Vector3(0, -OuterRadius * Depth, 0);
         // A style this client does not know (a newer server) falls back to blue.
         var skin = _skins[(int)Style < _skins.Length ? (int)Style : 0];
-        AddLayer(_lensMesh!, null, Vector3.Zero);
-        AddLayer(_funnelMesh!, skin.Funnel, Vector3.Zero);
-        AddLayer(_funnelMesh!, skin.Veil, Vector3.Zero);
-        AddLayer(_moteMesh!, skin.Motes, Vector3.Zero);
-        AddLayer(_starMesh!, skin.Star, starPos);
+        _whirl =
+        [
+            AddLayer(_lensMesh!, null, Vector3.Zero),
+            AddLayer(_funnelMesh!, skin.Funnel, Vector3.Zero),
+            AddLayer(_funnelMesh!, skin.Veil, Vector3.Zero),
+            AddLayer(_moteMesh!, skin.Motes, Vector3.Zero),
+        ];
+        _star = AddLayer(_starMesh!, skin.Star, starPos);
 
         // For AnyOnScreen and LightPast.
         var watch = new VisibleOnScreenNotifier3D { Aabb = _funnelMesh!.CustomAabb };
@@ -215,10 +247,10 @@ public partial class AlephView : Node3D
 
         // Coloured spill from the star onto a ship passing close by.
         AddChild(
-            new OmniLight3D
+            _light = new OmniLight3D
             {
                 LightColor = skin.Light,
-                LightEnergy = 3.0f,
+                LightEnergy = StarLight,
                 OmniRange = StarGlowRadius,
                 OmniAttenuation = 1.5f,
                 Position = starPos,
@@ -226,16 +258,108 @@ public partial class AlephView : Node3D
             }
         );
 
-        void AddLayer(Mesh mesh, Material? material, Vector3 position) =>
+        MeshInstance3D AddLayer(Mesh mesh, Material? material, Vector3 position)
+        {
+            var layer = new MeshInstance3D
+            {
+                Mesh = mesh,
+                MaterialOverride = material,
+                Position = position,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(layer);
+            return layer;
+        }
+    }
+
+    private const float StarLight = 3f;
+    private static readonly StringName GrownParam = "grown";
+    private static readonly StringName GlowParam = "glow";
+    private static readonly StringName LitParam = "lit";
+
+    private MeshInstance3D[] _whirl = []; // everything but the star
+    private MeshInstance3D _star = null!;
+    private OmniLight3D _light = null!;
+    private float _grown = 1f;
+
+    // How far the whirlpool has grown out of the star (0..1), the star's size and brightness (1 = as usual), and how
+    // far the whirlpool is lit up beyond its usual colours (0..1), its brightest streams the most.
+    public void Show(float grown, float star, float glow, float lit)
+    {
+        _grown = grown;
+        foreach (var layer in _whirl)
+        {
+            layer.Visible = grown > 0f;
+            layer.SetInstanceShaderParameter(GrownParam, grown);
+            layer.SetInstanceShaderParameter(LitParam, lit);
+        }
+        _star.Scale = Vector3.One * star;
+        _star.SetInstanceShaderParameter(GlowParam, glow);
+        _light.OmniRange = StarGlowRadius * star;
+        _light.LightEnergy = StarLight * glow;
+    }
+
+    // This gate's whirlpool, blown off it.
+    public Wave MakeWave()
+    {
+        var skin = _skins[(int)Style < _skins.Length ? (int)Style : 0];
+        return new Wave(_funnelMesh!, skin.Wave, _bendMesh!, skin.Bend);
+    }
+
+    // The shockwave of a blast in a gate, centred on its mouth: the whirlpool's own streams on a sphere that swells
+    // from the funnel, and a lens of the same size that twists what is seen through it, with a black hole in its middle.
+    public sealed partial class Wave : Node3D
+    {
+        private static readonly StringName ReachParam = "reach";
+        private static readonly StringName AgeParam = "age";
+        private static readonly StringName BendParam = "bend";
+        private static readonly StringName HoleParam = "hole";
+        private static readonly StringName HoldParam = "hold";
+
+        private readonly MeshInstance3D _sheet;
+        private readonly MeshInstance3D _bend;
+
+        public Wave(Mesh funnel, Material sheet, Mesh sphere, Material bend)
+        {
+            const GeometryInstance3D.ShadowCastingSetting off = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(
-                new MeshInstance3D
+                _bend = new MeshInstance3D
                 {
-                    Mesh = mesh,
-                    MaterialOverride = material,
-                    Position = position,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Mesh = sphere,
+                    MaterialOverride = bend,
+                    CastShadow = off,
                 }
             );
+            AddChild(
+                _sheet = new MeshInstance3D
+                {
+                    Mesh = funnel,
+                    MaterialOverride = sheet,
+                    CastShadow = off,
+                }
+            );
+        }
+
+        // `reach` is its radius, u; `age` 0..1 over the life of the sheet; `bend` 1..0 how much it twists the view;
+        // `hole` the radius of the black hole, u, `hold` 1..0 how much of it is left, and `back` how far it still is
+        // from the mouth to the star, 0..1.
+        public void Set(float reach, float age, float bend, float hole, float hold, float back, float seconds)
+        {
+            float size = Mathf.Max(reach, OuterRadius);
+            _sheet.Visible = age < 1f;
+            _sheet.CustomAabb = new Aabb(Vector3.One * -1.7f * size, Vector3.One * 3.4f * size);
+            _sheet.SetInstanceShaderParameter(ReachParam, size);
+            _sheet.SetInstanceShaderParameter(AgeParam, age);
+            _sheet.SetInstanceShaderParameter(HoleParam, hole);
+            _bend.SetInstanceShaderParameter(HoleParam, hole);
+            _sheet.SetInstanceShaderParameter(HoldParam, hold);
+            _bend.SetInstanceShaderParameter(HoldParam, hold);
+            _bend.Visible = bend > 0f;
+            _bend.Scale = Vector3.One * size;
+            _bend.Position = new Vector3(0f, -OuterRadius * Depth * back, 0f);
+            _bend.SetInstanceShaderParameter(BendParam, bend);
+            _bend.SetInstanceShaderParameter(AgeParam, seconds);
+        }
     }
 
     // Whether any camera sees a gate.
@@ -256,6 +380,8 @@ public partial class AlephView : Node3D
         float past = 1f;
         foreach (var gate in _onScreen)
         {
+            if (gate._grown < 0.7f)
+                continue; // blown open
             Vector3 to = gate.GlobalPosition - eye;
             float reach = OuterRadius * Depth + 4f;
             float ahead = Mathf.Max(0f, to.Dot(dir));
@@ -551,6 +677,15 @@ public partial class AlephView : Node3D
         uniform float outer_radius;
         uniform float depth;
         uniform float lift;
+        instance uniform float lit = 0.0; // 1 while a blast is about to come out of the gate
+        instance uniform float grown = 1.0; // below 1 while the gate grows back out of its star
+
+        // How much of the sheet at s is there yet, and where a point of it is meanwhile.
+        float there(float s) { return 1.0 - smoothstep(grown * 1.25 - 0.25, grown * 1.25, s * step(grown, 0.9999)); }
+        vec3 growing(vec3 p) {
+            vec3 star = vec3(0.0, -depth * outer_radius, 0.0);
+            return mix(star, p, sqrt(clamp(grown, 0.0, 1.0)));
+        }
 
         const float SPIRAL = 2.3;
         const float FLOW_MIN = 0.00627; // (r + 0.012)^1.5 at the star
@@ -652,6 +787,7 @@ public partial class AlephView : Node3D
                 // Ripples running down the drain with the dust.
                 bend *= 1.0 + 0.14 * sin(TAU * 4.0 * (flow_at(r) + fract(TIME * FALL)));
                 bend *= smoothstep(1.0, 12.0, -VERTEX.z); // no jump as the camera passes through
+                bend *= grown;
                 bend *= v_clear; // the dust in front of the gate is in the picture too, and stays put
 
                 mat4 to_clip = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX;
@@ -711,6 +847,7 @@ public partial class AlephView : Node3D
                 vec3 along = funnel_point(angle, min(s + 0.01, 1.0)) - funnel_point(angle, max(s - 0.01, 0.0));
                 vec3 around = funnel_point(angle + 0.02, s) - funnel_point(angle - 0.02, s);
                 p.y += veil * outer_radius * 0.11 * smoothstep(0.0, 0.5, s);
+                p = growing(p);
                 VERTEX = p;
                 v_clear = through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(p, 1.0)).xyz);
                 view_normal = (MODELVIEW_MATRIX * vec4(cross(along, around), 0.0)).xyz;
@@ -758,11 +895,13 @@ public partial class AlephView : Node3D
                 light *= mix(1.0, mix(0.12, 0.6, s / 0.62) * mix(0.35, 1.5, hoop * hoop), inside);
                 light *= 1.0 + 0.9 * smoothstep(0.38, 0.55, s) * (1.0 - smoothstep(0.55, 0.85, s));
 
-                ALBEDO = dust_color(r) * light * 1.25 * v_clear;
+                light *= there(s);
+                float crest = lit * smoothstep(0.35, 1.5, streams);
+                ALBEDO = (dust_color(r) + 0.3 * crest) * light * (1.25 + 0.4 * lit + 3.5 * crest) * v_clear;
                 // Slight cover, so it still reads on a bright sky, and solid walls down the throat: seeing stars
                 // through them is what makes a tunnel look like a painted disc.
                 float wall = 0.95 * (1.0 - smoothstep(0.2, 0.5, r)) * smoothstep(1.0, 10.0, -VERTEX.z);
-                ALPHA = max(clamp(0.25 * light, 0.0, 0.4) * (1.0 - smoothstep(0.1, 0.5, r)), wall * (1.0 - veil)) * v_clear;
+                ALPHA = max(clamp(0.25 * light, 0.0, 0.4) * (1.0 - smoothstep(0.1, 0.5, r)), wall * there(s) * (1.0 - veil)) * v_clear;
             }
             """;
 
@@ -784,6 +923,7 @@ public partial class AlephView : Node3D
                 float s = pow((r - 0.022) / 0.978, 1.0 / 1.85);
                 vec3 p = funnel_point(VERTEX.x - SPIRAL * q + TIME * SPIN * TAU, s);
                 p.y += VERTEX.z * outer_radius * (0.006 + 0.05 * r);
+                p = growing(p);
 
                 vec4 centre = MODELVIEW_MATRIX * vec4(p, 1.0);
                 // Never thinner than about a pixel: a far mote gets dimmer, not smaller, so it cannot flicker.
@@ -794,6 +934,7 @@ public partial class AlephView : Node3D
 
                 float fade = exp(-pow(r / (0.55 * COLOR.b), 1.15)) * (1.0 - r);
                 fade *= smoothstep(0.0, 0.02, along) * smoothstep(1.0, 8.0, -centre.z);
+                fade *= there(s);
                 float kept = size / drawn;
                 glow = mix(dust_color(r), mote_color, 0.6) * (COLOR.g * fade * kept * kept * 7.0);
                 glow *= through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(p, 1.0)).xyz);
@@ -815,9 +956,11 @@ public partial class AlephView : Node3D
 
             uniform vec3 core_color;
             uniform vec3 halo_color;
+            instance uniform float glow = 1.0;
             varying flat float v_clear;
 
             void vertex() {
+                VERTEX *= length(MODEL_MATRIX[0].xyz);
                 // Face the camera.
                 MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
                     INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -830,7 +973,221 @@ public partial class AlephView : Node3D
                 float core = exp(-pow(d / 0.075, 2.0));
                 float halo = exp(-d / 0.16) * edge * edge;
                 float breathe = 1.0 + 0.06 * sin(TIME * TAU * 720.0 / 3600.0);
-                ALBEDO = (core_color * core + halo_color * halo) * breathe * v_clear;
+                ALBEDO = (core_color * core + halo_color * halo) * breathe * glow * v_clear;
+            }
+            """;
+
+    // The sheet of a Wave: the funnel's streams, first in the funnel's shape and then wrapped round a sphere, the
+    // star's end at the back and the rim in front, running outward instead of in. Brightest round the mouth's
+    // plane, where they swirl past a pilot in front of the gate.
+    private const string WaveShader =
+        "shader_type spatial;\n"
+        + "render_mode unshaded, cull_disabled, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;\n"
+        + DustShaders.Extinction
+        + ShapeCode
+        + InTheWay
+        + """
+
+            uniform sampler2D stream_map : repeat_enable, filter_linear_mipmap_anisotropic;
+            uniform sampler2D wisp_map : repeat_enable, filter_linear_mipmap_anisotropic;
+            instance uniform float reach = 100.0;
+            instance uniform float age = 0.0;
+
+            varying vec3 view_normal;
+            varying float v_clear;
+            varying flat vec3 v_gate;
+
+            void vertex() {
+                v_gate = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                float angle = UV.x * TAU;
+                float polar = PI * (1.0 - UV.y);
+                vec3 out_dir = vec3(sin(polar) * cos(angle), cos(polar), -sin(polar) * sin(angle));
+                float round_yet = smoothstep(0.0, 0.16, age);
+                vec3 p = mix(funnel_point(angle, UV.y) * reach / outer_radius, out_dir * reach, round_yet);
+                VERTEX = p;
+                v_clear = through_dust_to(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(p, 1.0)).xyz);
+                view_normal = (MODELVIEW_MATRIX * vec4(out_dir, 0.0)).xyz;
+            }
+
+            void fragment() {
+                // By hand: what stands inside the wave is seen bent, and not where the depth buffer has it.
+                float far = length(v_gate);
+                float shown = distance_at(SCREEN_UV, INV_PROJECTION_MATRIX);
+                if (shown < keep_before(normalize(VERTEX), v_gate, reach) || shown < min(length(VERTEX), far - hole))
+                    discard;
+                float s = UV.y;
+                float round_yet = smoothstep(0.0, 0.16, age);
+                float plane = cos(PI * (1.0 - s)); // -1 behind the gate, 0 in the mouth's plane, 1 in front
+
+                float arm = UV.x + mix(SPIRAL * log(radius_at(s) + 0.012) / TAU, 0.9 * s, round_yet) - 0.35 * age;
+                float run = s - 1.3 * age;
+                float billow = texture(wisp_map, vec2(arm * 2.0, run * 2.0)).r;
+                float shred = texture(wisp_map, vec2(arm * 7.0 + 0.37, run * 5.0)).r;
+                float wisp = smoothstep(0.2, 0.9, 0.6 * billow + 0.4 * shred);
+                float streams = 1.6 * texture(stream_map, vec2(arm + 0.05 * (billow - 0.5), 0.3 + 0.25 * s)).r;
+                streams *= mix(0.15, 1.9, wisp);
+
+                // Thin seen face on, bright along its outline: that is the front of the wave.
+                float facing = abs(dot(normalize(view_normal), normalize(VIEW)));
+                float edge = pow(1.0 - facing, 3.0);
+                float light = streams * (0.45 + 1.1 * edge) + 0.22 * edge * edge;
+                light *= mix(1.0, mix(0.3, 1.0, exp(-5.0 * plane * plane)), round_yet);
+                float left = 1.0 - age;
+                light *= 0.7 * left * sqrt(left);
+                // The hole hides what is behind it, and drinks up most of what is near.
+                float off = acos(clamp(dot(normalize(VERTEX), v_gate / far), -1.0, 1.0));
+                light *= mix(1.0, smoothstep(1.0, 2.6, off / max(hole_angle(far), 1e-4)), hold * smoothstep(0.0, 25.0, hole));
+                light *= smoothstep(2.0, 40.0, -VERTEX.z);
+
+                // White hot at first, then the colours of the gate from the throat out.
+                vec3 tint = mix(throat_color, middle_color, smoothstep(0.1, 0.9, age));
+                ALBEDO = mix(tint, vec3(dot(tint, vec3(0.6)) + 0.3), 0.3 * edge * left) * light * v_clear;
+                // The colours of a soap film, toward the outline.
+                vec3 film = 0.5 + 0.5 * cos(TAU * (2.6 * facing + 0.35 * streams + vec3(0.0, 0.33, 0.67)));
+                float skin = smoothstep(0.75, 0.2, facing) * round_yet;
+                ALBEDO = mix(ALBEDO, film * 1.6 * dot(ALBEDO, vec3(0.33)), 0.6 * skin);
+            }
+            """;
+
+    // For what is drawn without a depth test: how far off the solid thing at a place on the screen is, and how near it
+    // must be to stand in front of a wave (the pilot's own ship always does).
+    private const string InTheWay = """
+        uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+        instance uniform float hole = 0.0; // radius of the black hole, u
+        instance uniform float hold = 0.0; // 1 while it is all there, 0 when it has dissolved
+
+        // The angle it covers from this far away. Never all of the view, however close.
+        float hole_angle(float far) { return asin(min(hole / far, 0.75)); }
+
+        float distance_at(vec2 uv, mat4 from_clip) {
+            vec4 p = from_clip * vec4(uv * 2.0 - 1.0, textureLod(depth_tex, uv, 0.0).r, 1.0);
+            return p.w <= 0.0 ? 1e9 : length(p.xyz / p.w);
+        }
+
+        float keep_before(vec3 dir, vec3 gate, float size) {
+            float mid = dot(gate, dir);
+            float front = mid - sqrt(max(size * size - dot(gate, gate) + mid * mid, 0.0));
+            return max(front, 25.0);
+        }
+
+        """;
+
+    // What is behind a Wave, or all round a camera inside it, is seen turned about the gate and rippling away from
+    // it. Works on directions rather than on places on the screen, so the gate may well be behind the camera.
+    private const string BendShader =
+        "shader_type spatial;\n"
+        + "render_mode unshaded, cull_front, blend_mix, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;\n"
+        + InTheWay
+        + """
+
+            uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+            uniform sampler2D stream_map : repeat_enable, filter_linear_mipmap_anisotropic;
+            uniform sampler2D wisp_map : repeat_enable, filter_linear_mipmap_anisotropic;
+            uniform vec3 throat_color;
+            uniform vec3 inner_color;
+            instance uniform float bend = 0.0;
+            instance uniform float age = 0.0;
+
+            const float TWIST = 0.9; // radians round the gate
+            const float RIPPLE = 0.07; // radians toward and away from it
+
+            varying vec3 place;
+
+            void vertex() { place = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+            // Whether anything nearer than `keep` is at or right beside this place on the screen.
+            bool near_at(vec2 uv, vec2 px, float keep, mat4 from_clip) {
+                return min(min(distance_at(uv + px, from_clip), distance_at(uv - px, from_clip)),
+                    min(distance_at(uv + vec2(px.x, -px.y), from_clip), distance_at(uv + vec2(-px.x, px.y), from_clip))) < keep;
+            }
+
+            // The light round the hole: a hairline where it goes all the way round, and the dust of the gate circling
+            // outside that, the faster the nearer, brighter on the side that comes toward the camera.
+            // x is the distance from the middle in hole radii, turn the angle round it (0..1).
+            vec3 hole_light(float x, float turn) {
+                float line = exp(-pow((x - 1.07) / 0.045, 2.0));
+                float round = turn + 0.45 * log(x) - age * 0.4 / pow(x, 1.5);
+                float streams = textureLod(stream_map, vec2(round, 0.35), 1.0).r;
+                float wisp = textureLod(wisp_map, vec2(round * 3.0, 1.1 * log(x) + 0.12 * age), 0.0).r;
+                float band = smoothstep(1.08, 1.35, x) * exp(-1.7 * max(x - 1.35, 0.0));
+                float side = 1.0 + 0.6 * cos((turn - 0.1) * TAU);
+                vec3 hot = mix(inner_color, throat_color + 0.12, exp(-2.0 * max(x - 1.1, 0.0)));
+                return hot * band * side * (0.03 + 2.6 * streams * streams) * mix(0.1, 1.5, wisp * wisp)
+                    + (throat_color + 0.4) * line * 0.75 * mix(1.0, side, 0.6);
+            }
+
+            void fragment() {
+                vec3 dir = normalize(place);
+                vec3 gate = (VIEW_MATRIX * vec4(NODE_POSITION_WORLD, 1.0)).xyz;
+                float far = max(length(gate), 0.01);
+                float size = length(MODEL_MATRIX[0].xyz);
+                vec3 axis = gate / far;
+                float off = acos(clamp(dot(dir, axis), -1.0, 1.0));
+
+                // Seen from outside: strongest just within the outline and nothing on it. From inside: everywhere.
+                float inside = smoothstep(1.15, 0.85, far / size);
+                float across = off / asin(min(size / far, 0.9999));
+                float ring = smoothstep(0.0, 0.7, across) * (1.0 - smoothstep(0.85, 1.0, across));
+                float round_gate = smoothstep(0.0, 0.25, off) * smoothstep(0.0, 0.25, PI - off);
+                float amount = bend * mix(ring, round_gate, inside);
+
+                float keep = keep_before(dir, gate, size);
+
+                float wave = sin(off * 22.0 - age * 9.0);
+                float turn = TWIST * amount * (0.65 + 0.35 * sin(off * 7.0 - age * 4.0));
+                vec3 side = normalize(dir - axis * dot(dir, axis) + vec3(1e-5));
+                float to = off + RIPPLE * amount * wave;
+
+                // The hole bends light as a mass does: by the square of its own angle over the distance from it, so
+                // that close by, the far side of the sky shows, upside down.
+                float shown = distance_at(SCREEN_UV, INV_PROJECTION_MATRIX);
+                float angle = hole_angle(far);
+                float pull = hold * smoothstep(0.0, 6.0, hole);
+                float x = off / max(angle, 1e-4);
+                pull *= mix(1.0 - smoothstep(0.6, 1.0, across), 1.0 - smoothstep(1.2, 2.6, off), inside);
+                to -= pull * 2.4 * angle / max(x, 0.8);
+                turn *= 1.0 + pull / max(x, 1.0);
+                vec3 swung = side * cos(turn) + cross(axis, side) * sin(turn);
+                vec3 seen = axis * cos(to) + swung * sin(to);
+
+                vec4 clip = PROJECTION_MATRIX * vec4(seen, 0.0);
+                vec2 uv = SCREEN_UV;
+                if (clip.w > 0.05) {
+                    vec2 at = clip.xy / clip.w * 0.5 + 0.5;
+                    at = 1.0 - abs(1.0 - mod(at, 2.0)); // beyond the screen nothing is known: mirror what is on it
+                    uv = at;
+                }
+                // What stands before the hole is not bent, though copies of it may show round it.
+                bool kept = shown < max(keep, far - hole);
+                if (kept)
+                    uv = SCREEN_UV;
+                // The colours come apart a little, as at a gate.
+                vec2 fringe = (uv - SCREEN_UV) * 0.03;
+                // Nothing in front of the wave may smear into it: look elsewhere until it is clear.
+                vec2 px = 1.5 / VIEWPORT_SIZE;
+                for (int i = 0; i < 6 && !kept; i++) {
+                    if (!near_at(uv, px, keep, INV_PROJECTION_MATRIX)
+                        && !near_at(uv - fringe, px, keep, INV_PROJECTION_MATRIX)
+                        && !near_at(uv + fringe, px, keep, INV_PROJECTION_MATRIX))
+                        break;
+                    fringe = vec2(0.0);
+                    uv = i == 5 ? SCREEN_UV : mix(uv, 1.0 - uv, 0.18);
+                }
+                ALBEDO = vec3(
+                    textureLod(screen_tex, uv - fringe, 0.0).r,
+                    textureLod(screen_tex, uv, 0.0).g,
+                    textureLod(screen_tex, uv + fringe, 0.0).b);
+                ALPHA = smoothstep(0.0, 0.03, max(amount, pull)) * step(1e-6, length(uv - SCREEN_UV));
+                if (pull > 0.0 && !kept) {
+                    // An angle round the hole that stays with the gate when the camera rolls.
+                    vec3 up = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+                    up = normalize(up - axis * dot(up, axis) + vec3(1e-4));
+                    float turned = atan(dot(side, cross(axis, up)), dot(side, up)) / TAU;
+                    float soft = max(fwidth(x), 0.02);
+                    ALBEDO *= mix(1.0, smoothstep(1.0 - soft, 1.0 + soft, x), pull);
+                    ALBEDO += hole_light(max(x, 0.5), turned) * pull;
+                    ALPHA = max(ALPHA, (1.0 - smoothstep(1.0, 1.0 + soft, x)) * smoothstep(0.0, 0.1, pull));
+                }
             }
             """;
 }

@@ -432,7 +432,7 @@ public partial class WorldRenderer
         var sectorEnv = GetNodeOrNull<SectorEnvironment>("../SectorEnvironment");
         TeamState = new TeamStateStore(_defs, _clock);
         _sectorView = new SectorView(_fade, _warp);
-        _aleph = new AlephRenderer(_alephs, _sectorView, this);
+        _aleph = new AlephRenderer(_alephs, _sectorView);
         _base = new BaseRenderer(
             _bases,
             _defs,
