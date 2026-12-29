@@ -38,6 +38,11 @@ float baseHp = content.Bases[0].MaxHealth;
 // stay pre-multiplier. A dedicated Iron-enabled case at the end proves the multipliers DO apply.
 Simulation.AttributesEnabledDefault = false;
 
+// A sim draws launch doors, warp jitter and the like from an RNG that is time-seeded unless pinned. Pin it,
+// so a failure here repeats. SIM_RNG_SEED=N from outside runs the whole suite on another draw.
+if (Environment.GetEnvironmentVariable("SIM_RNG_SEED") is null)
+    Environment.SetEnvironmentVariable("SIM_RNG_SEED", "1");
+
 // Bought miners now have a per-hull order→launch production delay (order-time-seconds, stock 30s).
 // This suite asserts POST-LAUNCH behavior (claims, collisions, reroutes), so neutralize the delay so
 // a purchased miner launches on the next eligible brain tick like before. A dedicated case at the end
@@ -1263,7 +1268,9 @@ content.World.FogOfWar = false;
 
 // Loop tuning: fat rocks (hold fills first), fast harvest, short offload — the whole loop fits
 // well inside one paycheck window (PaycheckSeconds 60 ⇒ 1800 ticks) so credit deltas are pure ore.
+// LoopTicks is how long the loops may take: up to just before that paycheck.
 // He3 density is a SEEDING knob now: pair LoopMining() with LoopSeeding(count) in FieldConfig.
+int LoopTicks = (int)(content.World.Mechanics.PaycheckSeconds * Simulation.TickHz) - 10;
 WorldMiningTuning LoopMining() =>
     new()
     {
@@ -1274,7 +1281,7 @@ WorldMiningTuning LoopMining() =>
         MinerStandoff = 60f,
     };
 
-// Small rocks, so the 500 u sector these scenarios fly in holds several.
+// Small rocks close together, so the 500 u sector these scenarios fly in holds several.
 WorldSeedingTuning LoopSeeding(int he3 = 2) =>
     new()
     {
@@ -1282,6 +1289,7 @@ WorldSeedingTuning LoopSeeding(int he3 = 2) =>
         FieldRockMin = 8f,
         FieldRockMax = 55f,
         FieldAreaDensity = 4.5e-6f,
+        RockMinGap = 8f,
     };
 
 // Collect this step's miner notices (cleared per step — sample after every Step()).
@@ -1294,11 +1302,14 @@ void StepAndCollect(Simulation sim)
 }
 
 // ---- 17. Full loop: launch → harvest → fill → return → offload (credits) → relaunch, SAME rock. ----
+// Once out of each of the garrison's two launch doors: the trip from the far one takes a third longer.
+var launchedFrom = new HashSet<Vec3>();
+foreach (int rngSeed in new[] { 1, 2 })
 {
     noticesSeen.Clear();
     var cfg = FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f);
     var w = MakeWorld(90210, cfg);
-    var sim = new Simulation(w, content);
+    var sim = new Simulation(w, content, rngSeed: rngSeed);
     sim.StartMatch();
     Check(sim.MinerCount(0) == 1, "match start seeds one free miner slot for the team", "free miner slot not seeded");
 
@@ -1308,12 +1319,15 @@ void StepAndCollect(Simulation sim)
         offloaded = false,
         relaunched = false,
         sameRock = false;
-    for (int i = 0; i < 1650; i++)
+    for (int i = 0; i < LoopTicks; i++)
     {
         StepAndCollect(sim);
         var row = sim.MinerSlotsView()[0];
-        if (!launched && row.Ship is not null)
+        if (!launched && row.Ship is { } miner)
+        {
             launched = true;
+            launchedFrom.Add(miner.State.Pos);
+        }
         if (row.TargetRockId != 0)
             workedRock = row.TargetRockId;
         if (!offloaded && launched && row.Ship is null && row.LastRockId != 0)
@@ -1341,6 +1355,11 @@ void StepAndCollect(Simulation sim)
         $"relaunch/preference wrong (relaunched={relaunched}, sameRock={sameRock})"
     );
 }
+Check(
+    launchedFrom.Count == 2,
+    "both launch doors were flown from",
+    $"rng seeds 1 and 2 launched from {launchedFrom.Count} door(s); pick two that differ"
+);
 
 // ---- 17b. MiningYield: the same load of ore pays more. ----
 {
@@ -1355,7 +1374,7 @@ void StepAndCollect(Simulation sim)
         attrs[(int)Allegiance.Factions.Model.GameAttribute.MiningYield] = yield;
         w.SetTeamAttributes(0, attrs);
         int before = w.TeamStates[0].Credits;
-        for (int i = 0; i < 1650; i++)
+        for (int i = 0; i < LoopTicks; i++)
         {
             sim.Step();
             if (w.TeamStates[0].Credits != before)
