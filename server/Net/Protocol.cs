@@ -342,7 +342,7 @@ public static class Protocol
 
     public static byte[] BuildMatchStats(
         IReadOnlyList<StatsEntry> pilots,
-        IReadOnlyList<(byte Team, int Garrisons, int Outposts)> teams
+        IReadOnlyList<(byte Team, int Garrisons, int Outposts, int Captures)> teams
     ) => Frames.MatchStats(pilots, teams).ToBytes();
 
     public static byte[] BuildMapList(IReadOnlyList<SimServer.Content.MapCatalogEntry> maps) =>

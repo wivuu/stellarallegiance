@@ -634,6 +634,29 @@ else
     );
     Check("unrestricted hull: side door still admits it (no bounce)", Near(scoutSmallDoor.Pos.X, -1.4f));
 
+    // The doors of an enemy station open only to a hull that captures, and only once its shield is down. A wreck's
+    // open to nobody.
+    bool GetsIn(Collide.StaticBody body, int team, bool captures)
+    {
+        var pos = new Vec3(1.4f, 0, 0);
+        var vel = new Vec3(-1, 0, 0);
+        var ship = new ShipState { Pos = pos, Vel = vel };
+        var bodies = new[] { body };
+        const float depth = CollisionConfig.DockFaceDepth;
+        bool bounced = Collide.ResolveStatics(ref ship, shipR, bodies, team, 0, rest, depth, out _, captures);
+        bool window = Collide.InOwnDockWindow(pos, vel, bodies, team, 0, depth, shipR, captures);
+        bool thud = Collide.Touches(pos, vel, shipR, bodies, team, 0, depth, captures);
+        Check("dock window, thud and bounce agree on whether a door is open", window != bounced && window != thud);
+        return window;
+    }
+    var openBase = garrisonBase with { OpenToCapture = true };
+    var wreck = garrisonBase with { Wrecked = true };
+    Check("capture: a shielded enemy station is solid", !GetsIn(garrisonBase, 1, captures: true));
+    Check("capture: with its shield down it lets a capture hull in", GetsIn(openBase, 1, captures: true));
+    Check("capture: other enemy hulls still bounce", !GetsIn(openBase, 1, captures: false));
+    Check("capture: its own side docks as before", GetsIn(garrisonBase, 0, captures: false));
+    Check("a wreck's doors are solid for its own side too", !GetsIn(wreck, 0, captures: false));
+
     // Touches mirrors the same gating (collision-thud parity with the bounce above).
     Check(
         "touches: restricted hull thuds in the side door",

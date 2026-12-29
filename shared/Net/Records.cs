@@ -292,12 +292,13 @@ public partial struct ConstructorBuildRecord
     public byte BaseTypeId; // what it builds
 }
 
-// Streamed base health (12 bytes).
+// Streamed base hull and shield (16 bytes).
 [WireRecord]
 public partial struct BaseHealthRecord
 {
     public ulong BaseId;
     public float Health;
+    public float Shield;
 }
 
 // One row of a team's constructor roster (43 bytes).
@@ -445,7 +446,7 @@ public partial struct PilotStatsRecord
     public bool Connected => (Flags & 1) != 0;
 }
 
-// One team's base-destruction tally.
+// One team's tally of enemy bases destroyed and captured.
 [WireRecord]
 public partial struct TeamTallyRecord
 {
@@ -456,6 +457,9 @@ public partial struct TeamTallyRecord
 
     [Wire(WireEnc.U8)]
     public int Outposts;
+
+    [Wire(WireEnc.U8)]
+    public int Captures; // enemy bases taken
 }
 
 // Authored 2D map-diagram position (minimap / lobby preview); absent → client auto layout.
@@ -699,4 +703,5 @@ public partial struct WorldConfigWire
     public bool FogOfWar;
     public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance; negative = ripcord is off on this server
     public float RipcordShipEnergyPerCost; // WorldRipcordTuning.ShipEnergyPerCost
+    public float StationShieldDown; // WorldStationTuning.ShieldDownFraction: below it a station can be captured
 }

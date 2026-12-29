@@ -107,7 +107,7 @@ var sizePins = new (string, int, int)[]
     ("RockUpdateRecord", RockUpdateRecord.Size, 13),
     ("MinerTargetRecord", MinerTargetRecord.Size, 16),
     ("ConstructorBuildRecord", ConstructorBuildRecord.Size, 20),
-    ("BaseHealthRecord", BaseHealthRecord.Size, 12),
+    ("BaseHealthRecord", BaseHealthRecord.Size, 16),
     ("ConstructorStateRecord", ConstructorStateRecord.Size, 43),
     ("HoldItemRecord", HoldItemRecord.Size, 6),
     ("CrewSeatRecord", CrewSeatRecord.Size, 9),
@@ -120,7 +120,7 @@ var sizePins = new (string, int, int)[]
     ("HardpointDef", HardpointDef.Size, 43),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
-    ("WorldConfigWire", WorldConfigWire.Size, 20),
+    ("WorldConfigWire", WorldConfigWire.Size, 24),
     ("InputMessage", InputMessage.Size, 38),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
     ("OrderMessage", OrderMessage.Size, 34),
@@ -141,6 +141,7 @@ var sizePins = new (string, int, int)[]
     ("RipcordFxMessage", RipcordFxMessage.Size, 19),
     ("SalvageGoneMessage", SalvageGoneMessage.Size, 26),
     ("GateBlastMessage", GateBlastMessage.Size, 12),
+    ("MatchDecidedMessage", MatchDecidedMessage.Size, 11),
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
     ("PongMessage", PongMessage.Size, 5),
@@ -225,6 +226,7 @@ var idPairs = new (string, byte, byte)[]
     ("HitBy", HitByMessage.MsgId, 39),
     ("GateBlast", GateBlastMessage.MsgId, 40),
     ("CarrierLanding", CarrierLandingMessage.MsgId, 52),
+    ("MatchDecided", MatchDecidedMessage.MsgId, 41),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1355,7 +1357,10 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.MaxHealth == p.Second.MaxHealth
             && p.First.Hardpoints.Count == p.Second.Hardpoints.Count
             && p.First.ModelName == p.Second.ModelName
-            && p.First.WinCondition == p.Second.WinCondition
+            && p.First.Headquarters == p.Second.Headquarters
+            && p.First.MaxShield == p.Second.MaxShield
+            && p.First.Major == p.Second.Major
+            && p.First.Capturable == p.Second.Capturable
             && p.First.Paint == p.Second.Paint
             && p.First.SuccessorBaseTypeId == p.Second.SuccessorBaseTypeId
         );
@@ -1367,7 +1372,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
     Check(
         d.World.SectorScale == content.World.SectorScale
             && d.World.FogOfWar == content.World.FogOfWar
-            && d.World.AsteroidDensity == content.World.AsteroidDensity,
+            && d.World.AsteroidDensity == content.World.AsteroidDensity
+            && d.World.StationShieldDown == content.World.Stations.ShieldDownFraction,
         "Defs: the streamed world-config slice",
         "Defs world slice"
     );
@@ -1434,7 +1440,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
         new(2, "βeta", 1, false, 70000, 1, 0, -25), // kills clamp to u16
         new(9, "Pilot9", Wire.NoTeam, false, 0, 0, 0, 0),
     };
-    var teams = new (byte, int, int)[] { (0, 1, 300), (1, 0, 2) }; // outposts clamp to u8
+    var teams = new (byte, int, int, int)[] { (0, 1, 300, 3), (1, 0, 2, 0) }; // outposts clamp to u8
     var ms = MatchStatsMessage.Parse(Protocol.BuildMatchStats(rows, teams));
     Check(
         ms.Pilots.Length == 3
@@ -1448,6 +1454,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && ms.Teams.Length == 2
             && ms.Teams[0].Outposts == 255
             && ms.Teams[0].Garrisons == 1
+            && ms.Teams[0].Captures == 3
             && ms.Teams[1].Outposts == 2,
         "MatchStats: rows, u16/u8 clamps, signed points, LEFT flag",
         "MatchStats fields"
@@ -2318,7 +2325,12 @@ RoundTrip(
     {
         Bases = new[]
         {
-            new BaseHealthRecord { BaseId = 1, Health = 2f },
+            new BaseHealthRecord
+            {
+                BaseId = 1,
+                Health = 2f,
+                Shield = 3f,
+            },
         },
     }.ToBytes(),
     b => BasesMessage.Parse(b),
@@ -2492,7 +2504,10 @@ var synthLobby = Frames
     .ToBytes();
 RoundTrip("LobbyState (synthetic)", synthLobby, b => LobbyStateMessage.Parse(b), v => v.ToBytes());
 var synthStats = Frames
-    .MatchStats(new List<Protocol.StatsEntry> { new(1, "a", 0, true, 1, 2, 3, 4) }, new (byte, int, int)[] { (0, 1, 2) })
+    .MatchStats(
+        new List<Protocol.StatsEntry> { new(1, "a", 0, true, 1, 2, 3, 4) },
+        new (byte, int, int, int)[] { (0, 1, 2, 3) }
+    )
     .ToBytes();
 RoundTrip("MatchStats (synthetic)", synthStats, b => MatchStatsMessage.Parse(b), v => v.ToBytes());
 var synthMaps = new MapListMessage
@@ -2608,6 +2623,13 @@ var synthGateBlast = new GateBlastMessage
     SecondsLeft = 15,
 };
 RoundTrip("GateBlast", synthGateBlast.ToBytes(), b => GateBlastMessage.Parse(b), v => v.ToBytes());
+var synthMatchDecided = new MatchDecidedMessage
+{
+    BaseId = 0x1122334455667788,
+    Destroyed = true,
+    Conquest = true,
+};
+RoundTrip("MatchDecided", synthMatchDecided.ToBytes(), b => MatchDecidedMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -2812,7 +2834,10 @@ var synthDefs = new DefsMessage
             Hardpoints = new List<HardpointDef>(),
             ResearchSlots = 2,
             ModelName = "garrison",
-            WinCondition = true,
+            Headquarters = true,
+            MaxShield = 1000f,
+            Major = true,
+            Capturable = true,
             BuildRockClass = 255,
             SuccessorBaseTypeId = -1,
             Paint = "stripes",
@@ -2829,6 +2854,7 @@ var synthDefs = new DefsMessage
         FogOfWar = true,
         RipcordMinDistance = 1500f,
         RipcordShipEnergyPerCost = 40f,
+        StationShieldDown = 0.1f,
     },
     Techs = new List<TechDef>
     {
@@ -3193,6 +3219,7 @@ Golden("Awareness.hex", synthAwareness.ToBytes(), hash: false);
 Golden("PilotOrder.hex", synthPilotOrder.ToBytes(), hash: false);
 Golden("HitBy.hex", synthHitBy.ToBytes(), hash: false);
 Golden("GateBlast.hex", synthGateBlast.ToBytes(), hash: false);
+Golden("MatchDecided.hex", synthMatchDecided.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3293,11 +3320,11 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "2AC7BAB4E837A7846EB23F1BE67BB07EA7A683D75697B4A40BBB6843A5E39D1D",
+        ["Defs.sha"] = "1A3BB30D7EA9A76FC9A5231DE3DE9244B2EAA4164F7FC543E48AD80A394F5A66",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
-        ["MatchStats.sha"] = "BE3A951973FEA7F5A5D911BA99AA79E2DB1E46A2DCD40A6E1B134C252DACC5EE",
+        ["MatchStats.sha"] = "99651A6C4F0E547BB0A4C5C12500343B6420A04ECEFCECB784C95C4D2A754CAF",
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
@@ -3311,6 +3338,7 @@ static class Goldens
             "26010700000000000000030000000000C84200007AC300007A44140061747461636B2074686520527573742062617365",
         ["HitBy.hex"] = "278877665544332211",
         ["GateBlast.hex"] = "280300900118FCA00F84030F",
+        ["MatchDecided.hex"] = "2988776655443322110101",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

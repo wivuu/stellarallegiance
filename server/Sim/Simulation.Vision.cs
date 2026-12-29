@@ -142,6 +142,7 @@ public sealed partial class Simulation
         // Base hull remembered as of the last tick the base was in this team's vision — the stale
         // memory mechanism: a base damaged/destroyed while unseen keeps its last-seen value here.
         public readonly Dictionary<ulong, float> LastKnownBaseHealth = new();
+        public readonly Dictionary<ulong, float> LastKnownBaseShield = new(); // remembered the same way
 
         // Radar-detected enemy ships (HUD/target/lockable) and the outer eyeball tier (mesh streams
         // but NOT radar-detected). Streamed union = VisibleEnemyShips ∪ EyeballShips. Swapped whole
@@ -257,6 +258,7 @@ public sealed partial class Simulation
         public uint Sector;
         public Vec3 Pos;
         public float Health;
+        public float Shield;
         public float Sig; // base radar signature (BaseDef.RadarSignature)
     }
 
@@ -309,7 +311,7 @@ public sealed partial class Simulation
         public readonly List<ulong> NewBases = [];
         public readonly List<ulong> NewRocks = [];
         public readonly List<ulong> NewAlephs = [];
-        public readonly List<(ulong id, float health)> BaseHealth = [];
+        public readonly List<(ulong id, float health, float shield)> BaseHealth = [];
         public readonly Dictionary<ulong, GhostContact> StreamInfo = [];
 
         // Enemy probes this team can radar-detect this compute (radar tier only — a probe either
@@ -396,6 +398,7 @@ public sealed partial class Simulation
                 tv.DiscoveredAlephs.Clear();
                 tv.DiscoveredSectors.Clear();
                 tv.LastKnownBaseHealth.Clear();
+                tv.LastKnownBaseShield.Clear();
             }
             tv.VisibleEnemyShips.Clear();
             tv.EyeballShips.Clear();
@@ -436,6 +439,7 @@ public sealed partial class Simulation
                     // log length (ClientHub.SendWelcome).
                     tv.DiscoveredSectors.Add(b.SectorId);
                     tv.LastKnownBaseHealth[b.Id] = World.BaseHealth[i];
+                    tv.LastKnownBaseShield[b.Id] = World.BaseShield[i];
                 }
         }
     }
@@ -624,6 +628,7 @@ public sealed partial class Simulation
                     Sector = b.SectorId,
                     Pos = b.Pos,
                     Health = health,
+                    Shield = World.BaseShield[i],
                     Sig = TeamSignature(b.Team, baseSig),
                 }
             );
@@ -745,7 +750,7 @@ public sealed partial class Simulation
                 ClassifyTarget(team, bt.Sector, bt.Pos, bt.Sig, 0UL, out bool baseRadar, out _);
                 if (!baseRadar)
                     continue;
-                tr.BaseHealth.Add((bt.Id, bt.Health));
+                tr.BaseHealth.Add((bt.Id, bt.Health, bt.Shield));
                 if (!tv.DiscoveredBases.Contains(bt.Id))
                     tr.NewBases.Add(bt.Id);
             }
@@ -1197,8 +1202,11 @@ public sealed partial class Simulation
                 }
 
             // Stale-base memory: refresh remembered health ONLY for bases in vision this tick.
-            foreach (var (id, health) in r.BaseHealth)
+            foreach (var (id, health, shield) in r.BaseHealth)
+            {
                 tv.LastKnownBaseHealth[id] = health;
+                tv.LastKnownBaseShield[id] = shield;
+            }
         }
     }
 

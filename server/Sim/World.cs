@@ -27,7 +27,7 @@ public sealed class World
     public const float ProjectileRadius = 1f;
     public const float BaseRadius = CollisionConfig.BaseRadius;
     public const float DockFaceDepth = CollisionConfig.DockFaceDepth; // docking-door depth window (own base carve-out)
-    public readonly float BaseMaxHealth; // win-condition base hull, sourced from the content base def
+    public readonly float BaseMaxHealth; // garrison hull, sourced from the content base def
     private readonly IReadOnlyList<BaseDef>? _baseDefs; // per-type base defs (mesh/radius); null = garrison-only
     private ulong _nextBaseId = 1; // stable per-match base id; garrisons seed it, CreateBase extends it
     public readonly int GarrisonCount; // count of match-start garrisons (all type 0); runtime bases append after
@@ -129,11 +129,13 @@ public sealed class World
     public readonly List<Sector> Sectors = new();
 
     // Bases grow at runtime (v37 base building appends constructor-built bases). Appending never
-    // invalidates an existing index, so BaseHealth/ResearchByBase (indexed like Bases) stay in
+    // invalidates an existing index, so BaseHealth/BaseShield/ResearchByBase (indexed like Bases) stay in
     // lockstep — every consumer iterates `for i < Bases.Count`. Bases are never removed/reordered
-    // (a destroyed base keeps its slot with BaseHealth 0).
+    // (a destroyed base keeps its slot with BaseHealth 0), but one can change Team mid-match when it is
+    // captured (Simulation.CaptureBase), so read the team from here, never from a copy.
     public readonly List<BaseSite> Bases = new();
     public readonly List<float> BaseHealth = new(); // indexed like Bases
+    public readonly List<float> BaseShield = new(); // indexed like Bases
 
     // Stage-4 research: one mutable research-order state per base, indexed like Bases. Lives on
     // World so a match-start world swap resets it for free (StartMatch builds a fresh World).
@@ -230,6 +232,7 @@ public sealed class World
         public Vec3 DoorCenter; // centroid of the door face centres (AI aim target)
         public DockFace[] DockFaces = System.Array.Empty<DockFace>();
         public float Radius = BaseRadius; // world-unit collision radius for this type
+        public float MaxShield; // per-type shield pool (the def's max-shield); 0 = none
         public float MaxHealth; // per-type base hull (from the base def's max-armor); 0 => fall back to World.BaseMaxHealth
 
         // Launch-station-classes plumbing (2026-07-21). HasAuthoredExits distinguishes "GLB loaded
@@ -297,6 +300,13 @@ public sealed class World
     // fraction-of-max rescale stays correct because both old and new max carry the same team factor.
     public float BaseMaxHealthOf(byte typeId, byte team) =>
         BaseMaxHealthOf(typeId) * TeamAttr(team, (int)Allegiance.Factions.Model.GameAttribute.MaxArmorStation);
+
+    public float BaseMaxShieldOf(byte typeId, byte team) =>
+        BaseModelFor(typeId).MaxShield * TeamAttr(team, (int)Allegiance.Factions.Model.GameAttribute.MaxShieldStation);
+
+    // What is left of base `i`'s shield, 0..1. No shield reads as one that is down.
+    public float BaseShieldFraction(int i) =>
+        BaseMaxShieldOf(Bases[i].BaseTypeId, Bases[i].Team) is > 0f and var max ? BaseShield[i] / max : 0f;
 
     // ---- Per-team resolved stat multipliers (v41) --------------------------------------------------
     // A flat float[attrId] cache per team (faction base-attributes × completed developments), populated
@@ -546,6 +556,8 @@ public sealed class World
             // v41 team attr cache is empty at ctor ⇒ ×1.0; StartMatch's ResetMatchBases re-stamps once
             // the sim has seeded it (Iron's ×1.15 lands there, not here — no active match at ctor).
             BaseHealth.Add(BaseMaxHealthOf(Bases[i].BaseTypeId, Bases[i].Team));
+            BaseShield.Add(BaseMaxShieldOf(Bases[i].BaseTypeId, Bases[i].Team));
+            _startTeams.Add(Bases[i].Team);
             ResearchByBase.Add(new BaseResearchState());
         }
         // The match-start garrisons (all type 0). ResetMatchBases trims runtime-built bases back to
@@ -1171,6 +1183,7 @@ public sealed class World
                 string model = string.IsNullOrEmpty(def.ModelName) ? "ic_garrison" : def.ModelName;
                 var data = LoadBaseModel(model, def.Radius > 0f ? def.Radius : BaseRadius);
                 data.MaxHealth = def.MaxHealth; // per-type hull; BaseMaxHealthOf falls back to BaseMaxHealth if 0
+                data.MaxShield = def.MaxShield;
                 _baseModels[def.BaseTypeId] = data;
             }
         }
@@ -1305,6 +1318,8 @@ public sealed class World
         return null;
     }
 
+    private readonly List<byte> _startTeams = new(); // the side each match-start garrison began on
+
     // Runtime base creation (v37 base building). APPENDS a new base of `baseTypeId` for `team` at
     // (sector, pos), full health + a fresh research state — never reorders/removes, so every existing
     // Bases index stays valid (BaseHealth/ResearchByBase are appended in lockstep). Returns the new
@@ -1315,6 +1330,7 @@ public sealed class World
         ulong id = _nextBaseId++;
         Bases.Add(new BaseSite(id, team, sectorId, pos, baseTypeId, turn));
         BaseHealth.Add(BaseMaxHealthOf(baseTypeId, team)); // per-type hull × team factor (v41)
+        BaseShield.Add(BaseMaxShieldOf(baseTypeId, team));
         ResearchByBase.Add(new BaseResearchState());
         return id;
     }
@@ -1328,16 +1344,19 @@ public sealed class World
         {
             Bases.RemoveRange(GarrisonCount, Bases.Count - GarrisonCount);
             BaseHealth.RemoveRange(GarrisonCount, BaseHealth.Count - GarrisonCount);
+            BaseShield.RemoveRange(GarrisonCount, BaseShield.Count - GarrisonCount);
             ResearchByBase.RemoveRange(GarrisonCount, ResearchByBase.Count - GarrisonCount);
         }
         for (int i = 0; i < BaseHealth.Count; i++)
         {
             // Every match-start base is a type-0 garrison (world-gen places only garrisons). A station
             // upgrade (v39) may have swapped one to a higher tier mid-match — restore it to type 0 so a
-            // reused-World restart starts pristine (health then refills at the type-0 max).
-            if (Bases[i].BaseTypeId != 0)
-                Bases[i] = Bases[i] with { BaseTypeId = 0 };
+            // reused-World restart starts pristine (health then refills at the type-0 max). A captured one
+            // goes back to the side it started with.
+            if (Bases[i].BaseTypeId != 0 || Bases[i].Team != _startTeams[i])
+                Bases[i] = Bases[i] with { BaseTypeId = 0, Team = _startTeams[i] };
             BaseHealth[i] = BaseMaxHealthOf(Bases[i].BaseTypeId, Bases[i].Team); // per-type refill × team factor (v41)
+            BaseShield[i] = BaseMaxShieldOf(Bases[i].BaseTypeId, Bases[i].Team);
             ResearchByBase[i].Active.Clear();
             ResearchByBase[i].OnDeck = null;
         }

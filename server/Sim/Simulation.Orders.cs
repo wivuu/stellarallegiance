@@ -483,6 +483,11 @@ public sealed partial class Simulation
                     Notice("Miners don't fight.");
                     return;
                 }
+                if (!BaseIsAlive(targetId) || !HasBay(b))
+                {
+                    Notice("Miners can't dock there.");
+                    return;
+                }
                 if (slot.Ship is ShipSim live)
                 {
                     GoHome(slot, live, remember: true);
@@ -580,8 +585,12 @@ public sealed partial class Simulation
             }
             case OrderAttackBase:
             {
-                if (World.BaseById(o.TargetBaseId) is not World.BaseSite b || !BaseIsAlive(o.TargetBaseId))
-                    return CompleteOrder(me.ShipId); // destroyed → complete
+                if (
+                    World.BaseById(o.TargetBaseId) is not World.BaseSite b
+                    || b.Team == me.Team
+                    || !BaseIsAlive(o.TargetBaseId)
+                )
+                    return CompleteOrder(me.ShipId); // destroyed or captured → complete
                 if (b.SectorId != me.SectorId)
                     return OrderGatePlan(in ctx, b.SectorId) ?? CompleteOrder(me.ShipId);
                 if (ctx.Slot is PigSlot sb)

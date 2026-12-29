@@ -299,7 +299,7 @@ public sealed partial class Simulation
                     Go(CarrierGoal.Rock, targetId, rock.SectorId, $"{name} moving to the asteroid.");
                 return;
             case OrderTargetBase:
-                if (World.BaseById(targetId) is not World.BaseSite b || b.Team != slot.Team || !BaseIsAlive(targetId))
+                if (World.BaseById(targetId) is not World.BaseSite b || !TeamHoldsBase(slot.Team, targetId))
                     Notice("Carriers move to your own bases only.");
                 else
                     Go(
@@ -359,7 +359,8 @@ public sealed partial class Simulation
                 goal = (rock.Pos, World.RockCurrentRadius(rock.Id) + BoundOf(s));
                 toRock = rock.Id;
                 break;
-            case CarrierGoal.Base when World.BaseById(slot.Carrier.TargetId) is World.BaseSite b && BaseIsAlive(b.Id):
+            case CarrierGoal.Base
+                when World.BaseById(slot.Carrier.TargetId) is World.BaseSite b && TeamHoldsBase(s.Team, b.Id):
                 goal = (b.Pos, World.BaseRadiusOf(b.BaseTypeId) + CarrierHoldRange);
                 toBase = b.Id;
                 dock = CarrierDocksAt(b) ? b : null;
@@ -374,7 +375,7 @@ public sealed partial class Simulation
                 break;
             case CarrierGoal.Point:
                 break;
-            default: // the rock, base or ship is gone
+            default: // the rock or ship is gone, or the base is no longer ours
                 ClearRipcord(s);
                 ClearConstructorOrder(slot);
                 return default;

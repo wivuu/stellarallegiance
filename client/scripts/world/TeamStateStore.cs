@@ -166,6 +166,7 @@ public sealed class TeamStateStore
     public const byte AttrTurnRate = 2;
     public const byte AttrTurnTorque = 3;
     public const byte AttrMaxArmorStation = 4;
+    public const byte AttrMaxShieldStation = 6;
     public const byte AttrMaxArmorShip = 8;
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;

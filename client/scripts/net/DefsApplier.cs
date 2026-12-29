@@ -39,6 +39,7 @@ public sealed class DefsApplier
         };
         cfg.Ripcord.MinDistance = d.World.RipcordMinDistance;
         cfg.Ripcord.ShipEnergyPerCost = d.World.RipcordShipEnergyPerCost;
+        cfg.Stations.ShieldDownFraction = d.World.StationShieldDown;
         _defs.Load(
             d.Ships,
             d.Weapons,

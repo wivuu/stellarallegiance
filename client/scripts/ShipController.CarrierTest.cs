@@ -4,10 +4,11 @@ using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 
-// --carrier-test (with --fighter, whose booster burns fuel): buys a Carrier drone as the commander, orders it off
-// across the sector, and flies through its bay while it moves, logging how far the prediction strayed on the way and what the landing gave back. Then it leaves
-// through a gate and ripcords back to the carrier. About 5 minutes at the stock prices and times. With a friendly
-// carrier already flying, a drone's or a pilot's whose shield is down, it lands on that one instead.
+// --carrier-test (add --fighter to burn fuel too, where the team has the Enh Fighter): buys a Carrier drone as the
+// commander, orders it off across the sector, and flies through its bay while it moves, logging how far the prediction
+// strayed on the way and what the landing gave back. Then it leaves through a gate and ripcords back to the carrier.
+// About 5 minutes at the stock prices and times. With a friendly carrier already flying, a drone's or a pilot's whose
+// shield is down, it lands on that one instead.
 // --carrier-test=fly launches an Attack Carrier (the server's content must sell it), waits, and lowers its shield.
 public partial class ShipController
 {

@@ -249,7 +249,7 @@ public partial class ShipController : Node
     private byte _ripcordTestLeft;
     private bool _ripcordTestCancelled;
     private bool RipcordTestHandsOff =>
-        _receiverTest || _carrierTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
+        _receiverTest || _carrierTest || _captureTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
 
     private void TickRipcordTest(PredictionController pc, double delta)
     {
@@ -476,6 +476,8 @@ public partial class ShipController : Node
             }
             if (a == "--throttle-test") // ShipController.Throttle.cs
                 _autoFly = _throttleTest = true;
+            if (a == "--capture-test") // ShipController.CaptureTest.cs
+                _autoFly = _captureTest = true;
             if (a == "--receiver-test") // ShipController.ReceiverTest.cs
                 _autoFly = _receiverTest = true;
             if (a == "--receiver-test=probe")
@@ -789,6 +791,8 @@ public partial class ShipController : Node
             TickReceiverTest(pc, delta);
         if (_carrierTest)
             TickCarrierTest(pc, delta);
+        if (_captureTest)
+            TickCaptureTest(pc, delta);
         TickCloak(pc, delta);
         TickShieldSwitch(pc);
         TickRumble(pc);
@@ -866,6 +870,8 @@ public partial class ShipController : Node
                 _spawnRequest = ShipClass.Bomber;
         }
 
+        if (_captureTest && !hasShip && _captureTestStep > 0)
+            _spawnRequest ??= ShipClass.Scout; // docked at the station it took
         if (_receiverTest && !hasShip && _receiverTestStep > 0)
             _spawnRequest ??= ShipClass.Scout; // docked to rearm
 
@@ -1576,6 +1582,7 @@ public partial class ShipController : Node
         if (RipcordTestHandsOff)
             return _receiverTest ? ReceiverTestInput()
                 : _carrierTest ? CarrierTestInput()
+                : _captureTest ? CaptureTestInput()
                 : default;
         if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)
         {

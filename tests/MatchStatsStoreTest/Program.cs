@@ -47,7 +47,7 @@ var pilots = new List<MatchStatsStore.PilotStat>
     P(5, "CINDER", 1, k: 5, d: 7, ej: 4, pts: 605),
     P(6, "SLAG", 1, k: 3, d: 5, ej: 3, pts: -25),
 };
-var tallies = new List<MatchStatsStore.TeamTally> { new(0, 3, 1), new(1, 1, 2) };
+var tallies = new List<MatchStatsStore.TeamTally> { new(0, 3, 1, 4), new(1, 1, 2, 0) };
 s.Apply(pilots, tallies);
 
 Check(s.Version == 1, "Version bumped by Apply");
@@ -73,6 +73,7 @@ Check(s.PilotCount(7) == 0 && s.TeamKills(7) == 0, "aggregates for an unknown te
 // ---- Structural tallies ----------------------------------------------------------------------------
 Check(s.Garrisons(0) == 3 && s.Outposts(0) == 1, "team 0 tally");
 Check(s.Garrisons(1) == 1 && s.Outposts(1) == 2, "team 1 tally");
+Check(s.Captures(0) == 4 && s.Captures(1) == 0, "bases captured, per team");
 Check(s.Garrisons(7) == 0, "unknown team tally 0");
 
 // ---- Filtering -------------------------------------------------------------------------------------

@@ -30,8 +30,8 @@ public sealed class MatchStatsStore
         int Points
     );
 
-    // One side's structural tally: win-condition garrisons and forward outposts this team DESTROYED.
-    public readonly record struct TeamTally(byte Team, int Garrisons, int Outposts);
+    // One side's structural tally: garrisons and other stations this team DESTROYED, and enemy ones it captured.
+    public readonly record struct TeamTally(byte Team, int Garrisons, int Outposts, int Captures);
 
     // The sortable board columns (CALLSIGN · K · D · EJ · PTS).
     public enum SortKey
@@ -94,6 +94,8 @@ public sealed class MatchStatsStore
     public int Garrisons(byte team) => _tallies.TryGetValue(team, out var t) ? t.Garrisons : 0;
 
     public int Outposts(byte team) => _tallies.TryGetValue(team, out var t) ? t.Outposts : 0;
+
+    public int Captures(byte team) => _tallies.TryGetValue(team, out var t) ? t.Captures : 0;
 
     // ---- aggregates (team, or AllTeams for both sides) ----------------------------------------
 

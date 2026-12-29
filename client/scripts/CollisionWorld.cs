@@ -45,6 +45,7 @@ public sealed class CollisionWorld
     );
 
     private readonly Dictionary<ulong, RockRef> _rockRefs = new();
+    private readonly Dictionary<ulong, (uint Sector, int Index)> _baseRefs = new(); // where each base's body sits in _src
 
     // Deployed probes are DYNAMIC solid bodies (added/removed mid-match, unlike Welcome-time
     // asteroids/bases), so they live in their own sector→probeId map and merge into BodiesIn's output.
@@ -139,6 +140,7 @@ public sealed class CollisionWorld
         _buildSpheres.Clear();
         _sphereSector.Clear();
         _rockRefs.Clear();
+        _baseRefs.Clear();
         _shipHulls.Clear(); // a world rebuild may stream retuned defs (ModelName/ModelLength)
         CollisionModels.ClearFielded(); // the rebuild re-adds every body and re-reports what still faults
     }
@@ -219,9 +221,20 @@ public sealed class CollisionWorld
         _rockRefs.Remove(id);
     }
 
+    // Whom a base's doors let in: its team, unless it is a wreck, or an enemy that can capture it right now.
+    public void SetBaseDoors(ulong id, byte team, bool wrecked, bool openToCapture)
+    {
+        if (!_baseRefs.TryGetValue(id, out var at))
+            return;
+        var list = _src[at.Sector];
+        var e = list[at.Index];
+        list[at.Index] = e with { Base = e.Base with { BaseTeam = team, Wrecked = wrecked, OpenToCapture = openToCapture } };
+    }
+
     public void AddBase(DefRegistry defs, StellarAllegiance.Net.Base row)
     {
         var list = BodyList(row.SectorId);
+        _baseRefs[row.BaseId] = (row.SectorId, list.Count);
         var center = new Vec3(row.PosX, row.PosY, row.PosZ);
         // v37: per-base-type mesh + radius (mirrors the server's World.LoadBaseModel), so an outpost
         // predicts its own hull, not the garrison's. Falls back to the garrison model/radius.

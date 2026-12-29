@@ -11,7 +11,7 @@ using StellarAllegiance.Ui;
 // depends on WHAT is focused:
 //   • SHIP     — pilot, class, hull/shield bars, range / speed / closing rate, and — for an enemy in the
 //                pilot's seat — missile-lock progress.
-//   • BASE     — station, owner (+ HQ for a win-condition base), hull bar; for a friendly base whether
+//   • BASE     — station, owner (+ HQ for a garrison), hull and shield bars; for a friendly base whether
 //                YOUR hull may dock there, for an enemy one the siege-lock progress when your hull carries
 //                siege ordnance; range / closing rate / ETA.
 //   • ASTEROID — resource class, He3 ore bar + remaining yield (else the stations your team could raise
@@ -80,6 +80,8 @@ public partial class TargetPane : Control
         RemoteShip? Ship = null,
         byte TypeId = 0,
         float HealthFrac = 1f,
+        float ShieldFrac = 1f,
+        bool ShieldDown = false,
         Asteroid? Rock = null
     );
 
@@ -216,7 +218,16 @@ public partial class TargetPane : Control
         {
             ulong baseId = GameContent.BaseIdOf(id);
             return _world.Bases.Info(baseId) is { } b
-                ? new Focus(TargetKind.Base, b.Node, baseId, b.Team, TypeId: b.TypeId, HealthFrac: b.HealthFrac)
+                ? new Focus(
+                    TargetKind.Base,
+                    b.Node,
+                    baseId,
+                    b.Team,
+                    TypeId: b.TypeId,
+                    HealthFrac: b.HealthFrac,
+                    ShieldFrac: b.ShieldFrac,
+                    ShieldDown: b.ShieldDown
+                )
                 : null;
         }
         if (GameContent.IsAsteroidFocus(id))
@@ -471,25 +482,20 @@ public partial class TargetPane : Control
         UiDraw.Diamond(this, new Vector2(x0 + 4f, y + 9f), 4f, DesignTokens.Faction(f.Team));
         y = DrawIdentity(x0, y, w, def is { Name.Length: > 0 } ? def.Name : "Station", BaseCaption(f.Team, def));
 
-        // Hull, held off like a ship's until the station's def streams (its max is per type). Row 2 is
-        // the navigation answer for a friendly base — may the hull we're in dock there (the station-
-        // class gate: a capital hull docks only at a shipyard). An enemy base leaves it empty; its
-        // siege lock sits in the footer where a ship's missile lock does.
+        // Hull, held off like a ship's until the station's def streams (its max is per type).
         if (def is not null)
         {
             DrawSegBar(x0, y, w, "HULL", f.HealthFrac, HullColor(f.HealthFrac), Pct(f.HealthFrac));
-            if (!enemy)
-            {
-                bool cleared = _defs.HullMayLaunchFrom(me.ClassId, f.TypeId);
-                DrawFact(
-                    x0,
-                    y + 14f,
-                    w,
-                    "DOCK",
-                    cleared ? "CLEARED" : _defs.LaunchMaskLabel(me.ClassId),
-                    cleared ? DesignTokens.Ok : DesignTokens.Warn
-                );
-            }
+            bool shielded = def.MaxShield > 0f;
+            DrawSegBar(
+                x0,
+                y + 14f,
+                w,
+                "SHLD",
+                shielded ? f.ShieldFrac : 0f,
+                DesignTokens.TeamAccent,
+                shielded ? Pct(f.ShieldFrac) : "—"
+            );
         }
         else
             DrawAwaiting(x0, y, w, "AWAITING STATION DEF");
@@ -497,10 +503,34 @@ public partial class TargetPane : Control
 
         y = DrawTelemetry(x0, y, w, f.Node.GlobalPosition, Vector3.Zero, me, mobile: false, def?.Radius ?? 0f);
 
-        // Siege lock — an enemy base, from the pilot's seat, and only when the hull actually mounts
-        // CanDamageBase ordnance (the same gate as TargetMarkers' lock arc; a non-siege hull focuses a
-        // base for navigation only, with no lock it could fill).
-        if (enemy && me.Pilot is { } pilot && TargetMarkers.HasSiegeCapability(_defs, pilot))
+        // Footer. A friendly base: may the hull we're in dock there (the station-class gate: a capital hull docks
+        // only at a shipyard)? An enemy one from a hull that captures: can it fly in now? Else the siege lock,
+        // from the pilot's seat, and only when the hull actually mounts CanDamageBase ordnance (the same gate as
+        // TargetMarkers' lock arc; a non-siege hull focuses a base for navigation only, with no lock it could fill).
+        if (!enemy)
+        {
+            if (def is null)
+                return;
+            bool cleared = _defs.HullMayLaunchFrom(me.ClassId, f.TypeId);
+            DrawFact(
+                x0,
+                y,
+                w,
+                "DOCK",
+                cleared ? "CLEARED" : _defs.LaunchMaskLabel(me.ClassId),
+                cleared ? DesignTokens.Ok : DesignTokens.Warn
+            );
+        }
+        else if (def is { Capturable: true } && _defs.HullCaptures(me.ClassId))
+            DrawFact(
+                x0,
+                y,
+                w,
+                "DOCK",
+                f.ShieldDown ? "TO CAPTURE" : "SHIELD UP",
+                f.ShieldDown ? DesignTokens.Ok : DesignTokens.Warn
+            );
+        else if (me.Pilot is { } pilot && TargetMarkers.HasSiegeCapability(_defs, pilot))
             DrawLockRow(x0, y, w);
     }
 
@@ -764,12 +794,11 @@ public partial class TargetPane : Control
                 : "—",
         };
 
-    // A base's owner line: the team's name, tagged HQ when it's a win-condition base (lose every HQ
-    // and the team loses). "STATION" when neither is known yet.
+    // A base's owner line: the team's name, tagged HQ when it's a garrison. "STATION" when neither is known yet.
     private string BaseCaption(byte team, BaseDef? def)
     {
         string owner = _net.TeamNameOf(team).ToUpperInvariant();
-        bool hq = def?.WinCondition == true;
+        bool hq = def?.Headquarters == true;
         return owner.Length > 0 ? (hq ? $"{owner} · HQ" : owner)
             : hq ? "HQ"
             : "STATION";

@@ -351,6 +351,21 @@ const float PastBow = 80f;
             $"{Say(held)} -> {Say(drone.State.Pos)}, still flying {Say(drone.State.Vel)}"
         );
 
+        // A station can be captured: a Shipyard that changes sides on the way there is no longer its business.
+        ulong lost = sim.World.CreateBase(0, ShipyardType, EmptySector, new Vec3(0f, 6000f, 0f));
+        Order(drone.ShipId, OrderBase, lost);
+        Step(40, () => drone.State.Vel.Length() > 10f);
+        bool onItsWay = drone.State.Vel.Length() > 5f;
+        int site = sim.World.Bases.FindIndex(b => b.Id == lost);
+        sim.World.Bases[site] = sim.World.Bases[site] with { Team = 1 };
+        Step(20);
+        Check(
+            onItsWay && drone.Alive && drone.State.Vel.Length() < 5f,
+            "a Shipyard captured on the way there ends the order",
+            $"on its way {onItsWay}, now flying {Say(drone.State.Vel)}"
+        );
+        Place(drone, default);
+
         // A Shipyard repairs it, and turns it into the newest one its team has.
         ulong yard = sim.World.CreateBase(0, ShipyardType, EmptySector, new Vec3(0f, 0f, 1600f));
         ts.OwnedTechs.Add("enh-carrier");

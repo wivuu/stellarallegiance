@@ -189,6 +189,7 @@ foreach (bool own in new[] { true, false })
     var (sim, a, b, rail) = Duel(900f);
     int site = Enumerable.Range(0, sim.World.Bases.Count).First(i => (sim.World.Bases[i].Team == 0) == own);
     var station = sim.World.Bases[site];
+    sim.Content.Bases.First(x => x.BaseTypeId == station.BaseTypeId).HullRegen = 0f;
     float health = sim.World.BaseHealth[site];
     Vec3 line = b.State.Pos;
     a.SectorId = b.SectorId = station.SectorId;

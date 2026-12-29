@@ -1056,8 +1056,8 @@ public partial class TargetMarkers : Control
                     hideOffScreen: Labels == UserPrefs.LabelMode.Target && team == _world.LocalTeam
                 );
         if (!none)
-            foreach (var (pos, frac) in _world.Bases.VisibleHealth())
-                _mk.BaseHealthBar(Cam, view, pos, frac);
+            foreach (var (pos, frac, shield) in _world.Bases.VisibleHealth())
+                _mk.BaseHealthBar(Cam, view, pos, frac, shield);
     }
 
     // The focused base itself: same bright bracket + TARGET tag treatment as a focused ship, in

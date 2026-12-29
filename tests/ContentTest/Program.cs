@@ -1039,7 +1039,7 @@ foreach (var (id, attrs) in boosts)
 // Station catalog (Phase 4): 9 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
 // shipyard-dry (6), outpost-hvy (7) and the teleport receiver (8). The outpost carries build-on-rock-class Regolith and is NOT a
-// win-condition base.
+// headquarters.
 var runtimeStations = stock.StationCatalog.Where(s => s.BaseTypeId >= 0).ToList();
 var garrisonCat = stock.StationCatalog.First(s => s.Id == "garrison");
 var outpostCat = stock.StationCatalog.First(s => s.Id == "outpost");
@@ -1097,7 +1097,7 @@ Check(
     Check(
         receiver.RipcordMult == rip.StationMultiplier
             && receiver.ModelName == "ic_teleport"
-            && !receiver.WinCondition
+            && !receiver.Headquarters
             && receiverCat.StationClass == (byte)StationClassId.Ripcord
             && receiverCat.BuildRockClass == (byte)RockClass.Regolith
             && receiver.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 1
@@ -2016,6 +2016,7 @@ var harmlessSiegeErrors = ContentValidator.Validate(
             MaxHealth = 1f,
             RadarSignature = 1f,
             DefenseType = 1,
+            ShieldDefenseType = 1,
         },
     }
 );

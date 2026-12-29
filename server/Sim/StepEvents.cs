@@ -52,6 +52,9 @@ public sealed class StepEvents
     // Bases created this step (constructor completions): fog-off broadcasts a one-slice reveal.
     public readonly List<ulong> BasesCreated = new();
 
+    // Bases that changed sides this step, and the pilot who took each (-1 = a drone).
+    public readonly List<(ulong id, byte from, byte to, int byClient)> BasesCaptured = new();
+
     // Crew turrets (v42): the ships whose turret state changed this step — a gunner's aim moved, a
     // station fired, or a vacated seat swung back to rest. Collected at the very end of Step from
     // ShipSim.TurretDirty (which is reset as each ship is added); the hub turns each into the MANNED
@@ -63,6 +66,9 @@ public sealed class StepEvents
     public bool MinefieldsChanged;
     public bool ProbesChanged;
     public bool BasesChanged;
+
+    // The station whose fall, capture or completion ended the match this step.
+    public (ulong BaseId, bool Destroyed, bool Conquest)? MatchDecided;
     public bool TeamStateChanged;
     public bool LoadoutsChanged;
 
@@ -116,6 +122,7 @@ public sealed class StepEvents
         PilotNotices.Clear();
         CarrierLandings.Clear();
         BasesChanged = false;
+        MatchDecided = null;
         TeamStateChanged = false;
         LoadoutsChanged = false;
         CrewChanged = false;
@@ -124,6 +131,7 @@ public sealed class StepEvents
         MinerNotices.Clear();
         ConstructorNotices.Clear();
         BasesCreated.Clear();
+        BasesCaptured.Clear();
         TurretUpdates.Clear();
         OrderNotices.Clear();
         OrderDirectives.Clear();
