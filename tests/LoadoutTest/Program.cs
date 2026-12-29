@@ -695,7 +695,7 @@ Simulation.ShipSim Spawn(
         $"chaff hold accepted (both {both.ChaffAmmo}/{both.ChaffCargoId}, scout {scout.ChaffAmmo}/{scout.ChaffCargoId})"
     );
 
-    // Rounds per rack: the Cruiser's magazine is twice the Frigate's. IGC's counts x2, like the Bomber's.
+    // Rounds per rack. The Cruiser's are IGC's counts x2, like the Bomber's; the Frigate holds 1.5 times that (hulls.yaml).
     var frigateDef = sim.Content.Ships.First(s => s.ClassId == frigate);
     var cruiserDef = sim.Content.Ships.First(s => s.ClassId == cruiser);
     string rounds = string.Join(
@@ -705,8 +705,8 @@ Simulation.ShipSim Spawn(
             .Select(w => $"{frigateDef.MagazineOf(w)}/{cruiserDef.MagazineOf(w)}")
     );
     Check(
-        rounds == "4/8 4/8 5/10 5/10 8/16 26/50 1/1" && stock.MissileAmmo == 4,
-        "Frigate/Cruiser racks: 4/8 nukes or cruise missiles, 5/10 Hunter Killers or torpedoes, 8/16 seismics, 26/50 swarm missiles, 1/1 resonator",
+        rounds == "6/8 6/8 8/10 8/10 12/16 40/50 1/1" && stock.MissileAmmo == 6,
+        "Frigate/Cruiser racks: 6/8 nukes or cruise missiles, 8/10 Hunter Killers or torpedoes, 12/16 seismics, 40/50 swarm missiles, 1/1 resonator",
         $"rounds wrong ({rounds}; a stock Frigate has {stock.MissileAmmo})"
     );
 }
