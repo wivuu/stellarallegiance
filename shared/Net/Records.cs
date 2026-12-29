@@ -291,12 +291,12 @@ public partial struct BaseHealthRecord
 public partial struct ConstructorStateRecord
 {
     public ulong Id; // slot ordinal (what a cancel names)
-    public byte StationTypeId;
+    public byte StationTypeId; // Product Carrier / Layer: the drone index instead
     public byte State; // 0 producing/1 idle/2 to-rock/3 move/4 align/5 sink/6 build/8 queued
     public uint StartTick;
     public uint DurationTicks;
     public ulong TargetId;
-    public bool ProducesMiner;
+    public BuildProduct Product;
     public ulong LaunchBaseId;
     public ulong ShipId; // launched drone's ship id (0 while queued/producing)
 }

@@ -1431,7 +1431,7 @@ public partial class TargetMarkers : Control
         s.Kind switch
         {
             ShipKind.Miner => "Miner",
-            ShipKind.Constructor => ConstructorLabel(s.ShipId),
+            ShipKind.Constructor when !_defs.IsDroneHull((byte)s.Class) => ConstructorLabel(s.ShipId),
             ShipKind.Pod => "",
             _ => _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def) && def.Name.Length > 0 ? def.Name : "",
         };
@@ -1448,6 +1448,12 @@ public partial class TargetMarkers : Control
                     return $"{st.Name} Constructor";
         return "Constructor";
     }
+
+    // A layer is built and ordered like a constructor, but goes by its hull's name.
+    private string ConstructorRole(RemoteShip s) =>
+        _defs.IsDroneHull((byte)s.Class) && _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def)
+            ? def.Name.ToUpperInvariant()
+            : "CONSTRUCTOR";
 
     // A mono "TARGET" tag + range over the focused enemy — a light echo of the design's
     // target chrome — plus the missile lock-progress arc on its bracket, filling as the
@@ -1467,7 +1473,7 @@ public partial class TargetMarkers : Control
             if (focusedShip.IsMiner)
                 _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, "MINER");
             else if (focusedShip.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, "CONSTRUCTOR");
+                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, ConstructorRole(focusedShip));
         }
 
         if (focusedFriendly != null)
@@ -1477,7 +1483,7 @@ public partial class TargetMarkers : Control
             if (focusedFriendly.IsMiner)
                 _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, "MINER");
             else if (focusedFriendly.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, "CONSTRUCTOR");
+                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, ConstructorRole(focusedFriendly));
         }
     }
 

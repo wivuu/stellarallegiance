@@ -527,6 +527,10 @@ public partial class GameNetClient : Node, INetClientHost
     public void SendCancelConstructor(ulong constructorId) =>
         _tx.Writer.TryWrite(new ConstructorCancelMessage { ConstructorId = constructorId }.ToBytes());
 
+    // Commander buys a drone of the DroneDef catalog at a base (0 = the first it can launch from).
+    public void SendBuyDrone(byte droneIndex, ulong launchBaseId) =>
+        _tx.Writer.TryWrite(new BuyDroneMessage { DroneIndex = droneIndex, LaunchBaseId = launchBaseId }.ToBytes());
+
     // Commander buys a mining drone at the docked garrison, so the miner joins that garrison's build
     // pipeline (0 = team default). Team inferred server-side; the server validates cap/cost/phase/queue
     // and charges the hull.

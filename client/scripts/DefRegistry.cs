@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Shared;
 
@@ -83,7 +84,8 @@ public partial class DefRegistry : Node, IShipCostSource
         IReadOnlyList<StationCatalogDef>? stationCatalog = null,
         string factionName = "",
         AttrMod[]? factionAttributes = null,
-        IReadOnlyList<EquipmentDef>? equipment = null
+        IReadOnlyList<EquipmentDef>? equipment = null,
+        IReadOnlyList<DroneDef>? drones = null
     )
     {
         _world = world;
@@ -121,6 +123,7 @@ public partial class DefRegistry : Node, IShipCostSource
         _techs = techs ?? System.Array.Empty<TechDef>();
         _developments = developments ?? System.Array.Empty<DevelopmentDef>();
         _stationCatalog = stationCatalog ?? System.Array.Empty<StationCatalogDef>();
+        _drones = drones ?? System.Array.Empty<DroneDef>();
         // Faction identity + team-wide stat multipliers (v41).
         FactionName = factionName;
         _factionAttributes = factionAttributes ?? System.Array.Empty<AttrMod>();
@@ -198,6 +201,7 @@ public partial class DefRegistry : Node, IShipCostSource
     private IReadOnlyList<TechDef> _techs = System.Array.Empty<TechDef>();
     private IReadOnlyList<DevelopmentDef> _developments = System.Array.Empty<DevelopmentDef>();
     private IReadOnlyList<StationCatalogDef> _stationCatalog = System.Array.Empty<StationCatalogDef>();
+    private IReadOnlyList<DroneDef> _drones = System.Array.Empty<DroneDef>();
 
     // Streamed catalog lists in wire-index order (u16 indices on the wire index THESE lists).
     public IReadOnlyList<TechDef> AllTechs() => _techs;
@@ -205,6 +209,13 @@ public partial class DefRegistry : Node, IShipCostSource
     public IReadOnlyList<DevelopmentDef> AllDevelopments() => _developments;
 
     public IReadOnlyList<StationCatalogDef> AllStationCatalog() => _stationCatalog;
+
+    // The drones the commander can buy, in drone-index order.
+    public IReadOnlyList<DroneDef> AllDrones() => _drones;
+
+    public DroneDef? GetDrone(byte index) => index < _drones.Count ? _drones[index] : null;
+
+    public bool IsDroneHull(byte classId) => _drones.Any(d => d.ClassId == classId);
 
     public TechDef? GetTech(ushort idx) => idx < _techs.Count ? _techs[idx] : null;
 
@@ -473,7 +484,7 @@ public partial class DefRegistry : Node, IShipCostSource
     {
         var list = new List<ShipClassDef>();
         foreach (var s in _ships.Values)
-            if (s.ClassId != PodClassId && s.OreCapacity <= 0f && !s.IsConstructor)
+            if (s.ClassId != PodClassId && s.OreCapacity <= 0f && !s.IsConstructor && !IsDroneHull(s.ClassId))
                 list.Add(s);
         list.Sort((a, b) => a.ClassId.CompareTo(b.ClassId));
         return list;

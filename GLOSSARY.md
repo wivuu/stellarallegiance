@@ -245,6 +245,22 @@ sector plane, picked when construction finishes. `BaseSite` carries that rotatio
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
 - **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
 
+### Drone Catalog
+The team drones the commander buys besides the miner and the constructor: layers and carriers. Authored in
+`drones.yaml` (price, build time, techs, the hull it flies, what it lays), streamed as `DroneDef` at the end of
+`MsgDefs`, bought with `BuyDroneMessage` (46) by list position. An order waits in the same per-base build queue as
+a constructor (`ConstructorSlot`), whose `Product` (`BuildProduct`: base, miner, carrier, layer) says what it turns into;
+for a carrier or layer the roster's `StationTypeId` holds the drone index. A hull some drone flies is a drone hull
+(`Simulation.IsDroneClass`, `DefRegistry.IsDroneHull`): no pilot can launch it. A drone can be bought at every base its
+hull can launch from.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `shared/Defs.cs` — `DroneDef`, `BuildProduct`; `server/Content/FactionsContentProjection.cs` — `ProjectDrone`
+  - `server/Sim/Simulation.Drones.cs` — buying (`TryBuyDrone`), launch by product (`LaunchDrone`)
+  - `client/scripts/ui/BuildTab.cs` — the drone cards and roster rows
+  - `tests/ConstructorTest` — scenario 1f
+- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Build Tab]]
+
 ### Rock-Discovery Construction Gate (DiscoveredRockClasses)
 A constructor station is only buyable once the team's fog of war has **revealed at least one asteroid
 of its `build-on-rock-class`** — the Supremacy Center (Carbonaceous, a rare hash-rolled special

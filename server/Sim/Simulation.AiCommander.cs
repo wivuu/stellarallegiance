@@ -397,7 +397,7 @@ public sealed partial class Simulation
     {
         int n = 0;
         foreach (var c in _constructors)
-            if (c.Team == team && !c.ProducesMiner && stationType(c.BuildStationTypeId))
+            if (c.Team == team && c.Product == BuildProduct.Base && stationType(c.BuildStationTypeId))
                 n++;
         return n;
     }
@@ -558,7 +558,12 @@ public sealed partial class Simulation
         var claimed = new HashSet<ulong>();
         foreach (var c in _constructors)
         {
-            if (c.Team != team || c.ProducesMiner || c.State != ConstructorState.Idle || c.Ship is not { Alive: true } ship)
+            if (
+                c.Team != team
+                || c.Product != BuildProduct.Base
+                || c.State != ConstructorState.Idle
+                || c.Ship is not { Alive: true } ship
+            )
                 continue;
             if (StationCatalogFor(c.BuildStationTypeId) is not { } station)
                 continue;

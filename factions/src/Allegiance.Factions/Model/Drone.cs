@@ -1,6 +1,10 @@
 namespace Allegiance.Factions.Model;
 
-/// <summary>An AI-piloted ship (miner, constructor, turret, bot). Mirrors <c>DataDroneTypeIGC</c> (igc.h:2698).</summary>
+/// <summary>
+/// An AI-piloted ship (miner, constructor, turret, bot). Mirrors <c>DataDroneTypeIGC</c> (igc.h:2698). The game
+/// server runs the <see cref="PilotKind.Layer"/> and <see cref="PilotKind.Carrier"/> pilots from this catalog; its
+/// miner and constructor are hulls of their own.
+/// </summary>
 public record Drone : Buildable
 {
     /// <summary>AI aiming accuracy/skill, from 0 (worst) to 1 (best).</summary>

@@ -49,6 +49,7 @@ public static class Protocol
     public const byte MsgBuildConstructor = BuildConstructorMessage.MsgId;
     public const byte MsgConstructorCancel = ConstructorCancelMessage.MsgId;
     public const byte MsgBuyMiner = BuyMinerMessage.MsgId;
+    public const byte MsgBuyDrone = BuyDroneMessage.MsgId;
     public const byte MsgHangarIntent = HangarIntentMessage.MsgId;
     public const byte MsgCrewSeat = CrewSeatMessage.MsgId;
     public const byte MsgTurretInput = TurretInputMessage.MsgId;

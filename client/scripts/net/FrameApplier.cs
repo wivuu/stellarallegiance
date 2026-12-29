@@ -636,7 +636,7 @@ public sealed class FrameApplier
                     StartTick = c.StartTick,
                     DurationTicks = c.DurationTicks,
                     TargetId = c.TargetId,
-                    ProducesMiner = c.ProducesMiner,
+                    Product = c.Product,
                     LaunchBaseId = c.LaunchBaseId,
                 }
             );

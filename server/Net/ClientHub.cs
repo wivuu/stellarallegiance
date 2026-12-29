@@ -1052,6 +1052,15 @@ public sealed partial class ClientHub
                         _sim.EnqueueMinerBuy(minerTeam, buy.LaunchBaseId);
                     break;
                 }
+                case Protocol.MsgBuyDrone:
+                {
+                    // Commander buys a layer or carrier drone; the rest is checked on the sim thread (TryBuyDrone).
+                    if (!BuyDroneMessage.TryParse(buffer.AsSpan(0, count), out var buy))
+                        break;
+                    if (CommanderOrWarn(client) is byte droneTeam)
+                        _sim.EnqueueDroneBuy(droneTeam, buy.DroneIndex, buy.LaunchBaseId);
+                    break;
+                }
                 case Protocol.MsgPing:
                 {
                     // Bounce the nonce straight back through the outbound channel — the same
@@ -1127,9 +1136,19 @@ public sealed partial class ClientHub
                     // Constructor-buildable runtime stations only: exclude the garrison (0) and the
                     // upgrade tiers (runtime base-type-id but no build-on-rock-class — reached via research).
                     var runtime = _sim.Content.StationCatalog.Where(s => s.BaseTypeId >= 1 && s.BuildRockClass != 255);
+                    var drones = _sim.Content.Drones;
                     if (arg.Length == 0)
                     {
-                        SystemTo(client, "Buildable: " + string.Join(", ", runtime.Select(s => s.Id)));
+                        SystemTo(
+                            client,
+                            "Buildable: " + string.Join(", ", runtime.Select(s => s.Id).Concat(drones.Select(d => d.Id)))
+                        );
+                        break;
+                    }
+                    int drone = drones.ToList().FindIndex(d => string.Equals(d.Id, arg, StringComparison.OrdinalIgnoreCase));
+                    if (drone >= 0)
+                    {
+                        _sim.EnqueueDroneBuy(team, (byte)drone, 0);
                         break;
                     }
                     var match = runtime.FirstOrDefault(s => string.Equals(s.Id, arg, StringComparison.OrdinalIgnoreCase));

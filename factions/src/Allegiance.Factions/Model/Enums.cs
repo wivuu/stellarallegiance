@@ -175,6 +175,9 @@ public enum PilotKind
 
     /// <summary>Autonomously constructs buildings/stations.</summary>
     Builder,
+
+    /// <summary>A mobile repair and ripcord point that ships dock at.</summary>
+    Carrier,
 }
 
 /// <summary>Capability flags a hull can carry. Modeled as a collection rather than a bitfield. Mirrors <c>HullAbilityBitMask</c> (igc.h:725-741).</summary>

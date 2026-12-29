@@ -2294,7 +2294,11 @@ public sealed partial class Simulation
     // drone. Replaces the hub's old hardcoded `cls > 2 -> scout` clamp (v36), so researched hulls
     // with any class id can spawn once unlocked (TryReserveSpawn still gates lock/cost).
     public bool IsPlayerSpawnableClass(byte cls) =>
-        cls != GameContent.PodClassId && !IsMinerClass(cls) && !IsConstructorClass(cls) && ShipDefs.ContainsKey(cls);
+        cls != GameContent.PodClassId
+        && !IsMinerClass(cls)
+        && !IsConstructorClass(cls)
+        && !IsDroneClass(cls)
+        && ShipDefs.ContainsKey(cls);
 
     // A constructor drone chassis (HullAbility.IsBuilder projected to ShipClassDef.IsConstructor):
     // AI-owned, bought from the Build tab, never a personal spawn.

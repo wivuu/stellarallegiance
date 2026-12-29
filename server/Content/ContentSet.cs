@@ -30,6 +30,9 @@ public sealed class ContentSet
     public IReadOnlyList<StationCatalogDef> StationCatalog { get; }
     public IReadOnlyDictionary<string, ushort> TechIndexById { get; }
 
+    // The drones the commander can buy (drones.yaml), streamed in MsgDefs; list index = drone index.
+    public IReadOnlyList<DroneDef> Drones { get; }
+
     // Stage-2 strategy spine: the team's per-match STARTING state (credits/income + tech/capability
     // seed) projected from the faction. Server-only — only its faction name + base attributes ride
     // the wire defs (Frames.Defs).
@@ -52,7 +55,8 @@ public sealed class ContentSet
         IReadOnlyList<DevelopmentDef>? developments = null,
         IReadOnlyList<StationCatalogDef>? stationCatalog = null,
         IReadOnlyDictionary<string, ushort>? techIndexById = null,
-        IReadOnlyList<EquipmentDef>? equipment = null
+        IReadOnlyList<EquipmentDef>? equipment = null,
+        IReadOnlyList<DroneDef>? drones = null
     )
     {
         Ships = ships;
@@ -67,5 +71,6 @@ public sealed class ContentSet
         StationCatalog = stationCatalog ?? System.Array.Empty<StationCatalogDef>();
         TechIndexById = techIndexById ?? new Dictionary<string, ushort>();
         Equipment = equipment ?? System.Array.Empty<EquipmentDef>();
+        Drones = drones ?? System.Array.Empty<DroneDef>();
     }
 }

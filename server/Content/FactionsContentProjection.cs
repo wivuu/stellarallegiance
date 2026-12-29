@@ -187,9 +187,41 @@ public static class FactionsContentProjection
             developments,
             stationCatalog,
             techIdx,
-            equipment
+            equipment,
+            core.Drones.Select(d => ProjectDrone(d, core, techIdx)).ToList()
         );
     }
+
+    private static DroneDef ProjectDrone(
+        Factions.Drone d,
+        Factions.Core core,
+        IReadOnlyDictionary<string, ushort> techIdx
+    ) =>
+        new()
+        {
+            Id = d.Id,
+            Name = d.Name,
+            Description = d.Description ?? "",
+            Product = d.Pilot switch
+            {
+                Factions.PilotKind.Layer => BuildProduct.Layer,
+                Factions.PilotKind.Carrier => BuildProduct.Carrier,
+                _ => throw new InvalidDataException(
+                    $"drone '{d.Id}': the server runs no '{d.Pilot}' pilot from drones.yaml"
+                ),
+            },
+            ClassId = core.Hulls.First(h => h.Id == d.HullId).ClassId
+                ?? throw new InvalidDataException($"drone '{d.Id}' flies hull '{d.HullId}', which has no class-id"),
+            Price = d.Price,
+            BuildTimeSeconds = d.BuildTimeSeconds,
+            WeaponId = core.Launchers.FirstOrDefault(l =>
+                l.WeaponId is not null && l.ExpendableId == d.DeployedExpendableId
+            )?.WeaponId
+                ?? HardpointDef.NoWeapon,
+            RequiredTechIdx = TechIdxArray(d.RequiredTechs, techIdx),
+            ObsoletedByTechIdx = TechIdxArray(d.ObsoletedByTechs, techIdx),
+            RequiredCaps = CapArray(d.RequiredCapabilities),
+        };
 
     // The authored names the combat rules go by, turned into what the runtime defs carry: defense types into
     // indices, damage types into whole rows of the damage table, mount families into bits. An unset name is

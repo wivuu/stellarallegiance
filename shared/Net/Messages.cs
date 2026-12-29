@@ -209,6 +209,14 @@ public partial struct BuyMinerMessage
     public ulong LaunchBaseId; // 0 = team default garrison
 }
 
+// 10 bytes. Commander buys a drone of the DroneDef catalog.
+[WireMessage(46)]
+public partial struct BuyDroneMessage
+{
+    public byte DroneIndex;
+    public ulong LaunchBaseId; // 0 = the first base it can launch from
+}
+
 // A docked captain advertises the hull they intend to launch, so teammates can claim one of its
 // crew-served turret stations before it flies. Turrets is the FULL pick list (one entry per
 // station, HpIndex = the station's hardpoint index), never a delta — the server re-resolves every
@@ -359,6 +367,8 @@ public partial struct DefsMessage
     // default u8 would silently cap the list.
     [WireCount(WireWidth.U16)]
     public IReadOnlyList<EquipmentDef> Equipment;
+
+    public IReadOnlyList<DroneDef> Drones; // an entry's list position is its drone index
 }
 
 [WireMessage(8)]

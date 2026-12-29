@@ -41,7 +41,8 @@ var errors = ContentValidator.Validate(
     stock.Techs,
     stock.Developments,
     stock.StationCatalog,
-    stock.Equipment
+    stock.Equipment,
+    stock.Drones
 );
 Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle invalid: {string.Join("; ", errors)}");
 

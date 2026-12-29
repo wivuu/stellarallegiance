@@ -128,6 +128,7 @@ var sizePins = new (string, int, int)[]
     ("BuildConstructorMessage", BuildConstructorMessage.Size, 10),
     ("ConstructorCancelMessage", ConstructorCancelMessage.Size, 9),
     ("BuyMinerMessage", BuyMinerMessage.Size, 9),
+    ("BuyDroneMessage", BuyDroneMessage.Size, 10),
     ("CrewSeatMessage", CrewSeatMessage.Size, 7),
     ("TurretInputMessage", TurretInputMessage.Size, 18),
     ("RipcordMessage", RipcordMessage.Size, 6),
@@ -175,6 +176,7 @@ var idPairs = new (string, byte, byte)[]
     ("BuildConstructor", BuildConstructorMessage.MsgId, 14),
     ("ConstructorCancel", ConstructorCancelMessage.MsgId, 15),
     ("BuyMiner", BuyMinerMessage.MsgId, 16),
+    ("BuyDrone", BuyDroneMessage.MsgId, 46),
     ("HangarIntent", HangarIntentMessage.MsgId, 17),
     ("CrewSeat", CrewSeatMessage.MsgId, 18),
     ("TurretInput", TurretInputMessage.MsgId, 19),
@@ -2222,7 +2224,7 @@ RoundTrip(
                 StartTick = 10,
                 DurationTicks = 20,
                 TargetId = 30,
-                ProducesMiner = true,
+                Product = BuildProduct.Miner,
                 LaunchBaseId = 40,
                 ShipId = 50,
             },
@@ -2921,6 +2923,23 @@ var synthDefs = new DefsMessage
             Signature = 9f,
         },
     },
+    Drones = new List<DroneDef>
+    {
+        new()
+        {
+            Id = "tower",
+            Name = "Tower",
+            Description = "lays a tower",
+            Product = BuildProduct.Layer,
+            ClassId = 21,
+            Price = 60,
+            BuildTimeSeconds = 30,
+            WeaponId = 70,
+            RequiredTechIdx = new ushort[] { 1 },
+            ObsoletedByTechIdx = new ushort[] { 2 },
+            RequiredCaps = new byte[] { 3 },
+        },
+    },
 };
 var synthDefsBytes = synthDefs.ToBytes();
 RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.ToBytes());
@@ -2945,6 +2964,8 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Weapons[0].DefenseType == WeaponRules.PlainDefense
             && d.Equipment[0].DefenseType == 1
             && d.Stations[0].SuccessorBaseTypeId == 2
+            && d.Drones[0]
+                is { Id: "tower", Product: BuildProduct.Layer, ClassId: 21, Price: 60, BuildTimeSeconds: 30, WeaponId: 70 }
             && d.World.FogOfWar
             && d.CargoItems[0].Glyph == "⛽",
         "Defs (synthetic): u8 clamp, ignored fields dropped, positional AttrMod, enums, i16 survive",
@@ -3204,7 +3225,7 @@ Golden(
                 StartTick = 10,
                 DurationTicks = 20,
                 TargetId = 30,
-                ProducesMiner = true,
+                Product = BuildProduct.Miner,
                 LaunchBaseId = 40,
                 ShipId = 50,
             },
@@ -3260,7 +3281,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "C169A657920C1FE92FAFC5343DF29ABB489227ABD82997E622A3D465AC9F7ABF",
+        ["Defs.sha"] = "9B30B05EA870E98048FE65C0C1D65D40E60F6FF692DD7DC12C916AB2AF0E02AC",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

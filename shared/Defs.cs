@@ -919,6 +919,33 @@ namespace StellarAllegiance.Shared
         public short SuccessorBaseTypeId = -1;
     }
 
+    // What an order in a base's build queue turns into (ConstructorStateRecord.Product). Wire byte, APPEND-ONLY.
+    public enum BuildProduct : byte
+    {
+        Base = 0, // a constructor, bound to a station type
+        Miner = 1,
+        Carrier = 2, // a DroneDef of this kind
+        Layer = 3, // likewise: lays one minefield or tower drone and is used up
+    }
+
+    // A team drone the commander buys in the Build tab, besides the miner and the constructor (drones.yaml). Its
+    // list position is what BuyDroneMessage and the build queue call it by.
+    [WireRecord]
+    public sealed partial class DroneDef
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Description = "";
+        public BuildProduct Product; // Carrier or Layer
+        public byte ClassId; // the hull it flies; no pilot can launch that hull
+        public int Price;
+        public int BuildTimeSeconds; // from the front of the build queue to launch
+        public uint WeaponId = HardpointDef.NoWeapon; // layers: the dispenser whose mine or probe it lays
+        public ushort[] RequiredTechIdx = System.Array.Empty<ushort>();
+        public ushort[] ObsoletedByTechIdx = System.Array.Empty<ushort>();
+        public byte[] RequiredCaps = System.Array.Empty<byte>();
+    }
+
     // How a sector's asteroids are distributed. Field = shallow disc filling toward the edge;
     // Belt = annular ring; None = no rocks. Replaces the old per-sector-id field/belt hardcoding.
     public enum AsteroidKind

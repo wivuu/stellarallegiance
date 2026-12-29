@@ -591,7 +591,7 @@ public static class Frames
                     StartTick = r.StartTick,
                     DurationTicks = r.DurationTicks,
                     TargetId = r.TargetId,
-                    ProducesMiner = r.ProducesMiner,
+                    Product = r.Product,
                     LaunchBaseId = r.LaunchBaseId,
                     ShipId = r.ShipId,
                 }
@@ -883,6 +883,7 @@ public static class Frames
             FactionName = content.Start.FactionName,
             FactionAttributes = content.Start.BaseAttributes,
             Equipment = content.Equipment,
+            Drones = content.Drones,
         };
 
     public static LobbyStateMessage LobbyState(

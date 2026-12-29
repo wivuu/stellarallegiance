@@ -39,6 +39,9 @@ public partial class BuildTab : Control
     // StationCatalogDef), special-cased in the grid/detail/footer. Bought via MsgBuyMiner.
     private const string MinerCardId = "__miner__";
 
+    // Card ids of the DroneDef catalog (layers, carriers): this and the drone index.
+    private const string DroneCardPrefix = "__drone__";
+
     private bool _built;
     private readonly RefreshGate _gate = new();
 
@@ -248,6 +251,11 @@ public partial class BuildTab : Control
         for (int i = 0; i < catalog.Count; i++)
             if (!_world.TeamState.CanAfford(team, catalog[i].Price))
                 sig ^= (i + 41L) * 2246822519L;
+        IReadOnlyList<DroneDef> drones = _defs!.AllDrones();
+        for (int i = 0; i < drones.Count; i++)
+            if (!_world.TeamState.CanAfford(team, drones[i].Price))
+                sig ^= (i + 211L) * 3266489917L;
+        sig ^= (long)_baseId * 668265263L; // which drones launch from here
         if (_defs?.MinerShipDef() is ShipClassDef minerDef && !_world.TeamState.CanAfford(team, minerDef.Cost))
             sig ^= 916703L;
         return sig;
@@ -287,8 +295,12 @@ public partial class BuildTab : Control
         {
             // A miner order shares this production queue (Simulation routes miner buys through the
             // constructor Producing slot); it only ever appears here while producing, labeled as a drone.
-            string name = c.ProducesMiner ? "MINER DRONE" : StationName(c.StationTypeId);
-            string suffix = c.ProducesMiner ? "" : " CONSTRUCTOR";
+            DroneDef? drone = c.Product >= BuildProduct.Carrier ? _defs!.GetDrone(c.StationTypeId) : null;
+            string name =
+                drone != null ? drone.Name.ToUpperInvariant()
+                : c.Product == BuildProduct.Miner ? "MINER DRONE"
+                : StationName(c.StationTypeId);
+            string suffix = c.Product == BuildProduct.Base ? " CONSTRUCTOR" : "";
             var row = new ActiveBanner { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             switch (c.State)
             {
@@ -314,7 +326,10 @@ public partial class BuildTab : Control
                     break;
                 }
                 case 1: // Idle
-                    row.ConfigureNote(DesignTokens.Data, $"◌ {name} CONSTRUCTOR · IDLE — F3-order it to an asteroid");
+                    row.ConfigureNote(
+                        DesignTokens.Data,
+                        $"◌ {name}{suffix} · IDLE — F3-order it to {(drone != null ? "a point" : "an asteroid")}"
+                    );
                     break;
                 case 2: // ToRock
                     row.ConfigureNote(DesignTokens.TeamAccent, $"▸ {name} CONSTRUCTOR · EN ROUTE TO BUILD SITE");
@@ -324,7 +339,7 @@ public partial class BuildTab : Control
                     string sec = _world!.SectorName((uint)c.TargetId);
                     if (string.IsNullOrEmpty(sec))
                         sec = $"SECTOR {c.TargetId}";
-                    row.ConfigureNote(DesignTokens.TeamAccent, $"▸ {name} CONSTRUCTOR · MOVING TO {sec.ToUpperInvariant()}");
+                    row.ConfigureNote(DesignTokens.TeamAccent, $"▸ {name}{suffix} · MOVING TO {sec.ToUpperInvariant()}");
                     break;
                 }
                 case 4: // Aligning (timed: the station's align-time-seconds)
@@ -402,6 +417,7 @@ public partial class BuildTab : Control
         _cards.Clear();
 
         AddMinerCard();
+        AddDroneCards();
 
         bool queueFull = BuildQueueFull(out _);
         foreach (StationCatalogDef s in catalog)
@@ -468,6 +484,54 @@ public partial class BuildTab : Control
         _cards.Add((MinerCardId, card));
     }
 
+    // One card per layer and carrier drone, after the miner's. As with stations, one whose research is missing is
+    // left out, and one this base can't launch is greyed.
+    private void AddDroneCards()
+    {
+        IReadOnlyList<DroneDef> drones = _defs!.AllDrones();
+        for (int i = 0; i < drones.Count; i++)
+        {
+            DroneDef d = drones[i];
+            if (!IsAvailable(d))
+                continue;
+            string id = DroneCardPrefix + i;
+            var card = new StationCard();
+            card.Configure(
+                "⬡",
+                d.Name.ToUpperInvariant(),
+                DroneClass(d),
+                d.Description,
+                TechDetailPanel.PriceText(d.Price),
+                TechDetailPanel.Mmss(d.BuildTimeSeconds),
+                LaunchesHere(d) && !BuildQueueFull(out _),
+                _selectedId == id,
+                _world!.TeamState.CanAfford(Team, d.Price),
+                kindWord: "DRONE"
+            );
+            card.Pressed += () => SelectStation(id);
+            _grid.AddChild(card);
+            _cards.Add((id, card));
+        }
+    }
+
+    private bool IsAvailable(DroneDef d) =>
+        !d.ObsoletedByTechIdx.Any(t => _world!.TeamState.OwnsTech(Team, t))
+        && _world!.TeamState.HasAll(Team, d.RequiredTechIdx, d.RequiredCaps);
+
+    private bool LaunchesHere(DroneDef d) =>
+        _world!.Bases.Info(_baseId)?.TypeId is not byte type
+        || (_defs!.HullMayLaunchFrom(d.ClassId, type) && _defs.BaseLaunchCapable(type));
+
+    private static string DroneClass(DroneDef d) => d.Product == BuildProduct.Layer ? "LAYER" : "CARRIER";
+
+    // The drone the selected card stands for, and its index; null when it stands for something else.
+    private (byte Index, DroneDef Def)? SelectedDrone() =>
+        _selectedId?.StartsWith(DroneCardPrefix) == true
+        && byte.TryParse(_selectedId.AsSpan(DroneCardPrefix.Length), out byte i)
+        && _defs?.GetDrone(i) is { } d
+            ? (i, d)
+            : null;
+
     private void SelectStation(string id)
     {
         _selectedId = id;
@@ -486,6 +550,11 @@ public partial class BuildTab : Control
         if (_selectedId == MinerCardId)
         {
             RefreshMinerDetail();
+            return;
+        }
+        if (SelectedDrone() is var (_, drone))
+        {
+            RefreshDroneDetail(drone);
             return;
         }
 
@@ -564,6 +633,55 @@ public partial class BuildTab : Control
         _detail.ClearPrereqs();
         _detail.ClearUnlocks();
         UpdateMinerFooter(miner, count, cap);
+    }
+
+    private void RefreshDroneDetail(DroneDef d)
+    {
+        bool open = LaunchesHere(d);
+        _detail.SetSchematic("⬡", "// DRONE");
+        _detail.SetTitle(d.Name.ToUpperInvariant());
+        _detail.SetStatus(
+            open ? "◈ AVAILABLE" : "⊘ NOT FROM THIS BASE",
+            open ? StatusPill.Kind.Accent : StatusPill.Kind.Neutral
+        );
+        _detail.SetDescription(string.IsNullOrEmpty(d.Description) ? "No briefing on file." : d.Description);
+        _detail.SetMeta(
+            TechDetailPanel.PriceText(d.Price),
+            TechDetailPanel.Mmss(d.BuildTimeSeconds),
+            string.IsNullOrEmpty(_baseTitle) ? "—" : _baseTitle
+        );
+        TechDetailPanel.SetPrereqsFrom(_detail, d.RequiredTechIdx, d.RequiredCaps, _defs!, _world!, Team);
+        _detail.ClearUnlocks();
+
+        if (!open)
+            Refuse("⊘ NOT FROM THIS BASE", $"Launches from: {_defs!.LaunchMaskLabel(d.ClassId)}.");
+        else if (!(_net?.IsCommander ?? false))
+            Refuse("⊘ COMMANDER AUTHORIZATION REQUIRED", "Only the team commander can buy a drone.");
+        else if (!_world!.TeamState.CanAfford(Team, d.Price))
+            Refuse("⊘ INSUFFICIENT CREDITS", $"A {d.Name} costs {TechDetailPanel.PriceText(d.Price)}.");
+        else if (BuildQueueFull(out int limit))
+            Refuse(
+                $"⊘ BUILD QUEUE FULL ({limit})",
+                "This base's build queue is full — cancel or wait for an order to launch."
+            );
+        else
+            _detail.SetFooter(
+                false,
+                "◈ BUY DRONE",
+                ButtonVariant.Primary,
+                null,
+                $"Launches from this base after {TechDetailPanel.Mmss(d.BuildTimeSeconds)} — then F3-order it."
+            );
+
+        void Refuse(string label, string why) => _detail.SetFooter(true, label, ButtonVariant.Secondary, null, why);
+    }
+
+    private void OnDroneBuyPressed(byte index, DroneDef d)
+    {
+        if (!_net!.IsCommander || !LaunchesHere(d) || !_world!.TeamState.CanAfford(Team, d.Price) || BuildQueueFull(out _))
+            return;
+        _net.SendBuyDrone(index, _baseId);
+        SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
     }
 
     // Miner buy footer, in priority order: no miner hull → offline; non-commander → disabled;
@@ -761,6 +879,11 @@ public partial class BuildTab : Control
         if (_selectedId == MinerCardId)
         {
             OnMinerBuyPressed();
+            return;
+        }
+        if (SelectedDrone() is var (index, drone))
+        {
+            OnDroneBuyPressed(index, drone);
             return;
         }
         StationCatalogDef? sel = Catalog().FirstOrDefault(s => s.Id == _selectedId);

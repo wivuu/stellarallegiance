@@ -49,7 +49,8 @@ public sealed class DefsApplier
             d.Stations,
             d.FactionName,
             d.FactionAttributes,
-            d.Equipment
+            d.Equipment,
+            d.Drones
         );
         Log.Print(
             $"[GameNet] defs received — {d.Ships.Count} ship classes, {d.Weapons.Count} weapons, {d.CargoItems.Count} cargo items, {d.Equipment.Count} equipment parts, {d.Bases.Count} bases, {d.Techs.Count} techs, {d.Developments.Count} developments, {d.Stations.Count} stations"
