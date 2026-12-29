@@ -236,6 +236,6 @@ weapons:
     energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge
     fire-interval-ticks: 75
     projectile-id: rail-beam-1
-    model-name: autocan   # stand-in for dropped salvage until it has a model of its own
+    model-name: rail-gun
     required-capabilities: [base]
     required-techs: [shipyard-1]

@@ -730,6 +730,129 @@ else
 }
 
 // ---------------------------------------------------------------------------------------------
+// REAL ic_expansion.glb (the Expansion station): one gallery, in at the green mouth and out at the red
+// one, baked solid like every other station's, and an open gap between its two blades.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "ic_expansion.glb");
+    // Authored frame: +Z is up and ships leave along -Y; one mesh unit is one world unit.
+    var station = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_expansion.glb: compound sub-hulls baked (got {station.Hulls.Count})", station.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_expansion.glb: drawn at the modelled size (longest axis {station.LongestAxis:0.##})",
+        MathF.Abs(station.LongestAxis - 125.2f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(station.Hardpoints, 1f).Length;
+    Check($"ic_expansion.glb: one docking door (got {doorCount})", doorCount == 1);
+    var exits = station.Hardpoints.Where(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)).ToArray();
+    Check($"ic_expansion.glb: one launch point (got {exits.Length})", exits.Length == 1);
+    bool Hits(Vec3 p, float r) => station.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    if (exits.Length == 1)
+    {
+        Vec3 launch = Vec3.Normalize(exits[0].Forward * -1f); // a node's forward points back into the bay
+        Check("ic_expansion.glb: ships leave out of the red mouth", launch.Y < -0.999f);
+        bool clear = true;
+        for (float t = CollisionConfig.ShipRadius + 1.5f; t <= 90f; t += 0.5f)
+            clear &= !Hits(exits[0].Pos + launch * t, CollisionConfig.ShipRadius);
+        Check("ic_expansion.glb: the way out is clear past the blades", clear);
+        Check("ic_expansion.glb: the gallery is solid", Hits(exits[0].Pos - launch * 15f, 0.1f));
+    }
+    Check("ic_expansion.glb: the gap between the blades is open", !Hits(new Vec3(4.4f, -45f, 7.2f), 2f));
+    Check(
+        "ic_expansion.glb: both blades are solid",
+        Hits(new Vec3(4.4f, -45f, 20f), 0.5f) && Hits(new Vec3(4.4f, -45f, -8f), 0.5f)
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// REAL ic_tactical.glb (the Tactical Center): one gallery under a slanted pylon, in at the green mouth
+// and out at the red one, baked solid, with open air between the hangar and the parts above it.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "ic_tactical.glb");
+    // Authored frame: +Z is up and ships leave along +Y; one mesh unit is one world unit.
+    var station = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_tactical.glb: compound sub-hulls baked (got {station.Hulls.Count})", station.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_tactical.glb: drawn at the modelled size (longest axis {station.LongestAxis:0.##})",
+        MathF.Abs(station.LongestAxis - 125.16f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(station.Hardpoints, 1f).Length;
+    Check($"ic_tactical.glb: one docking door (got {doorCount})", doorCount == 1);
+    var exits = station.Hardpoints.Where(hp => hp.Name.StartsWith("HP_DockingExit", StringComparison.Ordinal)).ToArray();
+    Check($"ic_tactical.glb: one launch point (got {exits.Length})", exits.Length == 1);
+    bool Hits(Vec3 p, float r) => station.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    if (exits.Length == 1)
+    {
+        Vec3 launch = Vec3.Normalize(exits[0].Forward * -1f); // a node's forward points back into the bay
+        Check("ic_tactical.glb: ships leave out of the red mouth", launch.Y > 0.999f);
+        bool clear = true;
+        for (float t = CollisionConfig.ShipRadius + 1.5f; t <= 90f; t += 0.5f)
+            clear &= !Hits(exits[0].Pos + launch * t, CollisionConfig.ShipRadius);
+        Check("ic_tactical.glb: the way out is clear", clear);
+        Check("ic_tactical.glb: the gallery is solid", Hits(exits[0].Pos - launch * 15f, 0.1f));
+    }
+    Vec3[] inside =
+    [
+        new(0f, -25f, 12f), // wedge, upper shell
+        new(0f, -25f, -0.5f), // wedge, lower shell
+        new(0f, 30f, 10.5f), // neck
+        new(20f, 34f, -1f), // pylon
+        new(0f, 52.8f, 25f), // tower above the collar
+        new(0f, 52.8f, -4f), // tower below it
+    ];
+    Check("ic_tactical.glb: hull, neck, pylon and tower are solid", inside.All(p => Hits(p, 0.1f)));
+    Check(
+        "ic_tactical.glb: the air under the wedge, the neck and the tower is open",
+        !Hits(new Vec3(0f, -25f, -10f), 3f) && !Hits(new Vec3(0f, 30f, -5f), 3f) && !Hits(new Vec3(-2f, 52.8f, -18f), 3f)
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// REAL ic_carrier.glb (the Carrier): a ship whose flight bay stays open, in at the stern's green mouth
+// and out at the bow's red one. Ships collide as one hull today, so only the baked parts leave it open.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string path = Path.Combine(Path.GetDirectoryName(glbPath)!, "..", "ships", "ic_carrier.glb");
+    // Ship frame: +Y is up, +Z is the bow; one mesh unit is one world unit.
+    var carrier = SimModel.FromGlb(File.ReadAllBytes(path), path);
+    Check($"ic_carrier.glb: compound sub-hulls baked (got {carrier.Hulls.Count})", carrier.Hulls.Count is >= 8 and <= 512);
+    Check(
+        $"ic_carrier.glb: drawn at the modelled size (longest axis {carrier.LongestAxis:0.##})",
+        MathF.Abs(carrier.LongestAxis - 100f) < 0.05f
+    );
+    int doorCount = DockFaceParser.Build(carrier.Hardpoints, 1f).Length;
+    Check($"ic_carrier.glb: one docking door (got {doorCount})", doorCount == 1);
+    int Count(string kind) => carrier.Hardpoints.Count(hp => hp.Name.StartsWith(kind, StringComparison.Ordinal));
+    Check(
+        "ic_carrier.glb: one launch point, one gun mount and two turret mounts",
+        Count("HP_DockingExit") == 1 && Count("HP_Weapon") == 1 && Count("HP_Turret") == 2
+    );
+    bool Hits(Vec3 p, float r) => carrier.Hulls.Any(h => h.ResolveSphere(p, r, out _, out _));
+    bool clear = true;
+    for (float z = -110f; z <= 110f; z += 0.5f)
+        foreach (float x in new[] { -6f, 0f, 6f })
+            clear &= !Hits(new Vec3(x, 2.5f, z), CollisionConfig.ShipRadius);
+    Check("ic_carrier.glb: a ship can fly straight through the bay", clear);
+    Vec3[] inside =
+    [
+        new(0f, -5f, 10f), // hull under the bay
+        new(0f, -4.5f, 38f), // bow under the mouth
+        new(0f, 8.6f, 10f), // roof
+        new(13f, 2.5f, 10f), // port wall
+        new(-13f, 2.5f, 10f), // starboard wall
+        new(11.9f, -6f, -35f), // port engine
+        new(-11.9f, -6f, -35f), // starboard engine
+        new(0f, -4f, -40f), // landing deck
+    ];
+    Check("ic_carrier.glb: floor, roof, walls, engines and deck are solid", inside.All(p => Hits(p, 0.1f)));
+    Check("ic_carrier.glb: the gap between the engines is open", !Hits(new Vec3(0f, -11.5f, -35f), 2f));
+}
+
+// ---------------------------------------------------------------------------------------------
 // REAL ic_teleport.glb (the Teleport Receiver): no docking doors, one arrival point at the lens
 // centre facing out of the dish, and a bowl whose collision stays open along that axis.
 // ---------------------------------------------------------------------------------------------

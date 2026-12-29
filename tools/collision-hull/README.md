@@ -225,6 +225,19 @@ no-override `uv run bake.py --kind base --glb <committed GLB>` reproduces the co
 - `client/assets/bases/ic_outpost.glb` (Outpost / Outpost Hvy; `MODEL_PRESETS["ic_outpost"]`,
   `dock_fill=29.74` for its one open gallery) — sha256
   `666f298e8718afe4ec296af1f8bfa0f8d1493954bf579ebf077f6a6c038921a4`, 10 parts
+- `client/assets/bases/ic_expansion.glb` (Expansion; `MODEL_PRESETS["ic_expansion"]`) — sha256
+  `28eac725c8f6ba193709475c7eef04e2695e2ae7f236c8cf6d2e3a47bb4b372e`, 15 parts.
+  `dock_fill=30.5` plus `dock_fill_enclosed` for its one open gallery, whose walls slope. `seal_gap=1.5` stops
+  the exterior flood at openings narrower than that, because slits in the art lead into its lower blade; without
+  it the blade bakes as a shell with an open belly, and the four validations still pass.
+- `client/assets/bases/ic_tactical.glb` (Tactical Center; `MODEL_PRESETS["ic_tactical"]`) — sha256
+  `0ba777bfb522512611a17b0e7a6897309299b9ebee7ac4913eb256c6da9318eb`, 25 parts.
+  `dock_fill=41.1` plus `dock_fill_enclosed` for its one open gallery, whose walls slope. `threshold=0.05`, because
+  the base 0.1 put an invisible wall between the tower's foot and the hangar.
+- `client/assets/ships/ic_carrier.glb` (Carrier; `--kind ship --model-length 100`, no model preset) — sha256
+  `a42e272f900d23eb1033a87fbeb78239ebe1cb3251f883b5be87e32de86ac352`, 28 parts. The only ship with baked
+  parts: its flight bay stays open. The sim still collides ships as one merged hull, so the parts have no effect
+  until ship collision uses them (#142).
 - `client/assets/bases/ic_teleport.glb` (Teleport Receiver; no model preset, it has no docking doors) — sha256
   `1708fb70fc810ac55da7da0c5eeb022f3f4884277ba378813809027f6414ac45`, 17 parts. The bowl stays open; the thin needles have no collision.
 

@@ -628,15 +628,19 @@ def _boundary_labels(lab: np.ndarray) -> set:
     return s
 
 
-def classify_solid(S: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def classify_solid(S: np.ndarray, seal: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """solid = surface ∪ sealed-interior. sealed-interior = free cells the EXTERIOR (flood from the
     grid boundary through free space) cannot reach — the hollow the player currently flies inside.
+    `seal` (in cells) stops the flood at openings narrower than twice that: art whose hidden faces were
+    dropped can leave a slit into a hull, which would otherwise count as open and bake as a thin shell.
     Returns (solid, sealed, exterior)."""
-    from scipy.ndimage import label
+    from scipy.ndimage import distance_transform_edt, label
 
     free = ~S
-    lab, _ = label(free)
+    lab, _ = label(distance_transform_edt(free) > seal if seal > 0.0 else free)
     ext = np.isin(lab, list(_boundary_labels(lab)))
+    if seal > 0.0:
+        ext = free & (distance_transform_edt(~ext) <= seal)  # grow back to the surface it was held off
     sealed = free & ~ext
     return (S | sealed), sealed, ext
 
@@ -781,6 +785,14 @@ MODEL_PRESETS = {
     # Supremacy: one open gallery, 47.5 units mouth to mouth, with a TRAPEZOID section: the door
     # rectangle's upper corners lie outside the sloped walls, so fill only what the walls enclose.
     "ic_supremacy": dict(dock_fill=47.5, dock_fill_enclosed=True),
+    # Expansion: one open gallery with sloped walls, 30.5 units from the green mouth's face plane to the
+    # matching plane at the red mouth. Slits under 1 unit wide lead into its lower blade, which baked as
+    # a shell with an open belly until seal_gap closed them.
+    "ic_expansion": dict(dock_fill=30.5, dock_fill_enclosed=True, seal_gap=1.5),
+    # Tactical: one open gallery with sloped walls, 41.1 units from the green mouth's face plane to the
+    # matching plane at the red mouth. The base 0.1 threshold bridged the open air between the tower's
+    # foot and the hangar.
+    "ic_tactical": dict(threshold=0.05, dock_fill=41.1, dock_fill_enclosed=True),
 }
 
 
@@ -812,6 +824,7 @@ def resolve_cfg(args, kind: str, ws: float) -> dict:
         max_ch_vertex=int(pick("max_ch_vertex", p.get("max_ch_vertex", 64))),
         seed=int(pick("seed", p.get("seed", 0))),
         mc_smooth=float(pick("mc_smooth", p.get("mc_smooth", 1.0))),
+        seal_gap=float(p.get("seal_gap", 0.0)),
         dock_fill=float(p.get("dock_fill", 0.0)),
         dock_fill_enclosed=bool(p.get("dock_fill_enclosed", False)),
         dock_fill_door=p.get("dock_fill_door"),
@@ -892,7 +905,7 @@ def generate_coacd_parts(verts, V, F, hps, eqs, cfg):
 
     gfine = grid_for(V, voxel_res)
     Sfine = voxelize_surface(V, F, gfine)
-    solid_fine, sealed_fine, _ = classify_solid(Sfine)
+    solid_fine, sealed_fine, _ = classify_solid(Sfine, cfg["seal_gap"] / 2.0 / gfine.res)
     interior_hollow = sealed_fine & ((_edt(~Sfine) * gfine.res) > ship_r)
 
     solid = solid_fine
