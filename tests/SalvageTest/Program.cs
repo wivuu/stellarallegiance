@@ -812,6 +812,39 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
+    // Chaff: one dispenser, and Hvy Counters only load on a capital ship.
+    const uint Counter = 3;
+    const uint HvyCounter = 25;
+    const byte Frigate = 30;
+    var sim = BootSim(techs: ["shipyard-1", "medium-class"]);
+    sim.World.CreateBase(0, 3, sim.World.Bases.First(b => b.Team == 0).SectorId, new Vec3(0f, 3000f, 0f));
+    sim.World.TeamStates[0].Credits = 100000;
+    var scout = Spawn(sim, 1, team: 0, cls: ClassScout, cargo: [(2, 1)]);
+    var frigate = Spawn(sim, 2, team: 0, cls: Frigate);
+    byte ammo = frigate.ChaffAmmo;
+    Kill(sim, Spawn(sim, 3, team: 0, cls: Frigate));
+    var hvy = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == HvyCounter);
+    IsolateItem(sim, hvy);
+    var tooBig = PressItemOnShip(sim, hvy, scout, 2);
+    Check(
+        scout is { ChaffAmmo: 0, Hold: [(1, HvyCounter, _)] } && tooBig.Any(n => n.Contains("doesn't fit this ship")),
+        "a Scout can only stow Hvy Counters",
+        $"Hvy Counter on a Scout wrong (ammo {scout.ChaffAmmo}, hold {scout.Hold?.Count}, notices {string.Join(" | ", tooBig)})"
+    );
+    Kill(sim, Spawn(sim, 4, team: 0, cls: ClassScout, cargo: [(Counter, 1)]));
+    var small = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == Counter);
+    IsolateItem(sim, small);
+    var inUse = PressItemOnShip(sim, small, frigate, 2);
+    Check(
+        ammo > 0
+            && frigate.ChaffAmmo == ammo
+            && frigate.ChaffCargoId == HvyCounter
+            && inUse.Any(n => n.Contains("chaff bay in use")),
+        "a Frigate's Hvy Counters keep salvaged Counters out of the dispenser",
+        $"chaff bay wrong (ammo {ammo} -> {frigate.ChaffAmmo}, cargo {frigate.ChaffCargoId}, notices {string.Join(" | ", inUse)})"
+    );
+}
+{
     var sim = BootSim(techs: ["bomber"]);
     var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor); // authored hold: 2 fuel pods
     var tankless = Spawn(sim, 2, team: 0, cls: ClassBomber); // no fuel model at all
@@ -1129,7 +1162,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
                 rowEquipment.Add(BitConverter.ToUInt16(frame, o));
                 o += 2;
             }
-            o += 8; // the probe and mine bays' cargo lines
+            o += 12; // the probe, mine and chaff bays' cargo lines
             if (shipId != bomber.ShipId)
                 continue;
             found = true;

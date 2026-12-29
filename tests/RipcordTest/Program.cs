@@ -893,14 +893,20 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     string none = Say(Run(sim, 2, 1));
     Check(none.Contains("No ripcord receiver"), "no other ship is a receiver", $"got: {none}");
 
-    // The Assault Ship's rule: every ship that can ripcord may use it.
-    (sim, carrier, var bomber) = Pair("Attack Carrier", "Bomber");
-    sim.Content.Ships.First(s => s.ClassId == carrier.Class).Roles |= HullRoles.RipcordTarget;
-    Check(
-        TicksToJump(sim, 2, Sector, 501) > 0 && bomber.SectorId == 501,
-        "a hull that is everyone's ripcord target takes a bomber",
-        $"the bomber is in {bomber.SectorId}"
-    );
+    foreach (string jumper in new[] { "Scout", "Bomber", "Devastator" })
+    {
+        (sim, var assault, var ship) = Pair("Assault Ship", jumper);
+        float before = assault.Pools.Energy;
+        Check(
+            TicksToJump(sim, 2, Sector, 501) > 0 && ship.SectorId == 501 && assault.Pools.Energy < before - 500f,
+            $"a {jumper} jumps to an Assault Ship, which pays for it",
+            $"the {jumper} is in {ship.SectorId}, energy {before} -> {assault.Pools.Energy}"
+        );
+    }
+    (sim, _, _) = Pair("Attack Carrier", "Assault Ship");
+    sim.EnqueueRipcord(2, Sector, 501);
+    Run(sim, 2, 30);
+    Check(sim.Ships.All(s => s.RipEndTick == 0), "an Assault Ship can't jump itself", "it started a countdown");
 }
 
 // ---- 13. Determinism ------------------------------------------------------------------------------------------------------------------

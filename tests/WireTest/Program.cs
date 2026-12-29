@@ -1222,6 +1222,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RipcordCost == c.RipcordCost
                 && a.ModelPose == c.ModelPose
                 && a.MagazineCapacity == c.MagazineCapacity
+                && a.AcceptMask == c.AcceptMask
                 && a.DefenseType == c.DefenseType
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
@@ -2344,6 +2345,7 @@ var synthLoadouts = new ShipLoadoutMessage
             EquipmentIds = new ushort[] { 1, 9, EquipmentDef.NoEquipment },
             ProbeCargoId = 7,
             MineCargoId = 8,
+            ChaffCargoId = 25,
         },
         // An equipment-only row (default guns, empty hold, no stations) — rides the same record.
         new ShipLoadoutRecord
@@ -2365,6 +2367,7 @@ RoundTrip("ShipLoadout (synthetic)", synthLoadouts.ToBytes(), b => ShipLoadoutMe
             && back.Ships[0].TurretWeaponIds.SequenceEqual(new uint[] { 0, 12 })
             && back.Ships[0].ProbeCargoId == 7
             && back.Ships[0].MineCargoId == 8
+            && back.Ships[0].ChaffCargoId == 25
             && back.Ships[1].ShipId == 2
             && back.Ships[1]
                 .EquipmentIds.SequenceEqual(new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 }),
@@ -2657,6 +2660,7 @@ var synthDefs = new DefsMessage
             RipcordCost = 25f,
             ModelPose = "gunship",
             MagazineCapacity = 12,
+            AcceptMask = 0b1010,
             DefenseType = 2,
             Roles = HullRoles.Fighter | HullRoles.ThreatToStation,
             RequiredTechIdx = new ushort[] { 1, 2 },
@@ -3289,7 +3293,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "B0EB5A3C17FD75DCFB9B33AA774923B613D99D4FE7516D5CA5116E48B52D0B32",
+        ["Defs.sha"] = "2AC7BAB4E837A7846EB23F1BE67BB07EA7A683D75697B4A40BBB6843A5E39D1D",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
@@ -3298,7 +3302,7 @@ static class Goldens
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
         ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
-        ["ShipLoadout.sha"] = "7C0E8AD2AEFDA348E2FBF756AA87CCC7DA810A4154E4A1A8E5C0D8DDD703CC66",
+        ["ShipLoadout.sha"] = "C53A97C64B97AAE338CFC7D5E0A4C5E9C5F484FE5C75A1F3CF862214D11903CD",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",

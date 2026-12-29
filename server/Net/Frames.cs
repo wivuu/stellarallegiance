@@ -22,14 +22,7 @@ public static class Frames
             ShipId = s.ShipId,
             Team = s.Team,
             Class = s.Class,
-            Flags = ShipRecord.FlagsFor(
-                s.IsPig,
-                s.Kind,
-                s.ThreatLockState,
-                s.ApEngaged,
-                s.IsHarvesting,
-                s.BayOpen
-            ),
+            Flags = ShipRecord.FlagsFor(s.IsPig, s.Kind, s.ThreatLockState, s.ApEngaged, s.IsHarvesting, s.BayOpen),
             Sector = (ushort)s.SectorId,
             Pos = s.State.Pos,
             Rot = s.State.Rot,
@@ -760,6 +753,7 @@ public static class Frames
                     EquipmentIds = sim.EffectiveEquipmentIds(s),
                     ProbeCargoId = s.ProbeCargoId,
                     MineCargoId = s.MineCargoId,
+                    ChaffCargoId = s.ChaffCargoId,
                 }
             );
         }

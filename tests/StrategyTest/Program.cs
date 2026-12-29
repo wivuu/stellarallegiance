@@ -239,9 +239,9 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // Equipment PR: the 12 EQUIPMENT research devs append after them (indices 27-38 — the Sm / Med / Lrg
 // Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-26 stable.
 // Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 40-49), and the 19 Supremacy
-// and Garrison ones (#141) after those (50-68).
+// and Garrison ones (#141) after those (50-68), then the capital ships and their weapons (#142, looked up by id).
 Check(
-    content.Developments.Count == 70
+    content.Developments.Count == 86
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -278,7 +278,7 @@ Check(
         && content.Developments[39].Id == "dev-ripcord"
         && content.Developments[40].Id == "dev-missile-damage-1"
         && content.Developments[49].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, 69 enh-carrier)",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, 69-84 capital ships and heavy weapons)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 

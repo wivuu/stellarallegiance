@@ -188,6 +188,17 @@ const float PastBow = 80f;
     sim.Step();
     Ahead(sim, ship, 600, PastBow);
     Check(ship.MissileAmmo == missiles + 1, "a refit takes nothing away", $"missiles {ship.MissileAmmo}");
+
+    uint other = ship.ChaffCargoId + 1000; // another line in the one chaff bay
+    (ship.ChaffCargoId, ship.ChaffAmmo) = (other, 1);
+    Place(ship, astern);
+    sim.Step();
+    Ahead(sim, ship, 600, PastBow);
+    Check(
+        ship.ChaffCargoId == other && ship.ChaffAmmo == 1,
+        "decoys of another line keep the chaff bay",
+        $"{ship.ChaffAmmo} of line {ship.ChaffCargoId}"
+    );
 }
 
 // ---- 4. What the pilot predicts is what the server does ------------------------------------------------------------

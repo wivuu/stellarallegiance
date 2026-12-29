@@ -71,16 +71,12 @@ public sealed partial class Simulation
     private readonly uint _salvageLifetimeTicks;
     private readonly float _salvageDragPerTick; // DragPerSecond ^ Dt — applied once per tick
 
-    // Dispenser KIND -> the tier-neutral cargo item id that feeds it. Built from _dispenserByCargo,
-    // which only ever indexes tier-1 dispensers: tiers 2/3 author no cargo-id (they carry CargoId 0),
-    // so reading WeaponDefs[ship.ChaffWeaponId].CargoId on an upgraded ship would yield 0. A dropped
-    // hold has to name the HANGAR row, and that row is tier-neutral — hence the reverse map. Chaff only:
-    // mines and probes come in several lines, so each ship remembers its own (ShipSim.MineCargoId / ProbeCargoId).
-    private readonly Dictionary<WeaponKind, uint> _cargoIdByKind = new();
-
-    // The first probe and mine line in catalog order — what a ship without a loadout row is taken to carry.
+    // The first probe, mine and chaff line in catalog order — what a ship without a loadout row is taken to carry.
+    // Each kind comes in several lines, so a ship remembers its own (ShipSim.ProbeCargoId / MineCargoId /
+    // ChaffCargoId): its weapon id can't say, because tiers 2/3 author no cargo-id.
     private uint _firstProbeCargoId;
     private uint _firstMineCargoId;
+    private uint _firstChaffCargoId;
 
     // The single fuel cargo id (the one _fuelPerCharge key), or 0 when the content set has none.
     private readonly uint _fuelCargoId;
@@ -95,10 +91,10 @@ public sealed partial class Simulation
     {
         foreach (var w in content.Weapons)
         {
-            if (w.CargoId == 0 || _cargoIdByKind.ContainsKey(w.Kind))
+            if (w.CargoId == 0)
                 continue;
-            if (w.Kind == WeaponKind.Chaff)
-                _cargoIdByKind[w.Kind] = w.CargoId;
+            if (w.Kind == WeaponKind.Chaff && _firstChaffCargoId == 0)
+                _firstChaffCargoId = w.CargoId;
             else if (w.Kind == WeaponKind.Mine && _firstMineCargoId == 0)
                 _firstMineCargoId = w.CargoId;
             else if (w.Kind == WeaponKind.Probe && _firstProbeCargoId == 0)
@@ -151,7 +147,7 @@ public sealed partial class Simulation
                     SpawnSalvage(dead, tick, kind, itemId, kind == SalvageKindPart ? (byte)0 : count);
             }
 
-        DropCargo(dead.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
+        DropCargo(dead.ChaffAmmo, dead.ChaffCargoId);
         DropCargo(dead.MineAmmo, dead.MineCargoId);
         DropCargo(dead.ProbeAmmo, dead.ProbeCargoId);
         if (dead.FuelPodAmmo > 0 && _fuelCargoId != 0 && Roll())
@@ -169,9 +165,6 @@ public sealed partial class Simulation
                 SpawnSalvage(dead, tick, SalvageKindCargo, cargoId, ammo);
         }
     }
-
-    // The cargo line feeding a chaff/mine dispenser; 0 = the content has none.
-    private uint CargoIdOf(WeaponKind kind) => _cargoIdByKind.TryGetValue(kind, out uint id) ? id : 0;
 
     // Place ONE item at the wreck, flung along a random unit vector at the authored eject speed ±
     // jitter (added to the wreck's own velocity, so a fast kill throws its loot downrange). The
@@ -629,7 +622,12 @@ public sealed partial class Simulation
             reason = _cargoNameById.ContainsKey(cargoId) ? "nothing uses it" : null;
             return false;
         }
-        // One probe bay and one mine bay: another line's packs wait in the hold until the ones aboard are spent.
+        if (!def.TakesDispenser(w))
+        {
+            reason = "doesn't fit this ship";
+            return false;
+        }
+        // One probe bay, one mine bay and one chaff dispenser: another line's packs wait in the hold until the ones aboard are spent.
         if (w.Kind == WeaponKind.Probe && s.ProbeAmmo > 0 && s.ProbeCargoId != cargoId)
         {
             reason = "probe bay in use";
@@ -638,6 +636,11 @@ public sealed partial class Simulation
         if (w.Kind == WeaponKind.Mine && s.MineAmmo > 0 && s.MineCargoId != cargoId)
         {
             reason = "mine bay in use";
+            return false;
+        }
+        if (w.Kind == WeaponKind.Chaff && s.ChaffAmmo > 0 && s.ChaffCargoId != cargoId)
+        {
+            reason = "chaff bay in use";
             return false;
         }
         if (PayloadUsed(s) + packCost > def.PayloadCapacity)
@@ -654,8 +657,12 @@ public sealed partial class Simulation
         if (w.Kind == WeaponKind.Chaff)
         {
             s.ChaffAmmo = (byte)Math.Min(255, s.ChaffAmmo + it.Count);
-            if (s.ChaffWeaponId == 0)
+            if (s.ChaffCargoId != cargoId)
+            {
                 s.ChaffWeaponId = w.WeaponId;
+                s.ChaffCargoId = cargoId;
+                Events.LoadoutsChanged = true;
+            }
         }
         else if (w.Kind == WeaponKind.Mine)
         {
@@ -747,7 +754,7 @@ public sealed partial class Simulation
                 used += w.Mass;
         }
 
-        used += HoldMass(s.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
+        used += HoldMass(s.ChaffAmmo, s.ChaffCargoId);
         used += HoldMass(s.MineAmmo, s.MineCargoId);
         used += HoldMass(s.ProbeAmmo, s.ProbeCargoId);
         if (s.FuelPodAmmo > 0 && _fuelCargoId != 0)

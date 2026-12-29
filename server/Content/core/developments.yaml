@@ -15,7 +15,7 @@ developments:
   # group: SHIPS gives hull-certifying research its own cluster in the Research canvas (distinct from
   # WEAPONS/UPGRADES) so a ship reads as a ship. The later hull-research devs (Gunship, Hvy
   # Bomber, Adv Scout, …) are here too. Hulls unlocked as a side effect of a station UPGRADE
-  # (Adv Fighter ← Upgrade Supremacy, Devastator ← Upgrade Heavy Class) stay in UPGRADES — the upgrade
+  # (Adv Fighter ← Upgrade Supremacy, the capital ships ← Upgrade Medium / Heavy Class) stay in UPGRADES — the upgrade
   # is the real action and its detail panel already lists the hull it certifies.
   - id: dev-bomber
     name: Bomber Doctrine
@@ -114,13 +114,13 @@ developments:
     granted-techs: [supremacy-adv]
   - id: dev-upgrade-heavy-class
     name: Upgrade Heavy Class
-    description: "Convert this Shipyard to a dry dock and certify heavy-class construction — the Devastator's gate."
+    description: "Convert this Shipyard to a dry dock and certify heavy-class construction — the gate to the Cruiser and the Devastator."
     group: UPGRADES
     price: 1080
     build-time-seconds: 216
     tech-only: true
     upgrade-scope: single
-    required-techs: [shipyard-1]
+    required-techs: [shipyard-1, medium-class, research-base]
     granted-techs: [heavy-class, shipyard-dry, attack-carrier]   # unlocks heavy hulls AND upgrades the shipyard tier
 
   # ---- ER Nanite line (Phase 5, healing gun) — homed at the Garrison like the Mini-Gun line: tier 2
@@ -698,6 +698,151 @@ developments:
   # ---- Tactical (#140, ac_20.igc) ----
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # Everything here is researched with a Shipyard; what follows a tier 2 waits for the Dry one.
+  - id: dev-upgrade-medium-class
+    name: Upgrade Medium Class
+    description: "Certify the Shipyard for the Frigate and the Assault Ship. Heavy-class work starts from here."
+    group: UPGRADES
+    price: 720
+    build-time-seconds: 144
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [medium-class, attack-carrier]
+  - id: dev-skycap-2
+    name: SkyCap 2
+    description: "Research the second SkyCap tier."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [skycap-2]
+  - id: dev-skycap-3
+    name: SkyCap 3
+    description: "Research the top SkyCap tier."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [shipyard-dry, skycap-2]
+    granted-techs: [skycap-3]
+  - id: dev-longtom
+    name: LongTom
+    description: "Certify the slow, heavy capital gun that outranges every other cannon."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [shipyard-dry, skycap-3]
+    granted-techs: [longtom]
+  - id: dev-killer-swarm-1
+    name: LRM Killer Swarm 1
+    description: "Certify the capital rack that looses five shield-breaking missiles at once."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [killer-swarm-1]
+  - id: dev-killer-swarm-2
+    name: LRM Killer Swarm 2
+    description: "Research faster, harder-hitting Killer Swarms."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-dry, killer-swarm-1]
+    granted-techs: [killer-swarm-2]
+  - id: dev-hunter-killer-2
+    name: XRM Hunter Killer 2
+    description: "Research a quicker lock and a bigger warhead for the Hunter Killer."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [hunter-killer-2]
+  - id: dev-hunter-killer-3
+    name: XRM Hunter Killer 3
+    description: "Research the top Hunter Killer tier."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-dry, hunter-killer-2]
+    granted-techs: [hunter-killer-3]
+  - id: dev-cruise-1
+    name: XRM Cruise Missile 1
+    description: "Certify the capital missile that reaches a station from the other side of the sector."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [cruise-1]
+  - id: dev-cruise-2
+    name: XRM Cruise Missile 2
+    description: "Research a bigger Cruise Missile warhead."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-dry, cruise-1]
+    granted-techs: [cruise-2]
+  - id: dev-torpedo-1
+    name: XRM Torpedo 1
+    description: "Certify the paired heavy torpedoes that break capital ships."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [torpedo-1]
+  - id: dev-torpedo-2
+    name: XRM Torpedo 2
+    description: "Research torpedoes that steer better and shrug off decoys."
+    group: WEAPONS
+    price: 225
+    build-time-seconds: 45
+    tech-only: true
+    required-techs: [shipyard-dry, torpedo-1]
+    granted-techs: [torpedo-2]
+  - id: dev-mrm-seismic
+    name: MRM Seismic
+    description: "Certify the capital missile that breaks up asteroids from far away."
+    group: WEAPONS
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [mrm-seismic]
+  - id: dev-tactical-nuke-2
+    name: SRM Tactical Nuke 2
+    description: "Research a bigger Tactical Nuke that flies farther."
+    group: WEAPONS
+    price: 300
+    build-time-seconds: 60
+    tech-only: true
+    required-techs: [shipyard-dry]
+    granted-techs: [tactical-nuke-2]
+  - id: dev-hvy-counter-2
+    name: Hvy Counter 2
+    description: "Research stronger decoys for capital ships."
+    group: EQUIPMENT
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [shipyard-1]
+    granted-techs: [hvy-counter-2]
+  - id: dev-hvy-counter-3
+    name: Hvy Counter 3
+    description: "Research the strongest decoys for capital ships."
+    group: EQUIPMENT
+    price: 150
+    build-time-seconds: 30
+    tech-only: true
+    required-techs: [shipyard-dry, hvy-counter-2]
+    granted-techs: [hvy-counter-3]
 
   # ---- Carriers (#142, ac_20.igc) ----
   - id: dev-enh-carrier

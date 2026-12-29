@@ -123,12 +123,14 @@ public sealed partial class Simulation
         float capacity = HullDefFor(s).PayloadCapacity;
         foreach (var line in s.LaunchHold ?? DefaultCargoFor(s.Class))
         {
-            // One probe bay and one mine bay: another line picked up on the way keeps it until it is spent.
+            // One probe, one mine and one chaff bay: another line picked up on the way keeps it until it is spent.
             if (_dispenserByCargo.TryGetValue(line.cargoId, out var w))
             {
                 if (w.Kind == WeaponKind.Probe && s.ProbeAmmo > 0 && s.ProbeCargoId != line.cargoId)
                     continue;
                 if (w.Kind == WeaponKind.Mine && s.MineAmmo > 0 && s.MineCargoId != line.cargoId)
+                    continue;
+                if (w.Kind == WeaponKind.Chaff && s.ChaffAmmo > 0 && s.ChaffCargoId != line.cargoId)
                     continue;
             }
             var had = (s.ChaffAmmo, s.MineAmmo, s.ProbeAmmo, s.FuelPodAmmo, s.Pools.AmmoPacks);

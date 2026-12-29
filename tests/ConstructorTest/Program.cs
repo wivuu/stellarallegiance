@@ -765,15 +765,39 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"shipyard-1 not granted (owned: {string.Join(",", world.TeamStates[0].OwnedTechs)})"
     );
 
-    // The Shipyard alone doesn't sell the Devastator: Upgrade Heavy Class, researched there, does.
+    // The Shipyard alone doesn't sell the Devastator: Upgrade Heavy Class, researched there, does. That in turn needs
+    // Upgrade Medium Class (which sells the Frigate and the Assault Ship) and a research base somewhere.
     byte devastator = content.Ships.First(s => s.Name == "Devastator").ClassId;
     bool soldEarly = world.TeamStates[0].UnlockedClasses.Contains(devastator);
     world.TeamStates[0].Credits = 100000;
-    ushort heavyClass = DevIdx("dev-upgrade-heavy-class");
-    sim.EnqueueResearchOp(1, 0, Simulation.ResearchOpStart, world.Bases[yardIdx].Id, heavyClass);
-    int heavyTicks = (int)(content.Developments[heavyClass].BuildTimeSeconds * Simulation.TickHz) + 60;
-    for (int i = 0; i < heavyTicks && !world.TeamStates[0].OwnedTechs.Contains("heavy-class"); i++)
-        sim.Step();
+    bool Research(string dev, string tech)
+    {
+        ushort idx = DevIdx(dev);
+        sim.EnqueueResearchOp(1, 0, Simulation.ResearchOpStart, world.Bases[yardIdx].Id, idx);
+        int ticks = (int)(content.Developments[idx].BuildTimeSeconds * Simulation.TickHz) + 60;
+        for (int i = 0; i < ticks && !world.TeamStates[0].OwnedTechs.Contains(tech); i++)
+            sim.Step();
+        return world.TeamStates[0].OwnedTechs.Contains(tech);
+    }
+    bool Sells(string hull) =>
+        world.TeamStates[0].UnlockedClasses.Contains(content.Ships.First(s => s.Name == hull).ClassId);
+    world.TeamStates[0].OwnedTechs.Remove("research-base");
+    bool frigateEarly = Sells("Frigate") || Sells("Assault Ship");
+    bool heavyFirst = Research("dev-upgrade-heavy-class", "heavy-class");
+    bool medium = Research("dev-upgrade-medium-class", "medium-class");
+    bool heavyWithoutBase = Research("dev-upgrade-heavy-class", "heavy-class");
+    Check(
+        !frigateEarly && medium && Sells("Frigate") && Sells("Assault Ship") && !Sells("Cruiser"),
+        "Upgrade Medium Class unlocks the Frigate and the Assault Ship",
+        $"medium class wrong (early {frigateEarly}, researched {medium}, sells {Sells("Frigate")}/{Sells("Assault Ship")}, Cruiser {Sells("Cruiser")})"
+    );
+    world.TeamStates[0].OwnedTechs.Add("research-base");
+    bool heavy = Research("dev-upgrade-heavy-class", "heavy-class");
+    Check(
+        !heavyFirst && !heavyWithoutBase && heavy && Sells("Cruiser"),
+        "Upgrade Heavy Class waits for Medium Class and a research base, and unlocks the Cruiser",
+        $"heavy class wrong (first {heavyFirst}, without a research base {heavyWithoutBase}, with both {heavy}, Cruiser {Sells("Cruiser")})"
+    );
     Check(
         !soldEarly && world.TeamStates[0].UnlockedClasses.Contains(devastator),
         "the Devastator unlocks with Upgrade Heavy Class, not with the Shipyard",

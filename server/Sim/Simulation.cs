@@ -461,6 +461,7 @@ public sealed partial class Simulation
         public uint ChaffWeaponId;
         public uint MineWeaponId;
         public uint MineCargoId; // the cargo line in the one mine bay (Prox Mine or Mine Pack), like ProbeCargoId
+        public uint ChaffCargoId; // and in the one chaff dispenser (Counter or Hvy Counter)
 
         // ---- Recon-probe dispenser state (0 on hulls carrying no probe cargo) — same D6/D9 seam
         // as the chaff/mine ammo above (Simulation.Probes.cs). ----
@@ -1911,12 +1912,13 @@ public sealed partial class Simulation
             // is spent per gated press. Total charges = packs × pack-size, clamped to the wire byte.
             byte packSize = _chargesPerPack.TryGetValue(cargoId, out var pk) ? pk : (byte)1;
             byte charges = (byte)System.Math.Min(255, count * packSize);
-            if (w.Kind == WeaponKind.Chaff)
+            if (w.Kind == WeaponKind.Chaff && charges > 0) // like the probes below
             {
                 s.ChaffAmmo = charges;
                 s.ChaffWeaponId = w.WeaponId;
+                s.ChaffCargoId = cargoId;
             }
-            else if (w.Kind == WeaponKind.Mine && charges > 0) // like the probes below
+            else if (w.Kind == WeaponKind.Mine && charges > 0)
             {
                 s.MineAmmo = charges;
                 s.MineWeaponId = w.WeaponId;
@@ -1935,9 +1937,9 @@ public sealed partial class Simulation
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
-    // dispensers never mount); every cargo id must be dispenser (tech owned, and only ONE probe line and ONE mine line: each shares a bay), fuel or ammo
-    // cargo; and the EFFECTIVE mount mass + hold mass must fit
-    // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
+    // dispensers never mount); every cargo id must be dispenser (tech owned, on a hull that takes it, and only ONE probe,
+    // ONE mine and ONE chaff line: each shares a bay), fuel or ammo cargo; and the EFFECTIVE mount mass + hold mass must
+    // fit PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
     // loadout (null mounts = class default guns, null equipment = the hull's DefaultEquipment) — only
     // a hacked/buggy client hits this, the hangar UI gates mount type, capacity, part and tech before
@@ -2052,7 +2054,8 @@ public sealed partial class Simulation
             if (WeaponDefs.TryGetValue(effective[i], out var wm))
                 used += wm.Mass;
         uint probeCargo = 0; // the probe line this request loads: a ship has one probe bay
-        uint mineCargo = 0; // and one mine bay
+        uint mineCargo = 0; // one mine bay
+        uint chaffCargo = 0; // and one chaff dispenser
         foreach (var (cargoId, count) in cargo)
         {
             bool isFuel = _fuelPerCharge.ContainsKey(cargoId);
@@ -2084,6 +2087,20 @@ public sealed partial class Simulation
                         Log.SpawnCargoTechLocked(_log, cargoId, team);
                         return (null, fallbackCargo, null);
                     }
+                if (def?.TakesDispenser(disp) != true)
+                {
+                    Log.SpawnCargoNotAccepted(_log, cargoId, cls);
+                    return (null, fallbackCargo, null);
+                }
+                if (disp.Kind == WeaponKind.Chaff)
+                {
+                    if (chaffCargo != 0 && chaffCargo != cargoId)
+                    {
+                        Log.SpawnTwoChaffCargoes(_log, chaffCargo, cargoId);
+                        return (null, fallbackCargo, null);
+                    }
+                    chaffCargo = cargoId;
+                }
                 if (disp.Kind == WeaponKind.Probe)
                 {
                     if (probeCargo != 0 && probeCargo != cargoId)

@@ -49,6 +49,8 @@ public abstract record Part : Buildable
     /// For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. <c>standard-gun</c>), as in
     /// Allegiance's part masks. A hull that lists what its mounts take (<see cref="Hull.Accepts"/>) takes it only if
     /// the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one.
+    /// On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has
+    /// it. A dispenser without one fits every hull.
     /// </summary>
     public string? MountFamily { get; set; }
 }

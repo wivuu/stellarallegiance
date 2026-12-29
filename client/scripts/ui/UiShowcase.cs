@@ -717,7 +717,6 @@ public partial class UiShowcase : Control
                         new CommandSidebar.CrewSeatEntry(0, "T1", "PW AUTOCAN 1", -1, ""),
                         new CommandSidebar.CrewSeatEntry(1, "T2", "PW AUTOCAN 1", -1, ""),
                         new CommandSidebar.CrewSeatEntry(2, "T3", "PW AUTOCAN 1", -1, ""),
-                        new CommandSidebar.CrewSeatEntry(3, "T4", "PW AUTOCAN 1", -1, ""),
                     }
                 ),
             },

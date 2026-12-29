@@ -267,6 +267,14 @@ namespace StellarAllegiance.Shared
                 ? (byte)System.Math.Min(rack.MagazineSize, (int)(MagazineCapacity / rack.RoundMass))
                 : rack.MagazineSize;
 
+        // The families in the hull's own `accepts` list, one WeaponDef.FamilyBit each. Mounts have their own
+        // (HardpointDef.AcceptMask); this one is for what is carried in the hold: TakesDispenser.
+        public uint AcceptMask;
+
+        // Can this hull carry the cargo a dispenser (chaff / mine / probe) deploys? Unlike a mount, every hull takes
+        // one with no family, and one with a family needs a hull that lists it.
+        public bool TakesDispenser(WeaponDef w) => w.FamilyBit == 0 || (AcceptMask & w.FamilyBit) != 0;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
