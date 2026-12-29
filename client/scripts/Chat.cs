@@ -253,11 +253,13 @@ public partial class Chat : Control
                         + "  /server — server address & connection info\n"
                         + "  /pigs on|off — toggle AI drone spawns (server-wide)\n"
                         + "  /aicommanders on|off — let the AI command every team (host only, needs /pigs on)\n"
+                        + "  /conquest 51..100|off — share of all major stations that wins the match (host only)\n"
                         + "  /commander [name] — show the team commander / hand off command"
                 );
                 break;
             case "/pigs":
             case "/aicommanders":
+            case "/conquest":
             case "/commander":
                 // Server-side commands: relay the raw text so the sim acts on it and answers
                 // via system chat. Scope is irrelevant — the server intercepts '/'-prefixed

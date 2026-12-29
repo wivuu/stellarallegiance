@@ -9,7 +9,7 @@ namespace SimServer.Sim;
 
 // Primary (gun) fire and the projectile-resolution pipeline behind it: the per-mount cadence gate
 // (TryFire), the per-bolt analytic first-entry cast over the sector grid (FireBolt), the base-damage
-// sink + win-condition/match-end latch both projectile paths feed (ApplyBaseDamage), the deferred
+// sink both projectile paths feed (ApplyBaseDamage, in Simulation.Stations.cs), the deferred
 // shot ring that applies a bolt at its impact tick (ResolveDueShots), and the shared ray/ship-grid
 // helpers (FirstEntryTime / CellsAlongRay / RebuildShipGrid) the missile and vision passes also use.
 // Split out of Simulation.cs on 2026-09-09 — a pure move: no behaviour, order, or signature change.
@@ -205,14 +205,15 @@ public sealed partial class Simulation
         ulong target = 0;
 
         // A bolt that can't damage bases passes through them; a beam or a shot that explodes always stops at one.
+        // A healing gun mends its own side's.
         bool stopsAtBases = beam || w.Explodes();
-        if (w.CanDamageBase || stopsAtBases)
+        if (w.CanDamageBase || w.IsHealing || stopsAtBases)
         {
             for (int i = 0; i < World.Bases.Count; i++)
             {
                 var b = World.Bases[i];
-                bool enemyBase = w.CanDamageBase && b.Team != from.Team;
-                if (b.SectorId != from.Sector || (!enemyBase && !stopsAtBases))
+                bool mark = b.Team == from.Team ? w.IsHealing && BaseNeedsRepair(i) : w.CanDamageBase;
+                if (b.SectorId != from.Sector || (!mark && !stopsAtBases))
                     continue;
                 bool entered = World.BaseHullOf(b.BaseTypeId) is not null
                     ? BaseHullsRayEntry(b, mp, mv, World.ProjectileRadius, bestT, out float t)
@@ -226,7 +227,7 @@ public sealed partial class Simulation
                         out t
                     );
                 if (entered)
-                    Nearer(t, enemyBase ? ShotHit.Base : ShotHit.Wall, (ulong)i);
+                    Nearer(t, mark ? ShotHit.Base : ShotHit.Wall, (ulong)i);
             }
         }
 
@@ -417,63 +418,6 @@ public sealed partial class Simulation
         return _baseDefByType.TryGetValue(typeId, out var def) ? def : null;
     }
 
-    // A base type is a win-condition ("headquarters") base when its def carries WinCondition (the
-    // `start` ability — only the garrison, in stock content). A team loses when ALL its WinCondition
-    // bases are destroyed; a forward base (outpost) at 0 HP never ends the match.
-    private bool IsWinConditionBase(byte typeId) => BaseDefForType(typeId)?.WinCondition ?? false;
-
-    // Does `team` still hold a live WinCondition base (optionally excluding one index)?
-    private bool TeamHasAliveWinBase(byte team, int excludeIndex)
-    {
-        for (int i = 0; i < World.Bases.Count; i++)
-            if (
-                i != excludeIndex
-                && World.Bases[i].Team == team
-                && World.BaseHealth[i] > 0f
-                && IsWinConditionBase(World.Bases[i].BaseTypeId)
-            )
-                return true;
-        return false;
-    }
-
-    // Apply damage to a base (health floor at 0), flag it as changed/dirty, and — when a team's LAST
-    // win-condition (headquarters) base drops to 0 — latch the match end (winner = the OTHER team) and
-    // schedule the return-to-lobby. Destroying a forward base (outpost) removes it from play but never
-    // ends the match. Shared by the bolt path (ResolveDueShots) and missile detonation (StepMissiles).
-    // attackerClientId is the pilot behind the hit (-1 = a PIG / nobody): it stamps base kill credit
-    // exactly the way ApplyDamage stamps a hull's, and the killing blow is scored below.
-    private void ApplyBaseDamage(int baseIndex, float damage, uint tick, WeaponDef by, int attackerClientId = -1)
-    {
-        damage *= by.Against(BaseDefForType(World.Bases[baseIndex].BaseTypeId)?.DefenseType ?? WeaponRules.PlainDefense);
-        if (damage <= 0f)
-            return; // this weapon does nothing to this kind of station
-        bool wasAlive = World.BaseHealth[baseIndex] > 0f;
-        float hp = MathF.Max(0f, World.BaseHealth[baseIndex] - damage);
-        World.BaseHealth[baseIndex] = hp;
-        Events.BasesChanged = true;
-        _matchDirty = true;
-        // Kill credit for structures, keyed by the base's STABLE Id (World.Bases grows mid-match and
-        // the whole World is swapped at StartMatch, so an index is not a durable key).
-        if (attackerClientId >= 0)
-            _baseLastHit[World.Bases[baseIndex].Id] = (attackerClientId, tick);
-        if (hp <= 0f && wasAlive && Phase != PhaseEnded)
-        {
-            byte loser = World.Bases[baseIndex].Team;
-            // Score the killing blow BEFORE the latch below: ScoreBaseKill guards on Phase ==
-            // PhaseActive, and the garrison whose loss ENDS the match must still count.
-            ScoreBaseKill(baseIndex, tick);
-            // Only the loss of a team's FINAL win-condition base ends the match.
-            if (IsWinConditionBase(World.Bases[baseIndex].BaseTypeId) && !TeamHasAliveWinBase(loser, baseIndex))
-            {
-                Winner = (byte)(loser == 0 ? 1 : 0);
-                Phase = PhaseEnded;
-                JustEnded = true;
-                _returnToLobbyAtTick = tick + EndedToLobbyTicks;
-                _endTeardownPending = true; // next Step despawns the world (we are mid-pass here)
-            }
-        }
-    }
-
     // Land every shot that arrives this tick. Whatever it was going to hit may be gone by now; an exploding shot
     // goes off regardless.
     private void ResolveDueShots(uint tick)
@@ -495,7 +439,12 @@ public sealed partial class Simulation
                     DamageRock(shot.TargetId, shot.Damage * shot.Weapon.AgainstRock(_rockDefense));
                     break;
                 case ShotHit.Base:
-                    ApplyBaseDamage((int)shot.TargetId, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
+                    // The station may have changed sides while the shot was on its way.
+                    bool own = World.Bases[(int)shot.TargetId].Team == shot.Team;
+                    if (own && shot.Weapon.IsHealing)
+                        RepairBase((int)shot.TargetId, shot.Damage, shot.Weapon);
+                    else if (!own && !shot.Weapon.IsHealing)
+                        ApplyBaseDamage((int)shot.TargetId, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
                     break;
                 case ShotHit.Ship when _ships.TryGetValue(shot.TargetId, out var s) && s.Alive:
                     if (shot.Weapon.IsHealing)

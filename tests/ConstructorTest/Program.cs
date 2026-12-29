@@ -5,7 +5,7 @@
 // price, spawns a ShipKind.Constructor from a garrison), F3-order it to a compatible (Regolith) rock,
 // and step through align → sink → build → the base appears on the rock and the drone is consumed. Also
 // checks the rock-class gate (a He3 rock is refused) and that building a forward outpost never ends the
-// match (only WinCondition garrisons do), plus the def-level WinCondition flags. Scenario 6 covers the
+// match, plus the def-level Headquarters flags. Scenario 6 covers the
 // rock-DISCOVERY gate (fog on): a station is only buyable once the team's fog of war has revealed a
 // rock of its build class (TeamState.DiscoveredRockClasses, maintained in Simulation.Vision).
 
@@ -31,13 +31,13 @@ var content = ContentLoader.Load(manifest, worldPath);
 
 const byte OutpostType = 1;
 
-// --- Def-level flags: garrison is a WinCondition base, the outpost is not, outpost builds on Regolith.
+// --- Def-level flags: garrison is a headquarters, the outpost is not, outpost builds on Regolith.
 var garrisonDef = content.Bases.First(b => b.BaseTypeId == 0);
 var outpostDef = content.Bases.First(b => b.BaseTypeId == OutpostType);
 Check(
-    garrisonDef.WinCondition && !outpostDef.WinCondition,
-    "garrison is a win-condition base; the outpost is not",
-    $"win flags wrong (garrison {garrisonDef.WinCondition}, outpost {outpostDef.WinCondition})"
+    garrisonDef.Headquarters && !outpostDef.Headquarters,
+    "garrison is a headquarters; the outpost is not",
+    $"headquarters flags wrong (garrison {garrisonDef.Headquarters}, outpost {outpostDef.Headquarters})"
 );
 Check(
     outpostDef.BuildRockClass == (byte)RockClass.Regolith && outpostDef.ModelName == "ic_outpost",
@@ -370,7 +370,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
             );
             Check(
                 sim.Phase == Simulation.PhaseActive,
-                "building a forward outpost does not end the match (only garrisons are win-condition)",
+                "building a forward outpost does not end the match (only running out of bases does)",
                 $"match ended after building an outpost (phase {sim.Phase})"
             );
         }
@@ -738,7 +738,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     );
     Check(
         sim.Phase == Simulation.PhaseActive,
-        "building forward bases never ends the match (none are win-condition)",
+        "building forward bases never ends the match (only running out of bases does)",
         $"match ended after building the roster (phase {sim.Phase})"
     );
 }
@@ -1083,6 +1083,8 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"dish directions wrong ({one}, {again}, {other})"
     );
 }
+
+CaptureTests.Run(manifest, worldPath, Check);
 
 Console.WriteLine(failures == 0 ? "\nALL CONSTRUCTOR TESTS PASSED" : $"\n{failures} CONSTRUCTOR TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

@@ -84,7 +84,8 @@ public sealed class CollisionSystem
                         bodies,
                         ShipRenderer.ShipTeamOf(ship),
                         _defs.LaunchClassMask(thudPod ? DefRegistry.PodClassId : thudCls),
-                        CollisionConfig.DockFaceDepth
+                        CollisionConfig.DockFaceDepth,
+                        !thudPod && _defs.HullCaptures(thudCls)
                     );
                 if (now && _collidingShips.Add(shipId))
                     PlayCollisionSfx(c);

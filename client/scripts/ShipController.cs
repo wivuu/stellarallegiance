@@ -234,7 +234,8 @@ public partial class ShipController : Node
     private Vector3 _ripcordTestPos;
     private byte _ripcordTestLeft;
     private bool _ripcordTestCancelled;
-    private bool RipcordTestHandsOff => _receiverTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
+    private bool RipcordTestHandsOff =>
+        _receiverTest || _captureTest || _ripcordTest && _ripcordTestStep is 1 or 3 or 4 or 5;
 
     private void TickRipcordTest(PredictionController pc, double delta)
     {
@@ -461,6 +462,8 @@ public partial class ShipController : Node
             }
             if (a == "--throttle-test") // ShipController.Throttle.cs
                 _autoFly = _throttleTest = true;
+            if (a == "--capture-test") // ShipController.CaptureTest.cs
+                _autoFly = _captureTest = true;
             if (a == "--receiver-test") // ShipController.ReceiverTest.cs
                 _autoFly = _receiverTest = true;
             if (a == "--receiver-test=probe")
@@ -764,6 +767,8 @@ public partial class ShipController : Node
             TickRipcordTest(pc, delta);
         if (_receiverTest)
             TickReceiverTest(pc, delta);
+        if (_captureTest)
+            TickCaptureTest(pc, delta);
         TickCloak(pc, delta);
         TickRumble(pc);
 
@@ -840,6 +845,8 @@ public partial class ShipController : Node
                 _spawnRequest = ShipClass.Bomber;
         }
 
+        if (_captureTest && !hasShip && _captureTestStep > 0)
+            _spawnRequest ??= ShipClass.Scout; // docked at the station it took
         if (_receiverTest && !hasShip && _receiverTestStep > 0)
             _spawnRequest ??= ShipClass.Scout; // docked to rearm
 
@@ -1512,7 +1519,9 @@ public partial class ShipController : Node
         // autopilot, whose obstacle-avoidance treats the solid aleph as a barrier and orbits its mouth
         // without ever entering the warp-trigger radius) plows the ship straight through the mouth.
         if (RipcordTestHandsOff)
-            return _receiverTest ? ReceiverTestInput() : default;
+            return _receiverTest ? ReceiverTestInput()
+                : _captureTest ? CaptureTestInput()
+                : default;
         if ((_warpTest || _ripcordTestStep == 2) && _world.Ships.LocalShip is { } wpShip)
         {
             var gates = _world.Alephs.Visible();

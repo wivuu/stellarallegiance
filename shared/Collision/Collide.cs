@@ -171,7 +171,9 @@ public static class Collide
         public readonly Quat Rot;
         public readonly float Scale;
         public readonly float SphereRadius; // used when Hull is null
-        public readonly int BaseTeam; // -1 for an asteroid; the team id for a base (dock carve-out + ownership)
+        public int BaseTeam { get; init; } // -1 for an asteroid; the team id for a base (dock carve-out + ownership)
+        public bool Wrecked { get; init; } // a destroyed base: solid, and its doors let nobody in
+        public bool OpenToCapture { get; init; } // a base an enemy hull with HullRoles.Capture can fly into right now
         public readonly DockFace[]? DockFaces; // own-base rectangular docking doors (base-local); null otherwise
 
         // Station-class launch/dock restriction inputs (2026-07-21): the base's StationClassId
@@ -311,9 +313,36 @@ public static class Collide
         return any;
     }
 
+    // Is a ship at `pos` flying in through one of this body's docking doors, and do they let it in? A base's doors
+    // open to its own side, and to an enemy that can capture it now (`captures` = the hull has HullRoles.Capture).
+    // The server asks the same with Simulation.DoorsOpenTo.
+    private static bool LetsIn(
+        in StaticBody b,
+        Vec3 pos,
+        Vec3 vel,
+        int team,
+        ushort launchClassMask,
+        bool captures,
+        float dockFaceDepth,
+        float shipRadius
+    ) =>
+        b.BaseTeam >= 0
+        && !b.Wrecked
+        && (b.BaseTeam == team || (captures && b.OpenToCapture))
+        && b.DockFaces != null
+        && DockRules.ClassAllowed(launchClassMask, b.StationClass)
+        && IntersectsDockFace(
+            pos - b.Center,
+            vel,
+            b.DockFaces,
+            dockFaceDepth,
+            shipRadius,
+            DockRules.AllowedFace(launchClassMask, b.LargestDockFace)
+        );
+
     // Resolve a ship (a shipRadius sphere) against a sector's static bodies, mutating its state the
     // same way the server does: bounce off every asteroid/base hull, EXCEPT skip the bounce at the
-    // ship's OWN base docking discs (so prediction doesn't fight the server's docking). Returns true
+    // ship's OWN base docking discs, or those of one it can capture (so prediction doesn't fight the server's docking). Returns true
     // if any contact occurred and reports the last contact position (for the collision thud).
     // `launchClassMask` is the ship hull's ShipClassDef.LaunchClassMask (0 = unrestricted): a
     // restricted hull gets NO dock carve-out at own bases of a disallowed station class, and at an
@@ -326,7 +355,8 @@ public static class Collide
         ushort launchClassMask,
         float restitution,
         float dockFaceDepth,
-        out Vec3 hitPos
+        out Vec3 hitPos,
+        bool captures = false
     )
     {
         bool hit = false;
@@ -334,20 +364,7 @@ public static class Collide
         for (int i = 0; i < bodies.Count; i++)
         {
             StaticBody b = bodies[i];
-            bool ownBase = b.BaseTeam >= 0 && b.BaseTeam == localTeam;
-            if (
-                ownBase
-                && b.DockFaces != null
-                && DockRules.ClassAllowed(launchClassMask, b.StationClass)
-                && IntersectsDockFace(
-                    s.Pos - b.Center,
-                    s.Vel,
-                    b.DockFaces,
-                    dockFaceDepth,
-                    shipRadius,
-                    DockRules.AllowedFace(launchClassMask, b.LargestDockFace)
-                )
-            )
+            if (LetsIn(b, s.Pos, s.Vel, localTeam, launchClassMask, captures, dockFaceDepth, shipRadius))
                 continue; // closing on your dock face inside the approach cone — let the ship through (server docks it)
             if (b.Hull != null)
             {
@@ -380,26 +397,14 @@ public static class Collide
         System.Collections.Generic.IReadOnlyList<StaticBody> bodies,
         int localTeam,
         ushort launchClassMask,
-        float dockFaceDepth
+        float dockFaceDepth,
+        bool captures = false
     )
     {
         for (int i = 0; i < bodies.Count; i++)
         {
             StaticBody b = bodies[i];
-            bool ownBase = b.BaseTeam >= 0 && b.BaseTeam == localTeam;
-            if (
-                ownBase
-                && b.DockFaces != null
-                && DockRules.ClassAllowed(launchClassMask, b.StationClass)
-                && IntersectsDockFace(
-                    pos - b.Center,
-                    vel,
-                    b.DockFaces,
-                    dockFaceDepth,
-                    shipRadius,
-                    DockRules.AllowedFace(launchClassMask, b.LargestDockFace)
-                )
-            )
+            if (LetsIn(b, pos, vel, localTeam, launchClassMask, captures, dockFaceDepth, shipRadius))
                 continue;
             if (b.Hull != null)
             {
@@ -610,7 +615,7 @@ public static class Collide
         return false;
     }
 
-    // True when the ship currently satisfies the OWN-BASE dock predicate against any body — the
+    // True when the ship currently satisfies the dock predicate (LetsIn) against any body — the
     // exact condition under which the server consumes it this tick. Client prediction uses this to
     // latch "dock pending": ShipGone is an RTT away, and the ghost ticks predicted past the dock
     // would fly into the now-solid station interior and bounce/thud (the pre-2026-07 carved
@@ -622,28 +627,13 @@ public static class Collide
         int localTeam,
         ushort launchClassMask,
         float dockFaceDepth,
-        float shipRadius
+        float shipRadius,
+        bool captures = false
     )
     {
         for (int i = 0; i < bodies.Count; i++)
-        {
-            StaticBody b = bodies[i];
-            if (
-                b.BaseTeam >= 0
-                && b.BaseTeam == localTeam
-                && b.DockFaces != null
-                && DockRules.ClassAllowed(launchClassMask, b.StationClass)
-                && IntersectsDockFace(
-                    pos - b.Center,
-                    vel,
-                    b.DockFaces,
-                    dockFaceDepth,
-                    shipRadius,
-                    DockRules.AllowedFace(launchClassMask, b.LargestDockFace)
-                )
-            )
+            if (LetsIn(bodies[i], pos, vel, localTeam, launchClassMask, captures, dockFaceDepth, shipRadius))
                 return true;
-        }
         return false;
     }
 

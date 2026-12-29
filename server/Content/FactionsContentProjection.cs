@@ -423,6 +423,7 @@ public static class FactionsContentProjection
             Roles = (byte)(
                 (h.Abilities.Contains(Factions.HullAbility.IsFighter) ? HullRoles.Fighter : 0)
                 | (h.Abilities.Contains(Factions.HullAbility.ThreatToStation) ? HullRoles.ThreatToStation : 0)
+                | (h.Abilities.Contains(Factions.HullAbility.CanCapture) ? HullRoles.Capture : 0)
             ),
             // Derived (lossless) from Core hull fields.
             Mass = (float)h.Mass,
@@ -811,14 +812,19 @@ public static class FactionsContentProjection
             Hardpoints = s.Hardpoints.Select(hp => ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg)).ToList(),
             // Stage-4 research: authored 0/omitted resolves to the default single slot.
             ResearchSlots = (byte)Math.Clamp(s.ResearchSlots <= 0 ? 1 : s.ResearchSlots, 1, 255),
-            // Base building (v37): the GLB, the win-condition ("headquarters") flag = the `start`
-            // ability (only the garrison carries it), and the constructor build-target rock class.
+            // Base building (v37): the GLB, the headquarters flag, and the constructor build-target rock class.
             ModelName = s.ModelName ?? "",
-            WinCondition = s.Abilities.Contains(Factions.StationAbility.Start),
+            Headquarters = s.Abilities.Contains(Factions.StationAbility.Start),
             BuildRockClass = ParseRockClass(s.BuildOnRockClass),
             SuccessorBaseTypeId = successorBaseTypeId, // v39: the base-type this base upgrades into (-1 = none)
             Paint = s.Paint ?? "",
             DefenseType = combat.Defense(s.DefenseTypeArmor),
+            ShieldDefenseType = combat.Defense(s.DefenseTypeShield),
+            MaxShield = (float)s.MaxShield,
+            HullRegen = (float)s.ArmorRegen,
+            ShieldRegen = (float)s.ShieldRegen,
+            Major = s.Abilities.Contains(Factions.StationAbility.Flag),
+            Capturable = s.Abilities.Contains(Factions.StationAbility.Capture),
             RipcordMult = RipcordMult(
                 s.Abilities.Contains(Factions.StationAbility.Ripcord),
                 s.RipcordMultiplier,

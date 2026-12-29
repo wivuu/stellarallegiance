@@ -287,6 +287,7 @@ namespace StellarAllegiance.Shared
     {
         public const byte Fighter = 1; // HullAbility.IsFighter: everything but capital ships, bombers included
         public const byte ThreatToStation = 2; // HullAbility.ThreatToStation: bombers and base-killing capitals
+        public const byte Capture = 128; // HullAbility.CanCapture: takes an enemy station by docking with its shield down
     }
 
     // How a weapon behaves when fired. A byte (wire-safe) and APPEND-ONLY, like HardpointKind.
@@ -784,10 +785,9 @@ namespace StellarAllegiance.Shared
         // server reads for collision — mirrors ShipClassDef.ModelName. Empty => procedural sphere.
         public string ModelName = "";
 
-        // Win-condition base ("headquarters"): a team loses when ALL its WinCondition bases are
-        // destroyed. Garrisons are WinCondition; forward structures (outpost, …) are not. Projected
-        // from the station's `start` ability (only the garrison carries it).
-        public bool WinCondition;
+        // The home base a team starts the match with (the station's `start` ability, garrisons only):
+        // constructors and miners launch from here. Losing it does not lose the match, see Major.
+        public bool Headquarters;
 
         // The asteroid class a constructor may build this base on (RockClass byte). Only meaningful
         // for constructor-built forward bases; the garrison authors none (built at match start).
@@ -814,6 +814,22 @@ namespace StellarAllegiance.Shared
         // client sees the damage, never works it out.
         [WireIgnore]
         public byte DefenseType = WeaponRules.PlainDefense;
+
+        // ---- Station shields and capture (rules: Simulation.Stations.cs) -------------------------
+        public float MaxShield; // 0 = no shield, which counts as one that is down
+
+        public bool Major; // `flag` ability: a team without one is out, and a share of them wins a conquest game
+        public bool Capturable; // `capture` ability: a hull with HullRoles.Capture can take it
+
+        [WireIgnore]
+        public byte ShieldDefenseType = WeaponRules.PlainDefense;
+
+        // Points per second. A station mends its hull first; the shield charges once the hull is whole.
+        [WireIgnore]
+        public float HullRegen;
+
+        [WireIgnore]
+        public float ShieldRegen;
     }
 
     // ---- Tech-path catalog defs (Stage-4 research), streamed in MsgDefs after the world config ----
@@ -1238,6 +1254,16 @@ namespace StellarAllegiance.Shared
         public WorldBuildTuning Build = new();
         public WorldScoringTuning Scoring = new();
         public WorldTurretTuning Turret = new();
+        public WorldStationTuning Stations = new(); // ShieldDownFraction alone streams (WorldConfigWire)
+    }
+
+    // Station capture and winning (world.yaml `stations:`).
+    public sealed class WorldStationTuning
+    {
+        public float ShieldDownFraction = 0.1f; // below this share of its full shield a station can be captured
+        public float CaptureHullFraction = 0.5f; // of its hull a captured station keeps
+        public float CaptureShieldSeconds = 7f; // of its own shield regeneration a captured station starts with
+        public int ConquestPercent; // share of all major bases that wins the match; 0 = not a conquest game
     }
 
     // AI commander tuning (world.yaml `ai-commander:`): the server-side stand-in that runs a side with
@@ -1645,8 +1671,9 @@ namespace StellarAllegiance.Shared
         public int KillPod = 25; // enemy escape pod (player or PIG)
         public int KillDrone = 50; // enemy miner / constructor
         public int KillPig = 50; // enemy AI combat drone
-        public int KillGarrison = 500; // killing blow on an enemy win-condition base
+        public int KillGarrison = 500; // killing blow on an enemy garrison
         public int KillOutpost = 250; // killing blow on an enemy forward base
+        public int CaptureBase = 100; // taking an enemy base
 
         // Victim-side awards. Negative = a penalty; 0 = the loss is tracked (the EJ/D counters always
         // tick) but costs no points.

@@ -257,6 +257,7 @@ public partial class Scoreboard : Control
     private readonly MatchStatsStore _result = new();
     private int _resultVersion = -1; // of the ledger it was copied from
     private byte? _resultWinner;
+    private bool _resultConquest;
     private string _resultDuration = "--:--";
 
     private void KeepResult()
@@ -264,6 +265,7 @@ public partial class Scoreboard : Control
         _resultVersion = _world.MatchStats.Version;
         _result.CopyFrom(_world.MatchStats);
         _resultWinner = _world.Winner;
+        _resultConquest = _world.WonByConquest;
         _resultDuration = MatchDuration();
         _dirty = true;
     }
@@ -798,13 +800,13 @@ public partial class Scoreboard : Control
             line2.AddChild(UiKit.MakeLabel("NO WINNER", UiKit.TextStyle.Display, DesignTokens.TextHi));
         }
         left.AddChild(line2);
-        // Win reason. The only win condition today is "all of a side's win-condition garrisons fell",
-        // so it's stated outright when there IS a winner — never on a board with no result to explain
+        // Win reason, stated when there IS a winner — never on a board with no result to explain
         // (before the first match of a session, where the winner byte is still 255).
         string where = $"{MapName().ToUpperInvariant()} · {(_net.CurrentMap?.Mode ?? "CONQUEST").ToUpperInvariant()}";
+        string reason = _resultConquest ? "MAJOR STATIONS HELD" : "ENEMY HAS NO MAJOR STATION LEFT";
         left.AddChild(
             RosterCells
-                .Mono(winner is 0 or 1 ? $"ALL WIN-CONDITION GARRISONS DESTROYED · {where}" : where, DesignTokens.Text2)
+                .Mono(winner is 0 or 1 ? $"{reason} · {where}" : where, DesignTokens.Text2)
                 .With(l => l.AddThemeFontSizeOverride("font_size", MetaSize))
         );
         row.AddChild(left);
@@ -1108,6 +1110,7 @@ public partial class Scoreboard : Control
         rows.AddChild(CompareRow("KILLS", Stats.TeamKills(0), Stats.TeamKills(1)));
         rows.AddChild(CompareRow("EJECTIONS", Stats.TeamEjects(0), Stats.TeamEjects(1)));
         rows.AddChild(CompareRow("GARRISONS", Stats.Garrisons(0), Stats.Garrisons(1)));
+        rows.AddChild(CompareRow("CAPTURES", Stats.Captures(0), Stats.Captures(1)));
         col.AddChild(summary);
 
         if (Stats.TopGun() is { } best)

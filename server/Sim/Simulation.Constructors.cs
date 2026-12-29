@@ -425,11 +425,10 @@ public sealed partial class Simulation
             Notice($"Not enough credits for a {station.Name} ({station.Price}).");
             return;
         }
-        // A constructor launches from a WIN-CONDITION (garrison) base only — never a forward outpost.
         World.BaseSite? garrison = ResolveConstructorLaunchBase(team, launchBaseId);
         if (garrison is not World.BaseSite gb)
         {
-            Notice("No garrison to launch a constructor from.");
+            Notice("No station to launch a constructor from.");
             return;
         }
         // Per-garrison build-queue depth (world.yaml build.queue-limit): constructors AND miners share
@@ -536,10 +535,9 @@ public sealed partial class Simulation
             Kind = ShipKind.Constructor,
             Alive = true,
         };
-        World.BaseSite? at =
-            World.BaseById(slot.LaunchBaseId) is World.BaseSite b && BaseIsAlive(slot.LaunchBaseId)
-                ? b
-                : ResolveConstructorLaunchBase(slot.Team, 0);
+        World.BaseSite? at = TeamHoldsBase(slot.Team, slot.LaunchBaseId)
+            ? World.BaseById(slot.LaunchBaseId)
+            : ResolveConstructorLaunchBase(slot.Team, 0);
         PlaceAtBase(s, World.ShipRadius + 6f, tick, at);
         // The class's DefaultEquipment (no hangar, no tier migration): flight stats + signature bias.
         // Drones launch with an empty shield pool that regenerates (MiningTest §29 relies on it) and
@@ -710,6 +708,7 @@ public sealed partial class Simulation
         StationCatalogDef? st = StationCatalogFor(slot.BuildStationTypeId);
         Events.ConstructorNotices.Add((slot.Team, $"{st?.Name ?? "Base"} constructed."));
         RetireConstructor(slot);
+        SettleMatch(World.Bases.Count - 1, null, tick);
     }
 
     // Commit deferred rock despawns (World.RemoveRock mutates the asteroid list + grid). MUST be called
@@ -1118,25 +1117,24 @@ public sealed partial class Simulation
         return null;
     }
 
-    // A launch base for a new/relaunching constructor: the nearest LIVE win-condition (garrison) base
-    // of the team. Honors an explicit launchBaseId when it is a live friendly garrison.
+    // Where a new constructor or miner launches: the garrison `launchBaseId` names, else the team's first. A team
+    // that has lost its garrisons builds at any other station with a bay, as Allegiance does.
     private World.BaseSite? ResolveConstructorLaunchBase(byte team, ulong launchBaseId)
     {
-        if (
-            launchBaseId != 0
-            && World.BaseById(launchBaseId) is World.BaseSite pick
-            && pick.Team == team
-            && BaseIsAlive(launchBaseId)
-            && IsWinConditionBase(pick.BaseTypeId)
-        )
-            return pick;
+        World.BaseSite? best = null;
+        int bestRank = int.MaxValue;
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
-            if (b.Team == team && World.BaseHealth[i] > 0f && IsWinConditionBase(b.BaseTypeId))
-                return b;
+            if (b.Team != team || World.BaseHealth[i] <= 0f || !HasBay(b) || !World.BaseLaunchCapableOf(b.BaseTypeId))
+                continue;
+            int rank = (IsHeadquarters(b.BaseTypeId) ? 0 : 2) + (b.Id == launchBaseId ? 0 : 1);
+            if (rank >= bestRank)
+                continue;
+            best = b;
+            bestRank = rank;
         }
-        return null;
+        return best;
     }
 
     private bool StationAvailableTo(World.TeamState ts, StationCatalogDef s)
@@ -1189,6 +1187,7 @@ public sealed partial class Simulation
             var site = World.BaseById(baseId);
             tv.DiscoveredSectors.Add(site?.SectorId ?? World.DefaultSector);
             tv.LastKnownBaseHealth[baseId] = World.BaseMaxHealthOf(site?.BaseTypeId ?? 0, team); // per-type full hull × team factor (v41)
+            tv.LastKnownBaseShield[baseId] = World.BaseMaxShieldOf(site?.BaseTypeId ?? 0, team);
         }
     }
 

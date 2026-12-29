@@ -209,7 +209,7 @@ A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull cla
 Proto v37 base building. A **constructor** is a team-owned AI drone (`ShipKind.Constructor`,
 `ShipFlagConstructor=128`, hull `is-builder` → `ShipClassDef.IsConstructor`) modeled on the miner: a
 commander buys one from the docked **Build tab** bound to a station TYPE (`MsgBuildConstructor=14`,
-charges the station price), it launches from a **garrison** (win-condition base) only, and — F3-ordered
+charges the station price), it launches from a **garrison** (from another station with a bay once the side has none), and — F3-ordered
 to a compatible asteroid (reuses the miner order plumbing; stock outpost → **Regolith**) — it navigates,
 then runs the v38 build sequence: **Aligning** (nose-locked at the standoff shell for the station's
 `align-time-seconds`), **Approaching** (creeps at `approach-speed` until the hull TOUCHES the rock),
@@ -230,18 +230,16 @@ hulls**: `BaseDef.ModelName` picks the
 GLB (server collision `World.LoadBaseModel` + client `BaseModelLoader`/`CollisionWorld`, keyed by
 `BaseSite.BaseTypeId` on the wire), and `World.CreateBase` appends a base at runtime (the base list +
 parallel `BaseHealth`/`ResearchByBase` are APPEND-ONLY so indices never shift). A new base reveals via
-the owning team's fog reveal log (fog-off: a broadcast `BuildBaseReveal`). **Win condition reworked**: a
-per-type `WinCondition` flag (the `start` ability, garrison-only) — a team loses only when ALL its
-win-condition bases die, so a destroyed outpost never ends the match.
+the owning team's fog reveal log (fog-off: a broadcast `BuildBaseReveal`). How stations decide the match: [[Station Shields, Repair & Capture]].
 **A Teleport Receiver is built on its side**: `World.SideFacing` turns the model so its dish faces a random direction in the
 sector plane, picked when construction finishes. `BaseSite` carries that rotation, and collision, fire and arrivals follow it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Constructors.cs` — the drone (FSM Idle→ToRock→Aligning→Approaching→Sinking→Building, buy/charge, brain+steering, completion, orders, build-stream view)
-  - `server/Sim/World.cs` — `BaseSite.BaseTypeId`, `_baseModels`/`BaseHullOf`/`BaseRadiusOf`/…, `CreateBase`, `ResetMatchBases`, `GarrisonCount`; `Simulation.cs` — `ApplyBaseDamage` win-condition, per-type collision sweep, `IsConstructorClass`
+  - `server/Sim/World.cs` — `BaseSite.BaseTypeId`, `_baseModels`/`BaseHullOf`/`BaseRadiusOf`/…, `CreateBase`, `ResetMatchBases`, `GarrisonCount`; `Simulation.cs` — per-type collision sweep, `IsConstructorClass`
   - `server/Net/Protocol.cs` — `MsgBuildConstructor=14`, `MsgConstructorBuilds=25`, `MsgRockGone=27`/`BuildRockGone` (rock despawn), `BuildBaseReveal`, `WriteBaseStatic` (+baseTypeId/per-type radius); `server/Content/core/stations.yaml` (outpost) + `hulls.yaml` (constructor)
   - `client/scripts/BuildSphere.cs` — the enveloping VFX (preview: `FxShowcase --fx=build`); `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
-  - `tests/ConstructorTest` — full loop, rock-class gate, win-condition, def flags
+  - `tests/ConstructorTest` — full loop, rock-class gate, def flags; `Capture.cs` — station capture and winning
 - **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
 - **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
 
@@ -1202,6 +1200,22 @@ A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that b
 - **Related:** [[Per-Ship Weapon Loadout (mount overrides)]], [[Hardpoint]], [[AOI (Area of Interest)]]
 - **Notes:** Docked captains only — no mid-flight boarding. Seat ids on the wire are the turret `HardpointDef.Index` (the sim maps to a station slot). Turret guns are exempt from `payload-capacity` and never drop as salvage. A gunner's own MsgSpawn auto-vacates the seat; join-while-seated = move; a pilot ADVERTISING their own hull who claims a seat elsewhere has that advertisement withdrawn by the SUCCESSFUL claim (its gunners freed; a refused claim costs nothing) — the hangar advertises the selected hull on open, so refusing made ＋ JOIN a dead button; the captain's DEATH ejects every seated gunner into their own escape pod (no EJ scored for them) and dissolves the crew, while a clean DOCK keeps the record (ShipId 0, seats held, joinable again) until a gunner leaves or the captain advertises a different class; a captain who LEAVES the game (MsgBye, or a held orphan whose reconnect grace expired) does NOT take a LAUNCHED hull with them — `Simulation.TryPromoteGunner` PROMOTES the seated gunner in the lowest station slot to captain (seat vacated, held input and crew-record key migrated exactly as a reclaim does, `_clientInfo` copied over, no `MigrateStats` so they keep their own scoreboard row, no ShipGone and nothing scored) and the other gunners stay seated; a crew with no launched ship, or with nobody aboard, still dissolves; a team change clears crew participation; a captain reclaim migrates the roster key. Riding gunners get no reconnect grace (a shipless drop is a clean leave). A fresh/reconnected client first sees the roster on the next `CrewChanged` or the coarse keepalive (~0.5 s). PIG bombers fly authored stations, unbound. Turret fire is NOT part of the deterministic flight step (no exact-tick input ring); the gunner's client ignores its own seat in `MsgTurrets` (it predicts its own aim and bolts). Vision signature and PIG aggro read `max(LastFireTick, LastTurretFireTick)`. A seated gunner gets the PILOT's HUD (`HudSubject` seam: aim reticle, lead indicator, Tab target cycle, system ring, prograde marker, weapons panel) fed from the ridden hull and the seat's gun; the gun cam is a pilot-style FREE LOOK (`client/scripts/world/TurretLook.cs`: the mouse yaws/pitches the look basis about its own axes — no azimuth/elevation state — carrying straight over the zenith until the arc edge rotates the whole basis back). The camera IS that look, and so is the gun: constrained only by the mount's position, the hull's pose, the arc fence and the station's slew SPEED, which limits the look's SUSTAINED turn rate through the slew bucket (small motions are never limited; motion past the bucket is dropped, not banked). That limit is the only turret physics left, and the client is the one that applies it. **Turret feel rig:** `scripts/turret-test.ps1` (server + a still captain client + your gunner client, `--turret-test=captain|gunner|auto`, `TurretTestProbe` readout / `[turret-stats]` log, env tuning `TURRET_GAIN` / `TURRET_SLEW_DEG` / `TURRET_SLEW_WINDOW`; flag + env honoured in DEBUG builds only, `OS.IsDebugBuild()`); `-Auto` is the scripted linearity + gunner-chat check.
 
+### Station Shields, Repair & Capture
+Allegiance's station rules, all in `Simulation.Stations.cs`. A station's **shield** soaks a hit first; what it can't hold reaches the hull. Guns do nothing to it (`station-shield` column of `damage.yaml`), anti-base missiles and the Rail Gun do. A station mends its **hull first**, and only a whole one charges its shield. An ER Nanite mends a friendly station's hull at a tenth of its power, never the shield.
+
+**Capture**: a hull with the `can-capture` ability (`HullRoles.Capture`) that flies through a dock door of an enemy station with the `capture` ability, while its shield is under 10%, takes it. The station keeps half the hull it had and gets 7 s worth of shield. Launching, docking, ripcord, orders, miners, fog and AI all read `BaseSite.Team`, so they follow by themselves; research and drones under way inside, and the station's techs, are handed over (`CaptureBase`). The old owner keeps its techs, and drones already launched.
+
+**Winning**: a side is out when it has no **major** station left: one with the `flag` ability, so garrisons and tech bases. Outposts and Teleport Receivers don't keep it in, even though pilots could still launch from an Outpost. In a **conquest** game a side also wins by holding a set share of all major stations. Off by default (at 100% it repeats the rule above); `conquest-percent` in `world.yaml`, or the host's `/conquest 51..100|off`.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Stations.cs` — damage, repair, `StationCanBeCapturedBy`, `DoorsOpenTo`, `CaptureBase`, `SettleMatch`
+  - `server/Content/core/stations.yaml` — `max-shield`, `shield-regen`, `armor-regen`, `defense-type-shield`, the abilities; `world.yaml` `stations:` — the rules' own numbers
+  - `shared/Collision/Collide.cs` — `LetsIn`: whom a dock door admits, for the server's rule and the client's prediction (`CollisionWorld.SetBaseDoors`)
+  - `client/scripts/world/BaseRenderer.cs` — `ChangeOwner`, shield fractions
+  - `tests/ShieldTest/Stations.cs`, `tests/ConstructorTest/Capture.cs`, `tests/TeamBoostTest` (station attributes); live: `--capture-test` (`ShipController.CaptureTest.cs`)
+- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Shield]], [[Match Finale]], [[Scoreboard]], [[Fog of War]]
+- **Notes:** Ownership needs no message of its own: the station's row is sent again through the reveal path with its new team, to both sides whatever the fog. Shields ride `MsgBases` beside the hull. The team attributes `max-shield-station`, `shield-regeneration-station`, `armor-regeneration-station` and `max-armor-station` all work.
+
 ### Kill Credit
 Who a death is scored to. Every hit that reaches a ship's HULL through the single `ApplyDamage` seam stamps `ShipSim.LastHitByClient`/`LastHitTick` with the attacking PILOT's client id; when the ship dies, the killer is that pilot if the stamp is younger than `scoring.credit-window-seconds`, else nobody. Unowned damage (a PIG, a collision, the sector boundary, an ownerless mine) deliberately does NOT clear the stamp — shoving a wounded foe into a rock still credits the shooter — and a shield-only hit doesn't stamp at all. Allegiance loss semantics: destroying a pilot's COMBAT SHIP is an EJECTION for them (they fly out in a pod), destroying the POD is a DEATH, so EJ ≥ D; a pod that docks or is rescued is neither. Scoring runs only while `Phase == Active`.
 - **Frequency:** Domain-specific
@@ -1373,6 +1387,7 @@ the SAME bits — the client is never guessing a multiplier from local defs.
 | --- | --- | --- |
 | MaxSpeed, Thrust, TurnRate, TurnTorque | the flight profile (Thrust: engine and afterburner) | `FlightBoost` into `ShipStats.FromDef` |
 | MaxArmorShip, MaxArmorStation | full hull; hulls in play keep their fraction when it changes | `HullFor` / `DefRegistry.MaxHull`, `BaseMaxHealthOf` |
+| MaxShieldStation, ShieldRegenerationStation, ArmorRegenerationStation | full station shield (kept in proportion when it changes), and how fast stations mend | `BaseMaxShieldOf`, `StationStep` ([[Station Shields, Repair & Capture]]) |
 | MaxShieldShip, ShieldRegenerationShip, MaxEnergy | the ship's pools | [[Shield]], [[Energy Pool]] |
 | AmmoSpeed, EnergyLifespan | shot speed of ammo guns, shot life or beam length of energy guns: both mean range | `WeaponRules.Boosted`, via `TeamGun` on each side |
 | GunDamage, MissileDamage, MissileTurnRate | damage, seeker turn rate | server |
@@ -1381,7 +1396,7 @@ the SAME bits — the client is never guessing a multiplier from local defs.
 | MiningRate, MiningYield, MiningCapacity | harvest speed, credits per load, hold size | server |
 | RipcordTime | DIVIDES the countdown | `WorldRipcordTuning.DelaySeconds` |
 
-Not read by anything yet: the station shield and station regeneration attributes, and DevelopmentCost / DevelopmentTime.
+Not read by anything yet: DevelopmentCost / DevelopmentTime.
 - **Frequency:** Domain-specific (streams only while a team owns a non-neutral attribute)
 - **Key Files:**
   - `shared/Net/Records.cs` — `TeamStateRecord.Attributes` (`AttrMod[]`, required — an array element, not `[WireOptional]`)
@@ -1473,7 +1488,7 @@ pickup from an expiry (reason 0) or match cleanup (reason 1); an unknown id no-o
   (28) also carries the hold tail (v40: `u8 nHold`, then `u8 kind | u32 itemId | u8 count`) so the owner sees inert cargo.
 
 ### MsgMatchStats
-The match scoreboard ledger (id 29, proto v37): `u8 nPilots`, then per pilot `i32 clientId | str name | u8 team | u8 flags (bit0 = connected) | u16 kills | u16 deaths | u16 ejects | i32 points`, then `u8 nTeams` × `u8 team | u8 garrisonsDestroyed | u8 outpostsDestroyed`. Full table keyed by client id (never reconcile-by-omission), broadcast RELIABLE and only when the ledger changes. Name+team ride the frame rather than being joined against the lobby roster because a disconnect drops both server-side and a leaver must stay on the board. PTS is signed (a penalty weight can push a pilot negative); a team's SCORE is deliberately absent — it is exactly Σ its pilots' points and already rides MsgTeamState.
+The match scoreboard ledger (id 29, proto v37): `u8 nPilots`, then per pilot `i32 clientId | str name | u8 team | u8 flags (bit0 = connected) | u16 kills | u16 deaths | u16 ejects | i32 points`, then `u8 nTeams` × `u8 team | u8 garrisonsDestroyed | u8 outpostsDestroyed | u8 basesCaptured`. Full table keyed by client id (never reconcile-by-omission), broadcast RELIABLE and only when the ledger changes. Name+team ride the frame rather than being joined against the lobby roster because a disconnect drops both server-side and a leaver must stay on the board. PTS is signed (a penalty weight can push a pilot negative); a team's SCORE is deliberately absent — it is exactly Σ its pilots' points and already rides MsgTeamState.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Net/Protocol.cs` — `MsgMatchStats`, `StatsEntry`, `BuildMatchStats`
@@ -1835,10 +1850,10 @@ facing the focused thing: Allegiance's external target view). The ship is flown 
   view until the next launch. Not for crew gunners, who have their own cameras.
 
 ### Match Finale
-The shot that ends a match: every client's camera goes to the losing team's last garrison and holds on it blowing up for 4.6 s before the post-match board opens (F5 skips to the board). Client only. Skipped when our team never discovered that garrison.
+The shot that ends a match: every client's camera goes to the base that decided it (`MsgMatchDecided=41`) and holds on it blowing up, or in its captors' hands, for 4.6 s before the post-match board opens (F5 skips to the board). Skipped when our team never discovered that base.
 - **Key Files:**
   - `client/scripts/world/MatchFinale.cs` — the hold and the camera pose
-  - `client/scripts/world/BaseRenderer.cs` — `DestroyLastGarrison`
+  - `client/scripts/world/BaseRenderer.cs` — `BlowUp`
 - **Related:** [[Scoreboard]], [[VFX (Visual Effects)]]
 - **Notes:** Must stay shorter than `ended-to-lobby-seconds` (world.yaml, stock 6), or the lobby cuts it off.
 
