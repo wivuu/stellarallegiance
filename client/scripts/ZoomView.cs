@@ -149,7 +149,7 @@ public partial class ZoomView : Control
 
         // scope_zoom_in / scope_zoom_out are rebindable InputMap actions (InputBindings), so accept
         // any bound event type, not just the default '='/'−' keys.
-        if (@event.IsActionPressed("scope_zoom_in"))
+        if (@event.IsActionPressed(InputNames.ScopeZoomIn))
         {
             if (!Active)
                 Open();
@@ -158,7 +158,7 @@ public partial class ZoomView : Control
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (@event.IsActionPressed("scope_zoom_out"))
+        if (@event.IsActionPressed(InputNames.ScopeZoomOut))
         {
             if (!Active)
                 return; // zoom-out does nothing while the scope is closed

@@ -346,6 +346,7 @@ public partial class ShipLoadout
 
     private void RefreshCargoSection(List<CargoItemDef> items)
     {
+        _builtCargoCount = items.Count;
         foreach (var child in _cargoList.GetChildren())
             child.QueueFree();
         _cargoCounts.Clear();

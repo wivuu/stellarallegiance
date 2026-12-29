@@ -20,6 +20,8 @@ using Godot;
 // engines sit at the rear (-Z) and the exhaust streams backward along -Z.
 public partial class EngineGlow : Node3D
 {
+    private static readonly StringName ShownParam = "shown";
+
     // --- Per-ship configuration, set by WorldRenderer before AddChild. ---
 
     // Local positions of each engine nozzle (rear face of the hull). One for a
@@ -468,7 +470,7 @@ public partial class EngineGlow : Node3D
         {
             // Godot does not apply Transparency (a cloak, or a ship fading in or out) to this shader.
             _smokeShown = 1f - _smoke.Transparency;
-            _smoke.SetInstanceShaderParameter("shown", _smokeShown);
+            _smoke.SetInstanceShaderParameter(ShownParam, _smokeShown);
         }
         LightSmoke();
 

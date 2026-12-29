@@ -28,9 +28,10 @@ public sealed class EnvironmentRenderer
     private const float ShadowOccluderRadius = 2500f; // base camera-distance cut for a rock to cast (world units)
     private const float OccluderRegatherStep = 150f; // re-select the occluder set only after the camera moves this far
     private const int MaxShadowOccluders = 256; // safety backstop: keep at most the NEAREST this many in range
-    private readonly List<(Node3D Node, float D)> _occluderScratch = new(); // D = distance² to camera (bases sort first)
+    private readonly List<(Node3D Node, ulong RockId, float D)> _occluderScratch = new(); // D = distance² to camera; bases have RockId 0 and sort first
     private readonly List<(Node3D Node, Vector3[] LocalVerts)> _sectorEnvOccluders = new();
-    private readonly Dictionary<Node3D, Vector3[]> _hullVertCache = new(); // per-node LOCAL hull verts (base hierarchies), built once
+    private readonly Dictionary<Node3D, Vector3[]> _hullVertCache = new(); // per-base LOCAL hull verts, built once
+    private readonly Dictionary<ulong, Vector3[]> _rockVerts = new(); // the same per rock, shared between rocks of one mesh
 
     private Vector3 _lastOccluderCamPos = new(float.MaxValue, float.MaxValue, float.MaxValue);
 
@@ -42,8 +43,12 @@ public sealed class EnvironmentRenderer
     // set. Mirrors the coordinator's old ApplySectorEnv body (minus the Starscape backdrop, which stays).
     public void ApplySector(uint sector, SectorEnv? env, Vector3 refPos)
     {
+        // A launch from the sector already on screen changes nothing here; the camera's jump to the ship
+        // makes Tick re-select the occluders.
+        if (_sectorEnv is null || _sectorEnv.Shows(sector, env))
+            return;
         _lastOccluderCamPos = refPos;
-        _sectorEnv?.Apply(sector, env, GatherShadowOccluders(sector, refPos));
+        _sectorEnv.Apply(sector, env, GatherShadowOccluders(sector, refPos));
     }
 
     // A sector row just streamed in (Welcome / MsgReveal): bake its dust in the background, a slice
@@ -60,7 +65,9 @@ public sealed class EnvironmentRenderer
         if (refPos.DistanceSquaredTo(_lastOccluderCamPos) < OccluderRegatherStep * OccluderRegatherStep)
             return;
         _lastOccluderCamPos = refPos;
+        long probe = FrameProbe.Now();
         _sectorEnv.UpdateOccluders(GatherShadowOccluders(viewSector, refPos));
+        FrameProbe.Mark("occluders", probe);
     }
 
     // World teardown (WorldRenderer.Reset): drop the sector-env cache so the fresh Welcome rebuilds the
@@ -72,10 +79,11 @@ public sealed class EnvironmentRenderer
     // stationary camera, which the movement throttle alone would never notice.
     public void MarkOccludersDirty() => _lastOccluderCamPos = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
 
-    // World teardown: clear the per-node hull cache (keyed by the freed rock nodes) + reset the throttle.
+    // World teardown: clear the hull caches (their nodes are being freed) + reset the throttle.
     public void ClearCaches()
     {
         _hullVertCache.Clear();
+        _rockVerts.Clear();
         _lastOccluderCamPos = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
     }
 
@@ -88,19 +96,18 @@ public sealed class EnvironmentRenderer
         _occluderScratch.Clear();
         foreach (var (node, _, _, _) in _bases.List)
             if (InSector(node, sector))
-                _occluderScratch.Add((node, 0f)); // bases always cast: sort ahead of every rock
-        foreach (var (id, n) in _rocks.Nodes)
+                _occluderScratch.Add((node, 0, 0f)); // bases always cast: sort ahead of every rock
+        foreach (var (id, row) in _rocks.Rows)
         {
-            // Sector + radius from the decoded rock ROW (plain C# dictionary hits) — reading the node's
-            // "sector"/"shadowRadius" metas instead cost two marshalled calls per rock per gather, which
-            // dominated the whole pass in a 200-rock belt (and gathers re-run every 150u of camera travel).
-            if (_rocks.GetAsteroid(id) is not { } row || row.SectorId != sector)
+            // Everything here comes from the decoded rock ROW: an engine call per rock dominated the whole
+            // pass in a 200-rock belt, and gathers re-run every 150u of camera travel.
+            if (row.SectorId != sector)
                 continue;
             float rockRadius = row.CurrentRadius > 0f ? row.CurrentRadius : row.Radius;
             float reach = ShadowOccluderRadius + rockRadius; // big rocks cast from farther out
-            float d2 = n.GlobalPosition.DistanceSquaredTo(refPos);
-            if (d2 <= reach * reach)
-                _occluderScratch.Add((n, d2));
+            float d2 = new Vector3(row.PosX, row.PosY, row.PosZ).DistanceSquaredTo(refPos);
+            if (d2 <= reach * reach && _rocks.Nodes.TryGetValue(id, out var n))
+                _occluderScratch.Add((n, id, d2));
         }
         _occluderScratch.Sort((a, b) => a.D.CompareTo(b.D)); // nearest first (bases at 0)
 
@@ -108,37 +115,33 @@ public sealed class EnvironmentRenderer
         int take = Mathf.Min(_occluderScratch.Count, MaxShadowOccluders);
         for (int i = 0; i < take; i++)
         {
-            var node = _occluderScratch[i].Node;
-            var verts = HullVertsFor(node);
+            var (node, rockId, _) = _occluderScratch[i];
+            var verts = rockId != 0 ? RockVerts(rockId, node) : HullVertsFor(node);
             if (verts.Length >= 4)
                 _sectorEnvOccluders.Add((node, verts));
         }
         return _sectorEnvOccluders;
     }
 
-    // Cache the (static, LOCAL-frame) hull verts per node so the throttled re-gather doesn't re-walk a
-    // rock's meshes every time it re-selects the set. A lone-mesh occluder (every rock) collapses to the
-    // mesh's own extremes — identical for every instance sharing a variant Mesh, so those share the
-    // static per-mesh cache directly. Hierarchies stay node-keyed; cleared on world teardown.
+    // A rock is one mesh, so its hull is the mesh's own extremes, identical for every rock of a variant. Kept by
+    // rock id so that a re-gather makes no engine calls (what is hung on the rock since, like shot marks, casts
+    // no shadow of its own).
+    private Vector3[] RockVerts(ulong id, Node3D node)
+    {
+        if (_rockVerts.TryGetValue(id, out var cached))
+            return cached;
+        return _rockVerts[id] = node is MeshInstance3D { Mesh: { } mesh } ? MeshExtremesOf(mesh) : [];
+    }
+
+    // Cache the (static, LOCAL-frame) hull verts per base so the throttled re-gather doesn't re-walk its
+    // meshes every time it re-selects the set; cleared on world teardown.
     private Vector3[] HullVertsFor(Node3D node)
     {
-        if (node is MeshInstance3D { Mesh: Mesh mesh } && !HasMeshDescendant(node))
-            return MeshExtremesOf(mesh);
         if (_hullVertCache.TryGetValue(node, out var cached))
             return cached;
         var verts = CollectHullVerts(node);
         _hullVertCache[node] = verts;
         return verts;
-    }
-
-    // A node with any MeshInstance3D below it collects hierarchy-dependent verts and must stay node-keyed;
-    // a lone-mesh node (every rock) is safe to share by Mesh.
-    private static bool HasMeshDescendant(Node node)
-    {
-        foreach (Node child in node.GetChildren())
-            if (child is MeshInstance3D || HasMeshDescendant(child))
-                return true;
-        return false;
     }
 
     private static bool InSector(Node3D n, uint sector) => SectorView.InSector(n, sector);

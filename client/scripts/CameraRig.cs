@@ -184,7 +184,7 @@ public partial class CameraRig : Camera3D
 
         // toggle_view flips modes WITHOUT touching _zoom, so toggling round-trips to the prior
         // framing. Rebindable via the InputMap (InputBindings), so it accepts a key or a pad button.
-        if (@event.IsActionPressed("toggle_view"))
+        if (@event.IsActionPressed(InputNames.ToggleView))
         {
             if (riding)
             {
@@ -205,11 +205,11 @@ public partial class CameraRig : Camera3D
         }
 
         var camera =
-            @event.IsActionPressed("view_target") ? OutsideCamera.Target
-            : @event.IsActionPressed("view_missile") ? OutsideCamera.Missile
-            : @event.IsActionPressed("view_flyby") ? OutsideCamera.Flyby
-            : @event.IsActionPressed("view_orbit") ? OutsideCamera.Orbit
-            : @event.IsActionPressed("view_track") ? OutsideCamera.Track
+            @event.IsActionPressed(InputNames.ViewTarget) ? OutsideCamera.Target
+            : @event.IsActionPressed(InputNames.ViewMissile) ? OutsideCamera.Missile
+            : @event.IsActionPressed(InputNames.ViewFlyby) ? OutsideCamera.Flyby
+            : @event.IsActionPressed(InputNames.ViewOrbit) ? OutsideCamera.Orbit
+            : @event.IsActionPressed(InputNames.ViewTrack) ? OutsideCamera.Track
             : OutsideCamera.None;
         if (camera != OutsideCamera.None && !riding)
         {
@@ -219,7 +219,7 @@ public partial class CameraRig : Camera3D
         }
 
         // A pilot whose wheel is the throttle zooms no more; toggle_view still switches the view.
-        if (!riding && (@event.IsActionPressed("throttle_up") || @event.IsActionPressed("throttle_down")))
+        if (!riding && (@event.IsActionPressed(InputNames.ThrottleUp) || @event.IsActionPressed(InputNames.ThrottleDown)))
             return;
         if (_outside != OutsideCamera.None)
             return; // the wheel frames our own hull
@@ -541,8 +541,9 @@ public partial class CameraRig : Camera3D
     {
         if (_outside != OutsideCamera.None || !InputGate.FlightInputFree)
             return 0f;
-        int side = (Input.IsActionPressed("look_left") ? 1 : 0) - (Input.IsActionPressed("look_right") ? 1 : 0);
-        if (!Input.IsActionPressed("look_back"))
+        int side =
+            (Input.IsActionPressed(InputNames.LookLeft) ? 1 : 0) - (Input.IsActionPressed(InputNames.LookRight) ? 1 : 0);
+        if (!Input.IsActionPressed(InputNames.LookBack))
             return side * Mathf.Pi / 2f;
         return side != 0 ? side * Mathf.Pi * 0.75f
             : _lookYaw < 0f ? -Mathf.Pi

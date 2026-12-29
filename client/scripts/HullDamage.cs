@@ -366,7 +366,7 @@ public partial class HullDamage : Node3D
         // A fast ship draws the same smoke out over a longer trail: make up for some of that.
         shown *= Mathf.Lerp(1f, 3f, _speed / SmokeFullSpeed);
         if (Mathf.Abs(shown - _smokeShown) > 0.01f)
-            _smoke.SetInstanceShaderParameter("shown", _smokeShown = shown);
+            _smoke.SetInstanceShaderParameter(ShownParam, _smokeShown = shown);
     }
 
     private void Spark(float dt)

@@ -930,6 +930,8 @@ public partial class GameNetClient : Node, INetClientHost
             perfFrames++;
         }
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
+        if (perfMs > 0 && FrameProbe.Enabled)
+            FrameProbe.Mark($"net:{perfFrames}={perfMs}");
         if (perfMs > 5)
             Log.Print($"[perf] net drain: {perfFrames} frames in {perfMs}ms");
 

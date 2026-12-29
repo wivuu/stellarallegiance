@@ -1126,14 +1126,18 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             return;
 
         Node3D node;
+        long probe = FrameProbe.Now();
         if (local)
         {
             var pc = new PredictionController { Name = $"Ship_{row.ShipId}" };
             node = pc;
             _container.AddChild(pc);
             pc.AddChild(ShipModelLoader.Build(_defs, row.Class, row.IsPod, _shipMaterial(row.Team, row.IsPig)));
+            FrameProbe.Mark("..build", probe);
             ShipModelLoader.AttachEngineGlow(pc, _defs, row.Class, row.IsPod, row.Team);
+            FrameProbe.Mark("..glow", probe);
             pc.Initialize(row, _defs, _teams);
+            FrameProbe.Mark("..init", probe);
             // Seed the loadout + equipment prediction flies with, in priority order: the authoritative
             // MsgShipLoadout row when it already landed (reliable, sent the spawn tick right after
             // YouAre — it normally precedes this insert); the defaults when a table since YouAre
@@ -1195,6 +1199,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             _nodes[row.ShipId] = node;
             _sectors.SetNodeSector(node, row.SectorId);
             // Follow the local ship's sector and re-show that sector's world.
+            FrameProbe.Mark("localShip", probe);
             _warp.EnterSector(row.SectorId);
             Log.Print($"[WorldRenderer] local ship {row.ShipId} spawned (team {row.Team}, sector {row.SectorId})");
             return;
@@ -1224,6 +1229,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         // follow lands HERE on that ordering (SetRiding found no node to read a sector off).
         if (_ridingShipId == row.ShipId && LocalShip == null && row.SectorId != _sectors.LocalSector)
             EnterRiddenSector(row.SectorId);
+        FrameProbe.Mark("remoteShip", probe);
         ulong perfMs = (Time.GetTicksUsec() - perfT0) / 1000;
         if (perfMs > 2)
             Log.Print($"[perf] remote ship {row.ShipId} (class {row.Class}) insert {perfMs}ms");
@@ -1267,7 +1273,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 // spring easing across the discontinuity) and hand the cover→swap→reveal to the coordinator.
                 bool warped = newRow.SectorId != _sectors.LocalSector;
                 pc.OnAuthoritative(newRow, warped || ripcorded);
-                pc.SetMeta("sector", (int)newRow.SectorId);
+                pc.SetMeta(SectorView.SectorMeta, (int)newRow.SectorId);
                 _ripcordReveal |= ripcorded;
                 if (warped)
                     _warp.BeginWarp(newRow.SectorId, ripcorded);

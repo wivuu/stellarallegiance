@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Godot;
 
 // Central audio service for the client. Built procedurally in C# like the rest of
@@ -146,6 +150,20 @@ public partial class SfxManager : Node
         SfxId.RipcordCharge,
     };
 
+    // What a fight plays many times a second. Godot sets up a new decoder each time it plays an Ogg stream, which
+    // took 0.7 ms of the frame for every shot, so these are decoded once, at startup.
+    private static readonly SfxId[] Frequent =
+    [
+        SfxId.WeaponFire,
+        SfxId.Impact,
+        SfxId.ShieldImpact,
+        SfxId.Collision,
+        SfxId.Explosion,
+        SfxId.MissileLaunch,
+    ];
+    private readonly ConcurrentQueue<(SfxId Id, AudioStream Stream)> _decoded = new();
+    private int _decoding;
+
     private const int Pool3DSize = 24;
     private const int PoolUiSize = 6;
     private const int PoolCockpitSize = 4;
@@ -171,6 +189,7 @@ public partial class SfxManager : Node
     public override void _Ready()
     {
         LoadStreams();
+        DecodeFrequent();
 
         // Apply persisted volume settings before any sound plays (the ambient bed starts below).
         UserPrefs.ApplyAudioPrefs();
@@ -243,6 +262,46 @@ public partial class SfxManager : Node
                 ogg.Loop = true;
             _streams[id] = stream;
         }
+    }
+
+    private void DecodeFrequent()
+    {
+        float rate = AudioServer.GetMixRate();
+        foreach (var id in Frequent)
+            if (_streams.TryGetValue(id, out var stream))
+            {
+                _decoding++;
+                Task.Run(() => _decoded.Enqueue((id, Decode(stream, rate))));
+            }
+    }
+
+    // Takes the decoded sounds as they come in; until then the Ogg streams play.
+    public override void _Process(double delta)
+    {
+        while (_decoded.TryDequeue(out var sound))
+        {
+            _streams[sound.Id] = sound.Stream;
+            _decoding--;
+        }
+        if (_decoding == 0)
+            SetProcess(false);
+    }
+
+    // `rate` = the mixer's own, so that playing the sound needs no conversion.
+    private static AudioStreamWav Decode(AudioStream stream, float rate)
+    {
+        var playback = stream.InstantiatePlayback();
+        playback.Start();
+        Vector2[] frames = playback.MixAudio(1f, (int)(stream.GetLength() * rate));
+        var samples = new short[frames.Length];
+        for (int i = 0; i < frames.Length; i++) // every positional sound is mono
+            samples[i] = (short)MathF.Round(Math.Clamp((frames[i].X + frames[i].Y) * 0.5f, -1f, 1f) * short.MaxValue);
+        return new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = (int)rate,
+            Data = MemoryMarshal.AsBytes<short>(samples).ToArray(),
+        };
     }
 
     // The stream behind an id (already loop-configured), for callers that own their

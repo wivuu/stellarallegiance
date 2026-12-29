@@ -1075,6 +1075,50 @@ Console.WriteLine("simmodel codec (hull cache + client collision sidecars):");
 }
 
 // ---------------------------------------------------------------------------------------------
+// BROAD PHASE: SphereVsBody skips a rock whose bounding radius plus 4 ship radii doesn't reach the
+// ship. The hull test reports contacts beyond the true surface near corners, so that slack must cover
+// the furthest one on every rock shape, or skipping would change where ships bounce.
+// ---------------------------------------------------------------------------------------------
+if (glbPath is not null)
+{
+    string rocks = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(glbPath))!, "asteroids");
+    float furthest = 0f; // in ship radii beyond the bounding radius
+    string furthestRock = "";
+    string[] files = Directory.GetFiles(rocks, "*.glb");
+    foreach (string path in files)
+    {
+        ConvexHull hull = SimModel.FromGlb(File.ReadAllBytes(path), Path.GetFileName(path), default).Hull;
+        foreach (float rockRadius in new[] { 10f, 40f, 190f })
+        {
+            float r = CollisionConfig.ShipRadius * hull.BoundingRadius / rockRadius; // in the hull's own space
+            const int Directions = 20_000;
+            for (int i = 0; i < Directions; i++)
+            {
+                // Evenly spread over the sphere (a Fibonacci spiral).
+                float y = 1f - 2f * (i + 0.5f) / Directions;
+                float ring = MathF.Sqrt(1f - y * y);
+                float turn = i * 2.3999632f;
+                var u = new Vec3(ring * MathF.Cos(turn), y, ring * MathF.Sin(turn));
+                float last = float.PositiveInfinity; // contact this way
+                foreach (var plane in hull.Planes)
+                {
+                    float toward = Vec3.Dot(plane.N, u);
+                    if (toward > 1e-6f)
+                        last = MathF.Min(last, (plane.D + r) / toward);
+                }
+                float beyond = (last - hull.BoundingRadius) / r;
+                if (beyond > furthest)
+                    (furthest, furthestRock) = (beyond, $"{Path.GetFileName(path)} at radius {rockRadius}");
+            }
+        }
+    }
+    Check(
+        $"broad phase: no contact on {files.Length} rock shapes beyond the 4 ship radii of slack (furthest {furthest:0.00}, {furthestRock})",
+        files.Length > 0 && furthest < 4f
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // STRIPPED MODELS: a packaged or deployed game server has its GLBs reduced to geometry
 // (tools/glb-geometry). Its hulls and hardpoints must stay bit-identical to the ones clients
 // build from the full file, or it would collide ships differently from what they predict.

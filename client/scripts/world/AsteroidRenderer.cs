@@ -98,6 +98,10 @@ public sealed class AsteroidRenderer
     // build spheres (until those extract in Milestone C/D).
     public Dictionary<ulong, Node3D> Nodes => _nodes;
 
+    // The same rocks as plain data. A per-frame pass over the whole field reads sector, position and size here:
+    // rocks never move, and asking hundreds of nodes instead costs an engine call each.
+    public Dictionary<ulong, Asteroid> Rows => _rows;
+
     public void NetAdd(Asteroid row)
     {
         if (_nodes.ContainsKey(row.AsteroidId) || _pending.ContainsKey(row.AsteroidId))
@@ -278,7 +282,7 @@ public sealed class AsteroidRenderer
         if (_warp.Settling && row.SectorId == _sectors.LocalSector)
         {
             _warp.LastRockSec = Time.GetTicksMsec() / 1000.0;
-            node.SetMeta("sector", (int)row.SectorId);
+            node.SetMeta(SectorView.SectorMeta, (int)row.SectorId);
             _sectors.ShowNodeInstant(node, row.SectorId == _sectors.ViewSector);
         }
         else

@@ -22,21 +22,21 @@ public partial class ShipController
     {
         if (_world.Ships.LocalShip is not { } pc)
             return;
-        if (e.IsActionPressed("throttle_up", allowEcho: true))
+        if (e.IsActionPressed(InputNames.ThrottleUp, allowEcho: true))
             StepThrottle(1);
-        else if (e.IsActionPressed("throttle_down", allowEcho: true))
+        else if (e.IsActionPressed(InputNames.ThrottleDown, allowEcho: true))
             StepThrottle(-1);
-        else if (e.IsActionPressed("throttle_zero"))
+        else if (e.IsActionPressed(InputNames.ThrottleZero))
             SetThrottle(pc, 0f);
-        else if (e.IsActionPressed("throttle_third"))
+        else if (e.IsActionPressed(InputNames.ThrottleThird))
             SetThrottle(pc, 1f / 3f);
-        else if (e.IsActionPressed("throttle_two_thirds"))
+        else if (e.IsActionPressed(InputNames.ThrottleTwoThirds))
             SetThrottle(pc, 2f / 3f);
-        else if (e.IsActionPressed("throttle_full"))
+        else if (e.IsActionPressed(InputNames.ThrottleFull))
             SetThrottle(pc, 1f);
-        else if (e.IsActionPressed("match_speed") && TargetSpeed() is null)
+        else if (e.IsActionPressed(InputNames.MatchSpeed) && TargetSpeed() is null)
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
-        else if (e.IsActionPressed("vector_lock") && !ApEngagedLocal && RipcordLeft == 0)
+        else if (e.IsActionPressed(InputNames.VectorLock) && !ApEngagedLocal && RipcordLeft == 0)
         {
             VectorLockOn = !VectorLockOn;
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
@@ -87,7 +87,7 @@ public partial class ShipController
         if (
             !_autoFly
             && InputGate.FlightInputFree
-            && Input.IsActionPressed("match_speed")
+            && Input.IsActionPressed(InputNames.MatchSpeed)
             && pc.MaxSpeed > 0f
             && TargetSpeed() is { } speed
         )

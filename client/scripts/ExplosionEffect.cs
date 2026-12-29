@@ -7,6 +7,8 @@ using Godot;
 // what blew up while the smoke falls behind; then it all frees itself.
 public partial class ExplosionEffect : Node3D
 {
+    private static readonly StringName AgeParam = "age";
+
     // Blast radius on screen per unit of hull length, and per unit of warhead blast radius.
     private const float RadiusPerHullLength = 1.7f;
     private const float RadiusPerBlastRadius = 0.31f;
@@ -131,7 +133,7 @@ public partial class ExplosionEffect : Node3D
         _age += step;
         float t = (float)_age;
         foreach (var layer in _layers)
-            layer.SetInstanceShaderParameter("age", t);
+            layer.SetInstanceShaderParameter(AgeParam, t);
 
         // A white slam, then firelight that gutters out over about a second.
         float flicker = 0.8f + 0.2f * Mathf.Sin(t * 41f + _lightPhase) * Mathf.Sin(t * 23f + _lightPhase);

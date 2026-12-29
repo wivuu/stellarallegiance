@@ -11,6 +11,14 @@ using Godot;
 // the CPU (the sky needs it before the depth buffer exists) from the same rough spheres bolts are clipped by.
 public partial class SunGlare : MeshInstance3D
 {
+    private static readonly StringName GatesClearParam = "gates_clear";
+    private static readonly StringName SunAtParam = "sun_at";
+    private static readonly StringName ToSunParam = "to_sun";
+    private static readonly StringName HalfViewParam = "half_view";
+    private static readonly StringName DiscParam = "disc";
+    private static readonly StringName OffscreenClearParam = "offscreen_clear";
+    private static readonly StringName StrengthParam = "strength";
+
     // The project-wide shader value the sky dims by: 0 = no sun in view, 1 = staring into a strong one. A
     // global and not a uniform of the sky's, because changing one of those rebuilds the sky's reflection map.
     private static readonly StringName Dazzle = "sun_dazzle";
@@ -86,13 +94,13 @@ public partial class SunGlare : MeshInstance3D
             if (inView > 0f && _world != null)
                 clear = _world.Bolts.SunVisibility(cam.GlobalPosition, Sun.SkyDirection);
             GatesClear = inView > 0f ? AlephView.LightPast(cam.GlobalPosition, Sun.SkyDirection, DiscRadius) : 1f;
-            _mat.SetShaderParameter("gates_clear", GatesClear);
-            _mat.SetShaderParameter("sun_at", at);
-            _mat.SetShaderParameter("to_sun", Sun.SkyDirection);
-            _mat.SetShaderParameter("half_view", half);
-            _mat.SetShaderParameter("disc", DiscRadius);
-            _mat.SetShaderParameter("offscreen_clear", clear);
-            _mat.SetShaderParameter("strength", _strength * inView);
+            _mat.SetShaderParameter(GatesClearParam, GatesClear);
+            _mat.SetShaderParameter(SunAtParam, at);
+            _mat.SetShaderParameter(ToSunParam, Sun.SkyDirection);
+            _mat.SetShaderParameter(HalfViewParam, half);
+            _mat.SetShaderParameter(DiscParam, DiscRadius);
+            _mat.SetShaderParameter(OffscreenClearParam, clear);
+            _mat.SetShaderParameter(StrengthParam, _strength * inView);
         }
         Visible = inView > 0f;
 

@@ -49,7 +49,7 @@ public partial class ShipLoadout : Control
     // -- tab host ------------------------------------------------------------
     private CommandSidebar _sidebar = null!;
     private Control _tabContent = null!;
-    private Control _hangarContent = null!;
+    private Control? _hangarContent; // built a frame after the screen opens (_Process)
     private ResearchTab? _researchTab;
     private BuildTab? _buildTab;
     private int _activeTab;
@@ -207,8 +207,6 @@ public partial class ShipLoadout : Control
         rows.AddChild(body);
 
         _tabContent = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-        _hangarContent = BuildHangarContent();
-        _tabContent.AddChild(_hangarContent);
 
         _sidebar = new CommandSidebar();
         _sidebar.Init(_world, _net, _defs);
@@ -451,7 +449,7 @@ public partial class ShipLoadout : Control
         // matches the VISIBLE card strip: tech-locked hulls are hidden there, so they
         // don't consume a number either. A gunner picks no hull, so the strip — and these
         // hotkeys with it — is gone in crewing mode.
-        if (_crewMode)
+        if (_crewMode || _hangarContent == null)
             return;
         int slot = (int)(key.Keycode - Key.Key1);
         if (slot >= 0 && slot < 9)
@@ -480,6 +478,16 @@ public partial class ShipLoadout : Control
         if (_defs == null)
             return;
 
+        // Opening is spread over three frames, or it drops some: the screen around the tab (_Ready), the tab here,
+        // and its ships below.
+        if (_hangarContent == null)
+        {
+            _hangarContent = BuildHangarContent();
+            _tabContent.AddChild(_hangarContent);
+            ApplyTabVisibility();
+            return;
+        }
+
         if (_crewDemoRole != CrewDemoRole.None)
             RunCrewDemo(delta);
         else if (_demoDir != null)
@@ -500,10 +508,7 @@ public partial class ShipLoadout : Control
         // Same for the cargo hold — its items are streamed defs too.
         List<CargoItemDef> cargoItems = VisibleCargo(); // research can add a line
         if (cargoItems.Count != _builtCargoCount)
-        {
-            _builtCargoCount = cargoItems.Count;
             RefreshCargoSection(cargoItems);
-        }
 
         // Live telemetry + spawn gating.
         byte team = Team;
