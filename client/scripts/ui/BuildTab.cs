@@ -76,7 +76,7 @@ public partial class BuildTab : Control
         }
     }
 
-    private byte Team => _world?.LocalTeam ?? 0;
+    private byte Team => _world?.LocalTeam ?? _net?.MyTeam ?? 0;
 
     public override void _Ready()
     {

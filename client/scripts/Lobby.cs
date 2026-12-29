@@ -1388,8 +1388,8 @@ public partial class Lobby : Control
     // (GameNetClient.NoTeam) and the UI tab id (NoatTeam).
     private static bool IsNoat(int team) => team != 0 && team != 1;
 
-    // The local pilot's CURRENT team. MyTeam is only set at Welcome, so after a SetTeam the
-    // authoritative value is the roster row the server just re-broadcast — read that first.
+    // The local pilot's CURRENT team. The roster row is what the server
+    // re-broadcasts after a SetTeam; MyTeam covers the time before the first roster.
     private int MyTeamNow() => Me() is LobbyPlayer m ? m.Team : _net.MyTeam;
 
     private static string Fmt(double secs)
