@@ -143,13 +143,13 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         "a shield, station, probe, missile or asteroid has the wrong defense type"
     );
 
-    // PCore014.igc, by damage type and defense type. Station values are IGC ÷ 10.
+    // ac_20.igc, by damage type and defense type. Station values are IGC ÷ 10.
     var expected = new (uint Weapon, float[] Row)[]
     {
-        (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f, 0f]),
-        (MiniGun1, [1f, 0.7f, 0.5f, 0.25f, 0.22f, 0f, 0.5f, 0.5f, 1f, 0f]),
+        (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.4f, 0f, 0.5f, 0.5f, 1f, 0f]),
+        (MiniGun1, [1f, 0.7f, 0.5f, 0.4f, 0.25f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (12, [1f, 0.85f, 0.5f, 0.25f, 0.5f, 0f, 0.75f, 0.75f, 1f, 0f]), // AutoCan
-        (Nanite1, [1f, 1f, 0.75f, 0.75f, 1.1f, 0.1f, 1f, 1f, 1f, 0f]),
+        (Nanite1, [1f, 1f, 1.1f, 1.2f, 1.1f, 0.1f, 1f, 1f, 1f, 0f]),
         (Seeker1, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f, 0f]),
         (24, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 1f, 1f, 1f, 0f]), // Dumbfire
         (4, [1f, 0.85f, 0.25f, 0.25f, 0.25f, 0f, 0.5f, 0.25f, 1f, 0f]), // Quickfire
@@ -270,8 +270,8 @@ foreach (string type in defense)
     b.Health = 10f;
     OneShot(sim, a);
     Check(
-        Near(b.Health, 10f + w.Damage * 0.75f),
-        $"an ER Nanite repairs heavy armor at ×0.75 (10 -> {b.Health})",
+        Near(b.Health, 10f + w.Damage * 1.1f),
+        $"an ER Nanite repairs heavy armor at ×1.1 (10 -> {b.Health})",
         $"repaired to {b.Health}"
     );
 }

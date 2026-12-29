@@ -103,7 +103,7 @@ ai:
   # dock-roll-tol > 0.
   dock-standoff: 25            # standoff-point distance outside the door plane (world units)
   dock-clearance: 40           # detour ring radius past BaseRadius when routing around the base
-  dock-creep-throttle: 0.12    # throttle fraction while creeping down the door corridor (~19 u/s Scout)
+  dock-creep-throttle: 0.12    # throttle fraction while creeping down the door corridor (~16 u/s Scout)
   dock-hull-margin: 10         # padding on BaseRadius for the line-of-sight / detour sphere
   dock-los-slack: 35           # trailing slack the LOS test excuses (the terminal door pocket)
   dock-detour-step-rad: 0.6    # per-tick azimuth advance of the detour orbit carrot (radians)

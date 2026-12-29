@@ -1604,9 +1604,9 @@ foreach (bool friendly in new[] { false, true })
     int Hits(uint id) => (int)MathF.Ceiling(stock.First(w => w.WeaponId == id).HitPoints / gat);
     Check(
         stock.Where(w => w.Kind == WeaponKind.Missile).All(w => w is { HitPoints: > 0f, HitRadius: > 0f })
-            && Hits(3) == 2
+            && Hits(3) == 1
             && Hits(5) == 4,
-        "every stock missile can be shot down: a Seeker with two Gat 1 hits, an Anti-Base with four",
+        "every stock missile can be shot down: a Seeker with one Gat 1 hit, an Anti-Base with four",
         $"a Seeker takes {Hits(3)} hits, an Anti-Base {Hits(5)}"
     );
 }

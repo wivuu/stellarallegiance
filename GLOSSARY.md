@@ -274,7 +274,7 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 
 ### Missile
 Guided projectile with seekers, can lock targets, detonate via proximity or time-out. Enemy fire can shoot one
-down: it has `hit-points` (Allegiance's 20, the Anti-Base 40), a `hit-radius` and a `defense-type`, and one that
+down: it has `hit-points` (Allegiance's: 1 for the Quickfire to 40 for the Anti-Base), a `hit-radius` and a `defense-type`, and one that
 runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
 `dispersion` (no stock rack does yet). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
@@ -288,22 +288,23 @@ runs out of them goes off where it is, splash included. Enemy missiles that meet
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
 
 ### Aleph Resonator
-The Hvy Bomber's **gate bomb** (LRM Aleph Resonator 1-3): a missile that locks onto a gate (aleph), not a ship, and picks
-the one nearest the ship's nose by itself. It hurts nothing it meets on the way. One that flies into its gate sets it
-off `fuse-delay` seconds later (15): a blast at BOTH mouths that hits everybody in reach, the side that fired it and
-pods included, and wears down minefields; asteroids and stations are safe. It fades to a quarter halfway out and nothing
+The Hvy Bomber's **gate bomb** (LRM 2-Side and 1-Side Resonator): a missile that locks onto a gate (aleph), not a ship,
+and picks the one nearest the ship's nose by itself. It hurts nothing it meets on the way. One that flies into its gate
+sets it off `fuse-delay` seconds later (10): a blast that hits everybody in reach, the side that fired it and pods
+included, and wears down minefields; asteroids and stations are safe. The **2-Side** blows up both mouths, the **1-Side**
+only the far one. They are two weapons, not two tiers: a team with both picks one in the hangar. It fades to a quarter halfway out and nothing
 at the edge. As in Allegiance damage upgrades don't raise it, and nobody gets the kills. The gate stays open the whole time and after. Everyone is told once a second (`MsgGateBlast`), and the
-gate's label counts down.
+label of each mouth that will blow up counts down.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Content/core/expendables.yaml` — `abilities: [warp-bomb-dual]` + `fuse-delay`; `launchers.yaml` `resonator-rack-*`
-  - `shared/Defs.cs` — `WeaponDef.GateFuseTicks`, `GameContent.GateLockId` / `IsGateLock` (a gate's id in the lock field)
+  - `server/Content/core/expendables.yaml` — `abilities: [warp-bomb-dual]` or `[warp-bomb-single]` + `fuse-delay`; `launchers.yaml` `resonator-rack-*`
+  - `shared/Defs.cs` — `WeaponDef.GateFuseTicks` / `GateFarOnly`, `GameContent.GateLockId` / `IsGateLock` (a gate's id in the lock field)
   - `server/Sim/Simulation.Missiles.cs` — `GateAhead`, `StepGateBlasts`; `tests/OrdnanceTest` §5
   - `client/scripts/GateBlastFx.cs` — what it looks like: the star throbs, the whirlpool is blown
     out as a shockwave round a black hole (`AlephView.Wave`), a new funnel grows from the star; `client/scripts/world/AlephRenderer.cs` `NetBlast`.
     Preview: `FxShowcase --fx=gate`
 - **Related:** [[Missile]], [[Blast Radius]], [[Target Lock]]
-- **Notes:** Allegiance has you target the gate, and charges 1000-2000 credits a missile; here the lock is automatic and
+- **Notes:** Allegiance has you target the gate, and charges 1000 credits a missile; here the lock is automatic and
   the limit is a rack of one. Chaff can't draw it away.
 
 ### Seeker
@@ -806,7 +807,7 @@ default, including a research-migrated one. The **Retro Booster** is an afterbur
 brakes the ship and then backs it away. The Scouts carry it.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Content/core/equipment.yaml` — the shield/afterburner/cloak catalog (stock Iron Coalition parts, PCore014-translated)
+  - `server/Content/core/equipment.yaml` — the shield/afterburner/cloak catalog (stock Iron Coalition parts, translated from ac_20)
   - `factions/src/Allegiance.Factions/Model/Hull.cs` — `AllowedParts` / `PreferredParts`; `Model/Parts/Shield.cs` / `Afterburner.cs` / `Cloak.cs` — the three part kinds
   - `factions/src/Allegiance.Factions/Resolution/EquipmentResolver.cs` — `SlotOf` / `SlotAccepts` / `AllowedClosure` / `StaticDefault`, shared by `CoreValidator` and the projection
   - `shared/Defs.cs` — `EquipmentDef` (catalog entry) + `ShipClassDef.AllowedEquipment` / `DefaultEquipment` / `DefaultEquipmentFor` / `AllowsEquipment`
@@ -857,7 +858,7 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
 What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,
 missile and mine names a `damage-type` (a row), every hull, shield, station, probe and missile a `defense-type` (a
 column; all asteroids share world.yaml's `rock-defense-type`), and `damage.yaml` holds the multiplier for each pair. 0 = no effect; a pair left out, or a weapon or
-target that names no type, is 1. The numbers are Allegiance's own (PCore014), except stations: IGC ÷ 10, to
+target that names no type, is 1. The numbers are Allegiance's own (ac_20), except stations: IGC ÷ 10, to
 match our station armor. The Rail Gun is ours and names no type. A shield and the hull behind it are looked up
 apart: the shield takes the hit at its number, and what it can't hold goes on to the hull at the hull's. A
 healing gun's repairs scale by the hull's number too. Collisions and the sector boundary have no type.
@@ -962,8 +963,8 @@ rails — a cloaked ship can drop below the normal detection floor, and firing d
 match Allegiance, `shipIGC.h:270`). Every viewer who RECEIVES the ship (fog alone decides whether an
 enemy streams at all) sees a translucent shimmer scaled by that same fraction — the owner's own ship is
 capped LESS than everyone else's view of it (0.75 vs 0.85 max transparency), so the chase cam still
-reads it. The Scouts' cloak slot (Sig Cloak 1: 115 energy/s, 0.625 max cloaking; the Hvy Cloaks hide more and cost more) is a deliberate
-STAND-IN, not lore: verified against PCore014, no ported Iron combat hull can cloak (only the unported
+reads it. The Scouts' cloak slot (Sig Cloak 1: 115 energy/s, 0.4 max cloaking; the Hvy Cloaks hide more and cost more) is a deliberate
+STAND-IN, not lore: verified against ac_20, no ported Iron combat hull can cloak (only the unported
 Stealth Fighter can) — the slot holds the spot until a stealth hull lands.
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -1086,7 +1087,7 @@ Damage multiplier for projectiles striking target hull directly (vs. proximity d
 ### Projectile
 Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
 carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
-`absoluteF`: Disruptor and Galvonic, and the Sniper to come). Whatever fires, predicts or aims one asks
+`absoluteF`: no stock gun yet, the Sniper to come). Whatever fires, predicts or aims one asks
 `WeaponRules.ShotVelocity` / `CarriedVelocity`.
 - **Frequency:** Very common
 - **Key Files:**

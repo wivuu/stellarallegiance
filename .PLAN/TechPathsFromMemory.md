@@ -16,7 +16,7 @@
     - Supremacy Center -> Adv. Supremacy Center
     - Shipyard
 
-The source of all of this information can be found in: /Users/erik/projects/Allegiance/artwork-full/PCore014.igc and read using the `igc-format` skill
+The source of all of this information can be found in: /Users/erik/projects/Allegiance/artwork-full/ac_20.igc (PCore014.igc until 2026-12-29) and read using the `igc-format` skill
 
 I've also put together a very high level summary of the Iron Coalition faction's hulls, weapons, bases, etc. /Users/erik/projects/Allegiance/IronCoalition.md but it includes both too much information (too many things to import all at once, but also not enough information to fully understand the stats of each item).
 

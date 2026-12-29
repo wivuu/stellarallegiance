@@ -1,6 +1,6 @@
 # Iron Coalition — the single playable faction (Stage-1 = one bundle; both teams play it). Seeds the
 # team's owned tech/capability state, names the lifepod + start base, and carries the faction-level
-# stat multipliers (base-attributes) imported from Allegiance's PCore014.igc GAS block.
+# stat multipliers (base-attributes) imported from Allegiance's ac_20.igc GAS block.
 #
 # Economy (Stage-2, tunable): each team starts a match with bonus-money credits and earns income-money
 # credits per paycheck (every Simulation.PaycheckTicks = 1800 ticks = 1 min at 30 Hz). Iron's IGC
@@ -8,14 +8,16 @@
 id: iron-coalition
 name: Iron Coalition
 base-capabilities: [base]
+# Starting items that need no tech of their own (Gat Gun 1, Booster 1, ...) aren't listed.
+base-techs: [hvy-cloak-1]
 bonus-money: 875     # 1000 × 0.875 (IGC -0.125 income/bonus modifier)
 income-money: 88     # 100 × 0.875 = 87.5, rounded
 lifepod-hull-id: pod
 initial-station-id: garrison
 
 # Faction-level team-wide stat multipliers (GAS), kebab-case GameAttribute names. Verified from
-# PCore014.igc (see .claude/plans/keen-juggling-pascal.md "Verified source data"). Multiplicative,
-# neutral at 1.0. Resolved per-team into the sim's TeamAttr cache (faction base × completed devs).
+# ac_20.igc. Multiplicative, neutral at 1.0. Resolved per-team into the sim's TeamAttr cache
+# (faction base × completed devs).
 base-attributes:
   max-armor-station: 1.15   # bases 15% tougher
   max-shield-station: 1.15  # INERT — bases carry no shields (authored for fidelity, no consumer)

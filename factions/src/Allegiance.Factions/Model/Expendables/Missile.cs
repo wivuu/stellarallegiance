@@ -74,8 +74,8 @@ public record Missile : Expendable
     /// 0/omitted keeps the client's default.</summary>
     public double ModelSize { get; set; }
 
-    /// <summary>Gate bombs only (the <c>warp-bomb-dual</c> ability): seconds from flying into a gate to the blast at
-    /// both of its mouths (projected onto WeaponDef.GateFuseTicks).</summary>
+    /// <summary>Gate bombs only (the <c>warp-bomb-dual</c> and <c>warp-bomb-single</c> abilities): seconds from flying
+    /// into a gate to the blast (projected onto WeaponDef.GateFuseTicks).</summary>
     public double FuseDelay { get; set; }
 
     /// <summary>True if this missile's warhead applies damage to bases (station siege ordnance).</summary>

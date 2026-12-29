@@ -701,7 +701,7 @@ public partial struct HitByMessage
     public ulong AttackerId;
 }
 
-// One mouth of a gate that a resonator flew into: sent once a second until both mouths blow up. To everyone, since the
+// A gate mouth that a resonator is going to blow up: sent once a second until it does. To everyone, since the
 // charge is in plain view and a pilot may arrive in the middle of it. Reliable.
 [WireMessage(40)]
 public partial struct GateBlastMessage

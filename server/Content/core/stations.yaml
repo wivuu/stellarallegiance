@@ -10,7 +10,7 @@
 #
 # Phase 3 (Iron Coalition roster): the full base roster lands here — Outpost + Outpost (Hvy), plus the
 # constructor-buildable Supremacy and Shipyard forward bases. Garrison is
-# the Garrison V2 mesh (ic_garrison.glb): green mouths dock, red mouths launch. Stats translated from PCore014.igc via the
+# the Garrison V2 mesh (ic_garrison.glb): green mouths dock, red mouths launch. Stats translated from ac_20.igc via the
 # igc-format skill (--iron-slice): max-armor kept-magnitude (station armor x0.1 of IGC), radius from
 # the mesh's IGC radius, price x0.06. Per-type max-health + research-slots are now resolved from the
 # base's OWN type def in the sim (World.BaseMaxHealthOf / Simulation.Research.SlotsFor).

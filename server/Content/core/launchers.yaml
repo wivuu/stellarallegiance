@@ -9,7 +9,7 @@
 # exactly as before; the expendable's load-time is what the HUD labels RELOADING.
 # weapon-id shares the namespace with weapons.yaml guns (0-2/9-11/12-14/15-17 = the gun lines).
 #
-# Iron Coalition ordnance import (Phase 6, PCore014.igc) — the IGC Iron Coalition extraction is the
+# Iron Coalition ordnance import (ac_20.igc) — the IGC Iron Coalition extraction is the
 # SOURCE OF TRUTH for what a hull can carry. Weapon-ids 3-8 keep their kind/placement (in-place
 # tier-1 replacement of the AI-invented missile-rack/dart-rack/torpedo-rack/decoy-mine-probe
 # dispensers); 18-32 append the tier-2/3 chains for those four lines plus the new SRM Dumbfire line
@@ -63,9 +63,9 @@ launchers:
     required-capabilities: [base]
     required-techs: [seeker-3]
 
-  # ---- MRM Quickfire 1/2/3 (weapon-ids 4/20/21) ----
+  # ---- SRM Quickfire 1/2/3 (weapon-ids 4/20/21) — the ids keep its old name, MRM Quickfire ----
   - id: quickfire-rack-1
-    name: MRM Quickfire 1
+    name: SRM Quickfire 1
     slot: magazine
     mass: 2
     mount-family: mrm-rack
@@ -77,7 +77,7 @@ launchers:
     obsoleted-by-techs: [quickfire-2]
     successor-part-id: quickfire-rack-2
   - id: quickfire-rack-2
-    name: MRM Quickfire 2
+    name: SRM Quickfire 2
     slot: magazine
     mass: 2
     mount-family: mrm-rack
@@ -90,7 +90,7 @@ launchers:
     obsoleted-by-techs: [quickfire-3]
     successor-part-id: quickfire-rack-3
   - id: quickfire-rack-3
-    name: MRM Quickfire 3
+    name: SRM Quickfire 3
     slot: magazine
     mass: 2
     mount-family: mrm-rack
@@ -189,7 +189,7 @@ launchers:
     required-capabilities: [base]
     required-techs: [dumbfire-3]
 
-  # ---- XRM Anti-Base 1/2 (weapon-ids 42/43) — IGC mask 0x400: only the Hvy Bomber takes it. ----
+  # ---- XRM Anti-Base 1/2 (weapon-ids 42/43) — IGC mask 0x400: the Hvy Bomber and the Fighter/Bomber take it. ----
   - id: xrm-anti-base-rack-1
     name: XRM Anti-Base 1
     slot: magazine
@@ -226,10 +226,12 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [seismic]
-  # ---- LRM Aleph Resonator 1/2/3 (weapon-ids 49/50/51) — IGC mask 0x200: only the Hvy Bomber takes it, one at a
-  # time. The heavy rack is the price: Allegiance also charges 1000 to 2000 credits a missile. ----
+  # ---- LRM Aleph Resonators (weapon-ids 49/50/51) — IGC mask 0x200: only the Hvy Bomber takes one, one at a time.
+  # The heavy rack is the price: Allegiance also charges 1000 credits a missile. The 2-Side and the 1-Side are two
+  # weapons, not two tiers: a team with both picks one in the hangar. The third, which ac_20 leaves Iron without, is
+  # the 2-Side with a wider blast and so replaces it. ----
   - id: resonator-rack-1
-    name: LRM Aleph Resonator 1
+    name: LRM 2-Side Resonator
     slot: magazine
     mass: 10
     mount-family: resonator-rack
@@ -239,10 +241,10 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [resonator-1]
-    obsoleted-by-techs: [resonator-2]
-    successor-part-id: resonator-rack-2
+    obsoleted-by-techs: [resonator-3]
+    successor-part-id: resonator-rack-3
   - id: resonator-rack-2
-    name: LRM Aleph Resonator 2
+    name: LRM 1-Side Resonator
     slot: magazine
     mass: 10
     mount-family: resonator-rack
@@ -252,10 +254,8 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [resonator-2]
-    obsoleted-by-techs: [resonator-3]
-    successor-part-id: resonator-rack-3
   - id: resonator-rack-3
-    name: LRM Aleph Resonator 3
+    name: LRM 2-Side Resonator 2
     slot: magazine
     mass: 10
     mount-family: resonator-rack

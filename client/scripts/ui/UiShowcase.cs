@@ -482,7 +482,7 @@ public partial class UiShowcase : Control
         var eq1 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
         eq1.Configure("E1 · SHIELD", "SM SHIELD 1", "STR 51 · REGEN 0.69/s · DELAY 0s", PartPicture.PathOf("sm-shield"));
         var eq2 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
-        eq2.Configure("E2 · AFTERBURNER", "BOOSTER 1", "THRUST 1320 · FUEL 1.22/s", PartPicture.PathOf("booster"));
+        eq2.Configure("E2 · AFTERBURNER", "BOOSTER 1", "THRUST 1080 · FUEL 1/s", PartPicture.PathOf("booster"));
         var eq3 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0), Accent = DesignTokens.TextDim };
         eq3.Configure("E3 · CLOAK", "— EMPTY —", "");
         foreach (var eq in new[] { eq1, eq2, eq3 })
