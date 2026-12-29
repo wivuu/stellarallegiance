@@ -456,23 +456,26 @@ public partial class Simulation
         float oldMax = World.BaseMaxHealthOf(fromType, team);
         float newMax = World.BaseMaxHealthOf(toType, team);
         float frac = oldMax > 0f ? System.Math.Clamp(World.BaseHealth[idx] / oldMax, 0f, 1f) : 1f;
+        float shieldFrac = World.BaseShieldFraction(idx);
         World.Bases[idx] = site with { BaseTypeId = toType };
         World.BaseHealth[idx] = frac * newMax;
+        World.BaseShield[idx] = shieldFrac * World.BaseMaxShieldOf(toType, team);
         // Grant the tier station's OWN granted techs/caps (the slice tiers grant none) + re-resolve.
         GrantStationUnlocks(team, toType);
         Events.BasesChanged = true;
-        RestreamUpgradedBase(team, site.Id);
+        RestreamBase(team, site.Id);
         var st = StationCatalogFor(toType);
         Events.ResearchTeamNotices.Add(
             (team, $"BASE UPGRADED: {st?.Name ?? "new tier"} ({World.SectorName(site.SectorId)}).")
         );
     }
 
-    // Push the upgraded base's full static (carrying the new BaseTypeId) to clients. Fog-on: re-append
-    // to the owning team's reveal log unconditionally (the reveal-cursor re-streams it; enemies re-mesh
-    // on their next fresh sighting — the slice tiers reuse the same mesh, so no visible enemy stale).
+    // Push the full static of a base whose type or owner changed to `team`'s clients. Fog-on: re-append
+    // to the team's reveal log unconditionally (the reveal-cursor re-streams it). An upgrade goes to the
+    // owner alone: enemies re-mesh on their next fresh sighting (the slice tiers reuse the same mesh, so no
+    // visible enemy stale). A capture goes to both sides.
     // Fog-off: Events.BasesCreated drives a broadcast one-base MsgReveal (InsertBase is idempotent).
-    private void RestreamUpgradedBase(byte team, ulong baseId)
+    private void RestreamBase(byte team, ulong baseId)
     {
         if (FogEnabled && VisionFor(team) is { } tv)
         {
@@ -484,6 +487,7 @@ public partial class Simulation
                 tv.DiscoveredSectors.Add(site?.SectorId ?? World.DefaultSector);
                 int idx = World.Bases.FindIndex(b => b.Id == baseId);
                 tv.LastKnownBaseHealth[baseId] = idx >= 0 ? World.BaseHealth[idx] : 0f;
+                tv.LastKnownBaseShield[baseId] = idx >= 0 ? World.BaseShield[idx] : 0f;
             }
         }
         else

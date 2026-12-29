@@ -1602,11 +1602,11 @@
           },
           "armor-regen": {
             "type": "number",
-            "description": "Armor regen rate, in points/second."
+            "description": "Hull points the station mends per second."
           },
           "shield-regen": {
             "type": "number",
-            "description": "Shield regen rate, in points/second."
+            "description": "Shield points per second, once the hull is whole."
           },
           "scanner-range": {
             "type": "number",
@@ -1669,7 +1669,7 @@
               "string",
               "null"
             ],
-            "description": "What kind of shield this station has: one of DefenseTypes (stations have no shields yet, so the runtime reads nothing from it)."
+            "description": "What kind of shield this station has: one of DefenseTypes. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -1693,7 +1693,7 @@
               ],
               "description": "Capability flags a station can carry. Mirrors StationAbilityBitMask (igc.h:743-758)."
             },
-            "description": "Capability flags this station carries (e.g. start, restart, repair, capture, land)."
+            "description": "Capability flags this station carries. The runtime reads start, restart, flag, capture and ripcord (stations.yaml says what each does)."
           },
           "buildable-on": {
             "type": "array",

@@ -377,14 +377,14 @@ Check(
 );
 
 // The SRM and XRM Anti-Base lines (weapon-ids 5/22/23 and 42/43) and the Seismic (44, which barely scratches one) are
-// the only racks that hurt a base.
+// the only racks that hurt a base's hull; the SRM EMP (54) hurts its shield.
 Check(
     stock
         .Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase)
         .Select(w => w.WeaponId)
         .OrderBy(id => id)
-        .SequenceEqual(new uint[] { 5, 22, 23, 42, 43, 44 }),
-    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23, 42, 43, 44} (SRM + XRM Anti-Base, Seismic)",
+        .SequenceEqual(new uint[] { 5, 22, 23, 42, 43, 44, 54 }),
+    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23, 42, 43, 44, 54} (SRM + XRM Anti-Base, Seismic, SRM EMP)",
     $"can-damage-base weapon-id set wrong: [{string.Join(", ", stock.Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase).Select(w => w.WeaponId).OrderBy(id => id))}]"
 );
 
@@ -970,7 +970,7 @@ foreach (var (id, attrs) in boosts)
 // Station catalog (Phase 4): 11 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
 // shipyard-dry (6), outpost-hvy (7), the teleport receiver (8) and both Expansions (9, 10). The outpost carries build-on-rock-class Regolith and is NOT a
-// win-condition base.
+// headquarters.
 var runtimeStations = stock.StationCatalog.Where(s => s.BaseTypeId >= 0).ToList();
 var garrisonCat = stock.StationCatalog.First(s => s.Id == "garrison");
 var outpostCat = stock.StationCatalog.First(s => s.Id == "outpost");
@@ -1028,7 +1028,7 @@ Check(
     Check(
         receiver.RipcordMult == rip.StationMultiplier
             && receiver.ModelName == "ic_teleport"
-            && !receiver.WinCondition
+            && !receiver.Headquarters
             && receiverCat.StationClass == (byte)StationClassId.Ripcord
             && receiverCat.BuildRockClass == (byte)RockClass.Regolith
             && receiver.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 1
@@ -1968,6 +1968,7 @@ var harmlessSiegeErrors = ContentValidator.Validate(
             MaxHealth = 1f,
             RadarSignature = 1f,
             DefenseType = 1,
+            ShieldDefenseType = 1,
         },
     }
 );

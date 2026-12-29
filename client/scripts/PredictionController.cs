@@ -308,7 +308,8 @@ public partial class PredictionController : Node3D
                 Team,
                 _launchClassMask,
                 CollisionConfig.DockFaceDepth,
-                CollisionConfig.ShipRadius
+                CollisionConfig.ShipRadius,
+                _captures
             )
         )
             _dockPendingTicks = DockPendingTtlTicks;
@@ -325,7 +326,8 @@ public partial class PredictionController : Node3D
             _launchClassMask,
             CollisionConfig.CollisionRestitution,
             CollisionConfig.DockFaceDepth,
-            out _
+            out _,
+            _captures
         );
     }
 
@@ -341,6 +343,7 @@ public partial class PredictionController : Node3D
     // Initialize. Feeds ResolveStatics so a restricted hull predicts the same solid-wall bounce
     // at disallowed friendly bases / side doors the server resolves (no rubber-banding).
     private ushort _launchClassMask;
+    private bool _captures; // our hull flies into an enemy station whose shield is down (HullRoles.Capture)
 
     // Spring-eased corrections so a reconcile re-base never snaps the rendered
     // transform. Each is a visual offset (render = predicted + offset) driven to
@@ -591,6 +594,7 @@ public partial class PredictionController : Node3D
         // effectively always ready here).
         _hasStats = defs.TryGetStats(row.Team, (byte)row.Class, row.IsPod, null, teams, out _stats);
         _launchClassMask = defs.LaunchClassMask(row.IsPod ? DefRegistry.PodClassId : (byte)row.Class);
+        _captures = !row.IsPod && defs.HullCaptures((byte)row.Class);
         _predFuelPods = row.FuelPodAmmo;
         _predFuelLoadEnd = 0; // a fresh ship launches with a loaded tank, nothing in the loader
         _state = ShipMath.StateFromRow(row);

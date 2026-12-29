@@ -144,8 +144,33 @@ public sealed class WorldDef
     /// <summary>Per-pilot scoreboard weights (server-side only — never streamed). Null -&gt; stock.</summary>
     public WorldScoringDef? Scoring { get; set; }
 
+    /// <summary>Station capture and the conquest win (only shield-down-fraction is streamed). Null -&gt; stock.</summary>
+    public WorldStationsDef? Stations { get; set; }
+
     /// <summary>Crew-served turret tuning (feeds the streamed per-station slew). Null -&gt; stock.</summary>
     public WorldTurretDef? Turret { get; set; }
+}
+
+/// <summary>
+/// Station capture and the conquest win, authored under <c>stations:</c>. What each station has (its shield, repair
+/// rates and abilities) is in stations.yaml.
+/// </summary>
+public sealed class WorldStationsDef
+{
+    /// <summary>A station whose shield is below this fraction of its maximum can be captured. 0..1.</summary>
+    public double? ShieldDownFraction { get; set; }
+
+    /// <summary>The share of its hull a station keeps when it is captured. Above 0, at most 1.</summary>
+    public double? CaptureHullFraction { get; set; }
+
+    /// <summary>A captured station starts with this many seconds of its own shield regeneration. Must be &gt;= 0.</summary>
+    public double? CaptureShieldSeconds { get; set; }
+
+    /// <summary>
+    /// A conquest game: a side also wins by holding this percentage of all major stations (those with the
+    /// <c>flag</c> ability). 51..100, or 0 for off.
+    /// </summary>
+    public int? ConquestPercent { get; set; }
 }
 
 /// <summary>
@@ -783,11 +808,14 @@ public sealed class WorldScoringDef
     /// <summary>Points for destroying an enemy AI combat drone (PIG).</summary>
     public int? KillPig { get; set; }
 
-    /// <summary>Points for the killing blow on an enemy win-condition base (garrison).</summary>
+    /// <summary>Points for the killing blow on an enemy garrison.</summary>
     public int? KillGarrison { get; set; }
 
     /// <summary>Points for the killing blow on an enemy forward base (outpost).</summary>
     public int? KillOutpost { get; set; }
+
+    /// <summary>Points for capturing an enemy base.</summary>
+    public int? CaptureBase { get; set; }
 
     /// <summary>Points awarded when YOUR combat ship is destroyed and you eject (negative = penalty).</summary>
     public int? Ejection { get; set; }
@@ -1082,8 +1110,33 @@ public static class WorldLoader
             t.KillPig = sc.KillPig ?? t.KillPig;
             t.KillGarrison = sc.KillGarrison ?? t.KillGarrison;
             t.KillOutpost = sc.KillOutpost ?? t.KillOutpost;
+            t.CaptureBase = sc.CaptureBase ?? t.CaptureBase;
             t.Ejection = sc.Ejection ?? t.Ejection;
             t.Death = sc.Death ?? t.Death;
+        }
+        if (w.Stations is { } st)
+        {
+            var t = cfg.Stations;
+            t.ShieldDownFraction = F(st.ShieldDownFraction, t.ShieldDownFraction);
+            t.CaptureHullFraction = F(st.CaptureHullFraction, t.CaptureHullFraction);
+            t.CaptureShieldSeconds = F(st.CaptureShieldSeconds, t.CaptureShieldSeconds);
+            t.ConquestPercent = st.ConquestPercent ?? t.ConquestPercent;
+            if (t.ShieldDownFraction is not (>= 0f and <= 1f))
+                throw new InvalidDataException($"stations.shield-down-fraction: must be 0..1 (got {t.ShieldDownFraction}).");
+            // 0 would hand over a wreck.
+            if (t.CaptureHullFraction is not (> 0f and <= 1f))
+                throw new InvalidDataException(
+                    $"stations.capture-hull-fraction: must be above 0 and at most 1 (got {t.CaptureHullFraction})."
+                );
+            if (!(t.CaptureShieldSeconds >= 0f))
+                throw new InvalidDataException(
+                    $"stations.capture-shield-seconds: must be >= 0 (got {t.CaptureShieldSeconds})."
+                );
+            // Half or less could be won by both sides at once.
+            if (t.ConquestPercent is not (0 or (> 50 and <= 100)))
+                throw new InvalidDataException(
+                    $"stations.conquest-percent: must be 0 (off) or 51..100 (got {t.ConquestPercent})."
+                );
         }
         if (w.Turret is { } tu)
         {

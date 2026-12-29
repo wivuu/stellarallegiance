@@ -888,6 +888,16 @@ public static class CoreValidator
             CheckRef(result, droneIds, station.ConstructionDroneId, $"station '{station.Id}' construction-drone-id");
             if (station.ResearchSlots < 0)
                 result.Error($"station '{station.Id}' research-slots must be >= 0 (got {station.ResearchSlots}).");
+            foreach (
+                var (key, value) in new[]
+                {
+                    ("max-shield", station.MaxShield),
+                    ("armor-regen", station.ArmorRegen),
+                    ("shield-regen", station.ShieldRegen),
+                }
+            )
+                if (!(value >= 0) || !double.IsFinite(value))
+                    result.Error($"station '{station.Id}' {key} must be >= 0 (got {value}).");
             CheckRipcord(
                 result,
                 $"station '{station.Id}'",

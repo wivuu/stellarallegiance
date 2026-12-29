@@ -318,7 +318,7 @@ public sealed class FrameApplier
             }
             case BasesMessage.MsgId:
                 foreach (var b in BasesMessage.Parse(f).Bases)
-                    _world.Bases.NetUpdateBaseHealth(b.BaseId, b.Health);
+                    _world.Bases.NetUpdateBaseHealth(b.BaseId, b.Health, b.Shield);
                 break;
             case PongMessage.MsgId:
                 _host.RaisePong(PongMessage.Parse(f).Nonce);
@@ -377,6 +377,12 @@ public sealed class FrameApplier
                 if (_minefields.TryGet(m.FieldId, out var mf))
                     mf.AliveMask &= ~(1UL << m.MineIndex);
                 _world.Minefields.NetMineGone(m.FieldId, m.MineIndex, m.Reason, m.Sector, m.Pos);
+                break;
+            }
+            case MatchDecidedMessage.MsgId:
+            {
+                var m = MatchDecidedMessage.Parse(f);
+                _world.NetMatchDecided(m);
                 break;
             }
             case GateBlastMessage.MsgId:
@@ -581,7 +587,7 @@ public sealed class FrameApplier
             );
         var teams = new List<MatchStatsStore.TeamTally>(m.Teams.Length);
         foreach (var t in m.Teams)
-            teams.Add(new MatchStatsStore.TeamTally(t.Team, (byte)t.Garrisons, (byte)t.Outposts));
+            teams.Add(new MatchStatsStore.TeamTally(t.Team, t.Garrisons, t.Outposts, t.Captures));
         _world.NetApplyMatchStats(pilots, teams);
         _host.RaiseMatchStatsChanged();
     }

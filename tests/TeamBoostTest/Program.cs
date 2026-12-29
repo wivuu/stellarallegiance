@@ -103,8 +103,11 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
 {
     // Station hull has no upgrade yet (#140), so give the ship hull one a station half to test with.
     var sim = BootSim(c =>
-        c.Catalog.Developments.First(d => d.Id == "dev-ship-hull-1").Attributes[GameAttribute.MaxArmorStation] = 1.1
-    );
+    {
+        c.Catalog.Developments.First(d => d.Id == "dev-ship-hull-1").Attributes[GameAttribute.MaxArmorStation] = 1.1;
+        foreach (var b in c.Bases)
+            b.HullRegen = 0f; // the quarter-dead station must stay so while the research runs
+    });
     var ts = sim.World.TeamStates[0];
     ulong lab = SupremacyBase(sim);
     int home = sim.World.Bases.FindIndex(b => b.Team == 0);
@@ -451,6 +454,94 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
             $"a {name} is seen from {neutral[i]:0} u, {quiet[i]:0} with signature +10%, {iron[i]:0} for Iron (0.85)",
             $"{name}: neutral {neutral[i]}, +10% {quiet[i]}, Iron {iron[i]}"
         );
+}
+
+// ---- Station shield and repair attributes ------------------------------------------------------------------------
+{
+    var sim = BootSim(c =>
+    {
+        var attributes = c.Catalog.Developments.First(d => d.Id == "dev-ship-hull-1").Attributes;
+        attributes[GameAttribute.MaxShieldStation] = 1.2;
+        attributes[GameAttribute.ArmorRegenerationStation] = 2;
+        attributes[GameAttribute.ShieldRegenerationStation] = 3;
+    });
+    ulong lab = SupremacyBase(sim);
+    int home = sim.World.Bases.FindIndex(b => b.Team == 0);
+    int theirs = sim.World.Bases.FindIndex(b => b.Team == 1);
+    float full = sim.World.BaseShield[home];
+    Check(
+        full > 0f && Near(full, sim.World.BaseMaxShieldOf(sim.World.Bases[home].BaseTypeId, 0)),
+        $"a station starts the match with its full shield ({full})",
+        $"start shield {full}"
+    );
+    sim.ShieldsEnabled = true;
+    Check(Research(sim, "dev-ship-hull-1", lab), "the station upgrade researches", "the station upgrade never finished");
+    Check(
+        Near(sim.World.BaseShield[home], full * 1.2f) && Near(sim.World.BaseShield[theirs], full),
+        "max-shield-station +20%: a full station shield stays full, the enemy's is untouched",
+        $"shields {sim.World.BaseShield[home]}, {sim.World.BaseShield[theirs]} (was {full})"
+    );
+
+    // One second of mending, hull first and then shield.
+    var def = sim.Content.Bases.First(b => b.BaseTypeId == sim.World.Bases[home].BaseTypeId);
+    float Mended(List<float> pool)
+    {
+        float before = pool[home];
+        for (int i = 0; i < Simulation.TickHz; i++)
+            sim.Step();
+        return pool[home] - before;
+    }
+    sim.World.BaseHealth[home] /= 2f;
+    float hull = Mended(sim.World.BaseHealth);
+    Check(
+        Near(hull, def.HullRegen * 2f, 0.01f),
+        "armor-regeneration-station ×2 doubles repair",
+        $"mended {hull} in a second"
+    );
+    sim.World.BaseHealth[home] = sim.World.BaseMaxHealthOf(def.BaseTypeId, 0);
+    sim.World.BaseShield[home] = 0f;
+    float shield = Mended(sim.World.BaseShield);
+    Check(
+        Near(shield, def.ShieldRegen * 3f, 0.01f),
+        "shield-regeneration-station ×3 triples the recharge",
+        $"recharged {shield} in a second"
+    );
+}
+
+// ---- Station Defense 1 and 2, as authored: hull, shield and both repairs, 10% each, at the Expansion ----------------
+{
+    var sim = BootSim(c =>
+    {
+        c.Start.BaseTechs.Add("expansion-1");
+        c.Start.BaseTechs.Add("expansion-adv");
+    });
+    byte expansion = (byte)sim.Content.StationCatalog.First(s => s.Id == "expansion").BaseTypeId;
+    var at = sim.World.Bases.First(b => b.Team == 0);
+    ulong lab = sim.World.CreateBase(0, expansion, at.SectorId, at.Pos + new Vec3(0f, 2000f, 0f));
+    float hull = sim.World.BaseMaxHealthOf(expansion, 0),
+        shield = sim.World.BaseMaxShieldOf(expansion, 0);
+    float[] repairs = Repairs();
+    float boost = 1f;
+    foreach (string id in new[] { "dev-station-defense-1", "dev-station-defense-2" })
+    {
+        boost *= 1.1f;
+        Check(Research(sim, id, lab), $"{id} researches at an Expansion", $"{id} never finished");
+        float[] now = Repairs();
+        Check(
+            Near(sim.World.BaseMaxHealthOf(expansion, 0), hull * boost)
+                && Near(sim.World.BaseMaxShieldOf(expansion, 0), shield * boost)
+                && Near(now[0], repairs[0] * boost)
+                && Near(now[1], repairs[1] * boost),
+            $"{id}: station hull, shield and both repairs are at x{boost:0.00}",
+            $"hull {hull} -> {sim.World.BaseMaxHealthOf(expansion, 0)}, shield {shield} -> {sim.World.BaseMaxShieldOf(expansion, 0)}, repair {repairs[0]}/{repairs[1]} -> {now[0]}/{now[1]}"
+        );
+    }
+
+    float[] Repairs() =>
+        [
+            sim.World.TeamAttributes(0)[(int)GameAttribute.ArmorRegenerationStation],
+            sim.World.TeamAttributes(0)[(int)GameAttribute.ShieldRegenerationStation],
+        ];
 }
 
 Console.WriteLine(failures == 0 ? "\nAll team boost tests passed." : $"\n{failures} team boost test(s) FAILED.");

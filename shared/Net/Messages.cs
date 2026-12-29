@@ -713,3 +713,13 @@ public partial struct GateBlastMessage
     public ushort Radius; // of the blast, u
     public byte SecondsLeft; // 0 = it goes off now
 }
+
+// The base that decided the match, sent once as it ends: the client closes on it (MatchFinale). Its team may never
+// have scouted that base, and base health (MsgBases) is lossy, so neither can tell the client. Reliable.
+[WireMessage(41)]
+public partial struct MatchDecidedMessage
+{
+    public ulong BaseId;
+    public bool Destroyed; // else it was captured, or raised in a conquest game
+    public bool Conquest; // won by share of the major stations, the loser still has bases
+}

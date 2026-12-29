@@ -74,6 +74,8 @@ Simulation BootSim(ulong seed)
     // faction base so StartMatch unlocks class 2.
     content.Start.BaseTechs.Add("bomber");
     content.Start.BaseTechs.Add("supremacy-1"); // unlock the Enh Fighter hull (gated since Phase 4)
+    foreach (var b in content.Bases)
+        b.HullRegen = 0f; // isolate raw base damage from repair too (also ShieldTest)
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content);
     sim.PigsEnabled = false;
@@ -641,7 +643,7 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
 
     // Volley the rack at the locked garrison until it falls. Every impact drops BaseHealth by EXACTLY
     // Damage * DirectHitMultiplier (a direct-hit-only warhead — blast never touches a base) except the
-    // killing hit, which clamps at 0. ONE bomber-load must carry the whole kill: the rack magazine is
+    // killing hit, which clamps at 0. ONE bomber-load must carry the whole hull: the rack magazine is
     // sized for it (launchers.yaml "MAGAZINE SIZING RULE"), with a spare round for a wasted shot.
     float directDamage = torpedo.Damage * torpedo.DirectHitMult;
     float healthBefore = sim.World.BaseHealth[baseIdx];

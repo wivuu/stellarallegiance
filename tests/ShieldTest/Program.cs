@@ -607,5 +607,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     );
 }
 
+StationShieldTests.Run(stockPath, worldPath, Check);
+
 Console.WriteLine(failures == 0 ? "\nALL SHIELD TESTS PASSED" : $"\n{failures} SHIELD TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

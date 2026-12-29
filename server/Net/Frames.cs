@@ -460,7 +460,12 @@ public static class Frames
     {
         var rows = new BaseHealthRecord[world.Bases.Count];
         for (int i = 0; i < rows.Length; i++)
-            rows[i] = new BaseHealthRecord { BaseId = world.Bases[i].Id, Health = world.BaseHealth[i] };
+            rows[i] = new BaseHealthRecord
+            {
+                BaseId = world.Bases[i].Id,
+                Health = world.BaseHealth[i],
+                Shield = world.BaseShield[i],
+            };
         return new BasesMessage { Bases = rows };
     }
 
@@ -475,7 +480,15 @@ public static class Frames
                 if (!vision.DiscoveredBases.Contains(b.Id))
                     continue;
                 float h = vision.LastKnownBaseHealth.TryGetValue(b.Id, out var lk) ? lk : world.BaseHealth[i];
-                rows.Add(new BaseHealthRecord { BaseId = b.Id, Health = h });
+                float s = vision.LastKnownBaseShield.TryGetValue(b.Id, out var ls) ? ls : world.BaseShield[i];
+                rows.Add(
+                    new BaseHealthRecord
+                    {
+                        BaseId = b.Id,
+                        Health = h,
+                        Shield = s,
+                    }
+                );
             }
         return new BasesMessage { Bases = rows.ToArray() };
     }
@@ -875,6 +888,7 @@ public static class Frames
                 DebugNoFire = content.World.DebugNoFire,
                 // EyeballMultiplier stays server-side only — deliberately NOT streamed.
                 FogOfWar = content.World.FogOfWar,
+                StationShieldDown = content.World.Stations.ShieldDownFraction,
                 RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
             },
             Techs = content.Techs,
@@ -922,10 +936,10 @@ public static class Frames
         };
     }
 
-    // The match scoreboard: every pilot's K/D/EJ/PTS plus the per-team base-destruction tallies.
+    // The match scoreboard: every pilot's K/D/EJ/PTS plus the per-team tallies of bases destroyed and captured.
     public static MatchStatsMessage MatchStats(
         IReadOnlyList<Protocol.StatsEntry> pilots,
-        IReadOnlyList<(byte Team, int Garrisons, int Outposts)> teams
+        IReadOnlyList<(byte Team, int Garrisons, int Outposts, int Captures)> teams
     )
     {
         var rows = new PilotStatsRecord[Math.Min(pilots.Count, 255)];
@@ -951,6 +965,7 @@ public static class Frames
                 Team = teams[i].Team,
                 Garrisons = teams[i].Garrisons,
                 Outposts = teams[i].Outposts,
+                Captures = teams[i].Captures,
             };
         return new MatchStatsMessage { Pilots = rows, Teams = tallies };
     }

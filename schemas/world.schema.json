@@ -1355,7 +1355,7 @@
             "integer",
             "null"
           ],
-          "description": "Points for the killing blow on an enemy win-condition base (garrison)."
+          "description": "Points for the killing blow on an enemy garrison."
         },
         "kill-outpost": {
           "type": [
@@ -1363,6 +1363,13 @@
             "null"
           ],
           "description": "Points for the killing blow on an enemy forward base (outpost)."
+        },
+        "capture-base": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for capturing an enemy base."
         },
         "ejection": {
           "type": [
@@ -1380,6 +1387,44 @@
         }
       },
       "description": "Per-pilot scoreboard weights (server-side only \u2014 never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "stations": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "shield-down-fraction": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A station whose shield is below this fraction of its maximum can be captured. 0..1."
+        },
+        "capture-hull-fraction": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The share of its hull a station keeps when it is captured. Above 0, at most 1."
+        },
+        "capture-shield-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A captured station starts with this many seconds of its own shield regeneration. Must be \u003E= 0."
+        },
+        "conquest-percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "A conquest game: a side also wins by holding this percentage of all major stations (those with the flag ability). 51..100, or 0 for off."
+        }
+      },
+      "description": "Station capture and the conquest win (only shield-down-fraction is streamed). Null -\u003E stock.",
       "additionalProperties": false
     },
     "turret": {

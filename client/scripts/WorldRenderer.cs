@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 // Maps DB rows -> scene nodes. For T2 only the static world (bases + asteroids)
 // is rendered; ships/projectiles arrive in later tasks. The client never
@@ -325,6 +326,9 @@ public partial class WorldRenderer
     // ShipRenderer: a match-end ShipGone arrived — the match is over even if no Ended snapshot has yet.
     public static void LatchMatchOver() => MatchOver = true;
 
+    // How the last match was won: by holding enough major stations, else because a side had no base left.
+    public bool WonByConquest { get; private set; }
+
     // The local player's team, set when their ship spawns (null until then). Read by
     // TargetMarkers to tell friend from foe.
     public byte? LocalTeam => _player.LocalTeam;
@@ -551,8 +555,8 @@ public partial class WorldRenderer
         {
             _lastEndedTick = tick;
             MatchOver = true;
-            if (Phase == MatchPhase.Active && winner <= 1)
-                StartFinale(loser: (byte)(1 - winner));
+            if (Phase == MatchPhase.Active && winner <= 1 && !MatchFinale.Active)
+                Finale.Wait(_sectorView.ViewSector);
         }
         else if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
             MatchOver = false; // a NEW match — not a stale Active snapshot behind an early latch
@@ -571,13 +575,19 @@ public partial class WorldRenderer
     // The camera's last shot of the match (MatchFinale); CameraRig poses from it while it is Active.
     public MatchFinale Finale { get; } = new();
 
-    private void StartFinale(byte loser)
+    // MsgMatchDecided: which base ended the match. Beats the Ended snapshot here or trails it by a frame or two.
+    public void NetMatchDecided(in MatchDecidedMessage m)
     {
-        if (_base.DestroyLastGarrison(loser) is not { } garrison)
+        ulong baseId = m.BaseId;
+        MatchOver = true;
+        WonByConquest = m.Conquest;
+        if (_base.Info(baseId) is not { } b || _base.SectorOf(baseId) is not { } sector)
             return; // never discovered: there is nothing to show, so the board opens at once
+        if (m.Destroyed)
+            _base.BlowUp(baseId); // its health frame may never come
         AbandonWarp(); // the finale owns the view now
-        Finale.Start(garrison.Pos, garrison.Radius, garrison.Sector, sameSector: garrison.Sector == _localSector);
-        SetViewSector(garrison.Sector);
+        Finale.Start(b.Node.GlobalPosition, _base.RadiusOf(baseId), sector, sameSector: sector == _localSector);
+        SetViewSector(sector);
     }
 
     private void TickFinale(double delta)

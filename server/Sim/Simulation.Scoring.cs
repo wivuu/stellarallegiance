@@ -38,6 +38,7 @@ public sealed partial class Simulation
         public int DroneKills;
         public int PigKills;
         public int BaseKills;
+        public int BaseCaptures;
     }
 
     // The ledger, keyed by client id. Rows are created lazily on the first thing a pilot does that
@@ -55,6 +56,11 @@ public sealed partial class Simulation
     public int GarrisonsDestroyed(byte team) => team < _teamGarrisonsDestroyed.Length ? _teamGarrisonsDestroyed[team] : 0;
 
     public int OutpostsDestroyed(byte team) => team < _teamOutpostsDestroyed.Length ? _teamOutpostsDestroyed[team] : 0;
+
+    // Enemy bases each team has taken (Simulation.CaptureBase), drones' included.
+    private readonly int[] _teamBasesCaptured = new int[World.MaxSupportedTeams];
+
+    public int BasesCaptured(byte team) => team < _teamBasesCaptured.Length ? _teamBasesCaptured[team] : 0;
 
     // Base kill credit, the ApplyDamage stamp's counterpart for structures. Keyed by the base's
     // STABLE Id, never its index: World.Bases grows mid-match (constructors complete) and the whole
@@ -186,7 +192,7 @@ public sealed partial class Simulation
         if (Phase != PhaseActive)
             return;
         var site = World.Bases[baseIndex];
-        bool garrison = IsWinConditionBase(site.BaseTypeId);
+        bool garrison = IsHeadquarters(site.BaseTypeId);
         byte taker = (byte)(site.Team == 0 ? 1 : 0);
         if (garrison)
             _teamGarrisonsDestroyed[taker]++;
@@ -206,6 +212,20 @@ public sealed partial class Simulation
         AddPoints(ks, kt, garrison ? _scoring.KillGarrison : _scoring.KillOutpost);
     }
 
+    // Score a base `by` just took. Called BEFORE the match can end, like ScoreBaseKill.
+    private void ScoreBaseCapture(ShipSim by)
+    {
+        if (Phase != PhaseActive)
+            return;
+        _teamBasesCaptured[by.Team]++;
+        Events.StatsChanged = true;
+        if (by.OwnerClientId < 0)
+            return;
+        var stats = PilotStatsFor(by.OwnerClientId);
+        stats.BaseCaptures++;
+        AddPoints(stats, by.Team, _scoring.CaptureBase);
+    }
+
     // Wipe the ledger for a fresh match. Called from StartMatch and ClearMatchResult — deliberately
     // NOT from ReturnToLobby, so the scoreboard still reads the finished match while everyone sits in
     // the lobby. Both callers zero TeamState.Score alongside it (StartMatch via World.SeedEconomy), so
@@ -216,6 +236,7 @@ public sealed partial class Simulation
         _baseLastHit.Clear();
         Array.Clear(_teamGarrisonsDestroyed, 0, _teamGarrisonsDestroyed.Length);
         Array.Clear(_teamOutpostsDestroyed, 0, _teamOutpostsDestroyed.Length);
+        Array.Clear(_teamBasesCaptured, 0, _teamBasesCaptured.Length);
         Events.StatsChanged = true;
     }
 

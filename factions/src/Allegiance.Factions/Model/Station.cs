@@ -12,10 +12,10 @@ public record Station : Buildable
     /// <summary>Size of the station's regenerating shield pool (0 = no shield).</summary>
     public double MaxShield { get; set; }
 
-    /// <summary>Armor regen rate, in points/second.</summary>
+    /// <summary>Hull points the station mends per second.</summary>
     public double ArmorRegen { get; set; }
 
-    /// <summary>Shield regen rate, in points/second.</summary>
+    /// <summary>Shield points per second, once the hull is whole.</summary>
     public double ShieldRegen { get; set; }
 
     /// <summary>Legacy Core sensor-range stat; fog-of-war instead uses vision-sphere-radius below.</summary>
@@ -52,10 +52,13 @@ public record Station : Buildable
     /// <summary>What kind of armor this station has: one of <see cref="Core.DefenseTypes"/>. Weapons that can damage bases scale by it (<see cref="DamageType"/>). Omitted = plain damage.</summary>
     public string? DefenseTypeArmor { get; set; }
 
-    /// <summary>What kind of shield this station has: one of <see cref="Core.DefenseTypes"/> (stations have no shields yet, so the runtime reads nothing from it).</summary>
+    /// <summary>What kind of shield this station has: one of <see cref="Core.DefenseTypes"/>. Omitted = plain damage.</summary>
     public string? DefenseTypeShield { get; set; }
 
-    /// <summary>Capability flags this station carries (e.g. start, restart, repair, capture, land).</summary>
+    /// <summary>
+    /// Capability flags this station carries. The runtime reads <c>start</c>, <c>restart</c>, <c>flag</c>,
+    /// <c>capture</c> and <c>ripcord</c> (stations.yaml says what each does).
+    /// </summary>
     public List<StationAbility> Abilities { get; set; } = new();
 
     /// <summary>Which asteroid kinds this station may be built on. Mirrors <c>aabmBuild</c>.</summary>

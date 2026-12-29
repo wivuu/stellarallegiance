@@ -49,6 +49,7 @@ public sealed partial class Simulation
         public bool Attacking;
         public bool BomberLost; // the bomber was shot down since the last think (KillPigCombat)
         public uint NextAttackTick;
+        public ulong TargetId; // the base the wave attacks
         public readonly Dictionary<uint, uint> ScoutedAt = []; // sector -> tick its last sweep finished
         public readonly Dictionary<ulong, (uint Sector, int PointsLeft)> Sweeps = []; // scout ShipId -> its sweep
     }
@@ -377,7 +378,7 @@ public sealed partial class Simulation
         st.BaseTypeId >= 0 && st.BuildRockClass != 255 && StationAvailableTo(ts, st);
 
     private bool IsForwardBase(byte baseType) =>
-        StationClassOfBaseType(baseType) == (byte)StationClassId.Garrison && !IsWinConditionBase(baseType);
+        StationClassOfBaseType(baseType) == (byte)StationClassId.Garrison && !IsHeadquarters(baseType);
 
     // Is a constructor of the team on its way to raise something in this sector?
     private bool AiBuildsIn(byte team, uint sector, HashSet<ulong> alsoClaimed) =>
@@ -655,7 +656,7 @@ public sealed partial class Simulation
         }
         AiPruneSweeps(cmd, free);
         int escorts = free.Count;
-        AiDefend(team, free, onlySiege: true); // losing the garrison loses the match, wave or no wave
+        AiDefend(team, free, onlySiege: true); // a base it can't do without comes first, wave or no wave
 
         if (AiPlanWave(team, cmd, garrison, escorts, tick) is World.BaseSite target)
         {
@@ -688,7 +689,9 @@ public sealed partial class Simulation
     {
         bool bomberLost = cmd.BomberLost;
         cmd.BomberLost = false;
-        var target = AiAttackTarget(team, garrison);
+        // A wave finishes what it started: a half-dead station mends once it is left alone.
+        var target = AiAttackTarget(team, garrison, cmd.Attacking ? cmd.TargetId : 0);
+        cmd.TargetId = target?.Id ?? 0;
         if (cmd.Attacking)
         {
             if (target is not null && !bomberLost)
@@ -717,11 +720,12 @@ public sealed partial class Simulation
     // new orders every few seconds, so ApplyPigCommandOrder doesn't announce those.
     private void AiTellTeam(byte team, string text) => Events.OrderDirectives.Add((team, AiCommanderName, text));
 
-    // A known enemy base: one the match is decided by if possible, then the nearest by gates.
-    private World.BaseSite? AiAttackTarget(byte team, World.BaseSite garrison)
+    // A known enemy base: `current` while it is one, else the nearest by gates that keeps its side in the match
+    // (they all have to go), its garrison first among equals. `garrison` is where our bomber launches.
+    private World.BaseSite? AiAttackTarget(byte team, World.BaseSite garrison, ulong current)
     {
         World.BaseSite? best = null;
-        (int rank, int hops, ulong id) bestKey = default;
+        (int rank, int hops, bool forward, ulong id) bestKey = default;
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
@@ -730,7 +734,9 @@ public sealed partial class Simulation
             int hops = World.SectorHops(garrison.SectorId, b.SectorId);
             if (hops < 0)
                 continue;
-            var key = (IsWinConditionBase(b.BaseTypeId) ? 0 : 1, hops, b.Id);
+            if (b.Id == current)
+                return b;
+            var key = (BaseDefOf(i) is { Respawn: true } ? 0 : 1, hops, !IsHeadquarters(b.BaseTypeId), b.Id);
             if (best is null || key.CompareTo(bestKey) < 0)
             {
                 best = b;
@@ -766,30 +772,36 @@ public sealed partial class Simulation
     }
 
     // Send the nearest free drones at enemies in a sector the team has something to lose in. Scouts only
-    // answer for a sector holding the garrison. onlySiege looks no further than bombers in that sector.
+    // answer for a sector holding a base the side can't do without: a garrison, or the last one it can respawn at.
+    // onlySiege looks no further than ships that destroy or capture bases in that sector.
     // Drones that got a target leave `free`.
     private void AiDefend(byte team, List<PigSlot> free, bool onlySiege)
     {
         if (free.Count == 0)
             return;
+        int respawns = 0;
+        for (int i = 0; i < World.Bases.Count; i++)
+            if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && BaseDefOf(i) is { Respawn: true })
+                respawns++;
         var threats = new List<(int rank, ulong id, ShipSim ship, bool atGarrison)>();
         foreach (var s in _order)
         {
             if (s.Team == team || !s.Alive || s.IsPod || !TeamRadarSees(team, s.ShipId))
                 continue;
+            bool siege = s.Class == FlightModel.ClassBomber || (HullDefFor(s).Roles & HullRoles.Capture) != 0;
             bool atGarrison = false,
                 holds = false;
             for (int i = 0; i < World.Bases.Count; i++)
                 if (World.Bases[i].Team == team && World.Bases[i].SectorId == s.SectorId && World.BaseHealth[i] > 0f)
                 {
                     holds = true;
-                    atGarrison |= IsWinConditionBase(World.Bases[i].BaseTypeId);
+                    atGarrison |= BaseDefOf(i) is { } def && (def.Headquarters || (def.Respawn && respawns == 1));
                 }
             holds |= _miners.Exists(m => m.Team == team && m.Ship?.SectorId == s.SectorId);
             holds |= _constructors.Exists(c => c.Team == team && c.Ship?.SectorId == s.SectorId);
-            if (!holds || (onlySiege && !(atGarrison && s.Class == FlightModel.ClassBomber)))
+            if (!holds || (onlySiege && !(atGarrison && siege)))
                 continue;
-            int rank = (s.Class == FlightModel.ClassBomber ? 0 : 2) + (atGarrison ? 0 : 1);
+            int rank = (siege ? 0 : 2) + (atGarrison ? 0 : 1);
             threats.Add((rank, s.ShipId, s, atGarrison));
         }
         threats.Sort((a, b) => (a.rank, a.id).CompareTo((b.rank, b.id)));
