@@ -48,8 +48,8 @@ static class CaptureTests
             );
             var stats = sim.MatchStats[1];
             check(
-                stats is { BaseCaptures: 1, Points: 100 } && sim.BasesCaptured(0) == 1 && sim.BasesCaptured(1) == 0,
-                "the capture scores 100 and counts for the team",
+                stats is { BaseCaptures: 1, Points: 1000 } && sim.BasesCaptured(0) == 1 && sim.BasesCaptured(1) == 0,
+                "the capture scores 1000 and counts for the team",
                 $"captures {stats.BaseCaptures}, points {stats.Points}, team {sim.BasesCaptured(0)}"
             );
 
@@ -141,14 +141,19 @@ static class CaptureTests
         // ---- Winning
         {
             var (sim, theirs) = Boot();
-            int outpost = Add(sim, 1, Outpost);
+            Add(sim, 1, Outpost);
+            int lab = Add(sim, 1, Supremacy);
             Take(sim, 1, 0, theirs);
-            check(sim.Phase == Simulation.PhaseActive, "losing the last garrison does not end the match", "it did");
-            Take(sim, 1, 0, outpost);
+            check(
+                sim.Phase == Simulation.PhaseActive,
+                "a side with only a Supremacy and an Outpost left plays on",
+                "it is out"
+            );
+            Take(sim, 1, 0, lab);
             check(
                 sim is { Phase: Simulation.PhaseEnded, Winner: 0 }
-                    && sim.Events.MatchDecided == (sim.World.Bases[outpost].Id, false, false),
-                "losing the last base to respawn at does",
+                    && sim.Events.MatchDecided == (sim.World.Bases[lab].Id, false, false),
+                "one with only an Outpost left is out",
                 $"phase {sim.Phase}, winner {sim.Winner}, decided {sim.Events.MatchDecided}"
             );
         }
@@ -220,6 +225,12 @@ static class CaptureTests
                 "the stock Hvy Troop Transport then takes it, with the techs an Expansion grants",
                 $"team {TeamOf(sim, station)}"
             );
+            var tiers = sim.Content.Bases.Where(d => d.Name is "Expansion Complex" or "Adv Expansion Complex").ToList();
+            check(
+                tiers.Count == 2 && tiers.All(d => d.Major),
+                "both Expansions are major stations: a side with one left is still in the match",
+                string.Join(", ", tiers.Select(d => $"{d.Name} {d.Major}"))
+            );
         }
 
         (Simulation sim, int theirs) Boot(bool captures = true, bool fog = false, string[]? techs = null)
@@ -254,7 +265,8 @@ static class CaptureTests
         return sim.World.Bases.Count - 1;
     }
 
-    private static void KeepAlive(Simulation sim, byte team) => Add(sim, team, Outpost);
+    // A major station, so the side is still in the match without its garrison.
+    private static void KeepAlive(Simulation sim, byte team) => Add(sim, team, Supremacy);
 
     private static Simulation.ShipSim Fly(Simulation sim, int client, byte team, ulong from = 0)
     {

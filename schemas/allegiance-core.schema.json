@@ -1693,7 +1693,7 @@
               ],
               "description": "Capability flags a station can carry. Mirrors StationAbilityBitMask (igc.h:743-758)."
             },
-            "description": "Capability flags this station carries. The runtime reads start, restart, flag, capture and ripcord (stations.yaml says what each does)."
+            "description": "Capability flags this station carries. The runtime reads start, flag, capture and ripcord (stations.yaml says what each does)."
           },
           "buildable-on": {
             "type": "array",

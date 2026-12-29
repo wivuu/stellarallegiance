@@ -803,7 +803,7 @@ public partial class Scoreboard : Control
         // Win reason, stated when there IS a winner — never on a board with no result to explain
         // (before the first match of a session, where the winner byte is still 255).
         string where = $"{MapName().ToUpperInvariant()} · {(_net.CurrentMap?.Mode ?? "CONQUEST").ToUpperInvariant()}";
-        string reason = _resultConquest ? "MAJOR STATIONS HELD" : "ENEMY HAS NO BASE LEFT";
+        string reason = _resultConquest ? "MAJOR STATIONS HELD" : "ENEMY HAS NO MAJOR STATION LEFT";
         left.AddChild(
             RosterCells
                 .Mono(winner is 0 or 1 ? $"{reason} · {where}" : where, DesignTokens.Text2)

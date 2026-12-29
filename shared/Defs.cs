@@ -790,7 +790,7 @@ namespace StellarAllegiance.Shared
         public string ModelName = "";
 
         // The home base a team starts the match with (the station's `start` ability, garrisons only):
-        // constructors and miners launch from here. Losing it does not lose the match, see Respawn.
+        // constructors and miners launch from here. Losing it does not lose the match, see Major.
         public bool Headquarters;
 
         // The asteroid class a constructor may build this base on (RockClass byte). Only meaningful
@@ -822,8 +822,7 @@ namespace StellarAllegiance.Shared
         // ---- Station shields and capture (rules: Simulation.Stations.cs) -------------------------
         public float MaxShield; // 0 = no shield, which counts as one that is down
 
-        public bool Respawn; // `restart` ability: a team is out of the match without one of these
-        public bool Major; // `flag` ability: counts toward the share of bases that wins a conquest game
+        public bool Major; // `flag` ability: a team without one is out, and a share of them wins a conquest game
         public bool Capturable; // `capture` ability: a hull with HullRoles.Capture can take it
 
         [WireIgnore]

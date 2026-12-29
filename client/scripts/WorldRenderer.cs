@@ -326,7 +326,7 @@ public partial class WorldRenderer
     // ShipRenderer: a match-end ShipGone arrived — the match is over even if no Ended snapshot has yet.
     public static void LatchMatchOver() => MatchOver = true;
 
-    // How the last match was won: by holding enough major stations, else because a side had no base left.
+    // How the last match was won: by holding enough major stations, else because a side had none left.
     public bool WonByConquest { get; private set; }
 
     // The local player's team, set when their ship spawns (null until then). Read by
@@ -378,7 +378,7 @@ public partial class WorldRenderer
         if (home == _localSector)
             return;
         _localSector = home;
-        ApplySectorEnv(home);
+        ApplySectorEnv(ViewSector); // not `home`: the finale or the F3 map may be showing another sector
         RefreshSectorVisibility();
     }
 

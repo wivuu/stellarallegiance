@@ -55,9 +55,9 @@ For a raw run outside Aspire (perf/benchmark measurements, or just this project)
 - **AI commanders** — while AI drones are on (`SIM_PIGS=1` or `/pigs on` in chat), the AI commands any
   team without players. `SIM_AI_COMMANDERS=1` / `--ai-commanders` gives it every team: players then only
   fly. The host can switch that live with `/aicommanders on|off`.
-- **Conquest** — by default a side loses when it has no base left to respawn at. `stations.conquest-percent` in
+- **Conquest** — a side loses when it has no major station left (Outposts are not major). `stations.conquest-percent` in
   `world.yaml`, or the host's `/conquest 51..100|off` in chat, also ends the match when a side holds that share of all
-  major stations (garrisons and tech bases).
+  major stations (garrisons and tech bases). Off by default.
 - **World seed** — the base/asteroid/aleph layout is deterministic in a seed. **By default the seed is
   random per match** (rolled fresh at each match start, even on the same map — so players explore
   rather than memorize). Pin it with `SIM_SEED` / `--seed N` (flag wins over env) to reproduce an

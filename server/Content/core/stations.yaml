@@ -24,11 +24,11 @@
 #
 # abilities the game reads:
 #   start    the home base: constructors and miners launch from it (garrisons)
-#   restart  a side with one of these left is still in the match (every base but the Teleport Receiver)
-#   flag     counts toward the share of bases that wins a conquest game (all but Outposts and the Teleport Receiver)
+#   flag     a major base: a side with none left is out of the match, and a set share of them wins a conquest game
+#            (all but Outposts and the Teleport Receiver)
 #   capture  an enemy hull with `can-capture` (hulls.yaml) takes this base by docking while its shield is down
 #   ripcord  ships can jump to it
-# land and repair say what Allegiance says; whether ships dock follows from `class`.
+# restart, land and repair say what Allegiance says; whether ships dock follows from `class`.
 stations:
   - id: garrison
     name: Garrison
@@ -79,7 +79,7 @@ stations:
   # base (projected to a BaseDef, streamed, spawnable); model-name binds ic_outpost.glb (server collision +
   # client mesh). build-on-rock-class gates which asteroid a constructor may raise it on (Regolith =
   # the common class, so an outpost is always possible). Its side stays in the match while one stands, but it
-  # doesn't count toward a conquest win (no `flag`). Reinforce it in place to Outpost (Hvy) by researching
+  # doesn't keep its side in the match (no `flag`). Reinforce it in place to Outpost (Hvy) by researching
   # dev-upgrade-outpost at the base (upgrade-scope: single) — successor-station-id names that tier.
   - id: outpost
     name: Outpost

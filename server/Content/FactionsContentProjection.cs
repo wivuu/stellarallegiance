@@ -830,7 +830,6 @@ public static class FactionsContentProjection
             MaxShield = (float)s.MaxShield,
             HullRegen = (float)s.ArmorRegen,
             ShieldRegen = (float)s.ShieldRegen,
-            Respawn = s.Abilities.Contains(Factions.StationAbility.Restart),
             Major = s.Abilities.Contains(Factions.StationAbility.Flag),
             Capturable = s.Abilities.Contains(Factions.StationAbility.Capture),
             RipcordMult = RipcordMult(

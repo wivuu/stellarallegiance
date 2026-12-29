@@ -1216,7 +1216,7 @@ Allegiance's station rules, all in `Simulation.Stations.cs`. A station's **shiel
 
 **Capture**: a hull with the `can-capture` ability (`HullRoles.Capture`) that flies through a dock door of an enemy station with the `capture` ability, while its shield is under 10%, takes it. Iron's is the Hvy Troop Transport. The station keeps half the hull it had and gets 7 s worth of shield. Launching, docking, ripcord, orders, miners, fog and AI all read `BaseSite.Team`, so they follow by themselves; research and drones under way inside, and the station's techs, are handed over (`CaptureBase`). The old owner keeps its techs, and drones already launched.
 
-**Winning**: a side is out when it has no `restart` station left (garrisons, outposts and the tech bases; not the Teleport Receiver). In a **conquest** game a side also wins by holding a set share of all `flag` (major) stations: garrisons and tech bases. Off by default; `conquest-percent` in `world.yaml`, or the host's `/conquest 51..100|off`.
+**Winning**: a side is out when it has no **major** station left: one with the `flag` ability, so garrisons and tech bases. Outposts and Teleport Receivers don't keep it in, even though pilots could still launch from an Outpost. In a **conquest** game a side also wins by holding a set share of all major stations. Off by default (at 100% it repeats the rule above); `conquest-percent` in `world.yaml`, or the host's `/conquest 51..100|off`.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Stations.cs` — damage, repair, `StationCanBeCapturedBy`, `DoorsOpenTo`, `CaptureBase`, `SettleMatch`

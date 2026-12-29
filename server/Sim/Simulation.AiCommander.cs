@@ -736,7 +736,7 @@ public sealed partial class Simulation
                 continue;
             if (b.Id == current)
                 return b;
-            var key = (BaseDefOf(i) is { Respawn: true } ? 0 : 1, hops, !IsHeadquarters(b.BaseTypeId), b.Id);
+            var key = (BaseDefOf(i) is { Major: true } ? 0 : 1, hops, !IsHeadquarters(b.BaseTypeId), b.Id);
             if (best is null || key.CompareTo(bestKey) < 0)
             {
                 best = b;
@@ -772,17 +772,14 @@ public sealed partial class Simulation
     }
 
     // Send the nearest free drones at enemies in a sector the team has something to lose in. Scouts only
-    // answer for a sector holding a base the side can't do without: a garrison, or the last one it can respawn at.
+    // answer for a sector holding a base the side can't do without: a garrison, or its last major station.
     // onlySiege looks no further than ships that destroy or capture bases in that sector.
     // Drones that got a target leave `free`.
     private void AiDefend(byte team, List<PigSlot> free, bool onlySiege)
     {
         if (free.Count == 0)
             return;
-        int respawns = 0;
-        for (int i = 0; i < World.Bases.Count; i++)
-            if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && BaseDefOf(i) is { Respawn: true })
-                respawns++;
+        bool lastMajor = MajorStationsOf(team) == 1;
         var threats = new List<(int rank, ulong id, ShipSim ship, bool atGarrison)>();
         foreach (var s in _order)
         {
@@ -795,7 +792,7 @@ public sealed partial class Simulation
                 if (World.Bases[i].Team == team && World.Bases[i].SectorId == s.SectorId && World.BaseHealth[i] > 0f)
                 {
                     holds = true;
-                    atGarrison |= BaseDefOf(i) is { } def && (def.Headquarters || (def.Respawn && respawns == 1));
+                    atGarrison |= BaseDefOf(i) is { } def && (def.Headquarters || (def.Major && lastMajor));
                 }
             holds |= _miners.Exists(m => m.Team == team && m.Ship?.SectorId == s.SectorId);
             holds |= _constructors.Exists(c => c.Team == team && c.Ship?.SectorId == s.SectorId);
