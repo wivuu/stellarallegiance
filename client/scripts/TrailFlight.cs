@@ -19,7 +19,7 @@ public partial class TrailFlight : Node3D
     public float BoostSeconds = float.MaxValue; // when the boost is let go
     public float Cloak; // 0..1, as another player sees it
     public AlephView? Gate; // fly into this one, from GateFrom units away
-    public float GateFrom = 700f;
+    public float GateFrom = 400f;
 
     private readonly List<(Node3D Ship, EngineGlow Glow, Vector3 Slot)> _ships = [];
     private readonly List<MissileView> _missiles = [];

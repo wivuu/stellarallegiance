@@ -50,7 +50,7 @@ using StellarAllegiance.Shared;
 //                        --fx-view=side|chase|first|tail --fx-dist=45 --fx-turn=degrees per second
 //                        --fx-speed=247 --fx-boost=seconds until the boost is let go --fx-cloak=0..1
 //                        --fx-count=1 (ships in formation) --fx-gate=blue|brown (they fly into a warp gate,
-//                        from --fx-from=700 units away)
+//                        from --fx-from=400 units away)
 //   --fx=shield          no blast: three ships take fire on their shields and one of them loses it, with
 //                        --fx-model=ic_fighter --fx-length=5.5 for the middle one, --fx-break=1 (seconds until
 //                        its shield breaks) and --fx-view=inside to watch from its cockpit
@@ -476,7 +476,7 @@ public partial class FxShowcase : Node3D
             Distance = Number("--fx-dist", 45f),
             BoostSeconds = Number("--fx-boost", float.MaxValue),
             Cloak = Number("--fx-cloak", 0f),
-            GateFrom = Number("--fx-from", 700f),
+            GateFrom = Number("--fx-from", 400f),
         };
         if (_args.TryGetValue("--fx-gate", out string? style))
         {
