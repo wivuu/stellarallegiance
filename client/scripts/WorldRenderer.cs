@@ -378,7 +378,7 @@ public partial class WorldRenderer
         if (home == _localSector)
             return;
         _localSector = home;
-        ApplySectorEnv(home);
+        ApplySectorEnv(ViewSector); // not `home`: the finale or the F3 map may be showing another sector
         RefreshSectorVisibility();
     }
 

@@ -29,7 +29,7 @@
 //       steers (low turn-rate) onto an off-boresight target and hits it.
 //   19. Salvo: a rack with a launch count fires that many rounds at once, fanned out, and what is left of a
 //       magazine that has fewer.
-//   19b. A Frigate brings down a garrison with its four Tactical Nukes, and its chaff comes out behind the hull.
+//   19b. A Frigate brings down an unshielded garrison with its four Tactical Nukes, and its chaff comes out behind the hull.
 //   20. Shot down: enemy fire takes a missile's hit points and sets it off where it is; its own side's shots pass it.
 //   21. Enemy missiles that meet destroy each other; two of the same side fly on.
 //   18. SRM Dumbfire is non-siege: never locks a base lock id, and an unlocked launch at a base
@@ -1599,7 +1599,7 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
     }
     Check(
         rounds == 4 && before <= rounds * nuke.Damage && world.BaseHealth[enemy] <= 0f,
-        $"one Frigate's four nukes ({nuke.Damage} each) bring down a garrison of {before}",
+        $"one Frigate's four nukes ({nuke.Damage} each) bring down an unshielded garrison of {before}",
         $"garrison {before} -> {world.BaseHealth[enemy]} after {rounds - frigate.MissileAmmo} of {rounds} nukes"
     );
 }
