@@ -613,7 +613,8 @@ public sealed class FrameApplier
                     s.TurretWeaponIds,
                     s.EquipmentIds,
                     s.ProbeCargoId,
-                    s.MineCargoId
+                    s.MineCargoId,
+                    s.ChaffCargoId
                 )
             );
         }

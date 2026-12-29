@@ -45,7 +45,7 @@ public sealed class LoadoutState
     private readonly Dictionary<byte, Dictionary<byte, uint>> _turretOverrides = new();
 
     // Turret guns are CREW-SERVED, not hold cargo: they are exempt from the hull's payload-capacity
-    // budget (the Devastator ships 12/12 full before a single station is counted). One switch so the
+    // budget (the Devastator ships 14/14 full before a single station is counted). One switch so the
     // decision is reversible in one line — PayloadUsed is the only reader.
     public const bool TurretGunsCountTowardPayload = false;
 

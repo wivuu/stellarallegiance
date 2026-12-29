@@ -109,7 +109,7 @@ shields:
     required-capabilities: [base]
     required-techs: [med-shield-3]
 
-  # ---- Lrg Shield 1/2/3 (ids 6-8) — capital shields (Devastator). IGC regen/max 30/3000, 35/3750,
+  # ---- Lrg Shield 1/2/3 (ids 6-8) — the capital ships' shields. IGC regen/max 30/3000, 35/3750,
   # 40/4687. Tier 1 needs a Shipyard; tier 2/3 research there. ----
   - id: lrg-shield-1
     name: Lrg Shield 1

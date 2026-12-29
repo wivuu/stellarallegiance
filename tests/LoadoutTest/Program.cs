@@ -424,6 +424,25 @@ Simulation.ShipSim Spawn(
         $"mine hold accepted (locked {locked.MineAmmo}/{locked.MineCargoId}, both {both.MineAmmo}/{both.MineCargoId})"
     );
 
+    // A dispenser with a family fits only a hull whose own list has it.
+    ShipClassDef hull = null!;
+    byte MinesAboard(uint family, uint accepts)
+    {
+        var picky = BootSim(88, "mine-pack-1");
+        picky.Content.Weapons.First(w => w.CargoId == pack).FamilyBit = family;
+        hull = picky.Content.Ships.First(d => d.ClassId == FlightModel.ClassScout);
+        hull.AcceptMask = accepts;
+        return Spawn(picky, 1, team: 0, cls: FlightModel.ClassScout, cargo: [(pack, 1)]).MineCargoId == pack
+            ? (byte)1
+            : (byte)0;
+    }
+    uint free = 1u << 31;
+    Check(
+        (MinesAboard(0, 0), MinesAboard(free, free), MinesAboard(free, 1), MinesAboard(free, 0)) == (1, 1, 0, 0),
+        "a dispenser with a mount family loads only on a hull that lists it; one without fits every hull",
+        "the dispenser family rule let the wrong hull load it"
+    );
+
     var sim = BootSim(87, "bomber", "fighter-bomber");
     var bomber = Spawn(sim, 1, team: 0, cls: FlightModel.ClassBomber);
     var strike = Spawn(sim, 2, team: 0, cls: 11);
@@ -484,32 +503,43 @@ Simulation.ShipSim Spawn(
         ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic",
         ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
-        ["Devastator W0"] = "PW AutoCan 1, Rail Gun",
-        ["Devastator W1"] = "PW AutoCan 1", // W1-W3 start empty
-        ["Devastator W2"] = "PW AutoCan 1",
-        ["Devastator W3"] = "PW AutoCan 1",
-        ["Devastator T0"] = "PW AutoCan 1",
-        ["Devastator T1"] = "PW AutoCan 1",
-        ["Devastator T2"] = "PW AutoCan 1",
-        ["Devastator T3"] = "PW AutoCan 1",
+        ["Devastator W0"] = "PW AutoCan 1, Rail Gun, SkyCap 1, LongTom, SkyRip",
+        ["Devastator T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Devastator T2"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Devastator T3"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Adv Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
         ["Adv Scout W1"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1",
         ["Gunship W2"] = "PW Gat Gun 1, EW Disruptor 1, PW Mini-AC 1",
         ["Gunship W4"] = "MRM Seeker 1, SRM Quickfire 1",
-        ["Gunship T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
-        ["Gunship T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Gunship T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
+        ["Gunship T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
         ["Hvy Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Hvy Bomber W1"] = "PW AutoCan 1",
         ["Hvy Bomber W2"] = "PW AutoCan 1",
         ["Hvy Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Hvy Bomber W4"] = "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator",
-        ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
-        ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
+        ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
         ["Fighter/Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W1"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W2"] =
             "MRM Seeker 1, SRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, XRM Anti-Base 1, SRM Seismic",
+        ["Frigate W0"] = "SkyCap 1, LongTom",
+        ["Frigate W1"] =
+            "LRM 2-Side Resonator, LRM 1-Side Resonator, LRM Killer Swarm 1, XRM Hunter Killer 1, XRM Cruise Missile 1, XRM Torpedo 1, MRM Seismic, SRM Tactical Nuke 1",
+        ["Frigate T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Frigate T2"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Assault Ship W2"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Assault Ship W3"] = "LRM 2-Side Resonator, LRM 1-Side Resonator",
+        ["Assault Ship T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Assault Ship T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Cruiser W0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Cruiser W1"] =
+            "LRM 2-Side Resonator, LRM 1-Side Resonator, LRM Killer Swarm 1, XRM Hunter Killer 1, XRM Cruise Missile 1, XRM Torpedo 1, MRM Seismic, SRM Tactical Nuke 1",
+        ["Cruiser T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Cruiser T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Cruiser T2"] = "PW AutoCan 1, SkyCap 1, LongTom",
     };
     var later = content.Weapons.Select(w => w.SucceededByWeaponId).ToHashSet();
     var tier1 = content.Weapons.Where(w => !later.Contains(w.WeaponId)).ToList();
@@ -575,6 +605,59 @@ Simulation.ShipSim Spawn(
         scout.MountWeaponIds is [9u, 5u],
         "with no `accepts` a Scout takes a Mini-Gun and an Anti-Base rack",
         $"an unrestricted Scout refused them ([{string.Join(",", scout.MountWeaponIds ?? [])}])"
+    );
+}
+
+// ---- 4d. Capital ships: heavy racks, and the Hvy Counter that only they carry ---------------------
+{
+    const byte frigate = 30,
+        cruiser = 32;
+    const uint counter = 3,
+        hvyCounter = 25;
+    Simulation YardSim(params string[] techs)
+    {
+        var sim = BootSim(88, ["shipyard-1", "shipyard-dry", "medium-class", "heavy-class", .. techs]);
+        sim.World.CreateBase(0, 3, sim.World.Bases.First(b => b.Team == 0).SectorId, new Vec3(0f, 3000f, 0f));
+        return sim;
+    }
+    Simulation.ShipSim Load(Simulation sim, byte cls, params (uint cargoId, byte count)[] cargo) =>
+        Spawn(sim, 1, team: 0, cls: cls, cargo: cargo);
+
+    var sim = YardSim();
+    var stock = Load(sim, frigate);
+    Check(
+        stock is { ChaffAmmo: 16, ChaffWeaponId: 97, ChaffCargoId: hvyCounter } && sim.HasLoadoutRow(stock),
+        "a Frigate launches with 16 Hvy Counters, and its loadout row says which chaff it is",
+        $"Frigate chaff wrong (ammo {stock.ChaffAmmo}, weapon {stock.ChaffWeaponId}, cargo {stock.ChaffCargoId}, row {sim.HasLoadoutRow(stock)})"
+    );
+    var better = Load(YardSim("hvy-counter-2"), frigate);
+    var light = Load(YardSim(), frigate, (counter, 1));
+    Check(
+        better.ChaffWeaponId == 98 && light is { ChaffAmmo: 8, ChaffWeaponId: 6, ChaffCargoId: counter },
+        "research upgrades Hvy Counters, and a Frigate can load plain Counters instead",
+        $"chaff wrong (researched {better.ChaffWeaponId}, plain {light.ChaffAmmo} of {light.ChaffWeaponId})"
+    );
+    var both = Load(YardSim(), frigate, (counter, 1), (hvyCounter, 1));
+    var scout = Load(YardSim(), FlightModel.ClassScout, (hvyCounter, 1));
+    Check(
+        both is { ChaffAmmo: 16, ChaffCargoId: hvyCounter } && scout is { ChaffAmmo: 8, ChaffCargoId: counter },
+        "both kinds of chaff at once, or Hvy Counters on a Scout, revert the hold to the authored one",
+        $"chaff hold accepted (both {both.ChaffAmmo}/{both.ChaffCargoId}, scout {scout.ChaffAmmo}/{scout.ChaffCargoId})"
+    );
+
+    // Rounds per rack: the Cruiser's magazine is twice the Frigate's. IGC's counts x2, like the Bomber's.
+    var frigateDef = sim.Content.Ships.First(s => s.ClassId == frigate);
+    var cruiserDef = sim.Content.Ships.First(s => s.ClassId == cruiser);
+    string rounds = string.Join(
+        " ",
+        new uint[] { 95, 90, 87, 92, 94, 85, 49 }
+            .Select(id => sim.Content.Weapons.First(w => w.WeaponId == id))
+            .Select(w => $"{frigateDef.MagazineOf(w)}/{cruiserDef.MagazineOf(w)}")
+    );
+    Check(
+        rounds == "4/8 4/8 5/10 5/10 8/16 26/50 1/1" && stock.MissileAmmo == 4,
+        "Frigate/Cruiser racks: 4/8 nukes or cruise missiles, 5/10 Hunter Killers or torpedoes, 8/16 seismics, 26/50 swarm missiles, 1/1 resonator",
+        $"rounds wrong ({rounds}; a stock Frigate has {stock.MissileAmmo})"
     );
 }
 

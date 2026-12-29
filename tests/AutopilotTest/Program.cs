@@ -753,6 +753,9 @@ foreach (
             ("Bomber", GarrisonType, "garrison"),
             ("Bomber", ShipyardType, "shipyard"),
             ("Devastator", ShipyardType, "shipyard"),
+            ("Frigate", ShipyardType, "shipyard"),
+            ("Assault Ship", ShipyardType, "shipyard"),
+            ("Cruiser", ShipyardType, "shipyard"),
         }
     )
     {
@@ -766,9 +769,52 @@ foreach (
         );
     }
 
+    // Launching: every capital ship flies out of the shipyard at full throttle without touching it.
+    foreach (string hull in new[] { "Devastator", "Frigate", "Assault Ship", "Cruiser" })
+    {
+        var content = ContentLoader.Load(stockPath, worldPath);
+        var def = content.Ships.First(s => s.Name == hull);
+        var world = new World(78, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships, content.Bases);
+        var sim = new Simulation(world, content)
+        {
+            PigsEnabled = false,
+            MinersEnabled = false,
+            FogEnabled = false,
+        };
+        sim.StartMatch();
+        world.TeamStates[0].UnlockedClasses.Add(def.ClassId);
+        world.TeamStates[0].Credits = 100000;
+        ulong yard = world.CreateBase(0, ShipyardType, EmptySector, default);
+        sim.EnqueueJoin(1, 0, def.ClassId, Array.Empty<(uint, byte)>(), yard);
+        sim.Step();
+        var ship = sim.Ships.First(s => s.OwnerClientId == 1);
+        float hullAtLaunch = ship.Health,
+            shield = ship.Shield,
+            start = ship.State.Pos.Length(),
+            yardHull = world.BaseHealth[^1];
+        bool steady = true;
+        for (int t = 0; t < 10 * 30; t++)
+        {
+            float speed = ship.State.Vel.Length();
+            ship.HeldInput = new ShipInputState { Thrust = 1f };
+            sim.Step();
+            steady &= ship.State.Vel.Length() >= speed - 0.5f;
+        }
+        Check(
+            ship.Alive
+                && steady
+                && ship.Health == hullAtLaunch
+                && ship.Shield >= shield
+                && world.BaseHealth[^1] == yardHull
+                && ship.State.Pos.Length() > start + 200f,
+            $"the {hull} launches from the shipyard and flies clear without hitting it",
+            $"{hull} launch wrong (alive {ship.Alive}, steady {steady}, hull {hullAtLaunch} -> {ship.Health}, from {start} u to {ship.State.Pos.Length()} u)"
+        );
+    }
+
     // A rock on the straight line to the shipyard's capital entrance: avoidance turns the nose away from
     // the door, and the turn-before-thrust rule must not read that as "not facing yet" and stall.
-    foreach (string hull in new[] { "Bomber", "Devastator" })
+    foreach (string hull in new[] { "Bomber", "Devastator", "Frigate", "Assault Ship", "Cruiser" })
     {
         int ticks = TicksToDock(hull, ShipyardType, new Vec3(500f, 3f, 0f), rockAt: new Vec3(330f, 11f, 0f));
         Check(
