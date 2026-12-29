@@ -23,7 +23,7 @@
 #
 # mount-family is the IGC magazine part mask with a name: mrm-rack 0x1 (Seeker and Quickfire share it),
 # anti-base-rack 0x4, dumbfire-rack 0x80. A hull's `accepts` lists the families its racks take (hulls.yaml), so
-# only the Bomber carries the SRM Anti-Base. Dispensers have none: they are fed from the hold, not mounted.
+# only the bombers carry the SRM Anti-Base. Dispensers have none: they are fed from the hold, not mounted.
 launchers:
   # ---- MRM Seeker 1/2/3 (weapon-ids 3/18/19) ----
   - id: seeker-rack-1
@@ -433,5 +433,123 @@ launchers:
   # ---- Expansion (#139, ac_20.igc) ----
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # ---- LRM Hunter 1/2/3 (weapon-ids 71/72/73) — IGC mask 0x2: the stealth hulls, bombers and the Gunship. Six is IGC's
+  # Bomber load; the smaller hulls' magazine-capacity (hulls.yaml) cuts it to two to four. ----
+  - id: hunter-rack-1
+    name: LRM Hunter 1
+    slot: magazine
+    mass: 4
+    mount-family: hunter-rack
+    amount: 6
+    expendable-id: lrm-hunter-1
+    weapon-id: 71
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    obsoleted-by-techs: [hunter-2]
+    successor-part-id: hunter-rack-2
+  - id: hunter-rack-2
+    name: LRM Hunter 2
+    slot: magazine
+    mass: 4
+    mount-family: hunter-rack
+    amount: 6
+    expendable-id: lrm-hunter-2
+    weapon-id: 72
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hunter-2]
+    obsoleted-by-techs: [hunter-3]
+    successor-part-id: hunter-rack-3
+  - id: hunter-rack-3
+    name: LRM Hunter 3
+    slot: magazine
+    mass: 4
+    mount-family: hunter-rack
+    amount: 6
+    expendable-id: lrm-hunter-3
+    weapon-id: 73
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hunter-3]
+  # ---- LRM Killer 1/2 (weapon-ids 74/75) — IGC mask 0x100: the same ships. ----
+  - id: killer-rack-1
+    name: LRM Killer 1
+    slot: magazine
+    mass: 4
+    mount-family: killer-rack
+    amount: 6
+    expendable-id: lrm-killer-1
+    weapon-id: 74
+    fire-interval-ticks: 45
+    required-capabilities: [base]
+    required-techs: [killer-1]
+    obsoleted-by-techs: [killer-2]
+    successor-part-id: killer-rack-2
+  - id: killer-rack-2
+    name: LRM Killer 2
+    slot: magazine
+    mass: 4
+    mount-family: killer-rack
+    amount: 6
+    expendable-id: lrm-killer-2
+    weapon-id: 75
+    fire-interval-ticks: 45
+    required-capabilities: [base]
+    required-techs: [killer-2]
+  # EMP Mine dispensers (IGC mask 0x1000): only a hull that accepts emp-mine carries them, the Scouts and the stealth
+  # fighters.
+  - id: emp-mine-dispenser-1
+    name: EMP Mine Dispenser
+    slot: dispenser
+    mass: 0
+    amount: 1
+    mount-family: emp-mine
+    expendable-id: emp-mine-1
+    weapon-id: 76
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [emp-mine-1]
+    obsoleted-by-techs: [emp-mine-2]
+    successor-part-id: emp-mine-dispenser-2
+  - id: emp-mine-dispenser-2
+    name: EMP Mine Dispenser 2
+    slot: dispenser
+    mass: 0
+    amount: 1
+    mount-family: emp-mine
+    expendable-id: emp-mine-2
+    weapon-id: 77
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [emp-mine-2]
+  # What the layer drones set down (drones.yaml). Their expendables have no cargo-id, so no pilot can load one.
+  - id: tower-ac-dispenser
+    name: Tower AC
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: tower-ac
+    weapon-id: 78
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+  - id: tower-sc-dispenser
+    name: Tower SC
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: tower-sc
+    weapon-id: 79
+    fire-interval-ticks: 150
+    required-capabilities: [base]
+    required-techs: [tower-sc]
+  - id: caltrop-dispenser
+    name: Caltrop Mine
+    slot: dispenser
+    mass: 0
+    amount: 1
+    expendable-id: caltrop-mine
+    weapon-id: 106
+    fire-interval-ticks: 150
+    required-capabilities: [base]
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----

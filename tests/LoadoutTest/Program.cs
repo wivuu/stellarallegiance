@@ -500,7 +500,7 @@ Simulation.ShipSim Spawn(
         ["Bomber W1"] = "PW AutoCan 1",
         ["Bomber W2"] = "PW AutoCan 1",
         ["Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic",
+        ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic, LRM Hunter 1, LRM Killer 1",
         ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Devastator W0"] = "PW AutoCan 1, Rail Gun",
@@ -514,14 +514,15 @@ Simulation.ShipSim Spawn(
         ["Adv Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
         ["Adv Scout W1"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1",
         ["Gunship W2"] = "PW Gat Gun 1, EW Disruptor 1, PW Mini-AC 1",
-        ["Gunship W4"] = "MRM Seeker 1, SRM Quickfire 1",
+        ["Gunship W4"] = "MRM Seeker 1, SRM Quickfire 1, LRM Hunter 1, LRM Killer 1",
         ["Gunship T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Gunship T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Hvy Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Hvy Bomber W1"] = "PW AutoCan 1",
         ["Hvy Bomber W2"] = "PW AutoCan 1",
         ["Hvy Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Hvy Bomber W4"] = "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator",
+        ["Hvy Bomber W4"] =
+            "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator, LRM Hunter 1, LRM Killer 1",
         ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Fighter/Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
@@ -529,6 +530,15 @@ Simulation.ShipSim Spawn(
         ["Fighter/Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W2"] =
             "MRM Seeker 1, SRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, XRM Anti-Base 1, SRM Seismic",
+        ["Stealth Fighter W0"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Stealth Fighter W1"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Stealth Fighter W2"] = "MRM Seeker 1, SRM Quickfire 1, LRM Hunter 1, LRM Killer 1",
+        ["Adv Stl Fighter W0"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Adv Stl Fighter W1"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Adv Stl Fighter W2"] = "MRM Seeker 1, SRM Quickfire 1, LRM Hunter 1, LRM Killer 1",
+        ["Stealth Bomber W0"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Stealth Bomber W1"] = "EW Sniper 1, EW Utl Cannon 1",
+        ["Stealth Bomber W2"] = "SRM Anti-Base 1, SRM Seismic, LRM Hunter 1, LRM Killer 1",
     };
     var later = content.Weapons.Select(w => w.SucceededByWeaponId).ToHashSet();
     var tier1 = content.Weapons.Where(w => !later.Contains(w.WeaponId)).ToList();

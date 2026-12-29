@@ -1,0 +1,43 @@
+# Drones — the AI ships the commander buys in the Build tab, besides the miner and the constructor (their hulls in
+# hulls.yaml are all there is to those). An entry is what is bought: the price, the build time in the base's queue and the
+# techs it needs. hull-id is the ship it flies, whose class-id makes it a drone hull: no pilot can launch it.
+# A drone can be bought at every base its hull can launch from (launch-station-classes).
+#
+# pilot: what it does once it is out.
+#   layer   - lays its deployed-expendable-id (a mine or probe that a launcher in launchers.yaml carries) where the
+#             commander orders it, and is used up.
+#   carrier - a mobile repair and ripcord point.
+# The Build tab lists them in this order, and an entry's position is its number on the wire.
+#
+# Prices are IGC ×0.06, like research. Build times are IGC's 90 s in the proportion the stations have (120 s -> 50).
+drones:
+  # ---- Tactical (#140, ac_20.igc) ----
+  # Both towers and the minefield can be had from the start except the Tower SC, which the Tactical researches.
+  - id: tower-ac-layer
+    name: Tower AC Layer
+    description: "Sets down a tower that fires an AutoCannon at every enemy ship in reach. One use."
+    price: 60
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: tower-layer
+    deployed-expendable-id: tower-ac
+    required-capabilities: [base]
+  - id: tower-sc-layer
+    name: Tower SC Layer
+    description: "Sets down a tower with a SkyCap: slower than the AutoCannon, but its shots burst and fly twice as fast. One use."
+    price: 90
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: tower-layer
+    deployed-expendable-id: tower-sc
+    required-capabilities: [base]
+    required-techs: [tower-sc]
+  - id: caltrop-layer-drone
+    name: Caltrop Layer
+    description: "Lays a large minefield that lasts ten minutes. Made for closing a gate. One use."
+    price: 90
+    build-time-seconds: 38
+    pilot: layer
+    hull-id: caltrop-layer
+    deployed-expendable-id: caltrop-mine
+    required-capabilities: [base]

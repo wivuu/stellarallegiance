@@ -428,8 +428,7 @@ developments:
   # `attributes:` multiply what every ship, station and shot of the team already has, and tiers stack: two
   # +10% tiers = +21%. Not tech-only: a finished boost is remembered as such, not read off its techs, and
   # tier 2 grants none. Tier 1 opens with the base, tier 2 with its Adv upgrade.
-  # These are the Supremacy ones. Expansion's and Tactical's wait for those stations: authored now they would
-  # sit locked under the Garrison.
+  # These are the Supremacy ones; each other research base has its own in its section below.
   - id: dev-missile-damage-1
     name: Missile Damage 1
     description: "Improve missile damage by 10%."
@@ -696,6 +695,229 @@ developments:
   # ---- Expansion (#139, ac_20.igc) ----
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # Price = IGC × 0.06, build time = price ÷ 5 seconds.
+  - id: dev-upgrade-tactical
+    name: Upgrade Tactical
+    description: "Advance this Tactical Lab to its top tier: the Adv Stl Fighter, the Stealth Bomber's research and the top stealth equipment."
+    group: UPGRADES
+    price: 1800
+    build-time-seconds: 360
+    tech-only: true
+    upgrade-scope: single
+    required-techs: [tactical-1]
+    granted-techs: [tactical-adv]
+  - id: dev-stealth-bomber
+    name: Stealth Bomber
+    description: "Certify a cloaked ship that carries siege torpedoes."
+    group: SHIPS
+    price: 450
+    build-time-seconds: 90
+    tech-only: true
+    required-techs: [tactical-adv, bomber]
+    granted-techs: [stealth-bomber]
+  - id: dev-sniper-1
+    name: EW Sniper 1
+    description: "Certify a long-range energy gun for stealth ships."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [sniper-1]
+  - id: dev-sniper-2
+    name: EW Sniper 2
+    description: "Uprate the EW Sniper to tier 2."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, sniper-1]
+    granted-techs: [sniper-2]
+  - id: dev-utility-cannon-2
+    name: EW Utl Cannon 2
+    description: "Uprate the EW Utl Cannon to tier 2."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [utility-cannon-2]
+  - id: dev-utility-cannon-3
+    name: EW Utl Cannon 3
+    description: "Uprate the EW Utl Cannon to tier 3."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, utility-cannon-2]
+    granted-techs: [utility-cannon-3]
+  - id: dev-hunter-2
+    name: LRM Hunter 2
+    description: "Uprate the LRM Hunter to tier 2."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [hunter-2]
+  - id: dev-hunter-3
+    name: LRM Hunter 3
+    description: "Uprate the LRM Hunter to tier 3."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, hunter-2]
+    granted-techs: [hunter-3]
+  - id: dev-killer-1
+    name: LRM Killer 1
+    description: "Certify a long-range missile that eats shields and hurts big ships."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [killer-1]
+  - id: dev-killer-2
+    name: LRM Killer 2
+    description: "Uprate the LRM Killer to tier 2."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, killer-1]
+    granted-techs: [killer-2]
+  - id: dev-emp-mine-1
+    name: EMP Mine 1
+    description: "Certify a minefield that strips shields, for scouts and stealth fighters."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [emp-mine-1]
+  - id: dev-emp-mine-2
+    name: EMP Mine 2
+    description: "Uprate the EMP Mine to tier 2."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, emp-mine-1]
+    granted-techs: [emp-mine-2]
+  - id: dev-sig-cloak-2
+    name: Sig Cloak 2
+    description: "Uprate the Sig Cloak to tier 2."
+    group: EQUIPMENT
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [sig-cloak-2]
+  - id: dev-sig-cloak-3
+    name: Sig Cloak 3
+    description: "Uprate the Sig Cloak to tier 3."
+    group: EQUIPMENT
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-adv, sig-cloak-2]
+    granted-techs: [sig-cloak-3]
+  - id: dev-tower-sc
+    name: Tower SC
+    description: "Certify the tower drone with the SkyCap cannon. Its layer is bought in the Build tab."
+    group: WEAPONS
+    price: 210
+    build-time-seconds: 42
+    tech-only: true
+    required-techs: [tactical-1]
+    granted-techs: [tower-sc]
+  # The Tactical's boosts (see ENHANCEMENTS above).
+  - id: dev-ew-range-1
+    name: EW Range 1
+    description: "Energy weapons reach 10% farther."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [tactical-1]
+    granted-techs: [ew-range-1]
+    attributes: { energy-lifespan: 1.1 }
+  - id: dev-ew-range-2
+    name: EW Range 2
+    description: "Energy weapons reach 10% farther."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [tactical-adv, ew-range-1]
+    attributes: { energy-lifespan: 1.1 }
+  - id: dev-missile-track-1
+    name: Missile Track 1
+    description: "Missiles turn 20% tighter."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [tactical-1]
+    granted-techs: [missile-track-1]
+    attributes: { missile-turn-rate: 1.2 }
+  - id: dev-missile-track-2
+    name: Missile Track 2
+    description: "Missiles turn 20% tighter."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [tactical-adv, missile-track-1]
+    attributes: { missile-turn-rate: 1.2 }
+  - id: dev-ship-agility-1
+    name: Ship Agility 1
+    description: "Ships turn 10% faster, and get there sooner."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [tactical-1]
+    granted-techs: [ship-agility-1]
+    attributes: { turn-rate: 1.1, turn-torque: 1.21 }
+  - id: dev-ship-agility-2
+    name: Ship Agility 2
+    description: "Ships turn 10% faster, and get there sooner."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [tactical-adv, ship-agility-1]
+    attributes: { turn-rate: 1.1, turn-torque: 1.21 }
+  - id: dev-ship-energy-1
+    name: Ship Energy 1
+    description: "Ships hold 10% more energy."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [tactical-1]
+    granted-techs: [ship-energy-1]
+    attributes: { max-energy: 1.1 }
+  - id: dev-ship-energy-2
+    name: Ship Energy 2
+    description: "Ships hold 10% more energy."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [tactical-adv, ship-energy-1]
+    attributes: { max-energy: 1.1 }
+  - id: dev-ship-speed-1
+    name: Ship Speed 1
+    description: "Ships fly 10% faster."
+    group: ENHANCEMENTS
+    price: 120
+    build-time-seconds: 24
+    required-techs: [tactical-1]
+    granted-techs: [ship-speed-1]
+    attributes: { max-speed: 1.1 }
+  - id: dev-ship-speed-2
+    name: Ship Speed 2
+    description: "Ships fly 10% faster."
+    group: ENHANCEMENTS
+    price: 150
+    build-time-seconds: 30
+    required-techs: [tactical-adv, ship-speed-1]
+    attributes: { max-speed: 1.1 }
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
 

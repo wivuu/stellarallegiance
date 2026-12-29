@@ -123,7 +123,7 @@ hulls:
     # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
     # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
     # Thruster_0, Light_0..2.
-    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack]   # IGC gun mask 0x3, rack mask 0x81
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]   # IGC gun mask 0x3, rack mask 0x81
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
@@ -341,7 +341,7 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }   # port chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }   # starboard chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
-      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126, the other three racks are not here yet)
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, hunter-rack, killer-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126)
       # IGC's bomber turrets take the AutoCan (0x4000); ours start with a Gat Gun and take either.
       # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
       - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
@@ -580,7 +580,7 @@ hulls:
     abilities: [is-fighter]
     required-capabilities: [base]
     required-techs: [adv-scout]
-    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack]
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, mount: missile }
@@ -629,6 +629,7 @@ hulls:
     price: 220
     payload-capacity: 20
     cargo-capacity: 4
+    magazine-capacity: 40       # IGC: four Hunters or Killers; the Seeker's six still fit
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 60
     abilities: [is-fighter]
@@ -638,7 +639,7 @@ hulls:
     # HP_Weapon_4 and the first two lights sit on the rack pods, so their folded places are authored.
     hardpoints:
       - { kind: weapon, index: 2, weapon-id: 39 }   # starboard chin PW Mini-AC 1
-      - { kind: weapon, index: 4, weapon-id: 3, accepts: [mrm-rack], off-x: 0.448, off-y: 0.603, off-z: 1.245 }   # folded port rack (MRM Seeker 1)
+      - { kind: weapon, index: 4, weapon-id: 3, accepts: [mrm-rack, hunter-rack, killer-rack], off-x: 0.448, off-y: 0.603, off-z: 1.245 }   # folded port rack (MRM Seeker 1)
       - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
       - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box
       - { kind: light, index: 0, off-x: 0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
@@ -690,7 +691,7 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 3, weapon-id: 0 }
-      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack] }   # IGC 0x726
+      - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack, hunter-rack, killer-rack] }   # IGC 0x726
       - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
       - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0 }
     default-cargo:
@@ -752,6 +753,209 @@ hulls:
   # ---- Expansion (#139, ac_20.igc) ----
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # Stealth Fighter (class-id 20): quiet, slow to turn, and out of sight while its energy lasts. The two outer mounts
+  # take the stealth guns (IGC mask 0x20), the belly one a missile rack (0x103). It has no booster (IGC pmEquipment 0),
+  # so no tank either, whatever IGC's maxFuel says. IGC hull 411.
+  - id: stealth-fighter
+    name: Stealth Fighter
+    glyph: "◇"
+    role: STEALTH
+    description: "A light raider that is hard to see and can cloak. Its guns wreck miners and constructors; it can't outrun or outturn a fighter."
+    model-name: ic_stealth-fighter
+    model-length: 6.6     # 5.5 × 18.46/14.9 is 6.8; drawn a little under so it fits the fighters beside it
+    class-id: 20
+    mass: 54
+    speed: 129.2
+    thrust: 48
+    max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
+    strafe-thrust-multiplier: 0.4
+    reverse-thrust-multiplier: 0.25
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 51
+    defense-type: light
+    max-energy: 2600
+    energy-recharge-rate: 75
+    max-ammo: 200
+    allowed-parts:
+      shield: [sm-shield-1]
+      cloak: [sig-cloak-1, hvy-cloak-1]
+    preferred-parts: [sm-shield-1, sig-cloak-1]
+    vision-cone-length: 1600
+    vision-cone-angle-deg: 24
+    vision-sphere-radius: 600
+    radar-signature: 0.5
+    price: 200
+    payload-capacity: 16 # 2x gun 2 + hunter rack 4 + 3x counter 3 = 9 -> 7 free
+    cargo-capacity: 3
+    magazine-capacity: 20       # IGC: two Hunters or Killers
+    ripcord-multiplier: 1.5     # IGC ripcord time 15 s
+    ripcord-cost: 40
+    abilities: [is-fighter]
+    required-capabilities: [base]
+    required-techs: [tactical-1]
+    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, emp-mine]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 68 }
+      - { kind: weapon, index: 1, weapon-id: 68 }
+      - { kind: weapon, index: 2, weapon-id: 71 }   # belly rack (LRM Hunter 1)
+      - { kind: cockpit }
+    default-cargo:
+      - { item: counter-1, count: 3 }
+
+  # Adv Stl Fighter (class-id 21): the same ship, faster, tougher and with room for a third missile. IGC hull 486.
+  - id: adv-stl-fighter
+    name: Adv Stl Fighter
+    glyph: "◈"
+    role: STEALTH
+    description: "Faster and tougher than the Stealth Fighter, with more energy, better eyes and a third missile."
+    model-name: ic_stealth-fighter
+    paint: ic_adv-stl-fighter
+    model-length: 6.6
+    class-id: 21
+    mass: 54
+    speed: 141.7
+    thrust: 48
+    max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
+    strafe-thrust-multiplier: 0.4
+    reverse-thrust-multiplier: 0.25
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 69
+    defense-type: light
+    max-energy: 2800
+    energy-recharge-rate: 80
+    max-ammo: 200
+    allowed-parts:
+      shield: [sm-shield-1]
+      cloak: [sig-cloak-1, hvy-cloak-1]
+    preferred-parts: [sm-shield-1, sig-cloak-1]
+    vision-cone-length: 1800
+    vision-cone-angle-deg: 24
+    vision-sphere-radius: 675
+    radar-signature: 0.5
+    price: 300
+    payload-capacity: 18 # 2x gun 2 + hunter rack 4 + 3x counter 3 = 9 -> 9 free
+    cargo-capacity: 3
+    magazine-capacity: 30
+    ripcord-multiplier: 1.5
+    ripcord-cost: 40
+    abilities: [is-fighter]
+    required-capabilities: [base]
+    required-techs: [tactical-adv]
+    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, emp-mine]
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 68 }
+      - { kind: weapon, index: 1, weapon-id: 68 }
+      - { kind: weapon, index: 2, weapon-id: 71 }
+      - { kind: cockpit }
+    default-cargo:
+      - { item: counter-1, count: 3 }
+
+  # Stealth Bomber (class-id 22): the stealth frame with a siege rack. Half a Fighter's speed, no ammunition guns, no
+  # mines (IGC gives it no dispenser). The threat-to-station ability puts it under the bomber target key. IGC hull 420.
+  - id: stealth-bomber
+    name: Stealth Bomber
+    glyph: "⬢"
+    role: ASSAULT
+    description: "Brings siege torpedoes to a station nobody saw coming. Slow, thin-skinned and lost once it is seen."
+    model-name: ic_stealth-fighter
+    paint: ic_stealth-bomber
+    model-length: 6.6
+    class-id: 22
+    mass: 72
+    speed: 66.7
+    thrust: 36
+    max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
+    strafe-thrust-multiplier: 0.75
+    reverse-thrust-multiplier: 0.5
+    drift-yaw-deg: 6
+    drift-pitch-deg: 6
+    armor-hit-points: 51
+    defense-type: light
+    max-energy: 3000
+    energy-recharge-rate: 80
+    allowed-parts:
+      shield: [sm-shield-1]
+      cloak: [sig-cloak-1, hvy-cloak-1]
+    preferred-parts: [sm-shield-1, sig-cloak-1]
+    vision-cone-length: 1429
+    vision-cone-angle-deg: 18
+    vision-sphere-radius: 571
+    radar-signature: 0.75
+    price: 175
+    payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + 4x counter 4 = 10 -> 6 free
+    cargo-capacity: 3
+    magazine-capacity: 30       # five anti-base torpedoes (mass 6), where a Bomber's rack holds eight; three Hunters
+    ripcord-multiplier: 1.5
+    ripcord-cost: 50
+    abilities: [is-fighter, threat-to-station]
+    required-capabilities: [base]
+    required-techs: [stealth-bomber]
+    accepts: [stealth-gun, hunter-rack, anti-base-rack, killer-rack]   # IGC rack mask 0x106
+    hardpoints:
+      - { kind: weapon, index: 0, weapon-id: 68 }
+      - { kind: weapon, index: 1, weapon-id: 68 }
+      - { kind: weapon, index: 2, weapon-id: 5 }    # belly rack (SRM Anti-Base 1)
+      - { kind: cockpit }
+    default-cargo:
+      - { item: counter-1, count: 4 }
+
+  # Layer drones (class-ids 23/24): carry one tower or one minefield to where the commander orders it, set it down and are
+  # gone. Bought in the Build tab (drones.yaml), never flown by a pilot. IGC hulls 418 and 223. Unlike the miner and the
+  # constructor they are small, quick and unshielded.
+  - id: tower-layer
+    name: Tower Layer
+    glyph: "⊞"
+    role: CONSTRUCTION
+    description: "Carries a tower drone to where it is ordered and sets it down. Unarmed and thin-skinned."
+    model-name: ic_tower-layer
+    model-length: 5.0
+    class-id: 23
+    mass: 36
+    speed: 83.3
+    thrust: 25
+    max-turn-rates: { yaw: 32, pitch: 32, roll: 32 }
+    strafe-thrust-multiplier: 1.0
+    reverse-thrust-multiplier: 1.0
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 69
+    defense-type: utility
+    vision-cone-length: 700
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 500
+    radar-signature: 1.0
+    price: 0                    # what it costs is in drones.yaml
+    required-capabilities: [base]
+    hardpoints:
+      - { kind: cockpit, off-x: 0, off-y: 0.5, off-z: 1.5, dir-z: 1 }
+  - id: caltrop-layer
+    name: Caltrop Layer
+    glyph: "⊞"
+    role: CONSTRUCTION
+    description: "Carries a large minefield to where it is ordered and lays it. Unarmed and thin-skinned."
+    model-name: ic_caltrop-layer
+    model-length: 5.0
+    class-id: 24
+    mass: 36
+    speed: 83.3
+    thrust: 25
+    max-turn-rates: { yaw: 32, pitch: 32, roll: 32 }
+    strafe-thrust-multiplier: 1.0
+    reverse-thrust-multiplier: 1.0
+    drift-yaw-deg: 5
+    drift-pitch-deg: 5
+    armor-hit-points: 103
+    defense-type: utility
+    vision-cone-length: 700
+    vision-cone-angle-deg: 28
+    vision-sphere-radius: 500
+    radar-signature: 1.0
+    price: 0
+    required-capabilities: [base]
+    hardpoints:
+      - { kind: cockpit, off-x: 0, off-y: 0.5, off-z: 1.5, dir-z: 1 }
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
 

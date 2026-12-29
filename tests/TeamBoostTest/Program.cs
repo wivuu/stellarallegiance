@@ -161,6 +161,40 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
     );
 }
 
+// ---- 1b. The Tactical researches five upgrades of its own, two tiers each. ----
+{
+    var sim = BootSim(c => c.Start.BaseTechs.Add("tactical-1"));
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    byte tactical = (byte)sim.Content.StationCatalog.Single(x => x.Id == "tactical").BaseTypeId;
+    ulong lab = sim.World.CreateBase(0, tactical, home.SectorId, home.Pos + new Vec3(0f, 2000f, 0f));
+    var ship = Spawn(sim, 1);
+    float speed = ship.Stats.MaxSpeed;
+    var upgrades = new (string Id, GameAttribute Attr, float Tier)[]
+    {
+        ("ew-range", GameAttribute.EnergyLifespan, 1.1f),
+        ("missile-track", GameAttribute.MissileTurnRate, 1.2f),
+        ("ship-agility", GameAttribute.TurnRate, 1.1f),
+        ("ship-energy", GameAttribute.MaxEnergy, 1.1f),
+        ("ship-speed", GameAttribute.MaxSpeed, 1.1f),
+    };
+    var before = upgrades.Select(u => sim.World.TeamAttr(0, (int)u.Attr)).ToArray(); // the faction's own
+    bool one = upgrades.All(u => Research(sim, $"dev-{u.Id}-1", lab));
+    bool early = Research(sim, "dev-ship-speed-2", lab);
+    sim.World.TeamStates[0].OwnedTechs.Add("tactical-adv");
+    bool two = upgrades.All(u => Research(sim, $"dev-{u.Id}-2", lab));
+    var got = upgrades.Select((u, i) => sim.World.TeamAttr(0, (int)u.Attr) / before[i]).ToArray();
+    Check(
+        one && !early && two && upgrades.Zip(got).All(x => Near(x.Second, x.First.Tier * x.First.Tier)),
+        "a Tactical researches its five upgrades, the second tiers once it is Adv, and both tiers stack",
+        $"Tactical upgrades: tier 1 {one}, tier 2 before Adv {early}, tier 2 {two}, factors [{string.Join(", ", got)}]"
+    );
+    Check(
+        Near(ship.Stats.MaxSpeed, speed * 1.21f),
+        "a ship in flight gets the higher top speed at once",
+        $"top speed {speed} -> {ship.Stats.MaxSpeed}"
+    );
+}
+
 // ---- 2. Flight: speed, thrust and turning, on a ship already in the air. ----
 {
     var sim = BootSim(c =>
@@ -281,8 +315,11 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
     var stock = ContentLoader.Load(stockPath, worldPath);
     Check(
         stock.Weapons.All(w => ReferenceEquals(w.Boosted(1f, 1f), w))
-            && stock.Weapons.Where(w => !w.Kind.IsGun()).All(w => ReferenceEquals(w.Boosted(2f, 2f), w)),
-        "missiles, mines, decoys and probes are never stretched, and an unboosted gun is the authored one",
+            && stock.Weapons.Where(w => !w.Kind.IsGun() && !w.IsArmedProbe()).All(w => ReferenceEquals(w.Boosted(2f, 2f), w))
+            && stock
+                .Weapons.Where(w => w.IsArmedProbe())
+                .All(w => w.Boosted(2f, 1f).ProjectileSpeed == w.ProjectileSpeed * 2f),
+        "missiles, mines, decoys and unarmed probes are never stretched, a tower's gun is, and an unboosted gun is the authored one",
         "a def was copied that should not have been"
     );
 }

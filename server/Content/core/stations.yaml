@@ -217,3 +217,38 @@ stations:
   # ---- Expansion (#139, ac_20.igc) ----
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # Tactical (class electronics): the stealth and anti-utility path. Built like the Supremacy, but on silicon.
+  - id: tactical
+    name: Tactical Lab
+    base-type-id: 11
+    class: electronics
+    model-name: ic_tactical   # res://assets/bases/ic_tactical.glb
+    description: "Stealth and sabotage hub: stealth fighters, long-range missiles, cloaks and guns that wreck miners."
+    radius: 62.6          # half the mesh's 125.2 length, so it draws at the size it was modelled
+    max-armor: 1333       # IGC 13333 x0.1
+    defense-type-armor: station
+    vision-sphere-radius: 2400
+    radar-signature: 2.0
+    price: 600
+    income: 0
+    align-time-seconds: 5
+    build-time-seconds: 50
+    build-on-rock-class: silicon
+    research-slots: 2
+    abilities: [land, repair, capture]
+    required-capabilities: [base]
+    granted-techs: [tactical-1, research-base]
+    successor-station-id: tactical-adv   # dev-upgrade-tactical swaps this base in place
+  - id: tactical-adv
+    name: Adv Tactical Lab
+    base-type-id: 12
+    class: electronics
+    model-name: ic_tactical      # the same mesh as the Tactical
+    description: "Advanced stealth hub: the Adv Stl Fighter, the Stealth Bomber and the top tier of stealth equipment."
+    radius: 62.6
+    max-armor: 2000       # IGC 20000 x0.1
+    defense-type-armor: station
+    vision-sphere-radius: 3000
+    radar-signature: 2.0
+    research-slots: 2
+    required-techs: [tactical-adv]

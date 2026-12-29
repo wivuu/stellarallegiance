@@ -285,8 +285,7 @@ weapons:
     required-capabilities: [base]
     required-techs: [disruptor-3]
 
-  # ---- EW Galvonic Blaster (weapon-id 38) — IGC mask 0x4: only the Adv Fighter's first gun mount takes it. The
-  # stealth version needs the Tactical (Adv) base, so it comes with that station. ----
+  # ---- EW Galvonic Blaster (weapon-id 38) — IGC mask 0x4: only the Adv Fighter's first gun mount takes it. ----
   - id: galvonic-blaster
     name: EW Galvonic Blaster
     weapon-id: 38
@@ -349,5 +348,79 @@ weapons:
   # ---- Expansion (#139, ac_20.igc) ----
 
   # ---- Tactical (#140, ac_20.igc) ----
+  # The stealth hulls' guns (IGC mask 0x20, on no other ship). Both draw energy, the cloak's pool, so a pilot shoots
+  # or hides. Their shots leave at their own speed whatever the ship does (IGC absoluteF).
+  # ---- EW Sniper 1/2 (weapon-ids 66/67) — far reach and dead straight, little damage. ----
+  - id: sniper-1
+    name: EW Sniper 1
+    weapon-id: 66
+    mass: 1
+    mount-family: stealth-gun
+    energy-per-shot: 17.1   # IGC 9 × 8 ÷ (30 × 0.14) — 64 energy/s
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 24
+    projectile-id: sniper-bolt-1
+    model-name: sniper
+    required-capabilities: [base]
+    required-techs: [sniper-1]
+    obsoleted-by-techs: [sniper-2]
+    successor-part-id: sniper-2
+  - id: sniper-2
+    name: EW Sniper 2
+    weapon-id: 67
+    mass: 1
+    mount-family: stealth-gun
+    energy-per-shot: 17.1
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 27
+    projectile-id: sniper-bolt-2
+    model-name: sniper
+    required-capabilities: [base]
+    required-techs: [sniper-2]
+  # ---- EW Utl Cannon 1/2/3 (weapon-ids 68/69/70) — double damage to miners, constructors and other utility ships. ----
+  - id: utility-cannon-1
+    name: EW Utl Cannon 1
+    weapon-id: 68
+    mass: 1
+    mount-family: stealth-gun
+    energy-per-shot: 39.9   # IGC 20 × 10 ÷ (30 × 0.167) — 120 energy/s
+    dispersion: 0
+    fire-interval-ticks: 10
+    projectile-life-ticks: 22
+    projectile-id: utility-bolt-1
+    model-name: utility-cannon
+    required-capabilities: [base]
+    obsoleted-by-techs: [utility-cannon-2]
+    successor-part-id: utility-cannon-2
+  - id: utility-cannon-2
+    name: EW Utl Cannon 2
+    weapon-id: 69
+    mass: 1
+    mount-family: stealth-gun
+    energy-per-shot: 35.9   # IGC 18
+    dispersion: 0
+    fire-interval-ticks: 10
+    projectile-life-ticks: 25
+    projectile-id: utility-bolt-2
+    model-name: utility-cannon
+    required-capabilities: [base]
+    required-techs: [utility-cannon-2]
+    obsoleted-by-techs: [utility-cannon-3]
+    successor-part-id: utility-cannon-3
+  - id: utility-cannon-3
+    name: EW Utl Cannon 3
+    weapon-id: 70
+    mass: 1
+    mount-family: stealth-gun
+    energy-per-shot: 33.9   # IGC 17
+    dispersion: 0
+    fire-interval-ticks: 10
+    projectile-life-ticks: 25
+    projectile-id: utility-bolt-3
+    model-name: utility-cannon
+    required-capabilities: [base]
+    required-techs: [utility-cannon-3]
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
