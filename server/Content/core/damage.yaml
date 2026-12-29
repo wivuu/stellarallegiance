@@ -27,7 +27,7 @@ defense-types:
   - ship-shield    # IGC 8: Sm and Med Shields
   - large-shield   # IGC 14: Lrg Shields
   - probe          # IGC 11: probes, and missiles in flight
-  - asteroid       # IGC 0: only siege weapons, the Aleph Resonator, the Galvonic Blaster and SkyRip hurt one; a weapon with no row never does
+  - asteroid       # IGC 0: only siege weapons, the Galvonic Blaster and SkyRip hurt one; a weapon with no row never does
 
 damage-types:
   # ---- Guns ----
@@ -43,7 +43,7 @@ damage-types:
   # ---- Missiles ----
   - { id: warhead,   versus: { heavy: 1.33, utility: 0.5, station: 0, asteroid: 0 } }                                                                          # IGC 4: Seeker, Dumbfire, Hunter, Hunter Killer, Torpedo; also the EW Sniper
   - { id: quickfire, versus: { medium: 0.85, heavy: 0.25, super-heavy: 0.25, utility: 0.25, station: 0, ship-shield: 0.5, large-shield: 0.25, asteroid: 0 } }  # IGC 14: MRM Quickfire
-  - { id: resonator, versus: { medium: 1.5, heavy: 4, super-heavy: 4, utility: 0.5, station: 0, ship-shield: 3, large-shield: 0.94 } }                         # IGC 6: Aleph Resonator (0 against asteroids there)
+  - { id: resonator, versus: { medium: 1.5, heavy: 4, super-heavy: 4, utility: 0.5, station: 0, ship-shield: 3, large-shield: 0.94, asteroid: 0 } }            # IGC 6: Aleph Resonator (IGC 4 against "(Lt)" stations, which nothing here is)
   - { id: anti-base, versus: {} }                                                                                                                              # IGC 8: Anti-Base, Nuke, Cruise (10 against stations = 1 here)
   - { id: seismic,   versus: { station: 0.1, asteroid: 15 } }                                                                                                  # IGC 9: Seismic
 

@@ -291,7 +291,8 @@ runs out of them goes off where it is, splash included. Enemy missiles that meet
 The Hvy Bomber's **gate bomb** (LRM Aleph Resonator 1-3): a missile that locks onto a gate (aleph), not a ship, and picks
 the one nearest the ship's nose by itself. It hurts nothing it meets on the way. One that flies into its gate sets it
 off `fuse-delay` seconds later (15): a blast at BOTH mouths that hits everybody in reach, the side that fired it and
-pods included, and breaks up asteroids and minefields (stations are safe). Nobody scores for their own side. The gate stays open the whole time and after. Everyone is told once a second (`MsgGateBlast`), and the
+pods included, and wears down minefields; asteroids and stations are safe. It fades to a quarter halfway out and nothing
+at the edge. As in Allegiance damage upgrades don't raise it, and nobody gets the kills. The gate stays open the whole time and after. Everyone is told once a second (`MsgGateBlast`), and the
 gate's label counts down.
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -873,7 +874,7 @@ healing gun's repairs scale by the hull's number too. Collisions and the sector 
 ### Breakable Rocks
 A rock takes damage from weapons whose `damage-type` has a number for `asteroid`: Allegiance's siege weapons, the
 Galvonic Blaster and SkyRip at ×1 and the Seismic weapons at ×15. In stock those are the Anti-Base missiles, the SRM Seismic (made for it) and the Galvonic Blaster. Only
-the shot or missile that hits it counts, never a blast nearby, except an [[Aleph Resonator]]'s. It has `rock-hit-points` per unit of radius (world.yaml
+the shot or missile that hits it counts, never a blast nearby. It has `rock-hit-points` per unit of radius (world.yaml
 `combat:`; helium rocks `he3-rock-hit-points`, double), doesn't shrink or heal, and breaks up for good when they are
 gone. Miners, constructors and orders that were after it find it gone, as when a base used it up.
 - **Frequency:** Domain-specific

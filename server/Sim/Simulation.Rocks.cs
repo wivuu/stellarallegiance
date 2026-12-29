@@ -5,7 +5,7 @@ namespace SimServer.Sim;
 
 // Asteroids that can be shot apart. A rock takes damage only from weapons whose damage type names the asteroids'
 // defense type (world.yaml `combat:`, damage.yaml), and only from the shot or missile that hits it: a blast
-// nearby does nothing to it, unless it is a gate bomb's (ApplyBlast). It doesn't shrink or heal; it stands until its last hit point is gone and then breaks
+// nearby does nothing to it. It doesn't shrink or heal; it stands until its last hit point is gone and then breaks
 // up for good. A miner, constructor or order that was after it finds it gone the way it does when a base used
 // it up.
 public sealed partial class Simulation

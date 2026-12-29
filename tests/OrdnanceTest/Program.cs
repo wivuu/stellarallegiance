@@ -524,15 +524,15 @@ foreach (float accuracy in new[] { 1f, 0f })
     var beyond = Spawn(sim, 3, 1, default); // one at the other
     var away = Spawn(sim, 4, 1, default); // one out of reach
     var friend = Spawn(sim, 5, 0, default);
-    // Which rocks around either mouth the blast is strong enough to break.
-    var rocks = sim.World.Asteroids.ToList();
-    bool Breaks(World.Rock r) =>
-        (gate.SectorId == r.SectorId && Hit(r, gate.Pos)) || (gate.DestSectorId == r.SectorId && Hit(r, gate.PartnerPos));
-    bool Hit(World.Rock r, Vec3 mouth) =>
-        w.BlastPower * WeaponRules.BlastLeft((r.Pos - mouth).Length() - r.Radius, w.BlastRadius)
-        >= r.Radius * (sim.World.RockClassOf(r.Id) == RockClass.Helium3 ? 22f : 11f);
-    var doomed = rocks.Where(Breaks).Select(r => r.Id).ToHashSet();
-    var all = new[] { near, beyond, away, friend };
+    var far = Spawn(sim, 8, 1, default); // one near the edge
+    float farOut = w.BlastRadius * 0.85f;
+    // A damage upgrade, which must not count.
+    var attrs = Enumerable.Repeat(1f, Enum.GetValues<Allegiance.Factions.Model.GameAttribute>().Length).ToArray();
+    attrs[(int)Allegiance.Factions.Model.GameAttribute.MissileDamage] = 2f;
+    sim.World.SetTeamAttributes(0, attrs);
+    sim.AttributesEnabled = true;
+    int rocks = sim.World.Asteroids.Count;
+    var all = new[] { near, beyond, away, friend, far };
     var full = all.Select(s => s.Health).ToArray();
     var seconds = new List<(uint Sector, byte Left)>();
     ulong locked = 0;
@@ -545,6 +545,7 @@ foreach (float accuracy in new[] { 1f, 0f })
         Park(friend, ahead + new Vec3(0f, 120f, 0f), gate.SectorId);
         Park(near, gate.Pos + new Vec3(0f, 200f, 0f), gate.SectorId);
         Park(beyond, gate.PartnerPos + new Vec3(0f, 200f, 0f), gate.DestSectorId);
+        Park(far, gate.Pos + new Vec3(farOut, 0f, 0f), gate.SectorId);
         Park(away, gate.Pos + new Vec3(0f, w.BlastRadius + 100f, 0f), gate.SectorId);
         a.HeldInput = new ShipInputState { Firing2 = a.Locked };
         if (a.Locked)
@@ -584,17 +585,24 @@ foreach (float accuracy in new[] { 1f, 0f })
         $"health {string.Join("/", all.Select(s => s.Health))}, gates {sim.World.Alephs.Count}"
     );
 
+    float size = sim.World.ShipHull(far.Class, false)!.Value.BoundingRadius;
+    var hull = sim.Content.Ships.First(h => h.ClassId == far.Class);
+    float expected = w.BlastPower * WeaponRules.BlastLeft(farOut - size, w.BlastRadius) * w.Against(hull.DefenseType);
     Check(
-        near.LastHitByClient == 1 && beyond.LastHitByClient == 1 && friend.LastHitByClient < 0,
-        "the enemies count for its pilot, the friend for nobody",
-        $"credited to {near.LastHitByClient}, {beyond.LastHitByClient} and {friend.LastHitByClient}"
+        far.Health > 0f && MathF.Abs(full[4] - far.Health - expected) < 0.5f,
+        $"it fades towards its edge, and damage upgrades don't raise it ({full[4]} -> {far.Health})",
+        $"at {farOut} it took {full[4] - far.Health}, expected {expected}"
+    );
+    Check(
+        all.All(s => s.LastHitByClient < 0),
+        "nobody gets the kills",
+        $"credited to {string.Join("/", all.Select(s => s.LastHitByClient))}"
     );
     sim.Step();
-    var left = sim.World.Asteroids.Select(r => r.Id).ToHashSet();
     Check(
-        doomed.Count > 0 && rocks.All(r => left.Contains(r.Id) != doomed.Contains(r.Id)),
-        $"it breaks up the {doomed.Count} rocks near enough and leaves the other {rocks.Count - doomed.Count}",
-        $"{doomed.Count} should break, {rocks.Count - left.Count} did"
+        rocks > 0 && sim.World.Asteroids.Count == rocks,
+        $"it leaves all {rocks} rocks alone",
+        $"{rocks - sim.World.Asteroids.Count} rocks broke"
     );
 
     // Something in the way: it is wasted.

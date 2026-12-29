@@ -126,14 +126,7 @@ public sealed partial class Simulation
     // ---- Gate blasts (the Aleph Resonator) ----
 
     // A gate a resonator has flown into: at AtTick both of its mouths blow up. The gate itself stays open throughout.
-    private readonly record struct GateBlast(
-        uint AtTick,
-        World.Gate Gate,
-        WeaponDef Weapon,
-        byte Team,
-        int OwnerClientId,
-        ulong OwnerShipId
-    );
+    private readonly record struct GateBlast(uint AtTick, World.Gate Gate, WeaponDef Weapon, byte Team);
 
     private readonly List<GateBlast> _gateBlasts = new();
 
@@ -156,8 +149,8 @@ public sealed partial class Simulation
                 Events.GateBlasts.Add((sector, pos, b.Weapon.BlastRadius, (byte)((b.AtTick - tick) / FlightModel.TickRate)));
                 if (!due)
                     return;
-                float scale = TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
-                ApplyBlast(b.Team, b.OwnerClientId, b.OwnerShipId, b.Weapon, scale, pos, 0, tick, sector);
+                // As in Allegiance it is the gate that blows up: no team's damage upgrades, and nobody's kill.
+                ApplyBlast(b.Team, -1, 0, b.Weapon, 1f, pos, 0, tick, sector);
             }
         }
     }
@@ -511,16 +504,7 @@ public sealed partial class Simulation
                 if (w.GateFuseTicks > 0)
                 {
                     if (hitGate >= 0)
-                        _gateBlasts.Add(
-                            new(
-                                tick + w.GateFuseTicks,
-                                World.Alephs[hitGate],
-                                w,
-                                mis.Team,
-                                mis.OwnerClientId,
-                                mis.OwnerShipId
-                            )
-                        );
+                        _gateBlasts.Add(new(tick + w.GateFuseTicks, World.Alephs[hitGate], w, mis.Team));
                 }
                 else if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
                     ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
@@ -553,7 +537,7 @@ public sealed partial class Simulation
     // from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft), and so is a gate bomb's. `directHit` (a ship,
     // probe or missile id) is left out: it already took the hit itself; friendlies/pods never take splash,
     // matching the sweep's no-friendly-fire rule. A gate bomb is the exception: it hits everybody, its own side and
-    // pods included, and asteroids. Grid cube query keeps this off the O(ships) path; fixed
+    // pods included. Grid cube query keeps this off the O(ships) path; fixed
     // dx/dy/dz iteration order + one damage write per ship keeps it deterministic.
     // attackerClientId is the pilot who fired (-1 for a PIG) — the splash credits exactly
     // what the direct hit would have, so a kill made by the blast rather than the impact still lands
@@ -594,11 +578,6 @@ public sealed partial class Simulation
                 DamageMissile(m, power * Left(m.Pos, WeaponDefs[m.WeaponId].HitRadius), tick, w);
         }
 
-        if (everyone && w.AgainstRock(_rockDefense) is > 0f and var vsRock)
-            foreach (var cell in World.RockGrid(sector).Values)
-            foreach (var rock in cell)
-                DamageRock(rock.Id, power * vsRock * Left(rock.Pos, rock.Radius));
-
         if (!_shipGrid.TryGetValue(sector, out var shipGrid))
             return;
         // Ships are filed under the cell of their middle, so a blast that counts from their surface looks one further.
@@ -617,19 +596,11 @@ public sealed partial class Simulation
                 continue;
             foreach (var s in shipsInCell)
             {
-                bool friend = s.Team == team;
-                if (!s.Alive || s.ShipId == directHit || (!everyone && (friend || s.IsPod)))
+                if (!s.Alive || s.ShipId == directHit || (!everyone && (s.Team == team || s.IsPod)))
                     continue;
                 float size = World.ShipHull(s.Class, s.IsPod)?.BoundingRadius ?? World.ShipRadius;
-                // Nobody scores off their own side. The end-of-step death pass resolves 0 health.
-                ApplyDamage(
-                    s,
-                    power * Left(s.State.Pos, size),
-                    tick,
-                    w,
-                    friend ? -1 : attackerClientId,
-                    friend ? 0 : attackerShipId
-                );
+                // The end-of-step death pass resolves 0 health.
+                ApplyDamage(s, power * Left(s.State.Pos, size), tick, w, attackerClientId, attackerShipId);
             }
         }
 

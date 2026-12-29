@@ -141,7 +141,7 @@ public sealed partial class Simulation
     // lands on damage that actually reached the HULL: a hit the shield fully absorbs returns early
     // and leaves the previous stamp alone, matching the agreed "damaged the hull" rule. Friendly
     // fire never reaches here (blasts/mines skip same-team, same-team bolts route to ApplyHeal) but for a gate
-    // bomb's, which passes no attacker for its own side, so the self-hit guard below is the only ownership check needed.
+    // bomb's, which passes no attacker at all, so the self-hit guard below is the only ownership check needed.
     //
     // attackerShipId is the SHIP behind it, drones included (0 = none). It feeds the pilot's "who is hurting me
     // most" key and, unlike credit, counts what the shield took too.

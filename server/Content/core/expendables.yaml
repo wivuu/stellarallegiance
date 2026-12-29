@@ -492,7 +492,8 @@ missiles:
     trail-color: "c8b0ffff"
   # LRM Aleph Resonator 1/2/3 (weapon-ids 49/50/51 rack): the gate bomb. It hurts nothing it flies into; carried into
   # a gate (warp-bomb-dual) it goes off fuse-delay seconds later at BOTH mouths, and power / blast-radius are that blast.
-  # It hits everybody in reach, friends and pods too, and asteroids; only stations are safe.
+  # It hits everybody in reach, friends and pods too, but not asteroids or stations. blast-power is IGC 5000 x0.343, the
+  # scale of our ship armor; damage upgrades don't raise it and nobody gets the kill, as in Allegiance.
   # The gate stays open throughout. It locks onto gates only.
   - id: lrm-resonator-1
     name: LRM Aleph Resonator 1
@@ -508,14 +509,14 @@ missiles:
     lock-angle: 0.35
     max-lock: 1300
     chaff-resistance: 99
-    power: 3750
+    power: 1715
     damage-type: resonator
     hit-points: 20
     defense-type: probe
     hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.0
-    blast-power: 3750
+    blast-power: 1715
     blast-radius: 800
     abilities: [warp-bomb-dual]
     fuse-delay: 15
@@ -538,14 +539,14 @@ missiles:
     lock-angle: 0.35
     max-lock: 1800
     chaff-resistance: 99
-    power: 3750
+    power: 1715
     damage-type: resonator
     hit-points: 20
     defense-type: probe
     hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.0
-    blast-power: 3750
+    blast-power: 1715
     blast-radius: 1600
     abilities: [warp-bomb-dual]
     fuse-delay: 15
@@ -568,14 +569,14 @@ missiles:
     lock-angle: 0.35
     max-lock: 2300
     chaff-resistance: 99
-    power: 3750
+    power: 1715
     damage-type: resonator
     hit-points: 20
     defense-type: probe
     hit-radius: 2
     width: 1
     direct-hit-multiplier: 1.0
-    blast-power: 3750
+    blast-power: 1715
     blast-radius: 2400
     abilities: [warp-bomb-dual]
     fuse-delay: 15
