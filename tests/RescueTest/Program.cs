@@ -104,5 +104,49 @@ if (pod != null)
     );
 }
 
+// A rescue probe takes in its own team's pods, and nobody else's.
+{
+    sim.EnqueueJoin(3, team: 0, cls: FlightModel.ClassScout, [(9, 1)]);
+    sim.EnqueueJoin(4, team: 1, cls: FlightModel.ClassScout);
+    sim.EnqueueJoin(5, team: 0, cls: FlightModel.ClassScout);
+    sim.Step();
+    var layer = sim.Ships.First(s => s.OwnerClientId == 3);
+    ParkAt(friend, new Vec3(0f, 9000f, 0f));
+    ParkAt(layer, new Vec3(0f, 0f, 3000f));
+    layer.HeldInput = new ShipInputState { DropProbe = true };
+    sim.Step();
+    layer.HeldInput = default;
+    var probe = sim.Probes.SingleOrDefault();
+    Check(probe is { WeaponId: 48, Team: 0 }, "a Scout drops a rescue probe", $"no rescue probe ({probe?.WeaponId})");
+    if (probe is not null)
+    {
+        ParkAt(layer, new Vec3(0f, -9000f, 0f));
+        foreach (int cid in new[] { 4, 5 })
+        {
+            var ship = sim.Ships.First(s => s.OwnerClientId == cid);
+            ParkAt(ship, new Vec3(cid * 3000f, 0f, 0f));
+            ship.Health = 0f;
+        }
+        sim.Step();
+        var enemyPod = sim.Ships.First(s => s.IsPod && s.OwnerClientId == 4);
+        var ownPod = sim.Ships.First(s => s.IsPod && s.OwnerClientId == 5);
+        Vec3 beside = probe.Pos + new Vec3(World.ShipRadius + 6f, 0f, 0f);
+        ParkAt(enemyPod, beside);
+        sim.Step();
+        bool enemyLeft = sim.Ships.Contains(enemyPod);
+        ParkAt(enemyPod, new Vec3(0f, 0f, -9000f));
+        ParkAt(ownPod, beside);
+        sim.Step();
+        Check(
+            enemyLeft
+                && !sim.Ships.Contains(ownPod)
+                && sim.Events.Deaths.Any(d => d.id == ownPod.ShipId && d.reason == Simulation.GoneClean)
+                && sim.Probes.Contains(probe),
+            "a pod that reaches its team's rescue probe is rescued, an enemy's is not, and the probe stays",
+            $"rescue probe wrong (enemy pod left {enemyLeft}, own pod still there {sim.Ships.Contains(ownPod)}, probes {sim.Probes.Count})"
+        );
+    }
+}
+
 Console.WriteLine(failures == 0 ? "\nALL RESCUE TESTS PASSED" : $"\n{failures} RESCUE TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

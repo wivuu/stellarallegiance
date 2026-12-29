@@ -154,6 +154,13 @@ public record Hull : Buildable
     public string? Paint { get; set; }
 
     /// <summary>
+    /// How the hull's GLB is posed: the name of an entry in <c>shared/ModelPoses.cs</c> that moves some of the mesh's
+    /// named parts, so two hulls can share one model-name with a different silhouette. Hardpoints on a moved part
+    /// need authored positions. Null = as modelled. Projected onto <c>ShipClassDef.ModelPose</c>.
+    /// </summary>
+    public string? ModelPose { get; set; }
+
+    /// <summary>
     /// Mesh drawn at each of the hull's MANNED turret stations: the basename of a common turret GLB
     /// (<c>client/assets/parts/&lt;turret-model&gt;.glb</c>). Required on a hull that authors
     /// <c>kind: turret</c> stations. Projected onto <c>ShipClassDef.TurretModel</c>.
@@ -194,6 +201,13 @@ public record Hull : Buildable
     /// projected onto <c>ShipClassDef.OrderTimeSeconds</c>.
     /// </summary>
     public int OrderTimeSeconds { get; set; }
+
+    /// <summary>
+    /// Mass of missiles this hull's racks have room for (IGC <c>capacityMagazine</c>): a rack launches with as many
+    /// rounds as fit, up to its own <c>amount</c>. 0/omitted = no limit. Projected onto
+    /// <c>ShipClassDef.MagazineCapacity</c>.
+    /// </summary>
+    public double MagazineCapacity { get; set; }
 
     /// <summary>Drift (turn-rate slop) knobs the game's flight model needs; no clean Core source.</summary>
     public double DriftYawDeg { get; set; }

@@ -277,7 +277,7 @@ Guided projectile with seekers, can lock targets, detonate via proximity or time
 down: it has `hit-points` (Allegiance's 20, the Anti-Base 40), a `hit-radius` and a `defense-type`, and one that
 runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
-`dispersion` (no stock rack does yet).
+`dispersion` (no stock rack does yet). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
@@ -286,6 +286,22 @@ runs out of them goes off where it is, splash included. Enemy missiles that meet
   - `server/Net/Protocol.cs` — MsgMissiles message separate from ship snapshots
 - **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]], [[Damage Table]]
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
+
+### Aleph Resonator
+The Hvy Bomber's **gate bomb** (LRM Aleph Resonator 1-3): a missile that locks onto a gate (aleph), not a ship, and picks
+the one nearest the ship's nose by itself. It hurts nothing it meets on the way. One that flies into its gate sets it
+off `fuse-delay` seconds later (15): a blast at BOTH mouths that hits everybody in reach, the side that fired it and
+pods included, and breaks up asteroids and minefields (stations are safe). Nobody scores for their own side. The gate stays open the whole time and after. Everyone is told once a second (`MsgGateBlast`), and the
+gate's label counts down.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Content/core/expendables.yaml` — `abilities: [warp-bomb-dual]` + `fuse-delay`; `launchers.yaml` `resonator-rack-*`
+  - `shared/Defs.cs` — `WeaponDef.GateFuseTicks`, `GameContent.GateLockId` / `IsGateLock` (a gate's id in the lock field)
+  - `server/Sim/Simulation.Missiles.cs` — `GateAhead`, `StepGateBlasts`; `tests/OrdnanceTest` §5
+  - `client/scripts/GateBlastFx.cs` — the charge and the blast; `client/scripts/world/AlephRenderer.cs` `NetBlast`
+- **Related:** [[Missile]], [[Blast Radius]], [[Target Lock]]
+- **Notes:** Allegiance has you target the gate, and charges 1000-2000 credits a missile; here the lock is automatic and
+  the limit is a rack of one. Chaff can't draw it away.
 
 ### Seeker
 Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
@@ -315,7 +331,9 @@ A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCou
 `BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
 in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
 disappear in step, nearest the victim first. A spent field is gone before its time (15/18/21 s). Explosions of
-either side wear it too, and break up one that is down to a quarter.
+either side wear it too, and break up one that is down to a quarter. Two lines share the ONE mine bay, the Prox Mine
+and the Mine Pack (smaller fields, two to a pack); `ShipSim.MineCargoId` / `ShipLoadoutRecord.MineCargoId` says which,
+by the same rules as the probe bay ([[Recon Probe]]).
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Mine.cs` — mine model (CloudRadius/CloudCount/ArmDelay/BlastRadius)
@@ -467,6 +485,8 @@ An **armed probe** (one that authors a `projectile-id`; none in stock yet) also 
 `shoot-only-target` limits it to what its pilot had targeted when dropping it. `accuracy` is how much of the target's
 motion it leads by. It dies with its last shot (`ammo`, -1 = endless), shooting gives it away to enemies in the
 sector, and its kills go to the pilot who dropped it.
+A **rescue probe** (`abilities: [rescue]`) takes in its own team's escape pods: one that reaches it is home, as if a
+ship had picked it up (`tests/RescueTest`).
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Probe.cs` — probe model (SightRadius/Lifespan/ModelName)
@@ -477,9 +497,9 @@ sector, and its kills go to the pilot who dropped it.
   - `client/scripts/ProbeView.cs` — stationary GLB visual (`assets/probes/<ModelName>.glb`), team-tinted fallback
 - **Related:** [[Fog of War (Team Vision)]], [[Minefield]], [[Chaff]], [[Expendables]], [[Ripcord]]
 - **Notes:** Proto v23: `WeaponKind.Probe` dispenser, ammo/cadence rides the same D6/D9 seam as chaff/mine.
-  Two lines share the ONE probe bay, the EWS Probe and the Ripcord Probe (a [[Ripcord]] receiver). A ship
-  carries one or the other (`ShipSim.ProbeCargoId`, `ShipLoadoutRecord.ProbeCargoId`): a spawn asking for
-  both falls back to the hull's default hold, and the hangar swaps one for the other.
+  Three lines share the ONE probe bay: the EWS Probe, the Ripcord Probe (a [[Ripcord]] receiver) and the Rescue Probe. A ship
+  carries one of them (`ShipSim.ProbeCargoId`, `ShipLoadoutRecord.ProbeCargoId`): a spawn asking for
+  two falls back to the hull's default hold, and the hangar swaps one for another.
 
 ### Salvage (dropped items)
 The Allegiance treasure loop. When a combat hull dies, every piece it still carried rolls
@@ -776,10 +796,11 @@ ITSELF already requires (`EquipmentResolver.StaticDefault`, Allegiance's `TryToB
 research-locked part is never handed out free); a researched tier then migrates the default live (see
 [[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but does add to the [[Flight Mass]] —
 `mass` is purely a hangar display number. Equipment ids are the part's position in the streamed
-catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-15, 16); append within a section, never
+catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-16, 17-19); append within a section, never
 reorder. **Wire omission rule:** a ship with no `MsgShipLoadout` row flies its hull's literal
 `DefaultEquipment` — the server sends a row whenever the effective equipment differs from that
-default, including a research-migrated one.
+default, including a research-migrated one. The **Retro Booster** is an afterburner with negative `max-thrust`: held, it
+brakes the ship and then backs it away. The Scouts carry it.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Content/core/equipment.yaml` — the shield/afterburner/cloak catalog (stock Iron Coalition parts, PCore014-translated)
@@ -851,8 +872,8 @@ healing gun's repairs scale by the hull's number too. Collisions and the sector 
 
 ### Breakable Rocks
 A rock takes damage from weapons whose `damage-type` has a number for `asteroid`: Allegiance's siege weapons, the
-Galvonic Blaster and SkyRip at ×1 and the Seismic weapons at ×15. In stock that is the Anti-Base missile alone. Only
-the shot or missile that hits it counts, never a blast nearby. It has `rock-hit-points` per unit of radius (world.yaml
+Galvonic Blaster and SkyRip at ×1 and the Seismic weapons at ×15. In stock those are the Anti-Base missiles, the SRM Seismic (made for it) and the Galvonic Blaster. Only
+the shot or missile that hits it counts, never a blast nearby, except an [[Aleph Resonator]]'s. It has `rock-hit-points` per unit of radius (world.yaml
 `combat:`; helium rocks `he3-rock-hit-points`, double), doesn't shrink or heal, and breaks up for good when they are
 gone. Miners, constructors and orders that were after it find it gone, as when a base used it up.
 - **Frequency:** Domain-specific
@@ -938,12 +959,12 @@ rails — a cloaked ship can drop below the normal detection floor, and firing d
 match Allegiance, `shipIGC.h:270`). Every viewer who RECEIVES the ship (fog alone decides whether an
 enemy streams at all) sees a translucent shimmer scaled by that same fraction — the owner's own ship is
 capped LESS than everyone else's view of it (0.75 vs 0.85 max transparency), so the chase cam still
-reads it. The Scout's cloak slot (Sig Cloak 1: 115 energy/s, 0.625 max cloaking) is a deliberate
+reads it. The Scouts' cloak slot (Sig Cloak 1: 115 energy/s, 0.625 max cloaking; the Hvy Cloaks hide more and cost more) is a deliberate
 STAND-IN, not lore: verified against PCore014, no ported Iron combat hull can cloak (only the unported
 Stealth Fighter can) — the slot holds the spot until a stealth hull lands.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Content/core/equipment.yaml` — `cloaks:` (Sig Cloak 1; header explains why 2/3 and the Hvy Cloaks aren't ported)
+  - `server/Content/core/equipment.yaml` — `cloaks:` (Sig Cloak 1, Hvy Cloak 1-2; header explains why Sig Cloak 2/3 aren't ported)
   - `factions/src/Allegiance.Factions/Model/Parts/Cloak.cs` — `EnergyDrain`/`MaxCloaking`/`OnRate`/`OffRate`
   - `shared/ShipResources.cs` — `EnergyStep`'s cloak half (the ramp + shortfall math), `CloakFraction`
   - `client/scripts/InputBindings.cs` — `toggle_cloak` binding; `client/scripts/ShipController.cs` — the latch (flips on press only when the ship has a cloak, else `ActionDenied`)
@@ -1062,7 +1083,7 @@ Damage multiplier for projectiles striking target hull directly (vs. proximity d
 ### Projectile
 Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
 carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
-`absoluteF`: Disruptor, Sniper, Galvonic; no stock gun yet). Whatever fires, predicts or aims one asks
+`absoluteF`: Disruptor and Galvonic, and the Sniper to come). Whatever fires, predicts or aims one asks
 `WeaponRules.ShotVelocity` / `CarriedVelocity`.
 - **Frequency:** Very common
 - **Key Files:**
@@ -1128,10 +1149,10 @@ loadout AND its hull's `DefaultEquipment`).
 
 ### Mount Family
 The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
-`mount-family` (`standard-gun`, `mini-gun`, `autocan`, `nanite`, `rail-gun`, `mrm-rack`, `dumbfire-rack`,
-`anti-base-rack`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
+`mount-family` (`standard-gun`, `mini-gun`, `autocan`, `mini-autocan`, `nanite`, `rail-gun`, `galvonic`, `mrm-rack`,
+`dumbfire-rack`, `anti-base-rack`, `xrm-anti-base-rack`, `resonator-rack`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
 `accepts` replaces that list for one mount. A hull that lists nothing takes anything of the mount's type. So
-only the Scout carries the ER Nanite, only the Bomber the SRM Anti-Base, and a Lt Interceptor only Mini-Guns.
+only the Scouts carry the ER Nanite, only the Hvy Bomber the XRM Anti-Base, and a Lt Interceptor only Mini-Guns.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/Defs.cs` — `HardpointDef.Takes(weapon)`, THE rule; `HardpointDef.AcceptMask` and `WeaponDef.FamilyBit` (both streamed)
@@ -1217,7 +1238,7 @@ Playable ship chassis with base stats (armor, speed, turn-rate) and hardpoints f
   - `client/scripts/ShipController.cs` — hull selection UI
   - `tools/ship-gen/` — modular hull generation from YAML parts
 - **Related:** [[Weapon]], [[Payload]], [[Docking]], [[Hardpoint]]
-- **Notes:** Immutable after game start; hulls can share a GLB (and so its hardpoints and collision shape) and differ by [[Model Paint]]
+- **Notes:** Immutable after game start; hulls can share a GLB (and so its hardpoints and collision shape) and differ by [[Model Paint]]. A `model-pose` folds the parts of a shared mesh into another stance when it is drawn (`shared/ModelPoses.cs`: the Gunship is a Bomber with its rack pods folded up); the hull still collides as modelled. `magazine-capacity` caps the MASS of missiles a hull's rack holds, below the rack's own rounds (`ShipClassDef.MagazineOf`: 2 torpedoes on a Fighter/Bomber).
 
 ### Model Paint
 An RGBA texture blended over a ship or base GLB's base color, so two hulls, or two tiers of a base, can share one mesh and look different. A hull or station opts in with `paint: <name>` in YAML (`ShipClassDef.Paint` / `BaseDef.Paint`, streamed). The client loads `assets/ships/paint/<name>.png` or `assets/bases/paint/<name>.png`; a mesh with several textured materials takes one file each, `<name>.<material>.png` (the garrison: `.garrison-structure` and `.garrison-flight`). The PNG uses the mesh's own UVs and its alpha is the coverage. The Adv Fighter is the Enh Fighter mesh plus paint; no base wears one yet.

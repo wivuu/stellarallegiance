@@ -255,6 +255,13 @@
             ],
             "description": "Paint layer over the hull\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/ships/paint/\u003Cpaint\u003E.png, alpha = coverage). Lets two hulls share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto ShipClassDef.Paint."
           },
+          "model-pose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the hull\u0027s GLB is posed: the name of an entry in shared/ModelPoses.cs that moves some of the mesh\u0027s named parts, so two hulls can share one model-name with a different silhouette. Hardpoints on a moved part need authored positions. Null = as modelled. Projected onto ShipClassDef.ModelPose."
+          },
           "turret-model": {
             "type": [
               "string",
@@ -277,6 +284,10 @@
           "order-time-seconds": {
             "type": "integer",
             "description": "Production delay (seconds) between ORDERING this hull and it actually launching \u2014 the miner\u0027s analogue of a constructor\u0027s Producing phase. When a team buys a miner it is charged \u002B counted immediately but does not fly until this many seconds elapse (0 = launches at once). Sits next to Price as the other faction-tunable cost of a miner. Omit-when-default; projected onto ShipClassDef.OrderTimeSeconds."
+          },
+          "magazine-capacity": {
+            "type": "number",
+            "description": "Mass of missiles this hull\u0027s racks have room for (IGC capacityMagazine): a rack launches with as many rounds as fit, up to its own amount. 0/omitted = no limit. Projected onto ShipClassDef.MagazineCapacity."
           },
           "drift-yaw-deg": {
             "type": "number",
@@ -1225,7 +1236,7 @@
           },
           "max-thrust": {
             "type": "number",
-            "description": "Extra forward FORCE at full power (IGC maxThrust \u00D7 1.2, the hull mass scale): it adds max-thrust \u00F7 mass to the hull\u0027s acceleration, Thrust. Boosted top speed = speed \u00D7 (1 \u002B max-thrust \u00F7 (mass \u00D7 thrust)), Allegiance\u0027s ratio (shipIGC.cpp:2940-2990). Must be \u003E 0 \u2014 a negative-thrust (retro) booster is refused."
+            "description": "Extra forward FORCE at full power (IGC maxThrust \u00D7 1.2, the hull mass scale): it adds max-thrust \u00F7 mass to the hull\u0027s acceleration, Thrust. Boosted top speed = speed \u00D7 (1 \u002B max-thrust \u00F7 (mass \u00D7 thrust)), Allegiance\u0027s ratio (shipIGC.cpp:2940-2990). Negative = a Retro Booster, which pushes backward; never 0."
           },
           "on-rate": {
             "type": "number",
@@ -2238,6 +2249,14 @@
             ],
             "description": "Smoke-trail tint as a 6- or 8-digit hex string (RRGGBB[AA]); parsed to u32 at projection."
           },
+          "model-size": {
+            "type": "number",
+            "description": "Client visual normalization length of the missile model, in u (projected onto WeaponDef.ModelSize). 0/omitted keeps the client\u0027s default."
+          },
+          "fuse-delay": {
+            "type": "number",
+            "description": "Gate bombs only (the warp-bomb-dual ability): seconds from flying into a gate to the blast at both of its mouths (projected onto WeaponDef.GateFuseTicks)."
+          },
           "can-damage-base": {
             "type": "boolean",
             "description": "True if this missile\u0027s warhead applies damage to bases (station siege ordnance)."
@@ -2659,7 +2678,7 @@
           },
           "model-size": {
             "type": "number",
-            "description": "Client visual normalization length for the probe model, in u (projected onto WeaponDef.ProbeModelSize). 0/omitted keeps the client\u0027s guard default."
+            "description": "Client visual normalization length for the probe model, in u (projected onto WeaponDef.ModelSize). 0/omitted keeps the client\u0027s guard default."
           },
           "ripcord-multiplier": {
             "type": "number",

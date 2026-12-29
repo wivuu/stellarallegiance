@@ -43,7 +43,7 @@ public record Probe : Expendable
     public double ArmDelay { get; set; }
 
     /// <summary>Client visual normalization length for the probe model, in u (projected onto
-    /// WeaponDef.ProbeModelSize). 0/omitted keeps the client's guard default.</summary>
+    /// WeaponDef.ModelSize). 0/omitted keeps the client's guard default.</summary>
     public double ModelSize { get; set; }
 
     /// <summary>Ripcord-countdown multiplier for ships jumping to this probe. Only valid with the

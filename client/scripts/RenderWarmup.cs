@@ -234,6 +234,7 @@ public partial class RenderWarmup : Node
     {
         Show(ExplosionEffect.CreateShipDeath(5.5f, Vector3.Zero));
         Show(ExplosionEffect.CreateBlast(20f));
+        Show(GateShock.Create(20f)); // and the charge in the gate before it
     }
 
     private void Shots()

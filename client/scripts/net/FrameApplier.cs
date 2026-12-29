@@ -379,6 +379,12 @@ public sealed class FrameApplier
                 _world.Minefields.NetMineGone(m.FieldId, m.MineIndex, m.Reason, m.Sector, m.Pos);
                 break;
             }
+            case GateBlastMessage.MsgId:
+            {
+                var m = GateBlastMessage.Parse(f);
+                _world.Alephs.NetBlast(m.Sector, new Vector3(m.Pos.X, m.Pos.Y, m.Pos.Z), m.Radius, m.SecondsLeft);
+                break;
+            }
             case ChaffMessage.MsgId:
             {
                 // A one-shot chaff spawn: the renderer animates the puff and ages it out locally from
@@ -600,7 +606,15 @@ public sealed class FrameApplier
             for (int i = 0; i < s.Hold.Length; i++)
                 hold[i] = (s.Hold[i].Kind, s.Hold[i].ItemId, s.Hold[i].Count);
             table.Add(
-                new ShipRenderer.LoadoutRow(s.ShipId, s.WeaponIds, hold, s.TurretWeaponIds, s.EquipmentIds, s.ProbeCargoId)
+                new ShipRenderer.LoadoutRow(
+                    s.ShipId,
+                    s.WeaponIds,
+                    hold,
+                    s.TurretWeaponIds,
+                    s.EquipmentIds,
+                    s.ProbeCargoId,
+                    s.MineCargoId
+                )
             );
         }
         _world.Ships.NetShipLoadouts(table, LocalShipId);

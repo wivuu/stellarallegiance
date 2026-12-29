@@ -26,6 +26,17 @@ public sealed partial class Simulation
         if (MissileMountFor(ship) is not (_, WeaponDef w))
             return; // no effective launcher on this ship (none authored, or rack emptied) — never locks
 
+        if (w.GateFuseTicks > 0)
+        {
+            // A gate bomb picks its own target: the gate nearest the ship's nose. Turning to another starts over.
+            ulong gate = GateAhead(ship, w);
+            if (gate != ship.LockTargetId)
+                ship.LockProgress = 0;
+            ship.LockTargetId = gate;
+            Advance(gate != 0);
+            return;
+        }
+
         ship.LockTargetId = input.LockTargetId; // mirror the client's requested target
         bool valid = false;
         ShipSim? threatTarget = null; // the ship being locked (A2 being-locked warning), if any
@@ -70,17 +81,7 @@ public sealed partial class Simulation
             }
         }
 
-        if (valid)
-        {
-            ship.LockProgress++;
-            if (ship.LockProgress >= w.LockTicks)
-                ship.Locked = true;
-        }
-        else
-        {
-            ship.LockProgress = 0;
-            ship.Locked = false;
-        }
+        Advance(valid);
 
         // Being-locked warning (A2): raise the threat state on the TARGET ship so its wire record
         // carries the amber (locking) / red (locked) flag bits. Uses the freshly-updated ship.Locked
@@ -89,10 +90,76 @@ public sealed partial class Simulation
         if (threatTarget is not null)
             threatTarget.ThreatLockState = ship.Locked ? (byte)2 : Math.Max(threatTarget.ThreatLockState, (byte)1);
 
-        uint pct = w.LockTicks > 0 ? ship.LockProgress * 100u / w.LockTicks : 100u;
-        if (pct > 100u)
-            pct = 100u;
-        ship.LockState = (byte)((ship.Locked ? 0x80 : 0) | (int)pct);
+        // One tick of the timer, and the wire byte that shows it.
+        void Advance(bool onTarget)
+        {
+            ship.LockProgress = onTarget ? ship.LockProgress + 1 : 0;
+            ship.Locked = onTarget && ship.LockProgress >= w.LockTicks;
+            uint pct = w.LockTicks > 0 ? Math.Min(100u, ship.LockProgress * 100u / w.LockTicks) : 100u;
+            ship.LockState = (byte)((ship.Locked ? 0x80 : 0) | (int)pct);
+        }
+    }
+
+    // The lock id of the gate closest to the ship's nose that a gate bomb could lock onto from here, or 0.
+    private ulong GateAhead(ShipSim ship, WeaponDef w)
+    {
+        Vec3 nose = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
+        float best = MathF.Cos(w.LockAngleRad);
+        ulong found = 0;
+        foreach (var g in World.Alephs)
+        {
+            if (g.SectorId != ship.SectorId)
+                continue;
+            Vec3 to = g.Pos - ship.State.Pos;
+            float d = to.Length();
+            if (d <= 1e-4f || d > w.LockRange)
+                continue;
+            float along = Dot(nose, to * (1f / d));
+            if (along < best)
+                continue;
+            best = along;
+            found = GameContent.GateLockId(g.Id);
+        }
+        return found;
+    }
+
+    // ---- Gate blasts (the Aleph Resonator) ----
+
+    // A gate a resonator has flown into: at AtTick both of its mouths blow up. The gate itself stays open throughout.
+    private readonly record struct GateBlast(
+        uint AtTick,
+        World.Gate Gate,
+        WeaponDef Weapon,
+        byte Team,
+        int OwnerClientId,
+        ulong OwnerShipId
+    );
+
+    private readonly List<GateBlast> _gateBlasts = new();
+
+    // Count the pending blasts down, telling clients once a second, and set off those that are due.
+    private void StepGateBlasts(uint tick)
+    {
+        for (int i = 0; i < _gateBlasts.Count; i++)
+        {
+            var b = _gateBlasts[i];
+            bool due = tick >= b.AtTick;
+            if (!due && (b.AtTick - tick) % FlightModel.TickRate != 0)
+                continue;
+            Mouth(b.Gate.SectorId, b.Gate.Pos);
+            Mouth(b.Gate.DestSectorId, b.Gate.PartnerPos);
+            if (due)
+                _gateBlasts.RemoveAt(i--);
+
+            void Mouth(uint sector, Vec3 pos)
+            {
+                Events.GateBlasts.Add((sector, pos, b.Weapon.BlastRadius, (byte)((b.AtTick - tick) / FlightModel.TickRate)));
+                if (!due)
+                    return;
+                float scale = TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
+                ApplyBlast(b.Team, b.OwnerClientId, b.OwnerShipId, b.Weapon, scale, pos, 0, tick, sector);
+            }
+        }
     }
 
     // Secondary fire (Firing2): launch one missile from the rack when armed and off cooldown.
@@ -177,6 +244,8 @@ public sealed partial class Simulation
     {
         mis.Gone = true;
         Events.MissileGone.Add((mis.MissileId, 1, mis.SectorId, at));
+        if (w.GateFuseTicks > 0)
+            return; // a gate bomb's blast comes out of the gate it reached (StepGateBlasts), nowhere else
         // The splash scales with the team's missile upgrades, like the direct hit.
         float scale = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
         ApplyBlast(mis.Team, mis.OwnerClientId, mis.OwnerShipId, w, scale, at, directHit, tick, mis.SectorId);
@@ -231,6 +300,12 @@ public sealed partial class Simulation
                 if (TryGetLockableBase(mis.TargetShipId, mis.Team, mis.SectorId, out int aimBase))
                     aimPos = World.Bases[aimBase].Pos;
             }
+            else if (GameContent.IsGateLock(mis.TargetShipId))
+            {
+                foreach (var g in World.Alephs)
+                    if (g.Id == GameContent.GateIdOf(mis.TargetShipId) && g.SectorId == mis.SectorId)
+                        aimPos = g.Pos;
+            }
             else if (ResolveSeekerTarget(mis) is ShipSim tg)
             {
                 aimPos = tg.State.Pos;
@@ -274,6 +349,7 @@ public sealed partial class Simulation
             ulong hitShip = 0;
             int hitBase = -1;
             ulong hitRock = 0;
+            int hitGate = -1;
             bool detonate = false;
             for (int bi = 0; bi < World.Bases.Count; bi++)
             {
@@ -396,6 +472,7 @@ public sealed partial class Simulation
                     hitShip = 0;
                     hitBase = -1;
                     hitRock = 0;
+                    hitGate = i;
                     detonate = true; // an aleph stops the missile
                 }
             }
@@ -419,6 +496,7 @@ public sealed partial class Simulation
                     hitShip = 0;
                     hitBase = -1;
                     hitRock = 0;
+                    hitGate = -1;
                     hitMissile = other;
                     detonate = true;
                 }
@@ -430,7 +508,21 @@ public sealed partial class Simulation
                 // MissileDamage (v41): scale the warhead by the firing team's faction multiplier (direct
                 // hit + base hit here; the splash inherits it inside ApplyBlast off the same mis.Team).
                 float md = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
-                if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
+                if (w.GateFuseTicks > 0)
+                {
+                    if (hitGate >= 0)
+                        _gateBlasts.Add(
+                            new(
+                                tick + w.GateFuseTicks,
+                                World.Alephs[hitGate],
+                                w,
+                                mis.Team,
+                                mis.OwnerClientId,
+                                mis.OwnerShipId
+                            )
+                        );
+                }
+                else if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
                     ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
                     ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // blast never touches the base
@@ -458,9 +550,10 @@ public sealed partial class Simulation
     // within BlastRadius takes BlastPower × `scale` (the team's damage upgrades), and minefields wear.
     // A warhead's splash is full inside its fuse radius (ProjectileRadius = authored width) and fades with the
     // inverse square beyond it — falloff = (fuse/d)² — measured from the target's middle. A shot's is measured
-    // from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft). `directHit` (a ship,
+    // from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft), and so is a gate bomb's. `directHit` (a ship,
     // probe or missile id) is left out: it already took the hit itself; friendlies/pods never take splash,
-    // matching the sweep's no-friendly-fire rule. Grid cube query keeps this off the O(ships) path; fixed
+    // matching the sweep's no-friendly-fire rule. A gate bomb is the exception: it hits everybody, its own side and
+    // pods included, and asteroids. Grid cube query keeps this off the O(ships) path; fixed
     // dx/dy/dz iteration order + one damage write per ship keeps it deterministic.
     // attackerClientId is the pilot who fired (-1 for a PIG) — the splash credits exactly
     // what the direct hit would have, so a kill made by the blast rather than the impact still lands
@@ -479,9 +572,10 @@ public sealed partial class Simulation
     {
         if (w.BlastRadius <= 0f || w.BlastPower <= 0f)
             return;
-        bool warhead = w.Kind == WeaponKind.Missile;
+        bool warhead = w.Kind == WeaponKind.Missile && w.GateFuseTicks == 0;
         float fuseR = w.ProjectileRadius;
         float power = w.BlastPower * scale;
+        bool everyone = w.GateFuseTicks > 0; // a gate bomb knows no friends
 
         WearMinefields(hitPos, sector, power, w.BlastRadius);
 
@@ -490,15 +584,20 @@ public sealed partial class Simulation
         for (int i = _probes.Count - 1; i >= 0; i--)
         {
             var p = _probes[i];
-            if (p.SectorId == sector && p.Team != team && p.Health > 0f && p.ProbeId != directHit)
+            if (p.SectorId == sector && (everyone || p.Team != team) && p.Health > 0f && p.ProbeId != directHit)
                 DamageProbe(p, power * Left(p.Pos, WeaponDefs[p.WeaponId].HitRadius), tick, w);
         }
         for (int i = 0; i < _missiles.Count; i++)
         {
             var m = _missiles[i];
-            if (m.SectorId == sector && m.Team != team && m.MissileId != directHit)
+            if (m.SectorId == sector && (everyone || m.Team != team) && m.MissileId != directHit)
                 DamageMissile(m, power * Left(m.Pos, WeaponDefs[m.WeaponId].HitRadius), tick, w);
         }
+
+        if (everyone && w.AgainstRock(_rockDefense) is > 0f and var vsRock)
+            foreach (var cell in World.RockGrid(sector).Values)
+            foreach (var rock in cell)
+                DamageRock(rock.Id, power * vsRock * Left(rock.Pos, rock.Radius));
 
         if (!_shipGrid.TryGetValue(sector, out var shipGrid))
             return;
@@ -518,10 +617,19 @@ public sealed partial class Simulation
                 continue;
             foreach (var s in shipsInCell)
             {
-                if (s.Team == team || !s.Alive || s.IsPod || s.ShipId == directHit)
+                bool friend = s.Team == team;
+                if (!s.Alive || s.ShipId == directHit || (!everyone && (friend || s.IsPod)))
                     continue;
                 float size = World.ShipHull(s.Class, s.IsPod)?.BoundingRadius ?? World.ShipRadius;
-                ApplyDamage(s, power * Left(s.State.Pos, size), tick, w, attackerClientId, attackerShipId); // end-of-step death pass resolves 0 health
+                // Nobody scores off their own side. The end-of-step death pass resolves 0 health.
+                ApplyDamage(
+                    s,
+                    power * Left(s.State.Pos, size),
+                    tick,
+                    w,
+                    friend ? -1 : attackerClientId,
+                    friend ? 0 : attackerShipId
+                );
             }
         }
 

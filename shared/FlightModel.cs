@@ -580,10 +580,10 @@ namespace StellarAllegiance.Shared
             // Fuel gates entry (read pre-tick, so a tick that empties the tank still fires the
             // afterburner that tick); a hull with MaxFuel <= 0 is unmodeled and never gates.
             bool fuelModeled = st.MaxFuel > 0f;
-            bool afterburning = i.Boost && st.AbThrust > 0f && (!fuelModeled || s.Fuel > 0f);
+            bool afterburning = i.Boost && st.AbThrust != 0f && (!fuelModeled || s.Fuel > 0f);
             float thrustRatio = 0f;
             float abPower = s.AbPower;
-            if (st.AbThrust > 0f)
+            if (st.AbThrust != 0f) // negative = a retro booster, pushing backward
             {
                 if (afterburning)
                 {

@@ -6,7 +6,7 @@
 # requires (Allegiance's TryToBuyParts rule — a research-locked part is never handed out free).
 # Equipment costs NO payload, but `mass` makes the ship heavier in flight (world.yaml load-mass-scale). Each part
 # projects to a runtime EquipmentDef whose id is its position in this file's order — shields, then
-# afterburners, then cloaks (0-8, 9-15, 16) — so APPEND within a section, never reorder.
+# afterburners, then cloaks (0-8, 9-16, 17-19) — so APPEND within a section, never reorder.
 #
 # Iron Coalition equipment (PCore014.igc), translated with the rules the hulls and guns already use:
 #   - shields: max-strength AND regen-rate = IGC maxStrength / regeneration × 0.342857 (= 12/35, the
@@ -27,12 +27,11 @@
 # shipIGC.h:270. Authoring one here would make it live (an additive per-ship bias).
 #
 # Not ported:
-#   - Retro Booster: negative thrust; CoreValidator refuses max-thrust <= 0.
+#   - Retro Booster 2 (-2005 thrust): needs the Hvy Scout, which the game doesn't have yet.
 #   - Sig Cloak 2 (110/s, 0.70) and 3 (105/s, 0.76): researched at the Tactical base, which the
 #     game doesn't have yet — so Sig Cloak 1 is the top tier here.
-#   - Hvy Cloak 1/2 (200 and 180/s, 0.90): stealth hulls only (unported).
 # The Scout's cloak slot is a deliberate stand-in: in PCore014 no ported Iron hull can cloak (only the
-# unported Stealth Fighter can), so the Scout carries Sig Cloak 1 until the stealth hulls land.
+# unported Stealth Fighter can), so the Scouts carry Sig Cloak 1 and the Hvy Cloaks until the stealth hulls land.
 #
 # Tier succession mirrors the gun lines: each non-top tier carries obsoleted-by-techs (the next tier's
 # tech — once owned the hangar hides this tier) + successor-part-id (what an equipped tier migrates
@@ -244,8 +243,23 @@ afterburners:
     required-capabilities: [base]
     required-techs: [hvy-booster]
 
+  # ---- Retro Booster (id 16) — thrust BACKWARD: a scout holding it brakes hard and then backs away at just under
+  # half its top speed, guns still on whoever is chasing. IGC maxThrust -1750, coefficient -0.001. Scouts only.
+  # Researched at the Garrison (Str). ----
+  - id: retro-booster
+    name: Retro Booster
+    description: "A reverse booster: brakes hard, then backs the ship away while it still faces the enemy."
+    model-name: retro-booster
+    mass: 1
+    max-thrust: -2100          # IGC -1750 × 1.2; negative = pushes backward
+    fuel-consumption: 1.75     # 0.001 × 1750 fuel/s
+    on-rate: 0.125
+    off-rate: 1
+    required-capabilities: [base]
+    required-techs: [retro-booster]
+
 cloaks:
-  # ---- Sig Cloak 1 (id 16) — an Iron starting tech. Top tier here (Sig Cloak 2/3 not ported, see
+  # ---- Sig Cloak 1 (id 17) — an Iron starting tech. Top tier here (Sig Cloak 2/3 not ported, see
   # the header). A full 1440-energy Scout pool (1200 × Iron's 1.2) lasts ~26 s cloaked against its
   # 60/s recharge. ----
   - id: sig-cloak-1
@@ -258,3 +272,31 @@ cloaks:
     on-rate: 0.25              # full cloak in 4 s
     off-rate: 0.25
     required-capabilities: [base]
+
+  # ---- Hvy Cloak 1/2 (ids 18-19) — hides far better than the Sig Cloak and empties the pool far faster: a full
+  # 1440-energy Scout lasts ~10 s (tier 2: 12 s). Researched at the Garrison. A line of its own, not the Sig
+  # Cloak's next tier: owning it never replaces a fitted Sig Cloak. ----
+  - id: hvy-cloak-1
+    name: Hvy Cloak 1
+    description: "A powerful cloaking device with a heavy energy drain."
+    model-name: sig-cloak
+    mass: 2
+    energy-consumption: 200
+    max-cloaking: 0.9
+    on-rate: 0.25
+    off-rate: 0.25
+    required-capabilities: [base]
+    required-techs: [hvy-cloak-1]
+    obsoleted-by-techs: [hvy-cloak-2]
+    successor-part-id: hvy-cloak-2
+  - id: hvy-cloak-2
+    name: Hvy Cloak 2
+    description: "A powerful cloaking device with a heavy energy drain."
+    model-name: sig-cloak
+    mass: 2
+    energy-consumption: 180
+    max-cloaking: 0.9
+    on-rate: 0.25
+    off-rate: 0.25
+    required-capabilities: [base]
+    required-techs: [hvy-cloak-2]

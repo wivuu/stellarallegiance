@@ -186,7 +186,7 @@ public partial class PredictionController : Node3D
 
     public EquipmentSet Equipment => _defs.EffectiveEquipment((byte)_class, IsPod, _equipIds);
     public bool HasCloak => !IsPod && Equipment.Cloak is not null;
-    public bool HasAfterburner => _hasStats && _stats.AbThrust > 0f;
+    public bool HasAfterburner => _hasStats && _stats.AbThrust != 0f;
 
     // Why the trigger's last cadence-ready shot was refused (None while firing freely / released).
     public GateBlock LastGateBlock => _mirror.LastBlock;
@@ -441,7 +441,7 @@ public partial class PredictionController : Node3D
     // 0-fuel refill.
     private void ConsumeFuelPod(ref ShipState st, in ShipInputState input, ref byte pods, ref uint loadEnd, uint tick)
     {
-        if (IsPod || _stats.MaxFuel <= 0f || _stats.AbThrust <= 0f)
+        if (IsPod || _stats.MaxFuel <= 0f || _stats.AbThrust == 0f)
             return;
         if (loadEnd == 0 && pods > 0 && input.Boost && st.Fuel <= 0f && _fuelPodYield > 0f)
         {
@@ -546,8 +546,8 @@ public partial class PredictionController : Node3D
     // in the networked ShipInput (FlightModel reads input.Boost), so this only drives
     // the visual exhaust; ShipController sets it from the same Shift key each frame.
     // Gated on the hull actually HAVING an afterburner (AbThrust > 0) so a boost-less
-    // class (Scout/Bomber/Pod) shows no plume even while Shift is held — mirroring the
-    // FlightModel's own `i.Boost && st.AbThrust > 0` gate so VFX matches authority. Also
+    // class (Bomber/Pod) shows no plume even while Shift is held, and neither does a Retro
+    // Booster, which pushes the other way. Also
     // dies on an empty tank (MaxFuel > 0 && Fuel <= 0) exactly like FlightModel.Integrate's
     // `afterburning` gate, so the exhaust plume cuts out the instant the server's does. A pod being
     // loaded is NOT a reason to keep it lit: the tank stays empty for the whole load, so the plume

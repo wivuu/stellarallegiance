@@ -235,6 +235,7 @@ public static class CoreValidator
             // Default cargo hold: each entry must resolve to a known expendable that carries a
             // cargo-id (a hangar-stockable consumable), and its mass counts against the budget.
             int probeLines = 0;
+            int mineLines = 0;
             foreach (var load in hull.DefaultCargo)
             {
                 if (!expendableById.TryGetValue(load.Item, out var item))
@@ -259,6 +260,10 @@ public static class CoreValidator
                 if (item is Probe && load.Count > 0 && ++probeLines == 2)
                     result.Error(
                         $"hull '{hull.Id}' default-cargo carries two kinds of probe — a ship has one probe dispenser, so stock one."
+                    );
+                if (item is Mine && load.Count > 0 && ++mineLines == 2)
+                    result.Error(
+                        $"hull '{hull.Id}' default-cargo carries two kinds of mine — a ship has one mine dispenser, so stock one."
                     );
                 defaultPayload += Math.Max(0, load.Count) * item.Mass;
             }
@@ -291,10 +296,8 @@ public static class CoreValidator
         foreach (var booster in core.Afterburners)
         {
             string ctx = Describe(booster);
-            if (!(booster.MaxThrust > 0))
-                result.Error(
-                    $"{ctx} needs max-thrust > 0 (got {booster.MaxThrust}) — a negative-thrust retro booster is not supported."
-                );
+            if (booster.MaxThrust == 0 || !double.IsFinite(booster.MaxThrust))
+                result.Error($"{ctx} needs a max-thrust (got {booster.MaxThrust}): above 0 to boost, below 0 to brake.");
             if (!(booster.FuelConsumption > 0))
                 result.Error(
                     $"{ctx} needs fuel-consumption > 0 (got {booster.FuelConsumption}) — it would never drain its tank."
@@ -455,6 +458,13 @@ public static class CoreValidator
                 if (!(missile.Dispersion >= 0 && missile.Dispersion < Math.PI / 2))
                     result.Error(
                         $"{ctx} missile '{missile.Id}' dispersion {missile.Dispersion} must be within 0..pi/2 (radians)."
+                    );
+                if (missile.ModelSize < 0)
+                    result.Error($"{ctx} missile '{missile.Id}' model-size must not be negative.");
+                bool gateBomb = missile.Abilities.Contains(ExpendableAbility.WarpBombDual);
+                if (gateBomb ? !(missile.FuseDelay > 0 && missile.FuseDelay <= 255) : missile.FuseDelay != 0)
+                    result.Error(
+                        $"{ctx} missile '{missile.Id}' fuse-delay {missile.FuseDelay} is wrong: 0 to 255 seconds, above 0, with the warp-bomb-dual ability, and none without it."
                     );
                 if (missile.DirectHitMultiplier <= 0)
                     result.Error($"{ctx} missile '{missile.Id}' needs direct-hit-multiplier > 0.");

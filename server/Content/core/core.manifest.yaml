@@ -20,7 +20,7 @@
 #  loaded separately at boot (SIM_WORLD / --world overrides it).
 # =====================================================================
 
-version: "2026.12.27-combat-mechanics"
+version: "2026.12.29-supremacy-garrison"
 
 catalog:
   - damage.yaml

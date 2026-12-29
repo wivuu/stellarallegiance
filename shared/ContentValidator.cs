@@ -398,8 +398,8 @@ namespace StellarAllegiance.Shared
                             errors.Add($"{ctx} shield has negative RechargeDelaySec {e.RechargeDelaySec}");
                         break;
                     case EquipmentDef.SlotAfterburner:
-                        if (!(e.AbThrust > 0f))
-                            errors.Add($"{ctx} afterburner has non-positive AbThrust {e.AbThrust}");
+                        if (e.AbThrust == 0f || !float.IsFinite(e.AbThrust))
+                            errors.Add($"{ctx} afterburner has no AbThrust ({e.AbThrust})");
                         if (!(e.FuelDrain > 0f))
                             errors.Add(
                                 $"{ctx} afterburner has non-positive FuelDrain {e.FuelDrain} — it would never drain its tank"

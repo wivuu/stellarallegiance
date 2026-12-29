@@ -301,22 +301,22 @@ Check(
     $"stock fighter fuel wrong (max {fighter.MaxFuel}, recharge {fighter.AbFuelRecharge}) or a tombstone key is authored"
 );
 
-// Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 7 afterburners,
-// 1 cloak — with the kebab-case stat keys, recharge-delay left at its continuous-regen default.
+// Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 8 afterburners,
+// 3 cloaks — with the kebab-case stat keys, recharge-delay left at its continuous-regen default.
 var smShield1 = stock.Shields.FirstOrDefault(p => p.Id == "sm-shield-1");
 var booster1 = stock.Afterburners.FirstOrDefault(p => p.Id == "booster-1");
 var sigCloak1 = stock.Cloaks.FirstOrDefault(p => p.Id == "sig-cloak-1");
 Check(
     stock.Shields.Count == 9
-        && stock.Afterburners.Count == 7
-        && stock.Cloaks.Count == 1
+        && stock.Afterburners.Count == 8
+        && stock.Cloaks.Count == 3
         && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
         && booster1 is { MaxThrust: 1320, FuelConsumption: 1.2221, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.625, OnRate: 0.25, OffRate: 0.25, Mass: 3 }
         && stock.AllEquipment().All(p => p.Signature == 0),
-    "stock equipment catalog: 9 shields, 7 afterburners, 1 cloak with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
+    "stock equipment catalog: 9 shields, 8 afterburners, 3 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
     $"stock equipment wrong (shields {stock.Shields.Count}, afterburners {stock.Afterburners.Count}, cloaks {stock.Cloaks.Count})"
 );
 
@@ -336,11 +336,12 @@ var scoutAllowed = scout.AllowedParts;
 var advFighter = stock.Hulls.Single(h => h.Id == "adv-fighter");
 var ltInterceptor = stock.Hulls.Single(h => h.Id == "lt-interceptor");
 Check(
-    scoutAllowed.Count == 2
+    scoutAllowed.Count == 3
+        && scoutAllowed[EquipmentSlot.Afterburner].SequenceEqual(new[] { "retro-booster" })
         && scoutAllowed[EquipmentSlot.Shield].SequenceEqual(new[] { "sm-shield-1" })
-        && scoutAllowed[EquipmentSlot.Cloak].SequenceEqual(new[] { "sig-cloak-1" })
+        && scoutAllowed[EquipmentSlot.Cloak].SequenceEqual(new[] { "sig-cloak-1", "hvy-cloak-1" })
         && scout.PreferredParts.SequenceEqual(new[] { "sm-shield-1" })
-        && scout is { MaxEnergy: 1200, EnergyRechargeRate: 60, MaxAmmo: 960, MaxFuel: 0 }
+        && scout is { MaxEnergy: 1200, EnergyRechargeRate: 60, MaxAmmo: 960, MaxFuel: 4 }
         && !ltInterceptor.AllowedParts.ContainsKey(EquipmentSlot.Shield)
         && ltInterceptor.AllowedParts[EquipmentSlot.Afterburner].SequenceEqual(new[] { "booster-1", "lt-booster-1" })
         && ltInterceptor is { MaxEnergy: 600, EnergyRechargeRate: 50, MaxAmmo: 540, MaxFuel: 13 }
@@ -348,18 +349,23 @@ Check(
             .AllowedParts[EquipmentSlot.Afterburner]
             .SequenceEqual(new[] { "booster-1", "lt-booster-1", "crs-booster", "hvy-booster" })
         && advFighter.PreferredParts.SequenceEqual(new[] { "hvy-booster", "booster-1", "sm-shield-1" }),
-    "stock hulls carry allowed-parts / preferred-parts + IGC energy/ammo pools (Scout shield+cloak, Lt Interceptor no shield, Adv Fighter prefers the Hvy Booster)",
+    "stock hulls carry allowed-parts / preferred-parts + IGC energy/ammo pools (Scout shield+cloak+Retro Booster, Lt Interceptor no shield, Adv Fighter prefers the Hvy Booster)",
     $"stock hull slots wrong (scout [{string.Join(",", scoutAllowed.Keys)}], lt-int [{string.Join(",", ltInterceptor.AllowedParts.Keys)}], adv prefers [{string.Join(",", advFighter.PreferredParts)}])"
 );
 
 // Guns: per-shot resource costs bind (ammo on the Gat/Mini-Gun/AutoCan lines, energy on the Nanites).
 Check(
     stock
-        .Weapons.Where(w => w.Id.StartsWith("gat-gun-") || w.Id.StartsWith("mini-gun-") || w.Id.StartsWith("autocan-"))
+        .Weapons.Where(w =>
+            w.Id.StartsWith("gat-gun-")
+            || w.Id.StartsWith("mini-gun-")
+            || w.Id.StartsWith("autocan-")
+            || w.Id.StartsWith("mini-ac-")
+        )
         .All(w => w.AmmoPerShot == 2 && w.EnergyPerShot == 0)
         && stock.Weapons.Where(w => w.Id.StartsWith("nanite-")).All(w => w.EnergyPerShot == 60 && w.AmmoPerShot == 0)
-        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 9,
-    "stock guns carry per-shot costs (9 ammo guns at 2 rounds, 3 ER Nanites at 60 energy)",
+        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 12,
+    "stock guns carry per-shot costs (12 ammo guns at 2 rounds, 3 ER Nanites at 60 energy)",
     $"stock gun costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.Id}:{w.AmmoPerShot}/{w.EnergyPerShot}"))}])"
 );
 var seeker = stock.Missiles.Single(m => m.Id == "mrm-seeker-1");

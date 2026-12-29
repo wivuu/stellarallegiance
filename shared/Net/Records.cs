@@ -347,9 +347,12 @@ public partial struct ShipLoadoutRecord
     // as TurretWeaponIds.
     public ushort[] EquipmentIds;
 
-    // The cargo line in the ship's one probe bay (EWS or ripcord probe); 0 = never carried any. The
+    // The cargo line in the ship's one probe bay (EWS, ripcord or rescue probe); 0 = never carried any. The
     // snapshot's ProbeAmmo is only a count, so this is what tells the owner's HUD which probe it is.
     public uint ProbeCargoId;
+
+    // The same for its one mine bay (Prox Mine or Mine Pack).
+    public uint MineCargoId;
 }
 
 // One team's low-rate economy / research state.

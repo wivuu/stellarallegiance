@@ -414,6 +414,8 @@ public static class FactionsContentProjection
             ModelLength = (float)h.ModelLength,
             Paint = h.Paint ?? "",
             TurretModel = h.TurretModel ?? "",
+            ModelPose = h.ModelPose ?? "",
+            MagazineCapacity = (float)h.MagazineCapacity,
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             RipcordCost = (float)h.RipcordCost,
             DefenseType = combat.Defense(h.DefenseType),
@@ -643,6 +645,9 @@ public static class FactionsContentProjection
             def.ChaffResistance = (float)m.ChaffResistance; // authored-but-previously-dropped; now projected
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
             def.ModelName = m.ModelName ?? "";
+            def.ModelSize = (float)m.ModelSize;
+            if (m.Abilities.Contains(Factions.ExpendableAbility.WarpBombDual))
+                def.GateFuseTicks = (uint)Math.Round(m.FuseDelay * FlightModel.TickRate);
             def.TrailLifetime = (float)m.TrailLifetime;
             def.TrailScale = (float)m.TrailScale;
             def.TrailColor = ParseColor(m.TrailColor);
@@ -700,7 +705,7 @@ public static class FactionsContentProjection
             def.HitPoints = (float)pr.HitPoints;
             def.ProbeSignature = Sig(pr.Signature);
             def.HitRadius = (float)pr.HitRadius;
-            def.ProbeModelSize = (float)pr.ModelSize;
+            def.ModelSize = (float)pr.ModelSize;
             if (!string.IsNullOrEmpty(pr.ProjectileId) && projectileById.TryGetValue(pr.ProjectileId, out var shot))
             {
                 combat.Arm(def, shot);
@@ -724,6 +729,7 @@ public static class FactionsContentProjection
             );
             def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
             def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
+            def.RescuesPods = pr.Abilities.Contains(Factions.ExpendableAbility.Rescue);
             def.DefenseType = combat.Defense(pr.DefenseType);
             return def;
 

@@ -74,12 +74,13 @@ public sealed partial class Simulation
     // Dispenser KIND -> the tier-neutral cargo item id that feeds it. Built from _dispenserByCargo,
     // which only ever indexes tier-1 dispensers: tiers 2/3 author no cargo-id (they carry CargoId 0),
     // so reading WeaponDefs[ship.ChaffWeaponId].CargoId on an upgraded ship would yield 0. A dropped
-    // hold has to name the HANGAR row, and that row is tier-neutral — hence the reverse map. Chaff and
-    // mines only: probes come in several lines, so each ship remembers its own (ShipSim.ProbeCargoId).
+    // hold has to name the HANGAR row, and that row is tier-neutral — hence the reverse map. Chaff only:
+    // mines and probes come in several lines, so each ship remembers its own (ShipSim.MineCargoId / ProbeCargoId).
     private readonly Dictionary<WeaponKind, uint> _cargoIdByKind = new();
 
-    // The first probe line in catalog order — what a ship without a loadout row is taken to carry.
+    // The first probe and mine line in catalog order — what a ship without a loadout row is taken to carry.
     private uint _firstProbeCargoId;
+    private uint _firstMineCargoId;
 
     // The single fuel cargo id (the one _fuelPerCharge key), or 0 when the content set has none.
     private readonly uint _fuelCargoId;
@@ -96,8 +97,10 @@ public sealed partial class Simulation
         {
             if (w.CargoId == 0 || _cargoIdByKind.ContainsKey(w.Kind))
                 continue;
-            if (w.Kind is WeaponKind.Chaff or WeaponKind.Mine)
+            if (w.Kind == WeaponKind.Chaff)
                 _cargoIdByKind[w.Kind] = w.CargoId;
+            else if (w.Kind == WeaponKind.Mine && _firstMineCargoId == 0)
+                _firstMineCargoId = w.CargoId;
             else if (w.Kind == WeaponKind.Probe && _firstProbeCargoId == 0)
                 _firstProbeCargoId = w.CargoId;
         }
@@ -149,7 +152,7 @@ public sealed partial class Simulation
             }
 
         DropCargo(dead.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
-        DropCargo(dead.MineAmmo, CargoIdOf(WeaponKind.Mine));
+        DropCargo(dead.MineAmmo, dead.MineCargoId);
         DropCargo(dead.ProbeAmmo, dead.ProbeCargoId);
         if (dead.FuelPodAmmo > 0 && _fuelCargoId != 0 && Roll())
             SpawnSalvage(dead, tick, SalvageKindCargo, _fuelCargoId, dead.FuelPodAmmo);
@@ -626,10 +629,15 @@ public sealed partial class Simulation
             reason = _cargoNameById.ContainsKey(cargoId) ? "nothing uses it" : null;
             return false;
         }
-        // One probe bay: another line's probes wait in the hold until the ones aboard are spent.
+        // One probe bay and one mine bay: another line's packs wait in the hold until the ones aboard are spent.
         if (w.Kind == WeaponKind.Probe && s.ProbeAmmo > 0 && s.ProbeCargoId != cargoId)
         {
             reason = "probe bay in use";
+            return false;
+        }
+        if (w.Kind == WeaponKind.Mine && s.MineAmmo > 0 && s.MineCargoId != cargoId)
+        {
+            reason = "mine bay in use";
             return false;
         }
         if (PayloadUsed(s) + packCost > def.PayloadCapacity)
@@ -652,8 +660,12 @@ public sealed partial class Simulation
         else if (w.Kind == WeaponKind.Mine)
         {
             s.MineAmmo = (byte)Math.Min(255, s.MineAmmo + it.Count);
-            if (s.MineWeaponId == 0)
+            if (s.MineCargoId != cargoId)
+            {
                 s.MineWeaponId = w.WeaponId;
+                s.MineCargoId = cargoId;
+                Events.LoadoutsChanged = true;
+            }
         }
         else if (w.Kind == WeaponKind.Probe)
         {
@@ -736,7 +748,7 @@ public sealed partial class Simulation
         }
 
         used += HoldMass(s.ChaffAmmo, CargoIdOf(WeaponKind.Chaff));
-        used += HoldMass(s.MineAmmo, CargoIdOf(WeaponKind.Mine));
+        used += HoldMass(s.MineAmmo, s.MineCargoId);
         used += HoldMass(s.ProbeAmmo, s.ProbeCargoId);
         if (s.FuelPodAmmo > 0 && _fuelCargoId != 0)
             used += PackMass(_fuelCargoId, s.FuelPodAmmo);
@@ -759,10 +771,14 @@ public sealed partial class Simulation
         float load =
             PayloadUsed(s) + (s.ShieldPart?.Mass ?? 0f) + (s.AfterburnerPart?.Mass ?? 0f) + (s.CloakPart?.Mass ?? 0f);
         // PayloadUsed counts a whole rack; its missiles are the weight, and fired ones are gone.
-        if (MissileMountFor(s) is (_, WeaponDef rack) && rack.MagazineSize > 0)
-            load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / rack.MagazineSize));
+        if (MissileMountFor(s) is (_, WeaponDef rack) && MagazineOf(s, rack) is > 0 and byte full)
+            load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / full));
         return WireQuant.UnpackHalf(WireQuant.PackHalf(hull + load * _mech.LoadMassScale));
     }
+
+    // The rounds a full rack of this kind holds on this ship's hull.
+    private byte MagazineOf(ShipSim s, WeaponDef rack) =>
+        ShipDefs.TryGetValue(s.Class, out var def) ? def.MagazineOf(rack) : rack.MagazineSize;
 
     // Forward acceleration at the ship's current mass — what the steering code must brake with.
     private static float AccelNow(ShipSim s) => s.State.Mass > 0f ? s.Stats.Thrust / s.State.Mass : s.Stats.Accel;

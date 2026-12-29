@@ -268,9 +268,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 35,
-    "loader projected guns + missile launchers + dispensers (13 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun] + 22 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 3 counter + 3 prox-mine + 3 ews-probe + ripcord probe])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 35)"
+    stock.Weapons.Count == 52,
+    "loader projected guns + missile launchers + dispensers (20 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC] + 32 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 3 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 52)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -376,15 +376,15 @@ Check(
     $"torpedo weapon wrong (kind {torpedoW.Kind}, can-damage-base {torpedoW.CanDamageBase})"
 );
 
-// The SRM Anti-Base line (tiers 1/2/3 = weapon-ids 5/22/23) is the ONLY can-damage-base missile line —
-// every other Missile-kind weapon (seeker/quickfire/dumbfire, all tiers) must NOT carry it.
+// The SRM and XRM Anti-Base lines (weapon-ids 5/22/23 and 42/43) and the Seismic (44, which barely scratches one) are
+// the only racks that hurt a base.
 Check(
     stock
         .Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase)
         .Select(w => w.WeaponId)
         .OrderBy(id => id)
-        .SequenceEqual(new uint[] { 5, 22, 23 }),
-    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23} (the SRM Anti-Base line only)",
+        .SequenceEqual(new uint[] { 5, 22, 23, 42, 43, 44 }),
+    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23, 42, 43, 44} (SRM + XRM Anti-Base, Seismic)",
     $"can-damage-base weapon-id set wrong: [{string.Join(", ", stock.Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase).Select(w => w.WeaponId).OrderBy(id => id))}]"
 );
 
@@ -449,19 +449,19 @@ Check(
 
 // Cargo items: the seeker lost its cargo-id (missiles aren't hold consumables — payload can't fit
 // mass-4 seekers), so the hold lists the real consumables — proximity-mine (2) + sensor-decoy
-// (3) + recon-probe (4) + ripcord-probe (7) + fuel-pod (5, the fuels: section) + ammo pack (6, the ammo-packs: section,
+// (3) + recon-probe (4) + ripcord-probe (7) + mine pack (8) + rescue probe (9) + fuel-pod (5, the fuels: section) + ammo pack (6, the ammo-packs: section,
 // appended after fuels so the cargo catalog order is stable).
 Check(
-    stock.CargoItems.Count == 6
-        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 3, 4, 7, 5, 6 })
+    stock.CargoItems.Count == 8
+        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 8, 3, 4, 7, 9, 5, 6 })
         && stock.CargoItems.First(c => c.CargoId == 2).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Glyph.Length > 0
         && stock.CargoItems.First(c => c.CargoId == 4).Mass == 2f
         && stock.CargoItems.First(c => c.CargoId == 4).ChargesPerPack == 2
         && stock.CargoItems.First(c => c.CargoId == 4).Glyph.Length > 0,
-    "loader projected cargo items from expendables in catalog order (mine + decoy + probe + ripcord probe + fuel pod + ammo pack)",
-    $"cargo items wrong (count {stock.CargoItems.Count}, ids {string.Join(",", stock.CargoItems.Select(c => c.CargoId).OrderBy(id => id))})"
+    "loader projected cargo items from expendables in catalog order (mine + mine pack + decoy + probe + ripcord probe + rescue probe + fuel pod + ammo pack)",
+    $"cargo items wrong (count {stock.CargoItems.Count}, ids {string.Join(",", stock.CargoItems.Select(c => c.CargoId))})"
 );
 
 // Fuel pod (cargo-id 5): pure cargo — FuelPerCharge > 0 marks it a fuel item (999 authored =
@@ -524,7 +524,7 @@ Check(
 
 // Booster fuel: the tank is a HULL stat (IGC maxFuel, dock-only everywhere), the drain belongs to the
 // equipped afterburner PART — the default here, Booster 1. Every booster-slot hull authors a tank; the
-// scout has no booster slot and so no tank.
+// scout's feeds only the Retro Booster, which it has to research and fit.
 float DefaultBoosterDrain(ShipClassDef h) =>
     h.DefaultEquipmentFor(EquipmentDef.SlotAfterburner) is var ab && ab != EquipmentDef.NoEquipment
         ? stock.Equipment[ab].FuelDrain
@@ -536,11 +536,14 @@ Check(
     $"fighter fuel wrong (max {fighter.MaxFuel}, drain {DefaultBoosterDrain(fighter)}, recharge {fighter.AbFuelRecharge})"
 );
 Check(
-    scout.MaxFuel == 0f
+    scout.MaxFuel == 4f
         && scout.AbFuelRecharge == 0f
         && scout.DefaultEquipmentFor(EquipmentDef.SlotAfterburner) == EquipmentDef.NoEquipment
-        && !scout.AllowedEquipment.Any(id => stock.Equipment[id].Slot == EquipmentDef.SlotAfterburner),
-    "loader projected scout as fuel-unmodeled (no afterburner slot, no tank)",
+        && scout
+            .AllowedEquipment.Where(id => stock.Equipment[id].Slot == EquipmentDef.SlotAfterburner)
+            .Select(id => stock.Equipment[id].Name)
+            .SequenceEqual(["Retro Booster"]),
+    "loader projected scout with a small tank, no default booster and only the Retro Booster allowed",
     $"scout fuel wrong (max {scout.MaxFuel}, recharge {scout.AbFuelRecharge}, default booster {scout.DefaultEquipmentFor(EquipmentDef.SlotAfterburner)})"
 );
 
@@ -758,9 +761,9 @@ Check(
     );
     var plain = stock.Weapons;
     Check(
-        plain.All(w => w.LaunchCount == 1 && !w.IgnoreShipVelocity && !w.IsArmedProbe())
+        plain.All(w => w.LaunchCount == 1 && w.IgnoreShipVelocity == w.Name.StartsWith("EW ") && !w.IsArmedProbe())
             && plain.Where(w => w.Kind is WeaponKind.Bolt or WeaponKind.Beam).All(w => !w.Explodes()),
-        "no stock weapon has any of it yet",
+        "no stock weapon has any of it yet, but for the EW guns' shots",
         "a stock weapon explodes, fires a salvo, ignores its ship's speed or is an armed probe"
     );
     Directory.Delete(copy, recursive: true);
@@ -902,14 +905,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 48
-        && stock.TechIndexById.Count == 48
+    stock.Techs.Count == 67
+        && stock.TechIndexById.Count == 67
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 48 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47)",
+    "loader projected 67 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -924,8 +927,8 @@ Check(
     $"dev-gat-2 required-tech wrong (idx [{string.Join(",", devGat2.RequiredTechIdx)}], supremacy-1 idx {supremacyIdx})"
 );
 Check(
-    stock.Developments.Count == 50 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 50 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49)",
+    stock.Developments.Count == 69 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 69 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
@@ -1034,8 +1037,9 @@ Check(
     Check(
         ripProbe is { Kind: WeaponKind.Probe, CargoId: 7 }
             && ripProbe.ProbeRipcordMult == rip.ProbeMultiplier
-            && stock.Weapons.Count(w => w.ProbeRipcordMult > 0f) == 1,
-        "the ripcord probe is the only probe ships can jump to",
+            && stock.Weapons.First(w => w.WeaponId == 45).ProbeRipcordMult == rip.ProbeMultiplier / 2f
+            && stock.Weapons.Count(w => w.ProbeRipcordMult > 0f) == 2,
+        "ships can jump to the two ripcord probes, and to the second in half the time",
         $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
     );
     Check(
@@ -1265,16 +1269,19 @@ string[] eqNames =
     "Lt Booster 2",
     "Crs Booster",
     "Hvy Booster",
+    "Retro Booster",
     "Sig Cloak 1",
+    "Hvy Cloak 1",
+    "Hvy Cloak 2",
 };
 Check(
-    eq.Count == 17
+    eq.Count == 20
         && eq.Select(e => e.Name).SequenceEqual(eqNames)
         && eq.Select((e, i) => e.EquipmentId == i).All(idIsIndex => idIsIndex)
         && eq.Take(9).All(e => e.Slot == EquipmentDef.SlotShield)
-        && eq.Skip(9).Take(7).All(e => e.Slot == EquipmentDef.SlotAfterburner)
-        && eq[16].Slot == EquipmentDef.SlotCloak,
-    "loader projected 17 equipment parts in catalog order (shields 0-8, afterburners 9-15, Sig Cloak 1 = 16), id == index",
+        && eq.Skip(9).Take(8).All(e => e.Slot == EquipmentDef.SlotAfterburner)
+        && eq.Skip(17).All(e => e.Slot == EquipmentDef.SlotCloak),
+    "loader projected 20 equipment parts in catalog order (shields 0-8, afterburners 9-16, cloaks 17-19), id == index",
     $"equipment catalog wrong ({string.Join(", ", eq.Select(e => $"{e.EquipmentId}:{e.Name}/{e.Slot}"))})"
 );
 
@@ -1313,7 +1320,7 @@ Check(
     "equipment afterburners: max-thrust = IGC × 1.2 (Booster 1 1320, Hvy 2400), fuel/s = IGC coefficient × maxThrust (1.222, 2.8), IGC spool rates",
     $"booster stats wrong (b1 {booster1.AbThrust}/{booster1.FuelDrain}/{booster1.AbOnRate}/{booster1.AbOffRate}, hvy {hvyBooster.AbThrust}/{hvyBooster.FuelDrain})"
 );
-var sigCloak = eq[16];
+var sigCloak = eq[17];
 Check(
     sigCloak.EnergyDrain == 115f
         && sigCloak.MaxCloaking == 0.625f
@@ -1339,7 +1346,9 @@ Check(
 ushort TechIdx(string id) => stock.TechIndexById[id];
 Check(
     eq.Select(e => e.SucceededById)
-        .SequenceEqual(new ushort[] { 1, 2, NoEq, 4, 5, NoEq, 7, 8, NoEq, 10, 11, NoEq, 13, NoEq, NoEq, NoEq, NoEq }),
+        .SequenceEqual(
+            new ushort[] { 1, 2, NoEq, 4, 5, NoEq, 7, 8, NoEq, 10, 11, NoEq, 13, NoEq, NoEq, NoEq, NoEq, NoEq, 19, NoEq }
+        ),
     "equipment tier chains resolve to ids (Sm/Med/Lrg Shield 1→2→3, Booster 1→2→3, Lt Booster 1→2; Crs/Hvy Booster + Sig Cloak are top tiers)",
     $"equipment successors wrong ([{string.Join(",", eq.Select(e => e.SucceededById))}])"
 );
@@ -1387,7 +1396,7 @@ void HullEquipment(
         $"{name} equipment wrong (name {h.Name}, allowed [{EqList(h.AllowedEquipment)}], default [{EqList(h.DefaultEquipment)}], energy {h.MaxEnergy}/{h.EnergyRecharge}, ammo {h.MaxAmmo}, fuel {h.MaxFuel}, sigBias {h.SignatureBias})"
     );
 }
-HullEquipment(0, "Scout", new ushort[] { 0, 1, 2, 16 }, new ushort[] { 0, NoEq, NoEq }, 1200f, 60f, 960, 0f);
+HullEquipment(0, "Scout", new ushort[] { 0, 1, 2, 16, 17, 18, 19 }, new ushort[] { 0, NoEq, NoEq }, 1200f, 60f, 960, 4f);
 HullEquipment(3, "Lt Interceptor", new ushort[] { 9, 10, 11, 12, 13 }, new ushort[] { NoEq, 9, NoEq }, 600f, 50f, 540, 13f);
 HullEquipment(
     1,

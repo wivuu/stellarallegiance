@@ -239,3 +239,109 @@ weapons:
     model-name: rail-gun
     required-capabilities: [base]
     required-techs: [shipyard-1]
+
+  # ---- EW Disruptor 1/2/3 (weapon-ids 35/36/37) — energy gun against shields and capital ships; tier 1 is an Iron
+  # starting tech. IGC mask 0x1, like the Gat Gun. dtimeBurst 0.125 → 7.5, rounded to 8 ticks. ----
+  - id: disruptor-1
+    name: EW Disruptor 1
+    weapon-id: 35
+    mass: 1
+    mount-family: standard-gun
+    energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 15
+    projectile-id: disruptor-bolt-1
+    model-name: disruptor
+    required-capabilities: [base]
+    obsoleted-by-techs: [disruptor-2]
+    successor-part-id: disruptor-2
+  - id: disruptor-2
+    name: EW Disruptor 2
+    weapon-id: 36
+    mass: 1
+    mount-family: standard-gun
+    energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 15
+    projectile-id: disruptor-bolt-2
+    model-name: disruptor
+    required-capabilities: [base]
+    required-techs: [disruptor-2]
+    obsoleted-by-techs: [disruptor-3]
+    successor-part-id: disruptor-3
+  - id: disruptor-3
+    name: EW Disruptor 3
+    weapon-id: 37
+    mass: 1
+    mount-family: standard-gun
+    energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 15
+    projectile-id: disruptor-bolt-3
+    model-name: disruptor
+    required-capabilities: [base]
+    required-techs: [disruptor-3]
+
+  # ---- EW Galvonic Blaster (weapon-id 38) — IGC mask 0x4: only the Adv Fighter's first gun mount takes it. The
+  # stealth version needs the Tactical (Adv) base, so it comes with that station. ----
+  - id: galvonic-blaster
+    name: EW Galvonic Blaster
+    weapon-id: 38
+    mass: 4
+    mount-family: galvonic
+    energy-per-shot: 25.6   # IGC 12 × 8 ÷ (30 × 0.125) — 96 energy/s
+    dispersion: 0
+    fire-interval-ticks: 8
+    projectile-life-ticks: 22
+    projectile-id: galvonic-bolt-1
+    model-name: galvonic-blaster
+    required-capabilities: [base]
+    required-techs: [galvonic]
+
+  # ---- PW Mini-AC 1/2/3 (weapon-ids 39/40/41) — the Gunship's fixed gun (IGC mask 0x2000). No research of its own:
+  # the AutoCan's tiers bring it along, as in Allegiance. ----
+  - id: mini-ac-1
+    name: PW Mini-AC 1
+    weapon-id: 39
+    mass: 1
+    mount-family: mini-autocan
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    dispersion: 0.005
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
+    projectile-id: mini-ac-bolt-1
+    model-name: autocan
+    required-capabilities: [base]
+    obsoleted-by-techs: [autocan-2]
+    successor-part-id: mini-ac-2
+  - id: mini-ac-2
+    name: PW Mini-AC 2
+    weapon-id: 40
+    mass: 1
+    mount-family: mini-autocan
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    dispersion: 0.005
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
+    projectile-id: mini-ac-bolt-2
+    model-name: autocan
+    required-capabilities: [base]
+    required-techs: [autocan-2]
+    obsoleted-by-techs: [autocan-3]
+    successor-part-id: mini-ac-3
+  - id: mini-ac-3
+    name: PW Mini-AC 3
+    weapon-id: 41
+    mass: 1
+    mount-family: mini-autocan
+    ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
+    dispersion: 0.005
+    fire-interval-ticks: 5
+    projectile-life-ticks: 30
+    projectile-id: mini-ac-bolt-3
+    model-name: autocan
+    required-capabilities: [base]
+    required-techs: [autocan-3]

@@ -175,6 +175,13 @@ internal static partial class Log
     )]
     public static partial void SpawnTwoProbeCargoes(ILogger logger, uint first, uint second);
 
+    [LoggerMessage(
+        EventId = 1428,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {First} and {Second} both need the one mine bay — using authored loadout"
+    )]
+    public static partial void SpawnTwoMineCargoes(ILogger logger, uint first, uint second);
+
     [LoggerMessage(EventId = 1425, Level = LogLevel.Information, Message = "AI commander took over team {Team}")]
     public static partial void AiCommanderTookOver(ILogger logger, byte team);
 

@@ -254,6 +254,18 @@ namespace StellarAllegiance.Shared
         // HullRoles bits: which of the pilot's target keys pick this hull.
         public byte Roles;
 
+        // Which ModelPoses entry the client poses the hull GLB with. Empty = as modelled. Display only.
+        public string ModelPose = "";
+
+        // Mass of missiles this hull's racks have room for; 0 = no limit.
+        public float MagazineCapacity;
+
+        // The rounds a full rack of this kind holds on this hull.
+        public byte MagazineOf(WeaponDef rack) =>
+            MagazineCapacity > 0f && rack.RoundMass > 0f
+                ? (byte)System.Math.Min(rack.MagazineSize, (int)(MagazineCapacity / rack.RoundMass))
+                : rack.MagazineSize;
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;
@@ -504,11 +516,11 @@ namespace StellarAllegiance.Shared
         [WireIgnore]
         public float ProbeSignature; // radar signature of the deployed probe (0 authored -> 1.0 at projection)
         public float HitRadius; // the sphere shots and blasts hit it by, u
-        public float ProbeModelSize; // client visual normalization length, u (0 = client guard default)
+        public float ModelSize; // client visual normalization length, u (0 = client guard default)
 
         // Techs (indices into the streamed tech catalog) a team must own before this weapon may be
         // equipped/bought — the hangar arsenal's lock state (Stage-4 tech paths). Streamed LAST
-        // (after ProbeModelSize) so every block above stays byte-stable (v36).
+        // (after ModelSize) so every block above stays byte-stable (v36).
         public ushort[] RequiredTechIdx = System.Array.Empty<ushort>();
 
         // True = this gun HEALS instead of damages: a bolt hitting a same-team ship restores hull
@@ -617,6 +629,15 @@ namespace StellarAllegiance.Shared
 
         [WireIgnore]
         public ProbeTargets ProbeTargets;
+
+        // Gate bombs (the Aleph Resonator): sim ticks from flying into a gate to the blast at both of its mouths, with
+        // this def's BlastPower and BlastRadius. It harms nothing else it hits, and locks onto gates only. 0 = an
+        // ordinary missile.
+        public uint GateFuseTicks;
+
+        // Probe dispensers: the probe takes in its own team's escape pods.
+        [WireIgnore]
+        public bool RescuesPods;
     }
 
     // One entry in a hull's default consumable hold — an item id + a count. Mirrors the authored
@@ -1636,6 +1657,16 @@ namespace StellarAllegiance.Shared
         public static ulong BaseLockId(ulong baseId) => BaseLockFlag | baseId;
 
         public static ulong BaseIdOf(ulong lockId) => lockId & ~BaseLockFlag;
+
+        // The same marker one bit further down for a GATE: what a gate bomb locks onto. Server-made, never a client's
+        // request.
+        public const ulong GateLockFlag = 1UL << 61;
+
+        public static bool IsGateLock(ulong id) => (id & (BaseLockFlag | AsteroidFocusFlag | GateLockFlag)) == GateLockFlag;
+
+        public static ulong GateLockId(ulong gateId) => GateLockFlag | gateId;
+
+        public static ulong GateIdOf(ulong lockId) => lockId & ~GateLockFlag;
 
         // Asteroid focus id encoding — mirrors the BaseLock scheme one bit down. Rock ids and
         // ship/missile ids come from independent counters and can collide numerically, so an

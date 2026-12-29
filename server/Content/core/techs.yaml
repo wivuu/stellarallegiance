@@ -172,3 +172,62 @@ techs:
   - id: ship-shield-1
     name: Ship Shield 1
     description: "Improved ship shields."
+
+  # ---- Supremacy and Garrison completion (PCore014.igc; granted by developments.yaml) ----
+  - id: disruptor-2
+    name: EW Disruptor 2
+    description: "Uprated Disruptor — a harder-hitting shield breaker."
+  - id: disruptor-3
+    name: EW Disruptor 3
+    description: "Top-tier Disruptor — the best small gun against shields and capital hulls."
+  - id: galvonic
+    name: EW Galvonic Blaster
+    description: "A heavy energy gun for the Adv Fighter that tears up shields, capital hulls and rocks."
+  - id: fighter-bomber
+    name: Fighter/Bomber
+    description: "A fighter frame that carries anti-base missiles."
+  - id: mine-pack-1
+    name: Mine Pack 1
+    description: "A small, short-lived and violent minefield."
+  - id: mine-pack-2
+    name: Mine Pack 2
+    description: "Uprated Mine Pack — a deadlier field."
+  - id: xrm-anti-base-1
+    name: XRM Anti-Base 1
+    description: "Siege missiles launched from beyond the reach of the defenders."
+  - id: xrm-anti-base-2
+    name: XRM Anti-Base 2
+    description: "Uprated XRM Anti-Base — heavier and quicker to reload."
+  - id: ripcord-2
+    name: Ripcord Probe 2
+    description: "Ripcord probes that pull ships in twice as fast."
+  - id: adv-scout
+    name: Adv Scout
+    description: "A faster, tougher and quieter scout."
+  - id: gunship
+    name: Gunship
+    description: "An armored escort with two crewed AutoCan turrets."
+  - id: hvy-bomber
+    name: Hvy Bomber
+    description: "The heavily armored bomber that carries every siege missile."
+  - id: hvy-cloak-1
+    name: Hvy Cloak 1
+    description: "A cloak that hides a ship almost completely, for as long as its energy lasts."
+  - id: hvy-cloak-2
+    name: Hvy Cloak 2
+    description: "A thriftier Hvy Cloak."
+  - id: seismic
+    name: SRM Seismic
+    description: "A missile that breaks up asteroids."
+  - id: resonator-1
+    name: LRM Aleph Resonator 1
+    description: "A bomb carried into a gate that blows up at both of its ends."
+  - id: resonator-2
+    name: LRM Aleph Resonator 2
+    description: "A Resonator with a wider blast."
+  - id: resonator-3
+    name: LRM Aleph Resonator 3
+    description: "The widest Resonator blast."
+  - id: retro-booster
+    name: Retro Booster
+    description: "A booster that points forward, for scouts: brakes hard and backs away."
