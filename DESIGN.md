@@ -90,7 +90,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
     well captions the aspect angle.
   - **Base** — station name / owner team (`· HQ` on a garrison), HULL and SHLD bars ("AWAITING STATION
     DEF" until its def lands); a friendly base's footer is DOCK (`CLEARED`, or the hangar's `SHIPYARD ONLY`
-    wording for a class-restricted hull), an enemy one's is CAPTURE (`SHIELD UP`, or `DOCK TO CAPTURE`)
+    wording for a class-restricted hull), an enemy one's is DOCK (`SHIELD UP`, or `TO CAPTURE`)
     for a hull that captures, else a siege LOCK for one mounting `CanDamageBase` ordnance; RNG/CLOSE/ETA (to the surface); the well captions its diameter.
   - **Asteroid** — resource class (its HUD rock glyph) / ASTEROID; He3 shows an ORE bar + YIELD
     remaining/capacity, any other class the SITE stations your team can raise on it now (unresearched

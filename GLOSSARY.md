@@ -1368,6 +1368,7 @@ the SAME bits — the client is never guessing a multiplier from local defs.
 | --- | --- | --- |
 | MaxSpeed, Thrust, TurnRate, TurnTorque | the flight profile (Thrust: engine and afterburner) | `FlightBoost` into `ShipStats.FromDef` |
 | MaxArmorShip, MaxArmorStation | full hull; hulls in play keep their fraction when it changes | `HullFor` / `DefRegistry.MaxHull`, `BaseMaxHealthOf` |
+| MaxShieldStation, ShieldRegenerationStation, ArmorRegenerationStation | full station shield (kept in proportion when it changes), and how fast stations mend | `BaseMaxShieldOf`, `StationStep` ([[Station Shields, Repair & Capture]]) |
 | MaxShieldShip, ShieldRegenerationShip, MaxEnergy | the ship's pools | [[Shield]], [[Energy Pool]] |
 | AmmoSpeed, EnergyLifespan | shot speed of ammo guns, shot life or beam length of energy guns: both mean range | `WeaponRules.Boosted`, via `TeamGun` on each side |
 | GunDamage, MissileDamage, MissileTurnRate | damage, seeker turn rate | server |
@@ -1376,7 +1377,7 @@ the SAME bits — the client is never guessing a multiplier from local defs.
 | MiningRate, MiningYield, MiningCapacity | harvest speed, credits per load, hold size | server |
 | RipcordTime | DIVIDES the countdown | `WorldRipcordTuning.DelaySeconds` |
 
-Not read by anything yet: the station shield and station regeneration attributes, and DevelopmentCost / DevelopmentTime.
+Not read by anything yet: DevelopmentCost / DevelopmentTime.
 - **Frequency:** Domain-specific (streams only while a team owns a non-neutral attribute)
 - **Key Files:**
   - `shared/Net/Records.cs` — `TeamStateRecord.Attributes` (`AttrMod[]`, required — an array element, not `[WireOptional]`)

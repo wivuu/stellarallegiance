@@ -526,8 +526,8 @@ public partial class TargetPane : Control
                 x0,
                 y,
                 w,
-                "CAPTURE",
-                f.ShieldDown ? "DOCK TO CAPTURE" : "SHIELD UP",
+                "DOCK",
+                f.ShieldDown ? "TO CAPTURE" : "SHIELD UP",
                 f.ShieldDown ? DesignTokens.Ok : DesignTokens.Warn
             );
         else if (me.Pilot is { } pilot && TargetMarkers.HasSiegeCapability(_defs, pilot))

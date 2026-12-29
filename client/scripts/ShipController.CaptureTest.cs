@@ -26,7 +26,8 @@ public partial class ShipController
         )
             return default;
         var (p, q, at) = (ship.GlobalPosition, ship.GlobalBasis.GetRotationQuaternion(), target.Node.GlobalPosition);
-        bool close = p.DistanceTo(at) < _world.Bases.RadiusOf(_captureTestBase) + 200f;
+        float gap = p.DistanceTo(at) - _world.Bases.RadiusOf(_captureTestBase);
+        bool close = gap < 200f;
         var input = AutoSteer.SteerToPoint(
             new Vec3(p.X, p.Y, p.Z),
             new Quat(q.X, q.Y, q.Z, q.W),
@@ -36,6 +37,8 @@ public partial class ShipController
             avoid: (_, dir) => dir
         );
         input.Firing = close;
+        if (gap < 130f)
+            input.Thrust = -1f; // the autopilot can't dock from inside a bay
         return input;
     }
 
@@ -55,19 +58,20 @@ public partial class ShipController
         }
         if (_world.Bases.Info(_captureTestBase) is not { } target)
             return;
+        if (_captureTestStep is 2 or 3)
+            TargetMarkers.SetFocus(GameContent.BaseLockId(_captureTestBase)); // the pane shows it throughout
         bool there = _world.Bases.SectorOf(_captureTestBase) == _world.LocalSector;
         switch (_captureTestStep)
         {
             case 1 when there:
                 DisengageAutopilot();
-                TargetMarkers.SetFocus(GameContent.BaseLockId(_captureTestBase));
+                LoadoutState.Shared.SelectedBaseId = _captureTestBase; // where the next launch goes, once it is ours
                 Next("there");
                 break;
             case 2 when target.ShieldDown:
                 Next("shield down, docking");
                 break;
             case 3 when target.Team == _captureTestTeam:
-                LoadoutState.Shared.SelectedBaseId = _captureTestBase;
                 Next(there ? "captured, and launched from it. DONE" : "captured, but launched elsewhere. FAILED");
                 break;
             case 3 when _captureTestRetry <= 0:
