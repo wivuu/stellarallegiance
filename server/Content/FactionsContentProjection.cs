@@ -103,6 +103,9 @@ public static class FactionsContentProjection
             .Select((p, i) => ProjectEquipment(p, (ushort)i, techIdx, equipIdByPartId, combat))
             .ToList();
 
+        var classIdByHull = core
+            .Hulls.Where(h => h.ClassId is not null)
+            .ToDictionary(h => h.Id, h => h.ClassId!.Value, StringComparer.Ordinal);
         var ships = core
             .Hulls.Where(h => h.ClassId is not null)
             .Select(h =>
@@ -114,7 +117,8 @@ public static class FactionsContentProjection
                     world.Turret.DefaultSlewDeg,
                     partById,
                     equipIdByPartId,
-                    combat
+                    combat,
+                    classIdByHull
                 )
             )
             .ToList();
@@ -409,7 +413,8 @@ public static class FactionsContentProjection
         double defaultSlewDeg,
         IReadOnlyDictionary<string, Factions.Part> partById,
         IReadOnlyDictionary<string, ushort> equipIdByPartId,
-        CombatIds combat
+        CombatIds combat,
+        IReadOnlyDictionary<string, byte> classIdByHull
     )
     {
         // Equipment slots (equipment PR). Allowed = every slot's closure (listed parts + their
@@ -449,6 +454,8 @@ public static class FactionsContentProjection
             ModelPose = h.ModelPose ?? "",
             MagazineCapacity = (float)h.MagazineCapacity,
             AcceptMask = combat.Mask(h.Accepts),
+            SuccessorClassId =
+                h.SuccessorHullId is { } next && classIdByHull.TryGetValue(next, out byte nc) ? nc : (short)-1,
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             RipcordCost = (float)h.RipcordCost,
             DefenseType = combat.Defense(h.DefenseType),

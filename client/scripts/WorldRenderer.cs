@@ -435,6 +435,10 @@ public partial class WorldRenderer
         _starscape = GetNodeOrNull<Starscape>("../Starscape");
         var sectorEnv = GetNodeOrNull<SectorEnvironment>("../SectorEnvironment");
         TeamState = new TeamStateStore(_defs, _clock);
+        StellarAllegiance.Ui.LoadoutState.Shared.DefaultLocked = (cls, weaponId) =>
+            (_player.LocalTeam ?? _player.LobbyTeam) is byte team
+            && _defs.TryGetShipDef(cls, out var hull)
+            && WeaponTier.DefaultLocked(_defs.GetWeapon(weaponId), hull, t => TeamState.OwnsTech(team, t));
         _sectorView = new SectorView(_fade, _warp);
         _aleph = new AlephRenderer(_alephs, _sectorView);
         _base = new BaseRenderer(

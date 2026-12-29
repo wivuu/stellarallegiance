@@ -1480,6 +1480,34 @@ public class ValidationTests
     }
 
     [Fact]
+    public void Successors_MustFlyTheSameJobAndEnd()
+    {
+        var core = MakeArmedHullCore(20);
+        Hull Miner(string id, byte cls, string? next) =>
+            new()
+            {
+                Id = id,
+                Name = id,
+                ClassId = cls,
+                OreCapacity = 100,
+                SuccessorHullId = next,
+            };
+        core.Hulls.Add(Miner("m1", 101, "m2"));
+        core.Hulls.Add(Miner("m2", 102, null));
+        List<string> Errors() => CoreValidator.Validate(core).Errors.Where(e => e.Contains("successor-hull-id")).ToList();
+
+        Assert.Empty(Errors());
+        core.Hulls[^1].OreCapacity = 0;
+        Assert.Contains(Errors(), e => e.Contains("does another job"));
+        core.Hulls[^1].OreCapacity = 100;
+        core.Hulls[^1].ClassId = null;
+        Assert.Contains(Errors(), e => e.Contains("has no class-id"));
+        core.Hulls[^1].ClassId = 102;
+        core.Hulls[^1].SuccessorHullId = "m1";
+        Assert.Contains(Errors(), e => e.Contains("a loop"));
+    }
+
+    [Fact]
     public void DispenserFamily_NeedsAHullThatListsIt()
     {
         var core = MakeArmedHullCore(20);

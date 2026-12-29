@@ -486,8 +486,8 @@ Simulation.ShipSim Spawn(
     {
         ["Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
         ["Scout W1"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1",
-        ["Lt Interceptor W1"] = "PW Mini-Gun 1",
-        ["Lt Interceptor W2"] = "PW Mini-Gun 1",
+        ["Lt Interceptor W1"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Lt Interceptor W2"] = "PW Mini-Gun 1, PW EMP Cannon 1",
         ["Enh Fighter W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Enh Fighter W1"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Enh Fighter W3"] = "PW Gat Gun 1, EW Disruptor 1",
@@ -500,7 +500,7 @@ Simulation.ShipSim Spawn(
         ["Bomber W1"] = "PW AutoCan 1",
         ["Bomber W2"] = "PW AutoCan 1",
         ["Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic",
+        ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic, SRM EMP",
         ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
         ["Devastator W0"] = "PW AutoCan 1, Rail Gun, SkyCap 1, LongTom, SkyRip",
@@ -517,7 +517,8 @@ Simulation.ShipSim Spawn(
         ["Hvy Bomber W1"] = "PW AutoCan 1",
         ["Hvy Bomber W2"] = "PW AutoCan 1",
         ["Hvy Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Hvy Bomber W4"] = "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator",
+        ["Hvy Bomber W4"] =
+            "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator, SRM EMP",
         ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
         ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
         ["Fighter/Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
@@ -527,6 +528,18 @@ Simulation.ShipSim Spawn(
             "MRM Seeker 1, SRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, XRM Anti-Base 1, SRM Seismic",
         ["Attack Carrier W0"] = "SkyCap 1, LongTom",
         ["Attack Carrier T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Interceptor W1"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Interceptor W2"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Hvy Interceptor W0"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Hvy Interceptor W1"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Hvy Interceptor W2"] = "PW Mini-Gun 1, PW EMP Cannon 1",
+        ["Hvy Scout W0"] = "PW Gat Gun 1, ER Nanite 1, EW Disruptor 1",
+        ["Hvy Scout W1"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1, MRM Seeker 1 QL, SRM Dumbfire 1 QL",
+        ["Hvy Troop Transport W0"] = "PW EMP Cannon 1",
+        ["Hvy Troop Transport W1"] = "PW EMP Cannon 1",
+        ["Hvy Troop Transport W2"] = "PW EMP Cannon 1",
+        ["Hvy Troop Transport W3"] = "PW EMP Cannon 1",
+        ["Hvy Troop Transport W4"] = "LRM 2-Side Resonator, LRM 1-Side Resonator, SRM EMP",
         ["Frigate W0"] = "SkyCap 1, LongTom",
         ["Frigate W1"] =
             "LRM 2-Side Resonator, LRM 1-Side Resonator, LRM Killer Swarm 1, XRM Hunter Killer 1, XRM Cruise Missile 1, XRM Torpedo 1, MRM Seismic, SRM Tactical Nuke 1",
@@ -610,7 +623,42 @@ Simulation.ShipSim Spawn(
     );
 }
 
-// ---- 4d. Capital ships: heavy racks, and the Hvy Counter that only they carry ---------------------
+// ---- 4d. A default gun the team hasn't researched stays off the ship ------------------------------
+{
+    var stock = BootSim(seed: 42).Content;
+    var techs = stock.Techs.Select(t => t.Id).ToList();
+    var bare = stock
+        .Ships.Where(s =>
+            s.Hardpoints.Any(h =>
+                h.Kind == HardpointKind.Weapon
+                && WeaponTier.DefaultLocked(stock.Weapons.FirstOrDefault(w => w.WeaponId == h.WeaponId), s, _ => false)
+            )
+        )
+        .Select(s => s.Name);
+    Check(
+        bare.SequenceEqual(["Hvy Troop Transport"]),
+        "only the Hvy Troop Transport has default guns to research first",
+        $"hulls with locked default guns: {string.Join(", ", bare)}"
+    );
+
+    const byte Transport = 15;
+    uint[] Guns(params string[] researched)
+    {
+        var sim = BootSim(42, ["expansion-1", "expansion-adv", "hvy-troop-transport", .. researched]);
+        var s = Spawn(sim, 1, team: 0, cls: Transport);
+        return s.Class == Transport ? s.MountWeaponIds ?? [] : [];
+    }
+    void Flies(uint[] want, string what, params string[] researched)
+    {
+        var got = Guns(researched);
+        Check(got.SequenceEqual(want), what, $"{what}: got [{string.Join(",", got)}]");
+    }
+    Flies([NoWeapon, NoWeapon, NoWeapon, NoWeapon, NoWeapon], "nothing researched: it launches unarmed");
+    Flies([52, 52, 52, 52, NoWeapon], "with the EMP Cannon: its guns, no missiles", "emp-cannon-1");
+    Flies([53, 53, 53, 53, 54], "with it all: the better guns and the SRM EMP", "emp-cannon-1", "emp-cannon-2", "srm-emp");
+}
+
+// ---- 4e. Capital ships: heavy racks, and the Hvy Counter that only they carry ---------------------
 {
     const byte frigate = 30,
         cruiser = 32;

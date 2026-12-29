@@ -275,6 +275,10 @@ namespace StellarAllegiance.Shared
         // one with no family, and one with a family needs a hull that lists it.
         public bool TakesDispenser(WeaponDef w) => w.FamilyBit == 0 || (AcceptMask & w.FamilyBit) != 0;
 
+        // The model that takes this one's place once the team can build it (Simulation.BestHullOf); -1 = none.
+        public short SuccessorClassId = -1;
+        public const int MaxSuccessors = 8; // the validator refuses a longer chain, and so a loop
+
         // The default part in `slot`, or EquipmentDef.NoEquipment (no default / no such slot).
         public ushort DefaultEquipmentFor(byte slot) =>
             slot < DefaultEquipment.Length ? DefaultEquipment[slot] : EquipmentDef.NoEquipment;

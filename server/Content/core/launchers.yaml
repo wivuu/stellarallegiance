@@ -23,8 +23,8 @@
 #
 # mount-family is the IGC magazine part mask with a name: mrm-rack 0x1 (Seeker and Quickfire share it),
 # anti-base-rack 0x4, dumbfire-rack 0x80. A hull's `accepts` lists the families its racks take (hulls.yaml), so
-# only the Bomber carries the SRM Anti-Base. A dispenser is fed from
-# the hold, not mounted: one that names a family is loaded only on a hull that lists it, one without fits every hull.
+# only bombers carry the SRM Anti-Base. Dispensers are fed from the hold, not mounted, and fit every hull; one that
+# names a mount-family fits only the hulls whose own `accepts` lists it (the Pulse Probe).
 launchers:
   # ---- MRM Seeker 1/2/3 (weapon-ids 3/18/19) ----
   - id: seeker-rack-1
@@ -102,7 +102,7 @@ launchers:
     required-capabilities: [base]
     required-techs: [quickfire-3]
 
-  # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the ONLY can-damage-base launchers (the
+  # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the launchers that hurt a station's hull (the
   # Rail Gun is the one such gun); the bomber is their sole default carrier. Bomber hp index 4 stays bound to weapon-id 5. ----
   # MAGAZINE SIZING RULE — ONE bomber-load must take a garrison's whole HULL. Its shield (stations.yaml
   # max-shield, 1000 x1.15 = 1150 for Iron = 4 more hits at tier 1, 3 at tiers 2/3) comes on top, so a garrison
@@ -434,6 +434,119 @@ launchers:
     required-capabilities: [base]
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # ---- SRM EMP (weapon-id 54) — IGC mask 0x20: both bombers and the Hvy Troop Transport. ----
+  - id: emp-rack-1
+    name: SRM EMP
+    slot: magazine
+    mass: 4
+    mount-family: emp-rack
+    amount: 3
+    expendable-id: srm-emp
+    weapon-id: 54
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [srm-emp]
+  # ---- Quick-load Seeker (55-57) and Dumbfire (58-60) — IGC mask 0x1000: the Hvy Scout only. They follow the ordinary
+  # lines' research, and load in one second. ----
+  - id: seeker-ql-rack-1
+    name: MRM Seeker 1 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: mrm-seeker-ql-1
+    weapon-id: 55
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout]
+    obsoleted-by-techs: [seeker-2]
+    successor-part-id: seeker-ql-rack-2
+  - id: seeker-ql-rack-2
+    name: MRM Seeker 2 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: mrm-seeker-ql-2
+    weapon-id: 56
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout, seeker-2]
+    obsoleted-by-techs: [seeker-3]
+    successor-part-id: seeker-ql-rack-3
+  - id: seeker-ql-rack-3
+    name: MRM Seeker 3 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: mrm-seeker-ql-3
+    weapon-id: 57
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout, seeker-3]
+  - id: dumbfire-ql-rack-1
+    name: SRM Dumbfire 1 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: srm-dumbfire-ql-1
+    weapon-id: 58
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout]
+    obsoleted-by-techs: [dumbfire-2]
+    successor-part-id: dumbfire-ql-rack-2
+  - id: dumbfire-ql-rack-2
+    name: SRM Dumbfire 2 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: srm-dumbfire-ql-2
+    weapon-id: 59
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout, dumbfire-2]
+    obsoleted-by-techs: [dumbfire-3]
+    successor-part-id: dumbfire-ql-rack-3
+  - id: dumbfire-ql-rack-3
+    name: SRM Dumbfire 3 QL
+    slot: magazine
+    mass: 4
+    mount-family: quick-load-rack
+    amount: 6
+    expendable-id: srm-dumbfire-ql-3
+    weapon-id: 60
+    fire-interval-ticks: 15
+    required-capabilities: [base]
+    required-techs: [hvy-scout, dumbfire-3]
+  # ---- Pulse Probe dispensers (61/62). A dispenser with a mount-family fits only the hulls that accept it. ----
+  - id: pulse-probe-dispenser-1
+    name: Pulse Probe Dispenser
+    slot: dispenser
+    mass: 0
+    mount-family: pulse-probe
+    amount: 1
+    expendable-id: pulse-probe-1
+    weapon-id: 61
+    fire-interval-ticks: 30
+    required-capabilities: [base]
+    required-techs: [pulse-probe-1]
+    obsoleted-by-techs: [pulse-probe-2]
+    successor-part-id: pulse-probe-dispenser-2
+  - id: pulse-probe-dispenser-2
+    name: Pulse Probe Dispenser 2
+    slot: dispenser
+    mass: 0
+    mount-family: pulse-probe
+    amount: 1
+    expendable-id: pulse-probe-2
+    weapon-id: 62
+    fire-interval-ticks: 30
+    required-capabilities: [base]
+    required-techs: [pulse-probe-2]
 
   # ---- Tactical (#140, ac_20.igc) ----
 

@@ -499,13 +499,29 @@ public partial class DefRegistry : Node, IShipCostSource
 
     // The team's mining-drone hull: the lowest-ClassId ship def with an ore hold (OreCapacity > 0),
     // mirroring the server's MinerClassId selection. Null when the content bundle has no miner hull
-    // (mining dormant). The Build tab reads this for the MINER DRONE card's cost + existence.
+    // (mining dormant). The Build tab reads this for the MINER DRONE card's cost + existence; the model that
+    // launches is BestHullOf's.
     public ShipClassDef? MinerShipDef()
     {
         ShipClassDef? best = null;
         foreach (var s in _ships.Values)
             if (s.OreCapacity > 0f && (best is null || s.ClassId < best.ClassId))
                 best = s;
+        return best;
+    }
+
+    // The model a team's drone of this class really launches as: the display half of Simulation.BestHullOf.
+    public byte BestHullOf(byte team, byte cls, TeamStateStore teams)
+    {
+        byte best = cls;
+        for (int guard = 0; guard < ShipClassDef.MaxSuccessors; guard++)
+        {
+            if (!_ships.TryGetValue(cls, out var def) || def.SuccessorClassId < 0)
+                break;
+            cls = (byte)def.SuccessorClassId;
+            if (teams.Unlocked(team, cls))
+                best = cls;
+        }
         return best;
     }
 

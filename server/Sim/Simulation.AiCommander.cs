@@ -492,12 +492,29 @@ public sealed partial class Simulation
     {
         if (dev.Attributes.Length > 0)
             return true;
-        if (AiUnlocksDroneHull(ts, dev))
+        if (AiUnlocksDroneHull(ts, dev) || AiImproves(MinerClassId) || AiImproves(ConstructorClassId))
             return true;
         foreach (byte role in DroneRoles)
             if (DroneHullFor(team, role) is byte hull && Array.Exists(dev.GrantedTechIdx, AiHullTierTechs(hull).Contains))
                 return true;
         return false;
+
+        // A better model of its miners or constructors, still locked (Simulation.Successors.cs).
+        bool AiImproves(int cls)
+        {
+            for (int n = 0; n < ShipClassDef.MaxSuccessors && cls >= 0 && ShipDefs.TryGetValue((byte)cls, out var d); n++)
+            {
+                cls = d.SuccessorClassId;
+                if (
+                    cls >= 0
+                    && !ts.UnlockedClasses.Contains((byte)cls)
+                    && ShipDefs.TryGetValue((byte)cls, out var next)
+                    && Array.Exists(dev.GrantedTechIdx, t => Array.IndexOf(next.RequiredTechIdx, t) >= 0)
+                )
+                    return true;
+            }
+            return false;
+        }
     }
 
     // Does it grant a tech that a hull its drones should fly is still locked behind?

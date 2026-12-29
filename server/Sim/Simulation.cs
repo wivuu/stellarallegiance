@@ -436,6 +436,7 @@ public sealed partial class Simulation
         public uint RipAskUntil; // ...refused at this tick; 0 = no request waiting
         public uint RipStartTick;
         public uint RipEndTick; // the tick the ship jumps; 0 = not ripcording
+        public uint RipHelmTick; // miners and constructors: the last tick their brain wanted the countdown
         public RipcordReceiver RipTargetKind; // the receiver: whose id it is
         public ulong RipTargetId;
         public uint RipTargetSector; // where a replacement is looked for if it is lost
@@ -1981,8 +1982,18 @@ public sealed partial class Simulation
         // migration runs even on a pure authored spawn, so a quick-launch also flies the current tier.
         var muzzles = cls < ClassMuzzles.Length ? ClassMuzzles[cls] : System.Array.Empty<Muzzle>();
         uint[] effective = new uint[muzzles.Length];
+        // A default gun or rack the team hasn't researched stays on the ground (WeaponTier.DefaultLocked): the mount
+        // launches empty, and fills by itself once it is.
+        bool migrated = false;
         for (int i = 0; i < muzzles.Length; i++)
+        {
             effective[i] = muzzles[i].WeaponId;
+            if (def is not null && WeaponTier.DefaultLocked(WeaponDefOrNull(effective[i]), def, t => OwnsTechIdx(ts, t)))
+            {
+                effective[i] = HardpointDef.NoWeapon;
+                migrated = true;
+            }
+        }
 
         if (wantMounts)
         {
@@ -2028,7 +2039,6 @@ public sealed partial class Simulation
         // barrel up its successor chain while an owned tech obsoletes it. A researched gat-2 upgrades a
         // Gat Gun 1 mount — authored default OR saved override — to Gat Gun 2 at spawn. `migrated` flags
         // a pure authored spawn that changed, so it still gets a MsgShipLoadout row (others see tier-2).
-        bool migrated = false;
         for (int i = 0; i < effective.Length; i++)
         {
             if (effective[i] == HardpointDef.NoWeapon)
@@ -2149,11 +2159,12 @@ public sealed partial class Simulation
         if (ts is null)
             return weaponId;
 
-        WeaponDef? Lookup(uint id) => WeaponDefs.TryGetValue(id, out var w) ? w : null;
-        bool Owns(ushort techIdx) => techIdx < Content.Techs.Count && ts.OwnedTechs.Contains(Content.Techs[techIdx].Id);
-
-        return WeaponTier.Migrate(weaponId, Lookup, Owns);
+        return WeaponTier.Migrate(weaponId, WeaponDefOrNull, t => OwnsTechIdx(ts, t));
     }
+
+    // Does the team own the tech at this catalog index (how defs name techs)? A team with no state owns nothing.
+    private bool OwnsTechIdx(World.TeamState? ts, ushort techIdx) =>
+        ts is not null && techIdx < Content.Techs.Count && ts.OwnedTechs.Contains(Content.Techs[techIdx].Id);
 
     // Position a ship just outside its team base, launched out of one of the base's DOCKING-EXIT
     // hardpoints (World.BaseExits, from the GLB; random pick when a base authors several).
@@ -2383,9 +2394,9 @@ public sealed partial class Simulation
             return fly;
         }
         if (s.IsMiner)
-            return MinerExecute(s, tick); // server-driven drone: no input ring, no autopilot flags
+            return EndUnwantedRipcord(s, tick, MinerExecute(s, tick)); // server-driven drone: no input ring, no autopilot flags
         if (s.Kind == ShipKind.Constructor)
-            return ConstructorExecute(s, tick); // server-driven build drone (Simulation.Constructors.cs)
+            return EndUnwantedRipcord(s, tick, ConstructorExecute(s, tick)); // server-driven build drone (Simulation.Constructors.cs)
         if (s.Kind == ShipKind.Carrier)
             return CarrierExecute(s, tick); // Simulation.Carriers.cs
 

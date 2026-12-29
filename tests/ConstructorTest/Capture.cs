@@ -2,8 +2,8 @@ using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 
-// Capturing stations, and how stations decide the match (Simulation.Stations.cs). No stock hull captures yet, so
-// the Scout is given the ability here.
+// Capturing stations, and how stations decide the match (Simulation.Stations.cs). The Scout is given the
+// ability for most of these; the last one flies the real thing.
 static class CaptureTests
 {
     private const byte Garrison = 0,
@@ -188,9 +188,56 @@ static class CaptureTests
             check(sim.Phase == Simulation.PhaseActive, "conquest is off unless turned on", $"phase {sim.Phase}");
         }
 
-        (Simulation sim, int theirs) Boot(bool captures = true, bool fog = false)
+        // ---- As it is meant to go: the Hvy Troop Transport breaks an Expansion's shield with an SRM EMP and flies in
+        {
+            var (sim, _) = Boot(captures: false, techs: ["expansion-1", "expansion-adv", "hvy-troop-transport", "srm-emp"]);
+            byte Class(string name) => sim.Content.Ships.First(s => s.Name == name).ClassId;
+            byte expansion = (byte)sim.Content.StationCatalog.First(s => s.Id == "expansion").BaseTypeId;
+            KeepAlive(sim, 1);
+            // Near its garrison: a missile is lost past the sector's edge, where Add would put the station.
+            var home = sim.World.Bases.First(x => x.Team == 1);
+            sim.World.CreateBase(1, expansion, home.SectorId, home.Pos + new Vec3(0f, 800f, 0f));
+            int station = sim.World.Bases.Count - 1;
+            sim.World.TeamStates[0].OwnedTechs.Remove("research-base");
+            sim.EnqueueJoin(1, 0, Class("Hvy Troop Transport"), [], 0);
+            sim.Step();
+            var s = sim.Ships.First(x => x.OwnerClientId == 1);
+            var b = sim.World.Bases[station];
+            float hull = sim.World.BaseHealth[station];
+            for (int i = 0; i < 400 && sim.World.BaseShieldFraction(station) >= 0.1f; i++)
+            {
+                s.SectorId = b.SectorId;
+                s.State.Pos = b.Pos + new Vec3(0f, 0f, -sim.World.BaseReachOf(b.BaseTypeId) - 150f);
+                s.State.Vel = s.State.AngVel = default;
+                s.State.Rot = Quat.Identity;
+                s.HeldInput = new ShipInputState { Firing2 = true, LockTargetId = GameContent.BaseLockId(b.Id) };
+                sim.Step();
+            }
+            float left = sim.World.BaseShieldFraction(station);
+            check(
+                left < 0.1f && sim.World.BaseHealth[station] == hull,
+                "SRM EMP takes down an Expansion's shield and leaves its hull alone",
+                $"shield {left}, hull {hull} -> {sim.World.BaseHealth[station]}"
+            );
+            Dock(sim, s, station);
+            check(
+                TeamOf(sim, station) == 0 && sim.World.TeamStates[0].OwnedTechs.Contains("research-base"),
+                "the stock Hvy Troop Transport then takes it, with the techs an Expansion grants",
+                $"team {TeamOf(sim, station)}"
+            );
+            var tiers = sim.Content.Bases.Where(d => d.Name is "Expansion Complex" or "Adv Expansion Complex").ToList();
+            check(
+                tiers.Count == 2 && tiers.All(d => d.Major),
+                "both Expansions are major stations: a side with one left is still in the match",
+                string.Join(", ", tiers.Select(d => $"{d.Name} {d.Major}"))
+            );
+        }
+
+        (Simulation sim, int theirs) Boot(bool captures = true, bool fog = false, string[]? techs = null)
         {
             var c = ContentLoader.Load(manifest, worldPath);
+            foreach (string tech in techs ?? [])
+                c.Start.BaseTechs.Add(tech);
             if (captures)
                 c.Ships.First(s => s.ClassId == Scout).Roles |= HullRoles.Capture;
             var sim = new Simulation(new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases), c, rngSeed: 7)
