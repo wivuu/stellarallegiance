@@ -18,7 +18,7 @@
 //   2. Bolt blocked: the same duel with a gate on the shot line — the enemy takes ZERO damage.
 //   3. Missile blocked: a dumbfired missile toward an enemy past a gate detonates ON the gate (gone
 //      reason 1 near the gate mouth, not the target) and the target beyond it takes no damage.
-//   10-11. Warp trigger: a player warps on touching the funnel's wall, and isn't sent back on arrival.
+//   10-11. Warp trigger: a ship warps at the plane of the mouth, a player also on touching the funnel's wall, and isn't sent back on arrival.
 //   4. Determinism: scenario 2's script on two fresh sims yields bit-identical target-health timelines.
 
 using System.Linq;
@@ -414,7 +414,7 @@ float ClosestSameSectorPair(World w)
 {
     // Places a ship `outward` from the first gate's axis and `height` along it (toward the sector centre),
     // steps once, and reports whether it went through.
-    bool Warps(float outward, float height, bool computerFlown = false)
+    bool Warps(float outward, float height, bool computerFlown = false, float inward = 0f)
     {
         var sim = BootSim(seed: 5);
         sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassScout);
@@ -424,6 +424,7 @@ float ClosestSameSectorPair(World w)
         Vec3 axis = Vec3.Normalize(gate.Pos * -1f);
         Vec3 side = Vec3.Normalize(Vec3.Cross(axis, MathF.Abs(axis.Y) < 0.9f ? new Vec3(0f, 1f, 0f) : new Vec3(1f, 0f, 0f)));
         Park(ship, gate.Pos + axis * height + side * outward);
+        ship.State.Vel = axis * -inward;
         ship.SectorId = gate.SectorId;
         if (computerFlown)
             ship.OwnerClientId = -1;
@@ -439,6 +440,32 @@ float ClosestSameSectorPair(World w)
         Warps(18f, -60f),
         "warp: touching the throat from outside warps",
         "warp: touching the throat from outside did nothing"
+    );
+    // The plane of the mouth, not a ball around its middle.
+    Check(
+        !Warps(0f, 12f),
+        "warp: 12 in front of the mouth is still short of it",
+        "warp: a ship warped before it met the plane"
+    );
+    Check(
+        !Warps(0f, -12f),
+        "warp: only the plane counts, not the space behind it",
+        "warp: a ship at rest behind the plane warped"
+    );
+    Check(Warps(20f, 0f), "warp: the plane counts away from the middle too", "warp: the plane off to the side did nothing");
+    Check(
+        Warps(20f, 0f, computerFlown: true),
+        "warp: a computer-flown ship warps at the plane",
+        "warp: a computer-flown ship did not warp at the plane"
+    );
+    int slipped = 0;
+    for (float height = 3.5f; height < 14f; height += 0.5f)
+        if (!Warps(10f, height, computerFlown: true, inward: 600f))
+            slipped++;
+    Check(
+        slipped == 0,
+        "warp: 20 units a tick never skips the plane",
+        $"warp: {slipped} fast ships passed through the plane"
     );
     Check(!Warps(0f, 38f), "warp: the open horn in front does not", "warp: a ship warped before reaching the funnel");
     Check(!Warps(60f, -30f), "warp: space beside the funnel does not", "warp: a ship warped without touching the funnel");

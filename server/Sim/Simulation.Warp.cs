@@ -77,18 +77,16 @@ public sealed partial class Simulation
             }
     }
 
-    // Everyone warps at the middle of the mouth. A player also warps on touching the funnel anywhere, inside
+    // Everyone warps on meeting the plane of the mouth. A player also warps on touching the funnel anywhere, inside
     // or out. Computer-flown ships don't: they steer for the middle, and one told to hold beside a gate would
     // brush the wall and be carried straight back.
     private bool EntersGate(ShipSim s, World.Gate g)
     {
         Vec3 offset = s.State.Pos - g.Pos;
-        float rr = _mech.AlephTriggerRadius + World.ShipRadius;
-        if (offset.LengthSquared() <= rr * rr)
-            return true;
         // The mouth opens toward the sector's centre (the origin), as the client draws it.
-        return s.OwnerClientId >= 0
-            && AlephShape.TouchesWall(offset, NormalizeOr(g.Pos * -1f, new Vec3(0f, 1f, 0f)), World.ShipRadius);
+        Vec3 axis = NormalizeOr(g.Pos * -1f, new Vec3(0f, 1f, 0f));
+        return AlephShape.CrossesMouth(offset, s.State.Vel * FlightModel.Dt, axis, World.ShipRadius)
+            || (s.OwnerClientId >= 0 && AlephShape.TouchesWall(offset, axis, World.ShipRadius));
     }
 
     // Shortest-arc rotation that aligns ship-local forward (+Z) with `dir` (unit),
