@@ -26,7 +26,7 @@ using StellarAllegiance.Shared;
 //    Phase C (main thread, ONE item per frame): per-mesh readbacks + shadow-occluder extremes
 //            + trace BVHs (WarmAsteroidVariant / EnvironmentRenderer.WarmModelScene) — sliced
 //            so even the warm itself never hitches.
-//    Phase D: the per-source effect shaders (ExplosionEffect / BuildSphere / ShieldSkin / BoltModels / MuzzleFlash / BeamView / AlephView / CloakFx)
+//    Phase D: the per-source effect shaders (ExplosionEffect / BuildSphere / ShieldSkin / BoltModels / MuzzleFlash / BeamView / AlephView / AlephWake / CloakFx)
 //            compile once here instead of at their first in-world spawn. MethodWarmup compiles our own C# methods
 //            on a background thread meanwhile.
 //    Phase E (RenderWarmup): draws one of every ship, station, rock and effect off screen. Loading a model or a
@@ -141,6 +141,7 @@ public partial class AssetPreloader : Node
         BeamView.WarmShaders();
         BaseWreck.WarmShaders();
         AlephView.WarmShaders();
+        AlephWake.WarmShaders();
         CloakFx.WarmShaders();
         RipcordLook.Warm();
         StellarAllegiance.Ui.JumpWarp.WarmShaders();
