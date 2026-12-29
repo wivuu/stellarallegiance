@@ -239,6 +239,9 @@ public static class SelfTest
             (2, false, "bomber", 9.6f),
             (4, false, "miner", 6.5f),
             (7, false, "devastator", 75.0f), // v39 capital hull — collision-hull load + silhouette
+            (30, false, "frigate", 66.7f),
+            (31, false, "assault ship", 50.0f),
+            (32, false, "cruiser", 100.0f),
             (0, true, "pod", 2.8f),
         };
         foreach (var (cls, pod, name, target) in kinds)

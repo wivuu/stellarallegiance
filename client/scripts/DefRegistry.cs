@@ -72,6 +72,12 @@ public partial class DefRegistry : Node, IShipCostSource
     // negative = the server has ripcord turned off.
     public float RipcordMinDistance => _world.Ripcord.MinDistance;
 
+    // A station whose shield holds less than this fraction can be captured.
+    public float StationShieldDown => _world.Stations.ShieldDownFraction;
+
+    // Can this hull take an enemy station by docking at it? (HullRoles.Capture)
+    public bool HullCaptures(byte classId) => _ships.TryGetValue(classId, out var d) && (d.Roles & HullRoles.Capture) != 0;
+
     // Apply the defs downloaded from the server (GameNetClient.ApplyDefs).
     public void Load(
         IReadOnlyList<ShipClassDef> ships,

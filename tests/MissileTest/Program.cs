@@ -29,6 +29,7 @@
 //       steers (low turn-rate) onto an off-boresight target and hits it.
 //   19. Salvo: a rack with a launch count fires that many rounds at once, fanned out, and what is left of a
 //       magazine that has fewer.
+//   19b. A Frigate brings down an unshielded garrison with its four Tactical Nukes, and its chaff comes out behind the hull.
 //   20. Shot down: enemy fire takes a missile's hit points and sets it off where it is; its own side's shots pass it.
 //   21. Enemy missiles that meet destroy each other; two of the same side fly on.
 //   18. SRM Dumbfire is non-siege: never locks a base lock id, and an unlocked launch at a base
@@ -74,6 +75,8 @@ Simulation BootSim(ulong seed)
     // faction base so StartMatch unlocks class 2.
     content.Start.BaseTechs.Add("bomber");
     content.Start.BaseTechs.Add("supremacy-1"); // unlock the Enh Fighter hull (gated since Phase 4)
+    foreach (var b in content.Bases)
+        b.HullRegen = 0f; // isolate raw base damage from repair too (also ShieldTest)
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content);
     sim.PigsEnabled = false;
@@ -641,7 +644,7 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
 
     // Volley the rack at the locked garrison until it falls. Every impact drops BaseHealth by EXACTLY
     // Damage * DirectHitMultiplier (a direct-hit-only warhead — blast never touches a base) except the
-    // killing hit, which clamps at 0. ONE bomber-load must carry the whole kill: the rack magazine is
+    // killing hit, which clamps at 0. ONE bomber-load must carry the whole hull: the rack magazine is
     // sized for it (launchers.yaml "MAGAZINE SIZING RULE"), with a spare round for a wasted shot.
     float directDamage = torpedo.Damage * torpedo.DirectHitMult;
     float healthBefore = sim.World.BaseHealth[baseIdx];
@@ -1546,6 +1549,58 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
         sim.Missiles.Count(m => !salvo.Contains(m)) == 2,
         "the next pull fires the two that are left",
         $"{sim.Missiles.Count(m => !salvo.Contains(m))} more, {attacker.MissileAmmo} left"
+    );
+}
+
+// ---- 19b. Capital ships: a Frigate's nukes, and chaff that clears a long hull ------------------------
+{
+    var content = ContentLoader.Load(stockPath, worldPath);
+    foreach (string t in new[] { "shipyard-1", "medium-class" })
+        content.Start.BaseTechs.Add(t);
+    var world = new World(190, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
+    var sim = new Simulation(world, content)
+    {
+        PigsEnabled = false,
+        MinersEnabled = false,
+        ShieldsEnabled = false,
+        AttributesEnabled = false,
+        FogEnabled = false,
+    };
+    sim.StartMatch();
+    int enemy = world.Bases.FindIndex(b => b.Team == 1);
+    world.CreateBase(0, 3, world.Bases.First(b => b.Team == 0).SectorId, new Vec3(0f, 3000f, 0f));
+    world.TeamStates[0].Credits = 100000;
+    sim.EnqueueJoin(1, team: 0, cls: 30);
+    sim.Step();
+    var frigate = sim.Ships.First(s => s.OwnerClientId == 1);
+    frigate.SectorId = world.Bases[enemy].SectorId;
+    frigate.State.Rot = Quat.Identity;
+    frigate.State.Vel = default;
+    frigate.State.Pos = world.Bases[enemy].Pos + new Vec3(0f, 0f, -600f);
+    var nuke = content.Weapons.First(w => w.WeaponId == 95);
+
+    frigate.HeldInput = new ShipInputState { DropChaff = true };
+    sim.Step();
+    var puff = sim.Chaff.First();
+    float length = content.Ships.First(s => s.ClassId == 30).ModelLength;
+    Check(
+        puff.Pos.Z < frigate.State.Pos.Z - length / 2f,
+        "a Frigate drops its decoys behind the hull, not inside it",
+        $"decoy {frigate.State.Pos.Z - puff.Pos.Z} u behind the middle of a {length} u hull"
+    );
+
+    float before = world.BaseHealth[enemy];
+    int rounds = frigate.MissileAmmo;
+    ulong lockId = GameContent.BaseLockId(world.Bases[enemy].Id);
+    for (int i = 0; i < 90 * 30 && world.BaseHealth[enemy] > 0f; i++)
+    {
+        frigate.HeldInput = new ShipInputState { LockTargetId = lockId, Firing2 = frigate.Locked };
+        sim.Step();
+    }
+    Check(
+        rounds == 4 && before <= rounds * nuke.Damage && world.BaseHealth[enemy] <= 0f,
+        $"one Frigate's four nukes ({nuke.Damage} each) bring down an unshielded garrison of {before}",
+        $"garrison {before} -> {world.BaseHealth[enemy]} after {rounds - frigate.MissileAmmo} of {rounds} nukes"
     );
 }
 

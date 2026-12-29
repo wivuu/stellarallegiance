@@ -20,6 +20,7 @@ is the hands-on reference for the content files that define what a ship *is* and
 | `launchers.yaml` | missile racks + chaff/mine/probe dispensers: magazine (`amount`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
 | `expendables.yaml` | the payloads a launcher fires: missiles/mines/decoys/probes — ballistics, `mass`, `cargo-id`, `can-damage-base` — plus `fuels:` (fuel pods) and `ammo-packs:` (both pure cargo, no launcher; auto-load into the tank/magazine when it runs dry; at most ONE ammo-pack entry — ContentValidator refuses a second) | `cargo-id` (dispensed kinds) |
 | `equipment.yaml` | the shield/afterburner/cloak PARTS a hull's `allowed-parts` may pick from — one per-ship slot each, no payload cost | `EquipmentDef.EquipmentId` (catalog position) |
+| `drones.yaml` | the drones the commander buys besides miner and constructor (layers, carriers): price, build time, techs, the hull it flies (`hull-id`), what it lays | list position |
 | `stations.yaml` | bases/garrisons (`base-type-id`) — see `hardpoints` skill for their docking nodes | `base-type-id` |
 
 The manifest `core.manifest.yaml` lists which files load; bump its `version:` when adding a file.
@@ -44,6 +45,15 @@ table blindly after edits):
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
 | 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side / 2-Side 2 Resonator | launchers | see file |
+| 66/67 · 68/69/70 | EW Sniper 1/2 · EW Utl Cannon 1/2/3 — the stealth hulls' energy guns (`stealth-gun`; shots ignore the ship's speed) | weapons | 2 |
+| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (locks in any direction at once) — stealth hulls, bombers, Gunship | launchers | 4 |
+| 76/77 | EMP Mine dispensers 1/2 (cargo-id 15; only hulls that accept `emp-mine`: scouts and stealth fighters) | launchers | 0 |
+| 78 · 79 · 106 | Tower AC · Tower SC · Caltrop Mine — what the layer drones set down (`drones.yaml`; no cargo-id, so no pilot loads them) | launchers | 0 |
+| 80/81/82 · 83 | PW SkyCap 1/2/3 · PW LongTom — the capital ships' exploding guns | weapons | 1 · 2 |
+| 84 | EW SkyRip — the Devastator's energy gun (**`can-damage-base`**) | weapons | 2 |
+| 85/86 · 87/88/89 · 92/93 | LRM Killer Swarm 1/2 (salvo of 5) · XRM Hunter Killer 1/2/3 · XRM Torpedo 1/2 (salvo of 2) — the capital racks against ships | launchers | see file |
+| 90/91 · 94 · 95/96 | XRM Cruise Missile 1/2 · MRM Seismic · SRM Tactical Nuke 1/2 — the capital racks against bases (all **`can-damage-base`**) | launchers | see file |
+| 97/98/99 | hvy-counter dispensers 1/2/3 (cargo-id 25; only hulls that accept `hvy-counter` stock them, and they share the one chaff bay with the Counter) | launchers | 0 |
 | 46/47 | mine-pack dispensers (cargo-id 8; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
 | 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers | launchers | 0 |
 | 34 | ripcord-probe dispenser (cargo-id 7; shares the one probe bay with the EWS line, and must stay listed AFTER it, because the first probe launcher names the default line) | launchers | 0 |
@@ -117,9 +127,9 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 
 | Mechanic | Keys | File |
 |----------|------|------|
-| Gun shot that explodes (EMP Cannon, SkyCap) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
-| Shot that ignores its ship's speed (no stock gun does) | `ignore-ship-velocity: true` | projectiles |
-| Salvo (Killer Swarm) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
+| Gun shot that explodes (SkyCap, LongTom, SkyRip) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
+| Shot that ignores its ship's speed (SkyRip, the stealth guns) | `ignore-ship-velocity: true` | projectiles |
+| Salvo (Killer Swarm 5, Torpedo 2) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
 | Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles) | expendables |
 | Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
 | Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` (both mouths blow up) or `[warp-bomb-single]` (only the far one) + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
@@ -175,7 +185,7 @@ Every armed hull must satisfy, or the server **refuses to boot**
 sum(mounted weapon/launcher mass)  +  sum(default-cargo count × expendable mass)   ≤   payload-capacity
 ```
 
-Stock expendable masses: prox-mine 1, counter 1, ews-probe 2, ripcord-probe 2, fuel-pod 1, mrm-seeker 4,
+Stock expendable masses: prox-mine 1, counter 1, hvy-counter 1, ews-probe 2, ripcord-probe 2, fuel-pod 1, mrm-seeker 4,
 mrm-quickfire 3, srm-dumbfire 4, srm-anti-base 6 (only the `default-cargo`-dispensed items count here —
 magazine ammo rides free inside its launcher). Fuel pods additionally require the hull to model fuel
 (`max-fuel > 0`) — authoring them on a fuel-less hull refuses boot. When you add or up-mass a weapon, **either raise `payload-capacity` to keep
@@ -186,15 +196,18 @@ it's the reviewer's check.
 can't equip (a gun with no free mount, foreign-rack rounds, a pack past the payload budget, a fuel pod
 with no tank). One slot per part or per consumable stack; hold contents cost no payload, re-drop on
 death and are lost on dock. 0 = no hold — the hull ricochets what it can't use. Stock: scout/
-lt-interceptor 2, enh/adv fighter 3, bomber 4, devastator 5. Not validated against the loadout
+lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruiser 6, devastator 5. Not validated against the loadout
 (nothing in it is equipped). GLOSSARY "Cargo hold (cargo-capacity)".
 
 ## Boot-time invariants that bite
 
+- **Capturing** (GLOSSARY "Station Shields, Repair & Capture"): a hull with `abilities: [can-capture]` takes an enemy
+  station by docking while its shield is under 10%. Give a weapon a `station-shield` value in `damage.yaml` and
+  `can-damage-base` if it is meant to bring those shields down.
 - **Win condition** (`shared/ContentValidator.cs` ~L330-348): at least one hull's *default* loadout must
   mount a `can-damage-base` weapon, else "bases can never be destroyed, matches can never end" and
   boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5) and **Hvy Bomber** (id 10), and
-  the **Rail Gun** (id 33), mounted by the **Devastator**, are `can-damage-base` — keep at least one.
+  the **Rail Gun** (id 33), mounted by the **Devastator**, and the **Tactical Nuke** (id 95), mounted by the **Frigate** and the **Cruiser**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
   shield part needs a positive `regen-rate` (else it never comes back) and `recharge-delay >= 0`
   (0 = Allegiance's continuous regen); an afterburner part needs a `max-thrust` that isn't 0
@@ -221,7 +234,7 @@ YAML → runtime `ShipClassDef` (see `hulls.yaml` header comment): `mass`→mass
 
 `launch-station-classes: [shipyard]` (list of station `class:` keywords from stations.yaml) restricts
 which base CLASSES the hull may **launch from and dock at**. Omitted = anywhere (every hull but the
-Devastator). A restricted hull bounces off other friendly bases like an enemy one, and at an allowed
+Devastator, Frigate, Assault Ship and Cruiser). A restricted hull bounces off other friendly bases like an enemy one, and at an allowed
 base enters only through the **largest docking door** (side doors stay small-ship-only). Projected to
 `ShipClassDef.LaunchClassMask` (u16 bitmask over `StationClassId`); shared rules live in
 `shared/Collision/DockRules.cs`, server gate in `Simulation.TryResolveLaunchSite` (spawn, pre-charge
@@ -233,11 +246,11 @@ unlock) — this gates WHERE, not WHETHER.
 
 A hull's `ripcord-multiplier` scales its ripcord countdown: `ripcord.base-delay-seconds` (world.yaml, 10 s) × hull ×
 target ÷ team attribute. Omitted = 1. Stock values are Allegiance's per-hull seconds ÷ 10: scout and bomber 1.0, enh
-fighter 0.9, adv fighter 0.8, devastator 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod), and
+fighter 0.9, adv fighter 0.8, devastator and cruiser 2.0. `abilities: [no-ripcord]` forbids the jump (lt-interceptor, pod, frigate, assault ship), and
 authoring both fails boot. GLOSSARY "Ripcord".
 
 `ripcord-cost` is the energy a jump takes out of a ripcord PROBE, by hull size (scout 25, enh fighter 35, adv fighter 40,
-bomber 60, devastator 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a
+bomber 60, devastator and cruiser 100; omitted = none). The probe holds `ripcord-energy` (100) and regains `ripcord-recharge` (1) a
 second (expendables.yaml). A hull that costs more than a full probe can never jump to one. Bases need no energy.
 
 ## Verify

@@ -500,9 +500,9 @@ public sealed partial class ClientHub
                 rows.Add(Row(kv.Key, null));
         rows.Sort((a, b) => a.Id.CompareTo(b.Id));
 
-        var teams = new (byte Team, int Garrisons, int Outposts)[TeamCount];
+        var teams = new (byte Team, int Garrisons, int Outposts, int Captures)[TeamCount];
         for (byte t = 0; t < TeamCount; t++)
-            teams[t] = (t, _sim.GarrisonsDestroyed(t), _sim.OutpostsDestroyed(t));
+            teams[t] = (t, _sim.GarrisonsDestroyed(t), _sim.OutpostsDestroyed(t), _sim.BasesCaptured(t));
         var frame = Protocol.BuildMatchStats(rows, teams);
         _matchStatsFrame = frame;
         foreach (var c in _clients.Values)
@@ -1125,6 +1125,29 @@ public sealed partial class ClientHub
                 BroadcastLobby(); // CMDR badge + IsCommander flip everywhere
                 break;
             }
+            case "conquest":
+            {
+                // Host sets the share of major stations that wins the match, or turns that win off.
+                bool off = arg.Equals("off", StringComparison.OrdinalIgnoreCase);
+                if (!off && (!int.TryParse(arg.TrimEnd('%'), out int share) || share is <= 50 or > 100))
+                {
+                    SystemTo(client, "Usage: /conquest 51..100|off (the share of all major stations that wins)");
+                    break;
+                }
+                if (client.Id != _hostId)
+                {
+                    SystemTo(client, "Only the host can change how the match is won.");
+                    break;
+                }
+                _sim.ConquestPercent = off ? 0 : int.Parse(arg.TrimEnd('%'));
+                SystemAll(
+                    client,
+                    off
+                        ? $"Conquest turned OFF by {_players.NameOf(client.Id)}."
+                        : $"Conquest: hold {_sim.ConquestPercent}% of all major stations to win (set by {_players.NameOf(client.Id)})."
+                );
+                break;
+            }
             case "buildconstructor":
             case "build":
             {
@@ -1661,6 +1684,30 @@ public sealed partial class ClientHub
         {
             byte[] BuildDirectiveFrame() => Protocol.BuildChatRelay(2, team, issuer, msg);
             SendToTeam(team, BuildDirectiveFrame);
+        }
+
+        // A station changing sides: everyone hears it, whoever saw it happen.
+        foreach (var (id, from, to, by) in _sim.Events.BasesCaptured)
+            if (_sim.World.BaseById(id) is World.BaseSite site)
+            {
+                string who = by >= 0 ? _players.NameOf(by) : _teamNames[to];
+                string what = _sim.BaseTypeName(site.BaseTypeId);
+                SystemAll(to, $"{who} captured {_teamNames[from]}'s {what} in {_sim.World.SectorName(site.SectorId)}.");
+            }
+
+        // Ahead of this tick's snapshots, whose Ended phase opens the results.
+        if (_sim.Events.MatchDecided is var (decider, destroyed, conquest))
+        {
+            var decided = OutFrame.Whole(
+                new MatchDecidedMessage
+                {
+                    BaseId = decider,
+                    Destroyed = destroyed,
+                    Conquest = conquest,
+                }.ToBytes()
+            );
+            foreach (var c in _clients.Values)
+                c.Out.SendReliable(decided);
         }
 
         // The AI commander taking or handing back a side: both sides hear it (the other side now has a

@@ -269,9 +269,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 67,
-    "loader projected guns + missile launchers + dispensers (25 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon] + 42 launchers [3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 3 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 67)"
+    stock.Weapons.Count == 87,
+    "loader projected guns + missile launchers + dispensers (30 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon + 3 SkyCap + LongTom + SkyRip] + 57 launchers [3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop + 3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 3 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 2 swarm + 3 hunter killer + 2 cruise + 2 torpedo + MRM seismic + 2 nuke + 3 hvy counter])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 87)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -377,15 +377,15 @@ Check(
     $"torpedo weapon wrong (kind {torpedoW.Kind}, can-damage-base {torpedoW.CanDamageBase})"
 );
 
-// The SRM and XRM Anti-Base lines (weapon-ids 5/22/23 and 42/43) and the Seismic (44, which barely scratches one) are
-// the only racks that hurt a base.
+// The SRM and XRM Anti-Base lines (weapon-ids 5/22/23 and 42/43), the Cruise Missiles (90/91), the Tactical Nukes
+// (95/96) and the two Seismics (44 and 94, which barely scratch one) are the only racks that hurt a base.
 Check(
     stock
         .Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase)
         .Select(w => w.WeaponId)
         .OrderBy(id => id)
-        .SequenceEqual(new uint[] { 5, 22, 23, 42, 43, 44 }),
-    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23, 42, 43, 44} (SRM + XRM Anti-Base, Seismic)",
+        .SequenceEqual(new uint[] { 5, 22, 23, 42, 43, 44, 90, 91, 94, 95, 96 }),
+    "Missile-kind CanDamageBase weapon-ids == {5, 22, 23, 42, 43, 44, 90, 91, 94, 95, 96} (SRM + XRM Anti-Base, Cruise, Nuke, Seismics)",
     $"can-damage-base weapon-id set wrong: [{string.Join(", ", stock.Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase).Select(w => w.WeaponId).OrderBy(id => id))}]"
 );
 
@@ -453,15 +453,15 @@ Check(
 // (3) + recon-probe (4) + ripcord-probe (7) + mine pack (8) + rescue probe (9) + EMP mine (15) + fuel-pod (5, the fuels: section) + ammo pack (6, the ammo-packs: section,
 // appended after fuels so the cargo catalog order is stable).
 Check(
-    stock.CargoItems.Count == 9
-        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 8, 15, 3, 4, 7, 9, 5, 6 })
+    stock.CargoItems.Count == 10
+        && stock.CargoItems.Select(c => c.CargoId).SequenceEqual(new uint[] { 2, 8, 15, 3, 25, 4, 7, 9, 5, 6 })
         && stock.CargoItems.First(c => c.CargoId == 2).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Mass == 1f
         && stock.CargoItems.First(c => c.CargoId == 3).Glyph.Length > 0
         && stock.CargoItems.First(c => c.CargoId == 4).Mass == 2f
         && stock.CargoItems.First(c => c.CargoId == 4).ChargesPerPack == 2
         && stock.CargoItems.First(c => c.CargoId == 4).Glyph.Length > 0,
-    "loader projected cargo items from expendables in catalog order (mine + mine pack + EMP mine + decoy + probe + ripcord probe + rescue probe + fuel pod + ammo pack)",
+    "loader projected cargo items from expendables in catalog order (mine + mine pack + EMP mine + decoy + capital decoy + probe + ripcord probe + rescue probe + fuel pod + ammo pack)",
     $"cargo items wrong (count {stock.CargoItems.Count}, ids {string.Join(",", stock.CargoItems.Select(c => c.CargoId))})"
 );
 
@@ -574,7 +574,7 @@ Check(
 );
 
 // launch-station-classes (2026-07-21): the Devastator's authored [shipyard] list projects to
-// LaunchClassMask 1 << StationClassId.Shipyard(2); every other stock hull stays 0 (unrestricted).
+// LaunchClassMask 1 << StationClassId.Shipyard(2), and so do the other capital ships'; the rest stay 0 (unrestricted).
 var devastatorDef = stock.Ships.First(s => s.ClassId == 7);
 Check(
     devastatorDef.LaunchClassMask == 1 << 2,
@@ -582,10 +582,58 @@ Check(
     $"Devastator LaunchClassMask wrong (got {devastatorDef.LaunchClassMask})"
 );
 Check(
-    stock.Ships.Where(s => s.ClassId != 7).All(s => s.LaunchClassMask == 0),
-    "every other stock hull projects LaunchClassMask 0 (unrestricted)",
-    $"unexpected LaunchClassMask on [{string.Join(",", stock.Ships.Where(s => s.ClassId != 7 && s.LaunchClassMask != 0).Select(s => s.Name))}]"
+    stock.Ships.All(s => s.LaunchClassMask == (s.ClassId is 7 or 30 or 31 or 32 ? 1 << 2 : 0)),
+    "the Devastator, Frigate, Assault Ship and Cruiser launch from Shipyards only; every other hull is unrestricted",
+    $"wrong LaunchClassMask: [{string.Join(",", stock.Ships.Where(s => s.LaunchClassMask != 0).Select(s => $"{s.Name} {s.LaunchClassMask}"))}]"
 );
+
+// ---- Capital ships (#142), ac_20.igc on our scales: hull x0.342857, mass x1.2, speed x0.8333, price x0.875 ----
+{
+    string Row(byte id)
+    {
+        var s = stock.Ships.First(x => x.ClassId == id);
+        int Stations(HardpointKind kind) =>
+            s.Hardpoints.Count(h => h.Kind == kind && h.Mount != WeaponMountKind.NonMountable);
+        return FormattableString.Invariant(
+            $"{s.Name}: {s.Cost} cr, hull {s.MaxHull}, mass {s.Mass}, speed {s.MaxSpeed}, turn {s.RateYawDeg}, energy {s.MaxEnergy}, ammo {s.MaxAmmo}, length {s.ModelLength}, mounts {Stations(HardpointKind.Weapon)}, turrets {Stations(HardpointKind.Turret)}, roles {s.Roles}"
+        );
+    }
+    var expected = new (byte Id, string Row)[]
+    {
+        (
+            30,
+            "Frigate: 875 cr, hull 857, mass 3000, speed 75, turn 8, energy 3000, ammo 1800, length 66.7, mounts 2, turrets 2, roles 2"
+        ),
+        (
+            31,
+            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 0"
+        ),
+        (
+            32,
+            "Cruiser: 1750 cr, hull 1200, mass 6000, speed 58.3, turn 7.4, energy 3000, ammo 2688, length 100, mounts 2, turrets 3, roles 2"
+        ),
+    };
+    foreach (var (id, row) in expected)
+        Check(Row(id) == row, row, $"got  {Row(id)}\n      want {row}");
+
+    // Every manned gun points out of the hull it sits on.
+    var inward = stock
+        .Ships.Where(s => s.ClassId is 30 or 31 or 32)
+        .SelectMany(s =>
+            s.Hardpoints.Where(h =>
+                    h.Kind == HardpointKind.Turret
+                    && h.Mount != WeaponMountKind.NonMountable
+                    && h.OffX * h.DirX + h.OffY * h.DirY <= 0f
+                )
+                .Select(h => $"{s.Name} T{h.Index}")
+        )
+        .ToList();
+    Check(
+        inward.Count == 0,
+        "every capital turret faces outward",
+        $"turrets facing into the hull: {string.Join(", ", inward)}"
+    );
+}
 
 // Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
 // pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
@@ -617,10 +665,14 @@ Check(
     "bomber authors 2 crew turret stations (PW Gat Gun 1, Gun mount)",
     $"bomber turret stations wrong ({string.Join(",", bomberTurrets.Select(h => $"{h.Index}:{h.WeaponId}/{h.Mount}"))})"
 );
-var devastatorTurrets = devastatorDef.Hardpoints.Where(h => h.Kind == HardpointKind.Turret).ToList();
+
+// The mesh has a fourth turret node, near the bow, that no entry binds: it stays a marker.
+var devastatorTurrets = devastatorDef
+    .Hardpoints.Where(h => h.Kind == HardpointKind.Turret && h.Mount != WeaponMountKind.NonMountable)
+    .ToList();
 Check(
-    devastatorTurrets.Count == 4 && devastatorTurrets.All(h => h.WeaponId == 12 && h.Mount == WeaponMountKind.Gun),
-    "Devastator authors 4 crew turret stations (PW AutoCan 1, Gun mount)",
+    devastatorTurrets.Count == 3 && devastatorTurrets.All(h => h.WeaponId == 12 && h.Mount == WeaponMountKind.Gun),
+    "Devastator authors 3 crew turret stations (PW AutoCan 1, Gun mount)",
     $"Devastator turret stations wrong ({string.Join(",", devastatorTurrets.Select(h => $"{h.Index}:{h.WeaponId}/{h.Mount}"))})"
 );
 
@@ -675,7 +727,7 @@ Check(
         .ToList();
     var sweptDev = swept
         .Ships.First(s => s.ClassId == devastatorDef.ClassId)
-        .Hardpoints.Where(h => h.Kind == HardpointKind.Turret)
+        .Hardpoints.Where(h => h.Kind == HardpointKind.Turret && h.Mount != WeaponMountKind.NonMountable)
         .ToList();
     Check(
         stockWorld.Contains("default-slew-deg: 180")
@@ -763,24 +815,33 @@ Check(
     var plain = stock.Weapons;
     string Names(Func<WeaponDef, bool> which) => string.Join(", ", plain.Where(which).Select(w => w.Name));
     Check(
-        plain.All(w => w.LaunchCount == 1)
-            && plain.Where(w => w.Kind.IsGun()).All(w => !w.Explodes())
-            && Names(w => w.IgnoreShipVelocity)
-                == "EW Sniper 1, EW Sniper 2, EW Utl Cannon 1, EW Utl Cannon 2, EW Utl Cannon 3"
-            && Names(w => w.IsArmedProbe()) == "Tower AC, Tower SC",
-        "in the stock core only the stealth guns ignore their ship's speed, only the towers are armed, and no gun's shot bursts",
-        $"ignore their ship's speed: {Names(w => w.IgnoreShipVelocity)}; armed: {Names(w => w.IsArmedProbe())}"
+        Names(w => w.IsArmedProbe()) == "Tower AC, Tower SC"
+            && plain
+                .Where(w => w.LaunchCount > 1)
+                .Select(w => (w.WeaponId, w.LaunchCount))
+                .ToHashSet()
+                .SetEquals([(85u, (byte)5), (86u, (byte)5), (92u, (byte)2), (93u, (byte)2)])
+            && plain
+                .Where(w => w.IgnoreShipVelocity)
+                .Select(w => w.WeaponId)
+                .ToHashSet()
+                .SetEquals([66u, 67u, 68u, 69u, 70u, 84u])
+            && plain
+                .Where(w => w.Kind.IsGun() && w.Explodes())
+                .Select(w => w.WeaponId)
+                .SequenceEqual([80u, 81u, 82u, 83u, 84u]),
+        "the capital guns explode, only the stealth guns and the SkyRip ignore their ship's speed, only Killer Swarms and Torpedoes fire salvos, and only the towers are armed probes",
+        $"ignore their ship's speed: {Names(w => w.IgnoreShipVelocity)}; armed: {Names(w => w.IsArmedProbe())}; salvos: {Names(w => w.LaunchCount > 1)}; explode: {Names(w => w.Kind.IsGun() && w.Explodes())}"
     );
     Directory.Delete(copy, recursive: true);
 }
 Check(
-    devastatorTurrets.Count == 4
-        && Z(devastatorTurrets[0]).Y > 0.9f // T1 dorsal
-        && Z(devastatorTurrets[1]).Y < -0.9f // T2 belly
-        && Z(devastatorTurrets[2]) is { X: > 0.4f, Y: > 0.8f } // T3 port shoulder: up and out
-        && Z(devastatorTurrets[3]) is { X: < -0.4f, Y: > 0.8f } // T4 starboard shoulder
+    devastatorTurrets.Count == 3
+        && Z(devastatorTurrets[0]).Y < -0.9f // T1 belly
+        && Z(devastatorTurrets[1]) is { X: > 0.4f, Y: > 0.8f } // T2 port shoulder: up and out
+        && Z(devastatorTurrets[2]) is { X: < -0.4f, Y: > 0.8f } // T3 starboard shoulder
         && devastatorTurrets.All(h => Math.Abs(Z(h).Len() - 1f) < 1e-3f),
-    "Devastator turret zeniths: dorsal +Y, belly −Y, port shoulder +X/+Y, starboard shoulder −X/+Y",
+    "Devastator turret zeniths: belly −Y, port shoulder +X/+Y, starboard shoulder −X/+Y",
     $"Devastator turret zeniths wrong ({string.Join(" ", devastatorTurrets.Select(DirOf))})"
 );
 
@@ -910,14 +971,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 89
-        && stock.TechIndexById.Count == 89
+    stock.Techs.Count == 105
+        && stock.TechIndexById.Count == 105
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 89 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Tactical 21)",
+    "loader projected 105 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Tactical 21, then capital ships and heavy weapons)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -937,8 +998,8 @@ Check(
     "the Supremacy doesn't grant research-base"
 );
 Check(
-    stock.Developments.Count == 94 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 94 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Tactical 25)",
+    stock.Developments.Count == 110 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 110 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Tactical 25, then capital ships and heavy weapons)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
@@ -978,7 +1039,7 @@ foreach (var (id, attrs, home) in boosts)
 // Station catalog (Phase 4): 11 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
 // shipyard-dry (6), outpost-hvy (7), the teleport receiver (8) and the Tactical tiers (11/12). The outpost carries build-on-rock-class Regolith and is NOT a
-// win-condition base.
+// headquarters.
 var runtimeStations = stock.StationCatalog.Where(s => s.BaseTypeId >= 0).ToList();
 var garrisonCat = stock.StationCatalog.First(s => s.Id == "garrison");
 var outpostCat = stock.StationCatalog.First(s => s.Id == "outpost");
@@ -1036,7 +1097,7 @@ Check(
     Check(
         receiver.RipcordMult == rip.StationMultiplier
             && receiver.ModelName == "ic_teleport"
-            && !receiver.WinCondition
+            && !receiver.Headquarters
             && receiverCat.StationClass == (byte)StationClassId.Ripcord
             && receiverCat.BuildRockClass == (byte)RockClass.Regolith
             && receiver.Hardpoints.Count(h => h.Kind == HardpointKind.DockingExit) == 1
@@ -1061,8 +1122,8 @@ Check(
         stock
             .Ships.Where(s => s.RipcordMult == 0f)
             .Select(s => s.ClassId)
-            .SequenceEqual(new byte[] { 3, GameContent.PodClassId }),
-        "only the interceptor and the escape pod can't ripcord",
+            .SequenceEqual(new byte[] { 3, GameContent.PodClassId, 30, 31 }),
+        "only the interceptor, the escape pod, the Frigate and the Assault Ship can't ripcord",
         $"no-ripcord hulls wrong [{string.Join(",", stock.Ships.Where(s => s.RipcordMult == 0f).Select(s => s.Name))}]"
     );
 
@@ -1232,11 +1293,14 @@ Check(
             Look: { Shape: BoltShape.Beam, AfterImage: 0.9f }
         }
         && rail.Reach() == 1000f
-        && stock.Weapons.Where(w => w.Kind.IsGun() && w.CanDamageBase).SequenceEqual(new[] { rail })
+        && stock
+            .Weapons.Where(w => w.Kind.IsGun() && w.CanDamageBase)
+            .Select(w => w.WeaponId)
+            .SequenceEqual(new uint[] { 33, 84 })
         && stock
             .Weapons.Where(w => w.Kind != WeaponKind.Beam)
             .All(w => w.BeamRange == 0f && w.BeamFullRange == 0f && w.Look.Shape != BoltShape.Beam),
-    "Rail Gun projects as a beam (range 1000, full to 600, after-image 0.9 s) and is the only gun that damages bases; no other weapon has a beam range or look",
+    "Rail Gun projects as a beam (range 1000, full to 600, after-image 0.9 s) and with the SkyRip is the only gun that damages bases; no other weapon has a beam range or look",
     $"Rail Gun wrong (id {rail.WeaponId}, range {rail.BeamRange}, look {rail.Look})"
 );
 
@@ -1488,9 +1552,11 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
         tac is { Price: 600, BuildRockClass: (byte)RockClass.Silicon }
             && Needs(tac.GrantedTechIdx) == "research-base+tactical-1"
             && tac.SuccessorBaseTypeId == Station("tactical-adv").BaseTypeId
-            && stock.Bases.Single(b => b.BaseTypeId == tac.BaseTypeId) is { MaxHealth: 1333f, ModelName: "ic_tactical" }
-            && stock.Bases.Single(b => b.BaseTypeId == tac.SuccessorBaseTypeId).MaxHealth == 2000f,
-        "the Tactical builds on silicon, counts as a research base and upgrades in place",
+            && stock.Bases.Single(b => b.BaseTypeId == tac.BaseTypeId)
+                is { MaxHealth: 1333f, MaxShield: 667f, Major: true, Capturable: true, ModelName: "ic_tactical" }
+            && stock.Bases.Single(b => b.BaseTypeId == tac.SuccessorBaseTypeId)
+                is { MaxHealth: 2000f, MaxShield: 1000f, Major: true, Capturable: true },
+        "the Tactical builds on silicon, counts as a research base and a major one, and stays so as it upgrades in place",
         $"Tactical wrong (price {tac.Price}, rock {tac.BuildRockClass}, grants {Needs(tac.GrantedTechIdx)}, next {tac.SuccessorBaseTypeId})"
     );
 
@@ -2057,6 +2123,7 @@ var harmlessSiegeErrors = ContentValidator.Validate(
             MaxHealth = 1f,
             RadarSignature = 1f,
             DefenseType = 1,
+            ShieldDefenseType = 1,
         },
     }
 );

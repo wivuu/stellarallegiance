@@ -442,7 +442,7 @@
                 "null"
               ]
             },
-            "description": "The mount families (MountFamily) this hull\u0027s guns, racks and turret stations may be swapped for, e.g. [standard-gun, nanite, mrm-rack]. A hardpoint\u0027s own accepts replaces it for that mount. Omitted = no restriction: anything of the mount\u0027s type fits."
+            "description": "The mount families (MountFamily) this hull\u0027s guns, racks and turret stations may be swapped for, e.g. [standard-gun, nanite, mrm-rack]. A hardpoint\u0027s own accepts replaces it for that mount. Omitted = no restriction: anything of the mount\u0027s type fits. A dispenser with a family is loaded only on a hull that lists it here."
           },
           "default-cargo": {
             "type": "array",
@@ -761,7 +761,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -938,7 +938,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1112,7 +1112,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1286,7 +1286,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1470,7 +1470,7 @@
               "string",
               "null"
             ],
-            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one."
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
           },
           "id": {
             "type": "string",
@@ -1602,11 +1602,11 @@
           },
           "armor-regen": {
             "type": "number",
-            "description": "Armor regen rate, in points/second."
+            "description": "Hull points the station mends per second."
           },
           "shield-regen": {
             "type": "number",
-            "description": "Shield regen rate, in points/second."
+            "description": "Shield points per second, once the hull is whole."
           },
           "scanner-range": {
             "type": "number",
@@ -1669,7 +1669,7 @@
               "string",
               "null"
             ],
-            "description": "What kind of shield this station has: one of DefenseTypes (stations have no shields yet, so the runtime reads nothing from it)."
+            "description": "What kind of shield this station has: one of DefenseTypes. Omitted = plain damage."
           },
           "abilities": {
             "type": "array",
@@ -1693,7 +1693,7 @@
               ],
               "description": "Capability flags a station can carry. Mirrors StationAbilityBitMask (igc.h:743-758)."
             },
-            "description": "Capability flags this station carries (e.g. start, restart, repair, capture, land)."
+            "description": "Capability flags this station carries. The runtime reads start, flag, capture and ripcord (stations.yaml says what each does)."
           },
           "buildable-on": {
             "type": "array",

@@ -33,6 +33,7 @@ internal sealed class MarkerDraw
     // position so it can never clip behind the base geometry the way a world-space quad did.
     private const float BaseBarWidth = 64f;
     private const float BaseBarHeight = 6f;
+    private const float BaseShieldHeight = 2f;
     private const float BaseBarYOffset = 22f; // bar centre this many px above the base centre
 
     // Chrome pulls from the shared design tokens. Focus = the amber "selection" highlight
@@ -251,7 +252,8 @@ internal sealed class MarkerDraw
     // rightward and ramps green->red). Being a 2D overlay it always draws on top, so unlike
     // the old world-space quad it never clips behind the base from a low angle. Skipped when
     // the base is behind the camera or its centre projects off screen.
-    public void BaseHealthBar(Camera3D cam, Vector2 view, Vector3 worldPos, float frac)
+    // A shielded base (`shield` >= 0) has a thinner cyan strip over it, like the target arc's shield band.
+    public void BaseHealthBar(Camera3D cam, Vector2 view, Vector3 worldPos, float frac, float shield)
     {
         if (!TryProject(cam, worldPos, view, out Vector2 sp))
             return;
@@ -264,6 +266,14 @@ internal sealed class MarkerDraw
         );
         // Left-anchored fill, width scaled by the health fraction.
         _ci.DrawRect(new Rect2(topLeft, new Vector2(BaseBarWidth * frac, BaseBarHeight)), HealthColor(frac));
+        if (shield < 0f)
+            return;
+        var strip = new Rect2(topLeft - new Vector2(0f, BaseShieldHeight + 2f), new Vector2(BaseBarWidth, BaseShieldHeight));
+        _ci.DrawRect(strip.Grow(1f), new Color(DesignTokens.Void, 0.75f));
+        _ci.DrawRect(
+            new Rect2(strip.Position, new Vector2(BaseBarWidth * shield, BaseShieldHeight)),
+            DesignTokens.TeamAccent
+        );
     }
 
     // The missile lock-progress arc wrapping the focused target's bracket, driven by the local

@@ -44,6 +44,9 @@ server/Content/core/*.yaml            authored bundle (manifest-driven, kebab-ca
   `tech-only` development that grants nothing. Finishing it is tracked by itself (`TeamState.CompletedDevs`), so it
   needs no granted tech. Which attributes do something, and where: GLOSSARY "Team
   Attribute Vector". Stock: the ENHANCEMENTS at the end of `developments.yaml`.
+- **Station shields, repair, capture**: per station `max-shield`, `shield-regen`, `armor-regen`, `defense-type-shield`, and the
+  abilities `capture` (can be captured) and `flag` (a major base: a side with none left is out, and it counts for conquest);
+  the rules' own numbers are `world.yaml` `stations:`. GLOSSARY "Station Shields, Repair & Capture".
 - **Ripcord receivers**: a station or probe becomes one with `abilities: [ripcord]`; its `ripcord-multiplier` replaces
   the default for its kind in world.yaml's `ripcord:` block. Stock: `teleport-receiver`
   (base-type-id 8, `class: ripcord` = no launching or docking) and `ripcord-probe-1` (cargo-id 7), not the garrisons.

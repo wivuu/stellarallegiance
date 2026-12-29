@@ -23,7 +23,8 @@
 #
 # mount-family is the IGC magazine part mask with a name: mrm-rack 0x1 (Seeker and Quickfire share it),
 # anti-base-rack 0x4, dumbfire-rack 0x80. A hull's `accepts` lists the families its racks take (hulls.yaml), so
-# only the bombers carry the SRM Anti-Base. Dispensers have none: they are fed from the hold, not mounted.
+# only the bombers carry the SRM Anti-Base. A dispenser is fed from
+# the hold, not mounted: one that names a family is loaded only on a hull that lists it, one without fits every hull.
 launchers:
   # ---- MRM Seeker 1/2/3 (weapon-ids 3/18/19) ----
   - id: seeker-rack-1
@@ -103,10 +104,12 @@ launchers:
 
   # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the ONLY can-damage-base launchers (the
   # Rail Gun is the one such gun); the bomber is their sole default carrier. Bomber hp index 4 stays bound to weapon-id 5. ----
-  # MAGAZINE SIZING RULE — ONE bomber-load must crack a garrison. A direct base hit deals
+  # MAGAZINE SIZING RULE — ONE bomber-load must take a garrison's whole HULL. Its shield (stations.yaml
+  # max-shield, 1000 x1.15 = 1150 for Iron = 4 more hits at tier 1, 3 at tiers 2/3) comes on top, so a garrison
+  # at full strength takes two loads, as it does in Allegiance. A direct base hit deals
   # power x direct-hit-multiplier x the firing team's MissileDamage attribute (Iron x1.1), against a
-  # garrison's max-armor x MaxArmorStation (Iron x1.15); bases never regenerate, so a sortie's hits
-  # simply accumulate:
+  # garrison's max-armor x MaxArmorStation (Iron x1.15). It mends 4 hull a second (under one hit per
+  # reload cycle), and its shield stays down until the hull is whole again, so a second load finds it down:
   #   tier 1: 300 x1.1 = 330/hit vs 2000 x1.15 = 2300  -> 7 hits   (2000/300 = 7 with attributes off)
   #   tier 2/3: 375 x1.1 = 412.5/hit vs 2300           -> 6 hits
   # amount 8 therefore carries the kill at EVERY tier with a spare round for a wasted shot, and at
@@ -553,3 +556,192 @@ launchers:
     required-capabilities: [base]
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # Racks for capital hulls. IGC mask 0x8 = cruise-rack (Tactical Nuke, Cruise), 0x10 = heavy-rack (the others).
+  # amount is what a Cruiser holds; the smaller magazines cut it down (magazine-capacity in hulls.yaml).
+  - id: killer-swarm-rack-1
+    name: LRM Killer Swarm 1
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 50
+    launch-count: 5
+    expendable-id: lrm-killer-swarm-1
+    weapon-id: 85
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [killer-swarm-1]
+    obsoleted-by-techs: [killer-swarm-2]
+    successor-part-id: killer-swarm-rack-2
+  - id: killer-swarm-rack-2
+    name: LRM Killer Swarm 2
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 50
+    launch-count: 5
+    expendable-id: lrm-killer-swarm-2
+    weapon-id: 86
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [killer-swarm-2]
+  - id: hunter-killer-rack-1
+    name: XRM Hunter Killer 1
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 10
+    expendable-id: xrm-hunter-killer-1
+    weapon-id: 87
+    fire-interval-ticks: 45
+    required-capabilities: [base]
+    required-techs: [shipyard-1]
+    obsoleted-by-techs: [hunter-killer-2]
+    successor-part-id: hunter-killer-rack-2
+  - id: hunter-killer-rack-2
+    name: XRM Hunter Killer 2
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 10
+    expendable-id: xrm-hunter-killer-2
+    weapon-id: 88
+    fire-interval-ticks: 45
+    required-capabilities: [base]
+    required-techs: [hunter-killer-2]
+    obsoleted-by-techs: [hunter-killer-3]
+    successor-part-id: hunter-killer-rack-3
+  - id: hunter-killer-rack-3
+    name: XRM Hunter Killer 3
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 10
+    expendable-id: xrm-hunter-killer-3
+    weapon-id: 89
+    fire-interval-ticks: 45
+    required-capabilities: [base]
+    required-techs: [hunter-killer-3]
+  - id: cruise-rack-1
+    name: XRM Cruise Missile 1
+    slot: magazine
+    mass: 4
+    mount-family: cruise-rack
+    amount: 8
+    expendable-id: xrm-cruise-1
+    weapon-id: 90
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [cruise-1]
+    obsoleted-by-techs: [cruise-2]
+    successor-part-id: cruise-rack-2
+  - id: cruise-rack-2
+    name: XRM Cruise Missile 2
+    slot: magazine
+    mass: 4
+    mount-family: cruise-rack
+    amount: 8
+    expendable-id: xrm-cruise-2
+    weapon-id: 91
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [cruise-2]
+  - id: torpedo-rack-1
+    name: XRM Torpedo 1
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 10
+    launch-count: 2
+    expendable-id: xrm-torpedo-1
+    weapon-id: 92
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [torpedo-1]
+    obsoleted-by-techs: [torpedo-2]
+    successor-part-id: torpedo-rack-2
+  - id: torpedo-rack-2
+    name: XRM Torpedo 2
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 10
+    launch-count: 2
+    expendable-id: xrm-torpedo-2
+    weapon-id: 93
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [torpedo-2]
+  - id: mrm-seismic-rack
+    name: MRM Seismic
+    slot: magazine
+    mass: 4
+    mount-family: heavy-rack
+    amount: 16
+    expendable-id: mrm-seismic
+    weapon-id: 94
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [mrm-seismic]
+  - id: tactical-nuke-rack-1
+    name: SRM Tactical Nuke 1
+    slot: magazine
+    mass: 4
+    mount-family: cruise-rack
+    amount: 8
+    expendable-id: srm-tactical-nuke-1
+    weapon-id: 95
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [shipyard-1]
+    obsoleted-by-techs: [tactical-nuke-2]
+    successor-part-id: tactical-nuke-rack-2
+  - id: tactical-nuke-rack-2
+    name: SRM Tactical Nuke 2
+    slot: magazine
+    mass: 4
+    mount-family: cruise-rack
+    amount: 8
+    expendable-id: srm-tactical-nuke-2
+    weapon-id: 96
+    fire-interval-ticks: 90
+    required-capabilities: [base]
+    required-techs: [tactical-nuke-2]
+  # Hvy Counter dispensers (weapon-ids 97/98/99, IGC mask 0x2). A dispenser that names a mount-family is loaded only on a
+  # hull whose `accepts` lists it; the Counter names none and fits every ship.
+  - id: hvy-counter-dispenser-1
+    name: Hvy Counter Dispenser
+    slot: chaff-launcher
+    mass: 0
+    mount-family: hvy-counter
+    amount: 1
+    expendable-id: hvy-counter-1
+    weapon-id: 97
+    fire-interval-ticks: 60
+    required-capabilities: [base]
+    required-techs: [shipyard-1]
+    obsoleted-by-techs: [hvy-counter-2]
+    successor-part-id: hvy-counter-dispenser-2
+  - id: hvy-counter-dispenser-2
+    name: Hvy Counter Dispenser 2
+    slot: chaff-launcher
+    mass: 0
+    mount-family: hvy-counter
+    amount: 1
+    expendable-id: hvy-counter-2
+    weapon-id: 98
+    fire-interval-ticks: 60
+    required-capabilities: [base]
+    required-techs: [hvy-counter-2]
+    obsoleted-by-techs: [hvy-counter-3]
+    successor-part-id: hvy-counter-dispenser-3
+  - id: hvy-counter-dispenser-3
+    name: Hvy Counter Dispenser 3
+    slot: chaff-launcher
+    mass: 0
+    mount-family: hvy-counter
+    amount: 1
+    expendable-id: hvy-counter-3
+    weapon-id: 99
+    fire-interval-ticks: 60
+    required-capabilities: [base]
+    required-techs: [hvy-counter-3]

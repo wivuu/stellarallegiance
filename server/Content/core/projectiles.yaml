@@ -500,3 +500,92 @@ projectiles:
       count: 3
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # Shells that burst: power hits what they strike, blast-power everything of the enemy's around it (IGC blast radius
+  # 10, a third of it here like every range). They outfly all other guns (IGC speed 2000).
+  - id: skycap-shell-1
+    name: SkyCap Shell 1
+    power: 62.5     # IGC 20 × 1.5625 ÷ 0.25 s × 15/30
+    blast-power: 20.3
+    blast-radius: 3.3
+    damage-type: autocan
+    speed: 667
+    width: 1
+    bolt:
+      shape: bolt
+      radius: 0.3
+      length: 5.5
+      color: "ff8a2a"
+      core-color: "fff0c8"
+      glow: 1.1
+      halo: 4
+  - id: skycap-shell-2
+    name: SkyCap Shell 2
+    power: 87.5     # IGC 28 × 1.5625 ÷ 0.25 s × 15/30
+    blast-power: 29.7
+    blast-radius: 3.3
+    damage-type: autocan
+    speed: 667
+    width: 1
+    bolt:
+      shape: bolt
+      radius: 0.33
+      length: 6
+      color: "ff8a2a"
+      core-color: "fff0c8"
+      glow: 1.25
+      halo: 4
+  - id: skycap-shell-3
+    name: SkyCap Shell 3
+    power: 112.5     # IGC 36 × 1.5625 ÷ 0.25 s × 15/30
+    blast-power: 35.9
+    blast-radius: 3.3
+    damage-type: autocan
+    speed: 667
+    width: 1
+    bolt:
+      shape: bolt
+      radius: 0.36
+      length: 6.5
+      color: "ff8a2a"
+      core-color: "fff0c8"
+      glow: 1.4
+      halo: 4
+  - id: longtom-shell
+    name: LongTom Shell
+    power: 312.5     # IGC 100 × 1.5625 ÷ 1 s × 60/30
+    blast-power: 140.6
+    blast-radius: 3.3
+    damage-type: autocan
+    speed: 667
+    width: 1
+    bolt:
+      shape: drill
+      radius: 0.5
+      length: 9
+      color: "ff5a1c"
+      core-color: "fff4dc"
+      glow: 1.6
+      halo: 3.6
+      spin: 4
+      count: 3
+  # The SkyRip's burst flies at its own speed, whatever the ship is doing (IGC absoluteF).
+  - id: skyrip-burst
+    name: SkyRip Burst
+    power: 31.1     # IGC 10 × 1.5625 ÷ 0.067 s × 4/30
+    blast-power: 31.1
+    blast-radius: 3.3
+    damage-type: skyrip
+    speed: 267
+    ignore-ship-velocity: true
+    width: 1
+    bolt:
+      shape: rings
+      radius: 0.55
+      length: 3
+      color: "b08cff"
+      core-color: "f4ecff"
+      glow: 1.4
+      halo: 3
+      spin: 0
+      count: 3
+      thickness: 0.2

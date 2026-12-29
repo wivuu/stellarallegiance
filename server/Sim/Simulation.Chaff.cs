@@ -52,7 +52,8 @@ public sealed partial class Simulation
             return;
 
         // Eject aft: a puff behind the ship, inheriting part of the ship's velocity plus a kick
-        // backward so it lags behind and lingers where the seeker is coming from.
+        // backward so it lags behind and lingers where the seeker is coming from. Behind means clear of the hull:
+        // a capital ship is far longer than the authored offset.
         Vec3 aft = ship.State.Rot.Rotate(new Vec3(0f, 0f, -1f));
         var puff = new ChaffSim
         {
@@ -61,7 +62,9 @@ public sealed partial class Simulation
             Team = ship.Team,
             WeaponId = w.WeaponId,
             SectorId = ship.SectorId,
-            Pos = ship.State.Pos + aft * _mech.ChaffEjectOffset,
+            Pos =
+                ship.State.Pos
+                + aft * MathF.Max(_mech.ChaffEjectOffset, World.ShipHull(ship.Class, ship.IsPod)?.BoundingRadius ?? 0f),
             Vel = ship.State.Vel * _mech.ChaffEjectVelInherit + aft * _mech.ChaffEjectKick,
             ExpireAtTick = tick + w.ProjectileLifeTicks,
             Strength = w.ChaffStrength,

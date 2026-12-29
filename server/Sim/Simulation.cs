@@ -461,6 +461,7 @@ public sealed partial class Simulation
         public uint ChaffWeaponId;
         public uint MineWeaponId;
         public uint MineCargoId; // the cargo line in the one mine bay (Prox Mine or Mine Pack), like ProbeCargoId
+        public uint ChaffCargoId; // and in the one chaff dispenser (Counter or Hvy Counter)
 
         // ---- Recon-probe dispenser state (0 on hulls carrying no probe cargo) — same D6/D9 seam
         // as the chaff/mine ammo above (Simulation.Probes.cs). ----
@@ -792,6 +793,8 @@ public sealed partial class Simulation
         int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
         _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
+        _stations = content.World.Stations;
+        ConquestPercent = _stations.ConquestPercent;
         // Salvage: hold the tuning block by REFERENCE (a console suite mutates content.World.Salvage
         // before constructing the sim), and precompute the per-tick forms the item loop needs —
         // lifetime in ticks and the per-TICK velocity retention (the knob authors per-SECOND decay).
@@ -998,6 +1001,7 @@ public sealed partial class Simulation
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
             AccrueTeamCredits(tick); // Stage-2: flat per-team credit paycheck every PaycheckTicks
+            StationStep(tick, FlightModel.Dt); // stations mend and recharge (Simulation.Stations.cs)
             ResearchStep(tick); // Stage-4: per-base research progress + on-deck promotion (Simulation.Research.cs)
             // Fog of war: 2 Hz per-team vision (apply previous kick + kick next, Simulation.Vision.cs).
             // Off the sim tick's critical path — only ever delays the NEXT vision result, never a tick.
@@ -1227,20 +1231,22 @@ public sealed partial class Simulation
         ResolveBuildSphereCollisions(s); // solid, growing base-construction shells
         ResolveDeployableCollisions(s, tick); // solid deployables (recon probes today)
 
-        // Bases in this ship's sector: an ENEMY base is solid (bounce); your OWN base is
-        // your dock — fly into its core and the ship/pod resolves (player ship/pod ->
-        // scheduled respawn; PIG pod -> slot freed). Docking ends this ship's tick.
+        // Bases in this ship's sector: solid (bounce), but for the doors of one that lets the ship in
+        // (DoorsOpenTo) — your OWN base, or an enemy one you can capture. Fly into its core and the
+        // ship/pod resolves (player ship/pod -> scheduled respawn; PIG pod -> slot freed). Docking ends
+        // this ship's tick.
         bool docked = false;
-        foreach (var b in World.Bases)
+        for (int i = 0; i < World.Bases.Count; i++)
         {
+            var b = World.Bases[i];
             if (b.SectorId != s.SectorId)
                 continue;
-            if (b.Team != s.Team)
+            if (!DoorsOpenTo(s, i))
             {
-                ResolveBaseCollision(s, b); // enemy base: fully solid hull
+                ResolveBaseCollision(s, b); // fully solid hull
                 continue;
             }
-            if (ResolveOwnBaseDock(s, b, tick))
+            if (ResolveOpenBaseDock(s, i, tick))
             {
                 docked = true;
                 break;
@@ -1253,23 +1259,16 @@ public sealed partial class Simulation
             ResolveDeath(s, tick);
     }
 
-    // Own-base branch of ResolveBoundaryCollisionsAndDocking: with a loaded hull you dock ONLY by
+    // Open-base branch of ResolveBoundaryCollisionsAndDocking: with a loaded hull you dock ONLY by
     // flying your ship AT a rectangular docking door (a bounded face authored as a group of 5
     // HP_DockingEntrance markers) with velocity closing inside the shared angle-of-attack cone
     // (Collide.IntersectsDockFace vel overload) — the rest of the base, door apertures included,
     // is a solid hull that bounces you. Without a model, fall back to the legacy core-sphere dock
     // so docking can't break. Returns true when the ship docked (or a miner offloaded) this tick.
-    private bool ResolveOwnBaseDock(ShipSim s, World.BaseSite b, uint tick)
+    private bool ResolveOpenBaseDock(ShipSim s, int baseIndex, uint tick)
     {
-        // Station-class dock gate (2026-07-21): a restricted hull docks only at bases whose class
-        // its LaunchClassMask lists — every other OWN base is fully solid, exactly like an enemy
-        // one. Pods resolve the pod hull's mask (0), so a capital pilot's pod still docks anywhere.
-        ushort mask = LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class);
-        if (!DockRules.ClassAllowed(mask, StationClassOfBaseType(b.BaseTypeId)))
-        {
-            ResolveBaseCollision(s, b);
-            return false;
-        }
+        var b = World.Bases[baseIndex];
+        ushort mask = DockMaskOf(s);
         Vec3 d = s.State.Pos - b.Pos;
         if (World.BaseHullOf(b.BaseTypeId) is not null)
         {
@@ -1286,12 +1285,7 @@ public sealed partial class Simulation
                 )
             )
             {
-                // Intersected a rectangular docking door. Miners never enter DockShip
-                // (it refunds PaidCost + rebinds the client) — they offload instead.
-                if (s.IsMiner)
-                    OffloadMiner(s, b, tick);
-                else
-                    DockShip(s, tick);
+                EnterBase(); // intersected a rectangular docking door
                 return true;
             }
             // Solid shell everywhere else: the DEEPEST contact across the authored compound
@@ -1307,13 +1301,21 @@ public sealed partial class Simulation
             float dockR = World.BaseRadiusOf(b.BaseTypeId) * DockRadiusFrac;
             if (d.LengthSquared() <= dockR * dockR)
             {
-                if (s.IsMiner)
-                    OffloadMiner(s, b, tick);
-                else
-                    DockShip(s, tick);
+                EnterBase();
                 return true;
             }
             return false;
+        }
+
+        // Miners never enter DockShip (it refunds PaidCost + rebinds the client) — they offload instead.
+        void EnterBase()
+        {
+            if (b.Team != s.Team)
+                CaptureBase(baseIndex, s, tick); // then it docks, like any ship at its own base
+            if (s.IsMiner)
+                OffloadMiner(s, b, tick);
+            else
+                DockShip(s, tick);
         }
     }
 
@@ -1588,8 +1590,7 @@ public sealed partial class Simulation
     // on research completion. Almost everything reads the cache live, so a change reaches flying ships on
     // the next tick; the values that are stored instead are brought up to date by ApplyTeamAttributes.
     // Frames.TeamState streams the cache so clients resolve the same numbers.
-    // NOTHING READS THESE YET: the station shield and station regeneration attributes (stations have no
-    // shields and don't repair themselves) and DevelopmentCost / DevelopmentTime.
+    // NOTHING READS THESE YET: DevelopmentCost / DevelopmentTime.
     private void RecomputeTeamAttributes()
     {
         if (!AttributesEnabled)
@@ -1610,16 +1611,17 @@ public sealed partial class Simulation
                 arr[i] = (float)resolved.Get((Allegiance.Factions.Model.GameAttribute)i);
             float shipArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip);
             float stationArmor = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation);
+            float stationShield = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxShieldStation);
             World.SetTeamAttributes(team, arr);
-            ApplyTeamAttributes(team, shipArmor, stationArmor);
+            ApplyTeamAttributes(team, shipArmor, stationArmor, stationShield);
         }
     }
 
-    // Bring what is already in play up to a team's new multipliers: each ship's flight profile, and the hull
-    // of its ships and stations. Hulls keep their FRACTION, as in Allegiance: an undamaged ship stays
-    // undamaged, a half-dead one stays half dead. `oldShipArmor` / `oldStationArmor` = the multipliers the
-    // current hulls were scaled with.
-    private void ApplyTeamAttributes(byte team, float oldShipArmor, float oldStationArmor)
+    // Bring what is already in play up to a team's new multipliers: each ship's flight profile, the hull
+    // of its ships and stations, and the stations' shields. They keep their FRACTION, as in Allegiance: an
+    // undamaged ship stays undamaged, a half-dead one stays half dead. The `old...` values are the multipliers
+    // the current ones were scaled with.
+    private void ApplyTeamAttributes(byte team, float oldShipArmor, float oldStationArmor, float oldStationShield)
     {
         static float Rescale(float health, float oldMax, float newMax) =>
             oldMax > 0f ? MathF.Min(health / oldMax, 1f) * newMax : health;
@@ -1634,8 +1636,13 @@ public sealed partial class Simulation
                 s.Health = Rescale(s.Health, hull.MaxHull * oldShipArmor, HullFor(s));
         }
 
-        if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation) == oldStationArmor)
+        float stationShield = TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxShieldStation);
+        if (
+            TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorStation) == oldStationArmor
+            && stationShield == oldStationShield
+        )
             return;
+        float shieldGrowth = oldStationShield > 0f ? stationShield / oldStationShield : 1f;
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
@@ -1644,11 +1651,16 @@ public sealed partial class Simulation
             float oldMax = World.BaseMaxHealthOf(b.BaseTypeId) * oldStationArmor;
             float newMax = World.BaseMaxHealthOf(b.BaseTypeId, team);
             World.BaseHealth[i] = Rescale(World.BaseHealth[i], oldMax, newMax);
+            World.BaseShield[i] *= shieldGrowth;
             // What each team last saw scales too, or a station nobody has hit would look damaged to an enemy.
             foreach (var tv in _teamVisions.Values)
                 lock (tv.DiscoverLock)
+                {
                     if (tv.LastKnownBaseHealth.TryGetValue(b.Id, out float known))
                         tv.LastKnownBaseHealth[b.Id] = Rescale(known, oldMax, newMax);
+                    if (tv.LastKnownBaseShield.TryGetValue(b.Id, out float shield))
+                        tv.LastKnownBaseShield[b.Id] = shield * shieldGrowth;
+                }
         }
         Events.BasesChanged = true;
     }
@@ -1896,12 +1908,13 @@ public sealed partial class Simulation
             // is spent per gated press. Total charges = packs × pack-size, clamped to the wire byte.
             byte packSize = _chargesPerPack.TryGetValue(cargoId, out var pk) ? pk : (byte)1;
             byte charges = (byte)System.Math.Min(255, count * packSize);
-            if (w.Kind == WeaponKind.Chaff)
+            if (w.Kind == WeaponKind.Chaff && charges > 0) // like the probes below
             {
                 s.ChaffAmmo = charges;
                 s.ChaffWeaponId = w.WeaponId;
+                s.ChaffCargoId = cargoId;
             }
-            else if (w.Kind == WeaponKind.Mine && charges > 0) // like the probes below
+            else if (w.Kind == WeaponKind.Mine && charges > 0)
             {
                 s.MineAmmo = charges;
                 s.MineWeaponId = w.WeaponId;
@@ -1920,9 +1933,9 @@ public sealed partial class Simulation
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
     // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
-    // dispensers never mount); every cargo id must be dispenser (tech owned, on a hull that takes it, and only ONE probe line and ONE mine line: each shares a bay), fuel or ammo
-    // cargo; and the EFFECTIVE mount mass + hold mass must fit
-    // PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
+    // dispensers never mount); every cargo id must be dispenser (tech owned, on a hull that takes it, and only ONE probe,
+    // ONE mine and ONE chaff line: each shares a bay), fuel or ammo cargo; and the EFFECTIVE mount mass + hold mass must
+    // fit PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
     // loadout (null mounts = class default guns, null equipment = the hull's DefaultEquipment) — only
     // a hacked/buggy client hits this, the hangar UI gates mount type, capacity, part and tech before
@@ -2037,7 +2050,8 @@ public sealed partial class Simulation
             if (WeaponDefs.TryGetValue(effective[i], out var wm))
                 used += wm.Mass;
         uint probeCargo = 0; // the probe line this request loads: a ship has one probe bay
-        uint mineCargo = 0; // and one mine bay
+        uint mineCargo = 0; // one mine bay
+        uint chaffCargo = 0; // and one chaff dispenser
         foreach (var (cargoId, count) in cargo)
         {
             bool isFuel = _fuelPerCharge.ContainsKey(cargoId);
@@ -2073,6 +2087,15 @@ public sealed partial class Simulation
                 {
                     Log.SpawnCargoNotAccepted(_log, cargoId, cls);
                     return (null, fallbackCargo, null);
+                }
+                if (disp.Kind == WeaponKind.Chaff)
+                {
+                    if (chaffCargo != 0 && chaffCargo != cargoId)
+                    {
+                        Log.SpawnTwoChaffCargoes(_log, chaffCargo, cargoId);
+                        return (null, fallbackCargo, null);
+                    }
+                    chaffCargo = cargoId;
                 }
                 if (disp.Kind == WeaponKind.Probe)
                 {
@@ -2139,7 +2162,7 @@ public sealed partial class Simulation
         }
         else
             foreach (var b in World.Bases)
-                if (b.Team == s.Team && HasBay(b))
+                if (b.Team == s.Team && HasBay(b) && BaseIsAlive(b.Id))
                 {
                     basePos = b.Pos;
                     sector = b.SectorId;
@@ -2546,15 +2569,9 @@ public sealed partial class Simulation
                     if (CrossSector(eb.SectorId, out var xin))
                         return xin;
                 }
-                if (
-                    eb.Team == s.Team
-                    && DockRules.ClassAllowed(
-                        LaunchClassMaskFor(s.IsPod ? GameContent.PodClassId : s.Class),
-                        StationClassOfBaseType(eb.BaseTypeId)
-                    )
-                )
+                if (DoorsOpenTo(s, World.Bases.IndexOf(eb)))
                 {
-                    // Friendly base: proper 3-phase docking maneuver (decelerate to a standoff point
+                    // Friendly base, or one this ship can capture: proper 3-phase docking maneuver (decelerate to a standoff point
                     // outside the door, align + roll to the door, creep down the corridor until the
                     // collision-pass dock trigger fires). Needs the parsed door geometry AND a base hull;
                     // without either (modelless base / no doors) keep the legacy full-thrust SteerToPoint
@@ -2573,8 +2590,8 @@ public sealed partial class Simulation
                     }
                     return DockApproach(s, tick, eb, stats, Avoid);
                 }
-                // Enemy base — or a FRIENDLY base this hull's launch-station-classes forbids
-                // docking at (it's fully solid for the ship): park at a standoff instead of
+                // Enemy base, a wreck, or a FRIENDLY base this hull's launch-station-classes forbids
+                // docking at (fully solid for the ship): park at a standoff instead of
                 // grinding the shell with the dock maneuver.
                 float hostileR = World.BaseRadiusOf(eb.BaseTypeId); // per-type — enemy base need not be a garrison
                 return ArriveAt(eb.Pos, hostileR + PigStandoff, hostileR + PigStandoff * ApArrivalBandMult);

@@ -119,7 +119,11 @@ namespace StellarAllegiance.Shared
 
             // A siege weapon whose damage type does nothing to any station is a contradiction.
             foreach (var w in weapons)
-                if (w.CanDamageBase && bases.Count > 0 && bases.All(b => w.Against(b.DefenseType) <= 0f))
+                if (
+                    w.CanDamageBase
+                    && bases.Count > 0
+                    && bases.All(b => w.Against(b.DefenseType) <= 0f && w.Against(b.ShieldDefenseType) <= 0f)
+                )
                     errors.Add(
                         $"weapon {w.WeaponId} (\"{w.Name}\") is can-damage-base, but its damage-type does nothing to any station"
                     );

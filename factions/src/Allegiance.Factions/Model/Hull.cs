@@ -247,7 +247,8 @@ public record Hull : Buildable
     /// <summary>
     /// The mount families (<see cref="Part.MountFamily"/>) this hull's guns, racks and turret stations may be
     /// swapped for, e.g. <c>[standard-gun, nanite, mrm-rack]</c>. A hardpoint's own <c>accepts</c> replaces it for
-    /// that mount. Omitted = no restriction: anything of the mount's type fits.
+    /// that mount. Omitted = no restriction: anything of the mount's type fits. A dispenser with a family is loaded only
+    /// on a hull that lists it here.
     /// </summary>
     public List<string> Accepts { get; set; } = new();
 

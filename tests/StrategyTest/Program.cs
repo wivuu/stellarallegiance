@@ -239,9 +239,9 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // Equipment PR: the 12 EQUIPMENT research devs append after them (indices 27-38 — the Sm / Med / Lrg
 // Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-26 stable.
 // Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 40-49), and the 19 Supremacy
-// and Garrison ones (#141) after those (50-68).
+// and Garrison ones (#141) after those (50-68), then the capital ships and their weapons (#142, looked up by id).
 Check(
-    content.Developments.Count == 94
+    content.Developments.Count == 110
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -278,7 +278,7 @@ Check(
         && content.Developments[39].Id == "dev-ripcord"
         && content.Developments[40].Id == "dev-missile-damage-1"
         && content.Developments[49].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, then Tactical)",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, then Tactical, then capital ships)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 
@@ -587,7 +587,7 @@ bool Offered(string devId) =>
         .Any(b => b is Development d && d.Id == devId);
 int UIncome() => (simU.Tick % simU.PaycheckTicks == 0) ? content.Start.IncomePerPaycheck : 0;
 
-// --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, win-condition intact. ---
+// --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, headquarters flag intact. ---
 tsU.Credits = 5000;
 tsU.OwnedTechs.Add("minigun-2"); // dev-minigun-3 needs garrison-str AND minigun-2 — pre-grant the latter
 worldU.BaseHealth[uBaseIdx] = 1000f; // a fraction of the type-0 team max (2300 w/ Iron) so the rescale is observable
@@ -601,7 +601,12 @@ Check(
     "dev-minigun-3 is locked before the garrison upgrade (needs garrison-str)",
     "dev-minigun-3 wrongly offered pre-upgrade"
 );
+var garrisonTiers = content.Bases.Where(b => b.BaseTypeId is 0 or 4).ToDictionary(b => b, b => b.HullRegen);
+foreach (var b in garrisonTiers.Keys)
+    b.HullRegen = 0f; // see the rescale alone, not what the station mends meanwhile
 RunToCompletion(7, uBaseId); // dev-upgrade-garrison
+foreach (var (b, regen) in garrisonTiers)
+    b.HullRegen = regen;
 Check(
     worldU.Bases[uBaseIdx].BaseTypeId == 4,
     "researching dev-upgrade-garrison swaps the garrison to type 4 (Garrison Str)",
@@ -618,9 +623,9 @@ Check(
     "garrison-str tech not granted"
 );
 Check(
-    content.Bases.First(b => b.BaseTypeId == 4).WinCondition,
-    "Garrison (Str) type 4 is a WIN-CONDITION base (the sim's IsWinConditionBase reads this flag — match still ends on its loss)",
-    "type-4 garrison lost its win-condition flag"
+    content.Bases.First(b => b.BaseTypeId == 4).Headquarters,
+    "Garrison (Str) type 4 is still a headquarters",
+    "type-4 garrison lost its headquarters flag"
 );
 Check(
     Offered("dev-minigun-3"),
