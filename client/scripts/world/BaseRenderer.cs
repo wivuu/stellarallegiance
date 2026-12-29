@@ -74,6 +74,9 @@ public sealed class BaseRenderer
     // Base id -> 0..1 health fraction (TargetMarkers' screen-space damage bar). Updated from MsgBases.
     private readonly Dictionary<ulong, float> _healthFrac = new();
 
+    // Base id -> 0..1 shield fraction, 0 for a station without one. Same frames.
+    private readonly Dictionary<ulong, float> _shieldFrac = new();
+
     // Base id -> when it blew up here (msec), for bases destroyed since the world was built.
     private readonly Dictionary<ulong, ulong> _destroyedAt = new();
 
@@ -82,7 +85,7 @@ public sealed class BaseRenderer
 
     // Scratch buffers so the per-frame HUD passes allocate nothing (read immediately, don't retain).
     private readonly List<(Vector3 Pos, byte Team, bool Dead, ulong Id)> _visibleScratch = new();
-    private readonly List<(Vector3 Pos, float Frac)> _healthScratch = new();
+    private readonly List<(Vector3 Pos, float Frac, float Shield)> _healthScratch = new();
     private readonly List<(ulong Id, Vector3 Pos)> _lockableScratch = new();
     private readonly List<(ulong Id, Vector3 Pos, byte Team)> _pickScratch = new();
 
@@ -95,10 +98,20 @@ public sealed class BaseRenderer
         float max = _defs.GetBaseDef(typeId)?.MaxHealth ?? 0f;
         if (max <= 0f)
             max = BaseMaxHealthFallback;
+        return max * AttrOfOwner(baseId, TeamStateStore.AttrMaxArmorStation);
+    }
+
+    // Its full shield likewise (the server's World.BaseMaxShieldOf); 0 = it has none.
+    private float BaseMaxShieldOf(ulong baseId) =>
+        (_defs.GetBaseDef(_type.GetValueOrDefault(baseId, DefaultBaseTypeId))?.MaxShield ?? 0f)
+        * AttrOfOwner(baseId, TeamStateStore.AttrMaxShieldStation);
+
+    private float AttrOfOwner(ulong baseId, byte attr)
+    {
         foreach (var (_, team, id, _) in _list)
             if (id == baseId)
-                return max * _teamState.TeamAttr(team, TeamStateStore.AttrMaxArmorStation);
-        return max;
+                return _teamState.TeamAttr(team, attr);
+        return 1f;
     }
 
     // Sector -> team map for the Minimap + the coordinator's HomeSector resolution.
@@ -175,6 +188,7 @@ public sealed class BaseRenderer
                 )
                     ModelPaint.Apply(hull.Hull, ModelPaint.Bases, _defs.GetBaseDef(row.BaseTypeId)?.Paint ?? "");
             }
+            ChangeOwner(row.BaseId, row.Team);
             return;
         }
 
@@ -196,7 +210,7 @@ public sealed class BaseRenderer
         _list.Add((node, row.Team, row.BaseId, row.SectorId));
         _type[row.BaseId] = row.BaseTypeId;
         // Before the node is registered: a base that streams in already dead is an old wreck, not a new blast.
-        NetUpdateBaseHealth(row.BaseId, row.Health);
+        NetUpdateBaseHealth(row.BaseId, row.Health, BaseMaxShieldOf(row.BaseId));
         _nodes[row.BaseId] = node;
         // Bake a visible-mesh ray-caster from the authored GLB hull child (null when the base fell back to
         // the procedural sphere). node.Transform is already the base's world placement, so the raycaster
@@ -211,6 +225,7 @@ public sealed class BaseRenderer
         }
         _clip.AddBase(new Vector3(row.PosX, row.PosY, row.PosZ), row.SectorId, ray);
         _collisionWorld.AddBase(_defs, row);
+        UpdateDoors(row.BaseId, row.Team);
         _teams.Add((row.SectorId, row.Team));
         _sectors.SetNodeSectorFading(node, row.SectorId);
         // A newly-streamed garrison may be what finally resolves the pre-launch home sector (the team was
@@ -223,10 +238,40 @@ public sealed class BaseRenderer
         );
     }
 
+    // A captured station: the row keeps its id and place but names the new owner. Everything on the HUD and the maps
+    // reads the team from here; the hull has no team colours of its own (only the placeholder sphere does).
+    private void ChangeOwner(ulong baseId, byte team)
+    {
+        int i = _list.FindIndex(b => b.Id == baseId);
+        var was = _list[i];
+        if (was.Team == team)
+            return;
+        _list[i] = was with { Team = team };
+        _teams[i] = (was.Sector, team); // appended in step with _list
+        if (!_hulls.ContainsKey(baseId))
+            foreach (var child in was.Node.GetChildren())
+                if (child is MeshInstance3D sphere)
+                    sphere.MaterialOverride = team == 0 ? _team0Mat : _team1Mat;
+        UpdateDoors(baseId, team);
+        _rehomePreLaunch(); // we may have lost, or won, the base our view waits at
+        Log.Print($"[WorldRenderer] Base {baseId} captured: team {was.Team} -> {team}");
+    }
+
+    private void UpdateDoors(ulong baseId, byte team)
+    {
+        bool wrecked = _healthFrac.GetValueOrDefault(baseId, 1f) <= DeadFrac;
+        _collisionWorld.SetBaseDoors(baseId, team, wrecked, !wrecked && ShieldDown(baseId));
+    }
+
+    // Can a hull with HullRoles.Capture take this station now? The server's StationCanBeCapturedBy, minus the ship.
+    private bool ShieldDown(ulong baseId) =>
+        _defs.GetBaseDef(_type.GetValueOrDefault(baseId, DefaultBaseTypeId)) is { Capturable: true }
+        && _shieldFrac.GetValueOrDefault(baseId) < _defs.StationShieldDown;
+
     // Streamed base health (MsgBases). Records the 0..1 fraction TargetMarkers reads for the damage bar,
     // and sets off the destruction once, when a base we knew alive drops to zero. Under fog that is when
     // our team SEES it dead, so a station killed out of sight goes up when it is next scouted.
-    public void NetUpdateBaseHealth(ulong baseId, float health)
+    public void NetUpdateBaseHealth(ulong baseId, float health, float shield)
     {
         // A wreck stays one until the world is rebuilt. Late fog memory, or the refill on the way back to
         // the lobby, must not revive it and set it off again.
@@ -235,41 +280,39 @@ public sealed class BaseRenderer
         float frac = Mathf.Clamp(health / BaseMaxHealthOf(baseId), 0f, 1f);
         bool wasAlive = _healthFrac.TryGetValue(baseId, out float prev) && prev > DeadFrac;
         _healthFrac[baseId] = frac;
+        float maxShield = BaseMaxShieldOf(baseId);
+        _shieldFrac[baseId] = maxShield > 0f ? Mathf.Clamp(shield / maxShield, 0f, 1f) : 0f;
         if (wasAlive && frac <= DeadFrac && _nodes.TryGetValue(baseId, out var node))
             Destroy(baseId, node);
+        else if (Info(baseId) is { } b)
+            UpdateDoors(baseId, b.Team);
     }
 
     private void Destroy(ulong baseId, Node3D node)
     {
         _healthFrac[baseId] = 0f;
+        _shieldFrac[baseId] = 0f;
+        if (Info(baseId) is { } b)
+            UpdateDoors(baseId, b.Team);
         _destroyedAt[baseId] = Time.GetTicksMsec();
         MeshRaycaster? surface = _hulls.TryGetValue(baseId, out var hull) ? hull.Surface : null;
         node.AddChild(BaseDestruction.Create(RadiusOf(baseId), surface, WreckOf(baseId, node), () => PutOutLights(node)));
     }
 
-    // The match just ended with `loser`'s last win-condition base destroyed: find it, and set it off if its
-    // health frame has not arrived (that stream is lossy, and under fog it can stay stale for good). Null
-    // when our team never discovered it.
-    public (Vector3 Pos, float Radius, uint Sector)? DestroyLastGarrison(byte loser)
+    // Destroyed, whatever its last health frame said (that stream is lossy, and under fog it can stay stale for
+    // good). No-op for one that already blew up.
+    public void BlowUp(ulong baseId)
     {
-        const ulong JustNowMsec = 1500;
-        (Vector3, float, uint)? last = null;
-        foreach (var (node, team, id, sector) in _list)
-        {
-            if (team != loser || _defs.GetBaseDef(_type.GetValueOrDefault(id, DefaultBaseTypeId))?.WinCondition != true)
-                continue;
-            if (_destroyedAt.TryGetValue(id, out ulong at))
-            {
-                if (Time.GetTicksMsec() - at > JustNowMsec)
-                    continue; // an earlier loss
-            }
-            else if (_healthFrac.GetValueOrDefault(id, 1f) > DeadFrac)
-                Destroy(id, node);
-            else
-                continue; // streamed in as an old wreck
-            last = (node.GlobalPosition, RadiusOf(id), sector);
-        }
-        return last;
+        if (_healthFrac.GetValueOrDefault(baseId, 1f) > DeadFrac && _nodes.TryGetValue(baseId, out var node))
+            Destroy(baseId, node);
+    }
+
+    public uint? SectorOf(ulong baseId)
+    {
+        foreach (var (_, _, id, sector) in _list)
+            if (id == baseId)
+                return sector;
+        return null;
     }
 
     public float RadiusOf(ulong baseId) =>
@@ -344,9 +387,9 @@ public sealed class BaseRenderer
         return _pickScratch;
     }
 
-    // One base's live view for the TargetPane: its node, team, type id and 0..1 hull fraction (1 until its
-    // first health frame lands). Null for an unknown id.
-    public (Node3D Node, byte Team, byte TypeId, float HealthFrac)? Info(ulong baseId)
+    // One base's live view for the TargetPane: its node, team, type id, 0..1 hull and shield fractions (full until
+    // its first health frame lands) and whether it can be captured now. Null for an unknown id.
+    public (Node3D Node, byte Team, byte TypeId, float HealthFrac, float ShieldFrac, bool ShieldDown)? Info(ulong baseId)
     {
         foreach (var (node, team, id, _) in _list)
             if (id == baseId)
@@ -354,19 +397,25 @@ public sealed class BaseRenderer
                     node,
                     team,
                     _type.TryGetValue(id, out byte t) ? t : DefaultBaseTypeId,
-                    _healthFrac.TryGetValue(id, out float frac) ? frac : 1f
+                    _healthFrac.TryGetValue(id, out float frac) ? frac : 1f,
+                    _shieldFrac.GetValueOrDefault(id, 1f),
+                    ShieldDown(id)
                 );
         return null;
     }
 
-    // Damaged bases in the visible sector, as (world pos, 0..1 fraction), for the screen-space damage bar.
-    // Full-health and out-of-sector bases are skipped; under fog, stale-dead ones too. Shared scratch.
-    public List<(Vector3 Pos, float Frac)> VisibleHealth()
+    // Damaged bases in the visible sector, as (world pos, 0..1 hull, 0..1 shield or -1 for none), for the
+    // screen-space damage bar. Unhurt and out-of-sector bases are skipped; under fog, stale-dead ones too. Shared scratch.
+    public List<(Vector3 Pos, float Frac, float Shield)> VisibleHealth()
     {
         _healthScratch.Clear();
         foreach (var (id, frac) in _healthFrac)
-            if ((!_defs.FogOfWar || frac > 0.001f) && frac < 0.999f && _nodes.TryGetValue(id, out var node) && node.Visible)
-                _healthScratch.Add((node.GlobalPosition, frac));
+        {
+            float shield = BaseMaxShieldOf(id) > 0f ? _shieldFrac.GetValueOrDefault(id, 1f) : -1f;
+            bool hurt = frac < 0.999f || shield is >= 0f and < 0.999f;
+            if ((!_defs.FogOfWar || frac > DeadFrac) && hurt && _nodes.TryGetValue(id, out var node) && node.Visible)
+                _healthScratch.Add((node.GlobalPosition, frac, frac > DeadFrac ? shield : -1f));
+        }
         return _healthScratch;
     }
 
@@ -378,6 +427,7 @@ public sealed class BaseRenderer
         _list.Clear();
         _type.Clear();
         _healthFrac.Clear();
+        _shieldFrac.Clear();
         _teams.Clear();
     }
 }

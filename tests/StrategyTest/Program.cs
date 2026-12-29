@@ -587,7 +587,7 @@ bool Offered(string devId) =>
         .Any(b => b is Development d && d.Id == devId);
 int UIncome() => (simU.Tick % simU.PaycheckTicks == 0) ? content.Start.IncomePerPaycheck : 0;
 
-// --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, win-condition intact. ---
+// --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, headquarters flag intact. ---
 tsU.Credits = 5000;
 tsU.OwnedTechs.Add("minigun-2"); // dev-minigun-3 needs garrison-str AND minigun-2 — pre-grant the latter
 worldU.BaseHealth[uBaseIdx] = 1000f; // a fraction of the type-0 team max (2300 w/ Iron) so the rescale is observable
@@ -601,7 +601,12 @@ Check(
     "dev-minigun-3 is locked before the garrison upgrade (needs garrison-str)",
     "dev-minigun-3 wrongly offered pre-upgrade"
 );
+var garrisonTiers = content.Bases.Where(b => b.BaseTypeId is 0 or 4).ToDictionary(b => b, b => b.HullRegen);
+foreach (var b in garrisonTiers.Keys)
+    b.HullRegen = 0f; // see the rescale alone, not what the station mends meanwhile
 RunToCompletion(7, uBaseId); // dev-upgrade-garrison
+foreach (var (b, regen) in garrisonTiers)
+    b.HullRegen = regen;
 Check(
     worldU.Bases[uBaseIdx].BaseTypeId == 4,
     "researching dev-upgrade-garrison swaps the garrison to type 4 (Garrison Str)",
@@ -618,9 +623,9 @@ Check(
     "garrison-str tech not granted"
 );
 Check(
-    content.Bases.First(b => b.BaseTypeId == 4).WinCondition,
-    "Garrison (Str) type 4 is a WIN-CONDITION base (the sim's IsWinConditionBase reads this flag — match still ends on its loss)",
-    "type-4 garrison lost its win-condition flag"
+    content.Bases.First(b => b.BaseTypeId == 4).Headquarters,
+    "Garrison (Str) type 4 is still a headquarters",
+    "type-4 garrison lost its headquarters flag"
 );
 Check(
     Offered("dev-minigun-3"),

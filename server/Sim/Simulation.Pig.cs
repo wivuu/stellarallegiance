@@ -651,7 +651,7 @@ public sealed partial class Simulation
         float eb2 = float.PositiveInfinity;
         foreach (var b in World.Bases)
         {
-            if (b.SectorId != me.SectorId)
+            if (b.SectorId != me.SectorId || !BaseIsAlive(b.Id))
                 continue;
             if (b.Team == me.Team)
                 ctx.MyBasePos = b.Pos;
@@ -909,7 +909,7 @@ public sealed partial class Simulation
         {
             foreach (var b in World.Bases)
             {
-                if (b.Team == ctx.Me.Team)
+                if (b.Team == ctx.Me.Team || !BaseIsAlive(b.Id))
                     continue;
                 if (AlephTo(ctx.Me.SectorId, b.SectorId) is World.Gate gate)
                 {
@@ -1202,7 +1202,7 @@ public sealed partial class Simulation
             else
             {
                 foreach (var b in World.Bases)
-                    if (b.Team == me.Team && HasBay(b))
+                    if (b.Team == me.Team && b.SectorId == home && HasBay(b) && BaseIsAlive(b.Id))
                     {
                         // Door geometry + hull present: the same 3-phase dock maneuver miners and
                         // the player autopilot fly (Transit→Align→Creep straight down the door
@@ -1308,7 +1308,7 @@ public sealed partial class Simulation
     private uint? TeamBaseSector(byte team)
     {
         foreach (var b in World.Bases)
-            if (b.Team == team && HasBay(b))
+            if (b.Team == team && HasBay(b) && BaseIsAlive(b.Id))
                 return b.SectorId;
         return null;
     }
@@ -1316,7 +1316,7 @@ public sealed partial class Simulation
     private bool EnemyBaseExists(byte team)
     {
         foreach (var b in World.Bases)
-            if (b.Team != team)
+            if (b.Team != team && BaseIsAlive(b.Id))
                 return true;
         return false;
     }

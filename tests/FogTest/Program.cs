@@ -969,6 +969,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     var sim = BootSim(8);
     var enemyBase = sim.World.Bases[1]; // team 1 base in sector 1
     ulong baseId = enemyBase.Id;
+    sim.Content.Bases.First(b => b.BaseTypeId == enemyBase.BaseTypeId).HullRegen = 0f; // nothing but the test changes it
     var scout = Join(sim, 1, 0, FlightModel.ClassScout);
     Vec3 nearEnemyBase = enemyBase.Pos + new Vec3(300f, 0, 0);
 

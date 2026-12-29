@@ -190,6 +190,9 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, devastator 5. Not validated again
 
 ## Boot-time invariants that bite
 
+- **Capturing** (GLOSSARY "Station Shields, Repair & Capture"): a hull with `abilities: [can-capture]` takes an enemy
+  station by docking while its shield is under 10%. Give a weapon a `station-shield` value in `damage.yaml` and
+  `can-damage-base` if it is meant to bring those shields down.
 - **Win condition** (`shared/ContentValidator.cs` ~L330-348): at least one hull's *default* loadout must
   mount a `can-damage-base` weapon, else "bases can never be destroyed, matches can never end" and
   boot fails. Today the **SRM Anti-Base line (weapon-ids 5/22/23)**, mounted by the **bomber** (id 5) and **Hvy Bomber** (id 10), and

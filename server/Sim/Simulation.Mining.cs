@@ -217,7 +217,7 @@ public sealed partial class Simulation
         // A TIMED order joins the docked garrison's build pipeline (shared with constructors), so it's
         // gated by build.queue-limit; an instant order (order-time 0) has no build stage to queue and
         // is fleet-cap-only. Resolve the garrison up front so the pipeline count / slot both see it; a
-        // garrison-less world falls back to LaunchBaseId 0 (still buyable, no per-garrison scoping).
+        // base-less world falls back to LaunchBaseId 0 (still buyable, no per-garrison scoping).
         int orderSec = ShipDefs.TryGetValue((byte)cls, out var md) ? md.OrderTimeSeconds : 0;
         uint orderTicks = orderSec > 0 ? SecondsToTicks(orderSec) : 0;
         ulong launchBase = 0;
@@ -454,7 +454,7 @@ public sealed partial class Simulation
                 {
                     // Re-pick every decide tick: the destination may have been destroyed inbound.
                     // A commander-pinned base holds while it stands (Simulation.Orders.cs).
-                    if (slot.BasePinned && BaseIsAlive(slot.TargetBaseId))
+                    if (slot.BasePinned && TeamHoldsBase(slot.Team, slot.TargetBaseId))
                         break;
                     slot.BasePinned = false;
                     slot.TargetBaseId = NearestDockableFriendlyBase(s)?.Id ?? 0;
@@ -588,10 +588,10 @@ public sealed partial class Simulation
     // also the reference point for the relaunch rock pick.
     private World.BaseSite? RelaunchBase(MinerSlot slot)
     {
-        if (slot.DockBaseId != 0 && BaseIsAlive(slot.DockBaseId) && World.BaseById(slot.DockBaseId) is World.BaseSite b)
-            return b;
+        if (slot.DockBaseId != 0 && TeamHoldsBase(slot.Team, slot.DockBaseId))
+            return World.BaseById(slot.DockBaseId);
         for (int i = 0; i < World.Bases.Count; i++)
-            if (World.Bases[i].Team == slot.Team && World.BaseHealth[i] > 0f)
+            if (World.Bases[i].Team == slot.Team && World.BaseHealth[i] > 0f && HasBay(World.Bases[i]))
                 return World.Bases[i];
         return null;
     }
@@ -599,6 +599,8 @@ public sealed partial class Simulation
     private uint RelaunchSector(MinerSlot slot) => RelaunchBase(slot)?.SectorId ?? World.DefaultSector;
 
     private Vec3 RelaunchPos(MinerSlot slot) => RelaunchBase(slot)?.Pos ?? default;
+
+    private bool TeamHoldsBase(byte team, ulong id) => BaseIsAlive(id) && World.BaseById(id)?.Team == team;
 
     private bool BaseIsAlive(ulong id)
     {
