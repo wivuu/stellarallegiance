@@ -786,6 +786,353 @@ missiles:
   # ---- Tactical (#140, ac_20.igc) ----
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # The missiles only a capital ship carries (racks: launchers.yaml). Their mass is what a round takes of the hull's
+  # magazine-capacity: IGC size ÷ 2.5, so a hull holds twice the IGC count, as our Bomber does.
+  - id: srm-tactical-nuke-1
+    name: SRM Tactical Nuke 1
+    description: The biggest anti-base warhead there is. Slow, and has to be carried close.
+    mass: 16
+    load-time: 3.5
+    lifespan: 12
+    initial-speed: 60
+    acceleration: 6.7
+    max-speed: 140
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 1100
+    chaff-resistance: 2.5
+    power: 600
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 3
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 120
+    blast-radius: 60
+    can-damage-base: true
+    model-name: srm-tactical-nuke
+    model-size: 5.0
+    trail-lifetime: 1.4
+    trail-scale: 1.2
+    trail-color: "ff7a50ff"
+  - id: srm-tactical-nuke-2
+    name: SRM Tactical Nuke 2
+    description: The biggest anti-base warhead there is. Slow, and has to be carried close.
+    mass: 16
+    load-time: 3.5
+    lifespan: 14
+    initial-speed: 60
+    acceleration: 6.7
+    max-speed: 140
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 1400
+    chaff-resistance: 2.5
+    power: 750
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 3
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 150
+    blast-radius: 60
+    can-damage-base: true
+    model-name: srm-tactical-nuke
+    model-size: 5.0
+    trail-lifetime: 1.4
+    trail-scale: 1.2
+    trail-color: "ff7a50ff"
+  - id: xrm-cruise-1
+    name: XRM Cruise Missile 1
+    description: Stand-off siege ordnance. Takes half a minute to cross a sector.
+    mass: 16
+    load-time: 3.5
+    lifespan: 30
+    initial-speed: 40
+    acceleration: 4.7
+    max-speed: 180
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 3000
+    chaff-resistance: 4.0
+    power: 300
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 3
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 60
+    blast-radius: 40
+    can-damage-base: true
+    model-name: xrm-cruise
+    model-size: 5.0
+    trail-lifetime: 1.6
+    trail-scale: 1.1
+    trail-color: "ffb090ff"
+  - id: xrm-cruise-2
+    name: XRM Cruise Missile 2
+    description: Stand-off siege ordnance. Takes half a minute to cross a sector.
+    mass: 16
+    load-time: 3.5
+    lifespan: 30
+    initial-speed: 40
+    acceleration: 4.7
+    max-speed: 180
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 3000
+    chaff-resistance: 4.0
+    power: 375
+    damage-type: anti-base
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 3
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 75
+    blast-radius: 40
+    can-damage-base: true
+    model-name: xrm-cruise
+    model-size: 5.0
+    trail-lifetime: 1.6
+    trail-scale: 1.1
+    trail-color: "ffb090ff"
+  - id: mrm-seismic
+    name: MRM Seismic
+    description: Breaks up asteroids from far away. Fire it straight at the rock.
+    mass: 8
+    load-time: 3.5
+    lifespan: 15
+    initial-speed: 60
+    acceleration: 6.7
+    max-speed: 140
+    turn-rate: 15
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 500
+    chaff-resistance: 1.0
+    power: 375
+    damage-type: seismic
+    hit-points: 40
+    defense-type: probe
+    hit-radius: 2.5
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 38
+    blast-radius: 25
+    can-damage-base: true
+    model-name: seismic
+    model-size: 3.0
+    trail-lifetime: 1.2
+    trail-scale: 0.8
+    trail-color: "c8b0ffff"
+  - id: xrm-hunter-killer-1
+    name: XRM Hunter Killer 1
+    description: Long-range ship killer. Tracks well and hits hard.
+    mass: 12
+    load-time: 2.6
+    lifespan: 10
+    initial-speed: 60
+    acceleration: 67
+    max-speed: 300
+    turn-rate: 102
+    lock-time: 1.5
+    lock-angle: 0.26
+    max-lock: 2400
+    chaff-resistance: 2.0
+    power: 150
+    damage-type: warhead
+    hit-points: 5
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 40
+    blast-radius: 30
+    model-name: mrm-quickfire
+    model-size: 3.0
+    trail-lifetime: 1.1
+    trail-scale: 0.8
+    trail-color: "aaccffff"
+  - id: xrm-hunter-killer-2
+    name: XRM Hunter Killer 2
+    description: Long-range ship killer. Tracks well and hits hard.
+    mass: 12
+    load-time: 2.6
+    lifespan: 10
+    initial-speed: 60
+    acceleration: 67
+    max-speed: 300
+    turn-rate: 116
+    lock-time: 1.13
+    lock-angle: 0.26
+    max-lock: 2400
+    chaff-resistance: 2.5
+    power: 188
+    damage-type: warhead
+    hit-points: 5
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 50
+    blast-radius: 30
+    model-name: mrm-quickfire
+    model-size: 3.0
+    trail-lifetime: 1.1
+    trail-scale: 0.8
+    trail-color: "aaccffff"
+  - id: xrm-hunter-killer-3
+    name: XRM Hunter Killer 3
+    description: Long-range ship killer. Tracks well and hits hard.
+    mass: 12
+    load-time: 2.6
+    lifespan: 10
+    initial-speed: 60
+    acceleration: 67
+    max-speed: 300
+    turn-rate: 131
+    lock-time: 0.75
+    lock-angle: 0.26
+    max-lock: 2400
+    chaff-resistance: 3.0
+    power: 225
+    damage-type: warhead
+    hit-points: 5
+    defense-type: probe
+    hit-radius: 2
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 60
+    blast-radius: 30
+    model-name: mrm-quickfire
+    model-size: 3.0
+    trail-lifetime: 1.1
+    trail-scale: 0.8
+    trail-color: "aaccffff"
+  - id: lrm-killer-swarm-1
+    name: LRM Killer Swarm 1
+    description: Five missiles at once. They strip shields and tear into capital ships.
+    mass: 2.4
+    load-time: 5.25
+    lifespan: 10
+    initial-speed: 75
+    acceleration: 33
+    max-speed: 260
+    turn-rate: 51
+    lock-time: 1.5
+    lock-angle: 0.35
+    max-lock: 1700
+    chaff-resistance: 3.0
+    dispersion: 0.5
+    power: 60
+    damage-type: disruptor
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 1.5
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 12
+    blast-radius: 20
+    model-name: lrm-killer-swarm
+    model-size: 1.8
+    trail-lifetime: 0.7
+    trail-scale: 0.45
+    trail-color: "9fe8ffff"
+  - id: lrm-killer-swarm-2
+    name: LRM Killer Swarm 2
+    description: Five missiles at once. They strip shields and tear into capital ships.
+    mass: 2.4
+    load-time: 5.25
+    lifespan: 10
+    initial-speed: 75
+    acceleration: 40
+    max-speed: 260
+    turn-rate: 51
+    lock-time: 1.5
+    lock-angle: 0.35
+    max-lock: 1700
+    chaff-resistance: 4.5
+    dispersion: 0.5
+    power: 75
+    damage-type: disruptor
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 1.5
+    width: 2
+    direct-hit-multiplier: 1.0
+    blast-power: 15
+    blast-radius: 20
+    model-name: lrm-killer-swarm
+    model-size: 1.8
+    trail-lifetime: 0.7
+    trail-scale: 0.45
+    trail-color: "9fe8ffff"
+  - id: xrm-torpedo-1
+    name: XRM Torpedo 1
+    description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
+    mass: 12
+    load-time: 5.25
+    lifespan: 13
+    initial-speed: 40
+    acceleration: 33
+    max-speed: 260
+    turn-rate: 54
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 2400
+    chaff-resistance: 3.0
+    dispersion: 0.25
+    power: 600
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2.5
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 120
+    blast-radius: 40
+    model-name: seismic
+    model-size: 4.0
+    trail-lifetime: 1.3
+    trail-scale: 1.0
+    trail-color: "ffd070ff"
+  - id: xrm-torpedo-2
+    name: XRM Torpedo 2
+    description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
+    mass: 12
+    load-time: 5.25
+    lifespan: 14
+    initial-speed: 40
+    acceleration: 33
+    max-speed: 260
+    turn-rate: 62
+    lock-time: 3.0
+    lock-angle: 0.35
+    max-lock: 2400
+    chaff-resistance: 4.5
+    dispersion: 0.25
+    power: 600
+    damage-type: warhead
+    hit-points: 20
+    defense-type: probe
+    hit-radius: 2.5
+    width: 1
+    direct-hit-multiplier: 1.0
+    blast-power: 120
+    blast-radius: 40
+    model-name: seismic
+    model-size: 4.0
+    trail-lifetime: 1.3
+    trail-scale: 1.0
+    trail-color: "ffd070ff"
 
 mines:
   # Deployed as a FIELD that behaves as ONE damage VOLUME: a drop scatters cloud-count mine MESHES
@@ -915,6 +1262,40 @@ chaffs:
     lifespan: 3
     chaff-strength: 2.25
     decoy-radius: 60
+
+  # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # Hvy Counter 1/2/3: decoys for hulls that take the hvy-counter family (launchers.yaml). They draw missiles from twice
+  # as far, because the ships they protect are up to 100 u long.
+  - id: hvy-counter-1
+    name: Hvy Counter
+    description: Fakes the signature of a capital ship for pursuers.
+    cargo-id: 25
+    mass: 1
+    load-time: 3.0
+    charges-per-pack: 8
+    glyph: "◈"
+    model-name: counter
+    lifespan: 7.5          # IGC 5 s × 1.5, like the Counter's
+    chaff-strength: 2.0
+    decoy-radius: 120
+  - id: hvy-counter-2
+    name: Hvy Counter 2
+    description: Fakes the signature of a capital ship for pursuers.
+    mass: 1
+    load-time: 3.0
+    model-name: counter
+    lifespan: 9.0          # IGC 6 s × 1.5, like the Counter's
+    chaff-strength: 3.0
+    decoy-radius: 120
+  - id: hvy-counter-3
+    name: Hvy Counter 3
+    description: Fakes the signature of a capital ship for pursuers.
+    mass: 1
+    load-time: 3.0
+    model-name: counter
+    lifespan: 10.5          # IGC 7 s × 1.5, like the Counter's
+    chaff-strength: 4.5
+    decoy-radius: 120
 
 probes:
   # A deployed, destructible sensor buoy: grants its owning team a vision sphere (sight-radius)

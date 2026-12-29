@@ -189,6 +189,13 @@ internal static partial class Log
     )]
     public static partial void SpawnCargoNotAccepted(ILogger logger, uint cargoId, byte @class);
 
+    [LoggerMessage(
+        EventId = 1480,
+        Level = LogLevel.Warning,
+        Message = "spawn cargo {First} and {Second} both need the one chaff dispenser — using authored loadout"
+    )]
+    public static partial void SpawnTwoChaffCargoes(ILogger logger, uint first, uint second);
+
     [LoggerMessage(EventId = 1425, Level = LogLevel.Information, Message = "AI commander took over team {Team}")]
     public static partial void AiCommanderTookOver(ILogger logger, byte team);
 

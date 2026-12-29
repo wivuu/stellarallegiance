@@ -155,6 +155,9 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
     );
     double payload = scoutHold.PayloadCapacity;
     int lines = scoutHold.DefaultCargo.Count;
+    var frigate = stock.Hulls.First(h => h.Id == "frigate");
+    double frigatePayload = frigate.PayloadCapacity;
+    int frigateLines = frigate.DefaultCargo.Count;
     Refuses(
         "two kinds of probe in one default hold",
         "two kinds of probe",
@@ -167,6 +170,26 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         {
             scoutHold.PayloadCapacity = payload;
             scoutHold.DefaultCargo.RemoveAt(lines);
+        }
+    );
+    Refuses(
+        "Hvy Counters on a hull that doesn't accept them",
+        "needs mount-family 'hvy-counter'",
+        () => frigate.Accepts.Remove("hvy-counter"),
+        () => frigate.Accepts.Add("hvy-counter")
+    );
+    Refuses(
+        "two kinds of chaff in one default hold",
+        "two kinds of chaff",
+        () =>
+        {
+            frigate.PayloadCapacity = 1000;
+            frigate.DefaultCargo.Add(new() { Item = "counter-1", Count = 1 });
+        },
+        () =>
+        {
+            frigate.PayloadCapacity = frigatePayload;
+            frigate.DefaultCargo.RemoveAt(frigateLines);
         }
     );
 }
@@ -367,8 +390,11 @@ Check(
             .Weapons.Where(w => w.Id.StartsWith("nanite-"))
             .All(w => w.EnergyPerShot == (w.Id == "nanite-2" ? 62.2 : 60) && w.AmmoPerShot == 0)
         && stock.Weapons.Where(w => w.Id.StartsWith("emp-cannon-")).All(w => w.AmmoPerShot == 2 && w.EnergyPerShot == 0)
-        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 14,
-    "stock guns carry per-shot costs (9 ammo guns and 2 EMP Cannons at 2 rounds, 3 Mini-ACs at 4, 3 ER Nanites at 60 / 62.2 / 60 energy)",
+        && stock.Weapons.Where(w => w.Id.StartsWith("skycap-")).All(w => w.AmmoPerShot == 8 && w.EnergyPerShot == 0)
+        && stock.Weapons.Single(w => w.Id == "longtom") is { AmmoPerShot: 32, EnergyPerShot: 0 }
+        && stock.Weapons.Single(w => w.Id == "skyrip") is { AmmoPerShot: 0, EnergyPerShot: 16 }
+        && stock.Weapons.Count(w => w.AmmoPerShot > 0) == 18,
+    "stock guns carry per-shot costs (9 ammo guns and 2 EMP Cannons at 2 rounds, 3 Mini-ACs at 4, 3 ER Nanites at 60 / 62.2 / 60 energy, 3 SkyCaps at 8, the LongTom at 32, the SkyRip at 16 energy)",
     $"stock gun costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.Id}:{w.AmmoPerShot}/{w.EnergyPerShot}"))}])"
 );
 var seeker = stock.Missiles.Single(m => m.Id == "mrm-seeker-1");
@@ -538,27 +564,31 @@ Check(
     $"stock bomber hardpoint wrong ({(bomberHull.Hardpoints.Count > 4 ? bomberHull.Hardpoints[4].WeaponId.ToString() : "missing")})"
 );
 
-// Devastator (Phase 4 capital hull, class-id 7): one Rail Gun (weapon-id 33) and three empty hull mounts,
+// Devastator (Phase 4 capital hull, class-id 7): one fixed mount with the Rail Gun (weapon-id 33),
 // tech-gated on the Shipyard plus Upgrade Heavy Class (which grants shipyard-dry + heavy-class)
 // and base-gated on launch-station-classes: [shipyard] (2026-07-21 — launches from / docks at
-// shipyard-class stations only). ic_devastator.glb exposes exactly four HP_Weapon nodes.
+// shipyard-class stations only).
 var devastator = stock.Hulls.Single(h => h.Id == "devastator");
 var devGuns = devastator.Hardpoints.Where(hp => hp.Kind == RuntimeHardpointKind.Weapon).Select(hp => hp.WeaponId).ToList();
 Check(
     devastator.ClassId == 7
         && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 857
-        && devGuns.SequenceEqual(new uint?[] { 33, null, null, null })
+        && devGuns.SequenceEqual(new uint?[] { 33 })
         && devastator.Price == 1750
         && devastator.RequiredTechs.ToHashSet().SetEquals(new[] { "shipyard-1", "shipyard-dry", "heavy-class" })
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7, one Rail Gun and three empty mounts, 1750 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
+    "stock Devastator is class-id 7, one Rail Gun, 1750 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
     $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, price {devastator.Price}, techs [{string.Join(",", devastator.RequiredTechs)}], launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(
-    stock.Hulls.Where(h => h.Id != "devastator").All(h => h.LaunchStationClasses.Count == 0),
-    "every other stock hull authors NO launch-station-classes (unrestricted)",
-    "an unexpected stock hull authors launch-station-classes"
+    stock
+        .Hulls.Where(h => h.LaunchStationClasses.Count > 0)
+        .Select(h => h.Id)
+        .ToHashSet()
+        .SetEquals(new[] { "devastator", "frigate", "assault-ship", "cruiser" }),
+    "only the four capital ships author launch-station-classes",
+    $"launch-station-classes on [{string.Join(",", stock.Hulls.Where(h => h.LaunchStationClasses.Count > 0).Select(h => h.Id))}]"
 );
 
 // launch-station-classes round-trip: the enum list serializes kebab-case and an empty list is

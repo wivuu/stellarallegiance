@@ -354,6 +354,9 @@ public partial struct ShipLoadoutRecord
 
     // The same for its one mine bay (Prox Mine or Mine Pack).
     public uint MineCargoId;
+
+    // And for its one chaff dispenser (Counter or Hvy Counter).
+    public uint ChaffCargoId;
 }
 
 // One team's low-rate economy / research state.

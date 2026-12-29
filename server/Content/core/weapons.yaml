@@ -22,13 +22,13 @@
 #   PW Gat Gun 1/2/3   = weapon-ids 0/1/2   (partMask 0x1)  — the all-round gun
 #   PW Mini-Gun 1/2/3  = weapon-ids 9/10/11 (partMask 0x8)  — rapid-fire, researched at the Expansion
 #   PW AutoCan 1/2/3   = weapon-ids 12/13/14 (partMask 0x4000)     — heavy assault gun (Bomber)
-# mount-family is that part mask with a name: standard-gun 0x1, mini-gun 0x8, autocan 0x4000, nanite 0x2; the
+# mount-family is that part mask with a name: standard-gun 0x1, mini-gun 0x8, autocan 0x4000, nanite 0x2, skycap 0x8000; the
 # Rail Gun's rail-gun is ours. A hull's `accepts` lists the families its mounts take (hulls.yaml). How hard a
 # gun hits each kind of armor and shield is its bolt's `damage-type` (projectiles.yaml, damage.yaml).
 # fire-interval-ticks = round(dtimeBurst × 60), i.e. half the IGC rate at our 30 Hz
 # tick: Gat 0.100→6, Mini-Gun 0.080→5, AutoCan 0.083→5.
 # All gun masses are 1.0 (IGC). Tier 2/3 gate on the same-named research tech. can-damage-base is
-# OFF for every gun but the Rail Gun; the other base-crackers are the SRM Anti-Base racks (launchers.yaml).
+# OFF for every gun but the Rail Gun and the SkyRip; the other base-crackers are missile racks (launchers.yaml).
 #
 # model-name is the Allegiance part model each gun is drawn as when it is loose in space as dropped
 # salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): gat-gun,
@@ -380,3 +380,77 @@ weapons:
   # ---- Tactical (#140, ac_20.igc) ----
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  # SkyCap 1/2/3 (weapon-ids 80/81/82) and LongTom (83), both IGC mask 0x8000 = mount-family skycap: the capital
+  # ships' fixed guns, and every crewed AutoCan turret from the Gunship up. SkyCap 1 needs no research. The LongTom has no
+  # model of its own in Allegiance's art, so it borrows the SkyCap's. It and the SkyRip keep their whole IGC flight time.
+  - id: skycap-1
+    name: SkyCap 1
+    weapon-id: 80
+    mass: 1
+    mount-family: skycap
+    ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
+    dispersion: 0.010
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
+    projectile-id: skycap-shell-1
+    model-name: skycap
+    required-capabilities: [base]
+    obsoleted-by-techs: [skycap-2]
+    successor-part-id: skycap-2
+  - id: skycap-2
+    name: SkyCap 2
+    weapon-id: 81
+    mass: 1
+    mount-family: skycap
+    ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
+    dispersion: 0.010
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
+    projectile-id: skycap-shell-2
+    model-name: skycap
+    required-capabilities: [base]
+    required-techs: [skycap-2]
+    obsoleted-by-techs: [skycap-3]
+    successor-part-id: skycap-3
+  - id: skycap-3
+    name: SkyCap 3
+    weapon-id: 82
+    mass: 1
+    mount-family: skycap
+    ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
+    dispersion: 0.010
+    fire-interval-ticks: 15
+    projectile-life-ticks: 30
+    projectile-id: skycap-shell-3
+    model-name: skycap
+    required-capabilities: [base]
+    required-techs: [skycap-3]
+  - id: longtom
+    name: LongTom
+    weapon-id: 83
+    mass: 2
+    mount-family: skycap
+    ammo-per-shot: 32     # IGC 16 × 60 ÷ (30 × 1)
+    dispersion: 0
+    fire-interval-ticks: 60
+    projectile-life-ticks: 38
+    projectile-id: longtom-shell
+    model-name: skycap
+    required-capabilities: [base]
+    required-techs: [longtom]
+  # SkyRip (weapon-id 84, IGC mask 0x400): the Devastator's alternative to the Rail Gun. An energy gun that tears capital
+  # ships apart, scratches stations and breaks rocks.
+  - id: skyrip
+    name: SkyRip
+    weapon-id: 84
+    mass: 2
+    mount-family: skyrip
+    can-damage-base: true # a tenth of its damage (damage.yaml), as in Allegiance
+    energy-per-shot: 16   # IGC 8 × 4 ÷ (30 × 0.067) = 15.9
+    dispersion: 0.010
+    fire-interval-ticks: 4
+    projectile-life-ticks: 60
+    projectile-id: skyrip-burst
+    model-name: skyrip
+    required-capabilities: [base]
+    required-techs: [shipyard-1, heavy-class]

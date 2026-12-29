@@ -58,7 +58,7 @@ techs:
     description: "Granted by the upgraded Shipyard (Dry) — required to field the heavy capital hull."
   - id: heavy-class
     name: Heavy Class Certification
-    description: "Certifies the team for capital-class construction — the Devastator's gate."
+    description: "Certifies the team for the heaviest hulls: the Cruiser and the Devastator."
 
   # Outpost upgrade tier (granted by dev-upgrade-outpost, swaps the hosting Outpost to Outpost (Hvy)).
   - id: outpost-hvy
@@ -302,5 +302,53 @@ techs:
   # ---- Tactical (#140, ac_20.igc) ----
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
+  - id: medium-class
+    name: Medium Class Certification
+    description: "Certifies the team for the Frigate and the Assault Ship, and for heavy-class work after them."
+  - id: skycap-2
+    name: SkyCap 2
+    description: "Second-tier SkyCap — a stronger shell with a wider punch."
+  - id: skycap-3
+    name: SkyCap 3
+    description: "Top-tier SkyCap."
+  - id: longtom
+    name: LongTom
+    description: "The long-barreled capital gun: one heavy shell every two seconds."
+  - id: killer-swarm-1
+    name: LRM Killer Swarm 1
+    description: "A rack that looses five shield-breaking missiles at once."
+  - id: killer-swarm-2
+    name: LRM Killer Swarm 2
+    description: "Second-tier Killer Swarm."
+  - id: hunter-killer-2
+    name: XRM Hunter Killer 2
+    description: "Second-tier Hunter Killer."
+  - id: hunter-killer-3
+    name: XRM Hunter Killer 3
+    description: "Top-tier Hunter Killer."
+  - id: cruise-1
+    name: XRM Cruise Missile 1
+    description: "The capital stand-off missile against stations."
+  - id: cruise-2
+    name: XRM Cruise Missile 2
+    description: "Second-tier Cruise Missile."
+  - id: torpedo-1
+    name: XRM Torpedo 1
+    description: "Paired heavy torpedoes against capital ships."
+  - id: torpedo-2
+    name: XRM Torpedo 2
+    description: "Second-tier Torpedo — steers better and shrugs off decoys."
+  - id: mrm-seismic
+    name: MRM Seismic
+    description: "A capital missile that breaks up asteroids from far away."
+  - id: tactical-nuke-2
+    name: SRM Tactical Nuke 2
+    description: "Second-tier Tactical Nuke."
+  - id: hvy-counter-2
+    name: Hvy Counter 2
+    description: "Second-tier capital countermeasures."
+  - id: hvy-counter-3
+    name: Hvy Counter 3
+    description: "Top-tier capital countermeasures."
 
   # ---- Carriers (#142, ac_20.igc) ----

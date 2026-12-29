@@ -170,16 +170,17 @@ public sealed partial class Simulation
     }
 
     // Whether the ship streams a MsgShipLoadout row: anything non-authored — barrels, turret stations,
-    // equipment (a hangar pick OR a research-migrated default) — or a non-empty hold, or a probe or
-    // mine bay loaded with anything but its first line. The inverse is the wire's omission rule: an absent
-    // ship flies its class's authored guns and DefaultEquipment, and its probes and mines are those first lines.
+    // equipment (a hangar pick OR a research-migrated default) — or a non-empty hold, or a probe, mine
+    // or chaff bay loaded with anything but its first line. The inverse is the wire's omission rule: an absent
+    // ship flies its class's authored guns and DefaultEquipment, and its probes, mines and chaff are those first lines.
     public bool HasLoadoutRow(ShipSim s) =>
         s.MountWeaponIds is not null
         || s.TurretWeaponIds is not null
         || s.EquipmentIds is not null
         || s.Hold is { Count: > 0 }
         || (s.ProbeCargoId != 0 && s.ProbeCargoId != _firstProbeCargoId)
-        || (s.MineCargoId != 0 && s.MineCargoId != _firstMineCargoId);
+        || (s.MineCargoId != 0 && s.MineCargoId != _firstMineCargoId)
+        || (s.ChaffCargoId != 0 && s.ChaffCargoId != _firstChaffCargoId);
 
     // ---- Spawn resolution (ResolveLoadout's equipment half) ----------------------------------------
 

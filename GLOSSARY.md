@@ -286,7 +286,7 @@ Guided projectile with seekers, can lock targets, detonate via proximity or time
 down: it has `hit-points` (Allegiance's: 1 for the Quickfire to 40 for the Anti-Base), a `hit-radius` and a `defense-type`, and one that
 runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
-`dispersion` (no stock rack does yet). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
+`dispersion` (Killer Swarm 5, Torpedo 2). `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
@@ -327,7 +327,9 @@ Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
 
 ### Chaff
 Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls a stateless hash
-(`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff.
+(`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff. **Hvy Counters** are
+stronger and only for capital ships: their dispenser names a [[Mount Family]] (`hvy-counter`), so only a hull that
+`accepts` it can stock them. A ship has one chaff bay: it holds Counters or Hvy Counters, never both.
 - **Frequency:** Common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Chaff.cs` — chaff model (ChaffStrength, DecoyRadius)
@@ -336,7 +338,8 @@ Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls
   - `client/scripts/ChaffFx.cs` — client puff sprites (Track A fills)
 - **Related:** [[Missile]], [[Seeker]], [[Expendables]], [[Minefield]]
 - **Notes:** Proto v18: chaff is a launcher-projected `WeaponKind.Chaff` WeaponDef linked to its cargo item
-  by `CargoId`; ammo comes from spawn cargo counts, not a rack; TryChaffAim is the D5 substitution seam
+  by `CargoId`; ammo comes from spawn cargo counts, not a rack; TryChaffAim is the D5 substitution seam. Which kind is
+  aboard rides `ShipLoadoutRecord.ChaffCargoId`. The puff comes out behind the hull, however long it is
 
 ### Minefield
 A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCount` mines within
@@ -554,7 +557,7 @@ so nothing is kept across a dock.
 
 ### Cargo hold (cargo-capacity)
 A hull's SLOT budget for loose salvage it cannot equip, authored per hull as `cargo-capacity` in
-`hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, devastator 5; miner,
+`hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, the capital ships 5-6; miner,
 constructor and pod 0 = no hold). Distinct from `payload-capacity` (the MASS budget of what is
 mounted/loaded): hold contents are inert — they cost no payload, nothing fires or loads them, they
 re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
@@ -778,7 +781,7 @@ per-hardpoint model (retired 2026-07).
 ### Launch Station Classes (hull base restriction)
 Per-hull authored `launch-station-classes: [shipyard]` (hulls.yaml, list of station `class:`
 keywords) restricting which base CLASSES the hull may LAUNCH from and DOCK at. Omitted = anywhere
-(stock). Restricted hulls (Devastator → shipyard, covering Shipyard(3) + Shipyard Dry(6)): other
+(stock). Restricted hulls (the [[Capital Ships]] → shipyard, covering Shipyard(3) + Shipyard Dry(6)): other
 friendly bases are fully solid (bounce like an enemy base), and at an allowed base only the
 **largest docking door** (by rectangle area, `DockRules.LargestFaceIndex`) admits them — side doors
 stay small-ship-only. Projected to `ShipClassDef.LaunchClassMask` (u16 bitmask over
@@ -1117,6 +1120,20 @@ How a gun's shots are drawn: the `bolt:` block of its projectile in `projectiles
 - **Related:** [[Projectile]], [[Client-Side Hit Sparks]], [[YAML Content Pipeline]]
 - **Notes:** Turning runs in the shader. Bolts thinner than a pixel are widened and dimmed, so distant tracers don't flicker.
 
+### Capital Ships
+The big player-flown hulls: **Frigate** (nukes stations), **Assault Ship** (support), **Cruiser** (the most armor)
+and **Devastator** (Rail Gun). They launch from and dock at Shipyards only ([[Launch Station Classes]]). Upgrade Medium
+Class opens the Frigate and the Assault Ship; Upgrade Heavy Class, which needs Medium Class and a research base, the other
+two. Their guns explode: the SkyCap line, the slow LongTom and the Devastator's SkyRip. Their racks are the Tactical
+Nuke, Cruise Missile and MRM Seismic against stations, and the Hunter Killer, Killer Swarm and Torpedo against ships.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Content/core/*.yaml` — the sections headed "Capital ships and heavy weapons"
+  - `tests/ContentTest` (the three hulls' numbers), `tests/LoadoutTest` §4c-4d, `tests/MissileTest` §19b, `tests/AutopilotTest` ("slow turner", launch)
+- **Related:** [[Mount Family]], [[Crew / Turret Station]], [[Missile]], [[Chaff]], [[Launch Station Classes]]
+- **Notes:** The meshes have more turret nodes than a hull has crew stations; `hulls.yaml` binds the ones that leave no
+  blind side.
+
 ### Beam Weapon
 A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Beam`); the Devastator's Rail Gun is the only one. The ray goes straight along the barrel for `beam-range` units, unmoved by the speed of either ship, and stops at the first rock, station, gate, probe or enemy ship. A ship it destroys doesn't stop it: the beam goes on through. Its damage is full up to `beam-full-range`, then drops evenly to nothing at `beam-range` (`WeaponRules.BeamPower`), and its light dissipates by the same rule. With `can-damage-base`, as on the Rail Gun, it damages the enemy stations it hits. Everything else is as for a bolt gun: mounts, cadence, energy and ammo, turrets, salvage (`WeaponRules.IsGun`).
 - **Frequency:** Occasional
@@ -1163,7 +1180,7 @@ loadout AND its hull's `DefaultEquipment`).
 ### Mount Family
 The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
 `mount-family` (`standard-gun`, `mini-gun`, `autocan`, `mini-autocan`, `nanite`, `rail-gun`, `galvonic`, `mrm-rack`,
-`dumbfire-rack`, `anti-base-rack`, `xrm-anti-base-rack`, `resonator-rack`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
+`dumbfire-rack`, `anti-base-rack`, `xrm-anti-base-rack`, `resonator-rack`, `skycap`, `skyrip`, `cruise-rack`, `heavy-rack`, `hvy-counter`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
 `accepts` replaces that list for one mount. A hull that lists nothing takes anything of the mount's type. So
 only the Scouts carry the ER Nanite, only the Hvy Bomber the XRM Anti-Base, and a Lt Interceptor only Mini-Guns.
 - **Frequency:** Domain-specific

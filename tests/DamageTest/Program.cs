@@ -137,6 +137,9 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         ["Adv Miner"] = "utility",
         ["Enh Constructor"] = "utility",
         ["Adv Constructor"] = "utility",
+        ["Frigate"] = "heavy",
+        ["Assault Ship"] = "heavy",
+        ["Cruiser"] = "super-heavy",
     };
     string Name(byte type) => type < defense.Length ? defense[type] : "plain";
     var odd = c

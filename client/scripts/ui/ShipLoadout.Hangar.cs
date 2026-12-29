@@ -342,10 +342,9 @@ public partial class ShipLoadout
             );
     }
 
-    // Do two cargo lines share the one probe or the one mine bay?
+    // Do two cargo lines share the one probe bay, the one mine bay or the one chaff dispenser?
     private bool SharesBay(uint a, uint b) =>
-        _defs.DispenserForCargo(a) is { Kind: WeaponKind.Probe or WeaponKind.Mine } bay
-        && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
+        _defs.DispenserForCargo(a) is { } bay && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
 
     private void RefreshCargoSection(List<CargoItemDef> items)
     {
@@ -513,7 +512,7 @@ public partial class ShipLoadout
         if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         int cur = _state.GetCargoCount(classId, itemId);
-        // Every probe type shares one bay and every mine type another, so loading one takes the others out.
+        // Every probe type shares one bay, every mine type another and every chaff type a third, so loading one takes the others out.
         List<(uint itemId, Label count, int had)> swapped = [];
         if (delta > 0)
             foreach ((uint other, Label label) in _cargoCounts)

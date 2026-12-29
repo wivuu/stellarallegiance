@@ -237,6 +237,7 @@ public static class CoreValidator
             // cargo-id (a hangar-stockable consumable), and its mass counts against the budget.
             int probeLines = 0;
             int mineLines = 0;
+            int chaffLines = 0;
             foreach (var load in hull.DefaultCargo)
             {
                 if (!expendableById.TryGetValue(load.Item, out var item))
@@ -265,6 +266,10 @@ public static class CoreValidator
                 if (item is Mine && load.Count > 0 && ++mineLines == 2)
                     result.Error(
                         $"hull '{hull.Id}' default-cargo carries two kinds of mine — a ship has one mine dispenser, so stock one."
+                    );
+                if (item is Chaff && load.Count > 0 && ++chaffLines == 2)
+                    result.Error(
+                        $"hull '{hull.Id}' default-cargo carries two kinds of chaff — a ship has one chaff dispenser, so stock one."
                     );
                 defaultPayload += Math.Max(0, load.Count) * item.Mass;
             }
