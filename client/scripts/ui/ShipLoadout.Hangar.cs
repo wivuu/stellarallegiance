@@ -342,10 +342,9 @@ public partial class ShipLoadout
             );
     }
 
-    // Do two cargo lines share the one probe or the one mine bay?
+    // Do two cargo lines share the one probe bay, the one mine bay or the one chaff dispenser?
     private bool SharesBay(uint a, uint b) =>
-        _defs.DispenserForCargo(a) is { Kind: WeaponKind.Probe or WeaponKind.Mine } bay
-        && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
+        _defs.DispenserForCargo(a) is { } bay && _defs.DispenserForCargo(b)?.Kind == bay.Kind;
 
     private void RefreshCargoSection(List<CargoItemDef> items)
     {
@@ -382,6 +381,16 @@ public partial class ShipLoadout
             )
                 continue;
             uint itemId = item.CargoId;
+            // A dispenser some hulls don't take (the Pulse Probe): hidden on those.
+            if (
+                _defs.DispenserForCargo(itemId) is { } dispenser
+                && !(
+                    _classId is byte cls
+                    && _defs.TryGetShipDef(cls, out ShipClassDef cargoHull)
+                    && cargoHull.TakesDispenser(dispenser)
+                )
+            )
+                continue;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
             var glyph = UiKit.MakeLabel(item.Glyph, UiKit.TextStyle.Data, DesignTokens.Secondary);
@@ -503,7 +512,7 @@ public partial class ShipLoadout
         if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         int cur = _state.GetCargoCount(classId, itemId);
-        // Every probe type shares one bay and every mine type another, so loading one takes the others out.
+        // Every probe type shares one bay, every mine type another and every chaff type a third, so loading one takes the others out.
         List<(uint itemId, Label count, int had)> swapped = [];
         if (delta > 0)
             foreach ((uint other, Label label) in _cargoCounts)

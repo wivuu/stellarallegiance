@@ -217,7 +217,7 @@ stations:
 
   # Shipyard (Dry) — the UPGRADED Shipyard tier (Phase 4, same mesh). Reached only by researching
   # dev-upgrade-heavy-class at the Shipyard (upgrade-scope: single); that dev ALSO grants heavy-class,
-  # and the pair (shipyard-dry + heavy-class) gates the Devastator. required-techs is the tier gate the
+  # and the pair (shipyard-dry + heavy-class) gates the Devastator and the Cruiser. required-techs is the tier gate the
   # dev grants (shipyard-dry).
   - id: shipyard-dry
     name: Shipyard (Dry)

@@ -416,6 +416,7 @@ public static class FactionsContentProjection
             TurretModel = h.TurretModel ?? "",
             ModelPose = h.ModelPose ?? "",
             MagazineCapacity = (float)h.MagazineCapacity,
+            AcceptMask = combat.Mask(h.Accepts),
             RipcordMult = RipcordMult(!h.Abilities.Contains(Factions.HullAbility.NoRipcord), h.RipcordMultiplier, 1f),
             RipcordCost = (float)h.RipcordCost,
             DefenseType = combat.Defense(h.DefenseType),

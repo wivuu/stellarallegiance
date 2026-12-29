@@ -1480,6 +1480,37 @@ public class ValidationTests
     }
 
     [Fact]
+    public void DispenserFamily_NeedsAHullThatListsIt()
+    {
+        var core = MakeArmedHullCore(20);
+        core.Probes.Add(
+            new Probe
+            {
+                Id = "pulse",
+                Name = "Pulse Probe",
+                CargoId = 90,
+            }
+        );
+        core.Launchers.Add(
+            new Launcher
+            {
+                Id = "pulse-dispenser",
+                Name = "Pulse Dispenser",
+                ExpendableId = "pulse",
+                MountFamily = "pulse-probe",
+            }
+        );
+        core.Hulls[0].DefaultCargo.Add(new() { Item = "pulse", Count = 1 });
+
+        bool Refused() => CoreValidator.Validate(core).Errors.Any(e => e.Contains("needs mount-family 'pulse-probe'"));
+
+        Assert.True(Refused());
+        core.Hulls[0].Accepts = ["pulse-probe"];
+        Assert.False(Refused());
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("only guns, racks and dispensers"));
+    }
+
+    [Fact]
     public void ExplodingShots_NeedBothNumbersAndAGunThatFiresBolts()
     {
         var core = MakeArmedHullCore(20);
