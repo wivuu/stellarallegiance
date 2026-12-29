@@ -49,5 +49,5 @@ damage-types:
   - { id: seismic,   versus: { station: 0.1, station-shield: 0.1, asteroid: 15 } }                                                                                                  # IGC 9: Seismic
 
   # ---- Shield killers and mines ----
-  - { id: emp,       versus: { light: 0, medium: 0, heavy: 0, super-heavy: 0, utility: 0, station: 0, station-shield: 0.1, probe: 0, asteroid: 0 } }                                # IGC 12 and 13: SRM EMP, Nerve Gas, EMP Cannon, EMP Mine: shields only (against a station only the missiles, which alone are can-damage-base)
+  - { id: emp,       versus: { light: 0, medium: 0, heavy: 0, super-heavy: 0, utility: 0, station: 0, station-shield: 0.29, probe: 0, asteroid: 0 } }                                # IGC 12 and 13: SRM EMP, Nerve Gas, EMP Cannon, EMP Mine: shields only. Against a station only the missiles, which alone are can-damage-base; IGC 1 ÷ 10 ÷ 0.343, because their power was translated with our ship shields (x0.343)
   - { id: mine,      versus: { medium: 0.75, heavy: 0.75, super-heavy: 0.5, utility: 0.25, station: 0, station-shield: 0, ship-shield: 0.5, large-shield: 0.5, asteroid: 0 } }    # IGC 16: Prox Mine; also the tower drones

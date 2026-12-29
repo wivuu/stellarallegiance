@@ -259,6 +259,7 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
         {
             var w = c.Weapons.First(w => w.WeaponId == weapon);
             w.SpreadRad = 0f; // straight down the axis, so range is all that is measured
+            w.RequiredTechIdx = []; // and nothing to research first
             Mount(c).WeaponId = weapon; // whatever the hangar would allow
         });
         sim.EnergyEnabled = sim.AmmoEnabled = false; // the pools are AmmoEnergyTest's
@@ -542,6 +543,42 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
         "shield-regeneration-station ×3 triples the recharge",
         $"recharged {shield} in a second"
     );
+}
+
+// ---- Station Defense 1 and 2, as authored: hull, shield and both repairs, 10% each, at the Expansion ----------------
+{
+    var sim = BootSim(c =>
+    {
+        c.Start.BaseTechs.Add("expansion-1");
+        c.Start.BaseTechs.Add("expansion-adv");
+    });
+    byte expansion = (byte)sim.Content.StationCatalog.First(s => s.Id == "expansion").BaseTypeId;
+    var at = sim.World.Bases.First(b => b.Team == 0);
+    ulong lab = sim.World.CreateBase(0, expansion, at.SectorId, at.Pos + new Vec3(0f, 2000f, 0f));
+    float hull = sim.World.BaseMaxHealthOf(expansion, 0),
+        shield = sim.World.BaseMaxShieldOf(expansion, 0);
+    float[] repairs = Repairs();
+    float boost = 1f;
+    foreach (string id in new[] { "dev-station-defense-1", "dev-station-defense-2" })
+    {
+        boost *= 1.1f;
+        Check(Research(sim, id, lab), $"{id} researches at an Expansion", $"{id} never finished");
+        float[] now = Repairs();
+        Check(
+            Near(sim.World.BaseMaxHealthOf(expansion, 0), hull * boost)
+                && Near(sim.World.BaseMaxShieldOf(expansion, 0), shield * boost)
+                && Near(now[0], repairs[0] * boost)
+                && Near(now[1], repairs[1] * boost),
+            $"{id}: station hull, shield and both repairs are at x{boost:0.00}",
+            $"hull {hull} -> {sim.World.BaseMaxHealthOf(expansion, 0)}, shield {shield} -> {sim.World.BaseMaxShieldOf(expansion, 0)}, repair {repairs[0]}/{repairs[1]} -> {now[0]}/{now[1]}"
+        );
+    }
+
+    float[] Repairs() =>
+        [
+            sim.World.TeamAttributes(0)[(int)GameAttribute.ArmorRegenerationStation],
+            sim.World.TeamAttributes(0)[(int)GameAttribute.ShieldRegenerationStation],
+        ];
 }
 
 Console.WriteLine(failures == 0 ? "\nAll team boost tests passed." : $"\n{failures} team boost test(s) FAILED.");

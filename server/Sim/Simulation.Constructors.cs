@@ -109,7 +109,7 @@ public sealed partial class Simulation
     // learns of the drop and fades the build sphere out (instead of it sticking on the finished base).
     public uint LastConstructorBuildTick;
 
-    // The (single) constructor hull: lowest ClassId whose def is a constructor chassis, or -1 when the
+    // The first constructor model (BestHullOf picks the one that flies): lowest ClassId whose def is a constructor chassis, or -1 when the
     // content has none (construction then never activates).
     public int ConstructorClassId
     {
@@ -528,13 +528,13 @@ public sealed partial class Simulation
 
     private void SpawnConstructor(ConstructorSlot slot, uint tick)
     {
-        int cls = ConstructorClassId;
-        if (cls < 0)
+        int first = ConstructorClassId;
+        if (first < 0)
             return;
         World.BaseSite? at = TeamHoldsBase(slot.Team, slot.LaunchBaseId)
             ? World.BaseById(slot.LaunchBaseId)
             : ResolveConstructorLaunchBase(slot.Team, 0);
-        LaunchSlotShip(slot, (byte)cls, at, tick);
+        LaunchSlotShip(slot, BestHullOf(slot.Team, (byte)first), at, tick);
     }
 
     // Put the drone of a finished order into space at `at`.
@@ -856,6 +856,8 @@ public sealed partial class Simulation
             input = default;
             if (destSector == s.SectorId)
                 return false;
+            if (UtilityRipcord(s, destSector, tick, out input))
+                return true;
             if (World.NextGateTo(s.SectorId, destSector) is World.Gate gate)
                 input = AlignGated(AutoSteer.SteerToPoint(myPos, myRot, gate.Pos, PigTurnGain, 1f, Avoid), gate.Pos);
             return true;

@@ -1218,6 +1218,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.ModelPose == c.ModelPose
                 && a.MagazineCapacity == c.MagazineCapacity
                 && a.AcceptMask == c.AcceptMask
+                && a.SuccessorClassId == c.SuccessorClassId
                 && a.DefenseType == c.DefenseType
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
@@ -2676,6 +2677,7 @@ var synthDefs = new DefsMessage
             ModelPose = "gunship",
             MagazineCapacity = 12,
             AcceptMask = 0b1010,
+            SuccessorClassId = 16,
             DefenseType = 2,
             Roles = HullRoles.Fighter | HullRoles.ThreatToStation,
             RequiredTechIdx = new ushort[] { 1, 2 },
@@ -3312,7 +3314,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
         ["Snapshot.sha"] = "830F480B036F7920DC1642FBB32ADA4C1695C49AC8FFF9EC1E62575F1C99269D",
-        ["Defs.sha"] = "ABB8A9E5EA474FD93F688388D6C6147CB2D82149F21EFA65A78DE952DF68C31B",
+        ["Defs.sha"] = "E99A369973E5BF41CD951A9B2C2FA06B61A6C8FB1C4A6DE5901AAD4AA7067377",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
         ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
         ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)

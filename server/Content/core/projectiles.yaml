@@ -376,6 +376,44 @@ projectiles:
       count: 3
 
   # ---- Expansion (#139, ac_20.igc) ----
+  # ---- PW EMP Cannon: bursts on shields. What it hits takes the hit and the burst (power + blast-power); any other
+  # shielded ship within the blast takes its share. Nothing happens to a hull. ----
+  - id: emp-bolt-1
+    name: EMP Bolt 1
+    power: 28.1     # IGC 9 × the Mini-Gun line's 3.125 for a shot twice as far apart
+    damage-type: emp
+    blast-power: 28.1
+    blast-radius: 3.7   # IGC 10 m at the hulls' scale
+    speed: 167
+    width: 1
+    bolt:
+      shape: star
+      radius: 0.2
+      length: 0.9
+      color: "5aa8ff"
+      core-color: "e6f3ff"
+      glow: 1.2
+      halo: 2.8
+      spin: 3
+      count: 5
+  - id: emp-bolt-2
+    name: EMP Bolt 2
+    power: 35.2     # IGC 11.25 × the Mini-Gun line's 3.125 for a shot twice as far apart
+    damage-type: emp
+    blast-power: 35.2
+    blast-radius: 3.7   # IGC 10 m at the hulls' scale
+    speed: 167
+    width: 1
+    bolt:
+      shape: star
+      radius: 0.23
+      length: 1.0
+      color: "5aa8ff"
+      core-color: "e6f3ff"
+      glow: 1.4
+      halo: 2.8
+      spin: 3
+      count: 6
 
   # ---- Tactical (#140, ac_20.igc) ----
   # EW Sniper: long, thin and violet. It hits by the Mini-Gun's row, as in Allegiance.

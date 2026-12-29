@@ -53,4 +53,16 @@ public static class WeaponTier
         }
         return weaponId;
     }
+
+    // Does a mount's authored default stay off the ship because the team hasn't researched it? What the hull itself
+    // requires counts as owned, the rule default equipment goes by. Both peers ask here: the server at spawn
+    // (ResolveLoadout), the client for what the hangar shows and prediction expects (LoadoutState.DefaultLocked).
+    public static bool DefaultLocked(WeaponDef? w, ShipClassDef hull, Func<ushort, bool> ownsTech)
+    {
+        if (w is not null)
+            foreach (ushort t in w.RequiredTechIdx)
+                if (Array.IndexOf(hull.RequiredTechIdx, t) < 0 && !ownsTech(t))
+                    return true;
+        return false;
+    }
 }

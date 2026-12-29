@@ -89,7 +89,10 @@ public record Hull : Buildable
     /// <summary>What kind of armor this hull has: one of <see cref="Core.DefenseTypes"/>. Weapons scale their damage by it (<see cref="DamageType"/>). Omitted = every weapon does its plain damage.</summary>
     public string? DefenseType { get; set; }
 
-    /// <summary>Hull upgrade target; references another hull <c>id</c>.</summary>
+    /// <summary>
+    /// The model that takes this one's place once the team can build it; references another hull <c>id</c>. The
+    /// runtime reads it for miners and constructors. Projected onto <c>ShipClassDef.SuccessorClassId</c>.
+    /// </summary>
     public string? SuccessorHullId { get; set; }
 
     /// <summary>

@@ -29,7 +29,7 @@ const byte Sector = RipcordMessage.ModeSector;
 const byte Nearest = RipcordMessage.ModeNearest;
 const byte Cancel = RipcordMessage.ModeCancel;
 
-Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false, bool garrisons = true)
+Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false, bool garrisons = true, bool miners = false)
 {
     var c = ContentLoader.Load(stockPath, worldPath);
     foreach (var t in new[] { "supremacy-1", "ripcord-1" })
@@ -43,7 +43,7 @@ Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false, bool garri
     var sim = new Simulation(world, c)
     {
         PigsEnabled = false,
-        MinersEnabled = false,
+        MinersEnabled = miners,
         ShieldsEnabled = false,
         FogEnabled = fog,
         VisionSynchronous = fog,
@@ -829,6 +829,143 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.EnqueueRipcord(1, Sector, 501);
     string big = Say(Run(sim, 1, 1));
     Check(big.Contains("can't hold enough"), "a ship that needs more than a full probe is told so", $"got: {big}");
+}
+
+// ---- 11b. Miners and constructors jump by themselves ------------------------------------------------------------------------------
+{
+    // Sectors in a row, 0-1-2-3: team 0 lives in 0, team 1 in 3, and the ore is in 2.
+    Simulation Row(bool miners = false) =>
+        BootSim(
+            c =>
+            {
+                WorldSectorConfig Of(uint id, AsteroidKind rocks = AsteroidKind.None, byte? team = null) =>
+                    new()
+                    {
+                        Id = id,
+                        Asteroids = rocks,
+                        Garrison = team is byte t ? new SectorGarrison { Team = t } : null,
+                    };
+                c.World.Sectors = [Of(0, team: 0), Of(1), Of(2, AsteroidKind.Field), Of(3, team: 1)];
+                c.World.Links.Clear();
+                c.World.Links.AddRange([new SectorLink(0, 1), new SectorLink(1, 2), new SectorLink(2, 3)]);
+            },
+            garrisons: false,
+            miners: miners
+        );
+    // A constructor bought, launched and sent to a sector.
+    Simulation.ShipSim Constructor(Simulation sim)
+    {
+        sim.World.TeamStates[0].Credits = 100_000;
+        sim.EnqueueConstructorBuy(0, 1, 0);
+        for (int i = 0; i < 3000 && sim.ConstructorSlotsView().All(c => c.Ship is null); i++)
+            sim.Step();
+        return sim.ConstructorSlotsView()[0].Ship!;
+    }
+    void Send(Simulation sim, Simulation.ShipSim s, uint sector)
+    {
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, s.ShipId, targetKind: 4, targetId: 0, sector, default);
+        for (int i = 0; i < 15; i++) // past its next decision
+            sim.Step();
+    }
+    Vec3 far = new(0f, 0f, 700f);
+
+    {
+        var sim = Row();
+        var s = Constructor(sim);
+        Probe(sim, 2, far);
+        Send(sim, s, 2);
+        Check(s.RipEndTick == 0, "a constructor never jumps to a probe", "it is jumping to a probe");
+
+        ulong id = sim.World.CreateBase(0, Receiver, 2, far);
+        Send(sim, s, 2);
+        uint ticks = s.RipEndTick - s.RipStartTick;
+        bool started = s.RipEndTick != 0 && s.RipTargetIsBase && s.RipTargetId == id;
+        Check(
+            started && ticks == 30 * Simulation.TickHz,
+            "a constructor sent to a sector with a teleport receiver counts down 30 s to it",
+            $"countdown {ticks} ticks, base {s.RipTargetIsBase} {s.RipTargetId}"
+        );
+        Send(sim, s, 0);
+        Check(
+            s.RipEndTick == 0 && s.RipcordLeft == 0,
+            "ordered to stay home instead, it drops the countdown",
+            "still counting"
+        );
+        Send(sim, s, 2);
+        uint start = s.RipStartTick;
+        for (int i = 0; i < 1000 && s.SectorId != 2; i++)
+            sim.Step();
+        Check(
+            s.SectorId == 2 && sim.Tick - start is >= 890 and <= 910 && s.RipEndTick == 0,
+            "and jumps when the 30 s are up",
+            $"in sector {s.SectorId} after {sim.Tick - start} ticks"
+        );
+    }
+    {
+        // A layer jumps like a constructor, and lays its load once it is there.
+        var sim = Row();
+        sim.World.TeamStates[0].Credits = 100_000;
+        sim.EnqueueDroneBuy(0, (byte)sim.Content.Drones.ToList().FindIndex(d => d.Id == "caltrop-layer-drone"), 0);
+        for (int i = 0; i < 3000 && sim.ConstructorSlotsView().All(c => c.Ship is null); i++)
+            sim.Step();
+        var s = sim.ConstructorSlotsView()[0].Ship!;
+        sim.World.CreateBase(0, Receiver, 2, far);
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, s.ShipId, targetKind: 3, targetId: 0, 2, new Vec3(0f, 0f, -300f));
+        for (int i = 0; i < 15; i++)
+            sim.Step();
+        uint ticks = s.RipEndTick - s.RipStartTick;
+        for (int i = 0; i < 3000 && sim.Minefields.Count == 0; i++)
+            sim.Step();
+        Check(
+            ticks == 30 * Simulation.TickHz && sim.Minefields.SingleOrDefault()?.SectorId == 2,
+            "a layer sent to a spot there takes the same 30 s jump and lays its minefield",
+            $"countdown {ticks} ticks, {sim.Minefields.Count} minefields, layer in sector {s.SectorId}"
+        );
+    }
+    {
+        // Not in the sector itself, but nearer to it than the drone is.
+        var sim = Row();
+        var s = Constructor(sim);
+        sim.World.CreateBase(0, Receiver, 2, far);
+        Send(sim, s, 1);
+        Check(s.RipEndTick == 0, "one gate away, a receiver one gate past it is no help", "it is jumping past its target");
+        Send(sim, s, 3);
+        Check(
+            s.RipEndTick != 0 && s.RipTargetSector == 2,
+            "on the way to a sector without a receiver it jumps to the one nearest to it",
+            $"end {s.RipEndTick}, target sector {s.RipTargetSector}"
+        );
+        // The receiver falls while it counts down.
+        int at = sim.World.Bases.FindIndex(b => b.BaseTypeId == Receiver);
+        sim.World.BaseHealth[at] = 0f;
+        for (int i = 0; i < 10; i++)
+            sim.Step();
+        Check(
+            s.RipEndTick == 0 && s.State.Vel.Length() > 1f,
+            "when the receiver falls it flies on through the gates",
+            $"end {s.RipEndTick}, speed {s.State.Vel.Length()}"
+        );
+    }
+    {
+        var sim = Row(miners: true);
+        sim.World.CreateBase(0, Receiver, 2, far);
+        sim.World.TeamStates[0].AuthorizedMiningSectors.Add(2);
+        Simulation.ShipSim? miner = null;
+        bool counted = false,
+            gate = false;
+        for (int i = 0; i < 2500 && miner?.SectorId != 2; i++)
+        {
+            sim.Step();
+            miner = sim.MinerSlotsView().FirstOrDefault(m => m.Team == 0 && m.Ship is not null).Ship;
+            counted |= miner is { RipEndTick: > 0 };
+            gate |= miner?.SectorId == 1;
+        }
+        Check(
+            miner?.SectorId == 2 && counted && !gate,
+            "a miner ripcords to an ore field with a teleport receiver",
+            $"miner in sector {miner?.SectorId}, counted down {counted}, went through the gate {gate}"
+        );
+    }
 }
 
 // ---- 12. Determinism ------------------------------------------------------------------------------------------------------------------
