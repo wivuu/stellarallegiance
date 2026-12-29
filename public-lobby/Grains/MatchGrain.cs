@@ -147,9 +147,12 @@ public sealed class MatchGrain(IDbContextFactory<LobbyDbContext> dbFactory, ISer
             }
         }
 
-        // Counted only for win-condition endings with a winner; ranked standing snapshotted NOW from
-        // the trust level and the server's flag (plan §1.3).
-        var counted = endReason == MatchEndReasonKind.WinCondition && result.WinnerTeam is not null;
+        // Counted only for win-condition endings with a winner, where pilots flew for at least two of the
+        // teams: beating an empty side, or the AI commander that runs one, earns nothing. A pilot who
+        // never picked a side is reported too, under a team that isn't in Teams. Ranked standing is
+        // snapshotted NOW from the trust level and the server's flag (plan §1.3).
+        var contested = result.Teams.Count(t => result.Pilots.Any(p => p.Team == t.Team)) >= 2;
+        var counted = endReason == MatchEndReasonKind.WinCondition && result.WinnerTeam is not null && contested;
         var server = await GrainFactory.GetGrain<IGameServerGrain>(result.GameServerId).Get();
         var ranked = counted && (LobbyPolicy.RankedResultsAuthenticated || (server?.Ranked ?? false));
 

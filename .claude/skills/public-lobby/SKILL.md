@@ -109,7 +109,7 @@ target downloads the standalone CLI into `tools/tailwind/`). Format only touched
 | join refused, MsgReject 2 | token for a stale listing id (server re-registered → new id; client re-fetches), expired (60 s), replayed `jti`, or JWKS `kid` unknown (server refreshes once per 30 s) |
 | `POST /matches/{id}/result` 422 | a pilot never took a join token for THAT game server (anonymous joins on a Verified listing are impossible; check `join_tokens_issued`), or `issued_at` > `endedAt`+5 min |
 | result 409 | match already ended/abandoned (abandon = 10 min after the listing left the registry; `MatchGrain.CheckAbandonment`) |
-| aggregates don't move | match not counted (non win-condition) or not ranked (`RANKED_RESULTS=flagged` + server not flagged on `/admin`) |
+| aggregates don't move | match not counted (non win-condition, or no pilot ever flew for the other side) or not ranked (`RANKED_RESULTS=flagged` + server not flagged on `/admin`) |
 | noisy logs | `appsettings.json` LogLevel (Orleans/Polly/EF at Warning; EF Update/Command at None on purpose — expected unique violations) |
 
 ## Deploy (Railway)

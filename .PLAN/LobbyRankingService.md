@@ -67,7 +67,8 @@ still needs the user.
   id; unsent reports spool to disk and retry with backoff.
 - **Abandoned:** a match with no result 10 min after its listing disappears → `abandoned`, kept in
   history, never counted (Orleans reminder).
-- **Counting rules:** only win-condition endings count. Every pilot on the ledger gets the match with
+- **Counting rules:** only win-condition endings count, and only if pilots flew for at least two teams
+  (a win over an empty or AI-run side doesn't). Every pilot on the ledger gets the match with
   their team's outcome, leavers included. The ranked standing is snapshotted at result acceptance from
   the server's ranked flag + the lobby trust level at that moment.
 - **Rank is staged:** slice 1 = cumulative **Ladder** from the ledger (points, wins, K/D/EJ) — views:
@@ -172,7 +173,7 @@ and (`sub`,`name`) become the pilot's identity.
   "pilots":[{"playerId":"…","displayName":"Vex","team":0,"kills":3,"deaths":1,"ejects":2,
              "points":275,"connectedAtEnd":true}] }
 ```
-Only `endReason=win-condition` counts; others are stored as ended-uncounted.
+Only `endReason=win-condition` with pilots on at least two teams counts; others are stored as ended-uncounted.
 
 ### 3.4 Tables (snake_case; Identity's own tables omitted)
 `players`(id=identity user id, display_name citext unique, is_admin, matches_played, wins, losses,

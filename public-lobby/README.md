@@ -456,7 +456,8 @@ match start (202; repeat → 200; the game server id is always the bearer's) and
 final (ended or abandoned), 422 implausible (a pilot without a player id, or one never issued a
 join token for that game server up to 5 min after `endedAt`), 403 wrong game server. A result for
 a match that was never started is accepted (the spool may deliver out of order). Only
-`endReason=win-condition` with a winner is **counted**; the **ranked** flag is snapshotted at
+`endReason=win-condition` with a winner, in a match where pilots flew for at least two teams, is
+**counted** (a win over an empty or AI-run side is not); the **ranked** flag is snapshotted at
 acceptance from `RANKED_RESULTS` (`flagged` default = the server's admin-set Ranked flag;
 `authenticated` = every verified server) and only ranked matches move `players` aggregates (the
 global ladder); every ended match feeds the per-server ladder. `Grains/MatchGrain.cs` is the single

@@ -182,7 +182,10 @@ static partial class Suite
         Environment.SetEnvironmentVariable("RANKED_RESULTS", "authenticated");
         Eq(HttpStatusCode.OK, await JoinStatusAsync(http, listingId, ada.AccessToken), "Ada rejoins (3)");
         var m3 = Guid.NewGuid();
-        var good3 = Report(m3, [Pilot(ada, 0, 1, 1, 0, 100)]) with { StartedAt = t0.AddMinutes(20) };
+        var good3 = Report(m3, [Pilot(ada, 0, 1, 1, 0, 100), Pilot(bo, 1, 1, 1, 0, 100)]) with
+        {
+            StartedAt = t0.AddMinutes(20),
+        };
         Eq(
             HttpStatusCode.Accepted,
             await PostAsync(http, $"/matches/{m3}/result", good3, serverBearer),
@@ -193,6 +196,40 @@ static partial class Suite
             (await grains.GetGrain<IMatchGrain>(m3).Get())?.Ranked,
             "RANKED_RESULTS=authenticated ranks an unranked server's result"
         );
+
+        // ---- a win over a side nobody flew for (empty, or run by the AI commander) is not counted ----
+        const int noTeam = 255; // Wire.NoTeam: joined, but never picked a side
+        foreach (
+            var (pilots, what) in new[]
+            {
+                (new[] { Pilot(ada, 0, 4, 0, 0, 900) }, "a win with nobody on the other side"),
+                ([Pilot(ada, 0, 4, 0, 0, 900), Pilot(bo, noTeam, 0, 0, 0, 0)], "…or with only a spectator there"),
+            }
+        )
+        {
+            var solo = Guid.NewGuid();
+            Eq(
+                HttpStatusCode.Accepted,
+                await PostAsync(
+                    http,
+                    $"/matches/{solo}/result",
+                    Report(solo, pilots) with
+                    {
+                        StartedAt = t0.AddMinutes(22),
+                    },
+                    serverBearer
+                ),
+                $"{what}: 202"
+            );
+            var soloSnap = await grains.GetGrain<IMatchGrain>(solo).Get();
+            Eq(0, soloSnap?.WinnerTeam, "…winner stored");
+            Check(soloSnap is { Counted: false, Ranked: false }, "…neither counted nor ranked");
+            var afterSolo = await grains.GetGrain<IPlayerGrain>(ada.Subject.Id).Get();
+            Check(
+                afterSolo is { MatchesPlayed: 2, Wins: 1, Points: 600 },
+                "…and Ada's standing is what her two contested matches made it"
+            );
+        }
         Environment.SetEnvironmentVariable("RANKED_RESULTS", null);
 
         // ---- non-win endings are stored but never counted ----
