@@ -35,6 +35,14 @@ sectors:
         color-a: [0.22, 0.36, 0.62]
         color-b: [0.32, 0.28, 0.58]
         intensity: 0.08
+      planets:
+        - type: ice
+          style: dark
+          seed: 9
+          azimuth: 160
+          elevation: 4
+          distance: 6
+          radius: 1.3
 
   - id: 1        # Coilrun — first bend up; a dense field chokepoint
     name: Coilrun
@@ -81,6 +89,14 @@ sectors:
         color-a: [0.32, 0.32, 0.42]
         color-b: [0.26, 0.28, 0.40]
         intensity: 0.05
+      planets:                       # a giant to swallow the crossing
+        - type: gas-giant
+          style: stormy
+          seed: 6
+          azimuth: -75
+          elevation: -8
+          distance: 5
+          radius: 1.8
 
   - id: 3        # Rattlespur — bend back down; a rusty belt chokepoint mirroring Coilrun
     name: Rattlespur
@@ -128,3 +144,11 @@ sectors:
         color-a: [0.58, 0.30, 0.26]
         color-b: [0.42, 0.22, 0.36]
         intensity: 0.08
+      planets:
+        - type: terran
+          style: violet
+          seed: 3
+          azimuth: -20
+          elevation: 4
+          distance: 6
+          radius: 1.3

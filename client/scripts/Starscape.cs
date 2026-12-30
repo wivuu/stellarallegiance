@@ -31,6 +31,7 @@ public partial class Starscape : Node3D
     // the sky's, because changing one of those rebuilds the sky's reflection map.
     private const float ChurnSeconds = 90f;
     private static readonly StringName ChurnParam = "planet_churn";
+    private static readonly StringName EyeParam = "sky_eye";
     private static readonly StringName[] PlanetTexture = ["planet_0", "planet_1", "planet_2", "planet_3"];
 
     private ShaderMaterial _mat = null!;
@@ -49,6 +50,7 @@ public partial class Starscape : Node3D
     private PlanetBaker.Picture[] _planets = [];
     private float _planetFade = 1f;
     private bool _churning;
+    private bool _amongRings;
     private double _churn;
     private readonly List<Backdrop> _backdrops = [];
     private double _bakeSeconds; // since the current run of baking began; 0 while idle
@@ -295,7 +297,7 @@ public partial class Starscape : Node3D
             if (!_hasPlanets && _planets.Length > 0 && Array.TrueForAll(_planets, p => p.Ready))
             {
                 _hasPlanets = true;
-                PaintPlanets(_mat, _planets);
+                PaintPlanets(_mat, _planets, false);
                 _mat.SetShaderParameter("planet_fade", 1f);
             }
             if (_hasGas || _gas is not { LowReady: true })
@@ -464,12 +466,14 @@ public partial class Starscape : Node3D
 
     private void PutUpPlanets(float fade)
     {
-        PaintPlanets(_mat, _planets);
+        PaintPlanets(_mat, _planets, true);
+        _amongRings = Array.Exists(_planets, p => p.Look.Planet.RingsAround);
         _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
         _churning = Array.Exists(_planets, p => p.Layout.Churn > 0f);
     }
 
-    private static void PaintPlanets(ShaderMaterial mat, PlanetBaker.Picture[] planets)
+    // `follow`: the rings around the viewer move with the camera, which other viewports have no use for.
+    private static void PaintPlanets(ShaderMaterial mat, PlanetBaker.Picture[] planets, bool follow)
     {
         const int Storms = PlanetLayout.MovingStorms;
         var right = new Vector4[Planets.MaxPerSector];
@@ -477,9 +481,20 @@ public partial class Starscape : Node3D
         var fwd = new Vector4[Planets.MaxPerSector];
         var pole = new Vector4[Planets.MaxPerSector];
         var storm = new Vector4[Planets.MaxPerSector * Storms];
+        int around = -1;
         for (int i = 0; i < planets.Length; i++)
         {
-            var layout = planets[i].Layout;
+            var (layout, look) = (planets[i].Layout, planets[i].Look);
+            if (look.Planet.RingsAround)
+            {
+                around = i;
+                var light = NebulaLayout.Linear(look.Planet.RingColor) * NebulaLayout.Linear(look.SunColor) * look.Sunlight;
+                mat.SetShaderParameter("ring_light", With(light, look.Planet.RingStart));
+                mat.SetShaderParameter(
+                    "ring_eye",
+                    follow ? new Vector4(0f, 0f, 0f, 1f / SkyPlanet.WorldRadius) : With(layout.Pole * 0.02f, 0f)
+                );
+            }
             right[i] = With(layout.Right, layout.Extent);
             up[i] = With(layout.Up, layout.Distance);
             fwd[i] = With(layout.Fwd, layout.Churn);
@@ -492,6 +507,7 @@ public partial class Starscape : Node3D
         mat.SetShaderParameter("planet_fwd", fwd);
         mat.SetShaderParameter("planet_pole", pole);
         mat.SetShaderParameter("planet_storm", storm);
+        mat.SetShaderParameter("ring_planet", around);
         mat.SetShaderParameter("planet_n", planets.Length);
 
         static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
@@ -502,7 +518,7 @@ public partial class Starscape : Node3D
         WipePlanets(_mat);
         _planets = [];
         _planetFade = 1f; // nothing to wait for
-        _churning = false;
+        _churning = _amongRings = false;
     }
 
     private static void WipePlanets(ShaderMaterial mat)
@@ -523,6 +539,8 @@ public partial class Starscape : Node3D
             else
                 _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
         }
+        if (_amongRings && GetViewport().GetCamera3D() is { } camera)
+            RenderingServer.GlobalShaderParameterSet(EyeParam, camera.GlobalPosition);
         if (_churning || _backdrops.Exists(b => b.Churning))
         {
             _churn = (_churn + delta / ChurnSeconds) % 1.0;

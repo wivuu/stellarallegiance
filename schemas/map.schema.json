@@ -445,7 +445,7 @@
                         "number",
                         "null"
                       ],
-                      "description": "How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7, or 0.4 with rings."
+                      "description": "How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7. With rings, more than 0.45 puts the viewer among them."
                     },
                     "radius": {
                       "type": [

@@ -2599,7 +2599,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             {
                 var p = Planets.Settle(new PlanetSpec { Type = type, HasRings = sector % 2 == 0 }, sector, 0, 40f);
                 float offSun = MathF.Abs(MathF.IEEERemainder(p.Azimuth - 40f, 360f));
-                sane &= offSun >= 49.9f && p.Radius <= p.Distance * Planets.MaxRingedCloseness;
+                sane &= offSun >= 49.9f && p.Radius <= p.Distance * Planets.RingsAroundFrom;
             }
         Check(
             sane,
@@ -2624,7 +2624,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             "planets: [ { type: ice, atmosphere: 2 } ]",
             "planets: [ { type: ice, distance: 0 } ]",
             "planets: [ { type: ice, distance: 1, radius: 0.8 } ]",
-            "planets: [ { type: ice, distance: 2, radius: 1, rings: {} } ]",
+            "planets: [ { type: ice, distance: 1, radius: 0.8, rings: {} } ]",
             "planets: [ { type: ice }, { type: ice }, { type: ice }, { type: ice }, { type: ice } ]",
             "dust: { density: 0 }",
             "dust: { brightness: 9 }",

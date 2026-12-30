@@ -283,7 +283,7 @@ public static class NebulaShaders
             		// What ships and rocks reflect: no stars (they would only sparkle), and dimmer gas so a
             		// strong nebula does not tint every hull.
             		color += gas.rgb * nebula_intensity * 0.4;
-            		color = with_planets(color, dir, PLANET_LIGHT * 0.4);
+            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT * 0.4);
             		float facing = dot(dir, sun_dir);
             		color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0));
             		color += sun_glow_color * pow(max(facing, 0.0), 14.0) * 0.1;
@@ -305,7 +305,7 @@ public static class NebulaShaders
             			color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
             		}
             		color *= beside_planets(dir, sun_dir);
-            		color = with_planets(color, dir, PLANET_LIGHT);
+            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT);
             		// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
             		// picture, and most of all close to it.
             		float close = smoothstep(0.55, 1.0, dot(dir, sun_dir));

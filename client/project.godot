@@ -57,6 +57,10 @@ planet_churn={
 "type": "float",
 "value": 0.0
 }
+sky_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 
 [rendering]
 

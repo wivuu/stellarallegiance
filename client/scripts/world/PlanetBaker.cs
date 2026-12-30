@@ -256,8 +256,13 @@ public sealed class PlanetBaker
 
         Ints(l.NoiseSeed.X, l.NoiseSeed.Y, l.NoiseSeed.Z, (int)planet.Type);
         Floats(NebulaLayout.Linear(planet.ColorA), planet.Atmosphere);
-        Floats(NebulaLayout.Linear(planet.ColorB), planet.HasRings ? 1f : 0f);
-        Floats(NebulaLayout.Linear(planet.RingColor), 0f);
+        Floats(
+            NebulaLayout.Linear(planet.ColorB),
+            planet.RingsAround ? 2f
+                : planet.HasRings ? 1f
+                : 0f
+        );
+        Floats(NebulaLayout.Linear(planet.RingColor), planet.RingStart);
         Floats(l.Right, l.Extent);
         Floats(l.Up, l.Distance);
         Floats(l.Fwd, 0f);

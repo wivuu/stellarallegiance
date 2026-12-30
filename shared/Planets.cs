@@ -58,10 +58,11 @@ namespace StellarAllegiance.Shared
         // What one sector may have: the sky shader draws exactly this many.
         public const int MaxPerSector = 4;
 
-        // How near a planet may come, as radius over distance. Closer than this it would hide half the sky, and
-        // rings would reach behind the viewer.
+        // How near a planet may come, as radius over distance. Closer than this it would hide half the sky.
         public const float MaxCloseness = 0.7f;
-        public const float MaxRingedCloseness = 0.4f;
+
+        // From here on a planet's rings reach around the viewer, who from 1 / RingReach stands among them.
+        public const float RingsAroundFrom = 0.4f;
 
         // Outer edge of the rings, in planet radii.
         public const float RingReach = 2.25f;

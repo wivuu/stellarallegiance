@@ -115,9 +115,12 @@ brimstone header for exact fallbacks). `environment:` carries the look:
   `terran` temperate|violet, `ice` pale|dark, `lava` molten|embers (its cracks glow at night). The `seed` draws the surface and
   settles whatever is left out, and an unplaced planet keeps 50 degrees or more from the sun.
   `azimuth`/`elevation` place it like the sun. `distance` and `radius` share made-up units: only their ratio
-  shows (radius / distance at most 0.7, or 0.4 with `rings`; more refuses to load). A gas giant's storms
+  shows (radius / distance at most 0.7; more refuses to load). A gas giant's storms
   move once it is close enough (ratio above about 0.15). `color-a`/`color-b`, `atmosphere` (0..1) and
   `rings: { tilt, color }` (tilt 0 = edge-on, 90 = face-on; `rings: {}` lets the seed decide) are optional.
+  With rings and a ratio above 0.45 the sector lies among them (Verge on Brimstone Gambit): they are level with the
+  sector plane at `elevation: 0` and `tilt: 0`, so its asteroids are part of them, and ships fly over and through.
+  Give them a pale color under a dim sun.
   90 to 140 degrees from the sun shows a good day side; near the sun you only see a crescent, and in front of
   it the planet hides the sun. The star chart marks the one that looks
   largest. A large, well lit planet drowns the gas and stars around it: keep it away from a nebula you want seen.

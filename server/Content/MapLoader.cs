@@ -204,7 +204,7 @@ public sealed class PlanetDef
     /// <summary>Elevation above the sector plane, degrees (-90 to 90).</summary>
     public double? Elevation { get; set; }
 
-    /// <summary>How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7, or 0.4 with rings.</summary>
+    /// <summary>How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7. With rings, more than 0.45 puts the viewer among them.</summary>
     public double? Distance { get; set; }
 
     /// <summary>Its size, in the same units as distance; omitted uses about 2.6 for a gas giant and 1.1 for the others.</summary>
@@ -506,11 +506,10 @@ public static class MapLoader
                 index,
                 F(e.Sun?.Azimuth)
             );
-            float most = planet.Rings is null ? Planets.MaxCloseness : Planets.MaxRingedCloseness;
-            if (planet.Radius > planet.Distance * most)
+            if (planet.Radius > planet.Distance * Planets.MaxCloseness)
                 throw new InvalidDataException(
                     $"sector {sectorId}: planet {index + 1} is too close: radius {planet.Radius} over distance {planet.Distance} "
-                        + $"must be at most {most}{(planet.Rings is null ? "" : " with rings")}."
+                        + $"must be at most {Planets.MaxCloseness}."
                 );
             return planet;
         }

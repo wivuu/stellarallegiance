@@ -20,6 +20,15 @@ public readonly record struct SkyPlanet(
 {
     // How large it looks: the sine of its angular radius.
     public float Closeness => Radius / Distance;
+
+    // So close that its rings leave its picture, and may pass under the viewer: the sky shader draws them.
+    public bool RingsAround => HasRings && Closeness > Planets.RingsAroundFrom;
+
+    // Where its rings begin, in its radii. Seen from among them there are faint inner ones too.
+    public float RingStart => RingsAround ? 1.08f : 1.32f;
+
+    // How large such a planet is in world units: it sets how fast its rings go by under a ship.
+    public const float WorldRadius = 12_000f;
 }
 
 // Everything that shapes one planet's picture. Value-equal looks share one baked texture (PlanetBaker).
@@ -107,9 +116,11 @@ public sealed class PlanetLayout
         // The pole leans toward or away from the viewer, then a little to one side.
         float lean = planet.HasRings ? Mathf.DegToRad(planet.RingTilt) : (float)(Next() - 0.5) * 0.9f;
         float roll = (float)(Next() - 0.5) * 0.9f;
+        if (planet.RingsAround)
+            roll = 0f; // level with the sector, whose rocks are then part of them
         Pole = (Up * Mathf.Cos(lean) - Fwd * Mathf.Sin(lean)).Rotated(Fwd, roll).Normalized();
 
-        float reach = planet.HasRings ? Planets.RingReach : 1f + 0.14f * planet.Atmosphere;
+        float reach = planet is { HasRings: true, RingsAround: false } ? Planets.RingReach : 1f + 0.14f * planet.Atmosphere;
         Extent = Mathf.Tan(Mathf.Asin(Mathf.Min(0.95f, reach / Distance)) * 0.5f) * 1.03f;
 
         // A large, pale planet seen fully lit is the brightest thing in its part of the sky; a crescent hardly counts.
