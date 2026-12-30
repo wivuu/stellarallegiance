@@ -6,8 +6,8 @@ using StellarAllegiance.Ui;
 // The gauge ring around the crosshair: armor and shield on the inner circle, thrust, fuel, ammo and energy on the outer
 // one, where Allegiance had them. What runs down is drawn in blocks, what recovers or moves freely as a smooth arc. A
 // gauge only shows on a ship that carries the thing it reads: shield part, afterburner, a gun or cloak that spends
-// ammo or energy. Speed and signature stand under the crosshair, the ship's states (autopilot, vector lock, cloak,
-// spotted) outside the ring.
+// ammo or energy. Speed, signature and "Spotted" stand under the crosshair, the ship's states (autopilot, vector lock,
+// cloak) outside the ring.
 //
 // A crew GUNNER gets the same ring for the hull they RIDE, centered on their turret's aim. Both seats resolve through
 // HudSubject; what only the pilot knows (thrust, fuel pods) is left out for a gunner.
@@ -228,7 +228,10 @@ public partial class SystemRing : Control
         Vector2 c = Size * 0.5f;
         if (!GaugesShown)
         {
-            DrawStates(c, ZoomView.Active ? ZoomView.Radius(Size) : HudLayout.RingOuter * HudLayout.Fit(Size), now);
+            float radius = ZoomView.Active ? ZoomView.Radius(Size) : HudLayout.RingOuter * HudLayout.Fit(Size);
+            DrawStates(c, radius, now);
+            if (now.Seen)
+                DrawSpotted(c + new Vector2(radius + 8f, radius * 0.66f));
             return;
         }
         // Around the crosshair: HudSubject.AimPoint is the very point TargetMarkers draws it on, in either seat.
@@ -355,6 +358,8 @@ public partial class SystemRing : Control
                 HudDraw.SmallSize,
                 HorizontalAlignment.Center
             );
+        if (r.Seen)
+            DrawSpotted(c + new Vector2(-SpottedWidth * 0.5f, speedY + 32f));
 
         // Where a mouse stick that stays put is resting: the turn it commands, as a dot inside the ring.
         if (r.Stick != Vector2.Zero)
@@ -383,11 +388,6 @@ public partial class SystemRing : Control
             Color color =
                 r.MaxEnergy > 0f && r.Energy <= r.MaxEnergy * EnergyLowFrac ? DesignTokens.HudDanger : DesignTokens.HudText;
             State(new Vector2(-x, y), $"Cloaked {HudDraw.Percent(r.CloakLevel)}", moving ? HudDraw.Pulse(color) : color);
-        }
-        if (r.Seen)
-        {
-            DrawEye(c + new Vector2(x + 6f, y - 4f), DesignTokens.HudAttention);
-            State(new Vector2(x + 17f, y), "Spotted", DesignTokens.HudAttention);
         }
 
         void State(Vector2 at, string text, Color color) =>
@@ -445,6 +445,18 @@ public partial class SystemRing : Control
         Vector2 dir = Vector2.FromAngle(Mathf.DegToRad(degrees));
         DrawLine(c + dir * (radius - 7f), c + dir * (radius + 7f), DesignTokens.HudText, 2f, true);
     }
+
+    // The enemy sees us: an eye and the word, from `at` to the right.
+    private void DrawSpotted(Vector2 at)
+    {
+        DrawEye(at + new Vector2(6f, -4f), DesignTokens.HudAttention);
+        HudDraw.Text(this, at + new Vector2(EyeWidth, 0f), Spotted, DesignTokens.HudAttention);
+    }
+
+    private const string Spotted = "Spotted";
+    private const float EyeWidth = 17f; // with the gap after it
+
+    private static float SpottedWidth => EyeWidth + HudDraw.Width(Spotted);
 
     // An open eye, 12 px wide.
     private void DrawEye(Vector2 eye, Color color)

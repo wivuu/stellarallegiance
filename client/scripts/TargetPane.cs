@@ -31,7 +31,7 @@ public partial class TargetPane : Control
 
     // The text rows' baselines and the 3D view, inside the display at its full size (HudLayout.TargetSize).
     private const float NameY = 24f,
-        StatusY = 86f,
+        StatusY = 80f, // room for the lock's bar under it
         FirstY = 112f,
         SecondY = 136f,
         ThirdY = 160f,

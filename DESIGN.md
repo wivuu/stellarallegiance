@@ -152,15 +152,15 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
     the captain's isn't sent.
   - **Spares:** `+2` beside ammo or fuel. While one loads, the number becomes `Loading 40%` with a thin sweep inside
     the blocks. A gunner sees the ammo pack load, never the fuel pods.
-  - **Inside**, under the crosshair: speed, then `Signature nn%` (with fog on).
-  - **Outside:** `Autopilot` and `Vector lock` above, `Cloaked nn%` (red once energy runs out) and an eye with
-    `Spotted` (an enemy has us on radar) below. Red arcs point at each enemy in sight that has just hit us, fading over 1.5 s,
-    far enough out to clear the texts.
+  - **Inside**, under the crosshair and centered: speed, `Signature nn%` (with fog on), and an eye with `Spotted` while
+    an enemy has us on radar. While the zoom scope or the F3 map hides the ring, `Spotted` stands outside at the bottom right.
+  - **Outside:** `Autopilot` and `Vector lock` above, `Cloaked nn%` (red once energy runs out) below. Red arcs point at each
+    enemy in sight that has just hit us, fading over 1.5 s, far enough out to clear the texts.
   - Its size is a setting (GAUGE RING: SMALL / MEDIUM / LARGE); LARGE is the designed one. It hides while the view is turned
     from the nose. `SystemRing.RingReadout` + `SetMock(readout, scale, hits)` render it standalone (06 — GAME ELEMENTS).
 - **Warnings and notes** (`HudAlerts`) — a missile, a lock on us, leaving the sector, being ejected, a lost contact: the
-  most urgent nearest the ring. Also plays the missile and out-of-bounds alarms. Answers to a key press go through
-  `HudAlerts.Say`.
+  most urgent nearest the ring. Also plays the missile and out-of-bounds alarms. A gunner gets
+  the warnings of the ship they ride. Answers to a key press go through `HudAlerts.Say`.
 - **Flight markers** (`TargetMarkers` decides, `MarkerDraw` draws) — every mark over the scene, in flight and on the
   F3 map. Each kind of ship and station has an icon (`MarkerIcons`), our own drawings after the original game's radar
   icons: a shovel for a miner, a cup for a constructor, a star for a station, filled once it is upgraded. A new model

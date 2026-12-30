@@ -97,20 +97,26 @@ public partial class HudAlerts : Control
         QueueRedraw();
     }
 
+    // The ship we fly, or the one we ride as a gunner: its dangers are ours too. Null between ships.
+    private (ulong Id, Vector3 At)? OwnShip() =>
+        _world.Ships.LocalShip is { } local ? (local.ShipId, local.GlobalPosition)
+        : TurretController.Active && _world.Ships.RidingNode is { } ride ? (_world.Ships.RidingShipId, ride.GlobalPosition)
+        : null;
+
     // Missile rows carry the last snapshot's places, good enough for a direction. Every missile aimed at us is
     // streamed at any range, so this sees one the moment it launches.
     private void WatchMissiles(double delta)
     {
         Inbound = null;
-        if (_world.Ships.LocalShip is { } local)
+        if (OwnShip() is var (id, here))
         {
             float nearest = float.MaxValue;
             foreach (var m in _net.MissileRows.Values)
             {
-                if (m.TargetShipId != local.ShipId)
+                if (m.TargetShipId != id)
                     continue;
                 var at = new Vector3(m.PosX, m.PosY, m.PosZ);
-                float d2 = at.DistanceSquaredTo(local.GlobalPosition);
+                float d2 = at.DistanceSquaredTo(here);
                 if (d2 < nearest)
                     (nearest, Inbound) = (d2, at);
             }
@@ -122,7 +128,10 @@ public partial class HudAlerts : Control
 
     private void WatchLock(double delta)
     {
-        _threat = _world.Ships.LocalShip != null ? _net.LocalThreatLock : (byte)0;
+        _threat =
+            _world.Ships.LocalShip != null ? _net.LocalThreatLock
+            : OwnShip() is var (id, _) && _world.Ships.TryLastRow(id, out var row) ? row.ThreatLock
+            : (byte)0;
         Sound(ref _lockAlarm, _threat >= 2, AlarmSec, SfxManager.SfxId.LockWarning, delta);
         if (_threat >= 2)
             _warnings.Add(("Missile lock on you", DesignTokens.HudDanger, 1.3f));
@@ -134,8 +143,8 @@ public partial class HudAlerts : Control
     private void WatchBounds(double delta)
     {
         float over = 0f;
-        if (_world.Ships.LocalShip is { } ship && _world.LocalSectorRadius > 0f)
-            over = (ship.Position - _world.LocalSectorCenter).Length() - _world.LocalSectorRadius;
+        if (OwnShip() is var (_, here) && _world.LocalSectorRadius > 0f)
+            over = here.DistanceTo(_world.LocalSectorCenter) - _world.LocalSectorRadius;
         Sound(ref _boundsAlarm, over > 0f, BoundsAlarmSec, SfxManager.SfxId.OutOfBounds, delta);
         if (over > 0f)
             _warnings.Add(($"Leaving the sector, hull failing: turn back {over:0} u", DesignTokens.HudDanger, 0f));
