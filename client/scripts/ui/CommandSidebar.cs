@@ -72,6 +72,7 @@ public partial class CommandSidebar : Control
     // read the same label the sidebar shows. Empty when nothing is selected.
     public string SelectedTitle { get; private set; } = "";
     public string SelectedSectorName { get; private set; } = "";
+    public uint SelectedSector { get; private set; }
 
     // BaseDef.BaseTypeId of the selected base — lets the Research tab match a station-upgrade dev to
     // its from-type (so "Upgrade Supremacy" only offers on a Supremacy). 0 when nothing is selected.
@@ -372,7 +373,7 @@ public partial class CommandSidebar : Control
             row.Selected = rid == id;
             if (rid == id)
             {
-                sector = rsector;
+                sector = SelectedSector = rsector;
                 SelectedTitle = title;
                 SelectedSectorName = sname;
                 SelectedBaseType = rtype;

@@ -405,6 +405,7 @@ public partial class ShipLoadout : Control
     {
         _state.SelectedBaseId = baseId; // rides MsgSpawn as the launch base (Phase B)
         UpdateBaseReadouts();
+        _preview?.SetBase(_sidebar.SelectedBaseType, _sidebar.SelectedSector, Team);
         _researchTab?.SetBase(baseId, _sidebar.SelectedTitle, _sidebar.SelectedSectorName, _sidebar.SelectedBaseType);
         _buildTab?.SetBase(baseId, _sidebar.SelectedTitle, _sidebar.SelectedSectorName);
     }

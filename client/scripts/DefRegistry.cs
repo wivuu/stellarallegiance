@@ -625,6 +625,8 @@ public partial class DefRegistry : Node, IShipCostSource
         return best;
     }
 
+    public IEnumerable<BaseDef> AllBaseDefs() => _bases.Values;
+
     // A base type's def (radius/health/hardpoints), for the base-mesh loader. Null until it arrives.
     public BaseDef? GetBaseDef(byte baseTypeId) => _bases.TryGetValue(baseTypeId, out var b) ? b : null;
 }

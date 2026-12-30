@@ -13,14 +13,15 @@ namespace StellarAllegiance.Ui;
 //  main scene's environment/lights don't reach it and its contents never leak into the
 //  game view), the ship built by ShipModelLoader, and click-picking of its weapon hardpoints.
 //
-//  It fills the screen behind the docked screen's columns, and the ship stands in the hangar
-//  (HangarRing). A hull too long for that room, or a build without its model, gets the plain view:
-//  the ship in front of a holo backdrop, with the camera orbiting it.
+//  It fills the screen behind the docked screen's columns, and shows the ship in one of three places:
+//    - the hangar (HangarRing), at most stations
+//    - out in the yard (ShipyardView), at a station that has one, and for hulls too long for the hangar
+//    - the plain view, in front of a holo backdrop with the camera orbiting it, when neither can be had
 //
 //  Interaction contract (HardpointMarkerOverlay, over the gap where the ship is, passes the input on):
-//    - left-drag turns the plate the ship stands on (plain view: orbits), wheel / pinch zooms;
-//      idle for a moment -> slow auto-spin
-//    - in the hangar, picking a mount brings the camera close; picking another ship takes it back
+//    - left-drag turns the plate the ship stands on (yard: the camera's head; plain view: orbits),
+//      wheel / pinch zooms; idle for a moment -> slow auto-spin
+//    - picking a mount brings the camera close (yard: zooms in on it); picking another ship takes it back
 //    - a left CLICK (negligible drag) raycasts into the sub-world against small
 //      Area3D spheres placed on the HP_ markers and raises HardpointClicked
 //
@@ -33,6 +34,14 @@ public partial class LoadoutPreview : SubViewportContainer
     // Identity of a mount on the current model. Weapon and Turret hardpoints BOTH index from 0, so
     // the index alone is ambiguous — every selection, hover, pick and click carries the kind too.
     public readonly record struct MountKey(HardpointKind Kind, byte Index);
+
+    private enum Place
+    {
+        Nowhere,
+        Hangar,
+        Yard,
+        Plain,
+    }
 
     // One pickable/markable mount on the current model. Assignable = a mount this screen edits or
     // claims (weapon slots in the hangar, turret stations always); the rest render as dim inert dots.
@@ -54,7 +63,8 @@ public partial class LoadoutPreview : SubViewportContainer
     private const float ZoomNotch = 0.2f; // of the way from the far view of the hangar to the near one
     private const float ZoomEase = 4.5f; // per second
     private const float RoomySize = 6f; // ships up to this length can be seen from right beside the plate
-    private const float FadeSeconds = 0.2f; // between the hangar and the plain view
+    private const float YardPerPixel = 0.06f; // deg/px, of the yard camera's head
+    private const float FadeSeconds = 0.2f; // between two places
     private const float LightUpSeconds = 0.45f; // from dark, once the hangar is loaded
     private const float MaxLines = 1080f; // drawn no taller than this: a 4K screen would cost four times as much
 
@@ -69,8 +79,13 @@ public partial class LoadoutPreview : SubViewportContainer
     private Node3D _plain = null!; // the plain view's lights and ship
     private Godot.Environment _plainAir = null!;
     private HoloBackdrop _plainBackdrop = null!;
-    private bool _inRoom;
-    private float _zoom; // 0 = the far view of the hangar, 1 = the near one
+    private ShipyardView? _yard; // null until a ship is shown in one
+    private DefRegistry? _defs;
+    private WorldRenderer? _world;
+    private (byte Type, uint Sector, byte Team) _base; // where the ship is
+    private uint? _yardSky; // the sector whose sky the yard has
+    private Place _place = Place.Nowhere;
+    private float _zoom; // 0 = the far view of the hangar or yard, 1 = the near one
     private float _zoomGoal;
     private float _zoomMax = 1f;
     private Tween? _fade;
@@ -93,6 +108,13 @@ public partial class LoadoutPreview : SubViewportContainer
     public MountKey? HoverKey { get; private set; }
 
     public event Action<MountKey>? HardpointClicked;
+
+    // The part of the screen that is left free for the ship.
+    public Control? Gap;
+
+    // Seen through an outside camera of the yard, and what to write on its picture.
+    public bool InYard => _place == Place.Yard;
+    public string CameraCaption => InYard ? _yard?.Caption ?? "" : "";
 
     // Crewing view: only the TURRET stations are pickable (a gunner never edits the captain's guns).
     private bool _turretsOnly;
@@ -160,10 +182,54 @@ public partial class LoadoutPreview : SubViewportContainer
 
         Resized += FitDetail;
         HangarModel.Load(); // Hud has mostly asked for it before
-        EnterView(room: HangarModel.Available);
+        Enter(HangarModel.Available ? Place.Hangar : Place.Plain);
         OpenRoom();
         PlaceCamera();
     }
+
+    // For the yard: what the stations look like, and the sky of the sector they are in.
+    public void Init(DefRegistry defs, WorldRenderer world)
+    {
+        _defs = defs;
+        _world = world;
+    }
+
+    // The station the ship is at. Its type says where the ship is seen: in the hangar or out in the yard.
+    public void SetBase(byte baseType, uint sector, byte team)
+    {
+        if (_base == (baseType, sector, team))
+            return;
+        bool wasYard = InYard;
+        _base = (baseType, sector, team);
+        if (
+            _shown is not var (classId, turretsOnly)
+            || _defs == null
+            || (!wasYard && YardFor(LengthOf(_defs, classId)) == null)
+        )
+            return;
+        // The same ship again, in its new place.
+        var selected = _selectedKey;
+        _shown = null;
+        ShowShip(_defs, classId, turretsOnly);
+        SelectedKey = selected;
+    }
+
+    // The station type whose yard a ship is shown in, or null for the hangar.
+    private byte? YardFor(float length)
+    {
+        if (_defs == null || _world == null)
+            return null;
+        if (ShipyardView.Exists(_defs.GetBaseDef(_base.Type)))
+            return _base.Type;
+        if (length > HangarRing.MaxShipLength)
+            foreach (var def in _defs.AllBaseDefs())
+                if (ShipyardView.Exists(def))
+                    return def.BaseTypeId;
+        return null;
+    }
+
+    private static float LengthOf(DefRegistry defs, byte classId) =>
+        ShipModelLoader.TargetLength(defs, (ShipClass)classId, false);
 
     public override void _ExitTree()
     {
@@ -178,9 +244,9 @@ public partial class LoadoutPreview : SubViewportContainer
     {
         if (_ring != null || HangarRing.Create() is not { } ring)
         {
-            if (_inRoom && !HangarModel.Available)
+            if (_place == Place.Hangar && !HangarModel.Available)
             {
-                EnterView(room: false); // it could not be loaded
+                Enter(Place.Plain); // it could not be loaded
                 if (_early is { } waiting)
                     _plain.AddChild(waiting.Ship);
                 _early = null;
@@ -188,9 +254,9 @@ public partial class LoadoutPreview : SubViewportContainer
             return;
         }
         _ring = ring;
-        _ring.Visible = _inRoom;
+        _ring.Visible = _place == Place.Hangar;
         _viewport.AddChild(_ring);
-        if (_inRoom)
+        if (_place == Place.Hangar)
             FadeIn(LightUpSeconds);
         if (_early is not var (ship, order))
             return;
@@ -198,10 +264,11 @@ public partial class LoadoutPreview : SubViewportContainer
         _ring.Show(ship, order);
     }
 
-    // The hangar is drawn as sharp as the player's setting for the main view says, up to a limit.
+    // The hangar and the yard are drawn as sharp as the player's setting for the main view says, up to a limit.
     private void FitDetail()
     {
-        float scale = _inRoom ? Mathf.Min(GetTree().Root.Scaling3DScale, MaxLines / Mathf.Max(Size.Y, MaxLines)) : 1f;
+        float scale =
+            _place != Place.Plain ? Mathf.Min(GetTree().Root.Scaling3DScale, MaxLines / Mathf.Max(Size.Y, MaxLines)) : 1f;
         _viewport.Scaling3DMode = scale < 1f ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
         _viewport.Scaling3DScale = scale;
     }
@@ -239,25 +306,48 @@ public partial class LoadoutPreview : SubViewportContainer
             GlowIntensity = 0.15f,
         };
 
-    // Switches between the hangar and the plain view.
-    private void EnterView(bool room)
+    private void Enter(Place place)
     {
-        _inRoom = room;
+        _place = place;
         if (_ring != null)
-            _ring.Visible = room;
-        _plain.Visible = !room;
-        _plainBackdrop.Visible = !room;
-        _viewport.TransparentBg = !room;
-        _cam.Environment = room ? _roomAir : _plainAir;
+            _ring.Visible = place == Place.Hangar;
+        if (_yard != null)
+            _yard.Visible = place == Place.Yard;
+        _plain.Visible = _plainBackdrop.Visible = _viewport.TransparentBg = place == Place.Plain;
+        _cam.Environment =
+            place == Place.Hangar ? _roomAir
+            : place == Place.Yard ? _yard!.Air
+            : _plainAir;
+        _cam.Far = place == Place.Yard ? 800f : 200f;
+        Material = place == Place.Yard ? _yard!.Picture : null;
+        _zoom = _zoomGoal = 0f;
         FitDetail();
         FadeIn(FadeSeconds);
+    }
+
+    // The yard of a station type, if it isn't the one already here.
+    private bool OpenYard(byte baseType)
+    {
+        if (_yard?.BaseType == baseType)
+            return true;
+        if (ShipyardView.Create(_defs!, baseType, _base.Team) is not { } yard)
+            return false;
+        if (_yard != null)
+        {
+            _yard.QueueFree();
+            _place = Place.Nowhere; // the new one still has to be entered
+        }
+        _yard = yard;
+        _yardSky = null;
+        _viewport.AddChild(yard);
+        return true;
     }
 
     private void FadeIn(float seconds)
     {
         _fade?.Kill();
         Modulate = Colors.Transparent;
-        if (_inRoom && _ring == null)
+        if (_place == Place.Hangar && _ring == null)
             return; // nothing to see yet: OpenRoom calls this again
         _fade = CreateTween();
         _fade.TweenProperty(this, "modulate", Colors.White, seconds);
@@ -286,8 +376,9 @@ public partial class LoadoutPreview : SubViewportContainer
     }
 
     // Swap the previewed hull. Builds the new one via the same loader the game uses (so the preview IS
-    // the ship, hardpoints included). In the hangar it waits in the next bay and the camera turns there;
-    // in the plain view it replaces the old one at the origin, framed off the class's silhouette length.
+    // the ship, hardpoints included). In the hangar it waits in the next bay and the camera turns there; in
+    // the yard the picture cuts to another camera; in the plain view it replaces the old one at the origin,
+    // framed off the class's silhouette length.
     // `turretsOnly` is the CREWING view: the hull belongs to a teammate, so its weapon mounts render
     // as inert dots and only the crew-served stations stay pickable.
     public void ShowShip(DefRegistry defs, byte classId, bool turretsOnly = false)
@@ -314,32 +405,42 @@ public partial class LoadoutPreview : SubViewportContainer
         // Frame the orbit camera off the hull's authored silhouette length (the same
         // ShipClassDef.ModelLength the model loader normalizes the GLB to); DefaultModelLength
         // guards a hull that authored none.
-        float len =
-            defs.TryGetShipDef(classId, out ShipClassDef def) && def.ModelLength > 0f
-                ? def.ModelLength
-                : ShipModelLoader.DefaultModelLength;
+        float len = LengthOf(defs, classId);
         _dist = len * 1.9f;
         _minDist = len * 0.9f;
         _maxDist = len * 5f;
 
-        bool room = HangarModel.Available && len <= HangarRing.MaxShipLength;
-        if (!_inRoom || _ring == null)
-            old?.QueueFree(); // the ring frees its own ships
+        var place =
+            YardFor(len) is { } baseType && OpenYard(baseType) ? Place.Yard
+            : HangarModel.Available && len <= HangarRing.MaxShipLength ? Place.Hangar
+            : Place.Plain;
+        if (_place == Place.Plain || _early != null)
+            old?.QueueFree(); // the ring and the yard free their own ships
         _early = null;
-        if (room != _inRoom)
+        if (place != _place)
         {
-            if (_inRoom)
+            if (_place == Place.Hangar)
                 _ring?.Clear();
-            EnterView(room);
+            if (_place == Place.Yard)
+                _yard?.Clear();
+            Enter(place);
         }
-        if (room)
+        int order = defs.BuildableShips().FindIndex(s => s.ClassId == classId);
+        _zoomGoal = 0f;
+        _zoomMax = 1f;
+        if (place == Place.Yard)
         {
-            int order = defs.BuildableShips().FindIndex(s => s.ClassId == classId);
+            if (_yardSky != _base.Sector)
+                _yard!.SetSky(_world!.BackdropOf(_base.Sector, ShipyardView.ToSun, ShipyardView.ToCloud));
+            _yardSky = _base.Sector;
+            _yard!.Show(_model, len, order);
+        }
+        else if (place == Place.Hangar)
+        {
             if (_ring != null)
                 _ring.Show(_model, order);
             else
                 _early = (_model, order);
-            _zoomGoal = 0f;
             _zoomMax = Mathf.Clamp(1f - (len - RoomySize) * 0.17f, 0.35f, 1f);
         }
         else
@@ -399,10 +500,18 @@ public partial class LoadoutPreview : SubViewportContainer
     // coords under Stretch). Null when the point is behind the camera, or the ship not there yet.
     public Vector2? MountScreenPos(in Mount m)
     {
-        if (_model is not { } model || !model.IsInsideTree() || (_inRoom && _ring is not { Turning: false }))
+        if (
+            _model is not { } model
+            || !model.IsInsideTree()
+            || (_place == Place.Hangar && _ring is not { Turning: false })
+            || (_place == Place.Yard && _yard is not { Live: true })
+        )
             return null;
         Vector3 at = model.GlobalTransform * m.LocalPos;
-        return _cam.IsPositionBehind(at) ? null : _cam.UnprojectPosition(at);
+        if (_cam.IsPositionBehind(at))
+            return null;
+        Vector2 seen = _cam.UnprojectPosition(at);
+        return InYard ? _yard!.ToScreen(seen, Size) : seen;
     }
 
     // Input over the part of the screen where the ship is, in this control's local coords.
@@ -438,9 +547,14 @@ public partial class LoadoutPreview : SubViewportContainer
 
             case InputEventMouseMotion mm:
                 _mousePos = mm.Position;
-                if (_dragging && _inRoom)
+                if (_dragging && _place == Place.Hangar)
                 {
                     _ring?.TurnPlates(mm.Relative.X * OrbitPerPixel);
+                    _idleTime = 0f;
+                }
+                else if (_dragging && _place == Place.Yard)
+                {
+                    _yard?.TurnHead(-mm.Relative * YardPerPixel * (1f - 0.6f * _zoom));
                     _idleTime = 0f;
                 }
                 else if (_dragging)
@@ -467,20 +581,30 @@ public partial class LoadoutPreview : SubViewportContainer
         if (!_dragging)
         {
             _idleTime += (float)delta;
-            if (_idleTime >= IdleSpinDelay && !_inRoom)
+            if (_idleTime >= IdleSpinDelay && _place == Place.Plain)
             {
                 _yawDeg += IdleSpinRate * (float)delta;
                 PlaceCamera();
             }
             else if (_idleTime >= IdleSpinDelay && _selectedKey == null)
+            {
                 _ring?.TurnPlates(IdleSpinRate * (float)delta);
+                _yard?.RestHead((float)delta);
+            }
         }
         OpenRoom();
-        if (_inRoom && _ring != null)
+        if (_place == Place.Hangar && _ring != null)
         {
-            float goal = _ring.Turning ? 0f : _zoomGoal;
-            _zoom = Mathf.Lerp(_zoom, goal, 1f - Mathf.Exp(-ZoomEase * (float)delta));
+            Glide(_ring.Turning ? 0f : _zoomGoal, (float)delta);
             _ring.Advance((float)delta, _zoom);
+            PlaceCamera();
+        }
+        else if (_place == Place.Yard && _yard != null)
+        {
+            if (_yard.Live)
+                Glide(_zoomGoal, (float)delta);
+            if (_yard.Advance((float)delta, Aspect))
+                _zoom = 0f; // another camera
             PlaceCamera();
         }
 
@@ -490,6 +614,10 @@ public partial class LoadoutPreview : SubViewportContainer
 
         UpdateCloakPreview(delta);
     }
+
+    private void Glide(float goal, float seconds) => _zoom = Mathf.Lerp(_zoom, goal, 1f - Mathf.Exp(-ZoomEase * seconds));
+
+    private float Aspect => Size.Y > 0f ? Size.X / Size.Y : 1f;
 
     // Drive the cloak-preview shimmer: a slow sine breathing between fully visible and the picked
     // part's own MaxCloaking, so the pilot sees the SAME shimmer their chase cam would show in flight
@@ -525,9 +653,10 @@ public partial class LoadoutPreview : SubViewportContainer
             return;
         _pendingPick = null;
 
-        Vector3 from = _cam.ProjectRayOrigin(p);
-        Vector3 dir = _cam.ProjectRayNormal(p);
-        var query = PhysicsRayQueryParameters3D.Create(from, from + dir * 200f);
+        Vector2 aim = InYard ? _yard!.ToPicture(p, Size) : p;
+        Vector3 from = _cam.ProjectRayOrigin(aim);
+        Vector3 dir = _cam.ProjectRayNormal(aim);
+        var query = PhysicsRayQueryParameters3D.Create(from, from + dir * _cam.Far);
         query.CollideWithAreas = true;
         query.CollideWithBodies = false;
         Godot.Collections.Dictionary hit = _viewport.World3D.DirectSpaceState.IntersectRay(query);
@@ -568,12 +697,23 @@ public partial class LoadoutPreview : SubViewportContainer
 
     private void PlaceCamera()
     {
-        if (_inRoom)
+        if (_place == Place.Yard)
+        {
+            Vector3? focus = null;
+            if (_yard!.Live && _model is { } model)
+                foreach (var m in _mounts)
+                    if (m.Key == _selectedKey)
+                        focus = model.GlobalTransform * m.LocalPos;
+            var all = new Rect2(Vector2.Zero, Size);
+            var gap = Gap is { } free ? new Rect2(free.GlobalPosition - GlobalPosition, free.Size) : all;
+            (_cam.Fov, _cam.Transform) = _yard.Look(_zoom, focus, all, gap);
+            return;
+        }
+        if (_place == Place.Hangar)
         {
             if (_ring == null)
                 return;
-            float aspect = Size.Y > 0f ? Size.X / Size.Y : 1f;
-            float narrow = Mathf.Min(1f, RoomWidest / aspect);
+            float narrow = Mathf.Min(1f, RoomWidest / Aspect);
             _cam.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(RoomFov) / 2f) * narrow));
             _cam.Transform = _ring.Eye(_zoom);
             return;
