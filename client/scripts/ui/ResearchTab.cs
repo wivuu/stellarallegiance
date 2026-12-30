@@ -7,7 +7,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  ResearchTab.cs — docked-screen RESEARCH tab (Phase C, live)
+//  ResearchTab.cs — docked-screen Research tab (Phase C, live)
 //
 //  Layout: [ center content (expand) | right detail column 400px ]. The shared CommandSidebar
 //  sits left of this in ShipLoadout; its selected base IS the research base (fed here via SetBase).
@@ -29,7 +29,7 @@ public partial class ResearchTab : Control
         Locked,
     }
 
-    // Rail-line colour; cyan when the parent is done. The plan spec asked for
+    // Rail-line colour; accent when the parent is done. The plan spec asked for
     // rgba(120,190,255,0.26) — BorderHi is that hairline at 0.25, a 0.01 alpha difference.
     private static readonly Color RailColor = DesignTokens.BorderHi;
 
@@ -60,7 +60,7 @@ public partial class ResearchTab : Control
     private readonly RefreshGate _gate = new();
 
     // Home-base-family derivation (mirrors the sim's Simulation.Research.cs): each development belongs to
-    // the base family whose tech/capability unlocks it, and the RESEARCH tab shows only the selected
+    // the base family whose tech/capability unlocks it, and the Research tab shows only the selected
     // base's family. Built once from the streamed catalog (stable after uplink).
     private Dictionary<byte, byte>? _familyRoots; // base-type-id -> family-root base-type-id
     private Dictionary<ushort, byte>? _techFamily; // tech idx -> family root whose base grants it
@@ -136,7 +136,7 @@ public partial class ResearchTab : Control
         glyph.HorizontalAlignment = HorizontalAlignment.Center;
         col.AddChild(glyph);
         var msg = UiKit.MakeLabel(
-            "RESEARCH UPLINK OFFLINE — AWAITING SERVER CATALOG",
+            "No research list yet, waiting for the server",
             UiKit.TextStyle.Data,
             DesignTokens.TextDim
         );
@@ -187,13 +187,13 @@ public partial class ResearchTab : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _baseGlyph.AddThemeFontOverride("font", UiFonts.Mono);
+        _baseGlyph.AddThemeFontOverride("font", UiFonts.Regular);
         _baseGlyph.AddThemeFontSizeOverride("font_size", BaseGlyphSize);
-        _baseGlyph.AddThemeColorOverride("font_color", DesignTokens.TeamAccent);
+        _baseGlyph.AddThemeColorOverride("font_color", DesignTokens.Accent);
         var tileSb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.10f),
-            BorderColor = new Color(DesignTokens.TeamAccentBase, 0.4f),
+            BgColor = new Color(DesignTokens.Accent, 0.10f),
+            BorderColor = new Color(DesignTokens.Accent, 0.4f),
             AntiAliasing = false,
         };
         tileSb.SetCornerRadiusAll(0);
@@ -206,7 +206,7 @@ public partial class ResearchTab : Control
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         htxt.AddThemeConstantOverride("separation", 1);
-        htxt.AddChild(UiKit.MakeLabel("▶ RESEARCH DIRECTORATE", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        htxt.AddChild(UiKit.MakeLabel("Research", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _baseTitleLabel = UiKit.MakeLabel("—", UiKit.TextStyle.Title);
         _baseSectorLabel = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
         htxt.AddChild(_baseTitleLabel);
@@ -219,8 +219,8 @@ public partial class ResearchTab : Control
         _bannersBox.AddThemeConstantOverride("separation", 7);
         col.AddChild(_bannersBox);
 
-        col.AddChild(new DiamondDivider());
-        col.AddChild(UiKit.MakeLabel("▶ RESEARCH CANVAS", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(new LineDivider());
+        col.AddChild(UiKit.MakeLabel("Research tree", UiKit.TextStyle.Label, DesignTokens.TextDim));
 
         _clusters = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _clusters.AddThemeConstantOverride("h_separation", 20);
@@ -292,7 +292,7 @@ public partial class ResearchTab : Control
 
     private void UpdateBaseHeader()
     {
-        _baseTitleLabel.Text = string.IsNullOrEmpty(_baseTitle) ? "NO BASE SELECTED" : _baseTitle;
+        _baseTitleLabel.Text = string.IsNullOrEmpty(_baseTitle) ? "No base selected" : _baseTitle;
         _baseSectorLabel.Text = _baseSector;
     }
 
@@ -314,7 +314,7 @@ public partial class ResearchTab : Control
         {
             foreach (var a in r.Active)
             {
-                string name = _defs.GetDevelopment(a.DevIndex)?.Name.ToUpperInvariant() ?? $"DEV {a.DevIndex}";
+                string name = _defs.GetDevelopment(a.DevIndex)?.Name ?? $"Development {a.DevIndex}";
                 var banner = new ActiveBanner();
                 banner.ConfigureActive(
                     _world,
@@ -327,7 +327,7 @@ public partial class ResearchTab : Control
             }
             if (r.OnDeck is ushort od)
             {
-                string name = _defs.GetDevelopment(od)?.Name.ToUpperInvariant() ?? $"DEV {od}";
+                string name = _defs.GetDevelopment(od)?.Name ?? $"Development {od}";
                 var banner = new ActiveBanner();
                 banner.ConfigureOnDeck(name, commander ? () => Send(2, _baseId, od) : (Action?)null);
                 _bannersBox.AddChild(banner);
@@ -371,7 +371,7 @@ public partial class ResearchTab : Control
         )
             _selectedDev = null;
 
-        // Group by Group label (fallback bucket "RESEARCH"), scoped to the selected base's family. The
+        // Group by Group label (fallback bucket "Research"), scoped to the selected base's family. The
         // loop index i stays the GLOBAL wire dev-index (StatusOf/Send/Authorize rely on it), so other
         // families are skipped in place rather than compacted out of the list.
         var groups = new List<(string name, List<(ushort idx, DevelopmentDef dev)> devs)>();
@@ -380,7 +380,7 @@ public partial class ResearchTab : Control
         {
             if (HomeFamilyRoot(devs[i]) != fam)
                 continue;
-            string g = string.IsNullOrEmpty(devs[i].Group) ? "RESEARCH" : devs[i].Group.ToUpperInvariant();
+            string g = string.IsNullOrEmpty(devs[i].Group) ? "Research" : devs[i].Group;
             if (!byName.TryGetValue(g, out int gi))
             {
                 gi = groups.Count;
@@ -475,7 +475,7 @@ public partial class ResearchTab : Control
         if (depth > 0)
         {
             var rail = new RailStrip();
-            rail.Configure(depth, ancestorVert, node.IsLast, parentDone, RailColor, DesignTokens.TeamAccent);
+            rail.Configure(depth, ancestorVert, node.IsLast, parentDone, RailColor, DesignTokens.Accent);
             row.AddChild(rail);
         }
 
@@ -483,7 +483,7 @@ public partial class ResearchTab : Control
         bool hasChildren = node.Children.Count > 0;
         bool nodeCollapsed = _collapsedNodes.Contains(node.Index);
         ushort idx = node.Index;
-        // Affordability only greys an AVAILABLE node — Locked already dims, and Done/InProgress/OnDeck
+        // Affordability only greys an available node — Locked already dims, and Done/InProgress/OnDeck
         // aren't buyable, so their look must not change with the treasury balance.
         bool affordable = status != Status.Available || _world!.TeamState.CanAfford(Team, node.Dev.Price);
         card.Configure(
@@ -583,25 +583,25 @@ public partial class ResearchTab : Control
 
         if (_selectedDev is not ushort sel || _defs.GetDevelopment(sel) is not DevelopmentDef dev)
         {
-            _detail.SetSchematic("⚛", "// SCHEMATIC");
-            _detail.SetTitle("SELECT A TECHNOLOGY");
+            _detail.SetSchematic("⚛", "Technology");
+            _detail.SetTitle("Select a technology");
             _detail.SetStatus("—", StatusPill.Kind.Neutral);
-            _detail.SetDescription("Choose a node on the research canvas to review its cost, prerequisites, and unlocks.");
+            _detail.SetDescription("Choose an item in the research tree to see its cost, prerequisites, and unlocks.");
             _detail.SetMeta("—", "—", "—");
             _detail.ClearPrereqs();
             _detail.ClearUnlocks();
-            SetFooter(disabled: true, "▸ CHOOSE A TECHNOLOGY", ButtonVariant.Secondary, null, null);
+            SetFooter(disabled: true, "Choose a technology", ButtonVariant.Secondary, null, null);
             return;
         }
 
         Status status = StatusOf(dev, sel);
-        _detail.SetTitle(dev.Name.ToUpperInvariant());
+        _detail.SetTitle(dev.Name);
         (string pillText, StatusPill.Kind pillKind, bool pulse) = PillFor(status);
         _detail.SetStatus(pillText, pillKind, pulse);
         // A single-scope station upgrade (v39) swaps the HOSTING base to its next tier — make that clear.
-        string desc = string.IsNullOrEmpty(dev.Description) ? "No briefing on file." : dev.Description;
+        string desc = string.IsNullOrEmpty(dev.Description) ? "No description." : dev.Description;
         if (dev.UpgradeScope == DevelopmentDef.UpgradeScopeSingle)
-            desc += "\n\n▲ Upgrades this base to its next tier.";
+            desc += "\n\nUpgrades this base to its next tier.";
         _detail.SetDescription(desc);
         _detail.SetMeta(
             TechDetailPanel.PriceText(dev.Price),
@@ -624,7 +624,7 @@ public partial class ResearchTab : Control
 
         // Each granted tech itself.
         foreach (ushort t in dev.GrantedTechIdx)
-            names.Add(_defs!.GetTech(t)?.Name ?? $"TECH {t}");
+            names.Add(_defs!.GetTech(t)?.Name ?? $"Tech {t}");
 
         // Team-wide stat multipliers this dev grants, as readable signed-percent effect lines
         // ("Gun damage +10%").
@@ -656,7 +656,7 @@ public partial class ResearchTab : Control
             if (Intersects(e.RequiredTechIdx))
                 names.Add(e.Name);
 
-        _detail.SetUnlocks(names); // dedupe + "// nothing new" fallback live in the panel
+        _detail.SetUnlocks(names); // dedupe + "Nothing new" fallback live in the panel
     }
 
     // (mult - 1) as a signed percent: 1.10 -> "+10%", 0.85 -> "-15%". Rounds to the nearest whole percent.
@@ -799,7 +799,7 @@ public partial class ResearchTab : Control
                 _pendingDev = null; // timed out
             else
             {
-                SetFooter(true, "◷ PENDING…", ButtonVariant.Secondary, null, null);
+                SetFooter(true, "Pending…", ButtonVariant.Secondary, null, null);
                 return;
             }
         }
@@ -811,28 +811,28 @@ public partial class ResearchTab : Control
         switch (status)
         {
             case Status.Done:
-                SetFooter(true, "✓ RESEARCHED", ButtonVariant.Secondary, null, null);
+                SetFooter(true, "Researched", ButtonVariant.Secondary, null, null);
                 return;
             case Status.InProgress:
                 SetFooter(
                     true,
-                    "◷ RESEARCHING…",
+                    "Researching…",
                     ButtonVariant.Secondary,
-                    commander ? ("✕ CANCEL ORDER", (Action)(() => CancelActive(sel))) : ((string, Action)?)null,
+                    commander ? ("Cancel order", (Action)(() => CancelActive(sel))) : ((string, Action)?)null,
                     null
                 );
                 return;
             case Status.OnDeck:
                 SetFooter(
                     true,
-                    "◷ ON DECK",
+                    "Up next",
                     ButtonVariant.Secondary,
-                    commander ? ("✕ REMOVE FROM QUEUE", (Action)(() => CancelOnDeck(sel))) : ((string, Action)?)null,
+                    commander ? ("Remove from queue", (Action)(() => CancelOnDeck(sel))) : ((string, Action)?)null,
                     null
                 );
                 return;
             case Status.Locked:
-                SetFooter(true, "⊘ LOCKED", ButtonVariant.Secondary, null, $"Needs {FirstUnmetName(dev)}");
+                SetFooter(true, "Locked", ButtonVariant.Secondary, null, $"Needs {FirstUnmetName(dev)}");
                 return;
         }
 
@@ -849,10 +849,10 @@ public partial class ResearchTab : Control
         {
             SetFooter(
                 true,
-                $"▲ AUTHORIZE AT {fromName.ToUpperInvariant()}",
+                $"Authorize at {fromName}",
                 ButtonVariant.Secondary,
                 null,
-                $"This upgrade must be authorized at a {fromName} — {_baseTitle} is the wrong base type.",
+                $"This upgrade must be authorized at a {fromName}. {_baseTitle} is the wrong base type.",
                 DesignTokens.Warn
             );
             return;
@@ -861,7 +861,7 @@ public partial class ResearchTab : Control
         {
             SetFooter(
                 true,
-                "▲ COMMANDER AUTHORIZATION REQUIRED",
+                "Commander authorization required",
                 ButtonVariant.Danger,
                 null,
                 _net?.AiCommandsMyTeam ?? false
@@ -873,7 +873,7 @@ public partial class ResearchTab : Control
         }
         if (credits < price)
         {
-            SetFooter(true, "INSUFFICIENT FUNDS", ButtonVariant.Secondary, null, $"Short {price - credits} CREDITS");
+            SetFooter(true, "Not enough credits", ButtonVariant.Secondary, null, $"Short {price - credits} credits");
             return;
         }
 
@@ -885,28 +885,28 @@ public partial class ResearchTab : Control
         if (active < slots)
             SetFooter(
                 false,
-                "◆ AUTHORIZE RESEARCH",
+                "Authorize research",
                 ButtonVariant.Primary,
                 null,
-                $"{TechDetailPanel.PriceText(price)} · {TechDetailPanel.Mmss(dev.BuildTimeSeconds)} at {_baseTitle}",
+                $"{TechDetailPanel.PriceText(price)}, {TechDetailPanel.Mmss(dev.BuildTimeSeconds)} at {_baseTitle}",
                 primary: () => Authorize(sel)
             );
         else if (!onDeck)
             SetFooter(
                 false,
-                "⊕ QUEUE ON DECK",
+                "Queue next",
                 ButtonVariant.Primary,
                 null,
-                $"All {slots} slots busy — reserves the next slot ({TechDetailPanel.PriceText(price)})",
+                $"All {slots} slots busy, reserves the next slot ({TechDetailPanel.PriceText(price)})",
                 primary: () => Authorize(sel)
             );
         else
             SetFooter(
                 true,
-                "◷ BASE OCCUPIED",
+                "Base busy",
                 ButtonVariant.Secondary,
                 null,
-                "Slots full and on-deck taken — cancel an order first."
+                "All slots and the next one are taken. Cancel an order first."
             );
     }
 
@@ -989,18 +989,18 @@ public partial class ResearchTab : Control
             if (!_world!.TeamState.OwnsCap(team, c))
                 return TechDetailPanel.CapName(c);
         if (dev.ObsoletedByTechIdx.Any(t => _world!.TeamState.OwnsTech(team, t)))
-            return "— superseded";
+            return "nothing, already superseded";
         return "an unmet requirement";
     }
 
     private static (string, StatusPill.Kind, bool) PillFor(Status s) =>
         s switch
         {
-            Status.Done => ("✓ RESEARCHED", StatusPill.Kind.Ok, false),
-            Status.InProgress => ("◷ RESEARCHING", StatusPill.Kind.Warn, true),
-            Status.OnDeck => ("◷ ON DECK", StatusPill.Kind.Data, false),
-            Status.Available => ("◈ AVAILABLE", StatusPill.Kind.Accent, false),
-            _ => ("⊘ LOCKED", StatusPill.Kind.Neutral, false),
+            Status.Done => ("Researched", StatusPill.Kind.Ok, false),
+            Status.InProgress => ("Researching", StatusPill.Kind.Warn, true),
+            Status.OnDeck => ("Up next", StatusPill.Kind.Data, false),
+            Status.Available => ("Available", StatusPill.Kind.Accent, false),
+            _ => ("Locked", StatusPill.Kind.Neutral, false),
         };
 
     // ---- demo hooks (used by --hangar-demo harness) -----------------------
@@ -1023,8 +1023,8 @@ public partial class ResearchTab : Control
 //  Sub-controls
 // =====================================================================
 
-// A cluster header: chevron + group label (mono, letter-spaced) + avail/total count, on a cyan
-// left-border tinted bar. Cyan is chrome (a structural discipline header), not team identity.
+// A cluster header: chevron + group label (mono, letter-spaced) + avail/total count, on an
+// accent left-border tinted bar.
 internal partial class ClusterHeader : PanelContainer
 {
     private Label _chevron = null!;
@@ -1040,8 +1040,8 @@ internal partial class ClusterHeader : PanelContainer
             return;
         var sb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.08f),
-            BorderColor = new Color(DesignTokens.TeamAccentBase, 0.55f),
+            BgColor = new Color(DesignTokens.Accent, 0.08f),
+            BorderColor = new Color(DesignTokens.Accent, 0.55f),
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
@@ -1053,7 +1053,7 @@ internal partial class ClusterHeader : PanelContainer
 
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
-        _chevron = UiKit.MakeLabel("▾", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+        _chevron = UiKit.MakeLabel("▾", UiKit.TextStyle.Data, DesignTokens.Accent);
         _label = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.TextHi);
         _label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _count = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
@@ -1179,7 +1179,7 @@ internal partial class NodeCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _badge.AddThemeFontOverride("font", UiFonts.Mono);
+        _badge.AddThemeFontOverride("font", UiFonts.Regular);
         _badge.AddThemeFontSizeOverride("font_size", BadgeSize);
         row.AddChild(_badge);
 
@@ -1190,7 +1190,7 @@ internal partial class NodeCard : PanelContainer
         };
         texts.AddThemeConstantOverride("separation", 0);
         _name = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
-        _name.AddThemeFontOverride("font", UiFonts.SairaSemi);
+        _name.AddThemeFontOverride("font", UiFonts.Medium);
         _name.AddThemeFontSizeOverride("font_size", DesignTokens.LabelSize);
         _name.ClipText = true;
         _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -1212,7 +1212,7 @@ internal partial class NodeCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _chevron.AddThemeFontOverride("font", UiFonts.Mono);
+        _chevron.AddThemeFontOverride("font", UiFonts.Regular);
         _chevron.AddThemeColorOverride("font_color", DesignTokens.Text2);
         _chevron.MouseFilter = MouseFilterEnum.Stop;
         row.AddChild(_chevron);
@@ -1235,7 +1235,7 @@ internal partial class NodeCard : PanelContainer
         _status = status;
         _active = active;
         _selected = selected;
-        _name.Text = dev.Name.ToUpperInvariant();
+        _name.Text = dev.Name;
         _price.Text = priceText;
         _chevron.Text = hasChildren ? (collapsed ? "▸" : "▾") : "";
 
@@ -1271,13 +1271,13 @@ internal partial class NodeCard : PanelContainer
         _world = null; // _Process no-ops without a world
         _status = status;
         _selected = selected;
-        _name.Text = name.ToUpperInvariant();
+        _name.Text = name;
         _price.Text = priceText;
         _chevron.Text = hasChildren ? "▾" : "";
 
         (string badgeGlyph, Color badgeColor, bool badgeFilled, string label, Color labelColor) = StyleFor(status);
         ApplyBadge(badgeGlyph, badgeColor, badgeFilled);
-        _statusLabel.Text = status == ResearchTab.Status.InProgress ? "◷ 00:42" : label;
+        _statusLabel.Text = status == ResearchTab.Status.InProgress ? "00:42" : label;
         _statusLabel.AddThemeColorOverride("font_color", labelColor);
         _underlay.Visible = status == ResearchTab.Status.InProgress;
         _underlay.Progress = progress;
@@ -1311,11 +1311,11 @@ internal partial class NodeCard : PanelContainer
     private static (string, Color, bool, string, Color) StyleFor(ResearchTab.Status s) =>
         s switch
         {
-            ResearchTab.Status.Done => ("◆", DesignTokens.Ok, true, "✓ RESEARCHED", DesignTokens.Ok),
-            ResearchTab.Status.InProgress => ("◷", DesignTokens.Warn, false, "◷ --:--", DesignTokens.Warn),
-            ResearchTab.Status.OnDeck => ("⊕", DesignTokens.Data, false, "◷ ON DECK", DesignTokens.Data),
-            ResearchTab.Status.Available => ("◈", DesignTokens.TeamAccent, false, "AVAILABLE", DesignTokens.TeamAccent),
-            _ => ("⊘", DesignTokens.TextDim, false, "⊘ LOCKED", DesignTokens.TextDim),
+            ResearchTab.Status.Done => ("◆", DesignTokens.Ok, true, "Researched", DesignTokens.Ok),
+            ResearchTab.Status.InProgress => ("◷", DesignTokens.Warn, false, "--:--", DesignTokens.Warn),
+            ResearchTab.Status.OnDeck => ("⊕", DesignTokens.TextHi, false, "Up next", DesignTokens.TextHi),
+            ResearchTab.Status.Available => ("◈", DesignTokens.Accent, false, "Available", DesignTokens.Accent),
+            _ => ("⊘", DesignTokens.TextDim, false, "Locked", DesignTokens.TextDim),
         };
 
     private void Restyle()
@@ -1324,14 +1324,14 @@ internal partial class NodeCard : PanelContainer
         {
             ResearchTab.Status.Done => DesignTokens.Ok,
             ResearchTab.Status.InProgress => DesignTokens.Warn,
-            ResearchTab.Status.OnDeck => DesignTokens.Data,
-            ResearchTab.Status.Available => DesignTokens.TeamAccent,
+            ResearchTab.Status.OnDeck => DesignTokens.TextHi,
+            ResearchTab.Status.Available => DesignTokens.Accent,
             _ => DesignTokens.BorderLo,
         };
-        var border = _selected ? DesignTokens.TeamAccent : new Color(accent, 0.4f);
+        var border = _selected ? DesignTokens.Accent : new Color(accent, 0.4f);
         var sb = new StyleBoxFlat
         {
-            BgColor = _selected ? new Color(DesignTokens.TeamAccentBase, 0.14f) : new Color(DesignTokens.Panel, 0.85f),
+            BgColor = _selected ? new Color(DesignTokens.Accent, 0.14f) : new Color(DesignTokens.Panel, 0.85f),
             BorderColor = border,
             AntiAliasing = false,
         };
@@ -1350,7 +1350,7 @@ internal partial class NodeCard : PanelContainer
         float p = _world.TeamState.ResearchProgress(start, dur);
         _underlay.Progress = p;
         _underlay.QueueRedraw();
-        _statusLabel.Text = $"◷ {TechDetailPanel.MmssRemaining(_world, start, dur)}";
+        _statusLabel.Text = $"{TechDetailPanel.MmssRemaining(_world, start, dur)}";
         float pulse = 0.6f + 0.4f * Mathf.Sin(Time.GetTicksMsec() / 240f);
         _badge.Modulate = UiKit.Tint(pulse);
     }
@@ -1412,18 +1412,18 @@ internal partial class ActiveBanner : PanelContainer
         _start = start;
         _dur = dur;
         _live = true;
-        Build(DesignTokens.Warn, $"◷ RESEARCHING · {devName}", "--:--", onCancel, cancelText: "✕ CANCEL", withBar: true);
+        Build(DesignTokens.Warn, $"Researching: {devName}", "--:--", onCancel, cancelText: "Cancel", withBar: true);
     }
 
     public void ConfigureOnDeck(string devName, Action? onCancel)
     {
         _live = false;
         Build(
-            DesignTokens.Data,
-            $"⊕ ON DECK — {devName}",
-            "starts when a slot frees",
+            DesignTokens.TextHi,
+            $"Up next: {devName}",
+            "Starts when a slot frees",
             onCancel,
-            cancelText: "✕ REMOVE",
+            cancelText: "Remove",
             withBar: false
         );
     }
@@ -1441,7 +1441,7 @@ internal partial class ActiveBanner : PanelContainer
         sb.SetBorderWidthAll(1);
         sb.SetContentMarginAll(10);
         AddThemeStyleboxOverride("panel", sb);
-        var lbl = UiKit.MakeLabel("◌ BASE IDLE — authorize research below", UiKit.TextStyle.Data, DesignTokens.TextDim);
+        var lbl = UiKit.MakeLabel("Base idle, authorize research below", UiKit.TextStyle.Data, DesignTokens.TextDim);
         AddChild(lbl);
     }
 
@@ -1466,12 +1466,12 @@ internal partial class ActiveBanner : PanelContainer
     }
 
     // Queued Build-tab order (waiting for a build slot at its garrison): the same layout as a timed
-    // order but NOT live — a static 0% bar and a "QUEUED" marker, with an optional commander cancel.
+    // order but NOT live — a static 0% bar and a "Queued" marker, with an optional commander cancel.
     // Mirroring ConfigureTimed keeps a queued→producing transition visually continuous.
     public void ConfigureQueued(Color accent, string title, Action? onCancel, string cancelText)
     {
         _live = false;
-        Build(accent, title, "QUEUED", onCancel, cancelText, withBar: true);
+        Build(accent, title, "Queued", onCancel, cancelText, withBar: true);
     }
 
     // Generic untimed status note (reused by the Build tab for idle / en-route / moving constructors):

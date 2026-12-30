@@ -13,7 +13,7 @@ public sealed class MapDef
     /// <summary>Required human-facing map name (also the selection key, case-insensitive).</summary>
     public string? Name { get; set; }
 
-    /// <summary>Optional game-mode label shown in the lobby's map picker (e.g. "Conquest"); purely descriptive, defaults to "CONQUEST" when omitted.</summary>
+    /// <summary>Optional game-mode label shown in the lobby's map picker (e.g. "Conquest"); purely descriptive, defaults to "Conquest" when omitted.</summary>
     public string? Mode { get; set; }
 
     /// <summary>Optional map-level override of the world's sector-scale multiplier; omitted inherits the loaded world.yaml value.</summary>

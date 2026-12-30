@@ -1,81 +1,78 @@
 # Stellar Allegiance — UI Design System
 
-One source of truth for the client's **bracket / retro-futurism** look, imported from the
-Claude Design "Stellar Allegiance — System" component library. **All in-game UI should be built
-from these tokens and components** — never re-hardcode colors, fonts, or sizes inline.
+One source of truth for how the game looks, in flight and in the menus. **Build all in-game UI from these tokens and
+components**; never hardcode colors, fonts, or sizes inline.
 
 - **Code:** `client/scripts/ui/` (namespace `StellarAllegiance.Ui`)
-- **Live gallery:** `client/scenes/UiShowcase.tscn` — press **F9** in-game, or boot with
-  `--ui-showcase`. This is the visual contract; if you add or change a component, render it here.
-- **Source spec:** Claude Design project `28bf0d21-5959-4554-8bfc-a1f92113ea28`
-  ("Stellar Allegiance UI design"). Read it with the `claude_design` MCP (`DesignSync`,
-  `get_file` on `Stellar Allegiance - System.dc.html`) before extending the system.
+- **Live gallery:** `client/scenes/UiShowcase.tscn`: press **F9** in-game, or boot with `--ui-showcase`. If you add
+  or change a component, show it there.
+- **Drawn designs:** two Claude Design canvases, "Allegiance Interface Redesign" (its "Modern" menus) and "Allegiance
+  HUD Redesign"; the links are in issue #180.
+
+## The look
+
+- **Text on dark, thin lines.** No boxes around things, no brackets, no glow, no cut corners. A panel only where text
+  needs one to be readable.
+- **Regular weight, sentence case.** Size tells what matters, not capitals or bold. Whole words, plain ones: "Waiting
+  for Lumen", not "AWAITING PILOTS".
+- **Color is a small mark.** Amber (`Warn`) needs the player, red (`Danger`) is harm or can't be undone, green (`Ok`)
+  is good news, blue and red are the teams. What is chosen, on, or filled is pale like the text.
+- **It must read as a game,** not as a website: no cards, no navigation bar, no side sheets. And nothing is loud.
+- **A 3D scene is only a backdrop,** dimmed enough for the text on it.
+- Every screen fits **1600×900**.
+
+The hangar, Build, Research, the scoreboard and Settings have the colors and type of this look, but still their old
+layout. Issue #180 has what is left.
 
 ## Foundations
 
 ### Palette (`DesignTokens`)
 
-| Token | Hex | Use |
-|-------|-----|-----|
-| `Void` | `#05070F` | background / base |
-| `Panel` | `#0B1320` | opaque surface |
-| `PanelHi` | `#16243A` | raised surface |
-| `PanelFill` | `rgba(8,14,24,.60)` | translucent panel body |
-| `PanelSolid` | `rgba(8,14,24,.88)` | near-opaque panel body — surfaces that must stay readable over the live 3D scene |
-| `Well` | `#05070F` (opaque) | recessed data well |
-| `BorderHi` / `BorderLo` | `rgba(120,190,255,.25/.16)` | hairline borders |
-| `BorderMid` | `rgba(120,190,255,.40)` | emphasised hairline — framed panels / rails read over the sector |
-| `TeamAccent` | `#37E0FF` | **structural chrome only** — brackets, primary buttons, gauges, diamonds |
-| `Secondary` | `#FF9D4D` | highlight / credits |
-| `TextHi` / `Text2` / `TextDim` | `#CFE6F5` / `#7FA6C8` / `#5A7390` | primary / secondary / dim text |
-| `Ok` / `Warn` / `Danger` / `Data` | `#4DFFA6` / `#FFB347` / `#FF5A6A` / `#9FD6FF` | status + mono telemetry |
-| `Faction0` / `Faction1` | blue `(.30,.55,1)` / red `(1,.40,.34)` | **team identity** |
-
-In flight, instead of the chrome and status colors above (see "In flight"):
-
-| Token | Hex | Use |
-|-------|-----|-----|
-| `HudText` / `HudDim` | `#E9EDF0` / `#B4BEC5` | text and pale marks / secondary text |
-| `HudAttention` | `#EBC888` | this needs you: loading, a lock building, "Spotted" |
-| `HudDanger` | `#F39A85` | harm: a missile, a hit, no ammo |
-| `HudOk` | `#ACDCC1` | good news: docking allowed, repaired |
-| `HudShade` | `#0B0E12` | the dark edge of text and the soft gradients |
+| Token | Value | Use |
+|-------|-------|-----|
+| `TextHi` | `#E9EDF0` | names, numbers, what matters now |
+| `TextIdle` | `#D3DADF` | something you can press |
+| `Text2` | `#B4BEC5` | captions, units, column heads |
+| `TextDim` | `#8B959D` | cannot be used now |
+| `Void` | `#0B0E12` | the background, the dark edge of text, soft gradients |
+| `Panel` / `PanelDeep` / `Well` | `#12171D` / `#0E1217` / `#080A0D` | on the background / a dialog / darker than the background |
+| `PanelFill` / `PanelSolid` | `Void` at .60 / .88 | over a scene that may show through / where text must stay readable |
+| `Scrim` | `Void` at .78 | behind a dialog |
+| `BorderLo` / `BorderHi` / `BorderMid` | `TextHi` at .10 / .22 / .40 | between rows / under a heading / under a field you can type in |
+| `Accent` | `TextHi` | what is on, chosen or filled |
+| `Hover` / `Selected` | `TextHi` at .08 / .16 | behind what the mouse is on / behind the chosen one |
+| `Ok` / `Warn` / `Danger` | `#ACDCC1` / `#EBC888` / `#F39A85` | good news / this needs you / harm |
 | `GaugeArmor` / `GaugeArmorLow` / `GaugeCritical` | `#86C9A2` / `#E3B871` / `#EE8B78` | armor; from 50% down; from 25% down (fuel at 25%, energy at 10% too) |
 | `GaugeShield` / `GaugeFuel` / `GaugeAmmo` / `GaugeEnergy` | `#74C5D6` / `#D9A06F` / `#B9D2E6` / `#ABA6E3` | one each; thrust shares fuel's |
-| `GaugeTrack` / `GaugeBlockOff` | `HudText` at .28 / .20 | the empty part of a smooth gauge / of blocks |
-| `FactionText0` / `FactionText1` | `#A9C6EC` / `#F0B0A1` | names in team color; marks keep `Faction0/1` |
+| `GaugeTrack` / `GaugeBlockOff` | `TextHi` at .28 / .20 | the empty part of a smooth gauge / of blocks |
+| `Faction0` / `Faction1` | blue `(.30,.55,1)` / red `(1,.40,.34)` | the teams' marks, blips and trails |
+| `FactionText0` / `FactionText1` | `#A9C6EC` / `#F0B0A1` | names in team color |
 
-**Rule: `TeamAccent` (cyan) is chrome, not team color.** Team identity is always
-`Faction0`/`Faction1`. Never recolor blips, rosters, or trails to cyan. `TeamAccent` is a fixed
-static chrome accent — it is never tinted toward the local team's faction color.
+**Team identity is always `Faction` or `FactionText`,** and nothing else is blue or red like them.
 
-### Type scale & fonts (`UiFonts`, `UiKit.TextStyle`)
+### Type (`UiFonts`, `UiKit.TextStyle`)
 
-- **Saira** — UI / headings / labels. **JetBrains Mono** — telemetry, numbers, coordinates.
-- Both are **variable TTFs** in `client/assets/fonts/`; weights are realized as `FontVariation`
-  (no per-weight files). The caps "Label" style bakes in `LabelLetterSpacing`.
-- **Flight HUD:** `UiFonts.Hud` (400), `HudLight` (300, the large numbers) and `HudSemi` (600, names):
-  Saira with digits of equal width, so a changing number doesn't shift its neighbors. No mono in flight. Sizes are the
-  constants in `HudDraw`: numbers and warnings 17, names 15, text 13, small 12, tags at markers 11.
-- Styles: `Display` 34/bold · `Hero` 26/bold · `Title` 22/bold · `Body` 15 · `Data` 14 mono ·
-  `Label` 13 caps+spacing · `Caption` 11 · `Micro` 9.
-- `Hero` is the oversized modal headline between `Title` and `Display`; `Caption` is the dense
-  sub-`Label` tier (meta rows, slot sublines) and `Micro` the smallest legible tier (unit
-  suffixes, sub-captions). Mono readouts that need those sizes take the size token directly
-  (`DesignTokens.CaptionSize`) on top of `TextStyle.Data`.
-- Build labels with `UiKit.MakeLabel(text, TextStyle, color?)` — don't set font overrides by hand.
-- `UiKit.Tint(alpha)` / `UiKit.TintFull` are the named ends of the "dim a card with `Modulate`"
-  idiom; `UiKit.BlankStockLabel(button)` hides the stock `Button` glyph on buttons that paint
-  their own content. Use them instead of raw `Colors.White` / `Colors.Transparent`.
+- **Saira** for everything, in four weights: `Light` 300 (large names and numbers), `Regular` 400, `Medium` 500 (names
+  in lists), `Semi` 600 (names over the flight view). All digits are equally wide, so a changing number doesn't shift
+  its neighbors. It is one variable TTF in `client/assets/fonts/`; the weights are `FontVariation`s.
+- Styles: `Display` 40 light · `Hero` 27 · `Title` 21 · `Name` 17 medium · `Body` 16 · `Data` 15 · `Label` 14 ·
+  `Caption` 13 · `Micro` 12. The last three are `Text2` by default. Nothing new below 12.
+- In flight the sizes are the constants in `HudDraw`: numbers and warnings 17, names 15, text 13, small 12, tags at
+  markers 11.
+- Build labels with `UiKit.MakeLabel(text, TextStyle, color?)`, not with font overrides by hand.
+- **Symbols:** Saira has none. The menus' own are vector pictures (`UiIcons`), those over ships and stations
+  `MarkerIcons`. The `glyph:` of hulls and cargo comes from JetBrains Mono or the system's fonts; one that is new to
+  the UI goes into `UiFonts.Symbols`, so that it is loaded behind the menus.
+- `UiKit.Tint(alpha)` / `UiKit.TintFull` are the named ends of the "dim a subtree with `Modulate`" idiom.
 
 ## In flight
 
-The flight HUD lies over a live scene, so it is quieter than the menus:
+The flight HUD lies over a live scene, so it has even less than the menus:
 
-- **No frames, plates or brackets.** Text has a dark edge (`HudDraw.Text`), and `HudShade` darkens the corners a
+- **No frames or plates.** Text has a dark edge (`HudDraw.Text`), and `HudShade` darkens the corners a
   little, and the top and bottom center only while there is text.
-- **No cyan.** Pale is neutral, a gauge has its own muted color, amber needs the player, red is harm.
-- **Sentence case**, whole words, units `u` and `u/s`. Armor and shield are percent.
+- **A gauge has its own muted color;** everything else is pale, amber or red as in the menus.
+- **Units** are `u` and `u/s`. Armor and shield are percent.
 - **Blocks or smooth:** what is used up (armor, fuel, ammo, ore) is drawn in 10 blocks; what flows (shield, energy,
   thrust) is smooth.
 - Draw with `HudDraw` and place with `HudLayout`, where every part has its own place:
@@ -97,26 +94,35 @@ The layout is drawn for 1920×1080. On a smaller canvas, down to 1600×900, the 
 Hybrid pattern: **static factories** (`UiKit`) for stock controls + styling; **Control
 subclasses** for anything needing custom `_Draw` or per-frame state.
 
-- **Buttons** — `ChamferButton` (variants `Primary`/`Secondary`/`Ghost`/`Danger`/`Icon`, plus
-  `Disabled`; optional `AccentOverride` for faction-colored buttons). Bakes in the UI click SFX
-  and hover glow. Use `UiKit.MakeButton(text, onPressed, variant)`.
-- **Controls** (`UiKit`) — `MakeSliderRow`, `MakeToggle`, `MakeCheckbox`, `MakeSegmented`,
-  `MakeStepper`, `MakeSelect`. `MakeSegmented` returns a `SegmentedRow` whose `Select(idx)` drives it
-  from code (restyle + callback, no click sound), e.g. the settings dialog's RESTORE DEFAULTS.
+- **Screens** are split in two: a passive view that is told what to show (`MatchBrowser`, `MatchLobby`, with a record of
+  data and events or an interface of actions), and the node that has the connection and feeds it (`ServerLobbyOverlay`,
+  `Lobby`). So the gallery can show a screen with made-up data.
+- **Buttons** — `FlatButton`, made with `UiKit.MakeButton(text, onPressed, variant)`: plain text with a soft plate under
+  the mouse. `Primary` has a thin frame and is the one thing to do on a screen; `Danger` is red text; `Ghost` is dimmer;
+  `Icon` is a square for a symbol. `Selected` for tabs and toggles, `Keys` puts a key cap in front, `Symbol` a picture.
+  It clicks by itself.
+- **Lists** (`Lists.cs`) — `ListRow` (a thin line above, `Picked` and `Opened`), `SortHeader` (column heads that sort),
+  `SearchField`, `Choice` (one of a few), `Dot` (a small mark in a state's color).
+- **Dialogs** — derive from `Dialog`: the screen dims, a title, rows in `Body`, `AddField`, `AddFoot` with the main
+  button on Enter; Esc, the cross and a click beside it close it. `DirectConnectDialog`, `PasswordDialog`, `MapDialog`.
+- **Star chart** (`StarChart.cs`) — a map as an old sky chart: `StarChart` alone, or `ChartView` with the legend and the
+  scale. Each sector has its size, its sky's tint, its dust as hatching and its asteroids as dots, and the gates are
+  where they lead. A home sector has a second ring in its team's color. **Where in it the garrison stands is secret** and
+  isn't sent before a match. Feed it a `ChartMap` (from a listing, the map catalog or the running match).
+- **Controls** (`UiKit`) — `MakeSliderRow`, `MakeCheckbox`, `MakeSegmented`. `MakeSegmented` returns a `SegmentedRow`
+  whose `Select(idx)` drives it from code (restyle + callback, no click sound), e.g. the settings' "Restore defaults".
 - **KeybindRow** — a rebindable-control row (action label + binding button that captures a new
   key/mouse/gamepad event) for the settings CONTROLS tab; reads/writes via `InputBindings`.
-- **Surfaces** — `BracketPanel` (corner brackets, high-priority frames), `HairlinePanel`
-  (1px border + optional clipped tab header), `InsetWell`, `DiamondDivider`.
-- **Data & feedback** — `RadialGauge`, `SegmentedBar`, `StatusPill` (optional pulse), `AlertBox`,
-  `StatReadout`, `DataTable`, `ToastHost`.
+- **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
+  `InsetWell`, `LineDivider`.
+- **Data & feedback** — `SegmentedBar`, `StatusPill` (optional pulse), `AlertBox`, `StatReadout`.
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Game elements** — `LoadoutSlot` (also the hangar's EQUIPMENT rows — one per shield/afterburner/
-  cloak slot the hull actually has, tagged `E1 · SHIELD` / `E2 · AFTERBURNER` / `E3 · CLOAK`, the
-  migrated part name or `— EMPTY —` plus a stat line, e.g. `STR 51 · REGEN 0.69/s · DELAY 0s`,
-  `THRUST 1080 · FUEL 1/s`, `CLOAK 40% · DRAIN 115/s`; hidden — not greyed — when the hull has no
+  cloak slot the hull actually has, tagged `E1, Shield` / `E2, Afterburner` / `E3, Cloak`, the
+  part's name or `Empty` plus a stat line; hidden — not greyed — when the hull has no
   slot of that kind at all; `Configure`'s `model` puts a `PartPicture` at the card's right), `PartPicture`
-  (a still picture of a part's 3D model, photographed once and kept), `ContactChip`, `ResourceReadout`, `RadarFrame`, `GunnerStrip`
+  (a still picture of a part's 3D model, photographed once and kept), `GunnerStrip`
   (plain text at the top right that a crew gunner sees while riding a captain's turret station: whose ship, which
   turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery).
 - **Hangar backdrop** — on the HANGAR tab the 3D room (`LoadoutPreview`) fills the screen behind the bars
@@ -156,8 +162,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
     an enemy has us on radar. While the zoom scope or the F3 map hides the ring, `Spotted` stands outside at the bottom right.
   - **Outside:** `Autopilot` and `Vector lock` above, `Cloaked nn%` (red once energy runs out) below. Red arcs point at each
     enemy in sight that has just hit us, fading over 1.5 s, far enough out to clear the texts.
-  - Its size is a setting (GAUGE RING: SMALL / MEDIUM / LARGE); LARGE is the designed one. It hides while the view is turned
-    from the nose. `SystemRing.RingReadout` + `SetMock(readout, scale, hits)` render it standalone (06 — GAME ELEMENTS).
+  - Its size is a setting ("Gauge ring": Small, Medium, Large); Large is the designed one. It hides while the view is turned
+    from the nose. `SystemRing.RingReadout` + `SetMock(readout, scale, hits)` render it standalone in the gallery.
 - **Warnings and notes** (`HudAlerts`) — a missile, a lock on us, leaving the sector, being ejected, a lost contact: the
   most urgent nearest the ring. Also plays the missile and out-of-bounds alarms. A gunner gets
   the warnings of the ship they ride. Answers to a key press go through `HudAlerts.Say`.
@@ -184,56 +190,53 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   equivalent cannot carry.
 - **TurretBarrelView** — the 3D gun at a MANNED turret station (`Node3D`, not a `Control`): the
   hull's common turret GLB (`turret-model`), sized off the hull's model length and the station's
-  `turret-size`, its `team` material tinted with the faction colour (`DesignTokens.Faction`, never
-  the cyan chrome accent), its house and barrels swung onto the gunner's live aim. An
+  `turret-size`, its `team` material tinted with the faction colour (`DesignTokens.Faction`), its house and barrels swung onto the gunner's live aim. An
   unmanned station shows nothing at all.
 - **Cloak shimmer** (`CloakFx`) — how a cloaking ship looks, to EVERY viewer that receives it (fog
   decides whether an enemy is streamed at all — this is only the look). The whole external model goes
   translucent (per-instance `Transparency`, capped so the owner's own chase cam still reads the hull —
   `CloakFx.OwnMaxTransparency` 0.75 vs `OtherMaxTransparency` 0.85 for everyone else), and the hull
   meshes get an additive fresnel rim with slow drifting bands, tinted with the ship's **faction**
-  colour (`DesignTokens.Faction` — same TurretBarrelView rule, never the cyan chrome accent) — a
+  colour (`DesignTokens.Faction`) — a
   cloaked hull reads as bent light, not a faded one. Level 0 puts everything back to opaque. The
   hangar's arsenal previews an equipped cloak the same way: `LoadoutPreview.SetCloakPreview(maxLevel,
   tint)` oscillates the shimmer between visible and the part's own `MaxCloaking` while its row is
   selected.
-- **Crew / turret stations** — `TurretStationRow` (a captain's ▶ TURRET STATIONS row: ◣ tile,
-  seat id + MANNED/OPEN, gun, gunner — selectable into the arsenal frame), `CrewManifestRow`
-  (a gunner's read-only ▶ TURRET MANIFEST row: ◆ pip tile, seat id + gun, YOU / name / OPEN), and
-  `CrewCard` (the CommandSidebar's CREWED SHIPS · TAKE A TURRET card — hull header, `n/N MANNED` /
-  `IN FLIGHT`, one row per station with the `＋ JOIN` / `✕ LEAVE` tag). Station state is always
-  server-owned (`CrewStore`); these never paint an optimistic seat.
-- **Roster primitives** (`RosterCells`) — the small builders every pilot-roster surface composes:
-  `Mono`/`Lbl` cells, `Cell` (proportional column width), `Badge`, `Diamond`, `RowPanel`
-  (hairline row, faction tint + 2px bar for "me"), `HeaderPanel` (4% accent wash), `TabStyle`,
-  `BarPanel`, `PaddedRow`/`Margins`, `Spacer`, `Hairline`, `EmptyNote`, plus the `.With(…)` fluent
-  helper (`UiControlExt`). The Lobby roster and both Scoreboard modes are built from these, so the
-  header and its rows must always be passed the SAME column ratios or the columns won't line up.
-- **Scoreboard** — the two-mode match board (`Scoreboard`): a centred `BracketPanel` LIVE board over
+- **Crew / turret stations** — `TurretStationRow` (a captain's "Turret stations" row: seat, manned or open, gun,
+  gunner; selectable into the arsenal frame), `CrewManifestRow` (a gunner's read-only row: seat and gun, and who has it
+  or that it is open), and `CrewCard` (the CommandSidebar's crewed ships: the hull, how many seats are manned or that
+  it is in flight, one row per station with its join or leave tag). Station state is always server-owned (`CrewStore`);
+  these never paint an optimistic seat.
+- **Roster primitives** (`RosterCells`) — the small builders that both Scoreboard modes are made of: `Mono`/`Lbl` cells,
+  `Cell` (proportional column width), `Badge`, `RowPanel` (a line below, faction tint and bar for "me"),
+  `HeaderPanel`, `TabStyle`, … The header and its rows must be passed the SAME column ratios or the columns won't line
+  up. The `.With(…)` fluent helper (`UiControlExt`) lives there too. New lists use `ListRow`.
+- **Scoreboard** — the two-mode match board (`Scoreboard`): a centred live board over
   the running sector (F5, read-only, `MouseFilter.Ignore` everywhere and it never touches
-  `Input.MouseMode`), and a full-screen POST-MATCH result screen with sortable columns, team-filter
+  `Input.MouseMode`), and a full-screen result screen with sortable columns, team-filter
   cards, the team-summary comparison bars and the Top Gun `AlertBox`. `--ui-open=scoreboard-live` /
   `--ui-open=scoreboard-post` raises a mode for a `--ui-shot` capture of the live game UI.
-- **Game Lobby server-notice strip** — a standing `AlertBox` (Warn tone) in a chrome `BarPanel`, inserted
-  between the status bar and the body (`Lobby.BuildNoticeStrip`), hidden unless the server has a pending
-  auto-update notice to show. No new component — existing parts only.
+- **Find a match** (`MatchBrowser`) — the public list on the left (search, three filters, sortable columns), the picked
+  game's star chart, rules and pilots on the right. The arrow keys move the choice, Enter joins, J joins the best one, C
+  connects to an address.
+- **Match lobby** (`MatchLobby`) — a side on the left and on the right, each with its pilots; between them how the match
+  stands and what it waits for, the chart, and the server's rules, which are only shown. The picked pilot's actions show
+  under the list. The host steps through the maps with Q and E, or picks one in `MapDialog`. Something the server wants
+  everybody to know (an update that is due) is a line of amber text under the chart's heading. While the lobby is up
+  (`Lobby.Active`), the sector map and the marks over the view behind it don't draw.
 - **Collision-fault alerts** — a standing `AlertBox` (Danger tone) wherever a [Collision Model Fault](GLOSSARY.md)
-  must be seen: full-width under the server browser's header (`ServerLobbyOverlay`, the whole ledger, before a
+  must be seen: above the list of games (`ServerLobbyOverlay`, the whole ledger, before a
   join), and top-right on the flight HUD (`Hud`, only what the server fielded in this match) on a `PanelSolid`
   backing — an `AlertBox`'s own 10% wash is unreadable over a sunlit sky. Both poll `CollisionModels.Version`
   and call `Configure` only when it moves. No new component — existing parts only; never clickable.
   `SA_FAULT_COLLISION_MODELS=all` shows both from a dev run.
-- **Backgrounds** — `NebulaBackground` (animated warm/blue gas-cloud fill from the `Nebula.dc.html`
-  spec; a single `canvas_item` shader — drifting screen-blended clouds, Void vignette, star-dot
-  grid, scanlines; `Intensity` 0..1). Use it behind full-screen menu overlays whose backdrop is
-  **not** the live 3D space scene (e.g. the server browser); overlays shown over the running game
-  keep letting the real space show through instead.
-- **Draw helpers** — `UiDraw.Chamfer`/`ChamferPoints`/`TabPoints`/`CornerBrackets`/`Hairline`/`Diamond`.
+- **Backgrounds** — `MenuBackdrop` (the dark background with a few still stars) behind a full-screen menu that has no
+  scene to show, like Find a match. What is shown over the running game lets that shine through instead.
+- **Draw helpers** — `UiDraw`: `Row`, `Frame`, `KeyCap`, `TextMiddle`, `Diamond`, `DrawEdgeArrow`.
 - **Mouse cursor** — `UiCursor.Apply()` (called once at boot) replaces the OS arrow and I-beam
-  with `assets/ui/cursor*.png`: a compact angular Void-filled, cyan-outlined pointer plus a
-  matching I-beam. Art is generated by `tools/cursor-gen/gen_cursor.py` — always
-  regenerate there (then `godot --headless --import`) instead of editing the PNGs; the base
-  accent is used deliberately (chrome is never faction-tinted).
+  with `assets/ui/cursor*.png`: a small angular dark pointer with a pale
+  outline, and a matching I-beam. Art is generated by `tools/cursor-gen/gen_cursor.py` — always regenerate there (then
+  `godot --headless --import`) instead of editing the PNGs.
 
 ## Wiring & gotchas
 
@@ -241,15 +244,14 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   full-screen overlay's root (Lobby, Scoreboard, ConnectLinkModal, ServerLobbyOverlay, Chat). A Theme can't
   live on a `CanvasLayer`, and wrapping the Hud in one extra Control would break the
   `GetNode("../../GameNetClient")` relative lookups in Lobby/Chat — don't do that.
-- **`ChamferButton` draws on top of the stock Button**, so it blanks both the stock styleboxes
-  and the stock label (transparent font colors) and paints its own chamfer + label.
-- **Chamfers are geometry** (an explicit polygon), not a StyleBoxFlat corner radius — keep
-  `CornerRadius = 0`. Hairline styleboxes set `AntiAliasing = false` so 1px edges stay crisp.
+- **`FlatButton` draws on top of the stock Button**, so it blanks both the stock styleboxes
+  and the stock label (transparent font colors) and paints its own.
+- Corners are square: keep `CornerRadius = 0`. Hairline styleboxes set `AntiAliasing = false` so 1px edges stay crisp.
 - **Custom-draw nodes read fonts from `UiFonts`** (not the cascaded Theme) so they render
   standalone and survive a cold import cache.
 - **Per-frame redraw discipline:** call `QueueRedraw()` only on change in gauges/bars/button-glow.
-- **UI scale** (settings VIDEO tab) is the root window's `ContentScaleFactor`, capped so the logical
-  canvas never drops below **1600×900** — lay screens out to fit that. AUTO follows the display's own scale (2 on a
+- **UI scale** (settings, Video) is the root window's `ContentScaleFactor`, capped so the logical
+  canvas never drops below **1600×900** — lay screens out to fit that. Auto follows the display's own scale (2 on a
   Retina display). Size and position from
   `GetViewportRect()` / `GetVisibleRect()` (logical), never `GetWindow().Size` (physical pixels), and
   read captured-mouse aim from `ScreenRelative`, not `Relative`. See GLOSSARY "Display Prefs".
@@ -257,34 +259,27 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   `godot --headless --import` after pulling new fonts. `UiFonts` falls back to the engine font if
   the import cache is cold.
 
-## Game Launcher port (Avalonia)
+## Game Launcher (Avalonia)
 
-The Game Launcher (`launcher/`, see `launcher/README.md`) is a separate Avalonia app that must look like
-the game. It does **not** get its own copy of the design system:
+The Game Launcher (`launcher/`, see `launcher/README.md`) is a separate Avalonia app. **It still has the game's look
+from before issue #180** (cyan, brackets, cut corners): its own colors and sizes in
+`launcher/Core/Theme/DesignTokens.cs`, text styles in `TextStyleTable.cs`, and ports of the old controls in
+`launcher/App/Controls/`. Whether it follows the new look is open (issue #180). For when it does:
 
-- **Tokens are linked, not copied.** `launcher/Core` compiles THIS repo's `client/scripts/ui/DesignTokens.cs`
-  via `<Compile Include … Link>` together with a small `Godot.Color` shim
-  (`launcher/Core/Theme/GodotColorShim.cs`). Consequence for this file's owner: **`DesignTokens.cs` must
-  stay limited to `Color.FromHtml`, `new Color(…)` and consts** — anything Godot-only breaks the launcher
-  build (loudly; extend the shim or move the value). `tests/LauncherTest` guards it.
-- **Text styles** are mirrored as data (`launcher/Core/Theme/TextStyleTable.cs`) and drift-tested against the
-  `TextStyle` switch in `UiKit.cs`. `Sa.Text(…)` is the launcher's `UiKit.MakeLabel`.
-- **Controls are ports with the same numbers** (`launcher/App/Controls/`): `ChamferButton`, `BracketPanel`,
-  `HairlinePanel`, `DiamondDivider`, `ProgressSweepBar`, `StatusPill`, `AlertBox`, plus `Backdrop`
-  (pre-rendered nebula from `tools/launcher-art` + device-pixel scanlines/star dots). When a component's
-  drawing rules change here, change its port too and compare `--launcher-showcase` with `UiShowcase`.
-- **Two forced differences.** Fonts are **static instances** (`tools/font-instancer`: Avalonia ignores
-  variable-font axes, and Saira's default `wght` is 100/Thin). Symbols are **vector icons** (`SaIcon`):
-  Saira has none of ◆ ● ✓ ▸ ✕ ○ ⚠ ⚙ — the game gets them from Godot's fallback fonts, Avalonia would fall
-  back to whatever the OS has.
-- A lint in `tests/LauncherTest` rejects colour literals anywhere in `launcher/App` — same rule as above.
+- Its `DesignTokens.cs` is written against a small `Godot.Color` shim (`GodotColorShim.cs`), so the game's file can be
+  taken over as it is, as long as that stays limited to `Color.FromHtml`, `new Color(…)` and consts.
+- Fonts have to be **static instances** (`tools/font-instancer`: Avalonia ignores variable-font axes, and Saira's default
+  `wght` is 100/Thin). Symbols are **vector icons** (`SaIcon`).
+- A lint in `tests/LauncherTest` rejects colour literals anywhere in `launcher/App`.
 - Screenshots without a display: `StellarLauncher --launcher-showcase --launcher-shot=out.png`, or
   `--launcher-fake=<state>` for any window state (`launcher/App/Views/FakeViews.cs`).
 
 ## Adding / changing a component
 
-1. Read the source spec via the `claude_design` MCP first (don't guess at the visual language).
+1. Look at the drawn design first, if there is one (issue #180).
 2. Add tokens to `DesignTokens`, not inline literals.
 3. New types go in `StellarAllegiance.Ui`, no `[GlobalClass]`/`class_name`.
-4. Add it to `UiShowcase.cs` and verify with `godot --path client res://scenes/UiShowcase.tscn
-   -- --ui-shot=/tmp/ui.png` (one-frame capture), comparing against the spec.
+4. Add it to `UiShowcase.cs` and look at it with `godot --path client res://scenes/UiShowcase.tscn
+   -- --ui-shot=/tmp/ui.png` (`--ui-open=lobby`, `browser`, `maps`, … opens a screen over the gallery).
+5. Work the real screen with `--ui-do="press Join this side; key Enter; type hello; shot /tmp/a.png; quit"` (after
+   `--`): it sends real input events, also without a window. The steps are in `UiScript.cs`.

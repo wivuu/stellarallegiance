@@ -133,9 +133,9 @@ public partial class WeaponsPanel : Control
             int packs = (ammo + perPack - 1) / perPack; // those that still hold a charge
             string count = perPack > 1 && packs > 1 ? $"{ammo} in {packs} packs" : $"{ammo}";
             _rows.Add(
-                ammo == 0 ? new(key, live.Name, "", "Empty", DesignTokens.HudDim)
-                : load < 1f ? new(key, live.Name, count, WaitLabel(live), DesignTokens.HudAttention, load)
-                : new(key, live.Name, count, "Ready", DesignTokens.HudDim)
+                ammo == 0 ? new(key, live.Name, "", "Empty", DesignTokens.Text2)
+                : load < 1f ? new(key, live.Name, count, WaitLabel(live), DesignTokens.Warn, load)
+                : new(key, live.Name, count, "Ready", DesignTokens.Text2)
             );
         }
     }
@@ -144,18 +144,18 @@ public partial class WeaponsPanel : Control
     private void DrawRow(Vector2 end, in Row row)
     {
         float left = end.X - HudLayout.WeaponsWidth;
-        HudDraw.Text(this, new Vector2(left, end.Y), row.Key, DesignTokens.HudDim, HudDraw.SmallSize);
+        HudDraw.Text(this, new Vector2(left, end.Y), row.Key, DesignTokens.Text2, HudDraw.SmallSize);
         float countEnd = end.X - StateW;
         float countW =
             row.Count.Length > 0
-                ? HudDraw.Text(this, new(countEnd, end.Y), row.Count, DesignTokens.HudText, align: HorizontalAlignment.Right)
+                ? HudDraw.Text(this, new(countEnd, end.Y), row.Count, DesignTokens.TextHi, align: HorizontalAlignment.Right)
                 : 0f;
-        string name = TargetPane.Fit(UiFonts.Hud, row.Name, HudDraw.TextSize, countEnd - countW - 10f - (left + KeyW));
+        string name = TargetPane.Fit(UiFonts.Regular, row.Name, HudDraw.TextSize, countEnd - countW - 10f - (left + KeyW));
         HudDraw.Text(
             this,
             new Vector2(left + KeyW, end.Y),
             name,
-            row.State == "Empty" ? DesignTokens.HudDim : DesignTokens.HudText
+            row.State == "Empty" ? DesignTokens.Text2 : DesignTokens.TextHi
         );
         HudDraw.Text(this, end, row.State, row.Tone, align: HorizontalAlignment.Right);
         if (row.Bar is { } bar)
@@ -174,11 +174,11 @@ public partial class WeaponsPanel : Control
             // While the next round comes out of the rack the tube is empty, so even a finished lock can't launch.
             float load = LoadFrac(w, _net.LocalMissileLoadTick);
             _rows.Add(
-                ammo == 0 ? new(key, w.Name, count, "Empty", DesignTokens.HudDim)
-                : load < 1f ? new(key, w.Name, count, WaitLabel(w), DesignTokens.HudAttention, load)
-                : locked ? new(key, w.Name, count, "Locked", HudDraw.Pulse(DesignTokens.HudAttention))
-                : progress > 0 ? new(key, w.Name, count, $"Locking {progress}%", DesignTokens.HudAttention, progress / 100f)
-                : new(key, w.Name, count, "Ready", DesignTokens.HudDim)
+                ammo == 0 ? new(key, w.Name, count, "Empty", DesignTokens.Text2)
+                : load < 1f ? new(key, w.Name, count, WaitLabel(w), DesignTokens.Warn, load)
+                : locked ? new(key, w.Name, count, "Locked", HudDraw.Pulse(DesignTokens.Warn))
+                : progress > 0 ? new(key, w.Name, count, $"Locking {progress}%", DesignTokens.Warn, progress / 100f)
+                : new(key, w.Name, count, "Ready", DesignTokens.Text2)
             );
             return;
         }
@@ -190,12 +190,12 @@ public partial class WeaponsPanel : Control
         _rows.Add(
             local.GateBlockFor(w) switch
             {
-                GateBlock.NoEnergy => new(key, w.Name, "", "No energy", DesignTokens.HudDanger),
-                GateBlock.NoAmmo => new(key, w.Name, "", "No ammo", DesignTokens.HudDanger),
-                GateBlock.Loading => new(key, w.Name, "", "Loading", DesignTokens.HudAttention),
+                GateBlock.NoEnergy => new(key, w.Name, "", "No energy", DesignTokens.Danger),
+                GateBlock.NoAmmo => new(key, w.Name, "", "No ammo", DesignTokens.Danger),
+                GateBlock.Loading => new(key, w.Name, "", "Loading", DesignTokens.Warn),
                 _ => cycling
-                    ? new(key, w.Name, "", "Cycling", DesignTokens.HudDim, ready)
-                    : new(key, w.Name, "", "Ready", DesignTokens.HudDim),
+                    ? new(key, w.Name, "", "Cycling", DesignTokens.Text2, ready)
+                    : new(key, w.Name, "", "Ready", DesignTokens.Text2),
             }
         );
     }
@@ -210,10 +210,10 @@ public partial class WeaponsPanel : Control
             _ => $"{local.Ammo} and {local.AmmoPacks} packs",
         };
         _rows.Add(
-            local.AmmoLoading ? new("", "Ammo", count, "Loading", DesignTokens.HudAttention, local.AmmoLoadFrac)
-            : local.Ammo > 0 ? new("", "Ammo", count, "Ready", DesignTokens.HudDim)
-            : local.AmmoPacks > 0 ? new("", "Ammo", count, "No ammo", DesignTokens.HudDanger)
-            : new("", "Ammo", "", "Empty", DesignTokens.HudDim)
+            local.AmmoLoading ? new("", "Ammo", count, "Loading", DesignTokens.Warn, local.AmmoLoadFrac)
+            : local.Ammo > 0 ? new("", "Ammo", count, "Ready", DesignTokens.Text2)
+            : local.AmmoPacks > 0 ? new("", "Ammo", count, "No ammo", DesignTokens.Danger)
+            : new("", "Ammo", "", "Empty", DesignTokens.Text2)
         );
     }
 
@@ -238,7 +238,7 @@ public partial class WeaponsPanel : Control
                     _ => "Part",
                 };
             string state = i == 0 && cap > 0 ? $"Hold {Mathf.Min(hold.Count, cap)} of {cap}" : "In the hold";
-            _rows.Add(new("", name, kind == 0 ? "" : $"{count}", state, DesignTokens.HudDim));
+            _rows.Add(new("", name, kind == 0 ? "" : $"{count}", state, DesignTokens.Text2));
         }
     }
 

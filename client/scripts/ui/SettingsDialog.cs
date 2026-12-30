@@ -4,10 +4,10 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// The settings modal (the Claude Design "CONFIGURATION / SETTINGS" mockup): dim scrim,
-// centred 1080×840 bracket panel, header with an ✕ close, a left tab rail
+// The settings modal (the Claude Design "Configuration / Settings" mockup): dim scrim,
+// centred 1080×840 SoftPanel, header with an ✕ close, a left tab rail
 // (VIDEO / AUDIO / CONTROLS / PILOT) beside the scrollable content, and a footer bar with
-// RESTORE DEFAULTS · CANCEL · DONE. Opened from the screen gears, the escape menu, or the
+// Restore defaults · CANCEL · DONE. Opened from the screen gears, the escape menu, or the
 // showcase; it mounts last on ModalHost's shared layer, so it draws and receives input
 // above any EscapeMenu still open underneath.
 //
@@ -15,7 +15,7 @@ namespace StellarAllegiance.Ui;
 // audible live, sensitivity is feelable), and a snapshot taken on open makes it revertable —
 // CANCEL / ✕ / Esc re-apply the snapshot through the same setters (display values only where they
 // changed — a fullscreen transition is slow and visible). DONE just commits the pending callsign
-// text and closes. RESTORE DEFAULTS resets video + audio + controls (never the callsign) and stays
+// text and closes. Restore defaults resets video + audio + controls (never the callsign) and stays
 // revertable by CANCEL, whose snapshot predates it.
 public partial class SettingsDialog : Control
 {
@@ -51,7 +51,7 @@ public partial class SettingsDialog : Control
     private float _deadzoneSnapshot;
     private string _nameSnapshot = "";
 
-    // Live control refs so RESTORE DEFAULTS can drive what's on screen (their change
+    // Live control refs so Restore defaults can drive what's on screen (their change
     // handlers write through to UserPrefs, so control state and prefs never diverge).
     private SegmentedRow _modeRow = null!;
     private SegmentedRow _vsyncRow = null!;
@@ -185,7 +185,7 @@ public partial class SettingsDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var panel = new BracketPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(1080, 840) };
+        var panel = new SoftPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(1080, 840) };
         center.AddChild(panel);
 
         var col = new VBoxContainer();
@@ -207,8 +207,8 @@ public partial class SettingsDialog : Control
 
         var titles = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         titles.AddThemeConstantOverride("separation", 2);
-        titles.AddChild(UiKit.MakeLabel("CONFIGURATION", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        titles.AddChild(UiKit.MakeLabel("SETTINGS", UiKit.TextStyle.Title));
+        titles.AddChild(UiKit.MakeLabel("Configuration", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        titles.AddChild(UiKit.MakeLabel("Settings", UiKit.TextStyle.Title));
         header.AddChild(titles);
 
         var close = UiKit.MakeButton("✕", Cancel, ButtonVariant.Icon);
@@ -247,10 +247,10 @@ public partial class SettingsDialog : Control
         var host = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         pad.AddChild(host);
 
-        AddTab(rail, host, "VIDEO", BuildVideoPage());
-        AddTab(rail, host, "AUDIO", BuildAudioPage());
-        AddTab(rail, host, "CONTROLS", BuildControlsPage());
-        AddTab(rail, host, "PILOT", BuildPilotPage());
+        AddTab(rail, host, "Video", BuildVideoPage());
+        AddTab(rail, host, "Audio", BuildAudioPage());
+        AddTab(rail, host, "Controls", BuildControlsPage());
+        AddTab(rail, host, "Pilot", BuildPilotPage());
 
         // Which build this is, pinned to the foot of the rail — the one place a player can read it off
         // for a bug report. Inset to line up with the tab titles.
@@ -297,10 +297,10 @@ public partial class SettingsDialog : Control
         row.AddThemeConstantOverride("separation", 10);
         footer.AddChild(row);
 
-        row.AddChild(UiKit.MakeButton("↺ RESTORE DEFAULTS", RestoreDefaults, ButtonVariant.Ghost));
+        row.AddChild(UiKit.MakeButton("Restore defaults", RestoreDefaults, ButtonVariant.Ghost));
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        row.AddChild(UiKit.MakeButton("CANCEL", Cancel, ButtonVariant.Secondary));
-        row.AddChild(UiKit.MakeButton("DONE", Done, ButtonVariant.Primary));
+        row.AddChild(UiKit.MakeButton("Cancel", Cancel, ButtonVariant.Secondary));
+        row.AddChild(UiKit.MakeButton("Done", Done, ButtonVariant.Primary));
     }
 
     // ---- Tab pages -----------------------------------------------------------
@@ -316,22 +316,22 @@ public partial class SettingsDialog : Control
         grid.AddThemeConstantOverride("v_separation", 20);
         page.AddChild(grid);
 
-        _modeRow = MakeVideoSegmented(["WINDOWED", "BORDERLESS", "FULLSCREEN"], (int)UserPrefs.CurrentDisplayMode, i =>
+        _modeRow = MakeVideoSegmented(["Windowed", "Borderless", "Fullscreen"], (int)UserPrefs.CurrentDisplayMode, i =>
             UserPrefs.SetDisplayMode((UserPrefs.DisplayMode)i)
         );
-        AddVideoRow(grid, "WINDOW MODE", MakeSubCaption("desktop resolution"), _modeRow);
+        AddVideoRow(grid, "Window mode", MakeSubCaption("Desktop resolution"), _modeRow);
 
-        _vsyncRow = MakeVideoSegmented(["OFF", "ON", "ADAPTIVE"], (int)UserPrefs.Vsync, i =>
+        _vsyncRow = MakeVideoSegmented(["Off", "On", "Adaptive"], (int)UserPrefs.Vsync, i =>
             UserPrefs.SetVsync((UserPrefs.VsyncMode)i)
         );
-        AddVideoRow(grid, "VSYNC", MakeSubCaption("sync to the display"), _vsyncRow);
+        AddVideoRow(grid, "VSync", MakeSubCaption("Sync to the display"), _vsyncRow);
 
         _fpsRow = MakeVideoSegmented(
-            Array.ConvertAll(UserPrefs.MaxFpsOptions, f => f == 0 ? "OFF" : f.ToString()),
+            Array.ConvertAll(UserPrefs.MaxFpsOptions, f => f == 0 ? "Off" : f.ToString()),
             Array.IndexOf(UserPrefs.MaxFpsOptions, UserPrefs.MaxFps),
             i => UserPrefs.SetMaxFps(UserPrefs.MaxFpsOptions[i])
         );
-        AddVideoRow(grid, "MAX FPS", MakeSubCaption("GPU cap with vsync off"), _fpsRow);
+        AddVideoRow(grid, "Max FPS", MakeSubCaption("GPU cap with VSync off"), _fpsRow);
 
         // Percent units so the slider steps land on whole 5% values.
         var renderRow = UiKit.MakeSliderRow(
@@ -345,31 +345,31 @@ public partial class SettingsDialog : Control
             format: v => $"{v:0}%"
         );
         _renderSlider = FindSlider(renderRow);
-        AddVideoRow(grid, "RENDER SCALE", MakeSubCaption("3D only · UI stays sharp"), renderRow);
+        AddVideoRow(grid, "Render scale", MakeSubCaption("3D only, UI stays sharp"), renderRow);
 
-        _aaRow = MakeVideoSegmented(["OFF", "2× MSAA", "4× MSAA"], (int)UserPrefs.AntiAliasing, i =>
+        _aaRow = MakeVideoSegmented(["Off", "2× MSAA", "4× MSAA"], (int)UserPrefs.AntiAliasing, i =>
             UserPrefs.SetAntiAliasing((UserPrefs.AntiAliasingMode)i)
         );
-        AddVideoRow(grid, "ANTI-ALIASING", MakeSubCaption("smooths 3D edges"), _aaRow);
+        AddVideoRow(grid, "Anti-aliasing", MakeSubCaption("Smooths 3D edges"), _aaRow);
 
-        _nebulaRow = MakeVideoSegmented(["LOW", "MEDIUM", "HIGH"], (int)UserPrefs.NebulaDetail, i =>
+        _nebulaRow = MakeVideoSegmented(["Low", "Medium", "High"], (int)UserPrefs.NebulaDetail, i =>
             UserPrefs.SetNebulaDetail((UserPrefs.NebulaDetailLevel)i)
         );
-        AddVideoRow(grid, "NEBULA DETAIL", MakeSubCaption("lower loads faster after joining"), _nebulaRow);
+        AddVideoRow(grid, "Nebula detail", MakeSubCaption("Lower loads faster after joining"), _nebulaRow);
 
-        _jumpRow = MakeVideoSegmented(["OFF", "ON"], UserPrefs.JumpDistortion ? 1 : 0, i =>
+        _jumpRow = MakeVideoSegmented(["Off", "On"], UserPrefs.JumpDistortion ? 1 : 0, i =>
             UserPrefs.SetJumpDistortion(i == 1)
         );
-        AddVideoRow(grid, "JUMP DISTORTION", MakeSubCaption("bends the view in a ripcord"), _jumpRow);
+        AddVideoRow(grid, "Jump distortion", MakeSubCaption("Bends the view in a ripcord"), _jumpRow);
 
-        _ringRow = MakeVideoSegmented(["SMALL", "MEDIUM", "LARGE"], (int)UserPrefs.GaugeRing, i =>
+        _ringRow = MakeVideoSegmented(["Small", "Medium", "Large"], (int)UserPrefs.GaugeRing, i =>
             UserPrefs.SetGaugeRing((UserPrefs.GaugeRingSize)i)
         );
-        AddVideoRow(grid, "GAUGE RING", MakeSubCaption("around the crosshair"), _ringRow);
+        AddVideoRow(grid, "Gauge ring", MakeSubCaption("Around the crosshair"), _ringRow);
 
         // Discrete steps, not a slider: rescaling the UI mid-drag would move the slider under the cursor.
         _uiScaleRow = MakeVideoSegmented(
-            Array.ConvertAll(UserPrefs.UiScaleOptions, s => s <= 0f ? "AUTO" : Pct(s)),
+            Array.ConvertAll(UserPrefs.UiScaleOptions, s => s <= 0f ? "Auto" : Pct(s)),
             Array.FindIndex(UserPrefs.UiScaleOptions, s => Mathf.IsEqualApprox(s, UserPrefs.UiScale)),
             i =>
             {
@@ -378,7 +378,7 @@ public partial class SettingsDialog : Control
             }
         );
         _uiScaleNote = MakeSubCaption("");
-        AddVideoRow(grid, "UI SCALE", _uiScaleNote, _uiScaleRow);
+        AddVideoRow(grid, "UI scale", _uiScaleNote, _uiScaleRow);
         RefreshUiScaleNote();
 
         return page;
@@ -416,9 +416,9 @@ public partial class SettingsDialog : Control
         float applied = UserPrefs.AppliedUiScale;
         bool capped = pref > 0f && applied < pref - 0.001f;
         _uiScaleNote.Text =
-            pref <= 0f ? $"auto · {Pct(applied)} for this window"
-            : capped ? $"window caps it at {Pct(applied)}"
-            : "menus and HUD";
+            pref <= 0f ? $"Auto, {Pct(applied)} for this window"
+            : capped ? $"Window caps it at {Pct(applied)}"
+            : "Menus and HUD";
         _uiScaleNote.AddThemeColorOverride("font_color", capped ? DesignTokens.Warn : DesignTokens.TextDim);
     }
 
@@ -429,7 +429,7 @@ public partial class SettingsDialog : Control
         var page = MakePage();
         foreach (string bus in UserPrefs.AudioBuses)
         {
-            var row = UiKit.MakeSliderRow(bus.ToUpperInvariant(), 0, 1, 0.01, UserPrefs.GetBusVolume(bus), v =>
+            var row = UiKit.MakeSliderRow(bus, 0, 1, 0.01, UserPrefs.GetBusVolume(bus), v =>
                 UserPrefs.SetBusVolume(bus, (float)v)
             );
             _busSliders[bus] = FindSlider(row);
@@ -443,7 +443,7 @@ public partial class SettingsDialog : Control
         var page = MakePage();
 
         var sensRow = UiKit.MakeSliderRow(
-            "SENSITIVITY",
+            "Sensitivity",
             0.1,
             3.0,
             0.05,
@@ -455,21 +455,21 @@ public partial class SettingsDialog : Control
         _sensSlider = FindSlider(sensRow);
         page.AddChild(sensRow);
 
-        _invert = AddToggle("INVERT Y-AXIS", "mouse pitch", UserPrefs.MouseInvertY, UserPrefs.SetMouseInvertY);
+        _invert = AddToggle("Invert Y-axis", "Mouse pitch", UserPrefs.MouseInvertY, UserPrefs.SetMouseInvertY);
         _stickHold = AddToggle(
-            "HOLD MOUSE STICK",
-            "the stick stays where you leave it instead of centering, as in Allegiance",
+            "Hold mouse stick",
+            "The stick stays where you leave it instead of centering, as in Allegiance",
             UserPrefs.StickHold,
             UserPrefs.SetStickHold
         );
         _stickCurve = AddToggle(
-            "FINE CENTER",
-            "gentler response near the center, for mouse and gamepad",
+            "Fine center",
+            "Gentler response near the center, for mouse and gamepad",
             UserPrefs.StickCurve,
             UserPrefs.SetStickCurve
         );
         var deadzoneRow = UiKit.MakeSliderRow(
-            "GAMEPAD DEAD ZONE",
+            "Gamepad dead zone",
             0.02,
             0.5,
             0.01,
@@ -480,15 +480,15 @@ public partial class SettingsDialog : Control
         );
         _deadzoneSlider = FindSlider(deadzoneRow);
         page.AddChild(deadzoneRow);
-        _rumble = AddToggle("GAMEPAD RUMBLE", "hits and afterburner", UserPrefs.Rumble, UserPrefs.SetRumble);
+        _rumble = AddToggle("Gamepad rumble", "Hits and afterburner", UserPrefs.Rumble, UserPrefs.SetRumble);
 
         // Key bindings — one KeybindRow per rebindable InputMap action, grouped by category. Click a
-        // row's button to rebind; RESTORE DEFAULTS / CANCEL cover these alongside the mouse controls.
-        page.AddChild(new DiamondDivider());
-        page.AddChild(UiKit.MakeLabel("KEY BINDINGS", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        // row's button to rebind; Restore defaults / CANCEL cover these alongside the mouse controls.
+        page.AddChild(new LineDivider());
+        page.AddChild(UiKit.MakeLabel("Key bindings", UiKit.TextStyle.Label, DesignTokens.TextDim));
         page.AddChild(
             UiKit.MakeLabel(
-                "Click a control to rebind it — key, mouse button, or gamepad.",
+                "Click a control to rebind it: key, mouse button, or gamepad.",
                 UiKit.TextStyle.Data,
                 DesignTokens.TextDim
             )
@@ -496,16 +496,16 @@ public partial class SettingsDialog : Control
         var presets = new HBoxContainer();
         presets.AddThemeConstantOverride("separation", 10);
         presets.AddChild(
-            UiKit.MakeButton("STANDARD KEYS", () => ApplyKeys(InputBindings.ResetAll), ButtonVariant.Secondary)
+            UiKit.MakeButton("Standard keys", () => ApplyKeys(InputBindings.ResetAll), ButtonVariant.Secondary)
         );
         presets.AddChild(
-            UiKit.MakeButton("ALLEGIANCE KEYS", () => ApplyKeys(InputBindings.ApplyAllegianceKeys), ButtonVariant.Secondary)
+            UiKit.MakeButton("Allegiance keys", () => ApplyKeys(InputBindings.ApplyAllegianceKeys), ButtonVariant.Secondary)
         );
         page.AddChild(presets);
-        AddBindGroup(page, "FLIGHT", InputBindings.Category.Flight);
-        AddBindGroup(page, "COMBAT", InputBindings.Category.Combat);
-        AddBindGroup(page, "TARGETING", InputBindings.Category.Targeting);
-        AddBindGroup(page, "VIEW", InputBindings.Category.View);
+        AddBindGroup(page, "Flight", InputBindings.Category.Flight);
+        AddBindGroup(page, "Combat", InputBindings.Category.Combat);
+        AddBindGroup(page, "Targeting", InputBindings.Category.Targeting);
+        AddBindGroup(page, "View", InputBindings.Category.View);
 
         return page;
 
@@ -540,7 +540,7 @@ public partial class SettingsDialog : Control
 
     private void AddBindGroup(Control page, string title, InputBindings.Category cat)
     {
-        var panel = new HairlinePanel { Title = title };
+        var panel = new SectionPanel { Title = title };
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 6);
         foreach (InputBindings.Action a in InputBindings.All)
@@ -569,16 +569,16 @@ public partial class SettingsDialog : Control
         // Anonymous: unchanged — a free-typed callsign that only goes out in MsgHello.
         bool signedIn = AuthSession.Instance?.IsSignedIn ?? false;
 
-        group.AddChild(UiKit.MakeLabel("CALLSIGN", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        group.AddChild(UiKit.MakeLabel("Callsign", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _callsign = new LineEdit
         {
             Text = signedIn ? AuthSession.Instance!.DisplayName : UserPrefs.PilotName,
-            PlaceholderText = "your callsign",
+            PlaceholderText = "Your callsign",
             MaxLength = UserPrefs.MaxNameLength,
             CustomMinimumSize = new Vector2(240, 34),
             Editable = !signedIn,
         };
-        _callsign.AddThemeFontOverride("font", UiFonts.Mono);
+        _callsign.AddThemeFontOverride("font", UiFonts.Regular);
         _callsign.AddThemeFontSizeOverride("font_size", 15);
         if (!signedIn)
         {
@@ -590,15 +590,13 @@ public partial class SettingsDialog : Control
         if (signedIn)
         {
             // The account page owns the name (PATCH /api/me), linked logins and sign-out.
-            var open = UiKit.MakeButton("OPEN ACCOUNT", () => AccountDialog.Open(this), ButtonVariant.Secondary);
+            var open = UiKit.MakeButton("Open account", () => AccountDialog.Open(this), ButtonVariant.Secondary);
             open.CustomMinimumSize = new Vector2(240, 38);
             group.AddChild(open);
         }
         group.AddChild(
             UiKit.MakeLabel(
-                signedIn
-                    ? "Your lobby account name — change it on the account page."
-                    : "Takes effect next time you connect.",
+                signedIn ? "Your lobby account name. Change it on the account page." : "Takes effect next time you connect.",
                 UiKit.TextStyle.Data,
                 DesignTokens.TextDim
             )
@@ -730,7 +728,7 @@ public partial class SettingsDialog : Control
     // ---- Tab rail --------------------------------------------------------------
 
     // One rail entry, drawn custom (like ServerLobbyOverlay.ServerRow) so the active state
-    // matches the mockup: a 3px accent bar + faint accent fill + "▸ "-prefixed bright text.
+    // matches the mockup: a 3px accent bar + faint accent fill + bright text.
     // Fonts come from UiFonts, not the Theme — custom-draw nodes don't get the cascade.
     private sealed partial class RailTab : Button
     {
@@ -764,21 +762,21 @@ public partial class SettingsDialog : Control
             var r = new Rect2(Vector2.Zero, Size);
             if (_selected)
             {
-                DrawRect(r, new Color(DesignTokens.TeamAccent, 0.10f), filled: true);
-                DrawRect(new Rect2(0, 0, 3, Size.Y), DesignTokens.TeamAccent, filled: true);
+                DrawRect(r, new Color(DesignTokens.Accent, 0.10f), filled: true);
+                DrawRect(new Rect2(0, 0, 3, Size.Y), DesignTokens.Accent, filled: true);
             }
             else if (IsHovered())
             {
-                DrawRect(r, new Color(DesignTokens.TeamAccent, 0.05f), filled: true);
+                DrawRect(r, new Color(DesignTokens.Accent, 0.05f), filled: true);
             }
 
-            Font f = UiFonts.SairaLabel;
+            Font f = UiFonts.Regular;
             int fs = DesignTokens.LabelSize;
             float baseline = (Size.Y - (f.GetAscent(fs) + f.GetDescent(fs))) * 0.5f + f.GetAscent(fs);
             DrawString(
                 f,
                 new Vector2(14, Mathf.Round(baseline)),
-                _selected ? "▸ " + Title : Title,
+                Title,
                 HorizontalAlignment.Left,
                 -1,
                 fs,

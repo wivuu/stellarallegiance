@@ -1665,7 +1665,7 @@ string[] equipDevIds =
 Check(
     equipDevs.Select(d => d.Id).SequenceEqual(equipDevIds)
         && equipDevs.All(d =>
-            d.Group == "EQUIPMENT"
+            d.Group == "Equipment"
             && d.TechOnly
             && d.BuildTimeSeconds * 5 == d.Price
             && d.Price == (d.Id.StartsWith("dev-lrg-") ? 225 : 150)

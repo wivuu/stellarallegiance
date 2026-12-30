@@ -36,7 +36,7 @@ public partial class AccountDialog : Control
     private LineEdit _nameEdit = null!;
     private Label _nameStatus = null!;
     private VBoxContainer _logins = null!;
-    private ChamferButton _save = null!;
+    private FlatButton _save = null!;
     private PlayerProfileDto? _profile;
     private bool _closing;
 
@@ -89,7 +89,7 @@ public partial class AccountDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var panel = new BracketPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(500, 0) };
+        var panel = new SoftPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(500, 0) };
         center.AddChild(panel);
 
         _col = new VBoxContainer();
@@ -97,8 +97,8 @@ public partial class AccountDialog : Control
         panel.AddChild(_col);
 
         bool signedIn = AuthSession.Instance?.IsSignedIn ?? false;
-        _col.AddChild(UiKit.MakeLabel("PUBLIC LOBBY", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        _title = UiKit.MakeLabel(signedIn ? AuthSession.Instance!.DisplayName : "ACCOUNT", UiKit.TextStyle.Title);
+        _col.AddChild(UiKit.MakeLabel("Public lobby", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        _title = UiKit.MakeLabel(signedIn ? AuthSession.Instance!.DisplayName : "Account", UiKit.TextStyle.Title);
         _title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _col.AddChild(_title);
 
@@ -113,7 +113,7 @@ public partial class AccountDialog : Control
             body.CustomMinimumSize = new Vector2(460, 0);
             _col.AddChild(body);
             var signIn = UiKit.MakeButton(
-                "SIGN IN",
+                "Sign in",
                 () =>
                 {
                     Close();
@@ -123,8 +123,8 @@ public partial class AccountDialog : Control
             );
             signIn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _col.AddChild(signIn);
-            _col.AddChild(new DiamondDivider());
-            var close = UiKit.MakeButton("CLOSE", Close, ButtonVariant.Ghost);
+            _col.AddChild(new LineDivider());
+            var close = UiKit.MakeButton("Close", Close, ButtonVariant.Ghost);
             close.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _col.AddChild(close);
             return;
@@ -134,7 +134,7 @@ public partial class AccountDialog : Control
         _col.AddChild(_career);
 
         // Display name (lobby-owned; unique, 3–24, case-insensitive).
-        _col.AddChild(UiKit.MakeLabel("DISPLAY NAME", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        _col.AddChild(UiKit.MakeLabel("Display name", UiKit.TextStyle.Label, DesignTokens.TextDim));
         var nameRow = new HBoxContainer();
         nameRow.AddThemeConstantOverride("separation", 10);
         _col.AddChild(nameRow);
@@ -146,11 +146,11 @@ public partial class AccountDialog : Control
             CustomMinimumSize = new Vector2(0, 36),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        _nameEdit.AddThemeFontOverride("font", UiFonts.Mono);
+        _nameEdit.AddThemeFontOverride("font", UiFonts.Regular);
         _nameEdit.AddThemeFontSizeOverride("font_size", 15);
         _nameEdit.TextSubmitted += _ => SaveName();
         nameRow.AddChild(_nameEdit);
-        _save = UiKit.MakeButton("SAVE", SaveName, ButtonVariant.Primary);
+        _save = UiKit.MakeButton("Save", SaveName, ButtonVariant.Primary);
         nameRow.AddChild(_save);
         _nameStatus = UiKit.MakeLabel(
             "Shown on every listing, roster and ladder. Matches already played keep the old name.",
@@ -160,7 +160,7 @@ public partial class AccountDialog : Control
         _nameStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _col.AddChild(_nameStatus);
 
-        _col.AddChild(UiKit.MakeLabel("LINKED LOGINS", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        _col.AddChild(UiKit.MakeLabel("Linked logins", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _logins = new VBoxContainer();
         _logins.AddThemeConstantOverride("separation", 4);
         _col.AddChild(_logins);
@@ -170,16 +170,16 @@ public partial class AccountDialog : Control
         row.AddThemeConstantOverride("separation", 10);
         _col.AddChild(row);
         var manage = UiKit.MakeButton(
-            "MANAGE IN BROWSER",
+            "Manage in browser",
             () => OS.ShellOpen($"{AuthSession.Instance!.LobbyBase}/me"),
             ButtonVariant.Secondary
         );
         manage.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(manage);
-        row.AddChild(UiKit.MakeButton("SIGN OUT", SignOut, ButtonVariant.Danger));
+        row.AddChild(UiKit.MakeButton("Sign out", SignOut, ButtonVariant.Danger));
 
-        _col.AddChild(new DiamondDivider());
-        var closeBtn = UiKit.MakeButton("CLOSE", Close, ButtonVariant.Ghost);
+        _col.AddChild(new LineDivider());
+        var closeBtn = UiKit.MakeButton("Close", Close, ButtonVariant.Ghost);
         closeBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _col.AddChild(closeBtn);
     }
@@ -201,7 +201,7 @@ public partial class AccountDialog : Control
             using var resp = await Http.SendAsync(req);
             if (!resp.IsSuccessStatusCode)
             {
-                CallDeferred(nameof(ApplyProfileError), $"profile unavailable ({(int)resp.StatusCode})");
+                CallDeferred(nameof(ApplyProfileError), $"Profile unavailable ({(int)resp.StatusCode})");
                 return;
             }
             _profile = await resp.Content.ReadFromJsonAsync<PlayerProfileDto>(JsonOpts);
@@ -220,14 +220,14 @@ public partial class AccountDialog : Control
         var p = _profile;
         _title.Text = p.DisplayName;
         _career.Text =
-            $"{p.MatchesPlayed} RANKED MATCHES · {p.Wins}W {p.Losses}L · {p.Kills}K {p.Deaths}D {p.Ejects}EJ · {p.Points} PTS"
-            + (p.IsAdmin ? " · ADMIN" : "");
+            $"{p.MatchesPlayed} ranked matches, {p.Wins}W {p.Losses}L, {p.Kills}K {p.Deaths}D {p.Ejects}Ej, {p.Points} points"
+            + (p.IsAdmin ? ", admin" : "");
         foreach (var child in _logins.GetChildren())
             child.QueueFree();
         if (p.Logins.Length == 0)
             _logins.AddChild(
                 UiKit.MakeLabel(
-                    "Passkey-only account — add a provider in the browser.",
+                    "Passkey-only account. Add a provider in the browser.",
                     UiKit.TextStyle.Data,
                     DesignTokens.TextDim
                 )
@@ -236,13 +236,16 @@ public partial class AccountDialog : Control
             _logins.AddChild(
                 UiKit.MakeLabel(
                     string.IsNullOrEmpty(l.DisplayName)
-                        ? l.Provider.ToUpperInvariant()
-                        : $"{l.Provider.ToUpperInvariant()} · {l.DisplayName}",
+                        ? ProviderName(l.Provider)
+                        : $"{ProviderName(l.Provider)}, {l.DisplayName}",
                     UiKit.TextStyle.Data,
                     DesignTokens.TextHi
                 )
             );
     }
+
+    private static string ProviderName(string provider) =>
+        provider.Length == 0 ? provider : char.ToUpperInvariant(provider[0]) + provider[1..];
 
     private void ApplyProfileError(string message)
     {
@@ -302,7 +305,7 @@ public partial class AccountDialog : Control
                 HttpStatusCode.Conflict => "That display name is taken.",
                 HttpStatusCode.BadRequest =>
                     $"Display name must be {LobbyLimits.DisplayNameMin}–{LobbyLimits.DisplayNameMax} characters.",
-                HttpStatusCode.Unauthorized => "Session expired — sign in again.",
+                HttpStatusCode.Unauthorized => "Session expired. Sign in again.",
                 _ => $"Rename failed ({(int)resp.StatusCode}).",
             };
             CallDeferred(nameof(ApplySaveResult), false, detail);

@@ -346,7 +346,7 @@ public partial class TargetPane : Control
     private static Color IdentityColor(in Focus f) =>
         f.Kind != TargetKind.Rock ? DesignTokens.FactionText(f.Team)
         : TargetMarkers.IsSpecialRock(f.Rock!.RockClass) ? MarkerDraw.RockGlyphColor(f.Rock.RockClass)
-        : DesignTokens.HudDim;
+        : DesignTokens.Text2;
 
     public override void _Draw()
     {
@@ -376,7 +376,7 @@ public partial class TargetPane : Control
         if (t.MaxHealth > 0f)
             DrawCondition(at, t.Health / t.MaxHealth, t.MaxShield > 0f ? t.Shield / t.MaxShield : null);
         else
-            Left(at, FirstY, "Waiting for ship data", DesignTokens.HudDim);
+            Left(at, FirstY, "Waiting for ship data", DesignTokens.Text2);
 
         Vector3 toMe = me.Origin - t.GlobalPosition;
         if (toMe.LengthSquared() > 1e-6f)
@@ -387,19 +387,19 @@ public partial class TargetPane : Control
                 deg <= 45f ? "Nose on"
                 : deg >= 135f ? "Tail on"
                 : "Side on";
-            Right(at, StatusY, $"{side} {deg:0}°", DesignTokens.HudDim);
+            Right(at, StatusY, $"{side} {deg:0}°", DesignTokens.Text2);
         }
-        LeftReading(at, SecondY, $"{t.Velocity.Length():0} u/s", "Speed", DesignTokens.HudDim);
+        LeftReading(at, SecondY, $"{t.Velocity.Length():0} u/s", "Speed", DesignTokens.Text2);
         float? range = DrawRange(at, t.GlobalPosition, t.Velocity, me, surface: null);
 
         // A gunner has no launcher, and the server takes no lock on a friend (TargetMarkers.WireLockId).
         if (enemy && !(me.Pilot is not null && DrawLock(at)))
         {
             if (me.Gun is not null && range <= me.AimRange)
-                Left(at, StatusY, "In range", DesignTokens.HudOk);
+                Left(at, StatusY, "In range", DesignTokens.Ok);
         }
         else if (!enemy && t.HasCloak && t.CloakLevel > 0f)
-            Left(at, StatusY, $"Cloaked {HudDraw.Percent(t.CloakLevel)}", DesignTokens.HudText);
+            Left(at, StatusY, $"Cloaked {HudDraw.Percent(t.CloakLevel)}", DesignTokens.TextHi);
     }
 
     private void DrawBase(Rect2 at, in Focus f, in HudSubject me, bool enemy)
@@ -411,7 +411,7 @@ public partial class TargetPane : Control
         DrawName(at, def is { Name.Length: > 0 } ? def.Name : "Station", owner, DesignTokens.FactionText(f.Team));
         if (def is null)
         {
-            Left(at, FirstY, "Waiting for station data", DesignTokens.HudDim);
+            Left(at, FirstY, "Waiting for station data", DesignTokens.Text2);
             DrawRange(at, f.Node.GlobalPosition, Vector3.Zero, me, surface: 0f);
             return;
         }
@@ -427,8 +427,8 @@ public partial class TargetPane : Control
             Left(
                 at,
                 StatusY,
-                cleared ? "You can dock here" : $"Docks only at: {_defs.LaunchMaskNames(me.ClassId).ToLowerInvariant()}",
-                cleared ? DesignTokens.HudOk : DesignTokens.HudAttention
+                cleared ? "You can dock here" : $"Docks only at: {_defs.LaunchMaskNames(me.ClassId)}",
+                cleared ? DesignTokens.Ok : DesignTokens.Warn
             );
         }
         else if (def.Capturable && _defs.HullCaptures(me.ClassId))
@@ -436,7 +436,7 @@ public partial class TargetPane : Control
                 at,
                 StatusY,
                 f.ShieldDown ? "Shield down: fly in to capture" : "Shield up: can't be captured yet",
-                f.ShieldDown ? DesignTokens.HudOk : DesignTokens.HudAttention
+                f.ShieldDown ? DesignTokens.Ok : DesignTokens.Warn
             );
         else if (me.Pilot is { } pilot && TargetMarkers.HasSiegeCapability(_defs, pilot))
             DrawLock(at);
@@ -446,7 +446,7 @@ public partial class TargetPane : Control
     {
         Asteroid rock = f.Rock!;
         Color tint = MarkerDraw.RockGlyphColor(rock.RockClass);
-        float half = DrawName(at, TargetMarkers.RockClassName(rock.RockClass), "asteroid", DesignTokens.HudText) * 0.5f;
+        float half = DrawName(at, TargetMarkers.RockClassName(rock.RockClass), "asteroid", DesignTokens.TextHi) * 0.5f;
         if (TargetMarkers.IsSpecialRock(rock.RockClass)) // the same mark as in its label out there
             _mk.RockGlyph(new Vector2(at.GetCenter().X - half - 12f, RowY(at, NameY) - 5f), rock.RockClass, 5f, tint);
 
@@ -457,16 +457,16 @@ public partial class TargetPane : Control
             LeftArc(at, ore, tint);
             LeftReading(at, FirstY, HudDraw.Percent(ore), "Ore", tint);
             string left = $"{Mathf.RoundToInt(ore * rock.OreCapacity)} of {Mathf.RoundToInt(rock.OreCapacity)}";
-            Left(at, SecondY, rock.OrePct <= 0 ? "Mined out" : left, DesignTokens.HudDim);
+            Left(at, SecondY, rock.OrePct <= 0 ? "Mined out" : left, DesignTokens.Text2);
         }
         else if (SiteLabel(rock.RockClass, (byte)ShipRenderer.ShipTeamOf(me.Node)) is { Length: > 0 } sites)
         {
-            Left(at, FirstY, "Building site for", DesignTokens.HudDim);
-            Left(at, SecondY, sites, DesignTokens.HudText);
+            Left(at, FirstY, "Building site for", DesignTokens.Text2);
+            Left(at, SecondY, sites, DesignTokens.TextHi);
         }
         int miners = _world.Mining.MinersOn(f.Id);
         if (miners > 0)
-            Left(at, StatusY, miners == 1 ? "1 miner at work" : $"{miners} miners at work", DesignTokens.HudText);
+            Left(at, StatusY, miners == 1 ? "1 miner at work" : $"{miners} miners at work", DesignTokens.TextHi);
 
         float radius = rock.CurrentRadius > 0f ? rock.CurrentRadius : rock.Radius; // mining wears it down
         DrawSize(at, radius);
@@ -478,12 +478,12 @@ public partial class TargetPane : Control
     {
         const int size = HudDraw.NameSize;
         const float gap = 7f;
-        name = Fit(UiFonts.HudSemi, name, size, NameMaxW - 125f);
-        float nameW = HudDraw.Width(name, size, UiFonts.HudSemi);
+        name = Fit(UiFonts.Semi, name, size, NameMaxW - 125f);
+        float nameW = HudDraw.Width(name, size, UiFonts.Semi);
         float width = nameW + (kind.Length > 0 ? gap + HudDraw.Width(kind) : 0f);
         var pen = new Vector2(at.GetCenter().X - width * 0.5f, RowY(at, NameY));
-        HudDraw.Text(this, pen, name, color, size, font: UiFonts.HudSemi);
-        HudDraw.Text(this, pen + new Vector2(nameW + gap, 0f), kind, DesignTokens.HudText);
+        HudDraw.Text(this, pen, name, color, size, font: UiFonts.Semi);
+        HudDraw.Text(this, pen + new Vector2(nameW + gap, 0f), kind, DesignTokens.TextHi);
         return width;
     }
 
@@ -515,7 +515,7 @@ public partial class TargetPane : Control
     private void DrawSize(Rect2 at, float radius)
     {
         if (radius > 0f)
-            Right(at, StatusY, $"{FormatRange(radius * 2f)} u across", DesignTokens.HudDim);
+            Right(at, StatusY, $"{FormatRange(radius * 2f)} u across", DesignTokens.Text2);
     }
 
     // How far, and how fast that shrinks; for a target that doesn't move, the time to its SURFACE at that rate instead.
@@ -527,16 +527,16 @@ public partial class TargetPane : Control
         Vector3 rel = targetPos - me.Origin;
         float range = rel.Length();
         float closing = range > 0.001f ? -(targetVel - me.Velocity).Dot(rel / range) : 0f;
-        RightReading(at, SecondY, $"{FormatRange(range)} u", "Range", DesignTokens.HudDim);
+        RightReading(at, SecondY, $"{FormatRange(range)} u", "Range", DesignTokens.Text2);
         if (surface is { } radius && closing > 0.5f)
-            RightReading(at, ThirdY, FormatEta(Mathf.Max(0f, range - radius) / closing), "To arrive", DesignTokens.HudDim);
+            RightReading(at, ThirdY, FormatEta(Mathf.Max(0f, range - radius) / closing), "To arrive", DesignTokens.Text2);
         else
             RightReading(
                 at,
                 ThirdY,
                 $"{Mathf.Abs(closing):0} u/s",
                 closing < -0.5f ? "Moving away" : "Closing",
-                DesignTokens.HudDim
+                DesignTokens.Text2
             );
         return range;
     }
@@ -548,9 +548,9 @@ public partial class TargetPane : Control
         if (!locked && progress == 0)
             return false;
         const float width = 54f;
-        Left(at, StatusY, locked ? "Locked" : $"Locking {progress}%", DesignTokens.HudAttention);
+        Left(at, StatusY, locked ? "Locked" : $"Locking {progress}%", DesignTokens.Warn);
         var bar = new Rect2(at.Position.X - ColumnGap - width, RowY(at, StatusY) + 6f, width, 2f);
-        HudDraw.Bar(this, bar, locked ? 1f : progress / 100f, DesignTokens.HudAttention);
+        HudDraw.Bar(this, bar, locked ? 1f : progress / 100f, DesignTokens.Warn);
         return true;
     }
 
@@ -572,7 +572,7 @@ public partial class TargetPane : Control
             this,
             new Vector2(at.GetCenter().X, RowY(at, ZoomY)),
             $"{zoom:0.0}×",
-            DesignTokens.HudDim,
+            DesignTokens.Text2,
             HudDraw.SmallSize,
             HorizontalAlignment.Center
         );

@@ -413,6 +413,22 @@ public partial struct LobbyRowRecord
     public bool Ready;
     public bool HasShip;
     public ulong ShipId; // controlled ship (0 = not flying)
+    public ushort PingMs; // round trip; 0 = not measured yet
+    public bool Away; // no key, mouse or stick for a while
+    public int LadderPoints; // from the public lobby's ladder; NoPoints = joined without an account
+
+    public const int NoPoints = int.MinValue;
+}
+
+// What this server plays by, for the lobby screen. The host's settings and chat commands decide it.
+[WireRecord]
+public partial struct RulesRecord
+{
+    public int StartingCredits;
+    public byte ConquestPercent; // share of the major stations that wins; 0 = off
+    public bool Fog;
+    public bool Drones;
+    public bool AiCommanders; // the AI commands every side
 }
 
 // One team's lobby row (index = team byte): display name + the commander's client id (-1 = side empty).
@@ -479,6 +495,15 @@ public partial struct MapSectorRecord
     public string Name;
     public MapPosRecord? MapPos;
     public byte[] BaseTeams; // one owning team per garrison; the position is deliberately secret
+    public byte Asteroids; // AsteroidKind: how the rocks lie in the sector
+
+    [Wire(WireEnc.U16)]
+    public int Rocks; // how many there are
+
+    public float Dust; // 0..1, SectorDust.Amount; 0 = clear
+    public uint SunColor; // 0xRRGGBB, as are the two below
+    public uint SkyColor;
+    public uint DustColor;
 }
 
 [WireRecord]

@@ -1,9 +1,12 @@
+using SimServer.Content;
+using StellarAllegiance.Shared.Lobby;
+
 namespace SimServer.Net;
 
-// Builders for the live per-team roster this server advertises to the public lobby's server
-// browser. Pure shaping, no transport — LobbyRegistrar owns when/how these go over the wire. The
+// Builders for the live per-team roster and the game (map, rules, match start) this server advertises
+// to the public lobby's server browser. Pure shaping, no transport — LobbyRegistrar owns when/how these go over the wire. The
 // lobby binds JSON case-insensitively, so these records serialize with default (PascalCase)
-// options just fine. (Map layout is intentionally NOT advertised — the browser shows no preview.)
+// options just fine.
 public static class LobbyStatus
 {
     // PlayerId (WP2.1): the public lobby's durable Player id once a join carried a verified join
@@ -25,6 +28,54 @@ public static class LobbyStatus
     // Compact change-detection key for WsSendLoop — cheaper to compare than the list itself.
     public static string RosterSignature(List<RosterDto> roster) =>
         string.Join("\u001f", roster.Select(r => $"{r.Team}:{r.Name}:{r.Ready}:{r.Flying}:{r.PlayerId}"));
+
+    // What the browser's star chart and rules line show. Which side calls a sector home is public, like in
+    // the in-game map list; where a base stands is not, so that never leaves the server.
+    public static ListingGame BuildGame(
+        string mapName,
+        MapCatalogEntry? map,
+        DateTimeOffset? startedAt,
+        ListingRules rules,
+        string[] teams
+    )
+    {
+        if (map is null)
+            return new ListingGame(mapName, StartedAt: startedAt, Rules: rules, Teams: teams);
+
+        var index = new Dictionary<uint, int>(map.Sectors.Count);
+        foreach (var sector in map.Sectors)
+            index[sector.Id] = index.Count;
+        return new ListingGame(
+            map.Name,
+            [
+                .. map.Sectors.Select(s => new ListingSector(
+                    s.Name,
+                    s.Radius,
+                    s.HasMapPos ? s.MapX : null,
+                    s.HasMapPos ? s.MapY : null,
+                    HomeOf(s),
+                    (int)s.Asteroids,
+                    s.Rocks,
+                    MathF.Round(s.Dust, 2),
+                    s.SunColor,
+                    s.SkyColor,
+                    s.DustColor
+                )),
+            ],
+            [
+                .. map
+                    .Links.Where(l => index.ContainsKey(l.A) && index.ContainsKey(l.B))
+                    .SelectMany(l => new[] { index[l.A], index[l.B] }),
+            ],
+            startedAt,
+            rules,
+            teams
+        );
+
+        // One side's garrisons make a sector its home; a sector both sides start in is nobody's.
+        static int? HomeOf(MapCatalogSector sector) =>
+            sector.Bases.Select(b => (int)b.Team).Distinct().ToArray() is [var team] ? team : null;
+    }
 
     static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 }

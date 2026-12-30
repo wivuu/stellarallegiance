@@ -1,3 +1,5 @@
+using StellarAllegiance.Shared.Lobby;
+
 namespace PublicLobby;
 
 // ---- Wire contracts (JSON) shared by the registry + signaling routes ----
@@ -30,17 +32,25 @@ public record RegisterRequest(
     // True when the server enforces a shared-secret password (--secret/SIM_SECRET). Advertised so the
     // browser can flag locked servers and prompt for the passphrase BEFORE dialing. Not the secret
     // itself — just whether one is required.
-    bool Protected = false
+    bool Protected = false,
+    // The map, rules and match start the browser shows; null from a server that predates it.
+    ListingGame? Game = null
 );
 
 // Periodic liveness ping. Carries the current player count, capacity, and game state so the
 // browser list stays fresh between (re)registrations. All optional — a body-less ping just
 // refreshes LastSeen. Roster is null when unchanged/unsupported (keep the stored one); an
-// empty array explicitly clears it.
-public record HeartbeatRequest(int Players = 0, int MaxPlayers = 0, string? State = null, LobbyRosterEntry[]? Roster = null);
+// empty array explicitly clears it. Game likewise: null keeps what the listing already says.
+public record HeartbeatRequest(
+    int Players = 0,
+    int MaxPlayers = 0,
+    string? State = null,
+    LobbyRosterEntry[]? Roster = null,
+    ListingGame? Game = null
+);
 
 // One player on a registered server, as shown in the server-browser detail panel. Team is the
-// side index (0/1); Flying means the player has an active ship (vs waiting in the lobby).
+// side index (0/1, or -1 before the pilot picks one); Flying means the player has an active ship (vs waiting in the lobby).
 // PlayerId is the Pilot's Player id (public-lobby/CONTEXT.md) when they joined with a join token;
 // null means an Anonymous Join (WP2.2 sets it, so it stays null until the sim server sends it).
 public record LobbyRosterEntry(string Name, int Team, bool Ready = false, bool Flying = false, Guid? PlayerId = null);
@@ -74,7 +84,9 @@ public record ServerEntry(
     IReadOnlyList<LobbyRosterEntry>? Roster = null,
     // Mirrors RegisterRequest.Protected: whether this server requires a shared-secret password.
     // Serialized to SSE / GET /servers so the browser can render a lock and gate the join.
-    bool Protected = false
+    bool Protected = false,
+    // The map the server is on, its rules, and when the running match began (checked by ListingGames).
+    ListingGame? Game = null
 );
 
 // A single ICE server entry, mirroring the WebRTC RTCIceServer shape. Urls is one or more

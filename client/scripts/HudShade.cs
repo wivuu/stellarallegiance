@@ -30,12 +30,7 @@ public partial class HudShade : Control
                 Gradient = new Gradient
                 {
                     Offsets = [0f, 0.35f, 1f],
-                    Colors =
-                    [
-                        DesignTokens.HudShade,
-                        new Color(DesignTokens.HudShade, 0.62f),
-                        new Color(DesignTokens.HudShade, 0f),
-                    ],
+                    Colors = [DesignTokens.Void, new Color(DesignTokens.Void, 0.62f), new Color(DesignTokens.Void, 0f)],
                 },
                 Fill = fill,
                 FillFrom = from,

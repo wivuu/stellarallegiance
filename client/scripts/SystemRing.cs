@@ -248,7 +248,7 @@ public partial class SystemRing : Control
         float radius = HudLayout.RingOuter * _scale + HitGap;
         foreach (var (bearing, alpha) in _hits)
         {
-            Color red = new(DesignTokens.HudDanger, alpha);
+            Color red = new(DesignTokens.Danger, alpha);
             float half = Mathf.DegToRad(14f);
             DrawArc(c, radius, bearing - half, bearing + half, 24, red, 9f, true);
             DrawArc(c, radius + 8f, bearing - half * 0.5f, bearing + half * 0.5f, 12, red, 4f, true);
@@ -310,7 +310,7 @@ public partial class SystemRing : Control
                 rightAlign: false
             );
             if (r.FuelLoading)
-                HudDraw.Arc(this, c, outer - SweepInset, FuelFrom, FuelTo, r.FuelLoadFrac, DesignTokens.HudAttention, 2f);
+                HudDraw.Arc(this, c, outer - SweepInset, FuelFrom, FuelTo, r.FuelLoadFrac, DesignTokens.Warn, 2f);
         }
 
         if (r.ShowAmmo && r.MaxAmmo > 0)
@@ -327,7 +327,7 @@ public partial class SystemRing : Control
                 rightAlign: true
             );
             if (r.AmmoLoading)
-                HudDraw.Arc(this, c, outer - SweepInset, AmmoFrom, AmmoTo, r.AmmoLoadFrac, DesignTokens.HudAttention, 2f);
+                HudDraw.Arc(this, c, outer - SweepInset, AmmoFrom, AmmoTo, r.AmmoLoadFrac, DesignTokens.Warn, 2f);
         }
 
         if (r.ShowEnergy && r.MaxEnergy > 0f)
@@ -344,17 +344,17 @@ public partial class SystemRing : Control
             this,
             c + new Vector2(0f, speedY),
             $"{r.Speed:0} u/s",
-            DesignTokens.HudText,
+            DesignTokens.TextHi,
             HudDraw.NumberSize,
             HorizontalAlignment.Center,
-            UiFonts.HudLight
+            UiFonts.Light
         );
         if (r.Signature > 0f)
             HudDraw.Text(
                 this,
                 c + new Vector2(0f, speedY + 15f),
                 $"Signature {r.Signature * 100f:0}%",
-                DesignTokens.HudDim,
+                DesignTokens.Text2,
                 HudDraw.SmallSize,
                 HorizontalAlignment.Center
             );
@@ -365,8 +365,8 @@ public partial class SystemRing : Control
         if (r.Stick != Vector2.Zero)
         {
             Vector2 dot = c + r.Stick * (inner - 14f);
-            DrawLine(c, dot, new Color(DesignTokens.HudText, 0.25f), 1f, true);
-            DrawCircle(dot, 2.5f, DesignTokens.HudText);
+            DrawLine(c, dot, new Color(DesignTokens.TextHi, 0.25f), 1f, true);
+            DrawCircle(dot, 2.5f, DesignTokens.TextHi);
         }
     }
 
@@ -376,17 +376,17 @@ public partial class SystemRing : Control
         float x = radius + 8f;
         float y = radius * 0.66f;
         if (r.Autopilot)
-            State(new Vector2(-x, -y), "Autopilot", DesignTokens.HudText);
+            State(new Vector2(-x, -y), "Autopilot", DesignTokens.TextHi);
         if (r.VectorLock)
-            State(new Vector2(x, -y), "Vector lock", DesignTokens.HudText);
+            State(new Vector2(x, -y), "Vector lock", DesignTokens.TextHi);
         if (r.BayOpen)
-            State(new Vector2(-x, y), "Bay open, shield down", DesignTokens.HudAttention);
+            State(new Vector2(-x, y), "Bay open, shield down", DesignTokens.Warn);
         else if (r.HasCloak && (r.CloakEngaged || r.CloakLevel > 0f))
         {
             // Swells while the cloak is still closing or opening.
             bool moving = r.CloakLevel < 0.995f;
             Color color =
-                r.MaxEnergy > 0f && r.Energy <= r.MaxEnergy * EnergyLowFrac ? DesignTokens.HudDanger : DesignTokens.HudText;
+                r.MaxEnergy > 0f && r.Energy <= r.MaxEnergy * EnergyLowFrac ? DesignTokens.Danger : DesignTokens.TextHi;
             State(new Vector2(-x, y), $"Cloaked {HudDraw.Percent(r.CloakLevel)}", moving ? HudDraw.Pulse(color) : color);
         }
 
@@ -407,15 +407,7 @@ public partial class SystemRing : Control
     private void DrawStacked(Vector2 at, string number, string name, Color color, bool rightAlign)
     {
         var align = rightAlign ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        HudDraw.Text(
-            this,
-            at + new Vector2(0f, -3f),
-            number,
-            DesignTokens.HudText,
-            HudDraw.NumberSize,
-            align,
-            UiFonts.HudLight
-        );
+        HudDraw.Text(this, at + new Vector2(0f, -3f), number, DesignTokens.TextHi, HudDraw.NumberSize, align, UiFonts.Light);
         HudDraw.Text(this, at + new Vector2(0f, 12f), name, color, HudDraw.SmallSize, align);
     }
 
@@ -424,7 +416,7 @@ public partial class SystemRing : Control
     {
         if (loading is { } done)
         {
-            HudDraw.Reading(this, at, HudDraw.Percent(done), "Loading", DesignTokens.HudAttention, rightAlign);
+            HudDraw.Reading(this, at, HudDraw.Percent(done), "Loading", DesignTokens.Warn, rightAlign);
             return;
         }
         float width = HudDraw.Reading(this, at, number, name, color, rightAlign) + 8f;
@@ -433,7 +425,7 @@ public partial class SystemRing : Control
                 this,
                 at + new Vector2(rightAlign ? -width : width, 0f),
                 $"+{spares}",
-                DesignTokens.HudDim,
+                DesignTokens.Text2,
                 HudDraw.SmallSize,
                 rightAlign ? HorizontalAlignment.Right : HorizontalAlignment.Left
             );
@@ -443,14 +435,14 @@ public partial class SystemRing : Control
     private void DrawTick(Vector2 c, float radius, float degrees)
     {
         Vector2 dir = Vector2.FromAngle(Mathf.DegToRad(degrees));
-        DrawLine(c + dir * (radius - 7f), c + dir * (radius + 7f), DesignTokens.HudText, 2f, true);
+        DrawLine(c + dir * (radius - 7f), c + dir * (radius + 7f), DesignTokens.TextHi, 2f, true);
     }
 
     // The enemy sees us: an eye and the word, from `at` to the right.
     private void DrawSpotted(Vector2 at)
     {
-        DrawEye(at + new Vector2(6f, -4f), DesignTokens.HudAttention);
-        HudDraw.Text(this, at + new Vector2(EyeWidth, 0f), Spotted, DesignTokens.HudAttention);
+        DrawEye(at + new Vector2(6f, -4f), DesignTokens.Warn);
+        HudDraw.Text(this, at + new Vector2(EyeWidth, 0f), Spotted, DesignTokens.Warn);
     }
 
     private const string Spotted = "Spotted";

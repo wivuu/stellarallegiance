@@ -90,6 +90,7 @@ public partial class Hud : CanvasLayer
     // matching the other static UI-state flags (ShipLoadout.Active, Chat.Capturing, ...). Hud is a
     // persistent Main.tscn node, so this has the same session lifetime the instance field had.
     public static bool DeployRequested { get; private set; }
+    private bool _sided; // whether we were on a side last frame
 
     // The match-start horn and the payday chime, edge-detected off the phase and our team's balance.
     private readonly MatchCues _matchCues = new();
@@ -190,8 +191,8 @@ public partial class Hud : CanvasLayer
 
         Label CornerLabel()
         {
-            var label = UiKit.MakeLabel("", UiKit.TextStyle.Data, new Color(DesignTokens.HudDim, 0.75f));
-            label.AddThemeFontOverride("font", UiFonts.Hud);
+            var label = UiKit.MakeLabel("", UiKit.TextStyle.Data, new Color(DesignTokens.Text2, 0.75f));
+            label.AddThemeFontOverride("font", UiFonts.Regular);
             label.AddThemeFontSizeOverride("font_size", HudDraw.TagSize);
             corner.AddChild(label);
             return label;
@@ -246,6 +247,7 @@ public partial class Hud : CanvasLayer
         _scoreboard.Init(_world, _net, _defs, _cm);
 
         CaptureLiveUiIfRequested();
+        UiScript.StartIfRequested(this);
     }
 
     private void LoadShowcaseScene() => GetTree().ChangeSceneToFile("res://scenes/UiShowcase.tscn");
@@ -429,13 +431,18 @@ public partial class Hud : CanvasLayer
             && !ShipLoadout.Active
         )
         {
-            bool live = _world.Phase == MatchPhase.Active;
-            if (Scoreboard.PostMatchActive)
-                _scoreboard.Close(); // whatever is running by now
-            else if (live || _world.MatchStats.Pilots.Count > 0)
-                _scoreboard.Toggle(live ? Scoreboard.Mode.Live : Scoreboard.Mode.PostMatch);
+            ToggleScoreboard();
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    public void ToggleScoreboard()
+    {
+        bool live = _world.Phase == MatchPhase.Active;
+        if (Scoreboard.PostMatchActive)
+            _scoreboard?.Close(); // whatever is running by now
+        else if (live || _world.MatchStats.Pilots.Count > 0)
+            _scoreboard?.Toggle(live ? Scoreboard.Mode.Live : Scoreboard.Mode.PostMatch);
     }
 
     private void ToggleHangar()
@@ -497,7 +504,7 @@ public partial class Hud : CanvasLayer
         string what =
             fielded.Count <= 3 ? string.Join(", ", fielded) : $"{fielded[0]}, {fielded[1]} and {fielded.Count - 2} more";
         _faultAlert.Configure(
-            "⚠ COLLISION DATA MISSING",
+            "Collision data missing",
             $"This install cannot collide with: {what}. Expect rubber-banding nearby — the server still resolves "
                 + "the real shape. Update or reinstall the game.",
             StatusPill.Kind.Danger
@@ -626,6 +633,10 @@ public partial class Hud : CanvasLayer
         // moot — you're flying, hangar and lobby both hidden).
         if (_cm.State != ConnectionManager.ConnState.Connected)
             DeployRequested = false;
+        // …and a commander or the host may have taken them off their side while they sat in the hangar.
+        if (_sided && _net.MyTeam == GameNetClient.NoTeam)
+            DeployRequested = false;
+        _sided = _net.MyTeam != GameNetClient.NoTeam;
         // The hangar IS the ship-select screen. While in an active match with no ship and deploy
         // requested (first spawn, respawn after dock/death): open it if it isn't up, and promote a
         // hangar the player had open manually — either way it becomes the mandatory select

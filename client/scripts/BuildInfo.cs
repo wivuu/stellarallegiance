@@ -17,6 +17,6 @@ public static class BuildInfo
     public static bool IsDev => Version.Contains("dev", StringComparison.OrdinalIgnoreCase);
 
     // The one-line build stamp a player can read off for a bug report — the launcher footer's words
-    // (launcher/Core/Flow/LauncherFlow.cs Build): "v0.0.15 · osx-arm64", or "DEV BUILD · osx-arm64".
-    public static string Display => $"{(IsDev ? "DEV BUILD" : $"v{Version}")} · {RuntimeInformation.RuntimeIdentifier}";
+    // (launcher/Core/Flow/LauncherFlow.cs Build): "v0.0.15 · osx-arm64", or "Dev build · osx-arm64".
+    public static string Display => $"{(IsDev ? "Dev build" : $"v{Version}")} · {RuntimeInformation.RuntimeIdentifier}";
 }

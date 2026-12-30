@@ -71,9 +71,9 @@ public partial class GunnerStrip : Control
     public override void _Draw()
     {
         var end = new Vector2(Size.X - HudLayout.Side, HudLayout.Top + 12f);
-        Line(_text.Ship, DesignTokens.HudText, UiFonts.HudSemi);
-        Line(_text.Turret, DesignTokens.HudText, UiFonts.Hud);
-        Line("Mouse to aim, left button to fire", DesignTokens.HudDim, UiFonts.Hud);
+        Line(_text.Ship, DesignTokens.TextHi, UiFonts.Semi);
+        Line(_text.Turret, DesignTokens.TextHi, UiFonts.Regular);
+        Line("Mouse to aim, left button to fire", DesignTokens.Text2, UiFonts.Regular);
 
         void Line(string text, Color color, Font font)
         {

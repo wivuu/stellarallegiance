@@ -7,7 +7,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  LoadoutPreview.cs — HANGAR 3D SHIP VIEWER (SubViewport-in-UI)
+//  LoadoutPreview.cs — Hangar 3D SHIP VIEWER (SubViewport-in-UI)
 //
 //  A self-contained 3D viewer for the loadout screen: its own SubViewport WORLD (the
 //  main scene's environment/lights don't reach it and its contents never leak into the
@@ -354,7 +354,7 @@ public partial class LoadoutPreview : SubViewportContainer
     }
 
     // The sub-world needs its own lighting: cool ambient so the dark side stays
-    // readable, a warm key from camera-left, and a cyan rim from behind for the
+    // readable, a warm key from camera-left, and an accent rim from behind for the
     // hologram-bay read. PartPicture uses the same.
     internal static Godot.Environment Ambient() =>
         new()
@@ -370,7 +370,7 @@ public partial class LoadoutPreview : SubViewportContainer
         key.RotationDegrees = new Vector3(-35f, 40f, 0f);
         world.AddChild(key);
 
-        var rim = new DirectionalLight3D { LightColor = DesignTokens.TeamAccentBase, LightEnergy = 0.5f };
+        var rim = new DirectionalLight3D { LightColor = DesignTokens.Accent, LightEnergy = 0.5f };
         rim.RotationDegrees = new Vector3(20f, 200f, 0f);
         world.AddChild(rim);
     }

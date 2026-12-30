@@ -16,7 +16,7 @@ namespace StellarAllegiance.Shared.Lobby;
 //
 // The listing records (ServerEntry / RegisterRequest / roster) stay in public-lobby/Contracts.cs
 // for now — the client mirrors them by hand (ServerLobbyOverlay.ServerDto) and the server has its
-// own DTOs; they gain verified/gameServerId/operatorName/playerId in WP1.4/3.2.
+// own DTOs. What a listing says about its game (ListingGame, at the end) is shared.
 
 /// <summary>Values for <see cref="DeviceAuthRequest.Client"/>: what is asking to be approved.</summary>
 public static class LobbyClientKind
@@ -195,4 +195,54 @@ public sealed record MatchResultReport(
     [property: JsonPropertyName("endReason")] string EndReason,
     [property: JsonPropertyName("teams")] MatchTeamResult[] Teams,
     [property: JsonPropertyName("pilots")] MatchPilotResult[] Pilots
+);
+
+// ---- The game behind a listing: what a server browser shows before anybody joins ----
+//
+// Sent by the sim server when it registers and again whenever it changes, handed on by the public lobby
+// with the listing, drawn by the client's match browser. Every part is optional both ways: an older server
+// sends none of it, an older lobby drops it, and the browser then simply shows no map.
+
+/// <summary>The map a server is on (or will play next), its rules, and when the match began.</summary>
+/// <param name="Links">Gate links as pairs of indexes into <paramref name="Sectors"/>, one after the other.</param>
+/// <param name="StartedAt">When the running match began; null while the server waits in its lobby.</param>
+/// <param name="Teams">The sides' names, in order (their commanders may rename them).</param>
+public sealed record ListingGame(
+    [property: JsonPropertyName("map")] string? Map,
+    [property: JsonPropertyName("sectors")] ListingSector[]? Sectors = null,
+    [property: JsonPropertyName("links")] int[]? Links = null,
+    [property: JsonPropertyName("startedAt")] DateTimeOffset? StartedAt = null,
+    [property: JsonPropertyName("rules")] ListingRules? Rules = null,
+    [property: JsonPropertyName("teams")] string[]? Teams = null
+);
+
+/// <summary>One sector on the star chart. Which side calls it home is public; where a base stands is not.</summary>
+/// <param name="X">Place on the chart, roughly -1 to 1 (map-pos); null when the map leaves it to the client.</param>
+/// <param name="Home">The team whose garrison is here, or null.</param>
+/// <param name="Asteroids">An <c>AsteroidKind</c>: how the rocks lie.</param>
+/// <param name="Sun">The colors are 0xRRGGBB.</param>
+public sealed record ListingSector(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("radius")] float Radius,
+    [property: JsonPropertyName("x")] float? X = null,
+    [property: JsonPropertyName("y")] float? Y = null,
+    [property: JsonPropertyName("home")] int? Home = null,
+    [property: JsonPropertyName("asteroids")] int Asteroids = 0,
+    [property: JsonPropertyName("rocks")] int Rocks = 0,
+    [property: JsonPropertyName("dust")] float Dust = 0f,
+    [property: JsonPropertyName("sun")] uint Sun = 0,
+    [property: JsonPropertyName("sky")] uint Sky = 0,
+    [property: JsonPropertyName("dustColor")] uint DustColor = 0
+);
+
+/// <summary>The rules a pilot wants to know before joining. The server's settings decide them.</summary>
+/// <param name="Win">How a side wins, in words ("Conquest").</param>
+/// <param name="Credits">What each side starts with.</param>
+/// <param name="Fog">A side sees only what its own ships and bases can see.</param>
+/// <param name="Drones">Drones fly for the sides.</param>
+public sealed record ListingRules(
+    [property: JsonPropertyName("win")] string? Win = null,
+    [property: JsonPropertyName("credits")] int Credits = 0,
+    [property: JsonPropertyName("fog")] bool Fog = false,
+    [property: JsonPropertyName("drones")] bool Drones = false
 );

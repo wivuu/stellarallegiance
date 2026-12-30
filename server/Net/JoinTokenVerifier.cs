@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using StellarAllegiance.Shared;
 
 namespace SimServer.Net;
 
@@ -140,7 +141,11 @@ public sealed class JoinTokenVerifier
         if (!_seenJti.TryAdd(jwt.Id, expiresAt))
             return JoinTokenFailure.Replayed;
         SweepSeen();
-        return new JoinTokenIdentity(playerId, name, jwt.Id);
+        int? points =
+            jwt.TryGetClaim(JoinTokens.PointsClaim, out var pointsClaim) && int.TryParse(pointsClaim.Value, out int p)
+                ? p
+                : null;
+        return new JoinTokenIdentity(playerId, name, jwt.Id, points);
     }
 
     bool HasKey(string? kid) => !string.IsNullOrEmpty(kid) && _keys.Any(k => k.KeyId == kid);
@@ -168,8 +173,9 @@ public enum JoinTokenFailure
     Other,
 }
 
-/// <summary>The pilot identity a verified join token carries: (`sub`, `name`), plus its `jti`.</summary>
-public sealed record JoinTokenIdentity(Guid PlayerId, string DisplayName, string Jti);
+/// <summary>The pilot identity a verified join token carries: (`sub`, `name`), plus its `jti` and the pilot's ladder
+/// points (null from a lobby too old to send them).</summary>
+public sealed record JoinTokenIdentity(Guid PlayerId, string DisplayName, string Jti, int? LadderPoints = null);
 
 /// <summary>
 /// What <see cref="JoinTokenVerifier.VerifyAsync"/> decided: the identity the token carries, or why it

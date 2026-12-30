@@ -7,9 +7,9 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  BuildTab.cs — docked-screen BUILD tab (Phase D, placeholder catalog)
+//  BuildTab.cs — docked-screen Build tab (Phase D, placeholder catalog)
 //
-//  Layout mirrors the RESEARCH tab: [ center content (expand) | shared TechDetailPanel 400px ]. The
+//  Layout mirrors the Research tab: [ center content (expand) | shared TechDetailPanel 400px ]. The
 //  shared CommandSidebar sits left of this in ShipLoadout; its selected base feeds SetBase.
 //
 //  The center is a responsive card GRID of the station CATALOG (DefRegistry.AllStationCatalog()
@@ -19,8 +19,8 @@ namespace StellarAllegiance.Ui;
 //  (undiscovered build rock, full build queue) grey the card. Nothing is baked: an empty catalog
 //  shows the awaiting-uplink guard.
 //
-//  Construction is NOT wired anywhere — the action footer is ALWAYS disabled ("CONSTRUCTORS
-//  OFFLINE"); building lands with the base-building update. No MsgSpawn/MsgResearch is sent here.
+//  Construction is NOT wired anywhere — the action footer is ALWAYS disabled ("Constructors
+//  offline"); building lands with the base-building update. No MsgSpawn/MsgResearch is sent here.
 // =====================================================================
 public partial class BuildTab : Control
 {
@@ -106,7 +106,7 @@ public partial class BuildTab : Control
         glyph.HorizontalAlignment = HorizontalAlignment.Center;
         col.AddChild(glyph);
         var msg = UiKit.MakeLabel(
-            "CONSTRUCTION CATALOG OFFLINE — AWAITING SERVER CATALOG",
+            "No construction list yet, waiting for the server",
             UiKit.TextStyle.Data,
             DesignTokens.TextDim
         );
@@ -128,7 +128,7 @@ public partial class BuildTab : Control
         _mainBody.AddChild(BuildCenter());
 
         _detail = new TechDetailPanel();
-        _detail.SetSchematic("⬡", "// STRUCTURE");
+        _detail.SetSchematic("⬡", "Structure");
         _detail.PrimaryPressed += OnBuildPressed;
         _mainBody.AddChild(_detail);
     }
@@ -151,21 +151,21 @@ public partial class BuildTab : Control
         col.AddThemeConstantOverride("separation", 14);
         pad.AddChild(col);
 
-        _headerLabel = UiKit.MakeLabel("CONSTRUCTION CATALOG", UiKit.TextStyle.Title);
-        col.AddChild(UiKit.MakeLabel("▶ CONSTRUCTION DIRECTORATE", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        _headerLabel = UiKit.MakeLabel("Construction catalog", UiKit.TextStyle.Title);
+        col.AddChild(UiKit.MakeLabel("Construction", UiKit.TextStyle.Label, DesignTokens.TextDim));
         col.AddChild(_headerLabel);
 
-        col.AddChild(new DiamondDivider());
+        col.AddChild(new LineDivider());
 
         // Fleet-constructor roster: producing drones (progress + cancel) and launched drones (status).
         // Hidden entirely when the team has no constructors.
         _rosterSection = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = false };
         _rosterSection.AddThemeConstantOverride("separation", 8);
-        _rosterSection.AddChild(UiKit.MakeLabel("▶ FLEET PRODUCTION", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        _rosterSection.AddChild(UiKit.MakeLabel("Fleet production", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _roster = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _roster.AddThemeConstantOverride("separation", 6);
         _rosterSection.AddChild(_roster);
-        _rosterSection.AddChild(new DiamondDivider());
+        _rosterSection.AddChild(new LineDivider());
         col.AddChild(_rosterSection);
 
         // Responsive card grid — HFlowContainer wraps ~232px cells (StationCard sets its min width).
@@ -226,7 +226,7 @@ public partial class BuildTab : Control
     {
         byte team = Team;
         long sig = team + 1L + catalog.Count * 131L;
-        // Fold the miner fleet count + cap so a purchase/loss re-renders the MINER DRONE card's "X / N".
+        // Fold the miner fleet count + cap so a purchase/loss re-renders the Miner drone card's "X / N".
         sig ^= (_world!.TeamState.MinerCount(team) * 733L + 1) ^ (_world.TeamState.MinerCap(team) * 5701L);
         // Fold the docked garrison's build-pipeline depth + limit so the grid re-grays/re-enables as
         // the queue fills and drains (all cards lock when the garrison's queue is full).
@@ -263,8 +263,8 @@ public partial class BuildTab : Control
 
     private void UpdateHeader() =>
         _headerLabel.Text = string.IsNullOrEmpty(_baseTitle)
-            ? "CONSTRUCTION CATALOG"
-            : $"CONSTRUCTION CATALOG · {_baseTitle.ToUpperInvariant()}";
+            ? "Construction catalog"
+            : $"Construction catalog: {_baseTitle}";
 
     // ---- fleet-constructor roster -----------------------------------------
 
@@ -297,10 +297,10 @@ public partial class BuildTab : Control
             // constructor Producing slot); it only ever appears here while producing, labeled as a drone.
             DroneDef? drone = c.Product >= BuildProduct.Carrier ? _defs!.GetDrone(c.StationTypeId) : null;
             string name =
-                drone != null ? drone.Name.ToUpperInvariant()
-                : c.Product == BuildProduct.Miner ? "MINER DRONE"
+                drone != null ? drone.Name
+                : c.Product == BuildProduct.Miner ? "Miner drone"
                 : StationName(c.StationTypeId);
-            string suffix = c.Product == BuildProduct.Base ? " CONSTRUCTOR" : "";
+            string suffix = c.Product == BuildProduct.Base ? " constructor" : "";
             var row = new ActiveBanner { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             switch (c.State)
             {
@@ -317,36 +317,36 @@ public partial class BuildTab : Control
                     row.ConfigureTimed(
                         _world!,
                         DesignTokens.Warn,
-                        $"◷ PRODUCING · {name}{suffix}",
+                        $"Producing: {name}{suffix}",
                         c.StartTick,
                         c.DurationTicks,
                         cancel,
-                        "✕ CANCEL"
+                        "Cancel"
                     );
                     break;
                 }
                 case 1: // Idle
                     row.ConfigureNote(
-                        DesignTokens.Data,
-                        $"◌ {name}{suffix} · IDLE — F3-order it to {(drone != null ? "a point" : "an asteroid")}"
+                        DesignTokens.TextHi,
+                        $"{name}{suffix} idle. F3-order it to {(drone != null ? "a point" : "an asteroid")}"
                     );
                     break;
                 case 2: // ToRock
-                    row.ConfigureNote(DesignTokens.TeamAccent, $"▸ {name} CONSTRUCTOR · EN ROUTE TO BUILD SITE");
+                    row.ConfigureNote(DesignTokens.Accent, $"{name} constructor, en route to build site");
                     break;
                 case 3: // MoveTo
                 {
                     string sec = _world!.SectorName((uint)c.TargetId);
                     if (string.IsNullOrEmpty(sec))
-                        sec = $"SECTOR {c.TargetId}";
-                    row.ConfigureNote(DesignTokens.TeamAccent, $"▸ {name}{suffix} · MOVING TO {sec.ToUpperInvariant()}");
+                        sec = $"Sector {c.TargetId}";
+                    row.ConfigureNote(DesignTokens.Accent, $"{name}{suffix}, moving to {sec}");
                     break;
                 }
                 case 4: // Aligning (timed: the station's align-time-seconds)
                     row.ConfigureTimed(
                         _world!,
-                        DesignTokens.TeamAccent,
-                        $"◈ {name} · ALIGNING",
+                        DesignTokens.Accent,
+                        $"{name}, aligning",
                         c.StartTick,
                         c.DurationTicks,
                         null,
@@ -354,10 +354,10 @@ public partial class BuildTab : Control
                     );
                     break;
                 case 5: // Approaching (v38: distance-gated creep to surface contact — untimed)
-                    row.ConfigureNote(DesignTokens.TeamAccent, $"◈ {name} · APPROACHING SURFACE");
+                    row.ConfigureNote(DesignTokens.Accent, $"{name}, approaching surface");
                     break;
                 case 6: // Sinking (v38: distance-gated embed creep — untimed)
-                    row.ConfigureNote(DesignTokens.TeamAccent, $"◈ {name} · EMBEDDING");
+                    row.ConfigureNote(DesignTokens.Accent, $"{name}, embedding");
                     break;
                 case 8: // Queued (waiting for a build slot at its garrison — 0% until promoted)
                 {
@@ -369,20 +369,20 @@ public partial class BuildTab : Control
                             SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
                         }
                         : null;
-                    row.ConfigureQueued(DesignTokens.Data, $"◷ QUEUED · {name}{suffix}", cancel, "✕ CANCEL");
+                    row.ConfigureQueued(DesignTokens.TextHi, $"Queued: {name}{suffix}", cancel, "Cancel");
                     break;
                 }
                 default: // Building (timed: the station's build-time-seconds)
-                    row.ConfigureTimed(_world!, DesignTokens.Warn, $"◈ BUILDING {name}", c.StartTick, c.DurationTicks, null, "");
+                    row.ConfigureTimed(_world!, DesignTokens.Warn, $"Building {name}", c.StartTick, c.DurationTicks, null, "");
                     break;
             }
             _roster.AddChild(row);
         }
     }
 
-    // Display name for a base type (from the station catalog), e.g. "OUTPOST".
+    // Display name for a base type (from the station catalog), e.g. "Outpost".
     private string StationName(byte baseTypeId) =>
-        (_defs?.AllStationCatalog().FirstOrDefault(s => s.BaseTypeId == baseTypeId)?.Name ?? "STRUCTURE").ToUpperInvariant();
+        _defs?.AllStationCatalog().FirstOrDefault(s => s.BaseTypeId == baseTypeId)?.Name ?? "Structure";
 
     // ---- status resolution (client-side, streamed data only) --------------
 
@@ -431,7 +431,7 @@ public partial class BuildTab : Control
             var card = new StationCard();
             card.Configure(
                 GlyphFor(s.StationClass),
-                s.Name.ToUpperInvariant(),
+                s.Name,
                 ClassName(s.StationClass),
                 s.Description,
                 TechDetailPanel.PriceText(s.Price),
@@ -468,15 +468,15 @@ public partial class BuildTab : Control
         var card = new StationCard();
         card.Configure(
             GlyphFor(4),
-            "MINER DRONE",
+            "Miner drone",
             ClassName(4),
-            "Autonomous drone — harvests helium-3 into team credits.",
+            "Autonomous drone that harvests helium-3 into team credits.",
             TechDetailPanel.PriceText(miner.Cost),
             miner.OrderTimeSeconds > 0 ? TechDetailPanel.Mmss(miner.OrderTimeSeconds) : "",
             count < cap && !BuildQueueFull(out _),
             _selectedId == MinerCardId,
             _world.TeamState.CanAfford(team, miner.Cost),
-            kindWord: "DRONE",
+            kindWord: "Drone",
             statusText: $"{count} / {cap}"
         );
         card.Pressed += () => SelectStation(MinerCardId);
@@ -498,7 +498,7 @@ public partial class BuildTab : Control
             var card = new StationCard();
             card.Configure(
                 "⬡",
-                d.Name.ToUpperInvariant(),
+                d.Name,
                 DroneClass(d),
                 d.Description,
                 TechDetailPanel.PriceText(d.Price),
@@ -506,7 +506,7 @@ public partial class BuildTab : Control
                 LaunchesHere(d) && !BuildQueueFull(out _),
                 _selectedId == id,
                 _world!.TeamState.CanAfford(Team, d.Price),
-                kindWord: "DRONE"
+                kindWord: "Drone"
             );
             card.Pressed += () => SelectStation(id);
             _grid.AddChild(card);
@@ -522,7 +522,7 @@ public partial class BuildTab : Control
         _world!.Bases.Info(_baseId)?.TypeId is not byte type
         || (_defs!.HullMayLaunchFrom(d.ClassId, type) && _defs.BaseLaunchCapable(type));
 
-    private static string DroneClass(DroneDef d) => d.Product == BuildProduct.Layer ? "LAYER" : "CARRIER";
+    private static string DroneClass(DroneDef d) => d.Product == BuildProduct.Layer ? "Layer" : "Carrier";
 
     // The drone the selected card stands for, and its index; null when it stands for something else.
     private (byte Index, DroneDef Def)? SelectedDrone() =>
@@ -562,8 +562,8 @@ public partial class BuildTab : Control
 
         if (sel == null)
         {
-            _detail.SetSchematic("⬡", "// STRUCTURE");
-            _detail.SetTitle("SELECT A STRUCTURE");
+            _detail.SetSchematic("⬡", "Structure");
+            _detail.SetTitle("Select a structure");
             _detail.SetStatus("—", StatusPill.Kind.Neutral);
             _detail.SetDescription(
                 "Choose a structure from the catalog to review its cost, prerequisites, and what it unlocks."
@@ -573,7 +573,7 @@ public partial class BuildTab : Control
             _detail.ClearUnlocks();
             _detail.SetFooter(
                 true,
-                "— SELECT A STRUCTURE",
+                "Select a structure",
                 ButtonVariant.Secondary,
                 null,
                 "Choose a structure to commission a constructor."
@@ -583,13 +583,13 @@ public partial class BuildTab : Control
 
         bool available = IsAvailable(sel);
         bool rockOk = RockDiscovered(sel);
-        _detail.SetSchematic(GlyphFor(sel.StationClass), "// STRUCTURE");
-        _detail.SetTitle(sel.Name.ToUpperInvariant());
+        _detail.SetSchematic(GlyphFor(sel.StationClass), "Structure");
+        _detail.SetTitle(sel.Name);
         _detail.SetStatus(
-            available && rockOk ? "◈ AVAILABLE" : "⊘ LOCKED",
+            available && rockOk ? "Available" : "Locked",
             available && rockOk ? StatusPill.Kind.Accent : StatusPill.Kind.Neutral
         );
-        _detail.SetDescription(string.IsNullOrEmpty(sel.Description) ? "No briefing on file." : sel.Description);
+        _detail.SetDescription(string.IsNullOrEmpty(sel.Description) ? "No description." : sel.Description);
         _detail.SetMeta(
             TechDetailPanel.PriceText(sel.Price),
             TechDetailPanel.Mmss(sel.BuildTimeSeconds),
@@ -613,16 +613,16 @@ public partial class BuildTab : Control
         int cap = _world.TeamState.MinerCap(team);
         bool room = miner != null && count < cap;
 
-        _detail.SetSchematic(GlyphFor(4), "// DRONE");
-        _detail.SetTitle("MINER DRONE");
+        _detail.SetSchematic(GlyphFor(4), "Drone");
+        _detail.SetTitle("Miner drone");
         _detail.SetStatus(
-            room ? $"◈ {count} / {cap} FIELDED" : $"⊘ CAP REACHED ({cap})",
+            room ? $"{count} / {cap} in service" : $"Cap reached ({cap})",
             room ? StatusPill.Kind.Accent : StatusPill.Kind.Neutral
         );
         _detail.SetDescription(
             "An autonomous mining drone. It prospects your team's sectors for "
                 + "helium-3, harvests it, and offloads at a friendly base as team credits. A destroyed "
-                + "drone is not replaced automatically — buy another."
+                + "drone is not replaced automatically, so buy another."
                 + (
                     miner != null
                     && _defs.TryGetShipDef(_defs.BestHullOf(team, miner.ClassId, _world.TeamState), out var model)
@@ -633,8 +633,8 @@ public partial class BuildTab : Control
         int orderSec = miner?.OrderTimeSeconds ?? 0;
         _detail.SetMeta(
             TechDetailPanel.PriceText(miner?.Cost ?? 0),
-            orderSec > 0 ? TechDetailPanel.Mmss(orderSec) : "INSTANT",
-            "GARRISON"
+            orderSec > 0 ? TechDetailPanel.Mmss(orderSec) : "Instant",
+            "Garrison"
         );
         _detail.ClearPrereqs();
         _detail.ClearUnlocks();
@@ -644,13 +644,13 @@ public partial class BuildTab : Control
     private void RefreshDroneDetail(DroneDef d)
     {
         bool open = LaunchesHere(d);
-        _detail.SetSchematic("⬡", "// DRONE");
-        _detail.SetTitle(d.Name.ToUpperInvariant());
+        _detail.SetSchematic("⬡", "Drone");
+        _detail.SetTitle(d.Name);
         _detail.SetStatus(
-            open ? "◈ AVAILABLE" : "⊘ NOT FROM THIS BASE",
+            open ? "Available" : "Not from this base",
             open ? StatusPill.Kind.Accent : StatusPill.Kind.Neutral
         );
-        _detail.SetDescription(string.IsNullOrEmpty(d.Description) ? "No briefing on file." : d.Description);
+        _detail.SetDescription(string.IsNullOrEmpty(d.Description) ? "No description." : d.Description);
         _detail.SetMeta(
             TechDetailPanel.PriceText(d.Price),
             TechDetailPanel.Mmss(d.BuildTimeSeconds),
@@ -660,23 +660,20 @@ public partial class BuildTab : Control
         _detail.ClearUnlocks();
 
         if (!open)
-            Refuse("⊘ NOT FROM THIS BASE", $"Launches from: {_defs!.LaunchMaskLabel(d.ClassId)}.");
+            Refuse("Not from this base", $"Launches from: {_defs!.LaunchMaskNames(d.ClassId)}.");
         else if (!(_net?.IsCommander ?? false))
-            Refuse("⊘ COMMANDER AUTHORIZATION REQUIRED", "Only the team commander can buy a drone.");
+            Refuse("Commander authorization required", "Only the team commander can buy a drone.");
         else if (!_world!.TeamState.CanAfford(Team, d.Price))
-            Refuse("⊘ INSUFFICIENT CREDITS", $"A {d.Name} costs {TechDetailPanel.PriceText(d.Price)}.");
+            Refuse("Not enough credits", $"A {d.Name} costs {TechDetailPanel.PriceText(d.Price)}.");
         else if (BuildQueueFull(out int limit))
-            Refuse(
-                $"⊘ BUILD QUEUE FULL ({limit})",
-                "This base's build queue is full — cancel or wait for an order to launch."
-            );
+            Refuse($"Build queue full ({limit})", "This base's build queue is full. Cancel or wait for an order to launch.");
         else
             _detail.SetFooter(
                 false,
-                "◈ BUY DRONE",
+                "Buy drone",
                 ButtonVariant.Primary,
                 null,
-                $"Launches from this base after {TechDetailPanel.Mmss(d.BuildTimeSeconds)} — then F3-order it."
+                $"Launches from this base after {TechDetailPanel.Mmss(d.BuildTimeSeconds)}, then F3-order it."
             );
 
         void Refuse(string label, string why) => _detail.SetFooter(true, label, ButtonVariant.Secondary, null, why);
@@ -698,7 +695,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ MINING OFFLINE",
+                "Mining unavailable",
                 ButtonVariant.Secondary,
                 null,
                 "This server's content has no mining drone."
@@ -709,7 +706,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ COMMANDER AUTHORIZATION REQUIRED",
+                "Commander authorization required",
                 ButtonVariant.Secondary,
                 null,
                 _net?.AiCommandsMyTeam ?? false
@@ -722,7 +719,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                $"⊘ MINER CAP REACHED ({cap})",
+                $"Miner cap reached ({cap})",
                 ButtonVariant.Secondary,
                 null,
                 "Your team is fielding the maximum number of mining drones."
@@ -733,7 +730,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ INSUFFICIENT CREDITS",
+                "Not enough credits",
                 ButtonVariant.Secondary,
                 null,
                 $"A mining drone costs {TechDetailPanel.PriceText(miner.Cost)}."
@@ -746,19 +743,19 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                $"⊘ BUILD QUEUE FULL ({qlimit})",
+                $"Build queue full ({qlimit})",
                 ButtonVariant.Secondary,
                 null,
-                "This garrison's build queue is full — cancel or wait for an order to launch."
+                "This garrison's build queue is full. Cancel or wait for an order to launch."
             );
             return;
         }
         int orderSec = miner.OrderTimeSeconds;
         string when =
             orderSec > 0
-                ? $"Orders a mining drone — launches from your garrison after {TechDetailPanel.Mmss(orderSec)}."
+                ? $"Orders a mining drone. Launches from your garrison after {TechDetailPanel.Mmss(orderSec)}."
                 : "Launches an autonomous mining drone from your garrison.";
-        _detail.SetFooter(false, "◈ BUY MINER", ButtonVariant.Primary, null, when);
+        _detail.SetFooter(false, "Buy miner", ButtonVariant.Primary, null, when);
     }
 
     // BUY MINER: commander buys one mining drone (MsgBuyMiner). The server re-validates + charges.
@@ -782,14 +779,14 @@ public partial class BuildTab : Control
 
     // The action footer. A constructible structure that's available lets a COMMANDER buy a constructor
     // (which then F3-orders to a compatible asteroid); non-commanders get a disabled affordance; locked
-    // structures show why; placeholder types (BaseTypeId -1) stay "offline" until authored.
+    // structures show why; placeholder types (BaseTypeId -1) stay locked until authored.
     private void UpdateFooter(StationCatalogDef sel, bool available, bool rockOk)
     {
         if (!IsConstructible(sel))
         {
             _detail.SetFooter(
                 true,
-                "⊘ NOT YET BUILDABLE",
+                "Not yet buildable",
                 ButtonVariant.Secondary,
                 null,
                 "This structure type arrives in a later update."
@@ -800,7 +797,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ LOCKED",
+                "Locked",
                 ButtonVariant.Secondary,
                 null,
                 "Research or build the prerequisites to unlock this structure."
@@ -812,7 +809,7 @@ public partial class BuildTab : Control
             string cls = RockClassName(sel.BuildRockClass);
             _detail.SetFooter(
                 true,
-                $"⊘ NO {cls.ToUpperInvariant()} ASTEROID DISCOVERED",
+                $"No {cls} asteroid discovered",
                 ButtonVariant.Secondary,
                 null,
                 $"Scout a {cls} asteroid to unlock this structure."
@@ -824,7 +821,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ COMMANDER AUTHORIZATION REQUIRED",
+                "Commander authorization required",
                 ButtonVariant.Secondary,
                 null,
                 _net?.AiCommandsMyTeam ?? false
@@ -837,7 +834,7 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                "⊘ INSUFFICIENT CREDITS",
+                "Not enough credits",
                 ButtonVariant.Secondary,
                 null,
                 $"This structure costs {TechDetailPanel.PriceText(sel.Price)}."
@@ -848,20 +845,20 @@ public partial class BuildTab : Control
         {
             _detail.SetFooter(
                 true,
-                $"⊘ BUILD QUEUE FULL ({qlimit})",
+                $"Build queue full ({qlimit})",
                 ButtonVariant.Secondary,
                 null,
-                "This garrison's build queue is full — cancel or wait for an order to launch."
+                "This garrison's build queue is full. Cancel or wait for an order to launch."
             );
             return;
         }
         string rock = sel.BuildRockClass == 255 ? "asteroid" : $"{RockClassName(sel.BuildRockClass)} asteroid";
         _detail.SetFooter(
             false,
-            "◈ BUILD CONSTRUCTOR",
+            "Build constructor",
             ButtonVariant.Primary,
             null,
-            $"Launches a constructor from your garrison — then F3-order it to a {rock}."
+            $"Launches a constructor from your garrison, then F3-order it to a {rock}."
         );
     }
 
@@ -876,7 +873,7 @@ public partial class BuildTab : Control
             _ => "any",
         };
 
-    // BUILD button: commander commissions a constructor for the selected structure, launching from the
+    // Build button: commander commissions a constructor for the selected structure, launching from the
     // sidebar-selected base (0 = the server's default garrison). The server validates + charges.
     private void OnBuildPressed()
     {
@@ -921,7 +918,7 @@ public partial class BuildTab : Control
         foreach (ShipClassDef sc in _defs!.BuildableShips())
             if (sc.RequiredTechIdx.Any(gTech.Contains))
                 names.Add(sc.Name);
-        _detail.SetUnlocks(names); // dedupe + "// nothing new" live in the panel
+        _detail.SetUnlocks(names); // dedupe + "Nothing new" live in the panel
     }
 
     // ---- demo hook (used by --hangar-demo harness) ------------------------
@@ -957,25 +954,25 @@ public partial class BuildTab : Control
     private static string ClassName(byte stationClass) =>
         stationClass switch
         {
-            0 => "STARBASE",
-            1 => "GARRISON",
-            2 => "SHIPYARD",
-            3 => "RIPCORD",
-            4 => "MINING",
-            5 => "RESEARCH",
-            6 => "ORDNANCE",
-            7 => "ELECTRONICS",
-            _ => "STRUCTURE",
+            0 => "Starbase",
+            1 => "Garrison",
+            2 => "Shipyard",
+            3 => "Ripcord",
+            4 => "Mining",
+            5 => "Research",
+            6 => "Ordnance",
+            7 => "Electronics",
+            _ => "Structure",
         };
 }
 
 // =====================================================================
-//  StationCard — one catalog entry in the BUILD grid.
+//  StationCard — one catalog entry in the Build grid.
 //
-//  40px glyph tile + status label; name; "STRUCTURE · <class>" kind line; a two-line description
-//  snippet; footer "₡ price" (amber) + "BUILD mm:ss". Available = cyan border; locked = dim 0.62 +
-//  "⊘ LOCKED" (only situational locks render — unresearched structures get no card at all);
-//  selected = brighter cyan fill (fills the detail panel). Cyan is chrome here (the selection
+//  40px glyph tile + status label; name; "Structure, <class>" kind line; a two-line description
+//  snippet; footer "₡ price" (amber) + "Build mm:ss". Locked = dim 0.62 +
+//  "Locked" (only situational locks render — unresearched structures get no card at all);
+//  selected = light pale fill (fills the detail panel).
 //  cursor / availability), never team identity.
 // =====================================================================
 internal partial class StationCard : PanelContainer
@@ -1020,20 +1017,20 @@ internal partial class StationCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _glyph.AddThemeFontOverride("font", UiFonts.Mono);
+        _glyph.AddThemeFontOverride("font", UiFonts.Regular);
         _glyph.AddThemeFontSizeOverride("font_size", DesignTokens.TitleSize);
-        _glyph.AddThemeColorOverride("font_color", DesignTokens.TeamAccent);
+        _glyph.AddThemeColorOverride("font_color", DesignTokens.Accent);
         var tileSb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.10f),
-            BorderColor = new Color(DesignTokens.TeamAccentBase, 0.4f),
+            BgColor = new Color(DesignTokens.Accent, 0.10f),
+            BorderColor = new Color(DesignTokens.Accent, 0.4f),
             AntiAliasing = false,
         };
         tileSb.SetCornerRadiusAll(0);
         tileSb.SetBorderWidthAll(1);
         _glyph.AddThemeStyleboxOverride("normal", tileSb);
         top.AddChild(_glyph);
-        _status = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+        _status = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Accent);
         _status.AddThemeFontSizeOverride("font_size", MetaSize);
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _status.VerticalAlignment = VerticalAlignment.Center;
@@ -1042,7 +1039,7 @@ internal partial class StationCard : PanelContainer
         col.AddChild(top);
 
         _name = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
-        _name.AddThemeFontOverride("font", UiFonts.SairaSemi);
+        _name.AddThemeFontOverride("font", UiFonts.Medium);
         _name.AddThemeFontSizeOverride("font_size", NameSize);
         _name.ClipText = true;
         _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -1052,7 +1049,7 @@ internal partial class StationCard : PanelContainer
         _kind.AddThemeFontSizeOverride("font_size", MetaSize);
         col.AddChild(_kind);
 
-        _desc = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Data);
+        _desc = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _desc.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize);
         _desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _desc.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -1083,23 +1080,23 @@ internal partial class StationCard : PanelContainer
         bool available,
         bool selected,
         bool affordable = true,
-        string kindWord = "STRUCTURE",
+        string kindWord = "Structure",
         string? statusText = null
     )
     {
         EnsureBuilt();
         _glyph.Text = glyph;
         _name.Text = name;
-        _kind.Text = $"{kindWord} · {className}";
+        _kind.Text = $"{kindWord}, {className.ToLowerInvariant()}";
         _desc.Text = desc;
         _price.Text = priceText;
-        _build.Text = string.IsNullOrEmpty(buildText) ? "" : $"BUILD {buildText}";
+        _build.Text = string.IsNullOrEmpty(buildText) ? "" : $"Build {buildText}";
         _available = available;
         _affordable = affordable;
         _selected = selected;
-        // statusText overrides the derived AVAILABLE/LOCKED label (e.g. the miner card's "X / N").
-        _status.Text = statusText ?? (available ? "◈ AVAILABLE" : "⊘ LOCKED");
-        _status.AddThemeColorOverride("font_color", available ? DesignTokens.TeamAccent : DesignTokens.TextDim);
+        // statusText overrides the derived Available/Locked label (e.g. the miner card's "X / N").
+        _status.Text = statusText ?? (available ? "Available" : "Locked");
+        _status.AddThemeColorOverride("font_color", available ? DesignTokens.Accent : DesignTokens.TextDim);
         Restyle();
     }
 
@@ -1123,7 +1120,7 @@ internal partial class StationCard : PanelContainer
 
     private void Restyle()
     {
-        var accent = DesignTokens.TeamAccentBase;
+        var accent = DesignTokens.Accent;
         var border =
             _selected ? new Color(accent, 1f)
             : _available ? new Color(accent, 0.4f)

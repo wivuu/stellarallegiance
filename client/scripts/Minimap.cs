@@ -18,15 +18,15 @@ public partial class Minimap : Control
     private const float HaloRadius = 18f; // current-sector highlight ring
     private const float LayoutRadius = 50f; // radius of the ring the sector nodes sit on
 
-    private static readonly Color EdgeColor = new(DesignTokens.HudText, 0.35f); // quiet aleph link
-    private static readonly Color FrontEdge = DesignTokens.HudAttention; // link touching a contested sector
+    private static readonly Color EdgeColor = new(DesignTokens.TextHi, 0.35f); // quiet aleph link
+    private static readonly Color FrontEdge = DesignTokens.Warn; // link touching a contested sector
     private static readonly Color Team0 = DesignTokens.Faction0;
     private static readonly Color Team1 = DesignTokens.Faction1;
-    private static readonly Color Disputed = DesignTokens.HudAttention; // held by both teams (contested)
-    private static readonly Color Neutral = DesignTokens.HudDim;
-    private static readonly Color HaloColor = DesignTokens.HudText; // current-sector ring
-    private static readonly Color HoverColor = new(DesignTokens.HudText, 0.55f); // hovered-sector ring
-    private static readonly Color NodeEdge = DesignTokens.HudShade; // dark diamond outline, and the number on a filled one
+    private static readonly Color Disputed = DesignTokens.Warn; // held by both teams (contested)
+    private static readonly Color Neutral = DesignTokens.Text2;
+    private static readonly Color HaloColor = DesignTokens.TextHi; // current-sector ring
+    private static readonly Color HoverColor = new(DesignTokens.TextHi, 0.55f); // hovered-sector ring
+    private static readonly Color NodeEdge = DesignTokens.Void; // dark diamond outline, and the number on a filled one
 
     private ConnectionManager _cm = null!;
     private WorldRenderer _world = null!;
@@ -67,7 +67,7 @@ public partial class Minimap : Control
 
     public override void _Process(double delta)
     {
-        Visible = !MatchFinale.Active;
+        Visible = !MatchFinale.Active && !Lobby.Active;
         QueueRedraw();
     }
 
@@ -188,19 +188,11 @@ public partial class Minimap : Control
             string lbl = s.SectorId.ToString();
             var at = p + new Vector2(0f, 4f);
             if (hollow)
-                HudDraw.Text(
-                    this,
-                    at,
-                    lbl,
-                    DesignTokens.HudText,
-                    HudDraw.TagSize,
-                    HorizontalAlignment.Center,
-                    UiFonts.HudSemi
-                );
+                HudDraw.Text(this, at, lbl, DesignTokens.TextHi, HudDraw.TagSize, HorizontalAlignment.Center, UiFonts.Semi);
             else // dark on the team color, which needs no edge
                 DrawString(
-                    UiFonts.HudSemi,
-                    (at - new Vector2(HudDraw.Width(lbl, HudDraw.TagSize, UiFonts.HudSemi) * 0.5f, 0f)).Round(),
+                    UiFonts.Semi,
+                    (at - new Vector2(HudDraw.Width(lbl, HudDraw.TagSize, UiFonts.Semi) * 0.5f, 0f)).Round(),
                     lbl,
                     HorizontalAlignment.Left,
                     -1,
@@ -216,9 +208,9 @@ public partial class Minimap : Control
                 this,
                 origin + new Vector2(0f, -14f),
                 name,
-                DesignTokens.HudText,
+                DesignTokens.TextHi,
                 HudDraw.NameSize,
-                font: UiFonts.HudSemi
+                font: UiFonts.Semi
             );
     }
 

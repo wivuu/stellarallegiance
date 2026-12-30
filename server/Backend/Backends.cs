@@ -109,6 +109,9 @@ public sealed class LoggingMatchResultSink : IMatchResultSink
 public interface IMatchmaker
 {
     bool ShouldStart(System.Collections.Generic.IReadOnlyList<LobbyEntry> lobby);
+
+    // True = matches start by themselves, so there is nobody to warn with a countdown.
+    bool AutoStart => false;
 }
 
 public sealed class ReadyUpMatchmaker : IMatchmaker
@@ -116,6 +119,8 @@ public sealed class ReadyUpMatchmaker : IMatchmaker
     private readonly bool _autoStart;
 
     public ReadyUpMatchmaker(bool autoStart) => _autoStart = autoStart;
+
+    public bool AutoStart => _autoStart;
 
     public bool ShouldStart(System.Collections.Generic.IReadOnlyList<LobbyEntry> lobby)
     {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -89,8 +90,8 @@ public sealed class FrameApplier
     public IReadOnlyList<TeamRowRecord> Teams { get; private set; } =
         new[]
         {
-            new TeamRowRecord { Name = "IRON COIL", Commander = -1 },
-            new TeamRowRecord { Name = "ASH SYNDICATE", Commander = -1 },
+            new TeamRowRecord { Name = "Iron Coil", Commander = -1 },
+            new TeamRowRecord { Name = "Ash Syndicate", Commander = -1 },
         };
     public int TeamCount => Teams.Count;
 
@@ -113,6 +114,14 @@ public sealed class FrameApplier
     // those - it is cleared only when a new connection attempt starts or the session is torn down.
     public ServerNotice ServerNotice { get; private set; } = ServerNotice.None;
     public string SelectedMap { get; private set; } = "";
+    public string PlayedMap { get; private set; } = ""; // of the match that is on or just ended; "" in the lobby
+    public RulesRecord Rules { get; private set; }
+
+    // The match clock and the countdown to the next match, run on from the last roster. Null = there is none.
+    private double? _matchStartedAt,
+        _matchStartsAt;
+    public double? MatchSeconds => Time.GetTicksMsec() / 1000.0 - _matchStartedAt;
+    public double? StartsInSeconds => _matchStartsAt is double at ? Math.Max(0.0, at - Time.GetTicksMsec() / 1000.0) : null;
 
     // Available maps (from MsgMapList, sent once after Defs). Read by the Lobby sector pane + map
     // picker; MapListChanged fires when it arrives.
@@ -251,6 +260,8 @@ public sealed class FrameApplier
         ClearEntityCaches();
         LobbyPlayers = Array.Empty<LobbyPlayer>();
         HostId = -1;
+        PlayedMap = "";
+        _matchStartedAt = _matchStartsAt = null;
         Maps = Array.Empty<MapInfo>();
         ClearServerNotice();
     }
@@ -336,7 +347,6 @@ public sealed class FrameApplier
             case PilotOrderMessage.MsgId:
             {
                 var m = PilotOrderMessage.Parse(f);
-                m.Text = m.Text.ToUpperInvariant(); // as the HUD shows it
                 Order = m.TargetKind == PilotOrderMessage.KindClear ? null : m;
                 break;
             }
@@ -1076,10 +1086,27 @@ public sealed class FrameApplier
         // Phase/winner ride the frame too, but the snapshot clock drives WorldRenderer.Phase.
         var list = new List<LobbyPlayer>(m.Players.Length);
         foreach (var p in m.Players)
-            list.Add(new LobbyPlayer(p.Id, p.Name, p.Team, p.Ready, p.HasShip, p.ShipId));
+            list.Add(
+                new LobbyPlayer(
+                    p.Id,
+                    p.Name,
+                    p.Team,
+                    p.Ready,
+                    p.HasShip,
+                    p.ShipId,
+                    p.PingMs,
+                    p.Away,
+                    p.LadderPoints == LobbyRowRecord.NoPoints ? null : p.LadderPoints
+                )
+            );
         Teams = m.Teams;
         HostId = m.HostId;
         SelectedMap = m.SelectedMap;
+        PlayedMap = m.PlayedMap;
+        Rules = m.Rules;
+        double now = Time.GetTicksMsec() / 1000.0;
+        _matchStartedAt = m.MatchSeconds >= 0 ? now - m.MatchSeconds : null;
+        _matchStartsAt = m.StartsIn != LobbyStateMessage.NotStarting ? now + m.StartsIn : null;
         LobbyPlayers = list;
         // Push the fresh roster's ship -> name map into the renderer so nameplates resolve / refresh
         // (covers a ship snapshot that arrived before its roster row, and respawns under a new id).
@@ -1134,36 +1161,29 @@ public sealed class FrameApplier
         _host.RaiseLobbyChanged();
     }
 
-    // The server's available-maps catalog — decoded once, right after Defs. Each map's sector/base
-    // layout is turned straight into a thumbnail-ready SectorMapPreview.MapModel (mirrors
-    // ServerLobbyOverlay.ToMapModel; the lobby carries no gate dots).
+    // The server's available maps, decoded once, right after Defs, with each map's chart ready to draw.
     private void ApplyMapList(MapListMessage m)
     {
         var maps = new List<MapInfo>(m.Maps.Length);
         foreach (var map in m.Maps)
         {
-            var sectors = new List<SectorMapPreview.SectorModel>(map.Sectors.Length);
+            var sectors = new List<ChartSector>(map.Sectors.Length);
             foreach (var s in map.Sectors)
-            {
-                // Garrison markers carry only the owning team; the sector-local position is
-                // deliberately not on the wire.
-                var bases = new List<SectorMapPreview.BaseMark>(s.BaseTeams.Length);
-                foreach (byte team in s.BaseTeams)
-                    bases.Add(new SectorMapPreview.BaseMark(team));
                 sectors.Add(
-                    new SectorMapPreview.SectorModel(
+                    new ChartSector(
                         s.Id,
+                        string.IsNullOrEmpty(s.Name) ? $"Sector {s.Id}" : s.Name,
                         s.Radius,
-                        bases,
-                        new List<Vector2>(),
-                        string.IsNullOrEmpty(s.Name) ? null : s.Name,
-                        s.MapPos?.X ?? 0f,
-                        s.MapPos?.Y ?? 0f,
-                        s.MapPos.HasValue
+                        s.MapPos is { } pos ? new Vector2(pos.X, pos.Y) : null,
+                        ChartMap.HomeOf(s.BaseTeams.Select(team => (int)team)),
+                        (AsteroidKind)s.Asteroids,
+                        s.Rocks,
+                        s.Dust,
+                        ChartMap.Rgb(s.SunColor),
+                        ChartMap.Rgb(s.SkyColor),
+                        ChartMap.Rgb(s.DustColor)
                     )
                 );
-            }
-            // Aleph gate topology: sector-id pairs the preview draws as lines between sector nodes.
             var links = new List<(uint A, uint B)>(map.Links.Length);
             foreach (var l in map.Links)
                 links.Add((l.A, l.B));
@@ -1174,7 +1194,7 @@ public sealed class FrameApplier
                     map.SizeLabel,
                     map.SectorLabel,
                     map.GarrisonCount,
-                    new SectorMapPreview.MapModel(sectors, links)
+                    new ChartMap(sectors, links)
                 )
             );
         }

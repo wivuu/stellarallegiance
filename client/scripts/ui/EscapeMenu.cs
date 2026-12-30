@@ -2,9 +2,9 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// The escape menu: RESUME / SETTINGS / LEAVE MATCH / QUIT TO DESKTOP on a centred bracket
+// The escape menu: Resume / Settings / Leave match / Quit to desktop on a centred soft
 // panel over a dim scrim. Opened by Esc from flight, the game lobby, or the server browser
-// (see the Context enum — the browser variant reads MENU/CLOSE since nothing is "paused").
+// (see the Context enum).
 //
 // This does NOT pause the tree: the game is multiplayer, so the sim keeps running
 // server-side while the menu is up — the ship just coasts. Closing is instant and lossless.
@@ -71,7 +71,7 @@ public partial class EscapeMenu : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var panel = new BracketPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(340, 0) };
+        var panel = new SoftPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(340, 0) };
         center.AddChild(panel);
 
         var col = new VBoxContainer();
@@ -79,12 +79,11 @@ public partial class EscapeMenu : Control
         panel.AddChild(col);
 
         bool browser = _ctx == Context.Browser;
-        col.AddChild(UiKit.MakeLabel("GAME MENU", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        col.AddChild(UiKit.MakeLabel(browser ? "MENU" : "PAUSED", UiKit.TextStyle.Title));
-        col.AddChild(new DiamondDivider());
+        col.AddChild(UiKit.MakeLabel("Menu", UiKit.TextStyle.Title));
+        col.AddChild(new LineDivider());
 
-        col.AddChild(Wide(UiKit.MakeButton(browser ? "CLOSE" : "RESUME", Close, ButtonVariant.Primary)));
-        col.AddChild(Wide(UiKit.MakeButton("SETTINGS", () => SettingsDialog.Open(this), ButtonVariant.Secondary)));
+        col.AddChild(Wide(UiKit.MakeButton(browser ? "Close" : "Resume", Close, ButtonVariant.Primary)));
+        col.AddChild(Wide(UiKit.MakeButton("Settings", () => SettingsDialog.Open(this), ButtonVariant.Secondary)));
 
         // LEAVE MATCH only makes sense with a live link — hidden otherwise (browser,
         // showcase, mid-connect states all fall through to QUIT).
@@ -94,7 +93,7 @@ public partial class EscapeMenu : Control
             col.AddChild(
                 Wide(
                     UiKit.MakeButton(
-                        "LEAVE MATCH",
+                        "Leave match",
                         () =>
                         {
                             Close();
@@ -106,7 +105,7 @@ public partial class EscapeMenu : Control
             );
         }
 
-        var quit = UiKit.MakeButton("QUIT TO DESKTOP", () => _cm?.QuitGracefully(), ButtonVariant.Secondary);
+        var quit = UiKit.MakeButton("Quit to desktop", () => _cm?.QuitGracefully(), ButtonVariant.Secondary);
         quit.Disabled = _cm == null;
         col.AddChild(Wide(quit));
 
@@ -140,7 +139,7 @@ public partial class EscapeMenu : Control
         QueueFree();
     }
 
-    private static ChamferButton Wide(ChamferButton b)
+    private static FlatButton Wide(FlatButton b)
     {
         b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         b.CustomMinimumSize = new Vector2(0, 44);

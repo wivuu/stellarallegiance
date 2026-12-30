@@ -13,7 +13,10 @@ public readonly record struct LobbyEntry(
     bool Ready,
     bool HasShip,
     ulong ShipId,
-    Guid? PlayerId = null
+    Guid? PlayerId = null,
+    ushort PingMs = 0,
+    bool Away = false,
+    int? LadderPoints = null // null = joined without an account
 );
 
 // The pre-match lobby: who's connected, which side they picked, and whether they're ready.

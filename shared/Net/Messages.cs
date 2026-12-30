@@ -96,10 +96,14 @@ public partial struct InputMessage
         };
 }
 
+// Echoed straight back (PongMessage), so the client can time the round trip. It also tells the server what
+// only the client knows about its pilot, for the roster.
 [WireMessage(3)]
 public partial struct PingMessage
 {
     public uint Nonce;
+    public ushort RoundTripMs; // as measured so far; 0 = not yet
+    public bool Away; // no key, mouse or stick for a while
 }
 
 // Request to spawn a hull (honored only while Active). All three tails are optional: a bare frame
@@ -279,6 +283,20 @@ public partial struct ShieldSwitchMessage
     public bool Down;
 }
 
+// Hand command of a side to another pilot on it: from its commander or the host.
+[WireMessage(21)]
+public partial struct MakeCommanderMessage
+{
+    public int ClientId;
+}
+
+// Take a pilot who isn't flying off their side: from its commander or the host. They may pick a side again.
+[WireMessage(22)]
+public partial struct RemovePilotMessage
+{
+    public int ClientId;
+}
+
 // ---- server -> client -------------------------------------------------------------------------
 
 // The handshake: version + identity + reconnect token + the world statics this client may see
@@ -388,6 +406,12 @@ public partial struct LobbyStateMessage
     public TeamRowRecord[] Teams; // one per team (index = team byte): name + commander id; the count IS the team count
     public int HostId; // -1 when the server is empty
     public string SelectedMap;
+    public string PlayedMap; // the map of the match that is on or just ended; "" in the lobby
+    public int MatchSeconds; // how long the match has been on; -1 = none is
+    public byte StartsIn; // seconds until the match starts; NotStarting = nothing is counting down
+    public RulesRecord Rules;
+
+    public const byte NotStarting = 255;
 }
 
 [WireMessage(9)]

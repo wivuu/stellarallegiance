@@ -12,11 +12,11 @@ namespace StellarAllegiance.Ui;
 //  Both modes render WorldRenderer.MatchStats (the MsgMatchStats ledger) with the shared
 //  RosterCells primitives, so the board and the lobby roster can't drift apart:
 //
-//   • LIVE (F5 in flight) — a centred bracket panel over the running sector, both teams side by
+//   • LIVE (F5 in flight) — a centred panel over the running sector, both teams side by
 //     side, READ-ONLY. Deliberately NOT part of InputGate.FlightInputFree and it never touches
 //     Input.MouseMode: the server replays held input, so freezing the client would leave the pilot
 //     thrusting blind. Adds a SHIP/STATUS column that follows fog of war — an enemy your team can't
-//     see reads "· · ·"; K/D/EJ/PTS are match RECORD and always shown.
+//     see reads "· · ·"; K/D/Ej/Points are match RECORD and always shown.
 //   • POST-MATCH — a full-screen result screen the Hud auto-opens on the Active→Ended edge. That
 //     edge fires while you were flying a beat ago (the server sweeps every ship out on the step after
 //     the win) and the cursor is still captured, so this mode frees the cursor itself on open. The finished match is out of
@@ -77,7 +77,7 @@ public partial class Scoreboard : Control
 
     // Sizes this board needs that sit off the DesignTokens type scale, named for the surface
     // they belong to. Everything else uses a token tier.
-    private const int BrandSize = 16; // "SCOREBOARD" / "STELLAR ALLEGIANCE" wordmark
+    private const int BrandSize = 16; // "Scoreboard" / "Stellar Allegiance" wordmark
     private const int MetaSize = 12; // mono meta lines: key caps, map name, win reason
     private const int TightCaptionSize = 10; // captions under the big tallies / stat columns
     private const int TeamScoreSize = 18; // team strip + team card score
@@ -89,17 +89,9 @@ public partial class Scoreboard : Control
     private double _liveRefreshAccum;
     private readonly List<(int ClientId, Label Text, Control BadgeHost)> _liveCells = new();
 
-    // Match duration, derived client-side: the wire carries no match clock, so we edge-detect the
-    // Lobby→Active flip and count server ticks from there, latching the total when the match ends.
-    // The edge only counts if we were WATCHING the lobby when it fired — `_sawLiveLobby` requires a
-    // real streamed tick under the Lobby phase, which a mid-match joiner never sees (their very first
-    // frames read the MatchClock's pre-snapshot Lobby default at tick 0, and would otherwise look
-    // like a match start). Without that edge the board honestly reads "--:--".
-    private uint _matchStartTick;
-    private bool _haveStartTick;
-    private bool _sawLiveLobby;
-    private uint _matchEndTick;
-    private MatchPhase _prevPhase = MatchPhase.Lobby;
+    // How long the match has been on, from the server's roster frame. Kept from its last live moment: the board outlives
+    // the match.
+    private double? _matchSeconds;
 
     public void Init(WorldRenderer world, GameNetClient net, DefRegistry defs, ConnectionManager cm)
     {
@@ -189,21 +181,10 @@ public partial class Scoreboard : Control
 
     public override void _Process(double delta)
     {
-        // Runs even while hidden — this is where the match clock's Lobby→Active edge is caught, and
-        // a pilot can open the board later expecting a sane duration.
+        // Even while hidden: the result screen wants the length of a match that nobody opened this during.
         var phase = _world.Phase;
-        if (phase == MatchPhase.Lobby && _world.ServerTick > 0)
-            _sawLiveLobby = true; // a streamed lobby tick — we're here for whatever match starts next
-        if (phase == MatchPhase.Active && _prevPhase != MatchPhase.Active)
-        {
-            _matchStartTick = _world.ServerTick;
-            _haveStartTick = _sawLiveLobby;
-            _sawLiveLobby = false;
-            _matchEndTick = 0; // a new match is running — the previous one's final length is spent
-        }
-        if (phase == MatchPhase.Ended && _prevPhase == MatchPhase.Active)
-            _matchEndTick = _world.ServerTick;
-        _prevPhase = phase;
+        if (phase == MatchPhase.Active)
+            _matchSeconds = _net.MatchSeconds ?? _matchSeconds;
         // ServerTick is 0 while the world is being rebuilt, when the phase only reads Lobby by default.
         bool finished = phase != MatchPhase.Active && _world.ServerTick > 0 && _world.MatchStats.Pilots.Count > 0;
         if (finished && (_resultVersion != _world.MatchStats.Version || _resultWinner != _world.Winner))
@@ -246,7 +227,7 @@ public partial class Scoreboard : Control
 
     // ---- shared data helpers ------------------------------------------------
 
-    private string TeamName(int team) => team >= 0 && team < _net.TeamCount ? _net.TeamNameOf((byte)team) : "ALL PILOTS";
+    private string TeamName(int team) => team >= 0 && team < _net.TeamCount ? _net.TeamNameOf((byte)team) : "All pilots";
 
     private static Color TeamColor(int team) => team is 0 or 1 ? DesignTokens.Faction(team) : DesignTokens.Text2;
 
@@ -274,27 +255,18 @@ public partial class Scoreboard : Control
     // pick so the board reads correctly before/after a sortie too.
     private byte MyTeam() => _world.LocalTeam ?? _net.MyTeam;
 
-    // mm:ss of the match so far (or its final length once ended); "--:--" when we never saw the start.
-    private string MatchDuration()
-    {
-        if (!_haveStartTick)
-            return "--:--";
-        // Latched end tick wins whenever we have one — the board outlives the Ended phase (the sim
-        // drops back to Lobby ~6s after the win while the result screen is still up), so gating this
-        // on Phase == Ended would let the "final" duration start counting again over the lobby.
-        uint now = _matchEndTick != 0 ? _matchEndTick : _world.ServerTick;
-        int secs = (int)Math.Max(0, (now - (long)_matchStartTick) * FlightModel.Dt);
-        return $"{secs / 60:00}:{secs % 60:00}";
-    }
+    // mm:ss of the match so far, or its length once it is over; "--:--" for one that we didn't see.
+    private string MatchDuration() => _matchSeconds is { } s ? $"{(int)s / 60:00}:{(int)s % 60:00}" : "--:--";
 
-    private string MapName() => _net.CurrentMap?.Name ?? "UNCHARTED SECTOR";
+    // The map being played; the picked one is already the next match's.
+    private string MapName() => _net.PlayedMap.Length > 0 ? _net.PlayedMap : _net.CurrentMap?.Name ?? "";
 
     // ---- shared cell builders ----------------------------------------------
 
-    // A bordered key cap ("F5" / "ESC").
+    // A bordered key cap ("F5" / "Esc").
     private static Control KeyCap(string key)
     {
-        var l = UiKit.MakeLabel(key, UiKit.TextStyle.Data, DesignTokens.Data);
+        var l = UiKit.MakeLabel(key, UiKit.TextStyle.Data, DesignTokens.TextHi);
         l.AddThemeFontSizeOverride("font_size", MetaSize);
         var sb = new StyleBoxFlat
         {
@@ -356,13 +328,13 @@ public partial class Scoreboard : Control
         if (p.Team is 0 or 1 && p.ClientId == _net.CommanderIdOf(p.Team))
             cell.AddChild(
                 UiKit
-                    .MakeLabel("★", UiKit.TextStyle.Body, DesignTokens.CmdrGold)
+                    .MakeLabel("★", UiKit.TextStyle.Body, DesignTokens.Warn)
                     .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
             );
         if (isMe)
-            cell.AddChild(RosterCells.Badge("YOU", TeamColor(p.Team)));
+            cell.AddChild(RosterCells.Badge("You", TeamColor(p.Team)));
         else if (!p.Connected)
-            cell.AddChild(RosterCells.TintBadge("LEFT", DesignTokens.TextDim, new Color(DesignTokens.TextDim, 0.16f)));
+            cell.AddChild(RosterCells.TintBadge("Left", DesignTokens.TextDim, new Color(DesignTokens.TextDim, 0.16f)));
         return cell;
     }
 
@@ -376,15 +348,15 @@ public partial class Scoreboard : Control
         float pts
     )
     {
-        Color ptsColor = isMe ? team : DesignTokens.Data;
+        Color ptsColor = isMe ? team : DesignTokens.TextHi;
         row.AddChild(
-            RosterCells.Cell(RosterCells.Mono(p.Kills.ToString(), DesignTokens.Data, HorizontalAlignment.Center), n)
+            RosterCells.Cell(RosterCells.Mono(p.Kills.ToString(), DesignTokens.TextHi, HorizontalAlignment.Center), n)
         );
         row.AddChild(
-            RosterCells.Cell(RosterCells.Mono(p.Deaths.ToString(), DesignTokens.Data, HorizontalAlignment.Center), n)
+            RosterCells.Cell(RosterCells.Mono(p.Deaths.ToString(), DesignTokens.TextHi, HorizontalAlignment.Center), n)
         );
         row.AddChild(
-            RosterCells.Cell(RosterCells.Mono(p.Ejects.ToString(), DesignTokens.Data, HorizontalAlignment.Center), n)
+            RosterCells.Cell(RosterCells.Mono(p.Ejects.ToString(), DesignTokens.TextHi, HorizontalAlignment.Center), n)
         );
         row.AddChild(RosterCells.Cell(RosterCells.Mono(p.Points.ToString(), ptsColor, HorizontalAlignment.Right), pts));
     }
@@ -426,7 +398,7 @@ public partial class Scoreboard : Control
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var panel = new BracketPanel
+        var panel = new SoftPanel
         {
             CustomMinimumSize = new Vector2(1240, 600),
             FillOverride = DesignTokens.PanelSolid,
@@ -447,20 +419,20 @@ public partial class Scoreboard : Control
         title.AddChild(
             new ColorRect
             {
-                Color = DesignTokens.TeamAccent,
+                Color = DesignTokens.Accent,
                 CustomMinimumSize = new Vector2(12, 12),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
                 MouseFilter = MouseFilterEnum.Ignore,
             }
         );
-        var word = UiKit.MakeLabel("SCOREBOARD", UiKit.TextStyle.Label, DesignTokens.TextHi);
-        word.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.SairaBold, 3));
+        var word = UiKit.MakeLabel("Scoreboard", UiKit.TextStyle.Label, DesignTokens.TextHi);
+        word.AddThemeFontOverride("font", UiFonts.Medium);
         word.AddThemeFontSizeOverride("font_size", BrandSize);
         word.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         title.AddChild(word);
         var pill = new StatusPill { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         title.AddChild(pill);
-        pill.Configure("● LIVE", StatusPill.Kind.Danger, pulse: true);
+        pill.Configure("Live", StatusPill.Kind.Danger, pulse: true);
         _clock = Num(MatchDuration(), DesignTokens.TextHi, DesignTokens.TitleSize);
         title.AddChild(_clock);
 
@@ -470,13 +442,13 @@ public partial class Scoreboard : Control
         tally.AddChild(
             GarrisonTally(numSize: DesignTokens.HeroSize, dashSize: LiveTallyDashSize, nameSize: DesignTokens.LabelSize)
         );
-        tally.AddChild(Caption("GARRISONS", TightCaptionSize).With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
+        tally.AddChild(Caption("Garrisons", TightCaptionSize).With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
         title.AddChild(tally);
         title.AddChild(RosterCells.Spacer());
 
         title.AddChild(
             RosterCells
-                .Mono(MapName().ToUpperInvariant(), DesignTokens.Text2)
+                .Mono(MapName(), DesignTokens.Text2)
                 .With(l => l.AddThemeFontSizeOverride("font_size", MetaSize))
                 .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
         );
@@ -484,7 +456,7 @@ public partial class Scoreboard : Control
         close.AddThemeConstantOverride("separation", 8);
         close.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         close.AddChild(KeyCap("F5"));
-        close.AddChild(Caption("CLOSE").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
+        close.AddChild(Caption("Close").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
         title.AddChild(close);
         col.AddChild(titleWrap);
 
@@ -511,11 +483,11 @@ public partial class Scoreboard : Control
         foot.AddChild(RosterCells.Diamond(DesignTokens.TextDim, hollow: true));
         foot.AddChild(
             Caption(
-                "KILLS, LOSSES AND POINTS ARE MATCH RECORD — ALWAYS SHOWN. LIVE HULL AND STATUS FOLLOW FOG OF WAR: ENEMY PILOTS YOUR TEAM CANNOT SEE READ · · ·"
+                "Kills, losses and points are the match record, always shown. Live hull and status follow fog of war: enemy pilots your team cannot see read · · ·"
             )
         );
         foot.AddChild(RosterCells.Spacer());
-        foot.AddChild(Caption("UPDATES LIVE"));
+        foot.AddChild(Caption("Updates live"));
         col.AddChild(footWrap);
 
         RefreshLiveCells();
@@ -564,7 +536,7 @@ public partial class Scoreboard : Control
         head.AddChild(RosterCells.Spacer());
         head.AddChild(
             RosterCells
-                .Mono($"{Stats.PilotCount(team)} PILOTS · {Stats.TeamKills(team)} KILLS", DesignTokens.Text2)
+                .Mono($"{Stats.PilotCount(team)} pilots, {Stats.TeamKills(team)} kills", DesignTokens.Text2)
                 .With(l => l.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize))
                 .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
         );
@@ -578,12 +550,12 @@ public partial class Scoreboard : Control
         hdrRow.AddThemeConstantOverride("separation", 8);
         hdr.AddChild(hdrRow);
         hdrRow.AddChild(RosterCells.Lbl("", LiveGutter));
-        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("CALLSIGN"), LiveName));
-        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("SHIP / STATUS"), LiveShip));
+        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("Callsign"), LiveName));
+        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("Ship / status"), LiveShip));
         hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("K", align: HorizontalAlignment.Center), LiveNum));
         hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("D", align: HorizontalAlignment.Center), LiveNum));
-        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("EJ", align: HorizontalAlignment.Center), LiveNum));
-        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("PTS", align: HorizontalAlignment.Right), LivePts));
+        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("Ej", align: HorizontalAlignment.Center), LiveNum));
+        hdrRow.AddChild(RosterCells.Cell(RosterCells.Lbl("Points", align: HorizontalAlignment.Right), LivePts));
         col.AddChild(hdr);
 
         var rows = Stats.Sorted(team, MatchStatsStore.SortKey.Points, descending: true);
@@ -659,7 +631,7 @@ public partial class Scoreboard : Control
             return (
                 "—",
                 DesignTokens.TextDim,
-                RosterCells.TintBadge("DOCKED", DesignTokens.Text2, new Color(DesignTokens.Text2, 0.16f))
+                RosterCells.TintBadge("Docked", DesignTokens.Text2, new Color(DesignTokens.Text2, 0.16f))
             );
 
         bool enemy = p.Team != myTeam;
@@ -669,7 +641,7 @@ public partial class Scoreboard : Control
             return (
                 HullName((byte)local.Class, local.IsPod),
                 DesignTokens.Text2,
-                local.IsPod ? RosterCells.Badge("POD", DesignTokens.Warn) : null
+                local.IsPod ? RosterCells.Badge("Pod", DesignTokens.Warn) : null
             );
 
         if (enemy && _defs.FogOfWar && !_world.IsRadarVisible(p.ShipId))
@@ -679,8 +651,8 @@ public partial class Scoreboard : Control
             return ("· · ·", DesignTokens.TextDim, null);
 
         Control? badge =
-            rs.IsPod ? RosterCells.Badge("POD", DesignTokens.Warn)
-            : enemy ? RosterCells.TintBadge("CONTACT", DesignTokens.DangerText, new Color(DesignTokens.Danger, 0.16f))
+            rs.IsPod ? RosterCells.Badge("Pod", DesignTokens.Warn)
+            : enemy ? RosterCells.TintBadge("Contact", DesignTokens.Danger, new Color(DesignTokens.Danger, 0.16f))
             : null;
         return (HullName((byte)rs.Class, rs.IsPod), DesignTokens.Text2, badge);
     }
@@ -688,7 +660,7 @@ public partial class Scoreboard : Control
     private string HullName(byte classId, bool isPod) =>
         _defs.TryGetShipDef(isPod ? DefRegistry.PodClassId : classId, out var d) && !string.IsNullOrEmpty(d.Name)
             ? d.Name
-            : "UNKNOWN";
+            : "Unknown";
 
     // ---- POST-MATCH mode ----------------------------------------------------
 
@@ -734,16 +706,16 @@ public partial class Scoreboard : Control
         brand.AddChild(
             new ColorRect
             {
-                Color = DesignTokens.TeamAccent,
+                Color = DesignTokens.Accent,
                 CustomMinimumSize = new Vector2(12, 12),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
             }
         );
-        var word = UiKit.MakeLabel("STELLAR ALLEGIANCE", UiKit.TextStyle.Label, DesignTokens.TextHi);
-        word.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.SairaBold, 3));
+        var word = UiKit.MakeLabel("Stellar Allegiance", UiKit.TextStyle.Label, DesignTokens.TextHi);
+        word.AddThemeFontOverride("font", UiFonts.Medium);
         word.AddThemeFontSizeOverride("font_size", BrandSize);
         brand.AddChild(word);
-        brand.AddChild(UiChips.AccentChip("MATCH RESULT", 16, 6, 12));
+        brand.AddChild(UiChips.AccentChip("Match result", 16, 6, 12));
         row.AddChild(brand);
 
         row.AddChild(RosterCells.Spacer());
@@ -751,19 +723,19 @@ public partial class Scoreboard : Control
         var right = new HBoxContainer();
         right.AddThemeConstantOverride("separation", 16);
         right.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        right.AddChild(UiKit.MakeLabel($"● {_net.LobbyPlayers.Count} ONLINE", UiKit.TextStyle.Data, DesignTokens.Ok));
+        right.AddChild(UiKit.MakeLabel($"{_net.LobbyPlayers.Count} online", UiKit.TextStyle.Data, DesignTokens.Ok));
         var gear = UiKit.MakeButton("⚙", () => SettingsDialog.Open(this), ButtonVariant.Icon);
         gear.CustomMinimumSize = new Vector2(34, 34);
         gear.FocusMode = FocusModeEnum.None;
         right.AddChild(gear);
-        var leave = UiKit.MakeButton("LEAVE", () => _cm.Leave(), ButtonVariant.Ghost);
+        var leave = UiKit.MakeButton("Leave", () => _cm.Leave(), ButtonVariant.Ghost);
         leave.FocusMode = FocusModeEnum.None;
         right.AddChild(leave);
         row.AddChild(right);
         return bar;
     }
 
-    // Result band: ENDED pill + duration, "{winner} WINS", the win reason, the garrison tally, and
+    // Result band: Ended pill + duration, "{winner} wins", the win reason, the garrison tally, and
     // the close affordances.
     private Control PostResultBand()
     {
@@ -778,9 +750,9 @@ public partial class Scoreboard : Control
         line1.AddThemeConstantOverride("separation", 14);
         var pill = new StatusPill { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         line1.AddChild(pill);
-        pill.Configure("ENDED", StatusPill.Kind.Warn);
+        pill.Configure("Ended", StatusPill.Kind.Warn);
         line1.AddChild(Num(_resultDuration, DesignTokens.TextHi, DesignTokens.TitleSize));
-        line1.AddChild(Caption("MATCH DURATION").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
+        line1.AddChild(Caption("Match duration").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
         left.AddChild(line1);
 
         int winner = _resultWinner ?? -1;
@@ -789,24 +761,22 @@ public partial class Scoreboard : Control
         if (winner is 0 or 1)
         {
             line2.AddChild(RosterCells.Diamond(DesignTokens.Faction(winner), hollow: false));
-            line2.AddChild(
-                UiKit.MakeLabel(TeamName(winner).ToUpperInvariant(), UiKit.TextStyle.Display, DesignTokens.Faction(winner))
-            );
-            line2.AddChild(UiKit.MakeLabel("WINS", UiKit.TextStyle.Display, DesignTokens.TextHi));
+            line2.AddChild(UiKit.MakeLabel(TeamName(winner), UiKit.TextStyle.Display, DesignTokens.Faction(winner)));
+            line2.AddChild(UiKit.MakeLabel("wins", UiKit.TextStyle.Display, DesignTokens.TextHi));
         }
         else
         {
             line2.AddChild(RosterCells.Diamond(DesignTokens.TextDim, hollow: true));
-            line2.AddChild(UiKit.MakeLabel("NO WINNER", UiKit.TextStyle.Display, DesignTokens.TextHi));
+            line2.AddChild(UiKit.MakeLabel("No winner", UiKit.TextStyle.Display, DesignTokens.TextHi));
         }
         left.AddChild(line2);
         // Win reason, stated when there IS a winner — never on a board with no result to explain
         // (before the first match of a session, where the winner byte is still 255).
-        string where = $"{MapName().ToUpperInvariant()} · {(_net.CurrentMap?.Mode ?? "CONQUEST").ToUpperInvariant()}";
-        string reason = _resultConquest ? "MAJOR STATIONS HELD" : "ENEMY HAS NO MAJOR STATION LEFT";
+        string where = $"{MapName()}, {_net.CurrentMap?.Mode ?? "Conquest"}";
+        string reason = _resultConquest ? "Major stations held" : "Enemy has no major station left";
         left.AddChild(
             RosterCells
-                .Mono(winner is 0 or 1 ? $"{reason} · {where}" : where, DesignTokens.Text2)
+                .Mono(winner is 0 or 1 ? $"{reason}, {where}" : where, DesignTokens.Text2)
                 .With(l => l.AddThemeFontSizeOverride("font_size", MetaSize))
         );
         row.AddChild(left);
@@ -815,7 +785,7 @@ public partial class Scoreboard : Control
         var tally = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         tally.AddThemeConstantOverride("separation", 3);
         tally.AddChild(
-            Caption("GARRISONS DESTROYED", TightCaptionSize).With(l => l.HorizontalAlignment = HorizontalAlignment.Center)
+            Caption("Garrisons destroyed", TightCaptionSize).With(l => l.HorizontalAlignment = HorizontalAlignment.Center)
         );
         tally.AddChild(
             GarrisonTally(numSize: PostTallyNumSize, dashSize: PostTallyDashSize, nameSize: DesignTokens.LabelSize)
@@ -828,10 +798,10 @@ public partial class Scoreboard : Control
         var caps = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         caps.AddThemeConstantOverride("separation", 8);
         caps.AddChild(KeyCap("F5"));
-        caps.AddChild(KeyCap("ESC"));
-        caps.AddChild(Caption("CLOSE").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
+        caps.AddChild(KeyCap("Esc"));
+        caps.AddChild(Caption("Close").With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter));
         actions.AddChild(caps);
-        var back = UiKit.MakeButton("BACK TO LOBBY", Close, ButtonVariant.Primary);
+        var back = UiKit.MakeButton("Back to lobby", Close, ButtonVariant.Primary);
         back.FocusMode = FocusModeEnum.None;
         actions.AddChild(back);
         row.AddChild(actions);
@@ -847,7 +817,7 @@ public partial class Scoreboard : Control
         col.AddThemeConstantOverride("separation", 8);
         margin.AddChild(col);
 
-        col.AddChild(UiKit.MakeLabel("SCOREBOARD", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("Scoreboard", UiKit.TextStyle.Label, DesignTokens.TextDim));
         var cards = new VBoxContainer();
         cards.AddThemeConstantOverride("separation", 8);
         col.AddChild(cards);
@@ -856,15 +826,15 @@ public partial class Scoreboard : Control
         cards.AddChild(FilterCard(MatchStatsStore.AllTeams));
 
         col.AddChild(RosterCells.Spacer(vertical: true));
-        col.AddChild(new DiamondDivider());
+        col.AddChild(new LineDivider());
 
         var hint = new InsetWell();
         var hintCol = new VBoxContainer();
         hintCol.AddThemeConstantOverride("separation", 8);
         hint.AddChild(hintCol);
-        hintCol.AddChild(Caption("SUMMONED ANY TIME", TightCaptionSize));
-        hintCol.AddChild(HintRow("F5", "TOGGLE SCOREBOARD"));
-        hintCol.AddChild(HintRow("ESC", "BACK TO LOBBY"));
+        hintCol.AddChild(Caption("Open any time", TightCaptionSize));
+        hintCol.AddChild(HintRow("F5", "Show scoreboard"));
+        hintCol.AddChild(HintRow("Esc", "Back to lobby"));
         col.AddChild(hint);
         return margin;
     }
@@ -936,9 +906,9 @@ public partial class Scoreboard : Control
 
         var sub = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         sub.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        sub.AddChild(RosterCells.Mono(all ? "BOTH TEAMS" : $"{Stats.PilotCount(team)} PILOTS", DesignTokens.Text2));
+        sub.AddChild(RosterCells.Mono(all ? "Both teams" : $"{Stats.PilotCount(team)} pilots", DesignTokens.Text2));
         sub.AddChild(RosterCells.Spacer());
-        sub.AddChild(RosterCells.Mono($"{Stats.TeamKills(team)} KILLS", DesignTokens.Text2));
+        sub.AddChild(RosterCells.Mono($"{Stats.TeamKills(team)} kills", DesignTokens.Text2));
         col.AddChild(sub);
 
         btn.AddChild(pad);
@@ -966,8 +936,8 @@ public partial class Scoreboard : Control
         nameCol.AddChild(
             RosterCells
                 .Mono(
-                    $"{pilots} pilot{(pilots == 1 ? "" : "s")} · {Stats.TeamKills(_filterTeam)} kills · "
-                        + $"{Stats.TeamEjects(_filterTeam)} ejections · {Stats.TeamDeaths(_filterTeam)} pods lost",
+                    $"{pilots} pilot{(pilots == 1 ? "" : "s")}, {Stats.TeamKills(_filterTeam)} kills, "
+                        + $"{Stats.TeamEjects(_filterTeam)} ejections, {Stats.TeamDeaths(_filterTeam)} pods lost",
                     DesignTokens.Text2
                 )
                 .With(l => l.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize))
@@ -976,10 +946,10 @@ public partial class Scoreboard : Control
         headRow.AddChild(RosterCells.Spacer());
         // A side's score is the sum of its pilots' points.
         headRow.AddChild(
-            StatCol(all ? "TOTAL PTS" : "TEAM PTS", Stats.TeamPoints(_filterTeam).ToString(), DesignTokens.Data)
+            StatCol(all ? "Total points" : "Team points", Stats.TeamPoints(_filterTeam).ToString(), DesignTokens.TextHi)
         );
-        headRow.AddChild(StatCol("KILLS", Stats.TeamKills(_filterTeam).ToString(), DesignTokens.TextHi));
-        headRow.AddChild(StatCol("LOSSES", Stats.TeamEjects(_filterTeam).ToString(), DesignTokens.TextHi));
+        headRow.AddChild(StatCol("Kills", Stats.TeamKills(_filterTeam).ToString(), DesignTokens.TextHi));
+        headRow.AddChild(StatCol("Losses", Stats.TeamEjects(_filterTeam).ToString(), DesignTokens.TextHi));
         col.AddChild(head);
 
         col.AddChild(PostColumnHeader());
@@ -1024,15 +994,15 @@ public partial class Scoreboard : Control
         row.AddThemeConstantOverride("separation", 8);
         panel.AddChild(row);
         row.AddChild(RosterCells.Lbl("", PostGutter));
-        row.AddChild(SortHeader("CALLSIGN", MatchStatsStore.SortKey.Name, PostName, HorizontalAlignment.Left));
+        row.AddChild(SortHeader("Callsign", MatchStatsStore.SortKey.Name, PostName, HorizontalAlignment.Left));
         row.AddChild(SortHeader("K", MatchStatsStore.SortKey.Kills, PostNum, HorizontalAlignment.Center));
         row.AddChild(SortHeader("D", MatchStatsStore.SortKey.Deaths, PostNum, HorizontalAlignment.Center));
-        row.AddChild(SortHeader("EJ", MatchStatsStore.SortKey.Ejects, PostNum, HorizontalAlignment.Center));
-        row.AddChild(SortHeader("PTS", MatchStatsStore.SortKey.Points, PostPts, HorizontalAlignment.Right));
+        row.AddChild(SortHeader("Ej", MatchStatsStore.SortKey.Ejects, PostNum, HorizontalAlignment.Center));
+        row.AddChild(SortHeader("Points", MatchStatsStore.SortKey.Points, PostPts, HorizontalAlignment.Right));
         return panel;
     }
 
-    // A sortable column header: a flat Button carrying the caps label plus a direction caret. Only the
+    // A sortable column header: a flat Button carrying the label plus a direction caret. Only the
     // ACTIVE column shows its caret (and reads in the accent); the rest stay dim and caret-less.
     private Control SortHeader(string text, MatchStatsStore.SortKey key, float ratio, HorizontalAlignment align)
     {
@@ -1064,14 +1034,14 @@ public partial class Scoreboard : Control
             _ => BoxContainer.AlignmentMode.Begin,
         };
         var label = RosterCells.Lbl(text);
-        label.AddThemeColorOverride("font_color", on ? DesignTokens.TeamAccent : DesignTokens.TextDim);
+        label.AddThemeColorOverride("font_color", on ? DesignTokens.Accent : DesignTokens.TextDim);
         content.AddChild(label);
         if (on)
             // A custom-drawn triangle would need its own Control; the caret glyph reads the same at
             // this size, the way RosterCells.Diamond uses ◆.
             content.AddChild(
                 RosterCells
-                    .Mono(_sortDesc ? "▼" : "▲", DesignTokens.TeamAccent)
+                    .Mono(_sortDesc ? "▼" : "▲", DesignTokens.Accent)
                     .With(l => l.AddThemeFontSizeOverride("font_size", DesignTokens.MicroSize))
                     .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
             );
@@ -1102,15 +1072,15 @@ public partial class Scoreboard : Control
         col.AddThemeConstantOverride("separation", 14);
         margin.AddChild(col);
 
-        var summary = new HairlinePanel { Title = "TEAM SUMMARY" };
+        var summary = new SectionPanel { Title = "Team summary" };
         var rows = new VBoxContainer();
         rows.AddThemeConstantOverride("separation", 13);
         summary.AddChild(rows);
-        rows.AddChild(CompareRow("SCORE", Stats.TeamPoints(0), Stats.TeamPoints(1)));
-        rows.AddChild(CompareRow("KILLS", Stats.TeamKills(0), Stats.TeamKills(1)));
-        rows.AddChild(CompareRow("EJECTIONS", Stats.TeamEjects(0), Stats.TeamEjects(1)));
-        rows.AddChild(CompareRow("GARRISONS", Stats.Garrisons(0), Stats.Garrisons(1)));
-        rows.AddChild(CompareRow("CAPTURES", Stats.Captures(0), Stats.Captures(1)));
+        rows.AddChild(CompareRow("Score", Stats.TeamPoints(0), Stats.TeamPoints(1)));
+        rows.AddChild(CompareRow("Kills", Stats.TeamKills(0), Stats.TeamKills(1)));
+        rows.AddChild(CompareRow("Ejections", Stats.TeamEjects(0), Stats.TeamEjects(1)));
+        rows.AddChild(CompareRow("Garrisons", Stats.Garrisons(0), Stats.Garrisons(1)));
+        rows.AddChild(CompareRow("Captures", Stats.Captures(0), Stats.Captures(1)));
         col.AddChild(summary);
 
         if (Stats.TopGun() is { } best)
@@ -1118,21 +1088,21 @@ public partial class Scoreboard : Control
             var alert = new AlertBox();
             col.AddChild(alert);
             alert.Configure(
-                $"TOP GUN — {best.Name}",
-                $"{best.Kills} KILLS · {best.Ejects} LOSSES · {best.Points} PTS\n{TeamName(best.Team).ToUpperInvariant()}",
+                $"Top gun: {best.Name}",
+                $"{best.Kills} kills, {best.Ejects} losses, {best.Points} points\n{TeamName(best.Team)}",
                 StatusPill.Kind.Data
             );
         }
 
         col.AddChild(RosterCells.Spacer(vertical: true));
         col.AddChild(
-            Caption("SORT BY ANY COLUMN · SELECT A TEAM AT LEFT\nSCORES FINAL AT MATCH END", TightCaptionSize)
+            Caption("Sort by any column. Select a team at left.\nScores are final at match end.", TightCaptionSize)
                 .With(l => l.AutowrapMode = TextServer.AutowrapMode.WordSmart)
         );
         return margin;
     }
 
-    // One comparison row: blue value | caps label | red value, over a split bar sized by blue's share.
+    // One comparison row: blue value | label | red value, over a split bar sized by blue's share.
     private static Control CompareRow(string label, int blue, int red)
     {
         var col = new VBoxContainer();

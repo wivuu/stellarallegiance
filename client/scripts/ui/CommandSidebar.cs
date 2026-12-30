@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -9,9 +10,9 @@ namespace StellarAllegiance.Ui;
 // =====================================================================
 //  CommandSidebar.cs — shared 340px column on the docked screen (Phase A)
 //
-//  Present on every tab (HANGAR / BUILD / RESEARCH). Top: a "COMMAND NETWORK" header over an
-//  embedded SectorMapPreview showing the live map (selected base's sector gets a pulsing ring).
-//  Below a divider: a "YOUR BASES" list — one selectable row per friendly base (glyph tile, title,
+//  Present on every tab (Hangar / Build / Research). Top: a "Command network" header over an
+//  embedded StarChart showing the live map (selected base's sector gets a pulsing ring).
+//  Below a divider: a "Your bases" list — one selectable row per friendly base (glyph tile, title,
 //  sector name, ACTIVE/DESTROYED status). Selecting a base raises BaseSelected and highlights its
 //  sector on the map; Phase A stores the pick in LoadoutState.Shared.SelectedBaseId (display-only).
 //
@@ -25,7 +26,7 @@ public partial class CommandSidebar : Control
 
     // A friendly base as shown in the list. Title/SectorName are display strings resolved by the caller
     // (Refresh, or the showcase for mocks). The optional Research* fields let the showcase preview the
-    // live "RESEARCHING …/ON DECK" row variants without a server (live data flows via UpdateResearchLines).
+    // live research / "Up next" row variants without a server (live data flows via UpdateResearchLines).
     public readonly record struct BaseEntry(
         ulong Id,
         string Title,
@@ -39,7 +40,7 @@ public partial class CommandSidebar : Control
         int ResearchMore = 0
     );
 
-    // ---- CREWED SHIPS (v41 crews) ------------------------------------------
+    // ---- Crewed ships (v41 crews) ------------------------------------------
     // One crew-served turret station on a teammate's docked hull, as the join list shows it.
     // Seat is the station's hardpoint index — exactly what SendCrewSeat takes — and SeatId its
     // display name ("T1"). GunnerId < 0 means open; GunnerName is the resolved callsign.
@@ -82,7 +83,7 @@ public partial class CommandSidebar : Control
     private GameNetClient? _net;
     private DefRegistry? _defs;
 
-    private SectorMapPreview _map = null!;
+    private StarChart _map = null!;
     private VBoxContainer _rowsBox = null!;
     private VBoxContainer _crewSection = null!;
     private VBoxContainer _crewBox = null!;
@@ -120,12 +121,12 @@ public partial class CommandSidebar : Control
         col.AddThemeConstantOverride("separation", 10);
         pad.AddChild(col);
 
-        col.AddChild(UiKit.MakeLabel("▶ COMMAND NETWORK", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("Command network", UiKit.TextStyle.Label, DesignTokens.TextDim));
 
-        _map = new SectorMapPreview { CustomMinimumSize = new Vector2(0, 170) };
+        _map = new StarChart { Framed = false, CustomMinimumSize = new Vector2(0, 170) };
         col.AddChild(_map);
 
-        col.AddChild(new DiamondDivider());
+        col.AddChild(new LineDivider());
 
         // Bases AND the crew list share one scroll: on a tall roster the column would otherwise push
         // the crew section off the bottom of a fixed-height sidebar with no way to reach it.
@@ -139,22 +140,22 @@ public partial class CommandSidebar : Control
         scrollCol.AddThemeConstantOverride("separation", 12);
         scroll.AddChild(scrollCol);
 
-        var basesPanel = new HairlinePanel { Title = "YOUR BASES", SizeFlagsVertical = SizeFlags.ShrinkBegin };
+        var basesPanel = new SectionPanel { Title = "Your bases", SizeFlagsVertical = SizeFlags.ShrinkBegin };
         scrollCol.AddChild(basesPanel);
         _rowsBox = new VBoxContainer();
         _rowsBox.AddThemeConstantOverride("separation", 7);
         basesPanel.AddChild(_rowsBox);
 
-        // CREWED SHIPS · TAKE A TURRET — hidden outright while no teammate advertises a crewable hull
+        // Crewed ships · TAKE A TURRET — hidden outright while no teammate advertises a crewable hull
         // (the section only earns its space once there's something to join).
         _crewSection = new VBoxContainer { Visible = false };
         _crewSection.AddThemeConstantOverride("separation", 10);
         scrollCol.AddChild(_crewSection);
-        _crewSection.AddChild(new DiamondDivider());
+        _crewSection.AddChild(new LineDivider());
         var crewHead = new HBoxContainer();
-        var crewTitle = UiKit.MakeLabel("CREWED SHIPS", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        var crewTitle = UiKit.MakeLabel("Crewed ships", UiKit.TextStyle.Label, DesignTokens.TextDim);
         crewTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var crewHint = UiKit.MakeLabel("TAKE A TURRET", UiKit.TextStyle.Data, DesignTokens.TextDim);
+        var crewHint = UiKit.MakeLabel("Take a turret", UiKit.TextStyle.Data, DesignTokens.TextDim);
         crewHint.AddThemeFontSizeOverride("font_size", DesignTokens.MicroSize);
         crewHead.AddChild(crewTitle);
         crewHead.AddChild(crewHint);
@@ -164,7 +165,7 @@ public partial class CommandSidebar : Control
         _crewSection.AddChild(_crewBox);
 
         // Politely wait for world data (mirrors the ship list's "awaiting" guard).
-        _rowsBox.AddChild(UiKit.MakeLabel("AWAITING BASE TELEMETRY…", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        _rowsBox.AddChild(UiKit.MakeLabel("Waiting for base data…", UiKit.TextStyle.Data, DesignTokens.TextDim));
 
         Refresh();
     }
@@ -179,9 +180,9 @@ public partial class CommandSidebar : Control
         // Sector id -> name, for the row's location line.
         var sectorNames = new Dictionary<uint, string>();
         foreach (Sector s in _world.MapSectors)
-            sectorNames[s.SectorId] = string.IsNullOrEmpty(s.Name) ? $"SECTOR {s.SectorId}" : s.Name.ToUpperInvariant();
+            sectorNames[s.SectorId] = string.IsNullOrEmpty(s.Name) ? $"Sector {s.SectorId}" : s.Name;
 
-        // Name each base by TYPE · SECTOR (e.g. "OUTPOST · CINDER BELT"). When two same-type bases share
+        // Name each base by type and sector (e.g. "Outpost, Cinder Belt"). When two same-type bases share
         // a sector, the second+ get a numeric suffix so they stay distinct.
         var entries = new List<BaseEntry>();
         var seen = new Dictionary<(string, uint), int>();
@@ -189,15 +190,15 @@ public partial class CommandSidebar : Control
         {
             if (bteam != team)
                 continue; // never surface enemy bases beyond what the map already reveals
-            string sname = sectorNames.TryGetValue(sector, out string? nm) ? nm : $"SECTOR {sector}";
-            string typeName = (_defs?.GetBaseDef(typeId)?.Name ?? "BASE").ToUpperInvariant();
+            string sname = sectorNames.TryGetValue(sector, out string? nm) ? nm : $"Sector {sector}";
+            string typeName = _defs?.GetBaseDef(typeId)?.Name ?? "Base";
             int k = seen.TryGetValue((typeName, sector), out int c) ? c + 1 : 1;
             seen[(typeName, sector)] = k;
-            string label = k > 1 ? $"{typeName} · {sname} {k}" : $"{typeName} · {sname}";
+            string label = k > 1 ? $"{typeName}, {sname} {k}" : $"{typeName}, {sname}";
             entries.Add(new BaseEntry(id, label, sname, sector, alive, typeId));
         }
 
-        SetData(entries, BuildMapModel(_world));
+        SetData(entries, LiveMap(_world, _net));
         UpdateResearchLines();
     }
 
@@ -227,11 +228,11 @@ public partial class CommandSidebar : Control
             if (res is TeamStateStore.BaseResearch r && r.Active.Length > 0)
             {
                 var a = r.Active[0];
-                string name = _defs.GetDevelopment(a.DevIndex)?.Name.ToUpperInvariant() ?? $"DEV {a.DevIndex}";
+                string name = _defs.GetDevelopment(a.DevIndex)?.Name ?? $"Development {a.DevIndex}";
                 string mmss = TechDetailPanel.MmssRemaining(_world, a.StartTick, a.DurationTicks);
                 string more = r.Active.Length > 1 ? $"  +{r.Active.Length - 1} more" : "";
                 row.SetResearch(
-                    $"◷ {name} · {mmss}{more}",
+                    $"{name}, {mmss}{more}",
                     DesignTokens.Warn,
                     _world.TeamState.ResearchProgress(a.StartTick, a.DurationTicks),
                     showBar: true
@@ -239,46 +240,27 @@ public partial class CommandSidebar : Control
             }
             else if (res is TeamStateStore.BaseResearch r2 && r2.OnDeck is ushort od)
             {
-                string name = _defs.GetDevelopment(od)?.Name.ToUpperInvariant() ?? $"DEV {od}";
-                row.SetResearch($"⊕ ON DECK {name}", DesignTokens.Data, 0f, showBar: false);
+                string name = _defs.GetDevelopment(od)?.Name ?? $"Development {od}";
+                row.SetResearch($"Up next: {name}", DesignTokens.TextHi, 0f, showBar: false);
             }
             else
                 row.SetResearch(null, default, 0f, false);
         }
     }
 
-    // Build the sidebar's live map model from the streamed world layout (same shape the lobby builds).
-    private static SectorMapPreview.MapModel BuildMapModel(WorldRenderer world)
+    // The current map with the teams' bases as they stand now, in place of the ones it starts with.
+    private static ChartMap? LiveMap(WorldRenderer world, GameNetClient? net)
     {
-        var sectors = new List<SectorMapPreview.SectorModel>();
-        foreach (Sector s in world.MapSectors)
-        {
-            var bases = new List<SectorMapPreview.BaseMark>();
-            foreach (var (sec, bteam) in world.Bases.Teams)
-                if (sec == s.SectorId)
-                    bases.Add(new SectorMapPreview.BaseMark(bteam));
-            sectors.Add(
-                new SectorMapPreview.SectorModel(
-                    s.SectorId,
-                    s.Radius,
-                    bases,
-                    new List<Vector2>(),
-                    string.IsNullOrEmpty(s.Name) ? null : s.Name,
-                    s.MapPosX,
-                    s.MapPosY,
-                    s.HasMapPos
-                )
-            );
-        }
-        var links = new List<(uint A, uint B)>();
-        foreach (var (sec, dest) in world.Alephs.Links)
-            links.Add((sec, dest));
-        return new SectorMapPreview.MapModel(sectors, links);
+        if (net?.CurrentMap?.Layout is not { } map)
+            return null;
+        int? Holder(uint sector) =>
+            ChartMap.HomeOf(world.Bases.Teams.Where(b => b.Sector == sector).Select(b => (int)b.Team));
+        return map with { Sectors = map.Sectors.ConvertAll(s => s with { HomeTeam = Holder(s.Id) }) };
     }
 
     // Rebuild the base rows + map from an explicit dataset. Refresh() feeds live data; the showcase
     // feeds mocks. Auto-selects the first base when the current selection is gone.
-    public void SetData(IReadOnlyList<BaseEntry> bases, SectorMapPreview.MapModel? map)
+    public void SetData(IReadOnlyList<BaseEntry> bases, ChartMap? map)
     {
         _map.SetMap(map);
 
@@ -288,7 +270,7 @@ public partial class CommandSidebar : Control
 
         if (bases.Count == 0)
         {
-            _rowsBox.AddChild(UiKit.MakeLabel("NO FRIENDLY BASES", UiKit.TextStyle.Data, DesignTokens.TextDim));
+            _rowsBox.AddChild(UiKit.MakeLabel("No friendly bases", UiKit.TextStyle.Data, DesignTokens.TextDim));
             SelectedBaseId = 0;
             SelectedTitle = "";
             SelectedSectorName = "";
@@ -305,11 +287,11 @@ public partial class CommandSidebar : Control
             if (!string.IsNullOrEmpty(e.ResearchName))
             {
                 if (e.ResearchOnDeck)
-                    row.SetResearch($"⊕ ON DECK {e.ResearchName}", DesignTokens.Data, 0f, showBar: false);
+                    row.SetResearch($"Up next: {e.ResearchName}", DesignTokens.TextHi, 0f, showBar: false);
                 else
                 {
                     string more = e.ResearchMore > 0 ? $"  +{e.ResearchMore} more" : "";
-                    row.SetResearch($"◷ {e.ResearchName}{more}", DesignTokens.Warn, e.ResearchProgress, showBar: true);
+                    row.SetResearch($"{e.ResearchName}{more}", DesignTokens.Warn, e.ResearchProgress, showBar: true);
                 }
             }
             else
@@ -346,7 +328,7 @@ public partial class CommandSidebar : Control
     }
 
     // Per-base launch hints (2026-07-21 launch-station-classes): base id -> the reason the
-    // currently selected hull can't launch there ("SHIPYARD ONLY" / "NO LAUNCH BAY"); a missing id
+    // currently selected hull can't launch there ("Shipyard only" / "No launch bay"); a missing id
     // means no hint. Hinted rows dim + surface the reason on their status line but STAY clickable —
     // the Build/Research tabs still need those bases selectable. ShipLoadout recomputes the map on
     // hull selection + roster refresh; null clears everything.
@@ -383,7 +365,7 @@ public partial class CommandSidebar : Control
         BaseSelected?.Invoke(id);
     }
 
-    // Rebuild the CREWED SHIPS list. `ships` is every OTHER captain on our team advertising a crewable
+    // Rebuild the Crewed ships list. `ships` is every OTHER captain on our team advertising a crewable
     // hull (the caller filters us out); `mySeat` is the station we hold, if any, so the card that owns
     // it can mark itself. Store-driven only — a click raises an event and the next server frame paints
     // the result, so the list never shows a seat we merely asked for.
@@ -400,7 +382,7 @@ public partial class CommandSidebar : Control
         {
             // Unreachable while the section is hidden on an empty roster, but a sidebar that is shown
             // with an empty list must still say so rather than render a bare header.
-            _crewBox.AddChild(UiKit.MakeLabel("NO CREWED SHIPS", UiKit.TextStyle.Data, DesignTokens.TextDim));
+            _crewBox.AddChild(UiKit.MakeLabel("No crewed ships", UiKit.TextStyle.Data, DesignTokens.TextDim));
             return;
         }
 
@@ -433,26 +415,26 @@ public partial class CommandSidebar : Control
     }
 
     // ---- demo hook (used by the --crew-demo harness) ------------------------
-    // Screen centre of the first "＋ JOIN" button in the CREWED SHIPS list, so the gunner harness can
+    // Screen centre of the first "Join" button in the crewed ships list, so the gunner harness can
     // claim a seat through the real button (BuildTab.DemoFirstCardCenter idiom). Null while the list
     // is empty or every seat is taken / the ship is already flying.
     public Vector2? DemoFirstJoinCenter()
     {
-        static ChamferButton? Find(Node node)
+        static FlatButton? Find(Node node)
         {
             foreach (Node child in node.GetChildren())
             {
-                if (child is ChamferButton cb && cb.Text.Contains("JOIN", StringComparison.Ordinal))
+                if (child is FlatButton cb && cb.Text.Contains("Join", StringComparison.Ordinal))
                     return cb;
-                if (Find(child) is ChamferButton found)
+                if (Find(child) is FlatButton found)
                     return found;
             }
             return null;
         }
-        return _crewBox != null && Find(_crewBox) is ChamferButton b ? b.GetGlobalRect().GetCenter() : null;
+        return _crewBox != null && Find(_crewBox) is FlatButton b ? b.GetGlobalRect().GetCenter() : null;
     }
 
-    // One teammate's crewable ship: the hull header (glyph tile, name, CLASS · CAPT, manned count)
+    // One teammate's crewable ship: the hull header (glyph tile, name, captain, manned count)
     // over one row per turret station. Rebuilt whole on every roster change — it's a handful of
     // controls and the seat state it paints is entirely server-owned.
     private sealed partial class CrewCard : PanelContainer
@@ -483,7 +465,7 @@ public partial class CommandSidebar : Control
             var sb = new StyleBoxFlat
             {
                 BgColor = DesignTokens.PanelFill,
-                BorderColor = mineShip ? new Color(DesignTokens.TeamAccent, 0.55f) : DesignTokens.BorderLo,
+                BorderColor = mineShip ? new Color(DesignTokens.Accent, 0.55f) : DesignTokens.BorderLo,
                 AntiAliasing = false,
             };
             sb.SetCornerRadiusAll(0);
@@ -512,8 +494,8 @@ public partial class CommandSidebar : Control
             // the HULL is the card's title and the subline names its captain — repeating the class in
             // the subline the way the mock does would just be noise.
             var name = UiKit.MakeLabel(e.ClassName, UiKit.TextStyle.Body);
-            name.AddThemeFontOverride("font", UiFonts.SairaSemi);
-            var sub = UiKit.MakeLabel($"CAPT {e.CaptainName}", UiKit.TextStyle.Data, DesignTokens.Text2);
+            name.AddThemeFontOverride("font", UiFonts.Medium);
+            var sub = UiKit.MakeLabel($"Captain {e.CaptainName}", UiKit.TextStyle.Data, DesignTokens.Text2);
             sub.AddThemeFontSizeOverride("font_size", 10);
             sub.ClipText = true;
             sub.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -522,12 +504,12 @@ public partial class CommandSidebar : Control
             head.AddChild(texts);
 
             // In flight = no longer joinable (boarding is docked-only), so the count says that instead.
-            string countText = docked ? $"{manned}/{e.Seats.Count} MANNED" : "IN FLIGHT";
+            string countText = docked ? $"{manned}/{e.Seats.Count} manned" : "In flight";
             Color countCol =
                 !docked ? DesignTokens.Warn
-                : mineShip ? DesignTokens.TeamAccent
+                : mineShip ? DesignTokens.Accent
                 : manned >= e.Seats.Count ? DesignTokens.Warn
-                : DesignTokens.Data;
+                : DesignTokens.TextHi;
             var count = UiKit.MakeLabel(countText, UiKit.TextStyle.Data, countCol);
             count.AddThemeFontSizeOverride("font_size", 10);
             count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -554,8 +536,8 @@ public partial class CommandSidebar : Control
                 VerticalAlignment = VerticalAlignment.Center,
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
             };
-            Color c = mine ? DesignTokens.TeamAccent : DesignTokens.Text2;
-            tile.AddThemeFontOverride("font", UiFonts.Mono);
+            Color c = mine ? DesignTokens.Accent : DesignTokens.Text2;
+            tile.AddThemeFontOverride("font", UiFonts.Regular);
             tile.AddThemeFontSizeOverride("font_size", 16);
             tile.AddThemeColorOverride("font_color", c);
             var sb = new StyleBoxFlat
@@ -580,7 +562,7 @@ public partial class CommandSidebar : Control
             {
                 BgColor = DesignTokens.PanelFill,
                 BorderColor =
-                    mine ? new Color(DesignTokens.TeamAccent, 0.4f)
+                    mine ? new Color(DesignTokens.Accent, 0.4f)
                     : claimable ? new Color(DesignTokens.Ok, 0.25f)
                     : new Color(DesignTokens.BorderLo, 0.1f),
                 AntiAliasing = false,
@@ -596,12 +578,12 @@ public partial class CommandSidebar : Control
             panel.AddChild(row);
 
             Color pipCol =
-                mine ? DesignTokens.TeamAccent
+                mine ? DesignTokens.Accent
                 : s.IsOpen ? DesignTokens.TextDim
                 : DesignTokens.Text2;
             row.AddChild(RosterCells.Diamond(pipCol, hollow: s.IsOpen && !mine));
 
-            var id = UiKit.MakeLabel(s.SeatId, UiKit.TextStyle.Data, DesignTokens.Data);
+            var id = UiKit.MakeLabel(s.SeatId, UiKit.TextStyle.Data, DesignTokens.TextHi);
             id.AddThemeFontSizeOverride("font_size", 10);
             id.CustomMinimumSize = new Vector2(SeatIdWidth, 0);
             id.VerticalAlignment = VerticalAlignment.Center;
@@ -627,7 +609,7 @@ public partial class CommandSidebar : Control
         {
             if (mine)
             {
-                var leave = UiKit.MakeButton("✕ LEAVE", () => LeaveRequested?.Invoke(), ButtonVariant.Ghost);
+                var leave = UiKit.MakeButton("Leave", () => LeaveRequested?.Invoke(), ButtonVariant.Ghost);
                 leave.AccentOverride = DesignTokens.Danger;
                 leave.CustomMinimumSize = new Vector2(TagWidth, 26);
                 return leave;
@@ -635,15 +617,15 @@ public partial class CommandSidebar : Control
             if (claimable)
             {
                 byte seat = s.Seat;
-                var join = UiKit.MakeButton("＋ JOIN", () => JoinRequested?.Invoke(seat), ButtonVariant.Ghost);
+                var join = UiKit.MakeButton("Join", () => JoinRequested?.Invoke(seat), ButtonVariant.Ghost);
                 join.AccentOverride = DesignTokens.Ok;
                 join.CustomMinimumSize = new Vector2(TagWidth, 26);
                 return join;
             }
             var tag = UiKit.MakeLabel(
-                s.IsOpen ? "OPEN" : s.GunnerName,
+                s.IsOpen ? "Open" : s.GunnerName,
                 UiKit.TextStyle.Data,
-                s.IsOpen ? DesignTokens.TextDim : DesignTokens.Data
+                s.IsOpen ? DesignTokens.TextDim : DesignTokens.TextHi
             );
             tag.AddThemeFontSizeOverride("font_size", 9);
             tag.VerticalAlignment = VerticalAlignment.Center;
@@ -654,7 +636,7 @@ public partial class CommandSidebar : Control
     }
 
     // A selectable friendly-base row: glyph tile + title + sector line + status line, framed in the
-    // LoadoutSlot idiom (cyan accent border, brighter tint when selected). Cyan is chrome here.
+    // LoadoutSlot idiom (light pale fill when selected).
     private sealed partial class BaseRow : PanelContainer
     {
         private Label _title = null!;
@@ -694,13 +676,13 @@ public partial class CommandSidebar : Control
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            tile.AddThemeFontOverride("font", UiFonts.Mono);
+            tile.AddThemeFontOverride("font", UiFonts.Regular);
             tile.AddThemeFontSizeOverride("font_size", 18);
-            tile.AddThemeColorOverride("font_color", DesignTokens.TeamAccent);
+            tile.AddThemeColorOverride("font_color", DesignTokens.Accent);
             var tileSb = new StyleBoxFlat
             {
-                BgColor = new Color(DesignTokens.TeamAccentBase, 0.10f),
-                BorderColor = new Color(DesignTokens.TeamAccentBase, 0.4f),
+                BgColor = new Color(DesignTokens.Accent, 0.10f),
+                BorderColor = new Color(DesignTokens.Accent, 0.4f),
                 AntiAliasing = false,
             };
             tileSb.SetCornerRadiusAll(0);
@@ -715,7 +697,7 @@ public partial class CommandSidebar : Control
             };
             texts.AddThemeConstantOverride("separation", 1);
             _title = UiKit.MakeLabel("", UiKit.TextStyle.Body);
-            _title.AddThemeFontOverride("font", UiFonts.SairaSemi);
+            _title.AddThemeFontOverride("font", UiFonts.Medium);
             _sector = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextDim);
             _sector.AddThemeFontSizeOverride("font_size", 10);
             _status = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Ok);
@@ -741,7 +723,7 @@ public partial class CommandSidebar : Control
             Restyle();
         }
 
-        // Live research line under the status row: null hides it; otherwise "RESEARCHING …"/"ON DECK".
+        // Live research line under the status row: null hides it; otherwise the research, or "Up next".
         public void SetResearch(string? text, Color color, float progress, bool showBar)
         {
             EnsureBuilt();
@@ -769,7 +751,7 @@ public partial class CommandSidebar : Control
         }
 
         // Launch hint (2026-07-21 launch-station-classes): a non-null reason dims the row and
-        // takes over the status line ("SHIPYARD ONLY" / "NO LAUNCH BAY"); null restores the
+        // takes over the status line ("Shipyard only" / "No launch bay"); null restores the
         // ACTIVE/DESTROYED readout. The row stays clickable either way.
         public void SetLaunchHint(string? hint)
         {
@@ -791,7 +773,7 @@ public partial class CommandSidebar : Control
             }
             else
             {
-                _status.Text = _alive ? "ACTIVE" : "DESTROYED";
+                _status.Text = _alive ? "Active" : "Destroyed";
                 _status.AddThemeColorOverride("font_color", _alive ? DesignTokens.Ok : DesignTokens.Danger);
             }
         }
@@ -800,8 +782,8 @@ public partial class CommandSidebar : Control
         {
             var sb = new StyleBoxFlat
             {
-                BgColor = new Color(DesignTokens.TeamAccentBase, _selected ? 0.18f : 0.06f),
-                BorderColor = new Color(DesignTokens.TeamAccentBase, _selected ? 1f : 0.35f),
+                BgColor = new Color(DesignTokens.Accent, _selected ? 0.18f : 0.06f),
+                BorderColor = new Color(DesignTokens.Accent, _selected ? 1f : 0.35f),
                 AntiAliasing = false,
             };
             sb.SetCornerRadiusAll(0);

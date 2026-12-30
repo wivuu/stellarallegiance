@@ -2,21 +2,16 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// Shared "active-tab" accent chip: a solid TeamAccent-filled StyleBoxFlat (square corners, no
-// AA) behind a Void-colored caption label. Used for the small brand-row marker on both lobby
-// screens (Lobby's "MATCH" chip, ServerLobbyOverlay's "LOBBY" chip) — same look, different
-// padding per screen, so the content margins (and, rarely, the font size) are caller-supplied
-// rather than baked in.
+// The word beside a title that says which screen or state this is ("Lobby", "Match").
 public static class UiChips
 {
     public static Control AccentChip(string text, int marginX, int marginY, int? fontSize = null)
     {
-        var label = UiKit.MakeLabel(text, UiKit.TextStyle.Label, DesignTokens.Void);
+        var label = UiKit.MakeLabel(text, UiKit.TextStyle.Label, DesignTokens.TextHi);
         if (fontSize.HasValue)
             label.AddThemeFontSizeOverride("font_size", fontSize.Value);
 
-        var sb = new StyleBoxFlat { BgColor = DesignTokens.TeamAccent, AntiAliasing = false };
-        sb.SetCornerRadiusAll(0);
+        var sb = new StyleBoxFlat { BgColor = DesignTokens.Selected, AntiAliasing = false };
         sb.ContentMarginLeft = sb.ContentMarginRight = marginX;
         sb.ContentMarginTop = sb.ContentMarginBottom = marginY;
         label.AddThemeStyleboxOverride("normal", sb);

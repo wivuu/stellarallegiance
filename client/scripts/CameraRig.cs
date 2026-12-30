@@ -301,7 +301,7 @@ public partial class CameraRig : Camera3D
     {
         if (NeedsTarget(camera) && FocusedThing() is null)
         {
-            HudAlerts.Say("No target to look at", DesignTokens.HudAttention);
+            HudAlerts.Say("No target to look at", DesignTokens.Warn);
             return;
         }
         if (_outside == OutsideCamera.None)

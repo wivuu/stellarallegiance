@@ -18,21 +18,20 @@ using StellarAllegiance.Ui;
 // Godot ships its own HttpClient; the lobby uses the BCL one.
 using HttpClient = System.Net.Http.HttpClient;
 
-// The "Server Lobby" — the first screen a player sees when the client is launched WITHOUT
-// --host. A two-column server browser fed live by the public lobby's SSE stream:
-//   left  — the game list (status dot, name, "hosted by" tag, pilot count)
-//   right — detail for the selected server: status line + per-team pilot rosters
-// Joining goes through the CONNECT TO SERVER action (or the direct-connect modal for a typed
-// ip:port). Either hands off to ConnectionManager, which opens the single native connection:
-// public-lobby servers join over WebRTC (NAT-friendly, keyed by SessionId) unless they
-// advertise a probed PublicEndpoint for a direct WebSocket join.
+// Find a match: the first screen a player sees when the client is launched WITHOUT --host. This class
+// owns what is behind it (the public lobby's live list over SSE, the pings, sign-in, update notices and
+// the joining); MatchBrowser draws the games.
+//
+// Joining goes through Join (or the direct-connect dialog for a typed address). Either hands off to
+// ConnectionManager, which opens the single native connection: public-lobby servers join over WebRTC
+// (NAT-friendly, keyed by SessionId) unless they advertise a probed PublicEndpoint for a direct
+// WebSocket join.
 public partial class ServerLobbyOverlay : Control
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    // The wordmark is the one size here that sits off the DesignTokens type scale.
-    private const int BrandSize = 16;
+    private static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(15);
 
     // Wire DTOs mirroring public-lobby/Contracts.cs (additive fields are nullable so servers
     // that predate them keep rendering with graceful fallbacks).
@@ -54,12 +53,11 @@ public partial class ServerLobbyOverlay : Control
         bool Protected = false,
         bool Verified = false,
         Guid? GameServerId = null,
-        string? OperatorName = null
+        string? OperatorName = null,
+        ListingGame? Game = null
     );
 
     private ConnectionManager _cm = null!;
-    private LineEdit _name = null!;
-    private Control? _accountButton;
 
     // Harness: `--join-listing=<name>` (game flag, before `--`) auto-joins the first listing with
     // that exact name once the live list carries it — the headless path through the join-token
@@ -69,25 +67,22 @@ public partial class ServerLobbyOverlay : Control
         .Select(a => a["--join-listing=".Length..])
         .FirstOrDefault();
     private bool _autoJoinFired;
-    private Label _online = null!;
-    private ScrollContainer _gameScroll = null!;
-    private VBoxContainer _list = null!;
-    private Label _listStatus = null!;
-    private Control _authGate = null!;
-    private VBoxContainer _detailBox = null!;
-    private Label _hint = null!;
 
-    // Direct-connect modal.
-    private Control _modal = null!;
-    private LineEdit _address = null!;
-    private LineEdit _password = null!;
-    private Label _modalError = null!;
+    // Top bar. Signed in: the pilot's name, which opens the account page. Signed out: a callsign to type,
+    // and the way to sign in.
+    private Label _online = null!;
+    private FlatButton _account = null!;
+    private Control _callsign = null!;
+    private LineEdit _name = null!;
+
+    private MatchBrowser _browser = null!;
+    private Control _authGate = null!;
 
     // "A newer build exists" nudge — hidden until the startup check (UpdateChecker) finds one.
     private RichTextLabel _updateBanner = null!;
     private UpdateChecker.UpdateInfo? _update;
 
-    // The same nudge when the Game Launcher started us: an alert + UPDATE NOW, which quits with
+    // The same nudge when the Game Launcher started us: an alert + "Update now", which quits with
     // LauncherContract.UpdateExitCode so the launcher installs the update and brings the player back.
     private HBoxContainer _updateRow = null!;
     private AlertBox _updateAlert = null!;
@@ -98,18 +93,22 @@ public partial class ServerLobbyOverlay : Control
     private AlertBox _faultAlert = null!;
     private int _faultVersion = -1;
 
-    // Selection state. The rendered ServerDto instance is remembered so RenderServers can skip
-    // rebuilding the detail panel when the selected entry didn't change (SSE events replace
-    // instances, so a reference compare is exactly "did an update arrive for this server").
-    private string? _selectedSessionId;
-    private ServerDto? _renderedDetail;
-
     // SSE state — managed from StartSse/StopSse; events are queued cross-thread, drained on main thread.
     private CancellationTokenSource? _sseCts;
     private readonly Dictionary<string, ServerDto> _serverMap = [];
     private readonly ConcurrentQueue<(string Event, string Data)> _sseQueue = [];
     private string? _sseError;
+    private bool _listed; // the lobby has answered with its list
     private int _unauthorizedStreak;
+
+    // Milliseconds by endpoint, measured while this screen shows (PingProbe).
+    private readonly Dictionary<string, int> _pings = [];
+    private readonly HashSet<string> _pinging = [];
+    private double _sincePing;
+
+    // The chart of each listing's map, kept while the lobby sends the same game: a ping or a new pilot must
+    // not lay the chart out again.
+    private readonly Dictionary<string, (ListingGame Game, ChartMap? Chart)> _charts = [];
 
     public void Init(ConnectionManager cm)
     {
@@ -119,25 +118,159 @@ public partial class ServerLobbyOverlay : Control
         MouseFilter = MouseFilterEnum.Stop;
         UiTheme.Apply(this);
         UiFonts.EnsureLoaded();
-
-        // The server browser is the first screen a player sees — there's no live 3D space
-        // behind it, so it sits on the animated Nebula backdrop rather than flat Void.
-        var bg = new NebulaBackground();
-        bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        AddChild(new MenuBackdrop());
 
         var margin = new MarginContainer();
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        foreach (string m in new[] { "margin_left", "margin_right", "margin_top", "margin_bottom" })
-            margin.AddThemeConstantOverride(m, 18);
+        margin.AddThemeConstantOverride("margin_top", 24);
+        margin.AddThemeConstantOverride("margin_bottom", 26);
         AddChild(margin);
+        Resized += FitMargins;
+        FitMargins();
 
         var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 12);
+        col.AddThemeConstantOverride("separation", 14);
         margin.AddChild(col);
-
         BuildTopBar(col);
+        BuildNotices(col);
+        col.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
 
+        _browser = new MatchBrowser();
+        _browser.Joined += id =>
+        {
+            if (_serverMap.TryGetValue(id, out var server))
+                Join(server);
+        };
+        _browser.ConnectPressed += OpenDirectConnect;
+        col.AddChild(_browser);
+        _authGate = BuildAuthGate();
+        col.AddChild(_authGate);
+
+        // Keep the header callsign field in sync when the settings dialog changes the saved
+        // pilot name (unsubscribed in _ExitTree — UserPrefs.Changed is static).
+        UserPrefs.Changed += OnPrefsChanged;
+
+        // Anonymous mode shows a "sign in to find a match" gate instead of the live server list — the
+        // list endpoints require a player bearer (plan §1.5); the direct-join control stays usable
+        // either way. Re-evaluated whenever AuthSession's state changes (sign-in completes, sign-out,
+        // etc.) — unsubscribed in _ExitTree (AuthSession.Instance is a session-lifetime singleton, so
+        // this outlives any one overlay instance otherwise).
+        if (AuthSession.Instance is { } auth)
+            auth.StateChanged += RefreshAuthGate;
+        RefreshAuthGate();
+
+        // One-shot, fire-and-forget: ask GitHub whether a newer client release is out.
+        _ = CheckUpdateAsync();
+
+        void FitMargins()
+        {
+            int side = Mathf.RoundToInt(Mathf.Clamp(Size.X * 0.0333f, 20f, 64f));
+            margin.AddThemeConstantOverride("margin_left", side);
+            margin.AddThemeConstantOverride("margin_right", side);
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        UserPrefs.Changed -= OnPrefsChanged;
+        if (AuthSession.Instance is { } auth)
+            auth.StateChanged -= RefreshAuthGate;
+        StopSse();
+        base._ExitTree();
+    }
+
+    // Refresh the callsign field from prefs — skipped while the player is typing in it (and
+    // benign when the change came from our own settings handler: same text, no signal re-fires,
+    // since _name has no TextChanged wiring).
+    private void OnPrefsChanged()
+    {
+        if (!_name.HasFocus() && _name.Text != UserPrefs.PilotName)
+            _name.Text = UserPrefs.PilotName;
+    }
+
+    // The screen's keys, and Esc for the escape menu — only while this is the active screen (browsing, not
+    // connecting) and no dialog is open. A key typed into a field never gets here.
+    public override void _UnhandledKeyInput(InputEvent @event)
+    {
+        if (
+            @event is not InputEventKey { Pressed: true } key
+            || !Visible
+            || _cm.State != ConnectionManager.ConnState.AwaitingAddress
+            || ModalHost.AnyOpen(this)
+        )
+            return;
+
+        bool arrow = key.Keycode is Key.Up or Key.Down;
+        if (key.Echo && !arrow)
+            return;
+        if (key.Keycode == Key.Escape)
+            EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+        else if (_browser.Visible)
+        {
+            if (!_browser.HandleKey(key.Keycode))
+                return;
+        }
+        else if (key.Keycode == Key.C)
+            OpenDirectConnect();
+        else if (key.Keycode is Key.Enter or Key.KpEnter)
+            SignInDialog.Open(this);
+        else
+            return;
+        GetViewport().SetInputAsHandled();
+    }
+
+    // ---- Layout ------------------------------------------------------------
+
+    private void BuildTopBar(VBoxContainer col)
+    {
+        var bar = new HBoxContainer { CustomMinimumSize = new Vector2(0, 44) };
+        bar.AddThemeConstantOverride("separation", 4);
+        col.AddChild(bar);
+
+        bar.AddChild(UiKit.MakeLabel("Stellar Allegiance", UiKit.TextStyle.Name));
+        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _online = UiKit.MakeLabel("", UiKit.TextStyle.Label);
+        bar.AddChild(_online);
+        bar.AddChild(new Control { CustomMinimumSize = new Vector2(14, 0) });
+
+        _callsign = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        _callsign.AddThemeConstantOverride("separation", 10);
+        _callsign.AddChild(UiKit.MakeLabel("Callsign", UiKit.TextStyle.Label));
+        _name = new LineEdit
+        {
+            PlaceholderText = "Your callsign",
+            Text = UserPrefs.PilotName,
+            MaxLength = UserPrefs.MaxNameLength,
+            CustomMinimumSize = new Vector2(180, 40),
+        };
+        _name.TextSubmitted += _ => _name.ReleaseFocus();
+        _callsign.AddChild(_name);
+        bar.AddChild(_callsign);
+
+        // The last button's text ends at the edge of the screen's content; its fill hangs over.
+        var hang = new MarginContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        hang.AddThemeConstantOverride("margin_right", -14);
+        var buttons = new HBoxContainer();
+        buttons.AddThemeConstantOverride("separation", 4);
+        hang.AddChild(buttons);
+        bar.AddChild(hang);
+
+        // Account page (display name, linked logins, sign out).
+        _account = AddButton("", () => AccountDialog.Open(this));
+        _account.TooltipText = "Your account";
+        AddButton("Settings", OpenSettings);
+
+        FlatButton AddButton(string text, Action pressed)
+        {
+            var button = UiKit.MakeButton(text, pressed);
+            button.FocusMode = FocusModeEnum.None;
+            buttons.AddChild(button);
+            return button;
+        }
+    }
+
+    private void BuildNotices(VBoxContainer col)
+    {
         // First under the header: a broken install outranks an update nudge (and usually shares its cure).
         _faultAlert = new AlertBox { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         col.AddChild(_faultAlert);
@@ -150,7 +283,7 @@ public partial class ServerLobbyOverlay : Control
             Visible = false,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        _updateBanner.AddThemeFontSizeOverride("normal_font_size", 15);
+        _updateBanner.AddThemeFontSizeOverride("normal_font_size", DesignTokens.DataSize);
         _updateBanner.MetaClicked += meta => OS.ShellOpen(meta.AsString());
         col.AddChild(_updateBanner);
 
@@ -159,258 +292,76 @@ public partial class ServerLobbyOverlay : Control
         _updateAlert = new AlertBox { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _updateRow.AddChild(_updateAlert);
         var updateNow = UiKit.MakeButton(
-            "◆ UPDATE NOW",
+            "Update now",
             () => _cm.QuitGracefully(LauncherContract.UpdateExitCode),
             ButtonVariant.Primary
         );
-        updateNow.CustomMinimumSize = new Vector2(190, 44);
+        updateNow.CustomMinimumSize = new Vector2(180, 44);
         updateNow.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        updateNow.FocusMode = FocusModeEnum.None;
         _updateRow.AddChild(updateNow);
         col.AddChild(_updateRow);
-
-        var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 14);
-        col.AddChild(body);
-        BuildGameList(body);
-        BuildDetailPanel(body);
-
-        _hint = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextDim);
-        col.AddChild(_hint);
-
-        BuildConnectModal();
-
-        // Keep the header callsign field in sync when the settings dialog changes the saved
-        // pilot name (unsubscribed in _ExitTree — UserPrefs.Changed is static).
-        UserPrefs.Changed += OnPrefsChanged;
-
-        // Anonymous mode shows a "sign in to browse" gate instead of the live server list — the
-        // list endpoints require a player bearer (plan §1.5); the direct-join controls below stay
-        // usable either way. Re-evaluated whenever AuthSession's state changes (sign-in completes,
-        // sign-out, etc.) — unsubscribed in _ExitTree (AuthSession.Instance is a session-lifetime
-        // singleton, so this outlives any one overlay instance otherwise).
-        if (AuthSession.Instance is { } auth)
-            auth.StateChanged += OnAuthStateChanged;
-        RefreshAuthGate();
-
-        // One-shot, fire-and-forget: ask GitHub whether a newer client release is out.
-        _ = CheckUpdateAsync();
     }
 
-    public override void _ExitTree()
+    // What a signed-out player sees in place of the games.
+    private VBoxContainer BuildAuthGate()
     {
-        UserPrefs.Changed -= OnPrefsChanged;
-        if (AuthSession.Instance is { } auth)
-            auth.StateChanged -= OnAuthStateChanged;
-        StopSse();
-        base._ExitTree();
-    }
-
-    // Refresh the callsign field from prefs — skipped while the player is typing in it (and
-    // benign when the change came from our own gear handler: same text, no signal re-fires,
-    // since _name has no TextChanged wiring).
-    private void OnPrefsChanged()
-    {
-        if (AuthSession.Instance is { IsSignedIn: true })
-            return; // the field shows the account name, not the local callsign
-        if (!_name.HasFocus() && _name.Text != UserPrefs.PilotName)
-            _name.Text = UserPrefs.PilotName;
-    }
-
-    // Esc: dismiss the direct-connect modal first; otherwise open the escape menu (CLOSE /
-    // SETTINGS / QUIT) — only while this is the active screen (browsing, not connecting).
-    public override void _UnhandledKeyInput(InputEvent @event)
-    {
-        if (@event is not InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
-            return;
-        if (_modal.Visible)
-        {
-            HideConnectModal();
-            GetViewport().SetInputAsHandled();
-        }
-        else if (
-            Visible
-            && _cm.State == ConnectionManager.ConnState.AwaitingAddress
-            && !EscapeMenu.Active
-            && !SettingsDialog.Active
-        )
-        {
-            EscapeMenu.Open(this, EscapeMenu.Context.Browser);
-            GetViewport().SetInputAsHandled();
-        }
-    }
-
-    // ---- Layout ------------------------------------------------------------
-
-    private void BuildTopBar(VBoxContainer col)
-    {
-        var bar = new HBoxContainer();
-        bar.AddThemeConstantOverride("separation", 14);
-        col.AddChild(bar);
-
-        // Brand mark: accent diamond + wide-tracked wordmark + the active-screen chip.
-        var diamond = UiKit.MakeLabel("◆", UiKit.TextStyle.Body, DesignTokens.TeamAccent);
-        bar.AddChild(diamond);
-        var brand = new Label { Text = "STELLAR ALLEGIANCE" };
-        brand.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.SairaBold, 3));
-        brand.AddThemeFontSizeOverride("font_size", BrandSize);
-        brand.AddThemeColorOverride("font_color", DesignTokens.TextHi);
-        bar.AddChild(brand);
-        bar.AddChild(UiChips.AccentChip("LOBBY", 12, 3));
-
-        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        bar.AddChild(spacer);
-
-        bar.AddChild(UiKit.MakeLabel("PILOT ·", UiKit.TextStyle.Label, DesignTokens.Text2));
-        _name = new LineEdit
-        {
-            PlaceholderText = "your callsign",
-            Text = UserPrefs.PilotName,
-            MaxLength = UserPrefs.MaxNameLength,
-            CustomMinimumSize = new Vector2(180, 34),
-        };
-        _name.AddThemeFontOverride("font", UiFonts.Mono);
-        _name.AddThemeFontSizeOverride("font_size", DesignTokens.BodySize);
-        bar.AddChild(_name);
-
-        // Account page (display name, linked logins, sign out) — signed in only (RefreshAuthGate).
-        var account = UiKit.MakeButton("ACCOUNT", () => AccountDialog.Open(this), ButtonVariant.Secondary);
-        account.CustomMinimumSize = new Vector2(0, 34);
-        account.FocusMode = FocusModeEnum.None;
-        account.Visible = false;
-        bar.AddChild(account);
-        _accountButton = account;
-
-        _online = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Ok);
-        bar.AddChild(_online);
-
-        var gear = UiKit.MakeButton("⚙", OpenSettings, ButtonVariant.Icon);
-        gear.CustomMinimumSize = new Vector2(34, 34);
-        gear.FocusMode = FocusModeEnum.None;
-        bar.AddChild(gear);
-    }
-
-    // Settings gear — sync the typed callsign into prefs first (SetPilotName clamps) so the
-    // dialog's PILOT tab shows what's on screen.
-    private void OpenSettings()
-    {
-        if (AuthSession.Instance is not { IsSignedIn: true })
-            UserPrefs.SetPilotName(_name.Text);
-        SettingsDialog.Open(this);
-    }
-
-    private void BuildGameList(HBoxContainer body)
-    {
-        var panel = new HairlinePanel
-        {
-            Title = "GAMES",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.5f,
-        };
-        body.AddChild(panel);
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 8);
-        panel.AddChild(col);
-
-        var header = new HBoxContainer();
-        col.AddChild(header);
-        var dotPad = new Control { CustomMinimumSize = new Vector2(26, 0) };
-        header.AddChild(dotPad);
-        var game = UiKit.MakeLabel("GAME", UiKit.TextStyle.Label, DesignTokens.TextDim);
-        game.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        header.AddChild(game);
-        header.AddChild(UiKit.MakeLabel("PILOTS", UiKit.TextStyle.Label, DesignTokens.TextDim));
-
-        // "Sign in to browse" gate — shown INSTEAD of the list while anonymous (plan §1.5). Sits in
-        // the same slot as the scroll below; RefreshAuthGate toggles which one is visible.
-        _authGate = BuildAuthGate();
-        col.AddChild(_authGate);
-
-        _gameScroll = new ScrollContainer
-        {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-        };
-        col.AddChild(_gameScroll);
-        _list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _list.AddThemeConstantOverride("separation", 0);
-        _gameScroll.AddChild(_list);
-
-        _listStatus = UiKit.MakeLabel("Connecting…", UiKit.TextStyle.Data, DesignTokens.TextDim);
-        _listStatus.HorizontalAlignment = HorizontalAlignment.Center;
-        col.AddChild(_listStatus);
-
-        // Direct-join-by-address stays usable regardless of sign-in state (plan §1.5 — "anonymous
-        // sees no server list, only direct join by address").
-        var connectTo = UiKit.MakeButton("+ CONNECT TO…", ShowConnectModal, ButtonVariant.Ghost);
-        connectTo.Alignment = HorizontalAlignment.Left;
-        connectTo.CustomMinimumSize = new Vector2(0, 40);
-        col.AddChild(connectTo);
-    }
-
-    // Compact "sign in to browse" panel (WP3.1 — MINIMAL; WP3.2 adds the bearer so the real list
-    // loads once signed in). Filled in RefreshAuthGate; hidden by default until the first check.
-    private Control BuildAuthGate()
-    {
-        var panel = new HairlinePanel { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
-        var col = new VBoxContainer
+        var gate = new VBoxContainer
         {
             Alignment = BoxContainer.AlignmentMode.Center,
             SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
         };
-        col.AddThemeConstantOverride("separation", 10);
-        panel.AddChild(col);
-
-        var label = UiKit.MakeLabel("SIGN IN TO BROWSE PUBLIC SERVERS", UiKit.TextStyle.Label, DesignTokens.TextDim);
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        col.AddChild(label);
-        var hint = UiKit.MakeLabel(
-            "Direct connect by address still works below.",
-            UiKit.TextStyle.Data,
-            DesignTokens.TextDim
+        gate.AddThemeConstantOverride("separation", 10);
+        Add(UiKit.MakeLabel("Sign in to find a match", UiKit.TextStyle.Display));
+        Add(
+            UiKit.MakeLabel(
+                "The public games are for signed-in pilots. You can still join a server by its address.",
+                UiKit.TextStyle.Body,
+                DesignTokens.Text2
+            )
         );
-        hint.HorizontalAlignment = HorizontalAlignment.Center;
-        col.AddChild(hint);
+        gate.AddChild(new Control { CustomMinimumSize = new Vector2(0, 14) });
 
-        var signIn = new HBoxContainer
+        var signIn = UiKit.MakeButton("Sign in", () => SignInDialog.Open(this), ButtonVariant.Primary);
+        signIn.Keys = "Enter";
+        signIn.TextSize = DesignTokens.TitleSize;
+        signIn.CustomMinimumSize = new Vector2(260, 60);
+        signIn.FocusMode = FocusModeEnum.None;
+        signIn.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        gate.AddChild(signIn);
+        var connect = UiKit.MakeButton("Connect to…", OpenDirectConnect);
+        connect.Keys = "C";
+        connect.FocusMode = FocusModeEnum.None;
+        connect.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        gate.AddChild(connect);
+        return gate;
+
+        void Add(Label line)
         {
-            Alignment = BoxContainer.AlignmentMode.Center,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        };
-        var signInButton = UiKit.MakeButton("◆ SIGN IN", () => SignInDialog.Open(this), ButtonVariant.Primary);
-        signInButton.CustomMinimumSize = new Vector2(160, 44);
-        signIn.AddChild(signInButton);
-        col.AddChild(signIn);
-
-        return panel;
+            line.HorizontalAlignment = HorizontalAlignment.Center;
+            gate.AddChild(line);
+        }
     }
 
-    // Anonymous mode never starts the SSE/list fetch (the list endpoints require a player bearer —
-    // plan §1.5) and shows the sign-in gate instead; signed in restores today's behaviour (the list
-    // will 401 until WP3.2 adds the bearer to the request — expected for now, see the SSE catch
-    // block below, which logs rather than crashing).
+    // Signed out, the list is never fetched (it needs a player bearer — plan §1.5) and the gate stands in its
+    // place. Without an AuthSession at all (a bare harness) the list is tried anyway.
     private void RefreshAuthGate()
     {
-        bool signedIn = AuthSession.Instance?.IsSignedIn ?? true;
-        _authGate.Visible = !signedIn;
-        _gameScroll.Visible = signedIn;
-        // Header callsign: the account display name (read-only) while signed in; the free callsign
-        // otherwise. The ACCOUNT button next to it only shows while signed in.
-        if (AuthSession.Instance is { IsSignedIn: true } auth)
-        {
-            _name.Text = auth.DisplayName;
-            _name.Editable = false;
-        }
-        else
-        {
-            _name.Editable = true;
-            if (!_name.HasFocus())
-                _name.Text = UserPrefs.PilotName;
-        }
-        if (_accountButton is not null)
-            _accountButton.Visible = signedIn;
+        var auth = AuthSession.Instance;
+        bool signedIn = auth is { IsSignedIn: true };
+        bool browse = auth is null || signedIn;
+        _authGate.Visible = !browse;
+        _browser.Visible = browse;
+        _online.Visible = browse;
+        _account.Visible = signedIn;
+        _callsign.Visible = !signedIn;
         if (signedIn)
+            _account.Text = auth!.DisplayName;
+        else if (!_name.HasFocus())
+            _name.Text = UserPrefs.PilotName;
+
+        if (browse)
         {
             if (_sseCts is null)
                 StartSse();
@@ -419,120 +370,36 @@ public partial class ServerLobbyOverlay : Control
         else
         {
             StopSse();
-            _listStatus.Visible = false;
         }
     }
 
-    private void OnAuthStateChanged() => RefreshAuthGate();
-
-    private void BuildDetailPanel(HBoxContainer body)
+    // Sync the typed callsign into prefs first (SetPilotName clamps) so the dialog's pilot page shows
+    // what's on screen.
+    private void OpenSettings()
     {
-        var panel = new BracketPanel
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            // 0.706 vs the list's 1.5 ratio = 0.706/2.206 ≈ 32% of the body, 20% narrower than the
-            // prior 1.0 ratio (40%). The knob is this ratio, not a fixed width.
-            SizeFlagsStretchRatio = 0.706f,
-        };
-        body.AddChild(panel);
-
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        panel.AddChild(scroll);
-        _detailBox = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-        };
-        _detailBox.AddThemeConstantOverride("separation", 10);
-        scroll.AddChild(_detailBox);
+        if (AuthSession.Instance is not { IsSignedIn: true })
+            UserPrefs.SetPilotName(_name.Text);
+        SettingsDialog.Open(this);
     }
 
-    private void BuildConnectModal()
+    // ---- Every frame ---------------------------------------------------------
+
+    public override void _Process(double delta)
     {
-        _modal = new Control { Visible = false, MouseFilter = MouseFilterEnum.Stop };
-        _modal.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(_modal);
+        ShowFaults();
 
-        var dim = new ColorRect { Color = DesignTokens.Scrim };
-        dim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        dim.MouseFilter = MouseFilterEnum.Stop;
-        dim.GuiInput += ev =>
-        {
-            if (ev is InputEventMouseButton { Pressed: true })
-                HideConnectModal();
-        };
-        _modal.AddChild(dim);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        center.MouseFilter = MouseFilterEnum.Ignore;
-        _modal.AddChild(center);
-
-        var panel = new BracketPanel { CustomMinimumSize = new Vector2(480, 0) };
-        center.AddChild(panel);
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 10);
-        panel.AddChild(col);
-
-        col.AddChild(UiKit.MakeLabel("DIRECT CONNECT", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        col.AddChild(UiKit.MakeLabel("CONNECT TO SERVER", UiKit.TextStyle.Title));
-
-        col.AddChild(UiKit.MakeLabel("SERVER URL / HOSTNAME", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        _address = new LineEdit
-        {
-            PlaceholderText = "ip-or-hostname:port   (e.g. localhost:8090)",
-            Text = "localhost:8090",
-            CustomMinimumSize = new Vector2(0, 42),
-        };
-        _address.AddThemeFontOverride("font", UiFonts.Mono);
-        _address.AddThemeFontSizeOverride("font_size", DesignTokens.BodySize);
-        _address.TextSubmitted += _ => SubmitDirect();
-        col.AddChild(_address);
-
-        col.AddChild(UiKit.MakeLabel("PASSWORD (IF PROTECTED)", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        _password = new LineEdit
-        {
-            PlaceholderText = "••••••••",
-            Secret = true,
-            CustomMinimumSize = new Vector2(0, 42),
-        };
-        _password.AddThemeFontOverride("font", UiFonts.Mono);
-        _password.AddThemeFontSizeOverride("font_size", DesignTokens.BodySize);
-        _password.TextSubmitted += _ => SubmitDirect();
-        col.AddChild(_password);
-
-        _modalError = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.DangerText);
-        _modalError.Visible = false;
-        col.AddChild(_modalError);
-
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
-        col.AddChild(buttons);
-        var cancel = UiKit.MakeButton("CANCEL", HideConnectModal, ButtonVariant.Ghost);
-        buttons.AddChild(cancel);
-        var connect = UiKit.MakeButton("◆ CONNECT", SubmitDirect, ButtonVariant.Primary);
-        connect.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        connect.CustomMinimumSize = new Vector2(0, 44);
-        buttons.AddChild(connect);
+        // Pings only while somebody looks at them: not during a match, or behind the connecting dialog.
+        if (!_browser.IsVisibleInTree() || _cm.State != ConnectionManager.ConnState.AwaitingAddress)
+            return;
+        _sincePing += delta;
+        if (_sincePing >= PingEvery.TotalSeconds)
+            MeasurePings(onlyNew: false);
     }
-
-    private void ShowConnectModal()
-    {
-        _modalError.Visible = false;
-        _modal.Visible = true;
-        _address.GrabFocus();
-    }
-
-    private void HideConnectModal() => _modal.Visible = false;
-
-    // ---- Collision-model faults -------------------------------------------------
 
     // The startup warm (AssetPreloader) builds every collision model in the background; whatever it
     // could not build lands in the CollisionModels ledger. One int compare per frame; Configure (which
     // rebuilds the box's style) only when the ledger actually moved.
-    public override void _Process(double delta)
+    private void ShowFaults()
     {
         if (_faultVersion == CollisionModels.Version)
             return;
@@ -542,11 +409,45 @@ public partial class ServerLobbyOverlay : Control
         if (summary.Length == 0)
             return;
         _faultAlert.Configure(
-            "⚠ THIS INSTALL IS MISSING COLLISION DATA",
+            "This install is missing collision data",
             $"{summary} Your ship will rubber-band near them: this client cannot predict the collisions the "
                 + "server resolves. Update or reinstall the game.",
             StatusPill.Kind.Danger
         );
+    }
+
+    // ---- Ping ------------------------------------------------------------------
+
+    private void MeasurePings(bool onlyNew)
+    {
+        if (!onlyNew)
+            _sincePing = 0;
+        foreach (var server in _serverMap.Values)
+            if (
+                server.PublicEndpoint is { Length: > 0 } endpoint
+                && !(onlyNew && _pings.ContainsKey(endpoint))
+                && _pinging.Add(endpoint)
+            )
+                _ = MeasureAsync(endpoint);
+
+        async Task MeasureAsync(string endpoint)
+        {
+            int? ping = await PingProbe.MeasureAsync(endpoint, CancellationToken.None);
+            // Back on the main thread; the screen may be gone by now.
+            Callable
+                .From(() =>
+                {
+                    if (!IsInstanceValid(this))
+                        return;
+                    _pinging.Remove(endpoint);
+                    if (ping is int known)
+                        _pings[endpoint] = known;
+                    else
+                        _pings.Remove(endpoint);
+                    RenderServers();
+                })
+                .CallDeferred();
+        }
     }
 
     // ---- Update check --------------------------------------------------------
@@ -584,7 +485,7 @@ public partial class ServerLobbyOverlay : Control
         if (LauncherHandoff.UnderLauncher)
         {
             _updateAlert.Configure(
-                $"UPDATE {_update.Version} READY",
+                $"Version {_update.Version} is ready",
                 "The launcher will install it and bring you straight back.",
                 StatusPill.Kind.Ok
             );
@@ -595,8 +496,8 @@ public partial class ServerLobbyOverlay : Control
         // No launcher (zip build): notify only, and link to the download — also the one-time migration
         // path from the pre-launcher zips to the installer.
         _updateBanner.Text =
-            $"[center][color=#{DesignTokens.Ok.ToHtml(false)}]A new version ({_update.Version}) is available — "
-            + $"[url={_update.Url}]download[/url][/color][/center]";
+            $"[color=#{DesignTokens.Ok.ToHtml(false)}]Version {_update.Version} is out. "
+            + $"[url={_update.Url}]Download it[/url][/color]";
         _updateBanner.Visible = true;
     }
 
@@ -669,9 +570,7 @@ public partial class ServerLobbyOverlay : Control
             }
             catch (Exception e)
             {
-                // Expected right now for a signed-in session (plan §1.5 — /servers/events requires a
-                // player bearer WP3.2 hasn't wired in yet, so this 401s): log and keep showing the
-                // direct-join controls rather than crash.
+                // Say so in the list, keep the direct-connect control, and try again.
                 Log.Warn($"[ServerLobbyOverlay] lobby SSE error: {e.Message}");
                 _sseError = e.Message;
                 _sseQueue.Enqueue(("error", ""));
@@ -745,6 +644,7 @@ public partial class ServerLobbyOverlay : Control
                 {
                     var list = JsonSerializer.Deserialize<List<ServerDto>>(data, JsonOpts) ?? new();
                     _serverMap.Clear();
+                    _listed = true;
                     foreach (var s in list)
                         _serverMap[s.SessionId] = s;
                     return true;
@@ -799,196 +699,55 @@ public partial class ServerLobbyOverlay : Control
 
     private void RenderServers()
     {
-        foreach (var child in _list.GetChildren())
-            child.QueueFree();
+        int online = _serverMap.Values.Sum(s => s.Players);
+        _online.Text = $"{online} {(online == 1 ? "pilot" : "pilots")} online";
+        _browser.SetEmptyText(
+            _sseError is not null ? $"The lobby at {_cm.LobbyBase} can't be reached. Trying again…"
+            : _listed ? "No games are up right now. Host one yourself, or look again later."
+            : "Looking for games…"
+        );
+        foreach (string gone in _charts.Keys.Except(_serverMap.Keys).ToArray())
+            _charts.Remove(gone);
+        _browser.SetGames(_serverMap.Values.Select(ToGame));
+        MeasurePings(onlyNew: true);
 
-        var servers = _serverMap.Values.OrderByDescending(s => s.Players).ThenBy(s => s.Name).ToList();
-        _online.Text = $"● {servers.Sum(s => s.Players)} ONLINE";
-
-        // Keep the selection across re-renders; fall back to the top row when it vanished.
-        if (_selectedSessionId is null || !_serverMap.ContainsKey(_selectedSessionId))
-            _selectedSessionId = servers.Count > 0 ? servers[0].SessionId : null;
-
-        if (_sseError is not null)
-        {
-            _listStatus.Text = $"LOBBY UNREACHABLE ({_cm.LobbyBase})";
-            _listStatus.Visible = true;
-        }
-        else if (servers.Count == 0)
-        {
-            _listStatus.Text = "NO PUBLIC SERVERS ONLINE";
-            _listStatus.Visible = true;
-        }
-        else
-        {
-            _listStatus.Visible = false;
-        }
-
-        if (_autoJoinName is not null && !_autoJoinFired && servers.Find(x => x.Name == _autoJoinName) is { } target)
+        if (
+            _autoJoinName is not null
+            && !_autoJoinFired
+            && _serverMap.Values.FirstOrDefault(x => x.Name == _autoJoinName) is { } target
+        )
         {
             _autoJoinFired = true;
-            _selectedSessionId = target.SessionId;
             Log.Print($"[ServerLobbyOverlay] --join-listing: joining '{target.Name}' (verified={target.Verified})");
             Callable.From(() => Join(target)).CallDeferred();
         }
-        foreach (var s in servers)
-        {
-            var row = new ServerRow();
-            row.Configure(s, s.SessionId == _selectedSessionId);
-            string sid = s.SessionId;
-            row.Pressed += () =>
-            {
-                if (_selectedSessionId == sid)
-                    return;
-                _selectedSessionId = sid;
-                RenderServers();
-            };
-            _list.AddChild(row);
-        }
-
-        RenderDetail();
     }
 
-    private void RenderDetail()
+    private BrowserGame ToGame(ServerDto s)
     {
-        ServerDto? sel = _selectedSessionId is not null ? _serverMap.GetValueOrDefault(_selectedSessionId) : null;
-        if (ReferenceEquals(sel, _renderedDetail))
-            return; // same instance = no update arrived for the selected server
-        _renderedDetail = sel;
-
-        foreach (var child in _detailBox.GetChildren())
-            child.QueueFree();
-
-        if (sel is null)
+        ChartMap? chart = null;
+        if (s.Game is { } game)
         {
-            var empty = UiKit.MakeLabel("SELECT A GAME", UiKit.TextStyle.Data, DesignTokens.TextDim);
-            empty.HorizontalAlignment = HorizontalAlignment.Center;
-            empty.SizeFlagsVertical = SizeFlags.ExpandFill;
-            empty.VerticalAlignment = VerticalAlignment.Center;
-            _detailBox.AddChild(empty);
-            _hint.Text = "";
-            return;
+            chart =
+                _charts.TryGetValue(s.SessionId, out var kept) && ReferenceEquals(kept.Game, game)
+                    ? kept.Chart
+                    : ChartMap.From(game);
+            _charts[s.SessionId] = (game, chart);
         }
-
-        bool live = sel.State == "in-progress";
-        int max = sel.MaxPlayers > 0 ? sel.MaxPlayers : 32;
-
-        // Name + status pill.
-        var titleRow = new HBoxContainer();
-        titleRow.AddThemeConstantOverride("separation", 10);
-        _detailBox.AddChild(titleRow);
-        var name = UiKit.MakeLabel(sel.Name, UiKit.TextStyle.Title);
-        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        titleRow.AddChild(name);
-        if (sel.Protected)
-        {
-            var lockPill = new StatusPill { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            titleRow.AddChild(lockPill);
-            lockPill.Configure("⚿ PROTECTED", StatusPill.Kind.Warn);
-        }
-        // Verified (authenticated game server, join tokens, results count) vs Unverified (anonymous
-        // joins only, no operator, never delivers results) — plan §1.2.
-        var trustPill = new StatusPill { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        titleRow.AddChild(trustPill);
-        trustPill.Configure(
-            sel.Verified ? "◆ VERIFIED" : "UNVERIFIED",
-            sel.Verified ? StatusPill.Kind.Ok : StatusPill.Kind.Warn
+        return new BrowserGame(
+            s.SessionId,
+            s.Name,
+            s.Players,
+            s.MaxPlayers > 0 ? s.MaxPlayers : 32,
+            s.State,
+            s.Game,
+            chart,
+            s.PublicEndpoint is { Length: > 0 } endpoint && _pings.TryGetValue(endpoint, out int ping) ? ping : null,
+            s.Protected,
+            s.Verified,
+            s.OperatorName,
+            s.Roster?.Select(r => new BrowserPilot(r.Name, r.Team is 0 or 1 ? r.Team : -1, r.Ready, r.Flying)).ToList() ?? []
         );
-        var pill = new StatusPill { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        titleRow.AddChild(pill);
-        (string pillText, StatusPill.Kind pillKind) = sel.State switch
-        {
-            "in-progress" => ("LIVE", StatusPill.Kind.Warn),
-            "ended" => ("ENDED", StatusPill.Kind.Neutral),
-            _ => ("OPEN", StatusPill.Kind.Ok),
-        };
-        pill.Configure(pillText, pillKind, pulse: live);
-
-        // Mono subline: state · pilots · host attribution. Map name/sectors and the 2D
-        // sector preview were removed from the server lobby — map info lives in the game lobby.
-        var subParts = new List<string> { (sel.State ?? "lobby").ToUpperInvariant() };
-        subParts.Add($"{sel.Players}/{max} PILOTS");
-        if (!string.IsNullOrEmpty(sel.OperatorName))
-            subParts.Add($"OPERATOR {sel.OperatorName.ToUpperInvariant()}");
-        else if (!sel.Verified)
-            subParts.Add("ANONYMOUS JOIN ONLY");
-        var sub = UiKit.MakeLabel(string.Join(" · ", subParts), UiKit.TextStyle.Data, DesignTokens.Text2);
-        sub.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _detailBox.AddChild(sub);
-
-        // Team rosters — no join buttons here by design; joining picks a team in-game.
-        var teams = new HBoxContainer();
-        teams.AddThemeConstantOverride("separation", 12);
-        _detailBox.AddChild(teams);
-        teams.AddChild(BuildTeamPanel(0, sel, max));
-        teams.AddChild(BuildTeamPanel(1, sel, max));
-
-        var connect = UiKit.MakeButton("◆ CONNECT TO SERVER", () => Join(sel), ButtonVariant.Primary);
-        connect.CustomMinimumSize = new Vector2(0, 46);
-        _detailBox.AddChild(connect);
-
-        _hint.Text = $"SELECTED · {sel.Name} — " + (live ? "match in progress" : "pick a team to deploy");
-    }
-
-    private Control BuildTeamPanel(int team, ServerDto sel, int maxPlayers)
-    {
-        Color tc = DesignTokens.Faction(team);
-        var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(tc, 0.07f),
-            BorderColor = new Color(tc, 0.30f),
-            AntiAliasing = false,
-        };
-        sb.SetCornerRadiusAll(0);
-        sb.SetBorderWidthAll(1);
-        sb.SetContentMarginAll(12);
-        panel.AddThemeStyleboxOverride("panel", sb);
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 5);
-        panel.AddChild(col);
-
-        var members = sel.Roster?.Where(r => r.Team == team).ToList() ?? new List<RosterDto>();
-        int capacity = Math.Max(maxPlayers / 2, members.Count);
-
-        var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 8);
-        col.AddChild(header);
-        header.AddChild(UiKit.MakeLabel("◆", UiKit.TextStyle.Data, tc));
-        var teamName = UiKit.MakeLabel(team == 0 ? "BLUE" : "RED", UiKit.TextStyle.Label, DesignTokens.TextHi);
-        teamName.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        header.AddChild(teamName);
-        header.AddChild(UiKit.MakeLabel($"{members.Count}/{capacity}", UiKit.TextStyle.Data, tc));
-
-        // Roster rows: ◆ = flying (has a ship), ▸ = in the lobby; [RDY] marks readied pilots.
-        const int MaxRows = 8;
-        foreach (var r in members.Take(MaxRows))
-        {
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 7);
-            col.AddChild(row);
-            row.AddChild(UiKit.MakeLabel(r.Flying ? "◆" : "▸", UiKit.TextStyle.Data, r.Flying ? tc : DesignTokens.TextDim));
-            var pilot = UiKit.MakeLabel(r.Name, UiKit.TextStyle.Body, DesignTokens.TextHi);
-            pilot.AddThemeFontSizeOverride("font_size", DesignTokens.LabelSize);
-            pilot.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            pilot.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            row.AddChild(pilot);
-            if (r.Ready)
-                row.AddChild(UiKit.MakeLabel("RDY", UiKit.TextStyle.Data, DesignTokens.Ok));
-        }
-        if (members.Count > MaxRows)
-            col.AddChild(UiKit.MakeLabel($"+{members.Count - MaxRows} more", UiKit.TextStyle.Data, DesignTokens.TextDim));
-
-        // A few "open slot" rows so capacity reads at a glance (design shows italic placeholders).
-        int open = Math.Max(0, capacity - members.Count);
-        for (int i = 0; i < Math.Min(open, 3); i++)
-            col.AddChild(UiKit.MakeLabel("+ open slot", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        if (open > 3)
-            col.AddChild(UiKit.MakeLabel($"+{open - 3} more slots", UiKit.TextStyle.Data, DesignTokens.TextDim));
-
-        return panel;
     }
 
     // ---- Joining -------------------------------------------------------------
@@ -1000,7 +759,7 @@ public partial class ServerLobbyOverlay : Control
         // then dials via the same transport branch below. Open servers dial straight through.
         if (s.Protected)
         {
-            ServerPasswordModal.Open(this, s.Name, pw =>
+            PasswordDialog.Open(this, s.Name, pw =>
             {
                 _cm.SetJoinSecret(pw);
                 JoinWithIdentity(s);
@@ -1025,13 +784,13 @@ public partial class ServerLobbyOverlay : Control
         var auth = AuthSession.Instance;
         if (auth is null || !auth.IsSignedIn)
         {
-            ShowListStatus("SIGN IN TO JOIN A VERIFIED SERVER");
+            _browser.SetNotice("Sign in to join a verified server.", bad: true);
             SignInDialog.Open(this);
             return;
         }
         string listingId = s.SessionId;
         _cm.JoinTokenProvider = () => RequestJoinTokenAsync(listingId);
-        _hint.Text = $"REQUESTING JOIN TOKEN · {s.Name}";
+        _browser.SetNotice($"Asking to join {s.Name}…");
         _ = JoinVerifiedAsync(s);
     }
 
@@ -1043,21 +802,18 @@ public partial class ServerLobbyOverlay : Control
         {
             token = await RequestJoinTokenAsync(s.SessionId);
             if (token is null)
-                error = "LISTING WENT AWAY — PICK ANOTHER SERVER";
+                error = $"{s.Name} is gone. Pick another game.";
         }
         catch (Exception e)
         {
-            error = $"JOIN TOKEN REQUEST FAILED — {e.Message}";
+            error = $"Could not join {s.Name}: {e.Message}";
         }
         Callable
             .From(() =>
             {
+                _browser.SetNotice(error ?? "", bad: true);
                 if (error is not null)
-                {
-                    ShowListStatus(error);
-                    _hint.Text = "";
                     return;
-                }
                 _cm.SetJoinToken(token);
                 Dial(s);
             })
@@ -1084,14 +840,8 @@ public partial class ServerLobbyOverlay : Control
         return body?.JoinToken ?? throw new InvalidOperationException("malformed join response");
     }
 
-    private void ShowListStatus(string text)
-    {
-        _listStatus.Text = text;
-        _listStatus.Visible = true;
-    }
-
     // Direct WebSocket to an advertised endpoint, else WebRTC through the lobby. The lobby name is kept
-    // for the connecting modal's server well.
+    // for the connecting dialog.
     private void Dial(ServerDto s)
     {
         if (!string.IsNullOrEmpty(s.PublicEndpoint))
@@ -1100,22 +850,13 @@ public partial class ServerLobbyOverlay : Control
             _cm.ConnectToLobby(s.SessionId, s.Name);
     }
 
-    private void SubmitDirect()
-    {
-        string text = _address.Text.Trim();
-        if (text.Length == 0)
+    private void OpenDirectConnect() => DirectConnectDialog.Open(this, (address, password) =>
         {
-            _modalError.Text = "Enter an address like  host:port";
-            _modalError.Visible = true;
-            return;
-        }
-        _modalError.Visible = false;
-        CommitName();
-        // The shared-secret password rides the next Hello frame (same slot SIM_SECRET seeds).
-        _cm.SetJoinSecret(_password.Text);
-        HideConnectModal();
-        _cm.ConnectTo(text);
-    }
+            CommitName();
+            // The shared-secret password rides the next Hello frame (same slot SIM_SECRET seeds).
+            _cm.SetJoinSecret(password);
+            _cm.ConnectTo(address);
+        });
 
     private void CommitName()
     {
@@ -1130,153 +871,5 @@ public partial class ServerLobbyOverlay : Control
         string name = UserPrefs.Clamp(_name.Text);
         UserPrefs.SetPilotName(name);
         _cm.SetPilotName(name);
-    }
-
-    // ---- List row --------------------------------------------------------------
-
-    // One game-list entry: status dot · name + "hosted by" tag · pilot count, with a hairline
-    // bottom border and a cyan tint + accent inset edge when selected. Drawn custom (like
-    // ChamferButton) so the row matches the design instead of a stock Button face.
-    private sealed partial class ServerRow : Button
-    {
-        private string _name = "";
-        private string _tag = "";
-        private string _pilots = "";
-        private bool _full;
-        private bool _live;
-        private bool _protected;
-        private bool _selected;
-        private float _pulse; // 0..2π phase for the live-dot fade
-
-        public override void _Ready()
-        {
-            UiFonts.EnsureLoaded();
-            CustomMinimumSize = new Vector2(0, 46);
-            SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            foreach (string s in new[] { "normal", "hover", "pressed", "focus", "disabled" })
-                AddThemeStyleboxOverride(s, new StyleBoxEmpty());
-            Pressed += () => SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
-        }
-
-        public void Configure(ServerDto s, bool selected)
-        {
-            int max = s.MaxPlayers > 0 ? s.MaxPlayers : 32;
-            _name = s.Name;
-            _tag = s.Verified
-                ? (!string.IsNullOrEmpty(s.OperatorName) ? $"verified · {s.OperatorName}" : "verified")
-                : "unverified";
-            _pilots = $"{s.Players}/{max}";
-            _full = s.Players >= max;
-            _live = s.State == "in-progress";
-            _protected = s.Protected;
-            _selected = selected;
-            QueueRedraw();
-        }
-
-        public override void _Process(double delta)
-        {
-            if (!_live || !IsVisibleInTree())
-                return;
-            _pulse = (_pulse + (float)delta * 4.5f) % Mathf.Tau;
-            QueueRedraw();
-        }
-
-        public override void _Draw()
-        {
-            var r = new Rect2(Vector2.Zero, Size);
-
-            if (_selected)
-            {
-                DrawRect(r, new Color(DesignTokens.TeamAccent, 0.10f), filled: true);
-                DrawRect(new Rect2(0, 0, 2, Size.Y), DesignTokens.TeamAccent, filled: true);
-            }
-            else if (IsHovered())
-            {
-                DrawRect(r, new Color(DesignTokens.TeamAccent, 0.05f), filled: true);
-            }
-            DrawLine(new Vector2(0, Size.Y - 0.5f), new Vector2(Size.X, Size.Y - 0.5f), DesignTokens.BorderLo, 1f);
-
-            // Status dot: pulsing warn triangle when a match is live, steady ok dot when open.
-            Font mono = UiFonts.Mono;
-            if (_live)
-            {
-                float a = 0.55f + 0.45f * Mathf.Sin(_pulse);
-                DrawString(
-                    mono,
-                    new Vector2(12, Size.Y / 2f + 4f),
-                    "▶",
-                    fontSize: 11,
-                    modulate: new Color(DesignTokens.Warn, a)
-                );
-            }
-            else
-            {
-                DrawString(mono, new Vector2(12, Size.Y / 2f + 4f), "●", fontSize: 11, modulate: DesignTokens.Ok);
-            }
-
-            // Right-aligned pilot count first, so the name knows how much room it has.
-            Color countColor = _full ? DesignTokens.DangerText : DesignTokens.Data;
-            Vector2 countSize = mono.GetStringSize(_pilots, HorizontalAlignment.Left, -1, DesignTokens.DataSize);
-            DrawString(
-                mono,
-                new Vector2(Size.X - countSize.X - 14, Size.Y / 2f + 5f),
-                _pilots,
-                fontSize: DesignTokens.DataSize,
-                modulate: countColor
-            );
-
-            float textX = 34;
-            float lockW = _protected ? 18f : 0f;
-            float maxW = Size.X - textX - countSize.X - 28 - lockW;
-            string shownName = Truncate(UiFonts.SairaSemi, _name, DesignTokens.BodySize, maxW);
-            DrawString(
-                UiFonts.SairaSemi,
-                new Vector2(textX, 20),
-                shownName,
-                fontSize: DesignTokens.BodySize,
-                modulate: DesignTokens.TextHi
-            );
-            // Amber padlock right after the name marks a password-protected server.
-            if (_protected)
-            {
-                float nameW = UiFonts
-                    .SairaSemi.GetStringSize(shownName, HorizontalAlignment.Left, -1, DesignTokens.BodySize)
-                    .X;
-                DrawPadlock(new Vector2(textX + nameW + 7f, 12f));
-            }
-            if (_tag.Length > 0)
-                DrawString(
-                    mono,
-                    new Vector2(textX, 37),
-                    Truncate(mono, _tag, 11, maxW),
-                    fontSize: 11,
-                    modulate: DesignTokens.TextDim
-                );
-        }
-
-        // Small padlock (amber body + shackle arc), drawn as shapes so it renders regardless of the
-        // UI font's glyph coverage. `at` is the top-left of the icon box.
-        private void DrawPadlock(Vector2 at)
-        {
-            var c = DesignTokens.Warn;
-            float w = 9f;
-            float h = 7f;
-            float bodyTop = at.Y + 4f;
-            DrawArc(new Vector2(at.X + w / 2f, bodyTop), w * 0.32f, Mathf.Pi, Mathf.Tau, 12, c, 1.4f, antialiased: true);
-            DrawRect(new Rect2(at.X, bodyTop, w, h), c, filled: true);
-        }
-
-        private static string Truncate(Font f, string text, int fontSize, float maxW)
-        {
-            if (maxW <= 0 || f.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X <= maxW)
-                return text;
-            for (int len = text.Length - 1; len > 0; len--)
-            {
-                string t = text[..len] + "…";
-                if (f.GetStringSize(t, HorizontalAlignment.Left, -1, fontSize).X <= maxW)
-                    return t;
-            }
-            return "…";
-        }
     }
 }

@@ -333,18 +333,18 @@ public partial class ZoomView : Control
         DrawColoredPolygon(_scaled, Colors.White, _circleUv, _viewport.GetTexture());
 
         // A pale rim, a small crosshair on the firing line, and the magnification below.
-        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.HudShade, 0.5f), 5f, true);
-        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.HudText, 0.7f), 2f, true);
+        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.Void, 0.5f), 5f, true);
+        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.TextHi, 0.7f), 2f, true);
 
         const float ch = 6f;
-        DrawLine(center + new Vector2(-ch, 0f), center + new Vector2(ch, 0f), DesignTokens.HudText, 1f, true);
-        DrawLine(center + new Vector2(0f, -ch), center + new Vector2(0f, ch), DesignTokens.HudText, 1f, true);
+        DrawLine(center + new Vector2(-ch, 0f), center + new Vector2(ch, 0f), DesignTokens.TextHi, 1f, true);
+        DrawLine(center + new Vector2(0f, -ch), center + new Vector2(0f, ch), DesignTokens.TextHi, 1f, true);
 
         HudDraw.Text(
             this,
             center + new Vector2(0f, radius + 21f),
             $"Zoom {Magnification:0}x",
-            DesignTokens.HudText,
+            DesignTokens.TextHi,
             align: HorizontalAlignment.Center
         );
     }

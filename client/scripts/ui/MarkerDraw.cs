@@ -37,8 +37,8 @@ internal sealed class MarkerDraw
     private const float BaseBarWidth = 64f;
     private const float BaseBarYOffset = 22f; // the armor bar this many px above the base's center
 
-    private static readonly Color LeadColor = DesignTokens.HudOk;
-    private static readonly Color AimColor = DesignTokens.HudText;
+    private static readonly Color LeadColor = DesignTokens.Ok;
+    private static readonly Color AimColor = DesignTokens.TextHi;
 
     // Rock-class glyph tints: gameplay IDENTITY read off streamed rock data, echoing the 3D
     // material families — deliberately NOT chrome tokens (same rule as Faction0/Faction1).
@@ -50,7 +50,7 @@ internal sealed class MarkerDraw
     // The He3 glyph's specular sparkle. A near-white highlight, not a text tier.
     private static readonly Color GlyphHighlight = new(1f, 1f, 1f, 0.85f);
 
-    private static readonly Color WaypointColor = DesignTokens.HudText;
+    private static readonly Color WaypointColor = DesignTokens.TextHi;
 
     // The overlay every primitive draws onto (the TargetMarkers Control).
     private readonly CanvasItem _ci;
@@ -244,9 +244,9 @@ internal sealed class MarkerDraw
         float r = FocusHalf + 7f;
         const float top = -Mathf.Pi * 0.5f;
         float sweep = locked ? Mathf.Tau : Mathf.Clamp(progress / 100f, 0f, 1f) * Mathf.Tau;
-        _ci.DrawArc(sp, r, top, top + sweep, 32, DesignTokens.HudAttention, locked ? 2.5f : 2f, true);
+        _ci.DrawArc(sp, r, top, top + sweep, 32, DesignTokens.Warn, locked ? 2.5f : 2f, true);
         if (locked)
-            CenteredText(sp, -r - 6f, "Locked", DesignTokens.HudAttention);
+            CenteredText(sp, -r - 6f, "Locked", DesignTokens.Warn);
     }
 
     // The navigation waypoint: a hollow cyan (chrome) diamond with a center dot at the dropped
@@ -265,7 +265,7 @@ internal sealed class MarkerDraw
         if (!behind && OnScreenRect(view).HasPoint(sp))
         {
             float r = IconSize * 1.15f;
-            UiDraw.HollowDiamondMarker(_ci, sp, r, WaypointColor, "", UiFonts.Hud, HudDraw.TagSize);
+            UiDraw.HollowDiamondMarker(_ci, sp, r, WaypointColor, "", UiFonts.Regular, HudDraw.TagSize);
             CenteredText(sp, -r - 7f, tag, WaypointColor);
             return;
         }
@@ -308,11 +308,11 @@ internal sealed class MarkerDraw
         const int size = HudDraw.SmallSize;
         const float gap = 6f;
         string far = range is { } u ? $"{u:N0} u" : "";
-        float nameW = name.Length > 0 ? HudDraw.Width(name, size, UiFonts.HudSemi) : 0f;
+        float nameW = name.Length > 0 ? HudDraw.Width(name, size, UiFonts.Semi) : 0f;
         float width = nameW + (nameW > 0f && far.Length > 0 ? gap : 0f) + HudDraw.Width(far, size);
         Vector2 pen = sp + new Vector2(-width * 0.5f, FocusHalf + 19f);
-        HudDraw.Text(_ci, pen, name, nameColor, size, font: UiFonts.HudSemi);
-        HudDraw.Text(_ci, pen + new Vector2(width, 0f), far, DesignTokens.HudText, size, HorizontalAlignment.Right);
+        HudDraw.Text(_ci, pen, name, nameColor, size, font: UiFonts.Semi);
+        HudDraw.Text(_ci, pen + new Vector2(width, 0f), far, DesignTokens.TextHi, size, HorizontalAlignment.Right);
         if (armor is { } a && (a < 1f || shield < 1f))
             Condition(sp + new Vector2(0f, FocusHalf + 25f), BarWidth, a, shield);
     }
@@ -333,7 +333,7 @@ internal sealed class MarkerDraw
         if (!TryProject(cam, worldPos, view, out Vector2 sp))
             return;
         const float rg = 4.5f;
-        float w = CenteredText(sp, FocusHalf + 34f, label, DesignTokens.HudDim);
+        float w = CenteredText(sp, FocusHalf + 34f, label, DesignTokens.Text2);
         RockGlyph(sp + new Vector2(-w * 0.5f - rg - 5f, FocusHalf + 30f), rockClass, rg, RockGlyphColor(rockClass));
     }
 
@@ -448,7 +448,7 @@ internal sealed class MarkerDraw
     {
         if (target is Vector2 tp)
             DashedLine(tp, lp, new Color(LeadColor, 0.5f), 1f, 5f, 4f);
-        _ci.DrawArc(lp, LeadRadius, 0f, Mathf.Tau, 28, new Color(DesignTokens.HudShade, 0.35f), 4f, true);
+        _ci.DrawArc(lp, LeadRadius, 0f, Mathf.Tau, 28, new Color(DesignTokens.Void, 0.35f), 4f, true);
         _ci.DrawArc(lp, LeadRadius, 0f, Mathf.Tau, 28, LeadColor, 1.5f, true);
         float c = LeadRadius * 0.6f;
         _ci.DrawLine(lp + new Vector2(-c, 0f), lp + new Vector2(c, 0f), LeadColor, 1f, true);

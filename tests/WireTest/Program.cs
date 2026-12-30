@@ -145,7 +145,7 @@ var sizePins = new (string, int, int)[]
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
     ("PongMessage", PongMessage.Size, 5),
-    ("PingMessage", PingMessage.Size, 5),
+    ("PingMessage", PingMessage.Size, 8),
     ("RejectMessage", RejectMessage.Size, 2),
     ("SetTeamMessage", SetTeamMessage.Size, 2),
     ("SetReadyMessage", SetReadyMessage.Size, 2),
@@ -1402,19 +1402,48 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 a.Sectors[s].Id == c.Sectors[s].Id
                 && a.Sectors[s].Name == c.Sectors[s].Name
                 && (a.Sectors[s].MapPos is not null) == c.Sectors[s].HasMapPos
-                && a.Sectors[s].BaseTeams.SequenceEqual(c.Sectors[s].Bases.Select(b => b.Team));
+                && a.Sectors[s].BaseTeams.SequenceEqual(c.Sectors[s].Bases.Select(b => b.Team))
+                && a.Sectors[s].Asteroids == (byte)c.Sectors[s].Asteroids
+                && a.Sectors[s].Rocks == c.Sectors[s].Rocks
+                && a.Sectors[s].Dust == c.Sectors[s].Dust
+                && a.Sectors[s].SunColor == c.Sectors[s].SunColor
+                && a.Sectors[s].SkyColor == c.Sectors[s].SkyColor
+                && a.Sectors[s].DustColor == c.Sectors[s].DustColor;
     }
-    Check(ok, $"MapList: all {catalog.Count} maps, sectors, garrison teams and links survive", "MapList fields");
+    ok &= catalog.All(m => m.Sectors.All(s => (s.Asteroids == AsteroidKind.None) == (s.Rocks == 0)));
+    Check(
+        ok,
+        $"MapList: all {catalog.Count} maps, sectors, garrison teams, rocks, colors and links survive",
+        "MapList fields"
+    );
 }
 {
     var roster = new List<LobbyEntry>
     {
         new(1, "alpha", 0, true, true, 42UL),
-        new(2, "βeta", 1, false, false, 0UL),
+        new(2, "βeta", 1, false, false, 0UL, PingMs: 61, Away: true, LadderPoints: -25),
         new(3, "gamma", Wire.NoTeam, false, false, 0UL),
     };
     var lb = LobbyStateMessage.Parse(
-        Protocol.BuildLobbyState(1, 0, roster, new[] { ("BLUE", 1), ("RED TEAM", -1) }, 1, "Brimstone Gambit")
+        Protocol.BuildLobbyState(
+            1,
+            0,
+            roster,
+            new[] { ("BLUE", 1), ("RED TEAM", -1) },
+            1,
+            "Brimstone Gambit",
+            new Protocol.LobbyMatch(
+                "Kestrel Cross",
+                754,
+                4,
+                new RulesRecord
+                {
+                    StartingCredits = 5000,
+                    ConquestPercent = 75,
+                    Fog = true,
+                }
+            )
+        )
     );
     Check(
         lb.Phase == 1
@@ -1431,7 +1460,11 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && lb.Teams[1].Name == "RED TEAM"
             && lb.Teams[1].Commander == -1
             && lb.HostId == 1
-            && lb.SelectedMap == "Brimstone Gambit",
+            && lb.SelectedMap == "Brimstone Gambit"
+            && lb.Players[0].LadderPoints == LobbyRowRecord.NoPoints
+            && lb.Players[1] is { PingMs: 61, Away: true, LadderPoints: -25 }
+            && lb is { PlayedMap: "Kestrel Cross", MatchSeconds: 754, StartsIn: 4 }
+            && lb.Rules is { StartingCredits: 5000, ConquestPercent: 75, Fog: true, Drones: false, AiCommanders: false },
         "LobbyState: roster rows + session-global tail",
         "LobbyState fields"
     );
@@ -1890,10 +1923,27 @@ Console.WriteLine("---- 5. client->server layouts ----");
     Same("SetTeam (client layout)", new byte[] { 5, 1 }, new SetTeamMessage { Team = 1 }.ToBytes());
     Same("SetReady (client layout)", new byte[] { 6, 1 }, new SetReadyMessage { Ready = true }.ToBytes());
     Same("Bye (client layout)", new byte[] { 8 }, new ByeMessage().ToBytes());
-    var pingRef = new byte[5];
+    var pingRef = new byte[8];
     pingRef[0] = 3;
     BitConverter.TryWriteBytes(pingRef.AsSpan(1), 0x1234u);
-    Same("Ping (client layout)", pingRef, new PingMessage { Nonce = 0x1234 }.ToBytes());
+    BitConverter.TryWriteBytes(pingRef.AsSpan(5), (ushort)48);
+    pingRef[7] = 1;
+    Same(
+        "Ping (client layout)",
+        pingRef,
+        new PingMessage
+        {
+            Nonce = 0x1234,
+            RoundTripMs = 48,
+            Away = true,
+        }.ToBytes()
+    );
+    var promote = new byte[5];
+    promote[0] = 21;
+    BitConverter.TryWriteBytes(promote.AsSpan(1), 77);
+    Same("MakeCommander (client layout)", promote, new MakeCommanderMessage { ClientId = 77 }.ToBytes());
+    promote[0] = 22;
+    Same("RemovePilot (client layout)", promote, new RemovePilotMessage { ClientId = 77 }.ToBytes());
     var t = Encoding.UTF8.GetBytes("gg wp ✈");
     var chat = new byte[4 + t.Length];
     chat[0] = 7;
@@ -2531,6 +2581,12 @@ var synthMaps = new MapListMessage
                     Name = "Home",
                     MapPos = new MapPosRecord { X = 0f, Y = 1f },
                     BaseTeams = new byte[] { 0 },
+                    Asteroids = (byte)AsteroidKind.Belt,
+                    Rocks = 320,
+                    Dust = 0.5f,
+                    SunColor = 0xFFD8A0,
+                    SkyColor = 0x405A9E,
+                    DustColor = 0x332B24,
                 },
                 new MapSectorRecord
                 {
@@ -3324,8 +3380,8 @@ static class Goldens
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
         ["Defs.sha"] = "A6AEB38A97BCD7C9AE1924903D71897E9C0582ED7E02C8852B8D5CEF4128D4AB",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
-        ["MapList.sha"] = "F769D835423E744FA13F3CDC7D3D9EC75F04237A3D22D015A5C95724EB7986E1",
-        ["LobbyState.sha"] = "4B0A27B18C1D18069B72B844B39215B352BFA8041C7EEA6285A0E88AA87ADA0B", // team rows (MsgLobbyState)
+        ["MapList.sha"] = "5B8F1973B6CC99CD3B7A86FEFC1F24C69301D4E72F1097B00F8537F8E3A08BBF",
+        ["LobbyState.sha"] = "C876BAC5390996535F243109D81519F94E6943E904E4A2F3676B3F7F7DA7BE3E", // team rows (MsgLobbyState)
         ["MatchStats.sha"] = "99651A6C4F0E547BB0A4C5C12500343B6420A04ECEFCECB784C95C4D2A754CAF",
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",

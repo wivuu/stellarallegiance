@@ -110,7 +110,7 @@ public partial class SectorOverview : Node3D
 
     // A CONSTRUCTOR or MINER subject → the rock id it was ordered to (build a base on / mine).
     // Recorded when a rock order is SENT (client-side intent, like _orderedPoints, and mutually
-    // exclusive with it), and drawn as a yellow "BUILD" (constructor) or "MINE" (miner) waypoint
+    // exclusive with it), and drawn as a yellow "Build" (constructor) or "Mine" (miner) waypoint
     // pointing from the drone to that rock while it's selected. Dropped once the order is fulfilled —
     // construction begins (IsRockUnderConstruction) or the miner's beam lands on the ordered rock
     // (IsMinerHarvesting) — or the subject/rock is gone.
@@ -210,12 +210,12 @@ public partial class SectorOverview : Node3D
             OffsetTop = -146f,
             OffsetBottom = -40f,
             Text =
-                "Click or drag to select, with Shift to add · Right-click to order or engage · Right-drag, arrows or two fingers to orbit · Shift-drag, middle-drag or Shift and two fingers to pan · Wheel to zoom · F3 to close",
+                "Click or drag to select, with Shift to add. Right-click to order or engage. Right-drag, arrows or two fingers to orbit. Shift-drag, middle-drag or Shift and two fingers to pan. Wheel to zoom. F3 to close.",
         };
-        _hint.AddThemeFontOverride("font", UiFonts.Hud);
+        _hint.AddThemeFontOverride("font", UiFonts.Regular);
         _hint.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
-        _hint.AddThemeColorOverride("font_color", DesignTokens.HudDim);
-        _hint.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
+        _hint.AddThemeColorOverride("font_color", DesignTokens.Text2);
+        _hint.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.Void, 0.6f));
         _hint.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
         _hudLayer.AddChild(_hint);
 
@@ -261,33 +261,33 @@ public partial class SectorOverview : Node3D
         // uses (TargetMarkers.DrawWaypoint), recolored commander-gold with a CMD tag, plus a faint
         // leader line from the unit so multi-unit orders read as "who goes where".
         const float r = 10.4f; // like TargetMarkers' waypoint: IconSize (9) * 1.15
-        Color gold = DesignTokens.CmdrGold;
+        Color gold = DesignTokens.Warn;
         foreach (var (ship, point, line, glyph) in _orderMarkerDraws)
         {
             if (line)
                 _selMarker.DrawLine(ship, point, new Color(gold, 0.35f), 1f);
             // Own-ship waypoint entries draw the leader line only: their destination is already
-            // marked by the cyan waypoint diamond (TargetMarkers.DrawWaypoint).
+            // marked by the pale waypoint diamond (TargetMarkers.DrawWaypoint).
             if (!glyph)
                 continue;
-            UiDraw.HollowDiamondMarker(_selMarker, point, r, gold, "CMD", UiFonts.Mono, 9);
+            UiDraw.HollowDiamondMarker(_selMarker, point, r, gold, "Order", UiFonts.Regular, 9);
         }
 
-        // Yellow rock-order waypoints for selected constructors/miners: a diamond + "BUILD"/"MINE" tag
+        // Yellow rock-order waypoints for selected constructors/miners: a diamond + "Build"/"Mine" tag
         // over the rock when it's on screen, or an edge arrow pointing the way when it's off-screen /
         // behind — the same on-screen/edge treatment the flight-HUD nav waypoint uses. A faint leader
         // line ties it back to the drone whenever the drone is itself drawable.
         Vector2 vp = _selMarker.Size;
         var rockOnScreen = new Rect2(Vector2.Zero, vp).Grow(-RockEdgeMargin);
-        Color yellow = DesignTokens.CmdrGold;
+        Color yellow = DesignTokens.Warn;
         foreach (var (ship, rock, shipOn, rockBehind, build) in _rockMarkerDraws)
         {
             if (!rockBehind && rockOnScreen.HasPoint(rock))
             {
                 if (shipOn)
                     _selMarker.DrawLine(ship, rock, new Color(yellow, 0.35f), 1f);
-                string mtag = build ? "BUILD" : "MINE";
-                UiDraw.HollowDiamondMarker(_selMarker, rock, r, yellow, mtag, UiFonts.Mono, 9);
+                string mtag = build ? "Build" : "Mine";
+                UiDraw.HollowDiamondMarker(_selMarker, rock, r, yellow, mtag, UiFonts.Regular, 9);
             }
             else
             {
@@ -305,7 +305,7 @@ public partial class SectorOverview : Node3D
     private void DrawSelectionBox()
     {
         var rect = new Rect2(_leftPressPos, _boxEnd - _leftPressPos).Abs();
-        Color col = DesignTokens.CmdrGold;
+        Color col = DesignTokens.Warn;
         _selBox.DrawRect(rect, new Color(col, 0.08f));
         _selBox.DrawRect(rect, col, filled: false, width: 1.5f);
     }
@@ -371,7 +371,7 @@ public partial class SectorOverview : Node3D
 
     // Revalidate the selection each frame and reproject a bracket marker over each entity. Gold =
     // a friendly ship, ours included (a right-click commands teammates, or engages our own
-    // autopilot); chrome cyan = anything else (informational selection). Friendly SHIPS stay
+    // autopilot); pale = anything else (informational selection). Friendly SHIPS stay
     // selected while the commander views OTHER
     // sectors (that's how cross-sector orders are issued: select, view a sector, right-click) —
     // they just don't draw until their sector is on screen. Only genuinely-despawned ships and
@@ -425,7 +425,7 @@ public partial class SectorOverview : Node3D
                     )
                 );
             // Own ship: its F3 waypoint is the analog of a commander goto — draw the SAME gold
-            // leader line to it (the cyan waypoint diamond already marks the endpoint, so no glyph).
+            // leader line to it (the pale waypoint diamond already marks the endpoint, so no glyph).
             else if (
                 id == ownId
                 && ownId != 0
@@ -463,7 +463,7 @@ public partial class SectorOverview : Node3D
             }
             if (!shipDrawable)
                 continue; // still selected, just not drawable this frame
-            _selMarkerDraws.Add((cam.UnprojectPosition(pos), commandable ? DesignTokens.CmdrGold : DesignTokens.TeamAccent));
+            _selMarkerDraws.Add((cam.UnprojectPosition(pos), commandable ? DesignTokens.Warn : DesignTokens.Accent));
         }
         _selMarker.Visible = _selMarkerDraws.Count > 0 || _orderMarkerDraws.Count > 0 || _rockMarkerDraws.Count > 0;
         if (_selMarker.Visible)
@@ -664,7 +664,7 @@ public partial class SectorOverview : Node3D
             Open();
     }
 
-    // Open the sector map from outside the F3 poll (e.g. the docked shell's MAP button). No-op if
+    // Open the sector map from outside the F3 poll (e.g. the docked shell's Map button). No-op if
     // it's already up or there's no sector data yet — same guards as the F3 toggle / Open().
     public static void RequestOpen()
     {
@@ -1056,7 +1056,7 @@ public partial class SectorOverview : Node3D
             foreach (ulong subject in subjects)
             {
                 // A rock order on a constructor ("build here") or miner ("mine here"): remember the
-                // rock so a yellow BUILD/MINE waypoint points the way while it's selected. Any other
+                // rock so a yellow Build/Mine waypoint points the way while it's selected. Any other
                 // entity target (or other subject type) clears the rock intent.
                 ulong? rock =
                     kind == 2 && _world.Ships.FriendlyShipById(subject) is { IsConstructor: true } or { IsMiner: true }

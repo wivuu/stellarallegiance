@@ -1,14 +1,14 @@
 using Godot;
 using StellarAllegiance.Ui;
 
-// "SECURE LINK" connecting modal (from the Connecting.dc.html design): a centred bracket
+// "Connection" modal (from the Connecting.dc.html design): a centred soft
 // panel over a dim scrim, shown whenever a connect/reconnect is in flight or the link is
 // down. The server browser (or the frozen game world during a reconnect) stays visible
 // underneath — this draws above it on its own CanvasLayer and blocks input to it.
 //
 // Driven entirely by ConnectionManager state: the stage log renders _cm.Stages (real
 // connect boundaries reported by GameNetClient), and a successful connect plays a short
-// green "LINK ESTABLISHED" flash before the modal hides and dismisses the browser.
+// green "Connected" flash before the modal hides and dismisses the browser.
 public partial class ConnectLinkModal : Control
 {
     private const double FlashSec = 0.7; // how long the 100% success state lingers
@@ -23,7 +23,7 @@ public partial class ConnectLinkModal : Control
     private ConnectionManager _cm = null!;
     private ShipController _ship = null!;
 
-    private BracketPanel _panel = null!;
+    private SoftPanel _panel = null!;
     private Label _eyebrow = null!;
     private Label _title = null!;
     private StatusPill _pill = null!;
@@ -38,9 +38,9 @@ public partial class ConnectLinkModal : Control
     private Label _caret = null!;
     private Label _context = null!;
     private AlertBox _error = null!;
-    private ChamferButton _cancel = null!;
-    private ChamferButton _abandon = null!;
-    private ChamferButton _retry = null!;
+    private FlatButton _cancel = null!;
+    private FlatButton _abandon = null!;
+    private FlatButton _retry = null!;
 
     // Cache key for the failed-state error copy / retry-button role, so the AlertBox is only rebuilt
     // when the failure kind changes (auth-rejected vs generic drop) rather than every frame.
@@ -82,12 +82,7 @@ public partial class ConnectLinkModal : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        _panel = new BracketPanel
-        {
-            FillOverride = DesignTokens.PanelDeep,
-            BracketLength = 20f,
-            CustomMinimumSize = new Vector2(560, 0),
-        };
+        _panel = new SoftPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(560, 0) };
         center.AddChild(_panel);
         Resized += ClampPanelWidth;
 
@@ -106,8 +101,8 @@ public partial class ConnectLinkModal : Control
         var header = new HBoxContainer();
         var titles = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         titles.AddThemeConstantOverride("separation", 2);
-        _eyebrow = UiKit.MakeLabel("SECURE LINK", UiKit.TextStyle.Caption, DesignTokens.TextDim);
-        _eyebrow.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.Mono, 3));
+        _eyebrow = UiKit.MakeLabel("Connection", UiKit.TextStyle.Caption, DesignTokens.TextDim);
+        _eyebrow.AddThemeFontOverride("font", UiFonts.Regular);
         titles.AddChild(_eyebrow);
         _title = UiKit.MakeLabel("", UiKit.TextStyle.Hero);
         titles.AddChild(_title);
@@ -125,21 +120,21 @@ public partial class ConnectLinkModal : Control
         var target = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         target.AddThemeConstantOverride("separation", 1);
         _name = new Label { TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
-        _name.AddThemeFontOverride("font", UiFonts.SairaSemi);
+        _name.AddThemeFontOverride("font", UiFonts.Medium);
         _name.AddThemeFontSizeOverride("font_size", ReadoutSize);
         target.AddChild(_name);
         _addr = UiKit.MakeLabel("", UiKit.TextStyle.Caption, DesignTokens.Text2);
-        _addr.AddThemeFontOverride("font", UiFonts.Mono);
+        _addr.AddThemeFontOverride("font", UiFonts.Regular);
         target.AddChild(_addr);
         wellRow.AddChild(target);
         var pingCol = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         pingCol.AddThemeConstantOverride("separation", 0);
-        var pingCaption = UiKit.MakeLabel("PING", UiKit.TextStyle.Micro, DesignTokens.TextDim);
+        var pingCaption = UiKit.MakeLabel("Ping", UiKit.TextStyle.Micro, DesignTokens.TextDim);
         pingCaption.HorizontalAlignment = HorizontalAlignment.Right;
-        pingCaption.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.Mono, 1));
+        pingCaption.AddThemeFontOverride("font", UiFonts.Regular);
         pingCol.AddChild(pingCaption);
         _ping = new Label { HorizontalAlignment = HorizontalAlignment.Right };
-        _ping.AddThemeFontOverride("font", UiFonts.Mono);
+        _ping.AddThemeFontOverride("font", UiFonts.Regular);
         _ping.AddThemeFontSizeOverride("font_size", ReadoutSize);
         pingCol.AddChild(_ping);
         wellRow.AddChild(pingCol);
@@ -166,18 +161,18 @@ public partial class ConnectLinkModal : Control
         var sub = new HBoxContainer();
         sub.AddThemeConstantOverride("separation", 0);
         _subline = new Label();
-        _subline.AddThemeFontOverride("font", UiFonts.Mono);
+        _subline.AddThemeFontOverride("font", UiFonts.Regular);
         _subline.AddThemeFontSizeOverride("font_size", MonoRowSize);
         _subline.AddThemeColorOverride("font_color", DesignTokens.Text2);
         sub.AddChild(_subline);
         _caret = new Label { Text = "_" };
-        _caret.AddThemeFontOverride("font", UiFonts.Mono);
+        _caret.AddThemeFontOverride("font", UiFonts.Regular);
         _caret.AddThemeFontSizeOverride("font_size", MonoRowSize);
-        _caret.AddThemeColorOverride("font_color", DesignTokens.TeamAccent);
+        _caret.AddThemeColorOverride("font_color", DesignTokens.Accent);
         sub.AddChild(_caret);
         sub.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _context = UiKit.MakeLabel("", UiKit.TextStyle.Caption, DesignTokens.TextDim);
-        _context.AddThemeFontOverride("font", UiFonts.Mono);
+        _context.AddThemeFontOverride("font", UiFonts.Regular);
         sub.AddChild(_context);
         col.AddChild(sub);
 
@@ -188,25 +183,25 @@ public partial class ConnectLinkModal : Control
         // -- Actions -------------------------------------------------------------------
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
-        _cancel = new ChamferButton
+        _cancel = new FlatButton
         {
-            Text = "CANCEL",
+            Text = "Cancel",
             Variant = ButtonVariant.Secondary,
             CustomMinimumSize = new Vector2(150, 44),
         };
         _cancel.Pressed += OnCancelPressed;
         actions.AddChild(_cancel);
-        _abandon = new ChamferButton
+        _abandon = new FlatButton
         {
-            Text = "ABANDON SHIP",
+            Text = "Abandon ship",
             Variant = ButtonVariant.Ghost,
             CustomMinimumSize = new Vector2(150, 44),
         };
         _abandon.Pressed += () => _cm.AbandonReconnect();
         actions.AddChild(_abandon);
-        _retry = new ChamferButton
+        _retry = new FlatButton
         {
-            Text = "◆ RETRY LINK",
+            Text = "Retry",
             Variant = ButtonVariant.Primary,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 44),
@@ -222,7 +217,7 @@ public partial class ConnectLinkModal : Control
     {
         if (_cm.AuthRejected)
         {
-            ServerPasswordModal.Open(
+            PasswordDialog.Open(
                 this,
                 _cm.ServerDisplayName,
                 pw =>
@@ -230,7 +225,7 @@ public partial class ConnectLinkModal : Control
                     _cm.SetJoinSecret(pw);
                     _cm.RetryLast();
                 },
-                error: true
+                refused: true
             );
             return;
         }
@@ -312,12 +307,7 @@ public partial class ConnectLinkModal : Control
         Color accent =
             failed ? DesignTokens.Danger
             : connected ? DesignTokens.Ok
-            : DesignTokens.TeamAccent;
-        if (_panel.Accent != accent)
-        {
-            _panel.Accent = accent;
-            _panel.QueueRedraw();
-        }
+            : DesignTokens.Accent;
 
         // Only restyle text/pill on a state transition — the pill's pulse tween would
         // restart every frame otherwise.
@@ -327,26 +317,26 @@ public partial class ConnectLinkModal : Control
         {
             if (failed)
             {
-                _title.Text = "LINK FAILED";
-                _title.AddThemeColorOverride("font_color", DesignTokens.DangerText);
-                _pill.Configure("◆ ERROR", StatusPill.Kind.Danger, pulse: true);
+                _title.Text = "Connection failed";
+                _title.AddThemeColorOverride("font_color", DesignTokens.Danger);
+                _pill.Configure("Error", StatusPill.Kind.Danger, pulse: true);
                 _radar.SetLinkState(LinkRadar.LinkState.Failed);
-                _cancel.Text = "BACK";
+                _cancel.Text = "Back";
             }
             else if (connected)
             {
-                _title.Text = "LINK ESTABLISHED";
+                _title.Text = "Connected";
                 _title.AddThemeColorOverride("font_color", DesignTokens.TextHi);
-                _pill.Configure("● READY", StatusPill.Kind.Ok);
+                _pill.Configure("Ready", StatusPill.Kind.Ok);
                 _radar.SetLinkState(LinkRadar.LinkState.Ok);
             }
             else
             {
-                _title.Text = reconnecting ? "RE-ESTABLISHING LINK" : "CONNECTING";
+                _title.Text = reconnecting ? "Reconnecting" : "Connecting";
                 _title.AddThemeColorOverride("font_color", DesignTokens.TextHi);
-                _pill.Configure("◆ NEGOTIATING", StatusPill.Kind.Accent, pulse: true);
+                _pill.Configure("In progress", StatusPill.Kind.Accent, pulse: true);
                 _radar.SetLinkState(LinkRadar.LinkState.Busy);
-                _cancel.Text = reconnecting ? "LEAVE SERVER" : "CANCEL";
+                _cancel.Text = reconnecting ? "Leave server" : "Cancel";
             }
 
             _cancel.Visible = !connected;
@@ -371,9 +361,9 @@ public partial class ConnectLinkModal : Control
                 if (_cm.AuthRejected)
                 {
                     // The server refused our shared secret — steer the pilot to re-enter the password.
-                    _retry.Text = "ENTER PASSWORD";
+                    _retry.Text = "Enter password";
                     _error.Configure(
-                        "⚠ ACCESS DENIED",
+                        "Access denied",
                         "Incorrect or missing password. Re-enter the server passphrase to join.",
                         StatusPill.Kind.Danger
                     );
@@ -382,10 +372,10 @@ public partial class ConnectLinkModal : Control
                 {
                     // A Verified server wants a lobby join token we didn't (validly) present. RETRY
                     // redials through ConnectionManager.JoinTokenProvider, which mints a fresh one.
-                    _retry.Text = "◆ RETRY WITH NEW TOKEN";
+                    _retry.Text = "Retry with new token";
                     _error.Configure(
-                        "⚠ JOIN TOKEN REJECTED",
-                        "This Verified server requires a fresh lobby join token. Retry to request one — if it keeps failing, sign in again or pick another server.",
+                        "Join token rejected",
+                        "This Verified server requires a fresh lobby join token. Retry to request one. If it keeps failing, sign in again or pick another server.",
                         StatusPill.Kind.Danger
                     );
                 }
@@ -394,21 +384,21 @@ public partial class ConnectLinkModal : Control
                     // Not a fault: the server was empty, swapped a new release in and is restarting. A
                     // Warn, not a Danger - and if the release changed the protocol, the server browser's
                     // update row is what gets the pilot back in.
-                    _retry.Text = "◆ RETRY LINK";
+                    _retry.Text = "Retry";
                     _error.Configure(
-                        "⚠ SERVER UPDATING",
-                        "This server is restarting onto a new release. It is back within a minute — retry, and update your game if the server browser offers it.",
+                        "Server updating",
+                        "This server is restarting onto a new release. It is back within a minute. Retry, and update your game if the server browser offers it.",
                         StatusPill.Kind.Warn
                     );
                 }
                 else
                 {
-                    _retry.Text = "◆ RETRY LINK";
+                    _retry.Text = "Retry";
                     string detail =
-                        $"Link dropped during {_cm.FailedStageLabel()}. The host may be full or offline. Check the address and retry.";
+                        $"Connection lost during {_cm.FailedStageLabel()}. The host may be full or offline. Check the address and retry.";
                     if (!string.IsNullOrEmpty(_cm.FailReason))
                         detail += $"\n{_cm.FailReason}";
-                    _error.Configure("⚠ LINK DROPPED", detail, StatusPill.Kind.Danger);
+                    _error.Configure("Connection lost", detail, StatusPill.Kind.Danger);
                 }
             }
         }
@@ -421,11 +411,11 @@ public partial class ConnectLinkModal : Control
         _name.Text = _cm.ServerDisplayName;
         _addr.Text = _cm.ServerAddress;
         _dot.Tint = accent;
-        _context.Text = reconnecting ? $"ATTEMPT {_cm.ReconnectAttempt} · {_cm.TransportLabel}" : _cm.TransportLabel;
+        _context.Text = reconnecting ? $"Attempt {_cm.ReconnectAttempt}, {_cm.TransportLabel}" : _cm.TransportLabel;
 
         double ping = connected || reconnecting ? _ship.PingMs : 0;
         bool hasPing = ping > 0;
-        _ping.Text = hasPing ? $"{ping:0}ms" : "— —";
+        _ping.Text = hasPing ? $"{ping:0} ms" : "";
         _ping.AddThemeColorOverride(
             "font_color",
             hasPing ? (ping < 50 ? DesignTokens.Ok : DesignTokens.Warn) : DesignTokens.TextDim
@@ -434,9 +424,9 @@ public partial class ConnectLinkModal : Control
         // Subline: what the link is doing right now, with a blinking caret while busy.
         bool busy = !failed && !connected;
         _subline.Text =
-            failed ? "connection aborted"
-            : connected ? "handoff complete — ready to deploy"
-            : ActiveStageLabel().ToLowerInvariant() + "…";
+            failed ? "Connection failed"
+            : connected ? "Connected, ready to launch"
+            : ActiveStageLabel() + "…";
         _caret.Visible = busy && Mathf.PosMod((float)_caretT, 1f) < 0.5f;
     }
 
@@ -447,7 +437,7 @@ public partial class ConnectLinkModal : Control
         foreach (var rec in _cm.Stages)
             if (rec.State == ConnectionManager.StageState.Active)
                 return rec.Label;
-        return "linking";
+        return "Connecting";
     }
 
     // ---- Stage log -------------------------------------------------------------
@@ -469,7 +459,7 @@ public partial class ConnectLinkModal : Control
                 r.Mark = MonoLabel("○", MonoRowSize, DesignTokens.TextDim);
                 r.Mark.CustomMinimumSize = new Vector2(14, 0);
                 r.Name = MonoLabel(rec.Label, MonoRowSize, DesignTokens.TextDim);
-                r.Name.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.Mono, 1));
+                r.Name.AddThemeFontOverride("font", UiFonts.Regular);
                 r.Name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 r.Time = MonoLabel("", StageTimeSize, DesignTokens.TextDim);
                 r.Time.HorizontalAlignment = HorizontalAlignment.Right;
@@ -494,13 +484,13 @@ public partial class ConnectLinkModal : Control
                     case ConnectionManager.StageState.Done:
                         row.Mark.Text = "✓";
                         row.Mark.AddThemeColorOverride("font_color", DesignTokens.Ok);
-                        row.Name.AddThemeColorOverride("font_color", DesignTokens.Data);
+                        row.Name.AddThemeColorOverride("font_color", DesignTokens.TextHi);
                         row.Time.Text = $"{rec.DurationMs}ms";
                         row.Time.AddThemeColorOverride("font_color", DesignTokens.TextDim);
                         break;
                     case ConnectionManager.StageState.Active:
                         row.Mark.Text = "▸";
-                        row.Mark.AddThemeColorOverride("font_color", DesignTokens.TeamAccent);
+                        row.Mark.AddThemeColorOverride("font_color", DesignTokens.Accent);
                         row.Name.AddThemeColorOverride("font_color", DesignTokens.TextHi);
                         row.Time.Text = "···";
                         row.Time.AddThemeColorOverride("font_color", DesignTokens.TextDim);
@@ -508,9 +498,9 @@ public partial class ConnectLinkModal : Control
                     case ConnectionManager.StageState.Failed:
                         row.Mark.Text = "✕";
                         row.Mark.AddThemeColorOverride("font_color", DesignTokens.Danger);
-                        row.Name.AddThemeColorOverride("font_color", DesignTokens.DangerText);
-                        row.Time.Text = "timeout";
-                        row.Time.AddThemeColorOverride("font_color", DesignTokens.DangerText);
+                        row.Name.AddThemeColorOverride("font_color", DesignTokens.Danger);
+                        row.Time.Text = "timed out";
+                        row.Time.AddThemeColorOverride("font_color", DesignTokens.Danger);
                         break;
                     default:
                         row.Mark.Text = "○";
@@ -556,7 +546,7 @@ public partial class ConnectLinkModal : Control
         Color barColor =
             failed ? DesignTokens.Danger
             : state == ConnectionManager.ConnState.Connected ? DesignTokens.Ok
-            : DesignTokens.TeamAccent;
+            : DesignTokens.Accent;
         _radar.SetProgress(frac);
         _bar.Set(frac, barColor);
         _bar.Sweep = !failed && state != ConnectionManager.ConnState.Connected;
@@ -565,7 +555,7 @@ public partial class ConnectLinkModal : Control
     private static Label MonoLabel(string text, int size, Color color)
     {
         var l = new Label { Text = text };
-        l.AddThemeFontOverride("font", UiFonts.Mono);
+        l.AddThemeFontOverride("font", UiFonts.Regular);
         l.AddThemeFontSizeOverride("font_size", size);
         l.AddThemeColorOverride("font_color", color);
         return l;
@@ -574,7 +564,7 @@ public partial class ConnectLinkModal : Control
     // The server well's glowing state-coloured diamond marker.
     private partial class DiamondDot : Control
     {
-        private Color _tint = DesignTokens.TeamAccent;
+        private Color _tint = DesignTokens.Accent;
 
         public Color Tint
         {

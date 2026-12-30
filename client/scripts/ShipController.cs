@@ -416,6 +416,7 @@ public partial class ShipController : Node
     private uint _pingNonce;
     private double _pingAcc;
     private const double PingIntervalSec = 0.25; // 4 Hz
+    private const double LobbyPingSec = 2.0;
 
     public override void _Ready()
     {
@@ -757,6 +758,8 @@ public partial class ShipController : Node
         HandleMouseCapture(InFlightSeat);
 
         TickSpawn(connected, hasShip, delta);
+        if (connected && Native)
+            TickPing(delta, hasShip ? PingIntervalSec : LobbyPingSec);
 
         // Prediction. The prediction tick lives in SERVER-tick space and is kept a
         // small fixed lead ahead of WorldRenderer.ServerTick by SLEWING the local
@@ -799,8 +802,6 @@ public partial class ShipController : Node
         ShowThrust(pc);
 
         UpdateAdaptiveLead();
-        if (Native)
-            TickPing(delta);
 
         StepPrediction(pc, delta);
 
@@ -1172,17 +1173,18 @@ public partial class ShipController : Node
             $"E={s.Energy:0.00} A={s.Ammo} P={s.AmmoPacks} CLK={ShipResources.CloakFraction(s.Cloak):P1}";
     }
 
-    private void TickPing(double delta)
+    private void TickPing(double delta, double every)
     {
         // Probe RTT on a steady cadence so the adaptive lead has live latency to size
-        // against (native mode has no reducer ack to piggyback on).
+        // against (native mode has no reducer ack to piggyback on). Without a ship it is only
+        // for the roster, so it goes slower.
         _pingAcc += delta;
-        if (_pingAcc >= PingIntervalSec)
+        if (_pingAcc >= every)
         {
             _pingAcc = 0;
             uint nonce = ++_pingNonce;
             _sentAt[nonce] = Time.GetTicksMsec();
-            _net!.SendPing(nonce);
+            _net!.SendPing(nonce, PingMs);
         }
     }
 

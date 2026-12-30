@@ -95,7 +95,8 @@ public sealed class InMemoryServerRegistry : IServerRegistry
             GameServerId: identity?.GameServerId,
             OperatorName: identity is null ? null : NormalizeOperatorName(identity.OperatorName),
             Roster: SanitizeRoster(req.Roster, req.MaxPlayers),
-            Protected: req.Protected
+            Protected: req.Protected,
+            Game: ListingGames.Clean(req.Game)
         );
 
         // 256-bit capability secret handed back only in the registration response (never broadcast).
@@ -122,6 +123,7 @@ public sealed class InMemoryServerRegistry : IServerRegistry
                 Roster = status.Roster is null
                     ? existing.Roster
                     : SanitizeRoster(status.Roster, Math.Max(0, status.MaxPlayers)),
+                Game = status.Game is null ? existing.Game : ListingGames.Clean(status.Game),
             };
         _servers[sessionId] = updated;
         // Only fan out SSE when a visible field actually changed — suppresses noise from bare pings.
@@ -132,6 +134,7 @@ public sealed class InMemoryServerRegistry : IServerRegistry
                 || updated.MaxPlayers != existing.MaxPlayers
                 || updated.State != existing.State
                 || !RosterEquals(updated.Roster, existing.Roster)
+                || !ListingGames.Same(updated.Game, existing.Game)
             )
         )
             _bus.Publish(new LobbyEvent(LobbyEventKind.Updated, Entry: updated));
@@ -151,7 +154,7 @@ public sealed class InMemoryServerRegistry : IServerRegistry
     // Player-name / short-label hygiene shared by operatorName and roster names: the lobby is a
     // public service, so cap length and strip control characters before anything reaches the
     // broadcast list JSON.
-    static string? CleanShortText(string? text, int max)
+    internal static string? CleanShortText(string? text, int max)
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
@@ -167,7 +170,8 @@ public sealed class InMemoryServerRegistry : IServerRegistry
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    // Roster caps: at most min(maxPlayers, 64) entries, names cleaned, team clamped to 0/1.
+    // Roster caps: at most min(maxPlayers, 64) entries, names cleaned, team 0/1 or -1
+    // for a pilot who has not picked a side yet.
     // PlayerId passes through untouched (the `with` copy below preserves it) — a Pilot's Player id
     // when they joined with a join token, null for an Anonymous Join (CONTEXT.md); the lobby has no
     // way to validate it here, only the sim server that minted the roster knows.
@@ -178,7 +182,7 @@ public sealed class InMemoryServerRegistry : IServerRegistry
             return null;
         var cap = Math.Min(maxPlayers > 0 ? maxPlayers : 64, 64);
         return roster
-            .Select(r => r with { Name = CleanShortText(r.Name, 24) ?? "?", Team = Math.Clamp(r.Team, 0, 1) })
+            .Select(r => r with { Name = CleanShortText(r.Name, 24) ?? "?", Team = r.Team is 0 or 1 ? r.Team : -1 })
             .Take(cap)
             .ToArray();
     }

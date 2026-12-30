@@ -16,7 +16,7 @@ public partial class Chat : Control
 {
     public static bool Capturing { get; private set; }
 
-    private static readonly Color AllColor = DesignTokens.HudText;
+    private static readonly Color AllColor = DesignTokens.TextHi;
 
     private const float LogWidth = 760f;
     private const int Backlog = 50;
@@ -63,10 +63,10 @@ public partial class Chat : Control
             Size = new Vector2(LogWidth, 0),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _log.AddThemeFontOverride("normal_font", UiFonts.Hud);
+        _log.AddThemeFontOverride("normal_font", UiFonts.Regular);
         _log.AddThemeFontSizeOverride("normal_font_size", HudDraw.TextSize);
         _log.AddThemeColorOverride("default_color", AllColor);
-        _log.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
+        _log.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.Void, 0.6f));
         _log.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
         AddChild(_log);
 
@@ -75,7 +75,7 @@ public partial class Chat : Control
         AddChild(_inputRow);
 
         _chip = new Label();
-        _chip.AddThemeFontOverride("font", UiFonts.HudSemi);
+        _chip.AddThemeFontOverride("font", UiFonts.Semi);
         _chip.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _inputRow.AddChild(_chip);
 
@@ -95,6 +95,8 @@ public partial class Chat : Control
 
     private void OnChat(ChatLine line)
     {
+        if (ChatMutes.Mutes(line))
+            return;
         Push(line, system: false);
         // Chime for what someone ELSE said — one subscriber, so one chime on every screen (the Lobby's
         // comms panel renders the same line silently). Our own lines echo back through the relay, and the
@@ -342,14 +344,7 @@ public partial class Chat : Control
         int start = Math.Max(0, _messages.Count - _shown);
         var sb = new StringBuilder();
         for (int i = start; i < _messages.Count; i++)
-            sb.Append(FormatLine(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
+            sb.Append(ChatFormat.ToBbcode(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
         _log.Text = sb.ToString();
     }
-
-    // The scope-1 tag always reads "team" here (there is no NOAT in flight), and the message text takes the log's
-    // default_color.
-    private static string FormatLine(ChatLine line, string time, bool system) =>
-        ChatFormat.ToBbcode(line, time, isSystem: system, nameColorForTeam: DesignTokens.FactionText, teamTagLabel: _ =>
-            "team"
-        );
 }

@@ -164,10 +164,10 @@ public partial class DefRegistry : Node, IShipCostSource
     public bool HullMayLaunchFrom(byte classId, byte baseTypeId) =>
         DockRules.ClassAllowed(LaunchClassMask(classId), StationClassOfBaseType(baseTypeId));
 
-    // "SHIPYARD ONLY" / "SHIPYARD/ORDNANCE ONLY" — names the hull's allowed station classes from
+    // "Shipyard only", "Shipyard or Ordnance only": names the hull's allowed station classes from
     // its LaunchClassMask bits ("" for an unrestricted hull). The hangar's launch gate and the
     // TargetPane's docking line both word the restriction with it.
-    public string LaunchMaskLabel(byte classId) => LaunchMaskNames(classId) is { Length: > 0 } names ? $"{names} ONLY" : "";
+    public string LaunchMaskLabel(byte classId) => LaunchMaskNames(classId) is { Length: > 0 } names ? $"{names} only" : "";
 
     public string LaunchMaskNames(byte classId)
     {
@@ -177,12 +177,8 @@ public partial class DefRegistry : Node, IShipCostSource
         var names = new List<string>();
         for (int bit = 0; bit < 16; bit++)
             if ((mask & (1 << bit)) != 0)
-                names.Add(
-                    bit <= (int)StationClassId.Electronics
-                        ? ((StationClassId)bit).ToString().ToUpperInvariant()
-                        : $"CLASS {bit}"
-                );
-        return string.Join("/", names);
+                names.Add(bit <= (int)StationClassId.Electronics ? ((StationClassId)bit).ToString() : $"class {bit}");
+        return string.Join(" or ", names);
     }
 
     // Does a base of this type have a launch bay at all? A streamed BaseDef with a model but no

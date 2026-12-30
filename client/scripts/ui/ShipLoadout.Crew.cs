@@ -11,15 +11,15 @@ namespace StellarAllegiance.Ui;
 //
 //  Two halves of the same seam (v41 crews, slice 1):
 //
-//  CAPTAIN side — a hull with authored turret stations shows a "▶ TURRET STATIONS" section under its
+//  CAPTAIN side — a hull with authored turret stations shows a "Turret stations" section under its
 //  hardpoints (n/N MANNED, who mans each), each station selectable into the arsenal frame where the
 //  captain assigns its gun. Those picks aren't part of MsgSpawn: they ride MsgHangarIntent the moment
 //  they change, because teammates claim stations BEFORE the ship exists. Turret guns never touch
 //  payload capacity (LoadoutState.TurretGunsCountTowardPayload).
 //
-//  GUNNER side — claiming a station (from the CommandSidebar's CREWED SHIPS list) puts this same
+//  GUNNER side — claiming a station (from the CommandSidebar's Crewed ships list) puts this same
 //  screen into CREWING mode: one instance, one LoadoutPreview, `Visible` toggled across the blocks
-//  that differ. The card strip / stats / hardpoint column / LAUNCH belong to the captain's view; the
+//  that differ. The card strip / stats / hardpoint column / Launch belong to the captain's view; the
 //  crewing view shows the captain's hull with only its stations pickable, a TURRET MANIFEST column,
 //  and a LEAVE CREW bar. Nothing here is optimistic: every seat painted comes from CrewStore, which
 //  only ever moves on a server frame.
@@ -32,7 +32,7 @@ public partial class ShipLoadout
     // ---- state ---------------------------------------------------------------
 
     // CREWING mode: we hold a seat on a teammate's ship and have no hull of our own. The whole screen
-    // is a variant of the HANGAR tab (ApplyTabVisibility), never a fourth tab.
+    // is a variant of the Hangar tab (ApplyTabVisibility), never a fourth tab.
     private bool _crewMode;
 
     // Repaint gates: CrewStore.Version moves only on a structural roster change; _crewDirty is raised
@@ -75,15 +75,15 @@ public partial class ShipLoadout
 
     // ---- construction --------------------------------------------------------
 
-    // "◆  YOU MAN T2 · PW GAT GUN 1 — standby, VEX flies the ship" — the one line that explains the
+    // "You man T2, PW Gat Gun 1. Stand by, Vex flies the ship" — the one line that explains the
     // whole mode, sitting between the header and the hull.
     private Control BuildCrewNotice()
     {
         var panel = new PanelContainer { Visible = false };
         var sb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.08f),
-            BorderColor = new Color(DesignTokens.TeamAccentBase, 0.28f),
+            BgColor = new Color(DesignTokens.Accent, 0.08f),
+            BorderColor = new Color(DesignTokens.Accent, 0.28f),
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
@@ -92,13 +92,13 @@ public partial class ShipLoadout
         sb.ContentMarginLeft = sb.ContentMarginRight = 13;
         sb.ContentMarginTop = sb.ContentMarginBottom = 9;
         panel.AddThemeStyleboxOverride("panel", sb);
-        _crewNoticeText = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Data);
+        _crewNoticeText = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _crewNoticeText.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize);
         panel.AddChild(_crewNoticeText);
         return panel;
     }
 
-    // The captain's "▶ TURRET STATIONS" block, under the weapon hardpoints. Hidden on every hull that
+    // The captain's "Turret stations" block, under the weapon hardpoints. Hidden on every hull that
     // authors no station (most of them), so a fighter's column is unchanged.
     private Control BuildTurretSection()
     {
@@ -107,7 +107,7 @@ public partial class ShipLoadout
         _turretSection = box;
 
         var head = new HBoxContainer();
-        var title = UiKit.MakeLabel("▶ TURRET STATIONS", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        var title = UiKit.MakeLabel("Turret stations", UiKit.TextStyle.Label, DesignTokens.TextDim);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _turretCount = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
         _turretCount.AddThemeFontSizeOverride("font_size", CrewTagSize);
@@ -142,20 +142,20 @@ public partial class ShipLoadout
         scroll.AddChild(pad);
 
         var head = new HBoxContainer();
-        var title = UiKit.MakeLabel("▶ TURRET MANIFEST", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        var title = UiKit.MakeLabel("Turret crew", UiKit.TextStyle.Label, DesignTokens.TextDim);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _crewManifestCount = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Data);
+        _crewManifestCount = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _crewManifestCount.AddThemeFontSizeOverride("font_size", CrewTagSize);
         head.AddChild(title);
         head.AddChild(_crewManifestCount);
         col.AddChild(head);
 
-        // YOUR STATION — the accented card that answers "which gun am I on, and what happens next".
+        // Your station — the accented card that answers "which gun am I on, and what happens next".
         var mine = new PanelContainer();
         var sb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.10f),
-            BorderColor = DesignTokens.TeamAccent,
+            BgColor = new Color(DesignTokens.Accent, 0.10f),
+            BorderColor = DesignTokens.Accent,
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
@@ -165,10 +165,10 @@ public partial class ShipLoadout
         var mineCol = new VBoxContainer();
         mineCol.AddThemeConstantOverride("separation", 4);
         mine.AddChild(mineCol);
-        var mineLabel = UiKit.MakeLabel("YOUR STATION", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+        var mineLabel = UiKit.MakeLabel("Your station", UiKit.TextStyle.Data, DesignTokens.Accent);
         mineLabel.AddThemeFontSizeOverride("font_size", CrewTagSize);
         _crewSeatId = UiKit.MakeLabel("—", UiKit.TextStyle.Title);
-        _crewSeatGun = UiKit.MakeLabel("", UiKit.TextStyle.Body, DesignTokens.Data);
+        _crewSeatGun = UiKit.MakeLabel("", UiKit.TextStyle.Body, DesignTokens.TextHi);
         mineCol.AddChild(mineLabel);
         mineCol.AddChild(_crewSeatId);
         mineCol.AddChild(_crewSeatGun);
@@ -178,7 +178,7 @@ public partial class ShipLoadout
         mineCol.AddChild(_crewSeatStatus);
         col.AddChild(mine);
 
-        col.AddChild(UiKit.MakeLabel("ALL STATIONS", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("All stations", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _crewManifest = new VBoxContainer();
         _crewManifest.AddThemeConstantOverride("separation", 7);
         col.AddChild(_crewManifest);
@@ -194,20 +194,20 @@ public partial class ShipLoadout
 
         Label Dim(string t) => UiKit.MakeLabel(t, UiKit.TextStyle.Data, DesignTokens.TextDim);
 
-        row.AddChild(Dim("CREW"));
+        row.AddChild(Dim("Crew"));
         _crewBarShip = UiKit.MakeLabel("—", UiKit.TextStyle.Data, DesignTokens.TextHi);
         row.AddChild(_crewBarShip);
-        row.AddChild(Dim("·  CAPTAIN"));
-        _crewBarCaptain = UiKit.MakeLabel("—", UiKit.TextStyle.Data, DesignTokens.Data);
+        row.AddChild(Dim("Captain"));
+        _crewBarCaptain = UiKit.MakeLabel("—", UiKit.TextStyle.Data, DesignTokens.TextHi);
         row.AddChild(_crewBarCaptain);
-        row.AddChild(Dim("·  YOUR SEAT"));
-        _crewBarSeat = UiKit.MakeLabel("—", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+        row.AddChild(Dim("Your seat"));
+        _crewBarSeat = UiKit.MakeLabel("—", UiKit.TextStyle.Data, DesignTokens.Accent);
         row.AddChild(_crewBarSeat);
         _crewBarStatus = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Warn);
         row.AddChild(_crewBarStatus);
 
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var leave = UiKit.MakeButton("✕ LEAVE CREW", OnLeaveCrew, ButtonVariant.Danger);
+        var leave = UiKit.MakeButton("Leave crew", OnLeaveCrew, ButtonVariant.Danger);
         leave.CustomMinimumSize = new Vector2(180, 40);
         row.AddChild(leave);
         return row;
@@ -215,8 +215,8 @@ public partial class ShipLoadout
 
     // ---- mode ----------------------------------------------------------------
 
-    // Which blocks of the docked screen are live right now. The crewing view is a HANGAR-tab VARIANT,
-    // so BUILD/RESEARCH hide everything here exactly as before.
+    // Which blocks of the docked screen are live right now. The crewing view is a Hangar-tab VARIANT,
+    // so Build/Research hide everything here exactly as before.
     private void ApplyTabVisibility()
     {
         bool hangar = _activeTab == 0;
@@ -259,8 +259,8 @@ public partial class ShipLoadout
         // Back in our own hangar (left the crew, or the ride ended). The crewing view painted the
         // centre column with the CAPTAIN's ship — header, name, CAPTAIN by-line and the preview — so
         // re-SELECT our own hull rather than only re-showing it: that repaints every one of those and
-        // re-advertises us in one call. Without it the column keeps reading "CREWING · ASSAULT /
-        // BOMBER / CAPTAIN VEX" over our own stats.
+        // re-advertises us in one call. Without it the column keeps reading "Crewing, Assault /
+        // Bomber / Captain Vex" over our own stats.
         if (_classId is byte cls)
         {
             SelectShip(cls);
@@ -276,7 +276,7 @@ public partial class ShipLoadout
     // hangar our own. An advertised-but-unseen station (no record yet) reads OPEN.
     private HardpointMarkerOverlay.TurretMarker TurretMarkerFor(byte hpIndex)
     {
-        var open = new HardpointMarkerOverlay.TurretMarker(HardpointMarkerOverlay.TurretState.Open, "OPEN");
+        var open = new HardpointMarkerOverlay.TurretMarker(HardpointMarkerOverlay.TurretState.Open, "Open");
         if (_world == null || _net == null)
             return open;
         int me = _net.LocalClientId;
@@ -293,7 +293,7 @@ public partial class ShipLoadout
             if (s.IsOpen)
                 return open;
             return s.GunnerId == me
-                ? new HardpointMarkerOverlay.TurretMarker(HardpointMarkerOverlay.TurretState.Mine, "YOU")
+                ? new HardpointMarkerOverlay.TurretMarker(HardpointMarkerOverlay.TurretState.Mine, "You")
                 : new HardpointMarkerOverlay.TurretMarker(HardpointMarkerOverlay.TurretState.Manned, NameOf(s.GunnerId));
         }
         return open;
@@ -363,13 +363,13 @@ public partial class ShipLoadout
                 manned++;
             WeaponDef? w = _defs.GetWeapon(MigrateTier(_state.AssignedTurretWeapon(classId, hp), team));
             var row = new TurretStationRow();
-            row.Configure(CrewStore.SeatId(idx), w?.Name.ToUpperInvariant() ?? "—", occupied, occupied ? by : "— UNMANNED");
+            row.Configure(CrewStore.SeatId(idx), w?.Name ?? "—", occupied, occupied ? by : "Unmanned");
             row.Selected = _selectedTurret == idx;
             row.Pressed += () => SelectTurret(idx);
             _turretList.AddChild(row);
             _turretRows.Add((idx, row));
         }
-        _turretCount.Text = $"{manned}/{stations.Count} MANNED";
+        _turretCount.Text = $"{manned}/{stations.Count} manned";
     }
 
     // Every REAL crew station on a hull, in Index (= seat) order. An unauthored mesh HP_Turret node is
@@ -413,14 +413,14 @@ public partial class ShipLoadout
         _arsenalFrame.Visible = true;
 
         // A station reads exactly like a weapon slot (user steer 2026-09-13: the right column was too
-        // busy) — the standard cyan frame, a header naming the seat + who mans it, then the gun list.
+        // busy) — the standard accent frame, a header naming the seat + who mans it, then the gun list.
         // Manned/gunner detail lives on the station row and the 3D marker; joining lives in the sidebar.
         byte team = Team;
         (bool manned, string by) = SeatOccupancy(classId, hpIndex);
-        StyleArsenalFrame(DesignTokens.TeamAccentBase, 0.08f);
+        StyleArsenalFrame(DesignTokens.Accent, 0.08f);
 
-        _arsenalTitle.Text = $"[{CrewStore.SeatId(hpIndex)}]  TURRET STATION · {(manned ? "MANNED" : "OPEN")}";
-        _arsenalFit.Text = manned ? $"◆ {by}" : "OPEN";
+        _arsenalTitle.Text = $"{CrewStore.SeatId(hpIndex)}: Turret station, {(manned ? "manned" : "open")}";
+        _arsenalFit.Text = manned ? by : "Open";
         _arsenalFit.AddThemeColorOverride("font_color", manned ? DesignTokens.Ok : DesignTokens.Text2);
 
         uint current = MigrateTier(_state.AssignedTurretWeapon(classId, station), team);
@@ -433,7 +433,7 @@ public partial class ShipLoadout
             uint weaponId = w.WeaponId;
             bool assigned = current == weaponId;
             var row = new LoadoutSlot { Selected = assigned };
-            row.Configure(assigned ? "◆ ASSIGNED" : "+ ASSIGN", w.Name.ToUpperInvariant(), WeaponStatLine(w));
+            row.Configure(assigned ? "Assigned" : "Assign", w.Name, WeaponStatLine(w));
             row.Pressed += () =>
             {
                 _state.AssignTurret(classId, hpIndex, weaponId);
@@ -444,7 +444,7 @@ public partial class ShipLoadout
         }
     }
 
-    // (Re)paint the arsenal frame's stylebox — weapon slots and turret stations share the cyan frame.
+    // (Re)paint the arsenal frame's stylebox — weapon slots and turret stations share the accent frame.
     private void StyleArsenalFrame(Color border, float tintAlpha)
     {
         var sb = new StyleBoxFlat
@@ -512,7 +512,7 @@ public partial class ShipLoadout
             return;
         }
         RefreshTurretStations();
-        // The open station panel names its gunner ("[T1] TURRET STATION · MANNED · ◆ VEX"), so it has
+        // The open station panel names its gunner ("T1: Turret station, manned" with "Vex"), so it has
         // to follow the roster too — without this it keeps reading OPEN · unmanned under a row that
         // already flipped to MANNED.
         if (_selectedTurret != null)
@@ -530,10 +530,10 @@ public partial class ShipLoadout
 
         // Header + notice (the centre column's captain-facing labels are reused).
         (_, string role, _) = FlavorOf(seat.ClassId);
-        _roleLabel.Text = $"CREWING · {role}";
+        _roleLabel.Text = $"Crewing, {role}";
         _nameLabel.Text = className;
-        _hullLabel.Text = $"CAPTAIN\n{captain}";
-        _crewNoticeText.Text = $"◆  YOU MAN {seatId} · {gun} — standby, {captain} flies the ship";
+        _hullLabel.Text = $"Captain\n{captain}";
+        _crewNoticeText.Text = $"You man {seatId}, {gun}. Stand by, {captain} flies the ship";
 
         // The hull itself: stations only, and only re-built when the captain changed class.
         if (_crewPreviewClass != seat.ClassId)
@@ -545,10 +545,10 @@ public partial class ShipLoadout
         CrewStore.CrewShip? record = _world.Crew.ShipOf(seat.CaptainId);
         CrewStore.CrewSeat[] seats = record is CrewStore.CrewShip r ? r.Seats : Array.Empty<CrewStore.CrewSeat>();
         int manned = CrewStore.MannedCount(seats);
-        _crewManifestCount.Text = $"{manned}/{seats.Length} MANNED";
+        _crewManifestCount.Text = $"{manned}/{seats.Length} manned";
         _crewManifestCount.AddThemeColorOverride(
             "font_color",
-            manned >= seats.Length && seats.Length > 0 ? DesignTokens.Ok : DesignTokens.Data
+            manned >= seats.Length && seats.Length > 0 ? DesignTokens.Ok : DesignTokens.TextHi
         );
 
         _crewSeatId.Text = seatId;
@@ -557,8 +557,8 @@ public partial class ShipLoadout
         // (v42 slice 2b — the record persists with ShipId 0 and every gunner still seated), so a
         // returning captain drops their gunners back into exactly this view rather than dissolving it.
         _crewSeatStatus.Text = inFlight
-            ? "◷ IN FLIGHT · captain is flying"
-            : "◷ DOCKED · standby — captain launches, you take the gun";
+            ? "In flight, captain is flying"
+            : "Docked. When the captain launches, you take the gun";
 
         foreach (Node child in _crewManifest.GetChildren())
             child.QueueFree();
@@ -570,8 +570,8 @@ public partial class ShipLoadout
             row.Configure(
                 CrewStore.SeatId(s.SeatIndex),
                 GunNameOf(s.WeaponId),
-                mine ? "YOU"
-                    : s.IsOpen ? "OPEN"
+                mine ? "You"
+                    : s.IsOpen ? "Open"
                     : NameOf(s.GunnerId),
                 mine,
                 !s.IsOpen
@@ -582,7 +582,7 @@ public partial class ShipLoadout
         _crewBarShip.Text = className;
         _crewBarCaptain.Text = captain;
         _crewBarSeat.Text = seatId;
-        _crewBarStatus.Text = inFlight ? "◷ IN FLIGHT · captain is flying" : "◷ DOCKED · standby";
+        _crewBarStatus.Text = inFlight ? "In flight, captain is flying" : "Docked, standing by";
     }
 
     // ---- seat actions --------------------------------------------------------
@@ -656,14 +656,14 @@ public partial class ShipLoadout
     {
         foreach (LobbyPlayer p in _net.LobbyPlayers)
             if (p.Id == clientId && !string.IsNullOrEmpty(p.Name))
-                return p.Name.ToUpperInvariant();
+                return p.Name;
         return $"#{clientId}";
     }
 
-    private string GunNameOf(uint weaponId) => _defs.GetWeapon(weaponId)?.Name.ToUpperInvariant() ?? "—";
+    private string GunNameOf(uint weaponId) => _defs.GetWeapon(weaponId)?.Name ?? "—";
 
     private string ClassNameOf(byte classId) =>
-        _defs.TryGetShipDef(classId, out ShipClassDef d) ? d.Name.ToUpperInvariant() : $"CLASS {classId}";
+        _defs.TryGetShipDef(classId, out ShipClassDef d) ? d.Name : $"Class {classId}";
 
     // =====================================================================
     //  --crew-demo=captain:<dir> / --crew-demo=gunner:<dir> — the TWO-CLIENT crew harness.
@@ -672,7 +672,7 @@ public partial class ShipLoadout
     //  roles are the halves of one scripted run against a shared server (same team via AUTOFLY_TEAM,
     //  both raising deploy intent through ShipController's demo path). The captain researches the
     //  bomber, assigns a turret gun and launches once a seat is manned; the gunner waits for the
-    //  advertisement, claims T1 from the CREWED SHIPS list and rides along. Every step drives the
+    //  advertisement, claims T1 from the Crewed ships list and rides along. Every step drives the
     //  REAL widgets through Input.ParseInputEvent, exactly like RunDemo, and each side snapshots its
     //  own directory. Wait steps re-enter themselves until a server frame satisfies them, so the two
     //  processes need no clock coupling — only a timeout that snaps the stall before quitting.
@@ -763,7 +763,7 @@ public partial class ShipLoadout
                 if (BomberUnlocked())
                     _demoStep = 4;
                 else
-                    ClickTab("RESEARCH");
+                    ClickTab("Research");
                 break;
             case 1:
                 ClickResearchNode();
@@ -776,7 +776,7 @@ public partial class ShipLoadout
                 CrewWaitFor(BomberUnlocked(), 180, "bomber-research");
                 break;
             case 4:
-                ClickTab("HANGAR");
+                ClickTab("Hangar");
                 break;
             case 5:
                 ClickShipCardOfClass(DemoBomberClass);
@@ -800,13 +800,13 @@ public partial class ShipLoadout
             case 0:
                 CrewWaitFor(OpenSeatOffered(), 300, "no-seat-offered");
                 break;
-            // The CREWED SHIPS card is rebuilt on the roster frame that offered the seat; its ＋ JOIN
+            // The Crewed ships card is rebuilt on the roster frame that offered the seat; its Join
             // button has no settled rect until the next layout pass, so give it a beat before clicking.
             case 1:
                 _demoWait = 1.0;
                 break;
             // The rig tests AIMING, not the hangar's widgets, so the seat is claimed through the same
-            // handler the ＋ JOIN button raises rather than through a synthetic click (which proved
+            // handler the Join button raises rather than through a synthetic click (which proved
             // layout-fragile here; --crew-demo still covers the real button).
             case 2:
                 JoinFirstOpenSeat();
@@ -890,7 +890,7 @@ public partial class ShipLoadout
             // Research the bomber — the only hull in the stock tree with turret stations that a solo
             // team can unlock (we are the commander, so AUTHORIZE is ours to click).
             case 0:
-                ClickTab("RESEARCH");
+                ClickTab("Research");
                 break;
             case 1:
                 ClickResearchNode();
@@ -903,7 +903,7 @@ public partial class ShipLoadout
                 CrewWaitFor(BomberUnlocked(), 90, "c9-timeout");
                 break;
             case 4:
-                ClickTab("HANGAR");
+                ClickTab("Hangar");
                 break;
             case 5:
                 ClickShipCardOfClass(DemoBomberClass);
@@ -1206,7 +1206,7 @@ public partial class TurretStationRow : PanelContainer
             VerticalAlignment = VerticalAlignment.Center,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        _badge.AddThemeFontOverride("font", UiFonts.Mono);
+        _badge.AddThemeFontOverride("font", UiFonts.Regular);
         _badge.AddThemeFontSizeOverride("font_size", 18);
         row.AddChild(_badge);
 
@@ -1218,15 +1218,15 @@ public partial class TurretStationRow : PanelContainer
         texts.AddThemeConstantOverride("separation", 2);
         var idRow = new HBoxContainer();
         idRow.AddThemeConstantOverride("separation", 6);
-        _id = UiKit.MakeLabel("T1", UiKit.TextStyle.Data, DesignTokens.Data);
+        _id = UiKit.MakeLabel("T1", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _id.AddThemeFontSizeOverride("font_size", IdSize);
-        _state = UiKit.MakeLabel("OPEN", UiKit.TextStyle.Data, DesignTokens.Text2);
+        _state = UiKit.MakeLabel("Open", UiKit.TextStyle.Data, DesignTokens.Text2);
         _state.AddThemeFontSizeOverride("font_size", DesignTokens.MicroSize);
         idRow.AddChild(_id);
         idRow.AddChild(_state);
         texts.AddChild(idRow);
         _gun = UiKit.MakeLabel("", UiKit.TextStyle.Body);
-        _gun.AddThemeFontOverride("font", UiFonts.SairaSemi);
+        _gun.AddThemeFontOverride("font", UiFonts.Medium);
         _gun.ClipText = true;
         _gun.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         texts.AddChild(_gun);
@@ -1246,7 +1246,7 @@ public partial class TurretStationRow : PanelContainer
         _occupied = occupied;
         _id.Text = seatId;
         _gun.Text = gun;
-        _state.Text = occupied ? "MANNED" : "OPEN";
+        _state.Text = occupied ? "Manned" : "Open";
         _by.Text = by;
         Restyle();
     }
@@ -1256,7 +1256,7 @@ public partial class TurretStationRow : PanelContainer
         Color col = _occupied ? DesignTokens.Ok : DesignTokens.TextDim;
         var sb = new StyleBoxFlat
         {
-            BgColor = _selected ? new Color(DesignTokens.TeamAccentBase, 0.12f) : DesignTokens.PanelFill,
+            BgColor = _selected ? new Color(DesignTokens.Accent, 0.12f) : DesignTokens.PanelFill,
             BorderColor = _selected ? col : DesignTokens.BorderLo,
             AntiAliasing = false,
         };
@@ -1279,7 +1279,7 @@ public partial class TurretStationRow : PanelContainer
         _badge.AddThemeStyleboxOverride("normal", badgeSb);
 
         _state.AddThemeColorOverride("font_color", _occupied ? DesignTokens.Ok : DesignTokens.Text2);
-        _by.AddThemeColorOverride("font_color", _occupied ? DesignTokens.Data : DesignTokens.TextDim);
+        _by.AddThemeColorOverride("font_color", _occupied ? DesignTokens.TextHi : DesignTokens.TextDim);
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -1325,7 +1325,7 @@ public partial class CrewManifestRow : PanelContainer
             VerticalAlignment = VerticalAlignment.Center,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        _pip.AddThemeFontOverride("font", UiFonts.Mono);
+        _pip.AddThemeFontOverride("font", UiFonts.Regular);
         _pip.AddThemeFontSizeOverride("font_size", 14);
         row.AddChild(_pip);
 
@@ -1335,10 +1335,10 @@ public partial class CrewManifestRow : PanelContainer
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         texts.AddThemeConstantOverride("separation", 1);
-        _id = UiKit.MakeLabel("T1", UiKit.TextStyle.Data, DesignTokens.Data);
+        _id = UiKit.MakeLabel("T1", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _id.AddThemeFontSizeOverride("font_size", 10);
         _gun = UiKit.MakeLabel("", UiKit.TextStyle.Body);
-        _gun.AddThemeFontOverride("font", UiFonts.SairaSemi);
+        _gun.AddThemeFontOverride("font", UiFonts.Medium);
         _gun.AddThemeFontSizeOverride("font_size", 13);
         _gun.ClipText = true;
         _gun.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -1368,13 +1368,13 @@ public partial class CrewManifestRow : PanelContainer
     private void Restyle()
     {
         Color col =
-            _mine ? DesignTokens.TeamAccent
+            _mine ? DesignTokens.Accent
             : _occupied ? DesignTokens.Text2
             : DesignTokens.TextDim;
         var sb = new StyleBoxFlat
         {
-            BgColor = _mine ? new Color(DesignTokens.TeamAccentBase, 0.10f) : DesignTokens.PanelFill,
-            BorderColor = _mine ? DesignTokens.TeamAccent : DesignTokens.BorderLo,
+            BgColor = _mine ? new Color(DesignTokens.Accent, 0.10f) : DesignTokens.PanelFill,
+            BorderColor = _mine ? DesignTokens.Accent : DesignTokens.BorderLo,
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
@@ -1399,8 +1399,8 @@ public partial class CrewManifestRow : PanelContainer
         _gun.AddThemeColorOverride("font_color", _mine || _occupied ? DesignTokens.TextHi : DesignTokens.Text2);
         _tag.AddThemeColorOverride(
             "font_color",
-            _mine ? DesignTokens.TeamAccent
-                : _occupied ? DesignTokens.Data
+            _mine ? DesignTokens.Accent
+                : _occupied ? DesignTokens.TextHi
                 : DesignTokens.TextDim
         );
     }

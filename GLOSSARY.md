@@ -543,7 +543,7 @@ The procedural nebula behind a sector, in one of three **styles** a map picks pe
 stars) and **dark-cloud** (black dust in front of dense starlight). The gas is ray-marched ONCE by a
 compute shader into a cubemap, a few tiles per frame; the sky shader then only reads it and adds stars and
 sun glare. All sectors are queued as their rows arrive: a small cubemap for each first, then the sharp
-ones, the viewed sector first, so a gate jump never waits. The VIDEO tab's **NEBULA DETAIL** sets the sharp
+ones, the viewed sector first, so a gate jump never waits. The Video tab's **Nebula detail** sets the sharp
 size (256 / 512 / 768).
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -763,7 +763,7 @@ attacker): a red arc outside the ring points at the attacker, whose marker flash
 One key per kind of target, beside the Tab cycle: enemy or friendly ship, fighter, bomber, miner, constructor, base,
 and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
 them for that instead. Single keys: whoever hurts us most (else the nearest enemy), what is under the reticle, the
-target of our order, and clear. Settings → CONTROLS → TARGETING lists and rebinds them all.
+target of our order, and clear. Settings → Controls → Targeting lists and rebinds them all.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/TargetPicker.cs` — which contact a key picks (no Godot types; `tests/TargetPickerTest`)
@@ -1602,7 +1602,7 @@ Reachability probe strategy: attempt direct P2P connection first; only fall back
 - **Notes:** NO TURN server; reintroducing TURN would add latency and cost
 
 ### Join Token
-Short-lived (60s), single-use ES256 JWT the public lobby issues to a signed-in player for ONE listing (`aud` = listing id, `sub` = player id); verified offline by the game server against the lobby's JWKS. Anonymous joins carry none.
+Short-lived (60s), single-use ES256 JWT the public lobby issues to a signed-in player for ONE listing (`aud` = listing id, `sub` = player id, `points` = the player's ladder points); verified offline by the game server against the lobby's JWKS. Anonymous joins carry none.
 - **Frequency:** Common
 - **Key Files:**
   - public lobby: `public-lobby/` — issuer (WP1.3)
@@ -1877,26 +1877,49 @@ Godot centralized UI palette and type scale: colors, fonts, sizes. Source of tru
   - `client/scripts/ui/UiFonts.cs` — font asset loading
   - `DESIGN.md` — palette and type documentation
 - **Related:** [[UI Components]], [[UiKit]], [[Theme]]
-- **Notes:** Applied per-overlay (not globally); ChamferButton and all UI elements derive from tokens
+- **Notes:** Applied per-overlay (not globally); every UI element derives from tokens. The launcher has its own copy (`launcher/Core/Theme/DesignTokens.cs`) with the older look
 
 ### UI Components
-Reusable Godot .NET UI controls: ChamferButton, BracketPanel, ModalHost, SettingsDialog, etc.
+Reusable Godot .NET UI controls: `FlatButton`, `ListRow`, `Dialog`, `StarChart`, `ModalHost`, `SettingsDialog`, etc.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/ui/` — all component classes
-  - `client/scripts/ui/ChamferButton.cs` — custom-draw retro button
+  - `client/scripts/ui/FlatButton.cs` — the button; `Lists.cs` — rows, column heads, search; `Dialog.cs` — the dialogs' base
   - `client/scripts/ui/ModalHost.cs` — overlay layer manager
   - `client/scenes/UiShowcase.tscn` — live gallery (F9 in-game)
 - **Related:** [[DesignTokens]], [[DESIGN.md]], [[UiKit]]
 - **Notes:** Never hardcode colors/fonts; derive from DesignTokens; add new components to UiShowcase.tscn
 
 ### UiKit
-Static factory helper for stock UI controls: `MakeButton`, `MakeSlider`, `MakeToggle`, etc.
+Static factory helper for stock UI controls: `MakeLabel`, `MakeButton`, `MakeSliderRow`, `MakeCheckbox`, `MakeSegmented`.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/ui/UiKit.cs` — factory methods
 - **Related:** [[UI Components]], [[DesignTokens]]
 - **Notes:** Use `UiKit.MakeLabel(text, TextStyle, color?)` instead of setting fonts by hand
+
+### Star Chart
+A map drawn as an old sky chart, in Find a match, the match lobby and the map dialog: per sector its size, the tint of its sky, its dust (hatching), how its asteroids lie (dots), and the gates between them. A home sector has a second ring in its team's color. Where in that sector the garrison stands is NOT sent before the match.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ui/StarChart.cs` — `ChartMap` / `ChartSector` (data), `StarChart` (drawing), `ChartView` (with legend and scale)
+  - `server/Net/Protocol.cs` / `shared/Net/Records.cs` — the map catalog's sectors; `shared/Lobby/LobbyContracts.cs` — `ListingSector`
+- **Related:** [[Match Browser]], [[Lobby]], [[Listing Game]]
+
+### Match Browser
+"Find a match", the game's first screen: the public list with search, filters and sortable columns, and the picked game's star chart, rules and pilots.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ui/MatchBrowser.cs` — the view; `client/scripts/ServerLobbyOverlay.cs` — feeds it (listings, sign-in, pings, connecting)
+  - `client/scripts/PingProbe.cs` — measures the ping to the listed servers
+- **Related:** [[Public Lobby]], [[Listing Game]], [[Star Chart]]
+
+### UI Script (`--ui-do`)
+Test harness that works the real client with real input events: `--ui-do="press Join this side; key Enter; type hello; shot /tmp/a.png; quit"` (after the `--`). Works with `--headless` too, except for `shot`; prints `UI_DO_FAILED:<step>` when a step finds nothing.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/UiScript.cs` — the steps, listed at the top
+- **Related:** [[UI Components]]
 
 ### ModalHost
 Overlay layer manager: manages z-order for menus, dialogs, settings.
@@ -1909,7 +1932,7 @@ Overlay layer manager: manages z-order for menus, dialogs, settings.
 - **Notes:** Layer 200 for modals; SettingsDialog uses live write-through + snapshot revert
 
 ### Display Prefs (UI Scale / Render Scale / Anti-Aliasing)
-The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = the display's own scale (`DisplayServer.ScreenGetScale`, 2 on a Retina display) or window height / 1440 in 25% steps, whichever is larger, from 100% to 200%; any pick is capped so the logical canvas stays ≥ 1600×900, and re-resolved on every root `SizeChanged` and `DpiChanged`. **Gauge ring** (small / medium / large) sizes only the ring around the crosshair, on top of UI scale.
+The settings' Video tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = the display's own scale (`DisplayServer.ScreenGetScale`, 2 on a Retina display) or window height / 1440 in 25% steps, whichever is larger, from 100% to 200%; any pick is capped so the logical canvas stays ≥ 1600×900, and re-resolved on every root `SizeChanged` and `DpiChanged`. **Gauge ring** (small / medium / large) sizes only the ring around the crosshair, on top of UI scale.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/UserPrefs.cs` — the prefs, `ApplyDisplayPrefs` (boot), `IsPlayerLaunch` (harness guard), UI-scale cap/AUTO math
@@ -2003,8 +2026,12 @@ In-game social state: player roster, team assignment, ready status, faction sele
 - **Key Files:**
   - `server/Net/Lobby.cs` — lobby state and player management
   - `server/Net/LobbyRegistrar.cs` — multi-lobby registry
-  - `client/scripts/Lobby.cs` — client-side lobby UI
-- **Related:** [[Team]], [[Faction]], [[Ready State]]
+  - `client/scripts/Lobby.cs` — the client's lobby; `client/scripts/ui/MatchLobby.cs` — how it looks; `ui/MapDialog.cs` — the maps
+- **Related:** [[Team]], [[Faction]], [[Ready State]], [[Star Chart]]
+- **Start:** a match starts at once when every pilot with a side is ready. If somebody isn't, one ready pilot is enough, but the others get a 5 s countdown (`LobbyStateMessage.StartsIn`), which stops when the last ready pilot stands down.
+- **Roster:** also carries each pilot's round trip (`Ping`, measured by the client), whether they are away, and their ladder points (join token claim). It is only resent for a clear change, at most every 2 s.
+- **Remove:** `RemovePilotMessage` (22) takes a pilot off their side, not off the server. The side's commander and the host may. `MakeCommanderMessage` (21) hands command over.
+- **Mute:** `client/scripts/ChatMutes.cs` hides a pilot's chat, on this client only and until the game closes.
 - **Notes:** Server-hosted; no external DB; team/ready state replicated to all clients. Protocol 39 (the salvage branch's one bump over master's 38): `MsgLobbyState` carries ONE row per team (`TeamRowRecord`: name + commander id) — the row count is the team count; the hub and `Lobby` read `TeamCount` (= `World.MaxSupportedTeams`) for every side gate, never a `0/1` literal, and the client exposes `TeamCount` / `TeamNameOf` / `CommanderIdOf`. Growing the sim past two teams needs no protocol change (the UI's two-column presentation is the remaining Stage-4 work).
 
 ### Team
@@ -2015,7 +2042,7 @@ Player faction assignment: team 0 (Faction0, blue) or team 1 (Faction1, red).
   - `shared/Defs.cs` — team constant definitions
   - `client/scripts/ui/DesignTokens.cs` — faction color mapping
 - **Related:** [[Faction]], [[Join Token]]
-- **Notes:** Immutable after game start; faction colors are Faction0 (blue) / Faction1 (red); TeamAccent (cyan) is chrome only
+- **Notes:** Immutable after game start; faction colors are Faction0 (blue) / Faction1 (red), names in `FactionText0/1`
 
 ### Faction
 Gameplay variant: faction-specific hulls, weapons, techs. Loaded from YAML at server boot.
@@ -2076,7 +2103,7 @@ than losing it would.
   fresh, not mid-order.
 
 ### Commander
-Per-team AI decision authority (proto 34): the ONE pilot whose orders AI vessels execute; also gates miner buys (`MsgBuyMiner`) and F3 miner orders (`MsgOrder`). Explicit STATE (not derived like the rename-gating LeaderOf): seeded to the first pilot to join the side, falls to the next-lowest client id when the commander leaves, manually handed off via `/commander <name>` (sitting commander or host). Streamed on the `MsgLobbyState` tail; gold CMDR badge in the roster.
+Per-team AI decision authority (proto 34): the ONE pilot whose orders AI vessels execute; also gates miner buys (`MsgBuyMiner`) and F3 miner orders (`MsgOrder`). Explicit STATE (not derived like the rename-gating LeaderOf): seeded to the first pilot to join the side, falls to the next-lowest client id when the commander leaves, manually handed off via `/commander <name>` or "Make commander" in the lobby (sitting commander or host). Streamed on the `MsgLobbyState` tail; marked in the roster.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Net/Lobby.cs` — `CommanderOf` / `SetCommander` / `FixCommanderLocked` state
@@ -2188,6 +2215,14 @@ Admin-granted standing (`/admin` toggle) that lets a game server's results move 
   - `public-lobby/Grains/PlayerGrain.cs` — `ApplyMatch` folds ranked matches into `players` aggregates
   - `public-lobby/Pages/Ladder.cshtml`, `public-lobby/Grains/QueryGrain.cs` — global + per-server ladders
 - **Related:** [[Game Server]], [[Match Scoreboard]]
+
+### Listing Game
+What a listing says about its game, so that a player can judge it before joining: map, sectors and gates for the [[Star Chart]], when the match started, team names, and the rules (win condition, starting credits, fog, drones). The game server sends it, the lobby checks and caps it, and only signed-in game clients get it. Optional: a server that sends none is listed without it.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `shared/Lobby/LobbyContracts.cs` — `ListingGame`, `ListingSector`, `ListingRules`
+  - `server/Net/LobbyStatus.cs` — builds it, `LobbyRegistrar.cs` sends it; `public-lobby/ListingGames.cs` — `Clean`
+- **Related:** [[Public Lobby]], [[Match Browser]]
 
 ### Verified Listing
 A Listing whose Game Server authenticated with the public lobby (WP1.1 device-code flow) when it

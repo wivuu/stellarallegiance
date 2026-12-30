@@ -76,7 +76,7 @@ public static class RosterCells
     {
         // A rotated square would need a custom draw; the ◆ glyph reads as the design's team diamond.
         var l = new Label { Text = hollow ? "◇" : "◆", MouseFilter = Control.MouseFilterEnum.Ignore };
-        l.AddThemeFontOverride("font", UiFonts.Mono);
+        l.AddThemeFontOverride("font", UiFonts.Regular);
         l.AddThemeFontSizeOverride("font_size", 12);
         l.AddThemeColorOverride("font_color", color);
         l.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -92,19 +92,19 @@ public static class RosterCells
         return m;
     }
 
-    // The selectable team-filter card's stylebox: faction-tinted + a 3px left bar when selected.
+    // The selectable team-filter card's stylebox: a light fill and a thin bar in the team's color when selected.
     public static StyleBoxFlat TabStyle(Color accent, bool selected)
     {
         var sb = new StyleBoxFlat
         {
-            BgColor = selected ? new Color(accent, 0.12f) : DesignTokens.PanelFill,
+            BgColor = selected ? DesignTokens.Selected : Colors.Transparent,
             BorderColor = selected ? accent : DesignTokens.BorderLo,
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
-        sb.SetBorderWidthAll(1);
+        sb.BorderWidthTop = 1;
         if (selected)
-            sb.BorderWidthLeft = 3;
+            sb.BorderWidthLeft = 2;
         return sb;
     }
 
@@ -121,15 +121,15 @@ public static class RosterCells
         return p;
     }
 
-    // One pilot row's chrome: hairline-separated, side-padded, and for the LOCAL pilot a faction tint
-    // plus a 2px left bar (the bar and the hairline deliberately share the faction colour). Shared by
+    // One pilot row's chrome: hairline-separated, side-padded, and for the LOCAL pilot a light
+    // fill plus a 2px left bar (the bar and the hairline deliberately share the faction colour). Shared by
     // the lobby roster and both scoreboard modes, which differ only in horizontal padding.
     public static PanelContainer RowPanel(bool isMe, Color team, int vPad = 11, int hPad = 24)
     {
         var panel = new PanelContainer();
         var sb = new StyleBoxFlat
         {
-            BgColor = isMe ? new Color(team, 0.10f) : Colors.Transparent,
+            BgColor = isMe ? DesignTokens.Hover : Colors.Transparent,
             BorderColor = isMe ? team : DesignTokens.BorderLo,
             AntiAliasing = false,
         };
@@ -143,14 +143,14 @@ public static class RosterCells
         return panel;
     }
 
-    // The column-header strip above a roster: a 4% accent wash under a hairline, aligned to RowPanel's
+    // The column-header strip above a roster: a hairline under dim text, aligned to RowPanel's
     // horizontal padding so the header cells sit exactly over the row cells.
     public static PanelContainer HeaderPanel(int hPad = 24)
     {
         var panel = new PanelContainer();
         var sb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccent, 0.04f),
+            BgColor = Colors.Transparent,
             BorderColor = DesignTokens.BorderLo,
             AntiAliasing = false,
         };

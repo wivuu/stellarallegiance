@@ -9,7 +9,7 @@ namespace StellarAllegiance.Ui;
 // =====================================================================
 //  ShipLoadout.Hangar.cs — HANGAR TAB BODY (partial of ShipLoadout)
 //
-//  The HANGAR tab's center + right columns, the horizontal ship-class card strip, the cargo hold,
+//  The Hangar tab's center + right columns, the horizontal ship-class card strip, the cargo hold,
 //  and the --hangar-demo self-drive harness. Split out of ShipLoadout.cs (which owns the tab shell,
 //  top/launch bars, and spawn gate) to keep each file manageable. All fields are declared in the
 //  main partial; behavior is preserved exactly from the pre-tab version, minus the old vertical
@@ -30,9 +30,9 @@ public partial class ShipLoadout
     // RefreshEquipmentArsenal (ShipLoadout.cs) and the UiShowcase fixture.
     private static readonly (byte Slot, string Tag, string Kind)[] EquipmentSlots =
     {
-        (EquipmentDef.SlotShield, "E1", "SHIELD"),
-        (EquipmentDef.SlotAfterburner, "E2", "AFTERBURNER"),
-        (EquipmentDef.SlotCloak, "E3", "CLOAK"),
+        (EquipmentDef.SlotShield, "E1", "Shield"),
+        (EquipmentDef.SlotAfterburner, "E2", "Afterburner"),
+        (EquipmentDef.SlotCloak, "E3", "Cloak"),
     };
 
     // Hangar tab content: [ center column (card strip + 3D preview + stats) | right column ].
@@ -74,7 +74,7 @@ public partial class ShipLoadout
         // Ship-class card strip — horizontal, above the preview bay (replaces the old ship-list column).
         // Both it and its label belong to the captain's view: the CREWING variant of this tab hides
         // them (a gunner picks no hull) — see ApplyTabVisibility.
-        _shipClassLabel = UiKit.MakeLabel("SHIP CLASS", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        _shipClassLabel = UiKit.MakeLabel("Ship class", UiKit.TextStyle.Label, DesignTokens.TextDim);
         col.AddChild(_shipClassLabel);
         _cardStripScroll = BuildShipCardStrip();
         col.AddChild(_cardStripScroll);
@@ -82,7 +82,7 @@ public partial class ShipLoadout
         var header = new HBoxContainer();
         var titleCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         titleCol.AddThemeConstantOverride("separation", 0);
-        _roleLabel = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.TeamAccent);
+        _roleLabel = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.Accent);
         _nameLabel = UiKit.MakeLabel("", UiKit.TextStyle.Display);
         titleCol.AddChild(_roleLabel);
         titleCol.AddChild(_nameLabel);
@@ -131,16 +131,16 @@ public partial class ShipLoadout
             var bar = new SegmentedBar { Segments = 24, CustomMinimumSize = new Vector2(0, 8) };
             bar.Fill = stat switch
             {
-                "ARMOR" => DesignTokens.Ok,
-                "PAYLOAD" => DesignTokens.Warn,
-                "SIGNATURE" => DesignTokens.Secondary,
-                _ => DesignTokens.TeamAccent,
+                "Armor" => DesignTokens.GaugeArmor,
+                "Payload" => DesignTokens.Warn,
+                "Signature" => DesignTokens.GaugeAmmo,
+                _ => DesignTokens.Accent,
             };
             stats.AddChild(head);
             stats.AddChild(bar);
             _statBars.Add((value, bar));
         }
-        _descLabel = UiKit.MakeLabel("", UiKit.TextStyle.Body, DesignTokens.Data);
+        _descLabel = UiKit.MakeLabel("", UiKit.TextStyle.Body, DesignTokens.TextHi);
         _descLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _descLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         lower.AddChild(_descLabel);
@@ -161,7 +161,7 @@ public partial class ShipLoadout
         _cardStrip = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         _cardStrip.AddThemeConstantOverride("separation", 10);
         scroll.AddChild(_cardStrip);
-        _cardStrip.AddChild(UiKit.MakeLabel("AWAITING HULL TELEMETRY…", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        _cardStrip.AddChild(UiKit.MakeLabel("Waiting for ship data…", UiKit.TextStyle.Data, DesignTokens.TextDim));
         return scroll;
     }
 
@@ -176,7 +176,7 @@ public partial class ShipLoadout
             byte classId = def.ClassId;
             (string icon, string role, _) = FlavorOf(classId);
             var card = new ShipCard();
-            card.Configure(icon, def.Name.ToUpperInvariant(), $"{role} · {def.Cost} CR");
+            card.Configure(icon, def.Name, $"{role}, {def.Cost} cr");
             card.Pressed += () => SelectShip(classId);
             _cardStrip.AddChild(card);
             _shipCards.Add((classId, card));
@@ -191,7 +191,7 @@ public partial class ShipLoadout
         _defs.Offered(Team, classId, _world.TeamState)
         && (_sidebar.SelectedBaseId == 0 || _defs.HullMayLaunchFrom(classId, _sidebar.SelectedBaseType));
 
-    // Shows and greys the cards by the same gate as the LAUNCH button. Only reruns when its inputs
+    // Shows and greys the cards by the same gate as the Launch button. Only reruns when its inputs
     // (credits/unlocks/selected base) change.
     private void RefreshShipCardStates(byte team)
     {
@@ -247,7 +247,7 @@ public partial class ShipLoadout
         scroll.AddChild(pad);
 
         var head = new HBoxContainer();
-        var title = UiKit.MakeLabel("▶ HARDPOINTS", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        var title = UiKit.MakeLabel("Hardpoints", UiKit.TextStyle.Label, DesignTokens.TextDim);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _slotCount = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
         head.AddChild(title);
@@ -256,7 +256,7 @@ public partial class ShipLoadout
 
         // Payload capacity readout — placeholder numbers (LoadoutState) with real behavior.
         var payHead = new HBoxContainer();
-        var payLabel = UiKit.MakeLabel("PAYLOAD CAPACITY", UiKit.TextStyle.Data, DesignTokens.TextDim);
+        var payLabel = UiKit.MakeLabel("Payload capacity", UiKit.TextStyle.Data, DesignTokens.TextDim);
         payLabel.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize);
         payLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _payloadText = UiKit.MakeLabel("", UiKit.TextStyle.Data);
@@ -266,15 +266,11 @@ public partial class ShipLoadout
         _payloadBar = new SegmentedBar
         {
             Segments = PayloadSegments,
-            Fill = DesignTokens.TeamAccent,
+            Fill = DesignTokens.Accent,
             CustomMinimumSize = new Vector2(0, 8),
         };
         col.AddChild(_payloadBar);
-        _overCapacity = UiKit.MakeLabel(
-            "⚠ OVER CAPACITY — strip a slot to launch",
-            UiKit.TextStyle.Data,
-            DesignTokens.DangerText
-        );
+        _overCapacity = UiKit.MakeLabel("Over capacity, empty a slot to launch", UiKit.TextStyle.Data, DesignTokens.Danger);
         _overCapacity.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize);
         _overCapacity.Visible = false;
         col.AddChild(_overCapacity);
@@ -290,14 +286,14 @@ public partial class ShipLoadout
         // hidden-not-greyed on a slot the hull allows nothing for).
         col.AddChild(BuildEquipmentSection());
 
-        col.AddChild(new DiamondDivider());
+        col.AddChild(new LineDivider());
 
         // Arsenal frame — tinted container listing what fits the selected slot.
         _arsenalFrame = new PanelContainer { Visible = false };
         var frameSb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.TeamAccentBase, 0.08f),
-            BorderColor = DesignTokens.TeamAccentBase,
+            BgColor = new Color(DesignTokens.Accent, 0.08f),
+            BorderColor = DesignTokens.Accent,
             AntiAliasing = false,
         };
         frameSb.SetCornerRadiusAll(0);
@@ -308,7 +304,7 @@ public partial class ShipLoadout
         frameCol.AddThemeConstantOverride("separation", 8);
         _arsenalFrame.AddChild(frameCol);
         var frameHead = new HBoxContainer();
-        _arsenalTitle = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Data);
+        _arsenalTitle = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _arsenalTitle.AddThemeFontSizeOverride("font_size", DesignTokens.CaptionSize);
         _arsenalTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _arsenalFit = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
@@ -337,7 +333,7 @@ public partial class ShipLoadout
 
     private Control BuildCargoSection()
     {
-        var panel = new HairlinePanel { Title = "CARGO HOLD" };
+        var panel = new SectionPanel { Title = "Cargo hold" };
         _cargoList = new VBoxContainer();
         _cargoList.AddThemeConstantOverride("separation", 6);
         panel.AddChild(_cargoList);
@@ -410,7 +406,7 @@ public partial class ShipLoadout
                 continue;
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
-            var glyph = UiKit.MakeLabel(item.Glyph, UiKit.TextStyle.Data, DesignTokens.Secondary);
+            var glyph = UiKit.MakeLabel(item.Glyph, UiKit.TextStyle.Data, DesignTokens.Text2);
             glyph.CustomMinimumSize = new Vector2(20, 0);
             row.AddChild(glyph);
             var nameCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -424,14 +420,14 @@ public partial class ShipLoadout
             // pod deploys nothing) has no chain and is always just its own name.
             int tier = _defs.DispenserTier(itemId, Team, _world);
             string liveName = tier > 1 ? $"{item.Name} {tier}" : item.Name;
-            var name = UiKit.MakeLabel(liveName.ToUpperInvariant(), UiKit.TextStyle.Data, DesignTokens.TextHi);
+            var name = UiKit.MakeLabel(liveName, UiKit.TextStyle.Data, DesignTokens.TextHi);
             name.AddThemeFontSizeOverride("font_size", CargoNameSize);
             // Dispensers load in PACKS of ChargesPerPack charges (one per press); show the multiplier
-            // so the count reads as packs. Legacy single-charge items (ChargesPerPack 1) stay "EA".
+            // so the count reads as packs. Legacy single-charge items (ChargesPerPack 1) stay "each".
             string cargoSub =
                 item.ChargesPerPack > 1
-                    ? $"{item.Mass:0} PAYLOAD/PACK · {item.ChargesPerPack}× CHARGES · {item.Description}"
-                    : $"{item.Mass:0} PAYLOAD EA · {item.Description}";
+                    ? $"{item.Mass:0} payload/pack, {item.ChargesPerPack}× charges, {item.Description}"
+                    : $"{item.Mass:0} payload each, {item.Description}";
             var sub = UiKit.MakeLabel(cargoSub, UiKit.TextStyle.Data, DesignTokens.TextDim);
             sub.AddThemeFontSizeOverride("font_size", DesignTokens.MicroSize);
             sub.ClipText = true;
@@ -464,7 +460,7 @@ public partial class ShipLoadout
 
     // ---- right: EQUIPMENT (shield / afterburner / cloak slots; equipment PR) --------------------
 
-    // The "▶ EQUIPMENT" block: like BuildTurretSection, an always-present wrapper RefreshEquipmentSection
+    // The "Equipment" block: like BuildTurretSection, an always-present wrapper RefreshEquipmentSection
     // toggles Visible on/off (no equipment slot at all on a hull like the Miner shows nothing).
     private Control BuildEquipmentSection()
     {
@@ -473,7 +469,7 @@ public partial class ShipLoadout
         _equipSection = box;
 
         var head = new HBoxContainer();
-        var title = UiKit.MakeLabel("▶ EQUIPMENT", UiKit.TextStyle.Label, DesignTokens.TextDim);
+        var title = UiKit.MakeLabel("Equipment", UiKit.TextStyle.Label, DesignTokens.TextDim);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(title);
         box.AddChild(head);
@@ -487,7 +483,7 @@ public partial class ShipLoadout
     // Rebuild the equipment rows for the selected hull. Called from RefreshLoadoutViews (hull swap,
     // equip/unequip, reset). One row per slot the hull actually allows something for — a slot the hull
     // has none of (e.g. no shield at all) gets no row, hidden rather than greyed; a slot with nothing
-    // currently picked shows "— EMPTY —" (a launch-empty choice is not "nothing to show").
+    // currently picked shows "Empty" (a launch-empty choice is not "nothing to show").
     private void RefreshEquipmentSection()
     {
         foreach (Node child in _equipList.GetChildren())
@@ -511,8 +507,8 @@ public partial class ShipLoadout
                 : null;
             var row = new LoadoutSlot();
             row.Configure(
-                $"{tag} · {kind}",
-                live?.Name.ToUpperInvariant() ?? "— EMPTY —",
+                $"{tag}, {kind}",
+                live?.Name ?? "Empty",
                 live != null ? EquipmentStatLine(live) : "",
                 PartPicture.PathOf(live?.ModelName)
             );
@@ -629,10 +625,10 @@ public partial class ShipLoadout
             case 14:
                 Snap("07-reset");
                 break;
-            // RESEARCH tab: switch to it, pick the first AVAILABLE node, authorize it (we are solo =
+            // Research tab: switch to it, pick the first available node, authorize it (we are solo =
             // commander), watch it complete, then confirm the bomber unlocks back in the hangar.
             case 15:
-                ClickTab("RESEARCH");
+                ClickTab("Research");
                 break;
             case 16:
                 Snap("08-research-tab");
@@ -655,15 +651,15 @@ public partial class ShipLoadout
                 Snap("11-complete");
                 break;
             case 22:
-                ClickTab("HANGAR");
+                ClickTab("Hangar");
                 break;
             case 23:
                 Snap("12-bomber-unlocked");
                 break;
-            // BUILD tab: snap the construction-catalog grid, then select a card so the shared detail
+            // Build tab: snap the construction-catalog grid, then select a card so the shared detail
             // panel fills with the always-disabled CONSTRUCTORS OFFLINE footer.
             case 24:
-                ClickTab("BUILD");
+                ClickTab("Build");
                 break;
             case 25:
                 Snap("13-build-catalog");
@@ -674,10 +670,10 @@ public partial class ShipLoadout
             case 27:
                 Snap("14-build-selected");
                 break;
-            // Back on the HANGAR tab, reopen a primary weapon slot and scroll the arsenal to its
-            // foot — proves the unresearched heavy-cannon stays hidden (no ⚿ LOCKED row).
+            // Back on the Hangar tab, reopen a primary weapon slot and scroll the arsenal to its
+            // foot — proves the unresearched heavy-cannon stays hidden (no locked row).
             case 28:
-                ClickTab("HANGAR");
+                ClickTab("Hangar");
                 break;
             case 29:
                 ClickFirstMarker();
@@ -819,7 +815,7 @@ public partial class ShipLoadout
             sc.ScrollVertical = (int)sc.GetVScrollBar().MaxValue;
     }
 
-    // Click a top-bar tab button by its caption (HANGAR / BUILD / RESEARCH).
+    // Click a top-bar tab button by its caption (Hangar / BUILD / RESEARCH).
     private void ClickTab(string name)
     {
         var btn = FindButtonByText(this, name);
@@ -829,13 +825,13 @@ public partial class ShipLoadout
             GD.PrintErr($"HANGAR_DEMO: tab '{name}' not found");
     }
 
-    private static ChamferButton? FindButtonByText(Node node, string text)
+    private static FlatButton? FindButtonByText(Node node, string text)
     {
         foreach (Node child in node.GetChildren())
         {
-            if (child is ChamferButton cb && cb.Text == text)
+            if (child is FlatButton cb && cb.Text == text)
                 return cb;
-            if (FindButtonByText(child, text) is ChamferButton found)
+            if (FindButtonByText(child, text) is FlatButton found)
                 return found;
         }
         return null;
@@ -859,7 +855,7 @@ public partial class ShipLoadout
 
     private bool _demoLaunched;
 
-    // The demo's LAUNCH landed: this hangar was auto-closed by the Hud, so the final
+    // The demo's Launch landed: this hangar was auto-closed by the Hud, so the final
     // "back in flight" frame is captured from the surviving tree, then quit.
     private void DemoAfterLaunch()
     {
@@ -1020,9 +1016,9 @@ public partial class ShipLoadout
         GD.PrintErr("HANGAR_DEMO: no assignable marker on screen");
     }
 
-    // Equip the first weapon row below "LEAVE SLOT EMPTY" so the demo swaps away from the
+    // Equip the first weapon row below "Leave slot empty" so the demo swaps away from the
     // authored default. Rows further down can sit past the fold, where their layout rect
-    // overlaps the launch bar and the synthetic click would land on LAUNCH instead.
+    // overlaps the launch bar and the synthetic click would land on Launch instead.
     private void ClickArsenalRow()
     {
         int n = _arsenalRows.GetChildCount();
@@ -1036,9 +1032,9 @@ public partial class ShipLoadout
     }
 
     // Compact ship-class card for the horizontal strip: class glyph, name, and a role · cost line.
-    // Selected = cyan border + tint; unaffordable = greyed with a warn cost line. Tech-locked hulls
+    // Selected = light pale fill; unaffordable = greyed with a warn cost line. Tech-locked hulls
     // never render (RefreshShipCardStates hides their cards); the Locked style survives only for the
-    // UiShowcase gallery. Cyan here is chrome (the selection cursor), never team identity.
+    // UiShowcase gallery.
     public sealed partial class ShipCard : PanelContainer
     {
         private const int SubSize = 10; // the role · cost line under the name — off the type scale
@@ -1070,10 +1066,10 @@ public partial class ShipLoadout
             CustomMinimumSize = new Vector2(156, 0);
             var col = new VBoxContainer();
             col.AddThemeConstantOverride("separation", 3);
-            _glyph = UiKit.MakeLabel("◇", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+            _glyph = UiKit.MakeLabel("◇", UiKit.TextStyle.Data, DesignTokens.Accent);
             _glyph.AddThemeFontSizeOverride("font_size", DesignTokens.TitleSize);
             _name = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
-            _name.AddThemeFontOverride("font", UiFonts.SairaSemi);
+            _name.AddThemeFontOverride("font", UiFonts.Medium);
             _name.AddThemeFontSizeOverride("font_size", DesignTokens.LabelSize);
             _sub = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
             _sub.AddThemeFontSizeOverride("font_size", SubSize);
@@ -1104,7 +1100,7 @@ public partial class ShipLoadout
             switch (gate)
             {
                 case TeamStateStore.SpawnGate.Locked:
-                    _sub.Text = "⚿ TECH LOCKED";
+                    _sub.Text = "Tech locked";
                     _sub.AddThemeColorOverride("font_color", DesignTokens.TextDim);
                     Modulate = UiKit.Tint(0.6f);
                     break;
@@ -1123,7 +1119,7 @@ public partial class ShipLoadout
 
         private void Restyle()
         {
-            var accent = DesignTokens.TeamAccentBase;
+            var accent = DesignTokens.Accent;
             var sb = new StyleBoxFlat
             {
                 BgColor = new Color(accent, _selected ? 0.18f : 0.06f),
@@ -1221,7 +1217,7 @@ public partial class HoloBackdrop : Control
         var center = new Vector2(Size.X * 0.5f, Size.Y * 0.6f);
         float radius = Mathf.Min(Size.X, Size.Y) * 0.55f;
         for (int i = 3; i >= 1; i--)
-            DrawCircle(center, radius * i / 3f, new Color(DesignTokens.TeamAccentBase, 0.022f));
+            DrawCircle(center, radius * i / 3f, new Color(DesignTokens.Accent, 0.022f));
 
         // Diagonal hatch — the hairline blue at a whisper of alpha.
         var hatch = new Color(DesignTokens.BorderHi, 0.045f);
@@ -1234,11 +1230,7 @@ public partial class HoloBackdrop : Control
         for (int i = 0; i < 4; i++)
         {
             float a = 0.05f * (4 - i) / 4f;
-            DrawRect(
-                new Rect2(0, y + i * band / 4f, Size.X, band / 4f),
-                new Color(DesignTokens.TeamAccentBase, a),
-                filled: true
-            );
+            DrawRect(new Rect2(0, y + i * band / 4f, Size.X, band / 4f), new Color(DesignTokens.Accent, a), filled: true);
         }
     }
 }
@@ -1249,7 +1241,7 @@ public partial class HoloBackdrop : Control
 // non-assignable hardpoints. Lives OUTSIDE the SubViewport (own-world) and reprojects
 // through the preview camera every frame.
 //
-// Two modes share one overlay because the docked screen has one preview: HANGAR is the
+// Two modes share one overlay because the docked screen has one preview: Hangar is the
 // captain's own hull (weapon circles + station diamonds showing who mans what), CREWING is
 // a teammate's hull seen from a gunner's seat (stations only — click yours to leave, click
 // an open one to switch).
@@ -1270,8 +1262,8 @@ public partial class HardpointMarkerOverlay : Control
         Mine,
     }
 
-    // One station's marker text: its state plus the by-line under the seat id ("YOU" / a callsign /
-    // "OPEN"). The owner resolves callsigns — the overlay never touches the roster.
+    // One station's marker text: its state plus the by-line under the seat id ("You" / a callsign /
+    // "Open"). The owner resolves callsigns — the overlay never touches the roster.
     public readonly record struct TurretMarker(TurretState State, string By);
 
     private const int TagSize = 10;
@@ -1282,7 +1274,7 @@ public partial class HardpointMarkerOverlay : Control
 
     private LoadoutPreview _preview = null!;
     private Func<byte, bool> _isFilled = _ => false;
-    private Func<byte, TurretMarker> _turretState = _ => new TurretMarker(TurretState.Open, "OPEN");
+    private Func<byte, TurretMarker> _turretState = _ => new TurretMarker(TurretState.Open, "Open");
 
     public void Init(LoadoutPreview preview, Func<byte, bool> isFilled, Func<byte, TurretMarker>? turretState = null)
     {
@@ -1345,25 +1337,25 @@ public partial class HardpointMarkerOverlay : Control
         var bottom = new Vector2(14, Size.Y - 12);
         if (DisplayMode == Mode.Crewing)
         {
-            Write(new Vector2(14, 20), "◆ YOUR STATION", DesignTokens.TeamAccent);
-            Write(new Vector2(14, 34), "◆ MANNED", DesignTokens.Text2);
-            Write(new Vector2(14, 48), "◇ OPEN", DesignTokens.TextDim);
-            Write(bottom, "CLICK YOUR STATION TO LEAVE · CLICK OPEN TO SWITCH", DesignTokens.Text2);
+            Write(new Vector2(14, 20), "◆ Your station", DesignTokens.Accent);
+            Write(new Vector2(14, 34), "◆ Manned", DesignTokens.Text2);
+            Write(new Vector2(14, 48), "◇ Open", DesignTokens.TextDim);
+            Write(bottom, "Click your station to leave, click an open one to switch", DesignTokens.Text2);
             return;
         }
 
-        Write(new Vector2(14, 20), "● WEAPON MOUNT", DesignTokens.TeamAccent);
-        Write(new Vector2(14, 34), "· SYSTEM", DesignTokens.Text2);
+        Write(new Vector2(14, 20), "● Weapon mount", DesignTokens.Accent);
+        Write(new Vector2(14, 34), "· System", DesignTokens.Text2);
         if (hasStations)
-            Write(new Vector2(14, 48), "◆ TURRET STATION", DesignTokens.Ok);
-        string drag = _preview is { InYard: true } ? "DRAG TO LOOK AROUND" : "DRAG TO TURN";
-        Write(bottom, $"{drag} · SCROLL TO ZOOM · CLICK A MOUNT", DesignTokens.TextHi);
+            Write(new Vector2(14, 48), "◆ Turret station", DesignTokens.Ok);
+        string drag = _preview is { InYard: true } ? "Drag to look around" : "Drag to turn";
+        Write(bottom, $"{drag}, scroll to zoom, click a mount", DesignTokens.TextHi);
     }
 
     // Which outside camera this is, in the top right corner of its picture.
     private void DrawCameraCaption(string caption)
     {
-        float width = UiFonts.Mono.GetStringSize(caption, HorizontalAlignment.Left, -1, TagSize).X;
+        float width = UiFonts.Regular.GetStringSize(caption, HorizontalAlignment.Left, -1, TagSize).X;
         var at = new Vector2(Size.X - 14f - width, 20f);
         Write(at, caption, DesignTokens.Text2);
         DrawCircle(at + new Vector2(-10f, -4f), 3f, new Color(DesignTokens.Warn, 0.4f + 0.6f * Pulse()));
@@ -1373,7 +1365,7 @@ public partial class HardpointMarkerOverlay : Control
     private void Write(Vector2 at, string text, Color color)
     {
         DrawStringOutline(
-            UiFonts.Mono,
+            UiFonts.Regular,
             at,
             text,
             HorizontalAlignment.Left,
@@ -1382,7 +1374,7 @@ public partial class HardpointMarkerOverlay : Control
             6,
             new Color(DesignTokens.Void, 0.75f)
         );
-        DrawString(UiFonts.Mono, at, text, HorizontalAlignment.Left, -1, TagSize, color);
+        DrawString(UiFonts.Regular, at, text, HorizontalAlignment.Left, -1, TagSize, color);
     }
 
     private void DrawWeaponMount(Vector2 sp, byte index)
@@ -1391,7 +1383,7 @@ public partial class HardpointMarkerOverlay : Control
         bool selected = _preview.SelectedKey == key;
         bool hovered = _preview.HoverKey == key;
         bool filled = _isFilled(index);
-        Color c = DesignTokens.TeamAccent;
+        Color c = DesignTokens.Accent;
         float r =
             selected ? 9f
             : hovered ? 8f
@@ -1418,7 +1410,7 @@ public partial class HardpointMarkerOverlay : Control
         bool mine = mk.State == TurretState.Mine;
         Color c = mk.State switch
         {
-            TurretState.Mine => DesignTokens.TeamAccent,
+            TurretState.Mine => DesignTokens.Accent,
             TurretState.Manned => DesignTokens.Text2,
             _ => DesignTokens.TextDim,
         };
@@ -1441,9 +1433,9 @@ public partial class HardpointMarkerOverlay : Control
             UiDraw.Diamond(this, sp, r, c);
 
         Color tagCol =
-            mine ? DesignTokens.TeamAccent
-            : selected || hovered ? DesignTokens.Data
-            : DesignTokens.Data;
+            mine ? DesignTokens.Accent
+            : selected || hovered ? DesignTokens.TextHi
+            : DesignTokens.TextHi;
         DrawTag(sp, r, CrewStore.SeatId(index), tagCol, TagSize, mk.By, c);
     }
 
@@ -1463,16 +1455,16 @@ public partial class HardpointMarkerOverlay : Control
     // Void-backed mono tag under a marker; `second` adds a smaller by-line below it.
     private void DrawTag(Vector2 sp, float r, string tag, Color color, int size, string? second, Color secondColor)
     {
-        Vector2 sz = UiFonts.Mono.GetStringSize(tag, HorizontalAlignment.Left, -1, size);
+        Vector2 sz = UiFonts.Regular.GetStringSize(tag, HorizontalAlignment.Left, -1, size);
         var tagPos = sp + new Vector2(-sz.X * 0.5f, r + 14f);
         DrawRect(new Rect2(tagPos + new Vector2(-3, -10), sz + new Vector2(6, 4)), new Color(DesignTokens.Void, 0.7f), true);
-        DrawString(UiFonts.Mono, tagPos, tag, HorizontalAlignment.Left, -1, size, color);
+        DrawString(UiFonts.Regular, tagPos, tag, HorizontalAlignment.Left, -1, size, color);
         if (string.IsNullOrEmpty(second))
             return;
-        Vector2 sz2 = UiFonts.Mono.GetStringSize(second, HorizontalAlignment.Left, -1, BySize);
+        Vector2 sz2 = UiFonts.Regular.GetStringSize(second, HorizontalAlignment.Left, -1, BySize);
         var byPos = sp + new Vector2(-sz2.X * 0.5f, r + 26f);
         DrawRect(new Rect2(byPos + new Vector2(-3, -9), sz2 + new Vector2(6, 3)), new Color(DesignTokens.Void, 0.7f), true);
-        DrawString(UiFonts.Mono, byPos, second, HorizontalAlignment.Left, -1, BySize, secondColor);
+        DrawString(UiFonts.Regular, byPos, second, HorizontalAlignment.Left, -1, BySize, secondColor);
     }
 
     private static float Pulse() => 0.5f + 0.5f * Mathf.Sin(Time.GetTicksMsec() / 220f);

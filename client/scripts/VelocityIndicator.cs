@@ -28,8 +28,8 @@ public partial class VelocityIndicator : Control
     private const float Radius = 13f; // marker ring radius (px) — design's ~26px diameter
     private const float SmoothRate = 12f; // exponential smoothing rate (higher = snappier)
 
-    private static readonly Color RingColor = new(DesignTokens.HudText, 0.5f);
-    private static readonly Color DotColor = new(DesignTokens.HudText, 0.8f);
+    private static readonly Color RingColor = new(DesignTokens.TextHi, 0.5f);
+    private static readonly Color DotColor = new(DesignTokens.TextHi, 0.8f);
 
     private WorldRenderer _world = null!;
     private Camera3D _camera = null!;
@@ -123,8 +123,8 @@ public partial class VelocityIndicator : Control
         // marker reads as "where I'm heading" with a sense of motion. Drawn under the marker.
         if (_hasTrail)
         {
-            DrawCircle(_smoothed - _trailDir * 7f, 1f, new Color(DesignTokens.HudText, 0.4f));
-            DrawCircle(_smoothed - _trailDir * 14f, 1f, new Color(DesignTokens.HudText, 0.25f));
+            DrawCircle(_smoothed - _trailDir * 7f, 1f, new Color(DesignTokens.TextHi, 0.4f));
+            DrawCircle(_smoothed - _trailDir * 14f, 1f, new Color(DesignTokens.TextHi, 0.25f));
         }
 
         DrawArc(_smoothed, Radius, 0f, Mathf.Tau, 24, RingColor, 1.5f, true);

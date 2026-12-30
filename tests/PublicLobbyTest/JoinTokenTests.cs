@@ -51,7 +51,7 @@ static partial class Suite
         var issuer = services.GetRequiredService<JoinTokenIssuer>();
         var now = DateTimeOffset.UtcNow;
         var jti = Guid.NewGuid().ToString("N");
-        var token = await issuer.Mint(vex.Subject.Id, "Juno", "listing-1", jti, now);
+        var token = await issuer.Mint(vex.Subject.Id, "Juno", "listing-1", jti, now, points: -25);
         var handler = new JsonWebTokenHandler();
         var jwt = handler.ReadJsonWebToken(token);
         Eq(key.Kid, jwt.Kid, "token header kid matches the JWKS");
@@ -60,6 +60,7 @@ static partial class Suite
         Eq(vex.Subject.Id.ToString(), jwt.Subject, "sub = player id");
         Eq("Juno", jwt.GetClaim("name").Value, "name claim");
         Eq(jti, jwt.Id, "jti claim");
+        Eq("-25", jwt.GetClaim("points").Value, "ladder points claim");
         Check((jwt.ValidTo - jwt.IssuedAt).TotalSeconds is >= 59 and <= 61, "60 s lifetime");
         var validation = await handler.ValidateTokenAsync(
             token,

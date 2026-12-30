@@ -4,7 +4,7 @@ namespace StellarAllegiance.Ui;
 
 // Full-screen "jump" flash played when the local ship warps through an aleph gate. A sector warp
 // hard-swaps the whole rendered rock field (and, on a first fog reveal, instantiates it in one batch);
-// this brief cyan bloom covers that swap so the transition reads as a deliberate jump rather than a
+// this brief blue bloom covers that swap so the transition reads as a deliberate jump rather than a
 // pop of asteroids appearing/disappearing. Fired off WorldRenderer.Warped (see Hud). Purely cosmetic
 // and never interactive: the ColorRect ignores the mouse so it can't eat clicks while it's up.
 public partial class WarpFlash : CanvasLayer
@@ -23,6 +23,8 @@ public partial class WarpFlash : CanvasLayer
     private const float QuickFallDur = 0.16f; // a ripcord's: the scene behind it is still bending into place
     private const float PeakAlpha = 0.9f;
 
+    private static readonly Color GateBlue = Color.FromHtml("37E0FF"); // what the gates shine in
+
     private ColorRect _rect = null!;
     private Tween? _tween;
     private bool _quick;
@@ -31,9 +33,7 @@ public partial class WarpFlash : CanvasLayer
     {
         Layer = FlashLayer;
 
-        // Cyan structural accent (faction-tinted at runtime) lifted toward white so the bloom reads as
-        // the game's own chrome, not a raw white frame. Built from tokens, not a hardcoded colour.
-        Color flash = DesignTokens.TeamAccent.Lerp(Colors.White, 0.45f);
+        Color flash = GateBlue.Lerp(Colors.White, 0.45f);
         flash.A = 0f; // start invisible; Play() ramps the alpha
 
         _rect = new ColorRect

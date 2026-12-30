@@ -1,11 +1,7 @@
-// The launcher's UI-free core (launcher/Core) compiles the game's real
-// client/scripts/ui/DesignTokens.cs via <Compile Include Link> (see
-// StellarLauncher.Core.csproj) so the Avalonia launcher can never drift from the Godot client's
-// palette/sizes — one file, two builds. DesignTokens.cs is written against Godot.Color, and
-// launcher/Core deliberately has no reference to Godot itself (an engine dependency has no
-// business in a console-testable, AOT-compatible core library), so this struct stands in for just
-// enough of Godot.Color to let DesignTokens.cs compile unmodified, plus a handful of members
-// ported draw code will need later (Lerp, ToHtml, the ARGB8888 helpers).
+// DesignTokens.cs is written against Godot.Color, like the game's. launcher/Core deliberately has no
+// reference to Godot itself (an engine dependency has no business in a console-testable,
+// AOT-compatible core library), so this struct stands in for just enough of Godot.Color, plus a
+// handful of members the ported draw code needs (Lerp, ToHtml, the ARGB8888 helpers).
 //
 // GOTCHA ported straight from real Godot: the (Color from, float alpha) constructor REPLACES the
 // alpha channel, it does not multiply it. `new Color(BorderLo, 0.4f)` is alpha 0.40 even though
@@ -13,9 +9,7 @@
 // wrong here in exactly the way it would be wrong in Godot itself — that is the point.
 //
 // This is a shim, not a port of Godot.Color: it has exactly what DesignTokens.cs and the
-// launcher's own theme code need, nothing more. If a future edit to DesignTokens.cs needs a real
-// Godot API this shim doesn't have, the launcher build breaks loudly — the fix is to extend this
-// file, never to work around it.
+// launcher's own theme code need, nothing more.
 namespace Godot;
 
 public readonly struct Color : IEquatable<Color>

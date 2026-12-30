@@ -6,15 +6,15 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  TechDetailPanel.cs — shared right-hand detail column (RESEARCH + BUILD tabs)
+//  TechDetailPanel.cs — shared right-hand detail column (Research + Build tabs)
 //
 //  A fixed 400px column with a hairline left border and a sticky action footer, extracted from
-//  ResearchTab so the BUILD tab can reuse the identical layout. Pure PRESENTATION: the panel owns
+//  ResearchTab so the Build tab can reuse the identical layout. Pure PRESENTATION: the panel owns
 //  the widgets (schematic frame, name + status pill, description, COST/TIME/AT tri-cells,
 //  prerequisites list, unlock chips, footer button + secondary + subtext) and exposes setters; the
 //  callers supply every value and wire PrimaryPressed / SecondaryPressed to their own action logic.
-//  The RESEARCH tab keeps its footer state machine (it drives SetFooter each refresh); the BUILD tab
-//  drives an always-disabled "CONSTRUCTORS OFFLINE" footer.
+//  The Research tab keeps its footer state machine (it drives SetFooter each refresh); the Build tab
+//  drives an always-disabled "Constructors offline" footer.
 // =====================================================================
 public partial class TechDetailPanel : PanelContainer
 {
@@ -28,8 +28,8 @@ public partial class TechDetailPanel : PanelContainer
     private Label _atValue = null!;
     private VBoxContainer _prereqBox = null!;
     private HFlowContainer _unlocksBox = null!;
-    private ChamferButton _footerPrimary = null!;
-    private ChamferButton _footerSecondary = null!;
+    private FlatButton _footerPrimary = null!;
+    private FlatButton _footerSecondary = null!;
     private Label _footerSub = null!;
 
     public event Action? PrimaryPressed;
@@ -77,16 +77,16 @@ public partial class TechDetailPanel : PanelContainer
         pad.AddChild(col);
 
         // Schematic frame.
-        var schematic = new BracketPanel { CustomMinimumSize = new Vector2(0, 150) };
+        var schematic = new SoftPanel { CustomMinimumSize = new Vector2(0, 150) };
         var scenter = new CenterContainer();
         scenter.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var scol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         scol.AddThemeConstantOverride("separation", 4);
-        _schGlyph = UiKit.MakeLabel("⚛", UiKit.TextStyle.Display, new Color(DesignTokens.TeamAccentBase, 0.5f));
+        _schGlyph = UiKit.MakeLabel("⚛", UiKit.TextStyle.Display, new Color(DesignTokens.Accent, 0.5f));
         _schGlyph.HorizontalAlignment = HorizontalAlignment.Center;
         _schGlyph.AddThemeFontSizeOverride("font_size", 56);
         scol.AddChild(_schGlyph);
-        _schCap = UiKit.MakeLabel("// SCHEMATIC", UiKit.TextStyle.Data, DesignTokens.TextDim);
+        _schCap = UiKit.MakeLabel("Technology", UiKit.TextStyle.Data, DesignTokens.TextDim);
         _schCap.HorizontalAlignment = HorizontalAlignment.Center;
         _schCap.AddThemeFontSizeOverride("font_size", 10);
         scol.AddChild(_schCap);
@@ -95,7 +95,7 @@ public partial class TechDetailPanel : PanelContainer
         col.AddChild(schematic);
 
         // Name + status pill.
-        _detName = UiKit.MakeLabel("SELECT A TECHNOLOGY", UiKit.TextStyle.Title);
+        _detName = UiKit.MakeLabel("Select a technology", UiKit.TextStyle.Title);
         _detName.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(_detName);
         var pillRow = new HBoxContainer();
@@ -104,16 +104,16 @@ public partial class TechDetailPanel : PanelContainer
         pillRow.AddChild(_detPill);
         col.AddChild(pillRow);
 
-        _detDesc = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Data);
+        _detDesc = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextHi);
         _detDesc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(_detDesc);
 
         // Tri-cells COST / TIME / AT.
         var cells = new HBoxContainer();
         cells.AddThemeConstantOverride("separation", 8);
-        (Control c1, _costValue) = TriCell("COST", DesignTokens.Warn);
-        (Control c2, _timeValue) = TriCell("TIME", DesignTokens.Data);
-        (Control c3, _atValue) = TriCell("AT", DesignTokens.TextHi);
+        (Control c1, _costValue) = TriCell("Cost", DesignTokens.Warn);
+        (Control c2, _timeValue) = TriCell("Time", DesignTokens.TextHi);
+        (Control c3, _atValue) = TriCell("At", DesignTokens.TextHi);
         foreach (Control c in new[] { c1, c2, c3 })
         {
             c.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -122,13 +122,13 @@ public partial class TechDetailPanel : PanelContainer
         col.AddChild(cells);
 
         // Prerequisites.
-        col.AddChild(UiKit.MakeLabel("PREREQUISITES", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("Prerequisites", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _prereqBox = new VBoxContainer();
         _prereqBox.AddThemeConstantOverride("separation", 5);
         col.AddChild(_prereqBox);
 
         // Unlocks.
-        col.AddChild(UiKit.MakeLabel("UNLOCKS", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("Unlocks", UiKit.TextStyle.Label, DesignTokens.TextDim));
         _unlocksBox = new HFlowContainer();
         _unlocksBox.AddThemeConstantOverride("h_separation", 6);
         _unlocksBox.AddThemeConstantOverride("v_separation", 6);
@@ -149,11 +149,11 @@ public partial class TechDetailPanel : PanelContainer
         var fcol = new VBoxContainer();
         fcol.AddThemeConstantOverride("separation", 8);
         footer.AddChild(fcol);
-        _footerPrimary = UiKit.MakeButton("▸ CHOOSE A TECHNOLOGY", () => PrimaryPressed?.Invoke(), ButtonVariant.Primary);
+        _footerPrimary = UiKit.MakeButton("Choose a technology", () => PrimaryPressed?.Invoke(), ButtonVariant.Primary);
         _footerPrimary.CustomMinimumSize = new Vector2(0, 44);
         _footerPrimary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         fcol.AddChild(_footerPrimary);
-        _footerSecondary = UiKit.MakeButton("✕ CANCEL", () => SecondaryPressed?.Invoke(), ButtonVariant.Danger);
+        _footerSecondary = UiKit.MakeButton("Cancel", () => SecondaryPressed?.Invoke(), ButtonVariant.Danger);
         _footerSecondary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _footerSecondary.Visible = false;
         fcol.AddChild(_footerSecondary);
@@ -227,7 +227,7 @@ public partial class TechDetailPanel : PanelContainer
         ClearBox(_unlocksBox);
     }
 
-    // Renders "+ NAME" chips (deduped, upper-cased). An empty set shows a dim "// nothing new".
+    // Renders name chips (deduped). An empty set shows a dim "Nothing new".
     public void SetUnlocks(IEnumerable<string> names)
     {
         EnsureBuilt();
@@ -238,11 +238,11 @@ public partial class TechDetailPanel : PanelContainer
         {
             if (string.IsNullOrEmpty(n) || !seen.Add(n))
                 continue;
-            _unlocksBox.AddChild(Chip($"+ {n.ToUpperInvariant()}"));
+            _unlocksBox.AddChild(Chip(n));
             any = true;
         }
         if (!any)
-            _unlocksBox.AddChild(UiKit.MakeLabel("// nothing new", UiKit.TextStyle.Data, DesignTokens.TextDim));
+            _unlocksBox.AddChild(UiKit.MakeLabel("Nothing new", UiKit.TextStyle.Data, DesignTokens.TextDim));
     }
 
     // Presentation-only footer setter. The caller keeps the action semantics and reacts to
@@ -308,7 +308,7 @@ public partial class TechDetailPanel : PanelContainer
     public static string MmssRemaining(WorldRenderer world, uint start, uint dur) =>
         Mmss((start + dur - world.ServerTick) / FlightModel.TickRate);
 
-    // Shared prerequisite-row builder for RESEARCH (tech reqs) and BUILD (station reqs): each required
+    // Shared prerequisite-row builder for Research (tech reqs) and Build (station reqs): each required
     // tech/cap becomes a (name, owned?) row fed straight to SetPrereqs (which supplies the "No
     // prerequisites" fallback when both arrays are empty). Both tabs' BuildPrereqs differ only in
     // their def's required-tech/cap arrays, so this is the one place that walks them into rows.
@@ -323,7 +323,7 @@ public partial class TechDetailPanel : PanelContainer
     {
         var rows = new List<(string, bool)>();
         foreach (ushort t in requiredTechIdx)
-            rows.Add((defs.GetTech(t)?.Name ?? $"TECH {t}", world.TeamState.OwnsTech(team, t)));
+            rows.Add((defs.GetTech(t)?.Name ?? $"Tech {t}", world.TeamState.OwnsTech(team, t)));
         foreach (byte c in requiredCaps)
             rows.Add((CapName(c), world.TeamState.OwnsCap(team, c)));
         detail.SetPrereqs(rows); // empty -> "No prerequisites" row
@@ -332,12 +332,12 @@ public partial class TechDetailPanel : PanelContainer
     public static string CapName(byte c) =>
         (CapabilityId)c switch
         {
-            CapabilityId.Base => "BASE OPS",
-            CapabilityId.ShipyardAllowed => "SHIPYARD",
-            CapabilityId.ExpansionAllowed => "EXPANSION",
-            CapabilityId.TacticalAllowed => "TACTICAL OPS",
-            CapabilityId.SupremacyAllowed => "SUPREMACY",
-            _ => $"CAPABILITY {c}",
+            CapabilityId.Base => "Base operations",
+            CapabilityId.ShipyardAllowed => "Shipyard",
+            CapabilityId.ExpansionAllowed => "Expansion",
+            CapabilityId.TacticalAllowed => "Tactical ops",
+            CapabilityId.SupremacyAllowed => "Supremacy",
+            _ => $"Capability {c}",
         };
 
     private static (Control cell, Label value) TriCell(string label, Color valueColor)
@@ -382,8 +382,8 @@ public partial class TechDetailPanel : PanelContainer
         var panel = new PanelContainer();
         var sb = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.Secondary, 0.14f),
-            BorderColor = new Color(DesignTokens.Secondary, 0.5f),
+            BgColor = DesignTokens.Hover,
+            BorderColor = DesignTokens.BorderLo,
             AntiAliasing = false,
         };
         sb.SetCornerRadiusAll(0);
@@ -391,7 +391,7 @@ public partial class TechDetailPanel : PanelContainer
         sb.ContentMarginLeft = sb.ContentMarginRight = 8;
         sb.ContentMarginTop = sb.ContentMarginBottom = 3;
         panel.AddThemeStyleboxOverride("panel", sb);
-        var lbl = UiKit.MakeLabel(text, UiKit.TextStyle.Data, DesignTokens.Secondary);
+        var lbl = UiKit.MakeLabel(text, UiKit.TextStyle.Data, DesignTokens.TextIdle);
         lbl.AddThemeFontSizeOverride("font_size", 11);
         panel.AddChild(lbl);
         return panel;

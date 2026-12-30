@@ -142,7 +142,7 @@ public static class InputBindings
         return list;
     }
 
-    // Short human label for the UI, e.g. "W", "SPACE", "LMB", "PAD A / LS◂".
+    // Short human label for the UI, e.g. "W", "Space", "Left mouse", "Pad A".
     public static string Describe(string action)
     {
         var parts = new List<string>();
@@ -152,7 +152,7 @@ public static class InputBindings
             if (s != null)
                 parts.Add(s);
         }
-        return parts.Count > 0 ? string.Join("  /  ", parts) : "—";
+        return parts.Count > 0 ? string.Join(", ", parts) : "Not set";
     }
 
     // ---- Rebind / reset ------------------------------------------------------
@@ -425,25 +425,47 @@ public static class InputBindings
                     Key.Quoteleft => "`",
                     _ => OS.GetKeycodeString(pk),
                 };
-                return string.IsNullOrEmpty(s) ? null : s.ToUpperInvariant();
+                return string.IsNullOrEmpty(s) ? null : s;
             case InputEventMouseButton m:
                 return m.ButtonIndex switch
                 {
-                    MouseButton.Left => "LMB",
-                    MouseButton.Right => "RMB",
-                    MouseButton.Middle => "MMB",
-                    MouseButton.WheelUp => "WHEEL UP",
-                    MouseButton.WheelDown => "WHEEL DOWN",
-                    _ => $"MOUSE {(int)m.ButtonIndex}",
+                    MouseButton.Left => "Left mouse",
+                    MouseButton.Right => "Right mouse",
+                    MouseButton.Middle => "Middle mouse",
+                    MouseButton.WheelUp => "Wheel up",
+                    MouseButton.WheelDown => "Wheel down",
+                    _ => $"Mouse {(int)m.ButtonIndex}",
                 };
             case InputEventJoypadButton jb:
-                return "PAD " + jb.ButtonIndex;
+                return PadName(jb.ButtonIndex.ToString());
             case InputEventJoypadMotion jm:
-                return $"PAD {jm.Axis}{(jm.AxisValue < 0 ? "◂" : "▸")}";
+                return PadName(jm.Axis.ToString(), jm.AxisValue < 0);
             default:
                 return null;
         }
     }
+
+    // Godot's names read back to front: "TriggerRight" is the right trigger, "LeftX" the left stick, sideways.
+    private static string PadName(string name, bool negative = false) =>
+        name switch
+        {
+            "A" or "B" or "X" or "Y" => $"Pad {name}",
+            "TriggerLeft" => "Left trigger",
+            "TriggerRight" => "Right trigger",
+            "LeftShoulder" => "Left bumper",
+            "RightShoulder" => "Right bumper",
+            "LeftStick" => "Left stick press",
+            "RightStick" => "Right stick press",
+            "LeftX" => negative ? "Left stick left" : "Left stick right",
+            "LeftY" => negative ? "Left stick up" : "Left stick down",
+            "RightX" => negative ? "Right stick left" : "Right stick right",
+            "RightY" => negative ? "Right stick up" : "Right stick down",
+            "DpadUp" => "D-pad up",
+            "DpadDown" => "D-pad down",
+            "DpadLeft" => "D-pad left",
+            "DpadRight" => "D-pad right",
+            _ => $"Pad {name}",
+        };
 
     // ---- Default bindings (single source of truth) ---------------------------
 
