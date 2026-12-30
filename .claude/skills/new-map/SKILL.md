@@ -132,9 +132,8 @@ brimstone header for exact fallbacks). `environment:` carries the look:
    Mirror the two sides (cool vs. warm sun) so teams read as opposed but balanced.
 6. Decide the research rocks (carbonaceous, silicon, uranium) of the neutral sectors, with the same odds on both
    sides. `special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }` rolls each class on its own
-   every match (0 never, 1 always), so one can be missing from the map: that is allowed. To guarantee them, use
-   `special-count` + `special-weights` and list the map in the `supply` table of `tests/ConstructorTest/Program.cs`;
-   the suite fails for a map that does neither.
+   every match (0 never, 1 always), so one can be missing from a match: that is intended. Give every class a
+   chance somewhere (`tests/ConstructorTest` checks it). `special-count` + `special-weights` preset them instead.
 7. Validate (node check above; then a real boot). Fix any `additionalProperties`/typo errors.
 8. Smoke it: `dotnet run --project server -- --server --map "<name>"` and confirm the boot log
    lists it; the client lobby map picker shows it and draws the silhouette.

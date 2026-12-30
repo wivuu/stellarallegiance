@@ -65,6 +65,9 @@ const byte Ai = 1;
 {
     var content = ContentLoader.Load(stockPath, worldPath);
     MapLoader.ApplyTo(MapLoader.Resolve(maps, "Kestrel Cross"), content.World);
+    // The map only rolls for its special rocks: pin one of each class, so a Supremacy can always be built.
+    foreach (var arm in content.World.Sectors.Where(s => s.SpecialSpawnChance is not null))
+        (arm.SpecialSpawnChance, arm.SpecialCount) = (null, 3);
     tune?.Invoke(content.World);
     if (garrisonReceives)
         content.Bases[0].RipcordMult = 1f;
