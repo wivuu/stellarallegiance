@@ -287,6 +287,7 @@ public partial class FxShowcase : Node3D
             "ic_tactical" => 62.6f,
             _ => 64f,
         };
+        StationTextures.Want(model);
         string path = $"res://assets/bases/{model}.glb";
         float reach = CollisionModels.Load(path, CollisionConfig.BaseModelRotation) is { } solid
             ? solid.BoundingRadius * half * 2f / solid.LongestAxis
@@ -868,7 +869,9 @@ public partial class FxShowcase : Node3D
         _victim.QueueFree();
         _victim = new Node3D { Position = new Vector3(0f, 0f, -Number("--fx-place", 0f)) };
         AddChild(_victim);
-        if (GlbLoader.Load($"res://assets/bases/{_args.GetValueOrDefault("--fx-model", "ic_garrison")}.glb") is not { } hull)
+        string model = _args.GetValueOrDefault("--fx-model", BaseModelLoader.DefaultModel);
+        StationTextures.Want(model);
+        if (GlbLoader.Load($"res://assets/bases/{model}.glb") is not { } hull)
             return;
         GlbLoader.NormalizeLongestAxis(hull, 2f * StationRadius);
         ModelPaint.Apply(hull, ModelPaint.Bases, _args.GetValueOrDefault("--fx-paint", ""));

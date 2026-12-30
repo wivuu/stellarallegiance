@@ -37,6 +37,8 @@ using StellarAllegiance.Ui;
 //  Scope: the ASTEROID CATALOG (AsteroidShapes.Variants — wire-significant) plus every GLB in
 //  assets/bases/ and assets/ships/ (small, bounded sets; a first-sight miss costs a raw
 //  gameplay-frame hitch, so match-agnostic warming wins even for models a match never fields).
+//  The stations' textures are the exception, being most of the graphics memory: StationTextures drops
+//  them again and loads those a match needs.
 //
 //  Everything stays lazy-safe: if gameplay touches an asset before its warm lands, the old
 //  synchronous load path runs exactly as before (and stores its result back).
@@ -153,8 +155,8 @@ public partial class AssetPreloader : Node
     // Top the threaded loads up to MaxLoadsInFlight.
     private void RequestScenes()
     {
-        int max = HangarModel.Loading ? MaxLoadsInFlight - 1 : MaxLoadsInFlight;
-        while (_pendingScenes.Count < max && _unrequestedScenes.TryDequeue(out string? path))
+        int others = (HangarModel.Loading ? 1 : 0) + (StationTextures.Busy ? 1 : 0);
+        while (_pendingScenes.Count + others < MaxLoadsInFlight && _unrequestedScenes.TryDequeue(out string? path))
             if (ResourceLoader.LoadThreadedRequest(path) == Error.Ok)
                 _pendingScenes.Add(path);
     }
@@ -206,6 +208,10 @@ public partial class AssetPreloader : Node
 
     public override void _Process(double delta)
     {
+        StationTextures.Tick(); // also long after the warm-up
+        if (_done)
+            return;
+
         // Collect finished threaded loads (LoadThreadedGet moves them into the resource cache,
         // making any later GD.Load of the path a hit).
         for (int i = _pendingScenes.Count - 1; i >= 0; i--)
@@ -237,13 +243,14 @@ public partial class AssetPreloader : Node
                 WorldRenderer.WarmAsteroidVariant(path.GetFile().GetBaseName());
             else
                 EnvironmentRenderer.WarmModelScene(_scenes[path]);
+            if (path.Contains("/assets/bases/"))
+                StationTextures.Register(path.GetFile().GetBaseName(), _scenes[path]); // drops its textures again
         }
 
-        if (!_done && _pendingScenes.Count == 0 && _finishQueue.Count == 0 && !HangarModel.Loading)
+        if (_pendingScenes.Count == 0 && _finishQueue.Count == 0 && !HangarModel.Loading)
         {
             _done = true;
             Log.Print($"[AssetPreloader] warm complete: {_scenes.Count} models in {Time.GetTicksMsec() - _startMs}ms");
-            SetProcess(false);
             if (DisplayServer.GetName() != "headless")
                 AddChild(new RenderWarmup(_scenes.Keys));
         }

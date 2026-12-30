@@ -334,12 +334,14 @@ nodes/offsets by the `HP_` contract, so the merge needs no client change to the 
 > (`ResourceLoader.Exists` is false until then). The editor imports on open; for headless /
 > CI / export builds run `godot --headless --import --path client` before exporting.
 >
-> **Embedded textures import VRAM-compressed.** The `client/addons/glb_textures` editor plugin picks each
-> texture's settings from the material slot that uses it, during the import itself (editor or headless), so
-> there is no sidecar to commit. Base colour and ORM become BC7 / ASTC, normal maps BC5 / EAC RG11, emission
-> BC1 / ETC2, all with mipmaps. To change the policy edit `texture_policy.gd` and run `tools/godot-import.ps1 -Force`:
-> it redoes the textures affected. Don't edit a `.png.import` by hand, the plugin puts it back. Textures outside a `.glb`
-> (UI, cursors, icons) are not touched.
+> **Embedded textures stay compressed on the graphics card.** The `client/addons/glb_textures` editor plugin picks
+> each texture's settings from the material slot that uses it, during the import itself (editor or headless), so
+> there is no sidecar to commit. Base colour and ORM become Basis Universal, which is quick to import, small on disk
+> and turned into BC7 / ASTC while loading (about 0.1 s per 4K texture, on the loading thread). Normal maps become
+> BC5 / EAC RG11, emission BC1 / ETC2, all with mipmaps. Ship paints (`assets/ships/paint/*.png`) are treated like
+> base colour. To change the policy edit `texture_policy.gd` and run `tools/godot-import.ps1 -Force`:
+> it redoes the textures affected. Don't edit a `.png.import` by hand, the plugin puts it back. Other textures
+> outside a `.glb` (UI, cursors, icons) are not touched.
 
 ---
 

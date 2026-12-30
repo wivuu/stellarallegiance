@@ -80,6 +80,9 @@ public sealed class BaseRenderer
     // Base id -> when it blew up here (msec), for bases destroyed since the world was built.
     private readonly Dictionary<ulong, ulong> _destroyedAt = new();
 
+    // Bases whose textures are still loading. They stay hidden, and fade in once they look right.
+    private readonly List<ulong> _unready = new();
+
     // Sector -> team, for the Minimap tint + the pre-launch home sector.
     private readonly List<(uint Sector, byte Team)> _teams = new();
 
@@ -144,6 +147,16 @@ public sealed class BaseRenderer
         }
         if (best != 0)
             LastDockedBaseId = best;
+    }
+
+    // From `pos` to the hull of the nearest living base of `team` in `sector`. Infinite when there is none.
+    public float DistanceToOwn(Vector3 pos, uint sector, byte team)
+    {
+        float nearest = float.PositiveInfinity;
+        foreach (var (node, bteam, id, bsector) in _list)
+            if (bteam == team && bsector == sector && _healthFrac.GetValueOrDefault(id, 1f) > DeadFrac)
+                nearest = Mathf.Min(nearest, node.GlobalPosition.DistanceTo(pos) - RadiusOf(id));
+        return nearest;
     }
 
     // Every known base as (id, sector, team, alive, typeId) for the CommandSidebar roster. Alive == the
@@ -218,16 +231,17 @@ public sealed class BaseRenderer
         MeshRaycaster? ray = glbHull != null ? new MeshRaycaster(glbHull, node.Transform) : null;
         if (ray != null)
             _hulls[row.BaseId] = (glbHull!, ray);
-        if (_healthFrac[row.BaseId] <= DeadFrac)
-        {
-            WreckOf(row.BaseId, node)?.Finish();
-            PutOutLights(node);
-        }
         _clip.AddBase(new Vector3(row.PosX, row.PosY, row.PosZ), row.SectorId, ray);
         _collisionWorld.AddBase(_defs, row);
         UpdateDoors(row.BaseId, row.Team);
         _teams.Add((row.SectorId, row.Team));
-        _sectors.SetNodeSectorFading(node, row.SectorId);
+        if (StationTextures.Ready(ModelOf(row.BaseId)))
+            Reveal(row.BaseId, node, row.SectorId);
+        else
+        {
+            node.Visible = false; // and without a sector tag, so nothing else shows it
+            _unready.Add(row.BaseId);
+        }
         // A newly-streamed garrison may be what finally resolves the pre-launch home sector (the team was
         // already known but its base hadn't arrived yet). Cheap no-op unless it changes the home.
         _rehomePreLaunch();
@@ -237,6 +251,32 @@ public sealed class BaseRenderer
                 + (perfMs > 2 ? $" [perf] insert {perfMs}ms" : "")
         );
     }
+
+    // Put the base into the world's view.
+    private void Reveal(ulong baseId, Node3D node, uint sector)
+    {
+        if (_healthFrac[baseId] <= DeadFrac)
+        {
+            WreckOf(baseId, node)?.Finish();
+            PutOutLights(node);
+        }
+        _sectors.SetNodeSectorFading(node, sector);
+    }
+
+    // Every frame: reveal the bases whose textures have arrived.
+    public void Tick()
+    {
+        for (int i = _unready.Count - 1; i >= 0; i--)
+            if (StationTextures.Ready(ModelOf(_unready[i])))
+            {
+                ulong id = _unready[i];
+                _unready.RemoveAt(i);
+                Reveal(id, _nodes[id], SectorOf(id)!.Value);
+            }
+    }
+
+    private string ModelOf(ulong baseId) =>
+        BaseModelLoader.ModelOf(_defs.GetBaseDef(_type.GetValueOrDefault(baseId, DefaultBaseTypeId)));
 
     // A captured station: the row keeps its id and place but names the new owner. Everything on the HUD and the maps
     // reads the team from here; the hull has no team colours of its own (only the placeholder sphere does).
@@ -295,6 +335,8 @@ public sealed class BaseRenderer
         if (Info(baseId) is { } b)
             UpdateDoors(baseId, b.Team);
         _destroyedAt[baseId] = Time.GetTicksMsec();
+        if (_unready.Contains(baseId))
+            return; // not on screen yet, so nobody misses the blast: Reveal shows the wreck
         MeshRaycaster? surface = _hulls.TryGetValue(baseId, out var hull) ? hull.Surface : null;
         node.AddChild(BaseDestruction.Create(RadiusOf(baseId), surface, WreckOf(baseId, node), () => PutOutLights(node)));
     }
@@ -421,6 +463,8 @@ public sealed class BaseRenderer
 
     public void Reset()
     {
+        StationTextures.Forget();
+        _unready.Clear();
         _nodes.Clear();
         _hulls.Clear();
         _destroyedAt.Clear();

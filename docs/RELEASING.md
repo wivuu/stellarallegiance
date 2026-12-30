@@ -135,7 +135,7 @@ fails if Godot imports a model or texture again, because that would quietly brin
 
 The result is kept for 90 days as the artifact `imported-assets-<hash>`. The hash covers the assets, their import
 settings, the texture addon, `project.godot` and the Godot version, so a release that changes none of them reuses
-the last import and skips about 10 minutes. If a run fails because Godot rejects a reused import, delete that
+the last import instead of making its own. If a run fails because Godot rejects a reused import, delete that
 artifact (on the page of the run named in the **Import assets** job) and re-run **all** jobs, which imports afresh.
 
 The two server scripts run on **any** Docker host, macOS included — the actual `dotnet publish` happens

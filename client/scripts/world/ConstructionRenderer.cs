@@ -175,6 +175,7 @@ public sealed class ConstructionRenderer : IBuildQuery, IBuildRockSink
             sphere = new BuildSphere();
             _effects.AddChild(sphere);
             _buildSpheres[b.RockId] = sphere;
+            StationTextures.Want(BaseModelLoader.ModelOf(_defs.GetBaseDef(b.BaseTypeId))); // here by the time it stands
         }
         if (rock is not null)
         {

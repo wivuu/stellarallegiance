@@ -31,15 +31,17 @@ function Test-NeedsImport {
         Where-Object { -not (Test-Path -LiteralPath "$($_.FullName).import") } |
         Select-Object -First 1
     if ($missing) { return $true }
-    # ...or if a checkout imported before client/addons/glb_textures existed still has lossless GLB textures
-    # (generator_parameters marks a texture Godot extracted from a .glb; mode 2 is VRAM Compressed).
-    $lossless = Get-ChildItem -Path "$Client/assets" -Recurse -Filter *.png.import -ErrorAction SilentlyContinue |
+    # ...or if a checkout still has GLB textures imported with older settings (generator_parameters marks a texture
+    # Godot extracted from a .glb). client/addons/glb_textures makes base colour and ORM Basis Universal (mode 4) and
+    # the rest VRAM Compressed (mode 2) in normal quality.
+    $stale = Get-ChildItem -Path "$Client/assets" -Recurse -Filter *.png.import -ErrorAction SilentlyContinue |
         Where-Object {
             $sidecar = Get-Content -LiteralPath $_.FullName -Raw
-            $sidecar -match 'generator_parameters' -and $sidecar -notmatch '(?m)^compress/mode=2\r?$'
+            $sidecar -match 'generator_parameters' -and $sidecar -notmatch '(?m)^compress/mode=4\r?$' -and
+                ($sidecar -notmatch '(?m)^compress/mode=2\r?$' -or $sidecar -match '(?m)^compress/high_quality=true\r?$')
         } |
         Select-Object -First 1
-    return [bool]$lossless
+    return [bool]$stale
 }
 
 if (-not (Test-NeedsImport)) {

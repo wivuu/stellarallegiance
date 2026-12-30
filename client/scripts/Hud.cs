@@ -515,6 +515,17 @@ public partial class Hud : CanvasLayer
         );
     }
 
+    // Close enough to dock before the hangar could load, plus some more to let go of it, so that a pilot who circles
+    // at the edge doesn't load it over and over.
+    private bool NearOwnBase()
+    {
+        const float Load = 400f;
+        const float LetGo = 700f;
+        return (_world.Ships.LocalShip ?? _world.Ships.RidingNode) is { } ship
+            && _world.Bases.DistanceToOwn(ship.GlobalPosition, _world.LocalSector, _world.LocalTeam ?? _net.MyTeam)
+                < (HangarModel.Held ? LetGo : Load);
+    }
+
     public override void _Process(double delta)
     {
         RefreshFaultAlert();
@@ -654,9 +665,9 @@ public partial class Hud : CanvasLayer
             CloseHangar();
         }
 
-        // Out there nobody sees the hangar, and its textures are big. Asked for again the moment the ship is gone,
-        // so after a death it loads behind the death cam.
-        if ((flying || _world.Ships.Riding || shipInbound) && _hangar == null)
+        // Out there nobody sees the hangar, and its textures are big. Asked for again on the way in to a base, or the
+        // moment the ship is gone, so after a death it loads behind the death cam.
+        if ((flying || _world.Ships.Riding || shipInbound) && _hangar == null && !NearOwnBase())
             HangarModel.Unload();
         else
             HangarModel.Load();
