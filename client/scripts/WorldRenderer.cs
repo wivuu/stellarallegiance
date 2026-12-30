@@ -961,6 +961,8 @@ public partial class WorldRenderer
         _construction.Tick();
         _alephWake.Tick((float)delta);
 
+        _base.Tick();
+
         // Quick discover fade for static geometry (asteroids + bases), then the warp-settle window that
         // holds the WarpFlash until the warped-into sector's rocks have finished streaming in.
         _fade.AdvanceFades(delta);

@@ -6,21 +6,26 @@ enum Role { COLOR, EMISSION, DATA, NORMAL }
 
 const EXTENSIONS := {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
+# Basis Universal: compressed on the graphics card like BC7 / ASTC, because it is converted to those while loading.
+# It imports about nine times faster and takes a quarter of the disk. The conversion costs a tenth of a second per
+# 4K texture, on the loading thread. UASTC level 1 comes as close to the original as BC7; level 0 loses some of ORM,
+# level 2 takes twice as long for very little.
+const BASIS := {"compress/mode": 4, "compress/uastc_level": 1, "compress/normal_map": 2}
+
 const COMMON := {
-	"compress/mode": 2, # VRAM Compressed
 	"mipmaps/generate": true,
 	"roughness/mode": 1, # Disabled: never derive roughness from a normal map
 	"detect_3d/compress_to": 0, # Disabled: settled here, not by whichever editor renders it first
 }
 const BY_ROLE := {
-	# BC7 / ASTC. BC1 / ETC2 is half the size and imports far faster, but it shows: tinted 4x4 blocks on
-	# near-grey paint, and wrong contrast where ORM's unrelated channels share a block.
-	Role.COLOR: {"compress/high_quality": true, "compress/normal_map": 2},
-	Role.DATA: {"compress/high_quality": true, "compress/normal_map": 2},
+	# Not BC1 / ETC2: half the size, but it shows: tinted 4x4 blocks on near-grey paint, and wrong contrast where
+	# ORM's unrelated channels share a block.
+	Role.COLOR: BASIS,
+	Role.DATA: BASIS,
 	# BC1 / ETC2 is enough for lit windows and strips on black.
-	Role.EMISSION: {"compress/high_quality": false, "compress/normal_map": 2},
+	Role.EMISSION: {"compress/mode": 2, "compress/high_quality": false, "compress/normal_map": 2},
 	# Two-channel BC5 / EAC RG11: the shader rebuilds Z. Better for normals than BC7 / ASTC at the same size.
-	Role.NORMAL: {"compress/high_quality": false, "compress/normal_map": 1},
+	Role.NORMAL: {"compress/mode": 2, "compress/high_quality": false, "compress/normal_map": 1},
 }
 
 
@@ -45,30 +50,47 @@ static func textures_of(glb: String, json: Dictionary) -> Dictionary:
 	return result
 
 
-# Writes the role's settings into the texture's .import sidecar. Does nothing when they are already there.
-static func apply(file: String, role: Role) -> void:
+# Writes the role's settings into the texture's .import sidecar, and returns whether that changed anything.
+static func apply(file: String, role: Role) -> bool:
 	var path := file + ".import"
 	var config := ConfigFile.new()
 	var generator := {"md5": ""}
 	if FileAccess.file_exists(path):
 		if config.load(path) != OK:
-			return
+			return false
 		generator = config.get_value("remap", "generator_parameters", {})
 		if not generator.has("md5"):
-			return # not extracted from a .glb: someone's own texture, leave it alone
+			return false # not extracted from a .glb: someone's own texture, leave it alone
+	if not _set_params(config, role):
+		return false
+	# Godot skips the import of an extracted texture whose recorded md5 still matches.
+	generator["md5"] = ""
+	config.set_value("remap", "importer", "texture")
+	config.set_value("remap", "generator_parameters", generator)
+	config.save(path)
+	return true
+
+
+# The same for a paint (ModelPaint), a texture that lies in the repo as a .png with its sidecar. Godot's own first
+# guess for one is uncompressed.
+static func apply_to_paint(file: String) -> void:
+	var path := file + ".import"
+	var config := ConfigFile.new()
+	if FileAccess.file_exists(path) and config.load(path) != OK:
+		return
+	if _set_params(config, Role.COLOR):
+		config.set_value("remap", "importer", "texture")
+		config.save(path)
+
+
+static func _set_params(config: ConfigFile, role: Role) -> bool:
 	var wanted: Dictionary = COMMON.merged(BY_ROLE[role])
 	var changed := false
 	for key: String in wanted:
 		if not config.has_section_key("params", key) or config.get_value("params", key) != wanted[key]:
 			config.set_value("params", key, wanted[key])
 			changed = true
-	if not changed:
-		return
-	# Godot skips the import of an extracted texture whose recorded md5 still matches.
-	generator["md5"] = ""
-	config.set_value("remap", "importer", "texture")
-	config.set_value("remap", "generator_parameters", generator)
-	config.save(path)
+	return changed
 
 
 static func read_glb_json(glb: String) -> Dictionary:

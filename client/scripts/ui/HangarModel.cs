@@ -6,8 +6,8 @@ namespace StellarAllegiance.Ui;
 //  HangarModel.cs — THE HANGAR'S MODEL, WHILE IT IS NEEDED
 //
 //  Its textures take about 150 MB of graphics memory, and nobody sees them in flight. So Hud calls Unload
-//  while the pilot is out there and Load as soon as the ship is gone. Loading runs in the background, and
-//  LoadoutPreview stays dark until Scene is there.
+//  once the pilot is away from their bases, and Load when they come close to one or the ship is gone.
+//  Loading runs in the background and takes half a second; LoadoutPreview stays dark until Scene is there.
 //
 //  Not for GlbLoader, which keeps every scene for good. Whoever takes Scene must not hold on to it.
 // =====================================================================
@@ -22,6 +22,9 @@ public static class HangarModel
 
     // False when this build has no such model.
     public static bool Available => !_missing;
+
+    // Loaded, or on its way.
+    public static bool Held => _scene != null || _requested;
 
     public static bool Loading => _requested && Scene == null && !_missing;
 
@@ -48,10 +51,10 @@ public static class HangarModel
         }
     }
 
-    // Starts loading, unless it is there or on its way.
+    // Starts loading, unless it is there or on its way. Called every frame, so it also takes in a finished load.
     public static void Load()
     {
-        if (_scene != null || _requested || _missing)
+        if (Scene != null || _requested || _missing)
             return;
         _startMs = Time.GetTicksMsec();
         _requested = ResourceLoader.Exists(Path) && ResourceLoader.LoadThreadedRequest(Path) == Error.Ok;

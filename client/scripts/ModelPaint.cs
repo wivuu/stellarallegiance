@@ -81,6 +81,15 @@ public static class ModelPaint
         return _painted[(source, texture)] = mat;
     }
 
+    // The painted copies of a mesh's own material. They share its textures, so whoever changes those (StationTextures)
+    // has to change them here too.
+    public static IEnumerable<BaseMaterial3D> CopiesOf(Material source)
+    {
+        foreach (var (key, copy) in _painted)
+            if (key.Source == source)
+                yield return (BaseMaterial3D)copy;
+    }
+
     private static Texture2D? LoadTexture(string path)
     {
         if (!_textures.TryGetValue(path, out Texture2D? texture))

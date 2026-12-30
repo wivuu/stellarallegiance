@@ -3,25 +3,23 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rqfbhijkp0hv"
-path.bptc="res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.bptc.ctex"
-path.astc="res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.astc.ctex"
+path="res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/ships/paint/ic_fighter-bomber.png"
-dest_files=["res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.bptc.ctex", "res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.astc.ctex"]
+dest_files=["res://.godot/imported/ic_fighter-bomber.png-6324ca1e93a0870eaf078314ce0af38d.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
-compress/uastc_level=0
+compress/uastc_level=1
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=2
@@ -30,7 +28,7 @@ mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
-roughness/mode=0
+roughness/mode=1
 roughness/src_normal=""
 process/channel_remap/red=0
 process/channel_remap/green=1

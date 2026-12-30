@@ -40,6 +40,10 @@ public static class BaseModelLoader
     // literal, so this can't drift from the server's own base-radius fallback.
     public const float FallbackRadius = CollisionConfig.BaseRadius;
 
+    public const string DefaultModel = "ic_garrison";
+
+    public static string ModelOf(BaseDef? def) => string.IsNullOrEmpty(def?.ModelName) ? DefaultModel : def.ModelName;
+
     // --- Nav-light palette + base-beacon sizing (shared source; ShipModelLoader references these) ---
     // Universal position-light colours — not team-tinted, so a green/red light reads the same on any
     // hull the way real aircraft/runway lights do (friend/foe still reads from the hull HUD tint).
@@ -73,7 +77,7 @@ public static class BaseModelLoader
         float radius = def?.Radius ?? FallbackRadius;
 
         var root = new Node3D { Name = "BaseModel" };
-        glbHull = LoadHull(radius, def?.ModelName);
+        glbHull = LoadHull(radius, ModelOf(def));
         if (glbHull != null)
             ModelPaint.Apply(glbHull, ModelPaint.Bases, def?.Paint ?? "");
         Node3D hull = glbHull ?? BuildPlaceholderSphere(radius, mat);
@@ -130,9 +134,9 @@ public static class BaseModelLoader
     // baked PBR materials (friend/foe reads from the HUD, not a hull tint). Null when no asset exists
     // (empty modelName or missing GLB), so Build falls back to the procedural sphere. v37: the mesh is
     // per-base-type (mirrors ShipModelLoader), not hardcoded to the garrison.
-    private static Node3D? LoadHull(float radius, string? modelName)
+    private static Node3D? LoadHull(float radius, string name)
     {
-        string name = string.IsNullOrEmpty(modelName) ? "ic_garrison" : modelName;
+        StationTextures.Want(name);
         Node3D? hull = GlbLoader.Load($"res://assets/bases/{name}.glb");
         if (hull == null)
             return null;

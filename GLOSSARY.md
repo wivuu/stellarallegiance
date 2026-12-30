@@ -1737,7 +1737,7 @@ The 3D room behind the docked screen's HANGAR tab. Hangar **bays** stand in a ri
   - `client/scripts/ui/ShipLoadout.Hangar.cs` — `HangarShade`, and the `--hangar-demo` steps that photograph it
   - `client/assets/hangar/ic_hangar.glb` + `ic_hangar.json` — the model, and the layout taken from the art repo's `manifest.json`; replace them together
 - **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]], [[Hardpoint]]
-- **Notes:** A corner pillar is made of two halves, one from each neighbouring bay. In the GLB the doors stand partly open and the loose parts lie under the floor, so a bay must be dressed before it is shown. The model is not kept in flight: its textures take about 150 MB of graphics memory. It loads in the background once the pilot's ship is gone (after a death, behind the death cam), and the room fades in from dark. Anything that keeps a reference to its meshes, materials or textures keeps them in memory, `--frame-probe` included.
+- **Notes:** A corner pillar is made of two halves, one from each neighbouring bay. In the GLB the doors stand partly open and the loose parts lie under the floor, so a bay must be dressed before it is shown. The model is not kept in flight: its textures take about 150 MB of graphics memory. It loads in the background, which takes half a second, when the pilot comes within 400 units of a base of theirs or their ship is gone (after a death, behind the death cam), and goes again 700 units out. The room fades in from dark. Anything that keeps a reference to its meshes, materials or textures keeps them in memory, `--frame-probe` included.
 
 ### Warm-Up (`RenderWarmup` / `MethodWarmup`)
 Doing the expensive "first time" work behind the menus instead of in the fight. The graphics driver compiles a pipeline the first time a shader+mesh mix is DRAWN and the frame waits for it; loading the model or the shader does not trigger that. `RenderWarmup` therefore plays one of everything a match can show (hulls, stations, rocks, blasts, shots, ripcord, gates) on a tiny hidden stage after `AssetPreloader` has loaded the models, and prepares the hangar's symbols and part pictures. `MethodWarmup` JIT-compiles the client's own methods on a background thread; a packaged game has them precompiled (ReadyToRun).
@@ -1750,6 +1750,16 @@ Doing the expensive "first time" work behind the menus instead of in the fight. 
   - `client/scripts/AssetPreloader.cs` — starts both
 - **Related:** [[Sector-Entrance Streaming (Time-Sliced Inserts & Prewarm)]], [[Frame Probe (`--frame-probe`)]], [[VFX (Visual Effects)]]
 - **Notes:** Pipelines depend on the view's anti-aliasing, so every SubViewport that shows game models copies the root's `Msaa3D`. Drivers keep compiled pipelines on disk: the long warm-up happens in the first session after an install, a driver update or a shader change.
+
+### Station Textures
+A station's textures take about 75 MB of graphics memory, so only the stations of the current match have theirs loaded. The rest of a station model (meshes, collision, pipelines) is warmed for all of them at boot and stays. A station is wanted from the moment its build sphere appears; one that is first seen finished (an enemy's, or on joining late) stays hidden for the third of a second its textures take, then fades in. They are released ten seconds after the world that wanted them is gone; the Garrison's never are.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/StationTextures.cs` — loads one texture at a time in the background, and releases them
+  - `client/scripts/world/BaseRenderer.cs` — keeps an unready station hidden, then reveals it
+  - `client/scripts/world/ConstructionRenderer.cs` — asks for them when the build sphere appears
+- **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]], [[GLB]], [[Fog of War (Team Vision)]]
+- **Notes:** Code that shows a station model must call `StationTextures.Want` (`BaseModelLoader` does), or it can turn up untextured. Import settings: `docs/GLB-AND-HARDPOINT-FORMAT.md`.
 
 ### GLB
 3D model format (glTF binary): embeds textures, used for hulls, asteroids, and collision geometry.
