@@ -2,18 +2,8 @@ using StellarAllegiance.Ui;
 
 namespace StellarAllegiance.Launcher.Theme;
 
-// Mirrors the (Font, size, colour) switch in client/scripts/ui/UiKit.cs (UiKit.MakeLabel) so the
-// Avalonia launcher can build text styles that look identical without referencing Godot's Font
-// type. Sizes/colours are read from StellarAllegiance.Ui.DesignTokens (never literals) — the same
-// linked DesignTokens.cs the game itself uses (see GodotColorShim.cs / StellarLauncher.Core.csproj)
-// — so this table can only drift from the game in the (Font member -> family/weight) mapping,
-// which tests/LauncherTest/ThemeTests.cs guards by re-parsing UiKit.cs's actual switch arms.
-//
-// FINDING (see the task report): UiKit.MakeLabel never calls ToUpper/ToUpperInvariant — every
-// call site that wants the caps "Label" look upper-cases its own string before calling MakeLabel.
-// The switch itself only ever changes font/size/colour. So Caps is false for every style below:
-// that is what the mirrored switch really does, not a claim that Label text renders lowercase in
-// the game.
+// The launcher's text styles, as data, so that the UI-free core needs no font type. Sizes and colors come
+// from DesignTokens. No style upper-cases its text: a caller that wants caps passes caps.
 public enum TextStyle
 {
     Display, // 34 / bold
@@ -44,9 +34,6 @@ public sealed record TextStyleSpec(
 
 public static class TextStyleTable
 {
-    // Font weights/letter-spacing mirror client/scripts/ui/UiFonts.cs's Weight(...) calls:
-    // Saira 400, SairaSemi 600, SairaBold 700, SairaLabel 600 + DesignTokens.LabelLetterSpacing,
-    // Mono 400, MonoMedium 500. UiKit.MakeLabel only ever selects Saira/SairaBold/SairaLabel/Mono.
     private static readonly TextStyleSpec DisplaySpec = new(
         TextStyle.Display,
         FontFamilyKind.Saira,

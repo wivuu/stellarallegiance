@@ -55,7 +55,9 @@ public sealed record RegisterRequestDto(
     [property: JsonPropertyName("state")] string State,
     [property: JsonPropertyName("protocolVersion")] int ProtocolVersion,
     [property: JsonPropertyName("roster")] List<LobbyStatus.RosterDto> Roster,
-    [property: JsonPropertyName("protected")] bool Protected
+    [property: JsonPropertyName("protected")] bool Protected,
+    [property: JsonPropertyName("game"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        ListingGame? Game = null
 );
 
 // Public lobby register-response JSON (camelCase; web JSON defaults are case-insensitive).
@@ -84,7 +86,10 @@ public sealed record WsUpdateMsg(
     [property: JsonPropertyName("players")] int Players,
     [property: JsonPropertyName("maxPlayers")] int MaxPlayers,
     [property: JsonPropertyName("state")] string State,
-    [property: JsonPropertyName("roster")] List<LobbyStatus.RosterDto> Roster
+    [property: JsonPropertyName("roster")] List<LobbyStatus.RosterDto> Roster,
+    // Only in the update after it changed (and the first one on a socket): absent = still the same.
+    [property: JsonPropertyName("game"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListingGame? Game =
+        null
 );
 
 public sealed record WsPingMsg([property: JsonPropertyName("type")] string Type);

@@ -547,6 +547,7 @@ public static class Frames
                 MinerCount = (byte)sim.MinerCount(kv.Key),
                 MinerCap = (byte)world.Mining.MaxMinersPerTeam,
                 BuildQueueLimit = (byte)world.Build.QueueLimit,
+                MajorStations = (byte)sim.MajorStationsOf(kv.Key),
                 Attributes = NonNeutralAttributes(world.TeamAttributes(kv.Key)),
             };
         }
@@ -908,9 +909,11 @@ public static class Frames
         IReadOnlyList<LobbyEntry> entries,
         IReadOnlyList<(string Name, int Commander)> teams,
         int hostId,
-        string selectedMap
+        string selectedMap,
+        Protocol.LobbyMatch? match = null
     )
     {
+        var on = match ?? Protocol.LobbyMatch.None;
         var rows = new LobbyRowRecord[Math.Min(entries.Count, 255)];
         for (int i = 0; i < rows.Length; i++)
         {
@@ -923,6 +926,9 @@ public static class Frames
                 Ready = e.Ready,
                 HasShip = e.HasShip,
                 ShipId = e.ShipId,
+                PingMs = e.PingMs,
+                Away = e.Away,
+                LadderPoints = e.LadderPoints ?? LobbyRowRecord.NoPoints,
             };
         }
         var teamRows = new TeamRowRecord[Math.Min(teams.Count, 255)];
@@ -936,6 +942,10 @@ public static class Frames
             Teams = teamRows,
             HostId = hostId,
             SelectedMap = selectedMap,
+            PlayedMap = on.Map,
+            MatchSeconds = on.Seconds,
+            StartsIn = on.StartsIn,
+            Rules = on.Rules,
         };
     }
 
@@ -994,6 +1004,12 @@ public static class Frames
                     Name = sec.Name,
                     MapPos = sec.HasMapPos ? new MapPosRecord { X = sec.MapX, Y = sec.MapY } : null,
                     BaseTeams = teams,
+                    Asteroids = (byte)sec.Asteroids,
+                    Rocks = sec.Rocks,
+                    Dust = sec.Dust,
+                    SunColor = sec.SunColor,
+                    SkyColor = sec.SkyColor,
+                    DustColor = sec.DustColor,
                 };
             }
             var links = new MapLinkRecord[Math.Min(m.Links.Count, 255)];

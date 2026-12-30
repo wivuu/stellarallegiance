@@ -47,14 +47,14 @@ public partial class TargetMarkers : Control
 
     // Team palette = the faction identity tokens (same colours as WorldRenderer's 3D ship/
     // base materials) so a marker reads as the SAME colour as the ship it points at.
-    private static readonly Color Team0Color = DesignTokens.Faction0; // blue
-    private static readonly Color Team1Color = DesignTokens.Faction1; // red
+    private static Color Team0Color => DesignTokens.Faction0;
+    private static Color Team1Color => DesignTokens.Faction1;
 
     // Warp gates are team-neutral landmarks.
-    private static readonly Color AlephColor = DesignTokens.HudText;
+    private static readonly Color AlephColor = DesignTokens.TextHi;
 
     // Asteroids are team-neutral, so a focused one is as pale as the text.
-    private static readonly Color AsteroidFocusColor = DesignTokens.HudText;
+    private static readonly Color AsteroidFocusColor = DesignTokens.TextHi;
 
     private WorldRenderer _world = null!;
     private Camera3D _camera = null!;
@@ -180,9 +180,8 @@ public partial class TargetMarkers : Control
     // Everything targetable in sight, rebuilt when a target key is pressed.
     private readonly List<TargetContact> _contacts = new();
 
-    // How much gets marked and named, in flight and on the F3 map (UserPrefs has them across runs).
-    private static readonly UserPrefs.LabelMode[] _labels = { UserPrefs.Labels(map: false), UserPrefs.Labels(map: true) };
-    private static UserPrefs.LabelMode Labels => _labels[SectorOverview.Active ? 1 : 0];
+    // How much gets marked and named, in flight and on the F3 map.
+    private static UserPrefs.LabelMode Labels => UserPrefs.Labels(SectorOverview.Active);
 
     // The known bases of the kind a base key wants, when this sector has none.
     private readonly List<(ulong Id, int Jumps)> _remoteBases = new();
@@ -535,7 +534,7 @@ public partial class TargetMarkers : Control
         ulong found = TargetPicker.RemoteBase(_remoteBases, step, current);
         if (found == 0)
         {
-            HudAlerts.Say(friendly ? "No friendly base known" : "No enemy base known", DesignTokens.HudAttention);
+            HudAlerts.Say(friendly ? "No friendly base known" : "No enemy base known", DesignTokens.Warn);
             return;
         }
         foreach (var (id, sector, _, _, _) in _world.Bases.Known())
@@ -564,9 +563,10 @@ public partial class TargetMarkers : Control
         {
             bool map = SectorOverview.Active;
             var next = (UserPrefs.LabelMode)(((int)Labels + 1) % 4);
-            _labels[map ? 1 : 0] = next;
             UserPrefs.SetLabels(map, next);
-            HudAlerts.Say($"{(map ? "Map labels" : "Labels")}: {next.ToString().ToLowerInvariant()}");
+            HudAlerts.Say(
+                $"{(map ? "Map labels" : "Labels")}: {(next == UserPrefs.LabelMode.Default ? "normal" : next.ToString().ToLowerInvariant())}"
+            );
         }
         if (Input.IsActionJustPressed(InputNames.DropOrder))
         {
@@ -667,7 +667,7 @@ public partial class TargetMarkers : Control
         if (id != 0 && InSight(id, enemies, bases))
             SetFocus(id);
         else if (order.TargetKind == PilotOrderMessage.KindShip || OrderPlace(order) is not { } place)
-            HudAlerts.Say("Your order's target is out of sight", DesignTokens.HudAttention);
+            HudAlerts.Say("Your order's target is out of sight", DesignTokens.Warn);
         else
         {
             SetFocus(0); // autopilot prefers a focus to the waypoint
@@ -773,6 +773,8 @@ public partial class TargetMarkers : Control
 
     public override void _Draw()
     {
+        if (Lobby.Active)
+            return; // it lets the view shine through, but these would sit between its lines
         var t0 = PerfBuckets.Now();
         // Use the viewport rect (what UnprojectPosition is relative to) rather than this
         // Control's own Size: a code-created Control under a CanvasLayer doesn't reliably
@@ -819,7 +821,7 @@ public partial class TargetMarkers : Control
 
         // Toward the missile homing on us, also when it is on screen.
         if (_alerts.Inbound is { } missile && !SectorOverview.Active)
-            _mk.EdgeArrowTo(Cam, view, missile, HudDraw.Pulse(DesignTokens.HudDanger));
+            _mk.EdgeArrowTo(Cam, view, missile, HudDraw.Pulse(DesignTokens.Danger));
         PerfBuckets.Add(PerfBuckets.MkDraw, t0);
     }
 
@@ -976,7 +978,7 @@ public partial class TargetMarkers : Control
                 if (!new Rect2(Vector2.Zero, view).HasPoint(sp))
                     continue;
                 const float labelDy = MarkerDraw.IconSize + 12f;
-                float w = _mk.CenteredText(sp, labelDy, RockLabel(rock), DesignTokens.HudDim);
+                float w = _mk.CenteredText(sp, labelDy, RockLabel(rock), DesignTokens.Text2);
                 // Special rocks (He3/U/Si/C) get a distinctive material-tinted glyph just left of the
                 // label so the valuable classes read at a glance; commons draw text only.
                 if (IsSpecialRock(rock.RockClass))
@@ -1002,17 +1004,31 @@ public partial class TargetMarkers : Control
     // sector id 0 is a real sector (the stock map's home hub), not a "no destination" sentinel.
     private void DrawAlephsPass(Vector2 view)
     {
-        if (Labels == UserPrefs.LabelMode.None)
-            return;
         uint? nav = NavGate;
         foreach (var (pos, dest, blastIn) in _world.Alephs.Visible())
         {
-            string label = Labels == UserPrefs.LabelMode.Target ? "" : _world.SectorName(dest);
+            string label = _world.SectorName(dest);
+            // The gate to take keeps its mark and its name however few labels there are.
             if (dest == nav)
                 label = label.Length == 0 ? "Waypoint" : $"Waypoint: {label}";
+            else if (Labels == UserPrefs.LabelMode.None)
+                continue;
+            else if (Labels == UserPrefs.LabelMode.Target)
+                label = "";
             if (blastIn >= 0)
                 label = $"{label}  Blast in {blastIn}".TrimStart(); // a resonator is in it: stay clear
-            _mk.Entity(Cam, view, pos, MarkerIcons.Gate, AlephColor, focused: false, friendly: true, label: label);
+            // Over the mark, or it would run into the shield gauge on the way there.
+            _mk.Entity(
+                Cam,
+                view,
+                pos,
+                MarkerIcons.Gate,
+                AlephColor,
+                focused: false,
+                friendly: true,
+                label: label,
+                labelAbove: dest == nav
+            );
         }
     }
 
@@ -1062,7 +1078,7 @@ public partial class TargetMarkers : Control
             return;
         bool ready = _defs.TryGetShipDef((byte)ship.Class, out var hull) && probe.RipcordReady(hull.RipcordCost);
         string text = $"Ripcord {probe.RipcordCharge}%";
-        _mk.CenteredText(at, MarkerDraw.IconSize + 12f, text, ready ? DesignTokens.HudDim : DesignTokens.HudAttention);
+        _mk.CenteredText(at, MarkerDraw.IconSize + 12f, text, ready ? DesignTokens.Text2 : DesignTokens.Warn);
     }
 
     // Deployed minefields: a hazard-burst glyph over any visible field (own always; enemy once
@@ -1124,7 +1140,7 @@ public partial class TargetMarkers : Control
                 view,
                 pos,
                 MarkerIcons.Salvage,
-                DesignTokens.HudOk,
+                DesignTokens.Ok,
                 focused: false,
                 friendly: true,
                 hideOffScreen: true
@@ -1145,7 +1161,7 @@ public partial class TargetMarkers : Control
             Vector2 sp = cam.UnprojectPosition(pos);
             if (!new Rect2(Vector2.Zero, view).HasPoint(sp))
                 continue;
-            _mk.CenteredText(sp, MarkerDraw.IconSize + 12f, label, DesignTokens.HudDim);
+            _mk.CenteredText(sp, MarkerDraw.IconSize + 12f, label, DesignTokens.Text2);
             shown++;
         }
     }
@@ -1395,7 +1411,7 @@ public partial class TargetMarkers : Control
     // The ONE gunner-specific thing about the gunner's reticle: amber while the mount is pinned against
     // its firing arc, so the input that is going nowhere says so instead of silently vanishing. Null
     // (the usual pale) in every other state and in the pilot's seat, where Clamped is never set.
-    private static Color? ClampTint() => TurretController.Clamped ? DesignTokens.HudAttention : null;
+    private static Color? ClampTint() => TurretController.Clamped ? DesignTokens.Warn : null;
 
     // Our own missile lock around the focused ship or base, off the state the server reports.
     private void DrawLockArc(Vector3 worldPos)
@@ -1491,8 +1507,7 @@ public partial class TargetMarkers : Control
             foreach (var (pos, dest, _) in _world.Alephs.Visible())
                 if (dest == gate)
                 {
-                    // The gate's own label says so, unless labels are off.
-                    _mk.WaypointMarker(Cam, view, pos, Labels == UserPrefs.LabelMode.None ? "Waypoint" : "");
+                    _mk.WaypointMarker(Cam, view, pos, ""); // the gate's own label says so
                     break;
                 }
     }

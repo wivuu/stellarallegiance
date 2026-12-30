@@ -26,7 +26,7 @@ public static class Nameplate
     private static Font PlateFont()
     {
         UiFonts.EnsureLoaded();
-        return UiFonts.HudSemi;
+        return UiFonts.Semi;
     }
 
     // How tall the name is on screen, like the HUD's own text (HudDraw.SmallSize), and the size it is rendered at: larger,

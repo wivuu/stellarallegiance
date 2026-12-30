@@ -43,6 +43,8 @@ public static class Protocol
     public const byte MsgBye = ByeMessage.MsgId;
     public const byte MsgSetTeamName = SetTeamNameMessage.MsgId;
     public const byte MsgSetMap = SetMapMessage.MsgId;
+    public const byte MsgMakeCommander = MakeCommanderMessage.MsgId;
+    public const byte MsgRemovePilot = RemovePilotMessage.MsgId;
     public const byte MsgSetAutopilot = SetAutopilotMessage.MsgId;
     public const byte MsgOrder = OrderMessage.MsgId;
     public const byte MsgResearch = ResearchMessage.MsgId;
@@ -331,14 +333,22 @@ public static class Protocol
 
     public static byte[] BuildDefs(SimServer.Content.ContentSet content) => Frames.Defs(content).ToBytes();
 
+    // Where the match stands, for the lobby screen: the map it is on ("" = none), how long it has been on (-1 = none),
+    // the seconds until the next one starts, and the rules.
+    public readonly record struct LobbyMatch(string Map, int Seconds, byte StartsIn, RulesRecord Rules)
+    {
+        public static readonly LobbyMatch None = new("", -1, LobbyStateMessage.NotStarting, default);
+    }
+
     public static byte[] BuildLobbyState(
         byte phase,
         byte winner,
         IReadOnlyList<LobbyEntry> entries,
         IReadOnlyList<(string Name, int Commander)> teams,
         int hostId,
-        string selectedMap
-    ) => Frames.LobbyState(phase, winner, entries, teams, hostId, selectedMap).ToBytes();
+        string selectedMap,
+        LobbyMatch? match = null
+    ) => Frames.LobbyState(phase, winner, entries, teams, hostId, selectedMap, match).ToBytes();
 
     public static byte[] BuildMatchStats(
         IReadOnlyList<StatsEntry> pilots,

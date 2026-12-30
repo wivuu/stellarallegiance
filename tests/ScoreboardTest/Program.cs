@@ -139,6 +139,13 @@ Simulation.ShipSim duelAttacker,
         $"shooter row wrong (died={died}, K={ks.Kills}, PTS={ks.Points}, expected 1 / {w.KillShip})"
     );
     Check(
+        sim.Events.Kills is [{ Victim: Victim, VictimTeam: 1, Killer: Attacker, KillerTeam: 0 } kill]
+            && kill.VictimClass == victim.Class
+            && kill.KillerClass == attacker.Class,
+        "the kill is announced once: who, whom, and what each flew",
+        $"kill announcement wrong ({sim.Events.Kills.Count})"
+    );
+    Check(
         sim.World.TeamStates[0].Score == w.KillShip,
         $"the kill fed the shooter's TEAM score ({w.KillShip})",
         $"team 0 score wrong ({sim.World.TeamStates[0].Score}, expected {w.KillShip})"
@@ -172,6 +179,11 @@ Simulation.ShipSim duelAttacker,
         $"shooter row wrong after the pod kill (died={died}, K={ks.Kills}, podK={ks.PodKills}, PTS={ks.Points})"
     );
     Check(
+        sim.Events.Kills is [{ Victim: Victim, VictimClass: GameContent.PodClassId, Killer: Attacker }],
+        "the pod's end is announced as a pod",
+        $"pod announcement wrong ({sim.Events.Kills.Count})"
+    );
+    Check(
         vs.Deaths == 1 && vs.Ejects == 1 && vs.Points == w.Ejection + w.Death,
         $"losing the POD is the DEATH (D=1, EJ still 1, PTS={w.Ejection + w.Death})",
         $"victim row wrong after the pod kill (D={vs.Deaths}, EJ={vs.Ejects}, PTS={vs.Points})"
@@ -194,6 +206,11 @@ Simulation.ShipSim duelAttacker,
         !sim.Ships.Contains(victim) && TotalKills(sim) == 0,
         "an unattributed death credits nobody (0 kills across the whole ledger)",
         $"an unattributed death was credited ({TotalKills(sim)} kills, ship gone={!sim.Ships.Contains(victim)})"
+    );
+    Check(
+        sim.Events.Kills is [{ Victim: Victim, Killer: KillMessage.Nobody, KillerTeam: Wire.NoTeam }],
+        "a death nobody hit is announced without a killer",
+        $"unattributed announcement wrong ({sim.Events.Kills.Count})"
     );
     Check(
         Row(sim, Victim).Ejects == 1 && !sim.MatchStats.ContainsKey(Attacker),

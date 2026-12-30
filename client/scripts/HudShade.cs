@@ -9,10 +9,12 @@ public partial class HudShade : Control
 
     // Set by the Hud each frame.
     public bool TopShown;
+    public bool MapShown; // the command map: behind its order bar and its panels at the left edge
     public Rect2? TargetRect;
 
     private float _top,
         _target;
+    private bool _map;
     private Rect2 _targetRect; // kept while it fades out
     private GradientTexture2D _down = null!,
         _round = null!;
@@ -30,12 +32,7 @@ public partial class HudShade : Control
                 Gradient = new Gradient
                 {
                     Offsets = [0f, 0.35f, 1f],
-                    Colors =
-                    [
-                        DesignTokens.HudShade,
-                        new Color(DesignTokens.HudShade, 0.62f),
-                        new Color(DesignTokens.HudShade, 0f),
-                    ],
+                    Colors = [DesignTokens.Void, new Color(DesignTokens.Void, 0.62f), new Color(DesignTokens.Void, 0f)],
                 },
                 Fill = fill,
                 FillFrom = from,
@@ -51,9 +48,10 @@ public partial class HudShade : Control
             _targetRect = r;
         float top = Mathf.MoveToward(_top, TopShown ? 1f : 0f, (float)delta * FadePerSec);
         float target = Mathf.MoveToward(_target, TargetRect is null ? 0f : 1f, (float)delta * FadePerSec);
-        if (top == _top && target == _target && TargetRect is null)
+        if (top == _top && target == _target && TargetRect is null && _map == MapShown)
             return; // nothing moved: what was drawn last still stands
         _top = top;
+        _map = MapShown;
         _target = target;
         QueueRedraw();
     }
@@ -63,6 +61,12 @@ public partial class HudShade : Control
         // Wide rather than round, and centered on the corner, so only a quarter of each is on screen.
         Blob(new Vector2(0f, Size.Y), new Vector2(620f, 380f), 0.72f);
         Blob(Size, new Vector2(700f, 420f), 0.72f);
+        if (_map)
+        {
+            Blob(new Vector2(Size.X * 0.5f, Size.Y), new Vector2(760f, 230f), 0.72f);
+            Blob(new Vector2(0f, Size.Y * 0.4f), new Vector2(480f, 460f), 0.62f);
+            Blob(new Vector2(Size.X, 0f), new Vector2(520f, 210f), 0.62f);
+        }
         if (_top > 0f)
             DrawTextureRect(_down, new Rect2(0f, 0f, Size.X, 190f), false, new Color(1f, 1f, 1f, 0.5f * _top));
         if (_target > 0f)

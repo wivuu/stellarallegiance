@@ -79,9 +79,9 @@ Anything scripted should use `--launcher-selftest` or `--launcher-shot`: neither
 
 ## Look
 
-All colours and sizes come from the **game's own** `client/scripts/ui/DesignTokens.cs`, compiled into
-`launcher/Core` through a ~100-line `Godot.Color` shim — there is nothing to keep in sync, and a Godot-only
-API added to that file breaks the launcher build loudly. Controls are ports of the game's
+All colours and sizes are in `launcher/Core/Theme/DesignTokens.cs`, written against a ~100-line
+`Godot.Color` shim. This is the look the game's menus had before they were redrawn (issue #180); the
+launcher hasn't followed yet. Its controls are ports of the game's from then
 (`ChamferButton`, `BracketPanel`, `HairlinePanel`, `ProgressSweepBar`, `StatusPill`, `AlertBox`), same
 numbers, same rules. Two forced differences: fonts are **static instances** (Avalonia ignores
 variable-font axes; `tools/font-instancer`), and symbols are **vector icons** (Saira has no ◆ ● ✓ ⚠ …

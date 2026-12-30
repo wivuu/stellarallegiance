@@ -104,16 +104,22 @@ public partial class GameNetClient : Node, INetClientHost
     // The current/"next" map, resolved from the streamed catalog by SelectedMap (falls back to the
     // first advertised map, or null before the catalog arrives). Lives here rather than on one overlay
     // because both the Lobby's sector pane and the Scoreboard's result band need the same lookup.
-    public MapInfo? CurrentMap
+    public MapInfo? CurrentMap => MapNamed(SelectedMap) ?? (Maps.Count > 0 ? Maps[0] : null);
+
+    public MapInfo? MapNamed(string name)
     {
-        get
-        {
-            foreach (var m in Maps)
-                if (string.Equals(m.Name, SelectedMap, StringComparison.OrdinalIgnoreCase))
-                    return m;
-            return Maps.Count > 0 ? Maps[0] : null;
-        }
+        foreach (var m in Maps)
+            if (string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+                return m;
+        return null;
     }
+
+    // The match that is on or just ended ("" = none), how long it has been on, the seconds until the next one starts
+    // (null = nothing counts down), and what the server plays by.
+    public string PlayedMap => _frames.PlayedMap;
+    public double? MatchSeconds => _frames.MatchSeconds;
+    public double? StartsInSeconds => _frames.StartsInSeconds;
+    public RulesRecord Rules => _frames.Rules;
 
     // Read by the missile render/HUD agent: the live missile set + the local ship's authoritative
     // missile ammo / lock state (decoded straight from its snapshot ShipRecord, not predicted).
@@ -152,6 +158,7 @@ public partial class GameNetClient : Node, INetClientHost
     // ServerNoticeChanged = the server's standing notice appeared, changed or was withdrawn (ServerNotice).
     public event Action? ServerNoticeChanged;
     public event Action<ChatLine>? ChatReceived;
+    public event Action<KillMessage>? Killed;
     public event Action<uint>? Pong;
 
     // Single source: shared/Net/Wire.cs (the server's Protocol.Version aliases the same
@@ -188,6 +195,8 @@ public partial class GameNetClient : Node, INetClientHost
     void INetClientHost.RaiseServerNoticeChanged() => ServerNoticeChanged?.Invoke();
 
     void INetClientHost.RaiseChat(ChatLine line) => ChatReceived?.Invoke(line);
+
+    void INetClientHost.RaiseKill(KillMessage kill) => Killed?.Invoke(kill);
 
     void INetClientHost.RaisePong(uint nonce) => Pong?.Invoke(nonce);
 
@@ -544,7 +553,14 @@ public partial class GameNetClient : Node, INetClientHost
     public void SendChat(string text, bool teamOnly) =>
         _tx.Writer.TryWrite(new ChatMessage { Scope = (byte)(teamOnly ? 1 : 0), Text = text ?? "" }.ToBytes());
 
-    // Rename a team (0/1) you belong to. The server re-validates membership and uppercases/caps to
+    // Hand command to another pilot, or take one off their side: for a commander on their own side, and for the host. The
+    // server checks, and answers in the chat when it won't.
+    public void MakeCommander(int clientId) =>
+        _tx.Writer.TryWrite(new MakeCommanderMessage { ClientId = clientId }.ToBytes());
+
+    public void RemovePilot(int clientId) => _tx.Writer.TryWrite(new RemovePilotMessage { ClientId = clientId }.ToBytes());
+
+    // Rename a team (0/1) you belong to. The server re-validates membership and caps to
     // Wire.TeamNameMaxLength; we cap here too so the wire and the UI agree on what got sent.
     public void SetTeamName(byte team, string name)
     {
@@ -650,7 +666,22 @@ public partial class GameNetClient : Node, INetClientHost
     public void SendInput(uint tick, in ShipInputState input) =>
         _tx.Writer.TryWrite(InputMessage.From(tick, input).ToBytes());
 
-    public void SendPing(uint nonce) => _tx.Writer.TryWrite(new PingMessage { Nonce = nonce }.ToBytes());
+    // Also says how the last pings went and whether the pilot is at the keys, for the server's roster.
+    public void SendPing(uint nonce, float roundTripMs) =>
+        _tx.Writer.TryWrite(
+            new PingMessage
+            {
+                Nonce = nonce,
+                RoundTripMs = (ushort)Mathf.Clamp(Mathf.CeilToInt(roundTripMs), 0, ushort.MaxValue),
+                Away = Time.GetTicksMsec() - _lastInputMs > AwayAfterMs,
+            }.ToBytes()
+        );
+
+    private const ulong AwayAfterMs = 90_000;
+    private ulong _lastInputMs;
+
+    // Any key, button, mouse or stick means somebody is there. Without the window in front there is none.
+    public override void _Input(InputEvent @event) => _lastInputMs = Time.GetTicksMsec();
 
     // ---- Socket I/O (background) ------------------------------------------
 

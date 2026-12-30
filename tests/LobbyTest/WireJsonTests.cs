@@ -1,5 +1,7 @@
 using System.Text.Json;
+using SimServer.Content;
 using SimServer.Net;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Lobby;
 
 // The server's JSON is source-generated (server/Net/ServerJson.cs) because it publishes as NativeAOT.
@@ -97,6 +99,87 @@ static class WireJsonTests
             ),
             "ws update frame is byte-identical (PascalCase roster, unlike the HTTP body)"
         );
+
+        // ---- the game behind the listing: absent when unchanged, or it is the shared record ----
+        var middle = new MapCatalogSector(
+            7,
+            3600f,
+            "Middle",
+            [],
+            0.5f,
+            -0.25f,
+            true,
+            AsteroidKind.Field,
+            40,
+            0.333f,
+            1,
+            2,
+            3
+        );
+        var home = new MapCatalogSector(
+            3,
+            5000f,
+            "Home",
+            [new(1), new(1)],
+            0f,
+            0f,
+            false,
+            AsteroidKind.Field,
+            0,
+            0f,
+            0,
+            0,
+            0
+        );
+        var shared = home with { Id = 4, Name = "Shared", Bases = [new(0), new(1)] };
+        var map = new MapCatalogEntry(
+            "Test",
+            "Conquest",
+            "Large",
+            "Home",
+            3,
+            [middle, home, shared],
+            [new(3, 7), new(7, 99)]
+        );
+        var game = LobbyStatus.BuildGame(
+            "Test",
+            map,
+            null,
+            new ListingRules(map.Mode, 10_000, true),
+            ["Iron Coil", "Ash Syndicate"]
+        );
+        Check(
+            game.Sectors
+                is [
+                    { X: 0.5f, Y: -0.25f, Home: null, Rocks: 40, Dust: 0.33f },
+                    { X: null, Y: null, Home: 1 },
+                    { Home: null },
+                ],
+            "listing game: chart places, and the one side that calls a sector home"
+        );
+        Check(game.Links is [1, 0], "listing game: links are sector indexes; a link to an unknown sector is left out");
+        Check(
+            LobbyStatus.BuildGame("Gone", null, DateTimeOffset.UnixEpoch, new ListingRules(), [])
+                is { Map: "Gone", Sectors: null, StartedAt: not null },
+            "listing game: a map that is not in the catalog still has its name"
+        );
+        using (
+            var update = JsonDocument.Parse(
+                JsonSerializer.Serialize(
+                    new WsUpdateMsg("update", 0, 32, "lobby", [], game),
+                    LobbyWsJson.Default.WsUpdateMsg
+                )
+            )
+        )
+        {
+            var sent = update.RootElement.GetProperty("game");
+            Check(
+                sent.GetProperty("map").GetString() == "Test"
+                    && sent.GetProperty("sectors").GetArrayLength() == 3
+                    && sent.GetProperty("rules").GetProperty("credits").GetInt32() == 10_000,
+                "ws update carries the game under its lower-case names"
+            );
+        }
         Same(
             JsonSerializer.Serialize(new WsPingMsg("ping"), LobbyWsJson.Default.WsPingMsg),
             JsonSerializer.Serialize(new { type = "ping" }, LegacyDefault),

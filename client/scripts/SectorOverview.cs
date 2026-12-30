@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
@@ -8,8 +9,8 @@ using StellarAllegiance.Ui;
 // All sector entities (ships, bases, asteroids, alephs) are already real 3D
 // nodes under WorldRenderer, made Visible only for the local sector, so a second
 // camera pointed at the sector renders the whole thing for free — this script
-// owns nothing but the camera, a blue reference grid on the Y=0 plane, and the
-// orbit/pan/zoom state. While the overview is open `Active` is true, and the
+// owns nothing but the camera, a reference grid on the Y=0 plane, the order bar and
+// the orbit/pan/zoom state. While the overview is open `Active` is true, and the
 // flight pollers (ShipController, TargetMarkers) go neutral / hide so the keys
 // are free and the ship coasts. F3 toggles it.
 //
@@ -71,24 +72,26 @@ public partial class SectorOverview : Node3D
     private const float MinDist = 40f; // closest dolly (fully zoomed in)
     private const float ZoomStep = 1.12f; // wheel / +- multiplicative zoom
 
-    private static readonly Color GridColor = new(0.25f, 0.55f, 1f, 0.35f);
-    private static readonly Color AxisColor = new(0.45f, 0.75f, 1f, 0.6f);
-    private static readonly Color BoundaryColor = new(0.5f, 0.8f, 1f, 0.85f);
-
-    // Altitude stems: a warm yellow that reads against the cool blue grid.
-    private static readonly Color StemColor = new(1f, 0.85f, 0.2f, 0.7f);
+    // Pale, so that only what is on the map has a color.
+    private static readonly Color GridColor = new(0.745f, 0.83f, 0.92f);
+    private const float StemAlpha = 0.45f; // of the altitude stems, in the color of the ship's or station's side
     private const float StemFootTick = 6f; // half-length of the cross drawn where a stem meets the plane
 
     private WorldRenderer _world = null!;
     private Camera3D _chaseCam = null!;
     private Camera3D _cam = null!;
     private MeshInstance3D _grid = null!;
-    private MeshInstance3D _stems = null!; // yellow altitude lines, entity -> grid plane
+    private MeshInstance3D _stems = null!; // altitude lines, entity -> grid plane
     private ImmediateMesh _stemMesh = null!; // rebuilt each frame from live entity positions
-    private readonly System.Collections.Generic.List<Vector3> _stemPoints = new();
+    private readonly System.Collections.Generic.List<(Vector3 Pos, int Team)> _stemPoints = new();
     private CanvasLayer _hudLayer = null!;
-    private Label _hint = null!;
-    private Label _sectorName = null!; // viewed sector's name (WorldRenderer.SectorName); hidden when blank
+    private Control _screen = null!; // everything that stands around the map
+    private Label _sectorName = null!; // the viewed sector's
+    private OrderBar _bar = null!;
+    private MapReadout _readout = null!;
+    private MapWords _words = null!;
+    private Vector2 _mouse;
+    private double _untilWords; // seconds to the next look at what the mouse is on
     private Minimap? _minimap; // resolved lazily; clicking its nodes retargets the view
     private ShipController? _shipController; // resolved lazily; F3 right-click engages autopilot through it
     private GameNetClient? _net; // resolved lazily; F3 right-click orders a selected friendly ship through it
@@ -110,7 +113,7 @@ public partial class SectorOverview : Node3D
 
     // A CONSTRUCTOR or MINER subject → the rock id it was ordered to (build a base on / mine).
     // Recorded when a rock order is SENT (client-side intent, like _orderedPoints, and mutually
-    // exclusive with it), and drawn as a yellow "BUILD" (constructor) or "MINE" (miner) waypoint
+    // exclusive with it), and drawn as a yellow "Build" (constructor) or "Mine" (miner) waypoint
     // pointing from the drone to that rock while it's selected. Dropped once the order is fulfilled —
     // construction begins (IsRockUnderConstruction) or the miner's beam lands on the ordered rock
     // (IsMinerHarvesting) — or the subject/rock is gone.
@@ -133,6 +136,8 @@ public partial class SectorOverview : Node3D
     private Vector2 _leftPressPos,
         _rightPressPos;
     private bool _leftMinimap; // the left press landed on the minimap → no target pick on release
+    private bool _leftDown,
+        _rightDown; // pressed on the map itself, not on a panel over it
     private bool _leftShift; // shift held at the left press (flight: box-add / toggle vs replace)
 
     private Vector3 _target; // orbit focus point
@@ -188,40 +193,11 @@ public partial class SectorOverview : Node3D
         _hudLayer = new CanvasLayer { Name = "OverviewHud", Layer = 2 };
         AddChild(_hudLayer);
 
-        _sectorName = UiKit.MakeLabel("", UiKit.TextStyle.Title, DesignTokens.TextHi);
-        _sectorName.Visible = false;
-        _sectorName.HorizontalAlignment = HorizontalAlignment.Center;
-        _sectorName.AnchorRight = 1f;
-        _sectorName.OffsetTop = 14f;
-        _hudLayer.AddChild(_sectorName);
+        BuildScreen();
 
-        _hint = new Label
-        {
-            Visible = false,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            // Beside the sector network in the corner, in as many lines as it takes, and above the arrows at the edge.
-            OffsetLeft = HudLayout.Side + HudLayout.MapWidth + 60f,
-            OffsetRight = -HudLayout.Side,
-            OffsetTop = -146f,
-            OffsetBottom = -40f,
-            Text =
-                "Click or drag to select, with Shift to add · Right-click to order or engage · Right-drag, arrows or two fingers to orbit · Shift-drag, middle-drag or Shift and two fingers to pan · Wheel to zoom · F3 to close",
-        };
-        _hint.AddThemeFontOverride("font", UiFonts.Hud);
-        _hint.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
-        _hint.AddThemeColorOverride("font_color", DesignTokens.HudDim);
-        _hint.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
-        _hint.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
-        _hudLayer.AddChild(_hint);
-
-        // Selection brackets: a passive full-rect overlay whose Draw callback paints four corner
-        // brackets at the selected entity's reprojected screen position (no custom Control class —
-        // the Draw signal keeps this file free of extra Godot script types).
+        // The marks: a passive full-rect overlay whose Draw callback paints them at the reprojected
+        // screen positions (no custom Control class — the Draw signal keeps this file free of extra
+        // Godot script types).
         _selMarker = new Control
         {
             Name = "SelectionMarker",
@@ -244,59 +220,192 @@ public partial class SectorOverview : Node3D
         _hudLayer.AddChild(_selBox);
     }
 
+    // The map's name, the panels at the left edge and the order bar. Where they go: HudLayout has the corners.
+    private void BuildScreen()
+    {
+        var defs = GetNode<DefRegistry>("../DefRegistry");
+        _net = GetNode<GameNetClient>("../GameNetClient");
+        _words = new MapWords(_world, _net, defs);
+
+        _screen = new Control { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _screen.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        UiTheme.Apply(_screen);
+        _hudLayer.AddChild(_screen);
+
+        var name = new VBoxContainer
+        {
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            GrowHorizontal = Control.GrowDirection.Begin,
+            OffsetRight = -HudLayout.Side,
+            OffsetTop = HudLayout.Top - 8f,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        name.AddThemeConstantOverride("separation", 0);
+        _sectorName = UiKit.MakeLabel("", UiKit.TextStyle.Title);
+        foreach (var label in new[] { UiKit.MakeLabel("Command map", UiKit.TextStyle.Caption), _sectorName })
+        {
+            label.HorizontalAlignment = HorizontalAlignment.Right;
+            name.AddChild(label);
+        }
+        _screen.AddChild(name);
+
+        _readout = new MapReadout { Position = new Vector2(HudLayout.Side, HudLayout.Top + HudLayout.TopTextHeight + 40f) };
+        _screen.AddChild(_readout);
+
+        _bar = new OrderBar
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 1f,
+            AnchorBottom = 1f,
+            OffsetBottom = -36f, // above the arrows at the edge
+            OffsetTop = -36f,
+            GrowHorizontal = Control.GrowDirection.Both,
+            GrowVertical = Control.GrowDirection.Begin,
+        };
+        _bar.Picked += PickShips;
+        _bar.Released += ReleaseShips;
+        _screen.AddChild(_bar);
+    }
+
+    private void PickShips(OrderBar.Pick pick)
+    {
+        _selection.Clear();
+        if (pick == OrderBar.Pick.Me && _world.Ships.LocalShip is { } own)
+            _selection.Add(own.ShipId);
+        else if (pick is OrderBar.Pick.Sector or OrderBar.Pick.Team)
+            foreach (var ship in pick == OrderBar.Pick.Team ? _world.Ships.Teammates() : _world.Ships.FriendlyShips())
+                if (!ship.IsPod)
+                    _selection.Add(ship.ShipId);
+        _untilWords = 0;
+    }
+
+    // An AI ship goes back to its own judgment, a pilot is told to disregard the order.
+    private void ReleaseShips()
+    {
+        foreach (ulong subject in CommandableSelection())
+            SendAndSupersede(subject, targetKind: 255, targetId: 0, sector: 0, pos: Vector3.Zero);
+        _bar.ShowSent("", "Orders cancelled");
+    }
+
+    // What the panels and the bar say. A few times a second: looking what the mouse is on goes through every rock.
+    private void UpdateWords(double delta)
+    {
+        _untilWords -= delta;
+        if (_untilWords > 0)
+            return;
+        _untilWords = 0.1;
+
+        MapReadout.Panel? ship = _words.OurShip(),
+            target = _words.OurTarget();
+        _readout.SetPanels([.. new[] { ship, target }.OfType<MapReadout.Panel>()]);
+        _readout.Visible = !SidePanel.CoversLeft;
+
+        var own = _world.Ships.LocalShip;
+        var subjects = CommandableSelection();
+        _bar.SetShips(
+            own != null,
+            _world.Ships.FriendlyShips().Count(s => !s.IsPod),
+            _world.Ships.Teammates().Count(s => !s.IsPod),
+            _selection.Count > 0,
+            subjects.Count > 0
+        );
+        if (subjects.Count == 0 && own == null)
+        {
+            _bar.SetOrder("", "Click a ship to pick who gets the next order", refused: false);
+            return;
+        }
+        MapAim aim = _bar.Covers(_mouse) || SidePanel.HasMouse ? default : AimAt(_cam, _mouse);
+        var (who, what, refused) = OrderAt(subjects, aim);
+        _bar.SetOrder(
+            who,
+            what.Length == 0 ? "Right-click where to go or what to go for"
+                : refused ? what
+                : $"Right-click: {what}",
+            refused
+        );
+    }
+
+    private (string Who, string What, bool Refused) OrderAt(
+        System.Collections.Generic.List<ulong> subjects,
+        in MapAim aim
+    ) =>
+        _words.Order(
+            subjects,
+            _world.Ships.LocalShip is { } own && _selection.Contains(own.ShipId),
+            aim,
+            aim.Sector is { } sector && Pilot?.CanRipcordTo(sector) == true
+        );
+
+    private ShipController? Pilot => _shipController ??= GetNodeOrNull<ShipController>("../ShipController");
+
+    // What a right-click at `point` is about. A ship that is picked itself is only a place: with the picked ones close
+    // together on a shared waypoint, the next click there would otherwise mean one of them.
+    private MapAim AimAt(Camera3D cam, Vector2 point)
+    {
+        if (Minimap?.TryClickSector(point, out uint sector) == true)
+            return new(Sector: sector);
+        if (TryPickEntity(cam, point, out ulong id) && id != _world.Ships.LocalShip?.ShipId && !_selection.Contains(id))
+            return new(Entity: id);
+        if (GateAt(cam, point) != null)
+            return new(Gate: true, Place: true);
+        return new(Place: TryGridPoint(cam, point, out _));
+    }
+
+    private Minimap? Minimap => _minimap ??= GetNodeOrNull<Minimap>("../Hud/Minimap");
+
     private void DrawSelectionMarker()
     {
-        const float half = 26f,
-            arm = 10f,
-            w = 2f;
+        const float half = 13f; // around the icon, clear of the name under it
         foreach (var (c, col) in _selMarkerDraws)
-        foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) })
-        {
-            var corner = c + new Vector2(sx * half, sy * half);
-            _selMarker.DrawLine(corner, corner + new Vector2(-sx * arm, 0f), col, w);
-            _selMarker.DrawLine(corner, corner + new Vector2(0f, -sy * arm), col, w);
-        }
+            UiDraw.Frame(
+                _selMarker,
+                new Rect2((c - new Vector2(half, half)).Round(), new Vector2(half, half) * 2f),
+                new Color(col, 0.85f)
+            );
 
-        // Ordered-destination glyphs: the SAME hollow diamond + center dot + tag the waypoint
-        // uses (TargetMarkers.DrawWaypoint), recolored commander-gold with a CMD tag, plus a faint
-        // leader line from the unit so multi-unit orders read as "who goes where".
+        // Where they were told to go: the same hollow diamond as our own waypoint
+        // (TargetMarkers.DrawWaypoint) in amber, and a dashed line from the ship, so that several
+        // orders read as "who goes where".
         const float r = 10.4f; // like TargetMarkers' waypoint: IconSize (9) * 1.15
-        Color gold = DesignTokens.CmdrGold;
+        Color amber = DesignTokens.Warn;
         foreach (var (ship, point, line, glyph) in _orderMarkerDraws)
         {
             if (line)
-                _selMarker.DrawLine(ship, point, new Color(gold, 0.35f), 1f);
+                Leader(ship, point);
             // Own-ship waypoint entries draw the leader line only: their destination is already
-            // marked by the cyan waypoint diamond (TargetMarkers.DrawWaypoint).
+            // marked by the pale waypoint diamond (TargetMarkers.DrawWaypoint).
             if (!glyph)
                 continue;
-            UiDraw.HollowDiamondMarker(_selMarker, point, r, gold, "CMD", UiFonts.Mono, 9);
+            UiDraw.HollowDiamondMarker(_selMarker, point, r, amber, "Order", UiFonts.Regular, HudDraw.TagSize);
         }
 
-        // Yellow rock-order waypoints for selected constructors/miners: a diamond + "BUILD"/"MINE" tag
+        // The rocks selected constructors and miners are sent to: a diamond + "Build"/"Mine" tag
         // over the rock when it's on screen, or an edge arrow pointing the way when it's off-screen /
         // behind — the same on-screen/edge treatment the flight-HUD nav waypoint uses. A faint leader
         // line ties it back to the drone whenever the drone is itself drawable.
         Vector2 vp = _selMarker.Size;
         var rockOnScreen = new Rect2(Vector2.Zero, vp).Grow(-RockEdgeMargin);
-        Color yellow = DesignTokens.CmdrGold;
         foreach (var (ship, rock, shipOn, rockBehind, build) in _rockMarkerDraws)
         {
             if (!rockBehind && rockOnScreen.HasPoint(rock))
             {
                 if (shipOn)
-                    _selMarker.DrawLine(ship, rock, new Color(yellow, 0.35f), 1f);
-                string mtag = build ? "BUILD" : "MINE";
-                UiDraw.HollowDiamondMarker(_selMarker, rock, r, yellow, mtag, UiFonts.Mono, 9);
+                    Leader(ship, rock);
+                string mtag = build ? "Build" : "Mine";
+                UiDraw.HollowDiamondMarker(_selMarker, rock, r, amber, mtag, UiFonts.Regular, HudDraw.TagSize);
             }
             else
             {
                 (Vector2 edge, Vector2 dir) = UiDraw.ClampToEdge(rock, vp, RockEdgeMargin);
                 if (shipOn)
-                    _selMarker.DrawLine(ship, edge, new Color(yellow, 0.3f), 1f);
-                UiDraw.DrawEdgeArrow(_selMarker, edge, dir, RockArrowSize, yellow);
+                    Leader(ship, edge);
+                UiDraw.DrawEdgeArrow(_selMarker, edge, dir, RockArrowSize, amber);
             }
         }
+
+        void Leader(Vector2 from, Vector2 to) => _selMarker.DrawDashedLine(from, to, new Color(amber, 0.45f), 1f, 6f);
     }
 
     private const float RockEdgeMargin = RockArrowSize; // of the off-screen rock-order arrow: its tip touches the viewport edge
@@ -305,19 +414,11 @@ public partial class SectorOverview : Node3D
     private void DrawSelectionBox()
     {
         var rect = new Rect2(_leftPressPos, _boxEnd - _leftPressPos).Abs();
-        Color col = DesignTokens.CmdrGold;
-        _selBox.DrawRect(rect, new Color(col, 0.08f));
-        _selBox.DrawRect(rect, col, filled: false, width: 1.5f);
+        _selBox.DrawRect(rect, new Color(DesignTokens.TextHi, 0.05f));
+        UiDraw.Frame(_selBox, rect, new Color(DesignTokens.TextHi, 0.6f));
     }
 
-    // Refresh the viewed-sector name label; hidden entirely when the sector has no name
-    // (e.g. a server that predates per-sector names).
-    private void UpdateSectorNameLabel()
-    {
-        string name = _world.SectorName(_world.ViewSector);
-        _sectorName.Text = name;
-        _sectorName.Visible = Active && !string.IsNullOrEmpty(name);
-    }
+    private void UpdateSectorNameLabel() => _sectorName.Text = _world.SectorName(_world.ViewSector);
 
     public override void _Process(double delta)
     {
@@ -326,8 +427,8 @@ public partial class SectorOverview : Node3D
         if (EscapeMenu.Active)
             return;
 
-        // F3 edge-detect (polled; F3 isn't used by flight input so no conflict).
-        bool f3 = Input.IsPhysicalKeyPressed(Key.F3);
+        // Polled, and by its edge.
+        bool f3 = !InputGate.Typing(this) && !SettingsDialog.Active && Input.IsActionPressed(InputNames.ScreenMap);
         if (MatchFinale.Active)
         {
             if (Active)
@@ -340,8 +441,8 @@ public partial class SectorOverview : Node3D
         if (!Active)
         {
             // Cursor-free flight (Esc released the cursor): the same selection machinery runs, but
-            // reprojected through the flight CHASE camera so box-selected units get their gold
-            // brackets on the HUD. When the cursor is re-captured / a modal takes over, hide the
+            // reprojected through the flight CHASE camera so box-selected units get their
+            // frames on the HUD. When the cursor is re-captured / a modal takes over, hide the
             // markers (the transient group is collapsed on re-capture — see RecaptureFromFlight).
             if (FlightCommandContext)
                 UpdateSelectionMarker(_chaseCam);
@@ -367,11 +468,12 @@ public partial class SectorOverview : Node3D
         UpdateGridLod();
         RebuildStems();
         UpdateSelectionMarker(_cam);
+        UpdateWords(delta);
     }
 
-    // Revalidate the selection each frame and reproject a bracket marker over each entity. Gold =
+    // Revalidate the selection each frame and reproject a frame around each entity. Bright =
     // a friendly ship, ours included (a right-click commands teammates, or engages our own
-    // autopilot); chrome cyan = anything else (informational selection). Friendly SHIPS stay
+    // autopilot); dim = anything else (informational selection). Friendly SHIPS stay
     // selected while the commander views OTHER
     // sectors (that's how cross-sector orders are issued: select, view a sector, right-click) —
     // they just don't draw until their sector is on screen. Only genuinely-despawned ships and
@@ -424,8 +526,8 @@ public partial class SectorOverview : Node3D
                         true
                     )
                 );
-            // Own ship: its F3 waypoint is the analog of a commander goto — draw the SAME gold
-            // leader line to it (the cyan waypoint diamond already marks the endpoint, so no glyph).
+            // Own ship: its F3 waypoint is the analog of a commander goto — draw the SAME
+            // leader line to it (the pale waypoint diamond already marks the endpoint, so no glyph).
             else if (
                 id == ownId
                 && ownId != 0
@@ -463,7 +565,7 @@ public partial class SectorOverview : Node3D
             }
             if (!shipDrawable)
                 continue; // still selected, just not drawable this frame
-            _selMarkerDraws.Add((cam.UnprojectPosition(pos), commandable ? DesignTokens.CmdrGold : DesignTokens.TeamAccent));
+            _selMarkerDraws.Add((cam.UnprojectPosition(pos), commandable ? DesignTokens.TextHi : DesignTokens.Text2));
         }
         _selMarker.Visible = _selMarkerDraws.Count > 0 || _orderMarkerDraws.Count > 0 || _rockMarkerDraws.Count > 0;
         if (_selMarker.Visible)
@@ -602,7 +704,7 @@ public partial class SectorOverview : Node3D
         return false;
     }
 
-    // Rebuild the yellow altitude stems from the live entity positions. One vertical line
+    // Rebuild the altitude stems from the live entity positions. One vertical line
     // per ship/base from its world position to its foot on the grid plane (Y = sector
     // center Y), plus a small cross at the foot so the base point reads where it meets the
     // plane. Matches the set of entities the HUD indicators mark (ships + bases); asteroids
@@ -611,13 +713,13 @@ public partial class SectorOverview : Node3D
     {
         _stemPoints.Clear();
         if (TryLocalShip(out _, out var localPos))
-            _stemPoints.Add(localPos);
+            _stemPoints.Add((localPos, _world.Ships.LocalShip!.Team));
         foreach (var s in _world.Ships.FriendlyShips())
-            _stemPoints.Add(s.GlobalPosition);
+            _stemPoints.Add((s.GlobalPosition, s.Team));
         foreach (var s in _world.Ships.EnemyShips())
-            _stemPoints.Add(s.GlobalPosition);
-        foreach (var (pos, _, _, _) in _world.Bases.Visible())
-            _stemPoints.Add(pos);
+            _stemPoints.Add((s.GlobalPosition, s.Team));
+        foreach (var (pos, team, _, _) in _world.Bases.Visible())
+            _stemPoints.Add((pos, team));
 
         // ClearSurfaces then SurfaceEnd with zero verts logs an error, so bail when empty.
         _stemMesh.ClearSurfaces();
@@ -626,21 +728,22 @@ public partial class SectorOverview : Node3D
 
         float planeY = _world.ViewSectorCenter.Y;
         _stemMesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
-        foreach (var p in _stemPoints)
+        foreach (var (p, team) in _stemPoints)
         {
+            var color = new Color(DesignTokens.Faction(team), StemAlpha);
             var foot = new Vector3(p.X, planeY, p.Z);
-            StemLine(p, foot);
-            StemLine(foot + new Vector3(-StemFootTick, 0f, 0f), foot + new Vector3(StemFootTick, 0f, 0f));
-            StemLine(foot + new Vector3(0f, 0f, -StemFootTick), foot + new Vector3(0f, 0f, StemFootTick));
+            StemLine(p, foot, color);
+            StemLine(foot + new Vector3(-StemFootTick, 0f, 0f), foot + new Vector3(StemFootTick, 0f, 0f), color);
+            StemLine(foot + new Vector3(0f, 0f, -StemFootTick), foot + new Vector3(0f, 0f, StemFootTick), color);
         }
         _stemMesh.SurfaceEnd();
     }
 
-    private void StemLine(Vector3 a, Vector3 b)
+    private void StemLine(Vector3 a, Vector3 b, Color color)
     {
-        _stemMesh.SurfaceSetColor(StemColor);
+        _stemMesh.SurfaceSetColor(color);
         _stemMesh.SurfaceAddVertex(a);
-        _stemMesh.SurfaceSetColor(StemColor);
+        _stemMesh.SurfaceSetColor(color);
         _stemMesh.SurfaceAddVertex(b);
     }
 
@@ -664,7 +767,7 @@ public partial class SectorOverview : Node3D
             Open();
     }
 
-    // Open the sector map from outside the F3 poll (e.g. the docked shell's MAP button). No-op if
+    // Open the sector map from outside the F3 poll (e.g. the docked shell's Map button). No-op if
     // it's already up or there's no sector data yet — same guards as the F3 toggle / Open().
     public static void RequestOpen()
     {
@@ -700,7 +803,8 @@ public partial class SectorOverview : Node3D
         Active = true;
         _grid.Visible = true;
         _stems.Visible = true;
-        _hint.Visible = true;
+        _screen.Visible = true;
+        _untilWords = 0;
         _cam.Current = true;
         Input.MouseMode = Input.MouseModeEnum.Visible; // free the cursor for dragging
         PlaceCamera();
@@ -715,9 +819,8 @@ public partial class SectorOverview : Node3D
         _selBox.Visible = false;
         _grid.Visible = false;
         _stems.Visible = false;
-        _hint.Visible = false;
-        _sectorName.Visible = false;
-        _orbitDrag = _panDrag = _boxSelecting = _boxDragging = false;
+        _screen.Visible = false;
+        _orbitDrag = _panDrag = _boxSelecting = _boxDragging = _leftDown = _rightDown = false;
         _world.SetViewSector(null); // restore the local-sector view for normal flight
         _chaseCam.Current = true;
         // Recapture for mouse-look if we're back to flying; ShipController otherwise
@@ -762,6 +865,15 @@ public partial class SectorOverview : Node3D
     {
         if (EscapeMenu.Active)
             return;
+        if (@event is InputEventMouse mouse)
+            _mouse = mouse.Position;
+        if (
+            (SidePanel.HasMouse || _bar.Covers(_mouse))
+            && @event is InputEventMouseButton { Pressed: true } or InputEventGesture
+        )
+            return;
+        if (SidePanel.Shown && @event is InputEventKey { Keycode: Key.Escape })
+            return; // closes the panel
 
         // Not in the F3 map: with the cursor freed (Esc, but no escape menu) the same select/command
         // gestures run in the cockpit — left-drag box-select, shift-click toggle, right-click order —
@@ -800,6 +912,7 @@ public partial class SectorOverview : Node3D
                     case MouseButton.Left:
                         if (mb.Pressed)
                         {
+                            _leftDown = true;
                             _leftPressPos = mb.Position;
                             // A click on the minimap retargets the view sector instead of orbiting /
                             // picking; flag it so the release doesn't also pick a target.
@@ -811,9 +924,9 @@ public partial class SectorOverview : Node3D
                             _boxSelecting = !_leftMinimap && !mb.ShiftPressed;
                             _boxEnd = mb.Position;
                         }
-                        else
+                        else if (_leftDown)
                         {
-                            _panDrag = false;
+                            _leftDown = _panDrag = false;
                             bool wasBox = _boxDragging;
                             _boxSelecting = _boxDragging = false;
                             _selBox.Visible = false;
@@ -834,9 +947,13 @@ public partial class SectorOverview : Node3D
                         _orbitDrag = mb.Pressed;
                         if (mb.Pressed)
                             _rightPressPos = mb.Position;
-                        else if ((mb.Position - _rightPressPos).Length() < ClickMovePx)
+                        else if (_rightDown && (mb.Position - _rightPressPos).Length() < ClickMovePx)
+                        {
                             // RIGHT click (not an orbit drag): same resolution as left, then engage.
+                            SaySent(mb.Position);
                             HandleMapClick(_cam, mb.Position, engage: true);
+                        }
+                        _rightDown = mb.Pressed;
                         break;
                 }
                 break;
@@ -875,11 +992,21 @@ public partial class SectorOverview : Node3D
         }
     }
 
+    // The order a right-click there is about to give, in the bar. An order the ships would refuse stays a warning.
+    private void SaySent(Vector2 point)
+    {
+        var subjects = CommandableSelection();
+        if (subjects.Count == 0 && _world.Ships.LocalShip == null)
+            return;
+        var (who, what, refused) = OrderAt(subjects, AimAt(_cam, point));
+        if (!refused && what.Length > 0)
+            _bar.ShowSent(who, char.ToUpperInvariant(what[0]) + what[1..]);
+    }
+
     // If the point falls on a minimap sector node, switch the overview to that sector.
     private bool TryMinimapClick(Vector2 point)
     {
-        _minimap ??= GetNodeOrNull<Minimap>("../Hud/Minimap");
-        if (_minimap != null && _minimap.TryClickSector(point, out uint sector))
+        if (Minimap?.TryClickSector(point, out uint sector) == true)
         {
             SwitchView(sector);
             return true;
@@ -933,8 +1060,7 @@ public partial class SectorOverview : Node3D
         // Minimap precedence (covers the right-click path; left already gated on press).
         // LEFT click on a sector node views it; RIGHT click sends units there — see IssueSectorOrder
         // for the teammate SECTOR order / own-ship autopilot split.
-        _minimap ??= GetNodeOrNull<Minimap>("../Hud/Minimap");
-        if (_minimap != null && _minimap.TryClickSector(point, out uint mapSector))
+        if (Minimap?.TryClickSector(point, out uint mapSector) == true)
         {
             if (engage && IssueSectorOrder(mapSector, ownId))
                 return;
@@ -1056,7 +1182,7 @@ public partial class SectorOverview : Node3D
             foreach (ulong subject in subjects)
             {
                 // A rock order on a constructor ("build here") or miner ("mine here"): remember the
-                // rock so a yellow BUILD/MINE waypoint points the way while it's selected. Any other
+                // rock so a yellow Build/Mine waypoint points the way while it's selected. Any other
                 // entity target (or other subject type) clears the rock intent.
                 ulong? rock =
                     kind == 2 && _world.Ships.FriendlyShipById(subject) is { IsConstructor: true } or { IsMiner: true }
@@ -1290,11 +1416,7 @@ public partial class SectorOverview : Node3D
     }
 
     // Whether a screen point falls on a minimap sector node (used to keep left gestures off it).
-    private bool MinimapHit(Vector2 point)
-    {
-        _minimap ??= GetNodeOrNull<Minimap>("../Hud/Minimap");
-        return _minimap != null && _minimap.TryClickSector(point, out _);
-    }
+    private bool MinimapHit(Vector2 point) => Minimap?.TryClickSector(point, out _) == true;
 
     // Box select: replace the selection with every friendly ship (INCLUDING our own) whose screen
     // position falls inside the drag rectangle (empty box = clear, matching click-away). The own
@@ -1443,7 +1565,7 @@ public partial class SectorOverview : Node3D
         _target = anchor + (_target - anchor) * eff;
     }
 
-    // Blue reference grid on the Y=0 plane. A single quad spanning the sector,
+    // Reference grid on the Y=0 plane. A single quad spanning the sector,
     // shaded so the fragment shader can (a) clip to the circular sector boundary
     // with discard, and (b) fade finer sub-grids in/out by zoom via screen-space
     // derivatives — both impossible with static line geometry.
@@ -1467,8 +1589,6 @@ public partial class SectorOverview : Node3D
         mat.SetShaderParameter("cell_mid", GridCell);
         mat.SetShaderParameter("cell_coarse", GridCell * 5f);
         mat.SetShaderParameter("grid_color", GridColor);
-        mat.SetShaderParameter("axis_color", AxisColor);
-        mat.SetShaderParameter("boundary_color", BoundaryColor);
     }
 
     // Ground-plane grid shader. Lines are kept ~1px via fwidth (so they don't
@@ -1485,9 +1605,7 @@ uniform float radius = 1000.0;
 uniform float cell_fine = 40.0;
 uniform float cell_mid = 200.0;
 uniform float cell_coarse = 1000.0;
-uniform vec4 grid_color : source_color = vec4(0.25, 0.55, 1.0, 0.35);
-uniform vec4 axis_color : source_color = vec4(0.45, 0.75, 1.0, 0.6);
-uniform vec4 boundary_color : source_color = vec4(0.5, 0.8, 1.0, 0.85);
+uniform vec4 grid_color : source_color = vec4(0.745, 0.83, 0.92, 1.0);
 // World units per screen pixel for the current zoom (set from camera distance,
 // not per-fragment), so the sub-grid LOD depends only on zoom — uniform across
 // the whole plane, no fading toward the far side of the sector.
@@ -1522,9 +1640,9 @@ void fragment() {
 	float mid_fade = smoothstep(10.0, 35.0, cell_mid / lod_pw);
 	float fine_fade = smoothstep(10.0, 35.0, cell_fine / lod_pw);
 
-	float gc = grid_line(p, cell_coarse) * 0.55;
-	float gm = grid_line(p, cell_mid) * 0.40 * mid_fade;
-	float gf = grid_line(p, cell_fine) * 0.28 * fine_fade;
+	float gc = grid_line(p, cell_coarse) * 0.20;
+	float gm = grid_line(p, cell_mid) * 0.075 * mid_fade;
+	float gf = grid_line(p, cell_fine) * 0.03 * fine_fade;
 	float grid = max(gc, max(gm, gf));
 
 	// Center axes (lines through x=0 and z=0), 1px in screen space.
@@ -1532,15 +1650,21 @@ void fragment() {
 	float axis = 1.0 - clamp(min(ap.x, ap.y), 0.0, 1.0);
 
 	float inside = 1.0 - smoothstep(radius - dd, radius + dd, d);
-	vec3 col = mix(grid_color.rgb, axis_color.rgb, axis);
-	float alpha = max(grid, axis * 0.7) * inside;
+	float alpha = max(grid, axis * 0.32) * inside;
 
 	// Boundary ring, 1px in screen space, kept full across the rim (not clipped like the grid).
 	float ring = 1.0 - clamp(abs(d - radius) / dd, 0.0, 1.0);
-	col = mix(col, boundary_color.rgb, ring);
-	alpha = max(alpha, ring * 0.9);
+	alpha = max(alpha, ring * 0.55);
 
-	ALBEDO = col;
+	// Marks along the inside of the rim every 10 degrees, longer ones every 30.
+	float deg = degrees(atan(p.x, -p.y));
+	float to10 = abs(fract(deg / 10.0 - 0.5) - 0.5) * 10.0;
+	float to30 = abs(fract(deg / 30.0 - 0.5) - 0.5) * 30.0;
+	float reach = radius * (to30 < 2.0 ? 0.03 : 0.015);
+	float mark = 1.0 - clamp(radians(to10) * d / pw, 0.0, 1.0);
+	alpha = max(alpha, mark * step(radius - reach, d) * inside * 0.55);
+
+	ALBEDO = grid_color.rgb;
 	ALPHA = alpha;
 }
 ";

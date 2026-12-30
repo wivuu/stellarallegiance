@@ -325,8 +325,25 @@ namespace StellarAllegiance.Net
         // snapshot ship back to this pilot for the in-world nameplate.
         public readonly ulong ShipId;
 
-        public LobbyPlayer(int id, string name, byte team, bool ready, bool hasShip, ulong shipId)
+        public readonly int PingMs; // round trip; 0 = not measured yet
+        public readonly bool Away; // no key, mouse or stick for a while
+        public readonly int? LadderPoints; // null = joined without an account
+
+        public LobbyPlayer(
+            int id,
+            string name,
+            byte team,
+            bool ready,
+            bool hasShip,
+            ulong shipId,
+            int pingMs = 0,
+            bool away = false,
+            int? ladderPoints = null
+        )
         {
+            PingMs = pingMs;
+            Away = away;
+            LadderPoints = ladderPoints;
             Id = id;
             Name = name;
             Team = team;
@@ -336,16 +353,14 @@ namespace StellarAllegiance.Net
         }
     }
 
-    // One available map, decoded from MsgMapList (sent once after Defs). The in-game lobby's sector
-    // pane + map picker render from these. Layout is prebuilt (thumbnail-ready) at decode time so the
-    // UI just calls SectorMapPreview.SetMap.
+    // One available map, decoded from MsgMapList (sent once after Defs). Layout is what a StarChart draws.
     public sealed record MapInfo(
         string Name,
         string Mode,
         string SizeLabel,
         string SectorLabel,
         int GarrisonCount,
-        StellarAllegiance.Ui.SectorMapPreview.MapModel Layout
+        StellarAllegiance.Ui.ChartMap Layout
     );
 
     // The server's standing notice (MsgServerNotice, v43). Today: "a newer release is staged and this

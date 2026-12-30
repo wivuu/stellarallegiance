@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -7,7 +8,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  LoadoutPreview.cs — HANGAR 3D SHIP VIEWER (SubViewport-in-UI)
+//  LoadoutPreview.cs — Hangar 3D SHIP VIEWER (SubViewport-in-UI)
 //
 //  A self-contained 3D viewer for the loadout screen: its own SubViewport WORLD (the
 //  main scene's environment/lights don't reach it and its contents never leak into the
@@ -45,9 +46,20 @@ public partial class LoadoutPreview : SubViewportContainer
 
     // One pickable/markable mount on the current model. Assignable = a mount this screen edits or
     // claims (weapon slots in the hangar, turret stations always); the rest render as dim inert dots.
-    public readonly record struct Mount(HardpointDef Hp, Vector3 LocalPos, bool Assignable)
+    public readonly record struct Mount(HardpointDef Hp, Vector3 LocalPos, bool Assignable, string Tag)
     {
         public MountKey Key => new(Hp.Kind, Hp.Index);
+    }
+
+    // What the hangar calls a weapon mount: G1, G2 … for the guns and M1, M2 … for the missiles, each in the hull's order.
+    public static string TagOf(IEnumerable<HardpointDef> hull, HardpointDef mount)
+    {
+        bool missiles = mount.Mount == WeaponMountKind.Missile;
+        int before = hull.Where(IsSlot).TakeWhile(hp => hp.Index != mount.Index).Count(hp => IsMissiles(hp) == missiles);
+        return $"{(missiles ? 'M' : 'G')}{before + 1}";
+
+        static bool IsSlot(HardpointDef hp) => hp.Kind == HardpointKind.Weapon && hp.Mount != WeaponMountKind.NonMountable;
+        static bool IsMissiles(HardpointDef hp) => hp.Mount == WeaponMountKind.Missile;
     }
 
     private const float Fov = 40f;
@@ -59,6 +71,7 @@ public partial class LoadoutPreview : SubViewportContainer
     private const float IdleSpinRate = 8f; // deg/s
     private const float ClickSlop = 6f; // px of drag under which a release is a click
     private const float RoomFov = 37.3f;
+    private const float RoomShipLine = 0.55f; // where the ship stands in the room's picture, as a part of its height
     private const float RoomWidest = 21f / 9f; // on a wider screen the camera would see past the room's front edge
     private const float ZoomNotch = 0.2f; // of the way from the far view of the hangar to the near one
     private const float ZoomEase = 4.5f; // per second
@@ -70,6 +83,8 @@ public partial class LoadoutPreview : SubViewportContainer
 
     private SubViewport _viewport = null!;
     private Camera3D _cam = null!;
+    private float _halfHeight; // of the picture, one unit in front of the camera
+    private float _lift; // of the picture, as a part of its height
     private Node3D? _model;
     private (byte Class, bool TurretsOnly)? _shown;
 
@@ -354,7 +369,7 @@ public partial class LoadoutPreview : SubViewportContainer
     }
 
     // The sub-world needs its own lighting: cool ambient so the dark side stays
-    // readable, a warm key from camera-left, and a cyan rim from behind for the
+    // readable, a warm key from camera-left, and an accent rim from behind for the
     // hologram-bay read. PartPicture uses the same.
     internal static Godot.Environment Ambient() =>
         new()
@@ -370,7 +385,7 @@ public partial class LoadoutPreview : SubViewportContainer
         key.RotationDegrees = new Vector3(-35f, 40f, 0f);
         world.AddChild(key);
 
-        var rim = new DirectionalLight3D { LightColor = DesignTokens.TeamAccentBase, LightEnergy = 0.5f };
+        var rim = new DirectionalLight3D { LightColor = DesignTokens.Accent, LightEnergy = 0.5f };
         rim.RotationDegrees = new Vector3(20f, 200f, 0f);
         world.AddChild(rim);
     }
@@ -475,7 +490,7 @@ public partial class LoadoutPreview : SubViewportContainer
             Node3D? marker = _model.GetNodeOrNull<Node3D>($"HP_{hp.Kind}_{hp.Index}");
             Vector3 pos = marker?.Position ?? new Vector3(hp.OffX, hp.OffY, hp.OffZ);
             bool assignable = (hp.Kind == HardpointKind.Weapon && !_turretsOnly) || hp.Kind == HardpointKind.Turret;
-            _mounts.Add(new Mount(hp, pos, assignable));
+            _mounts.Add(new Mount(hp, pos, assignable, hp.Kind == HardpointKind.Weapon ? TagOf(hardpoints, hp) : ""));
 
             if (!assignable)
                 continue;
@@ -653,9 +668,8 @@ public partial class LoadoutPreview : SubViewportContainer
             return;
         _pendingPick = null;
 
-        Vector2 aim = InYard ? _yard!.ToPicture(p, Size) : p;
-        Vector3 from = _cam.ProjectRayOrigin(aim);
-        Vector3 dir = _cam.ProjectRayNormal(aim);
+        Vector3 from = _cam.GlobalPosition;
+        Vector3 dir = RayThrough(InYard ? _yard!.ToPicture(p, Size) : p);
         var query = PhysicsRayQueryParameters3D.Create(from, from + dir * _cam.Far);
         query.CollideWithAreas = true;
         query.CollideWithBodies = false;
@@ -706,7 +720,9 @@ public partial class LoadoutPreview : SubViewportContainer
                         focus = model.GlobalTransform * m.LocalPos;
             var all = new Rect2(Vector2.Zero, Size);
             var gap = Gap is { } free ? new Rect2(free.GlobalPosition - GlobalPosition, free.Size) : all;
-            (_cam.Fov, _cam.Transform) = _yard.Look(_zoom, focus, all, gap);
+            float fov;
+            (fov, _cam.Transform) = _yard.Look(_zoom, focus, all, gap);
+            SetLens(fov, 0f);
             return;
         }
         if (_place == Place.Hangar)
@@ -714,16 +730,40 @@ public partial class LoadoutPreview : SubViewportContainer
             if (_ring == null)
                 return;
             float narrow = Mathf.Min(1f, RoomWidest / Aspect);
-            _cam.Fov = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(RoomFov) / 2f) * narrow));
+            SetLens(
+                Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(RoomFov) / 2f) * narrow)),
+                LiftToGap(RoomShipLine)
+            );
             _cam.Transform = _ring.Eye(_zoom);
             return;
         }
-        _cam.Fov = Fov;
+        SetLens(Fov, LiftToGap(0.5f));
         // Orbit-sphere placement around the origin (the model), same math as SectorOverview.
         float yaw = Mathf.DegToRad(_yawDeg);
         float pitch = Mathf.DegToRad(_pitchDeg);
         var dir = new Vector3(Mathf.Cos(pitch) * Mathf.Sin(yaw), Mathf.Sin(pitch), Mathf.Cos(pitch) * Mathf.Cos(yaw));
         _cam.Position = dir * _dist;
         _cam.LookAt(Vector3.Zero, Vector3.Up);
+    }
+
+    // How far to raise the picture so that the ship, which stands at `line` of its height, comes to the middle of the gap.
+    private float LiftToGap(float line) =>
+        Gap is { } gap && Size.Y > 0f ? Size.Y * line - (gap.GlobalPosition.Y - GlobalPosition.Y + gap.Size.Y * 0.5f) : 0f;
+
+    // A camera whose lens is moved down raises the picture without tilting the room.
+    private void SetLens(float fovDeg, float liftPx)
+    {
+        _halfHeight = Mathf.Tan(Mathf.DegToRad(fovDeg) / 2f);
+        _lift = Size.Y > 0f ? liftPx / Size.Y : 0f;
+        float height = 2f * _cam.Near * _halfHeight;
+        _cam.SetFrustum(height, new Vector2(0f, -_lift * height), _cam.Near, _cam.Far);
+    }
+
+    // The way into the picture at a point of it. (Godot's own ProjectRayNormal leaves out where the lens is.)
+    private Vector3 RayThrough(Vector2 at)
+    {
+        float x = (at.X / Size.X * 2f - 1f) * _halfHeight * Aspect;
+        float y = (1f - (at.Y / Size.Y + _lift) * 2f) * _halfHeight;
+        return (_cam.GlobalBasis * new Vector3(x, y, -1f)).Normalized();
     }
 }

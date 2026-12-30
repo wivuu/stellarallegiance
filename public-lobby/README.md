@@ -276,7 +276,10 @@ Registry:
 
 Liveness + status come solely from the server WebSocket (`/servers/ws`): the host authenticates
 with `{ type: "auth", sessionId, secret }`, then its `ping`/`update` frames keep the entry fresh
-and current. (There is no HTTP heartbeat endpoint.)
+and current. (There is no HTTP heartbeat endpoint.) An `update` may carry `game` (`ListingGame` in
+`shared/Lobby/LobbyContracts.cs`): the map with its sectors and gates, when the match started, team names and
+rules, for the game's match browser. `ListingGames.Clean` checks and caps it; it goes out in `GET /servers`
+and `/servers/events`, never in the public `/servers/live`.
 
 The socket and the listing do **not** share a lifetime. A socket that **drops** (no close frame:
 a reset, a dead NAT path, a ping/pong timeout) leaves its listing **held** for the resume grace
@@ -354,6 +357,11 @@ through `Grains/PlayerGrain.cs`, the single writer of the `players` row, which s
 from memory. `/ladder` (global, ranked-counted aggregates), `/players/{name}` (public profile +
 recent matches) and the `/me` rename form read through `Grains/QueryGrain.cs`, a per-silo
 `[StatelessWorker(1)]` over a no-tracking context with a 5 s cache on lists.
+
+The game's Pilots screen reads the same figures as JSON, without a bearer (`Api/LadderEndpoints.cs`):
+`GET /api/ladder?find=&sort=&page=&pageSize=` (`LadderDto`; `find` is part of a name, `sort` one of
+`LadderSort`, and the rank is always the one by points) and `GET /api/pilots/{name}`
+(`PilotRecordDto`: figures, rank and the last five matches; 404 for an unknown name).
 
 ## Listings: Verified vs Unverified (WP1.4)
 
@@ -441,7 +449,7 @@ banner. A deletion leaves no trace at all.
 ## Join tokens (WP1.3)
 
 `POST /servers/{listingId}/join` (player bearer) returns a 60 s, single-use ES256 JWT for ONE
-Verified listing (`aud` = listing id, `sub` = player id, `name`, `jti`; 404 for unknown/Unverified
+Verified listing (`aud` = listing id, `sub` = player id, `name`, `points` = ladder points, `jti`; 404 for unknown/Unverified
 listings). Keys live only in `signing_keys` (`Grains/SigningKeyGrain.cs`); the public half is at
 `/.well-known/jwks.json` (cache 60 s; retired keys stay 10 min). Every issuance is recorded in
 `join_tokens_issued` and moves the player's presence (`players.current_listing_id`). The game server

@@ -2,76 +2,75 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// Shared _Draw() primitives for the bracket / chamfer look. Centralised so every
-// custom-draw component (buttons, panels, chips) renders the same geometry rather than
-// re-deriving the polygon maths inline. Chamfers are GEOMETRY (an explicit polygon),
-// not a StyleBoxFlat corner radius — the spec keeps corners square and cuts two of them.
+// What several controls draw the same way: a thin frame, a list row's background, a key cap, one line of text.
 public static class UiDraw
 {
-    // Button chamfer: top-left and bottom-right corners cut by `cut` px, matching the
-    // design's clip-path polygon(9px 0, 100% 0, 100% 100%-9, 100%-9 100%, 0 100%, 0 9).
-    public static Vector2[] ChamferPoints(Rect2 r, float cut)
+    private const float KeyHeight = 20f;
+    private static readonly StyleBoxFlat KeyLine = KeyBox(filled: false);
+    private static readonly StyleBoxFlat KeySolid = KeyBox(filled: true);
+
+    // One pixel, inside the rect.
+    public static void Frame(CanvasItem ci, Rect2 r, Color color, float width = 1f) =>
+        ci.DrawRect(r.Grow(-width * 0.5f), color, filled: false, width);
+
+    // A row of a list: a thin line above it, and a light fill while it is chosen or under the mouse.
+    public static void Row(CanvasItem ci, Rect2 r, bool selected, bool hover, bool line = true)
     {
-        float x = r.Position.X,
-            y = r.Position.Y;
-        float x2 = x + r.Size.X,
-            y2 = y + r.Size.Y;
-        cut = Mathf.Min(cut, Mathf.Min(r.Size.X, r.Size.Y) * 0.5f);
-        return new[]
+        if (selected || hover)
+            ci.DrawRect(r, selected ? DesignTokens.Selected : DesignTokens.Hover);
+        if (line)
+            ci.DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, 1f)), DesignTokens.BorderLo);
+    }
+
+    // One line of text, centered on `left.Y`. Returns its width.
+    public static float TextMiddle(CanvasItem ci, Vector2 left, string text, Color color, int size, Font? font = null)
+    {
+        font ??= UiFonts.Regular;
+        float baseline = left.Y + (font.GetAscent(size) - font.GetDescent(size)) * 0.5f;
+        ci.DrawString(
+            font,
+            new Vector2(Mathf.Round(left.X), Mathf.Round(baseline)),
+            text,
+            HorizontalAlignment.Left,
+            -1,
+            size,
+            color
+        );
+        return font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    }
+
+    // The cap of a key, its left edge at `left`, centered on its Y. Solid on the main button. Returns its width.
+    public static float KeyCap(CanvasItem ci, Vector2 left, string key, bool solid = false, float alpha = 1f)
+    {
+        float width = KeyCapWidth(key);
+        var box = new Rect2(Mathf.Round(left.X), Mathf.Round(left.Y - KeyHeight * 0.5f), width, KeyHeight);
+        ci.DrawStyleBox(solid ? KeySolid : KeyLine, box);
+        float text = UiFonts.Regular.GetStringSize(key, HorizontalAlignment.Left, -1, DesignTokens.MicroSize).X;
+        var color = solid ? DesignTokens.Void : new Color(DesignTokens.TextHi, alpha);
+        TextMiddle(ci, new Vector2(box.Position.X + (width - text) * 0.5f, left.Y), key, color, DesignTokens.MicroSize);
+        return width;
+    }
+
+    public static float KeyCapWidth(string key) =>
+        Mathf.Max(
+            KeyHeight,
+            Mathf.Ceil(UiFonts.Regular.GetStringSize(key, HorizontalAlignment.Left, -1, DesignTokens.MicroSize).X) + 12f
+        );
+
+    private static StyleBoxFlat KeyBox(bool filled)
+    {
+        var sb = new StyleBoxFlat
         {
-            new Vector2(x + cut, y),
-            new Vector2(x2, y),
-            new Vector2(x2, y2 - cut),
-            new Vector2(x2 - cut, y2),
-            new Vector2(x, y2),
-            new Vector2(x, y + cut),
+            BgColor = DesignTokens.TextHi,
+            DrawCenter = filled,
+            BorderColor = new Color(DesignTokens.TextHi, 0.5f),
         };
+        sb.SetCornerRadiusAll(3);
+        sb.SetBorderWidthAll(filled ? 0 : 1);
+        return sb;
     }
 
-    // A left-aligned tab whose bottom-right corner is slanted (section headers / panel tabs):
-    // polygon(0 0, 100% 0, 100%-slant 100%, 0 100%).
-    public static Vector2[] TabPoints(Rect2 r, float slant)
-    {
-        float x = r.Position.X,
-            y = r.Position.Y;
-        float x2 = x + r.Size.X,
-            y2 = y + r.Size.Y;
-        return new[] { new Vector2(x, y), new Vector2(x2, y), new Vector2(x2 - slant, y2), new Vector2(x, y2) };
-    }
-
-    // Fill a chamfered rect and (optionally) stroke its outline. The anti-aliased border
-    // hides the polygon fill's edge jaggies.
-    public static void Chamfer(CanvasItem ci, Rect2 r, float cut, Color fill, Color? border = null, float width = 1f)
-    {
-        Vector2[] pts = ChamferPoints(r, cut);
-        if (fill.A > 0f)
-            ci.DrawColoredPolygon(pts, fill);
-        if (border is Color b && b.A > 0f)
-            ci.DrawPolyline(Close(pts), b, width, antialiased: true);
-    }
-
-    // Four corner L-brackets around a rect — the marker for high-priority panels.
-    public static void CornerBrackets(CanvasItem ci, Rect2 r, float len, Color c, float width = 2f)
-    {
-        float x = r.Position.X,
-            y = r.Position.Y;
-        float x2 = x + r.Size.X,
-            y2 = y + r.Size.Y;
-        // top-left
-        ci.DrawLine(new Vector2(x, y), new Vector2(x + len, y), c, width, true);
-        ci.DrawLine(new Vector2(x, y), new Vector2(x, y + len), c, width, true);
-        // top-right
-        ci.DrawLine(new Vector2(x2, y), new Vector2(x2 - len, y), c, width, true);
-        ci.DrawLine(new Vector2(x2, y), new Vector2(x2, y + len), c, width, true);
-        // bottom-left
-        ci.DrawLine(new Vector2(x, y2), new Vector2(x + len, y2), c, width, true);
-        ci.DrawLine(new Vector2(x, y2), new Vector2(x, y2 - len), c, width, true);
-        // bottom-right
-        ci.DrawLine(new Vector2(x2, y2), new Vector2(x2 - len, y2), c, width, true);
-        ci.DrawLine(new Vector2(x2, y2), new Vector2(x2, y2 - len), c, width, true);
-    }
-
-    // Axis-aligned diamond (rotated square) — the design's marker dot / blip glyph.
+    // A filled square on its corner: a small mark in a list or on a map.
     public static void Diamond(CanvasItem ci, Vector2 center, float size, Color c)
     {
         var pts = new[]
@@ -82,14 +81,6 @@ public static class UiDraw
             center + new Vector2(-size, 0),
         };
         ci.DrawColoredPolygon(pts, c);
-    }
-
-    // Filled rect with a crisp 1px hairline border (no AA so the 1px edge stays sharp).
-    public static void Hairline(CanvasItem ci, Rect2 r, Color fill, Color border, float width = 1f)
-    {
-        if (fill.A > 0f)
-            ci.DrawRect(r, fill, filled: true);
-        ci.DrawRect(r, border, filled: false, width);
     }
 
     // Hollow diamond outline + center dot + a short mono tag sitting just above the top vertex —
@@ -147,13 +138,5 @@ public static class UiDraw
             at - dir * size * 0.5f - perp * size * 0.6f,
         };
         ci.DrawColoredPolygon(pts, color);
-    }
-
-    private static Vector2[] Close(Vector2[] pts)
-    {
-        var closed = new Vector2[pts.Length + 1];
-        pts.CopyTo(closed, 0);
-        closed[pts.Length] = pts[0];
-        return closed;
     }
 }

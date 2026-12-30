@@ -66,5 +66,5 @@ the comma-list / bare `--` forms silently drop the flags (tell: `0 sectors`, no 
 - Kill stray servers when done: `kill $(lsof -tnP -iTCP:8090 -sTCP:LISTEN)`; `aspire stop` should
   already have torn down the ones it started.
 - `timeout` likely will not work on MacOS.
-- `--ui-open=scoreboard-live|scoreboard-post` (after `--` inside `--godot-args`) raises the match
-  scoreboard before a `--ui-shot`.
+- `--ui-open=team|game|investment|keys|escape|result` (after `--` inside `--godot-args`) opens that panel, or the
+  last match's result, before a `--ui-shot`.

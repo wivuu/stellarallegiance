@@ -127,6 +127,9 @@ failures += await JoinTokenVerifierTests.RunAsync();
 // ---- Server auth on boot (WP2.1): credential file + device-code/refresh boot flow. ----
 failures += await LobbyAuthTests.RunAsync();
 
+// ---- The hub's lobby: roster, countdown, commander and removal. ----
+failures += HubLobbyTests.Run();
+
 // ---- Source-generated JSON (NativeAOT server): every lobby wire shape is byte-identical to before. ----
 failures += WireJsonTests.Run();
 

@@ -11,6 +11,9 @@ namespace StellarAllegiance.Shared;
 // game server against the lobby's JWKS — see public-lobby/CONTEXT.md ("Join Token").
 public static class JoinTokens
 {
+    // The pilot's ladder points when the token was made, for the server's roster.
+    public const string PointsClaim = "points";
+
     // Length-independent, content constant-time string compare, so a network attacker can't
     // byte-probe the expected secret via response timing.
     public static bool ConstantTimeEquals(string a, string b)

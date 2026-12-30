@@ -301,7 +301,7 @@ public partial class CameraRig : Camera3D
     {
         if (NeedsTarget(camera) && FocusedThing() is null)
         {
-            HudAlerts.Say("No target to look at", DesignTokens.HudAttention);
+            HudAlerts.Say("No target to look at", DesignTokens.Warn);
             return;
         }
         if (_outside == OutsideCamera.None)
@@ -452,11 +452,7 @@ public partial class CameraRig : Camera3D
             float step = (float)delta / TransitionSec;
             _blend = _blend < target ? Mathf.Min(target, _blend + step) : Mathf.Max(target, _blend - step);
         }
-        // Hide the own hull only once we're (essentially) all the way into the cockpit, so it stays
-        // rendered throughout the dolly both directions — but NEVER during the launch cinematic, whose
-        // whole point is an external shot of the hull (and _blend snaps to 1 instantly for an FP player).
         bool launchActive = _launchCamT > 0f || _launchFromPose.HasValue;
-        FirstPersonActive = !launchActive && _blend >= 0.98f && _outside == OutsideCamera.None && _shotBlend >= 1f;
 
         // Rigidly attach to the ship's (smoothly interpolated) transform so the camera moves AND
         // rotates at EXACTLY the ship's rate — no smoothing lag, no world-up reference. Both framings
@@ -522,6 +518,13 @@ public partial class CameraRig : Camera3D
         }
 
         GlobalTransform = launchActive ? pose : WithOutside(pose, t, (float)delta);
+
+        // Hide the own hull only once we're (essentially) all the way into the cockpit, so it stays
+        // rendered throughout the dolly both directions — but NEVER during the launch cinematic, whose
+        // whole point is an external shot of the hull (and _blend snaps to 1 instantly for an FP player).
+        // It goes by the shot on screen, not the camera chosen: the missile camera shows the cockpit until there is a
+        // missile to follow.
+        FirstPersonActive = !launchActive && _blend >= 0.98f && _shot.Camera == OutsideCamera.None && _shotBlend >= 1f;
 
         if (_demoDir != null)
             RunDemo(delta);
@@ -851,7 +854,7 @@ public partial class CameraRig : Camera3D
                 break;
             case 15:
                 Snap("12-friendly-base");
-                Tap(Key.F6);
+                Tap(Key.Key1);
                 break;
             case 16:
                 Snap("13-target-camera-base");
@@ -880,7 +883,7 @@ public partial class CameraRig : Camera3D
                 break;
             case 22:
                 Snap("19-order");
-                Tap(Key.Slash);
+                Tap(Key.Key2);
                 break;
             case 23:
                 Snap("20-cleared");

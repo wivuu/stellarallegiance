@@ -85,7 +85,7 @@ public partial class ConnectionManager : Node
 	public string ServerDisplayName { get; private set; } = "";
 	public string ServerAddress { get; private set; } = "";
 
-	public string TransportLabel => _mode == Transport.WebRtc ? "LOBBY · WEBRTC" : "DIRECT · WS";
+	public string TransportLabel => _mode == Transport.WebRtc ? "Through the lobby" : "Direct";
 
 	// How we last reached the current server, so a reconnect redials the same way.
 	private enum Transport
@@ -375,12 +375,12 @@ public partial class ConnectionManager : Node
 	{
 		_stages.Clear();
 		void Add(ConnectStage id, string label) => _stages.Add(new StageRecord { Id = id, Label = label });
-		Add(ConnectStage.Locate, "LOCATE HOST");
+		Add(ConnectStage.Locate, "Find the server");
 		if (_mode == Transport.WebRtc)
-			Add(ConnectStage.Negotiate, "NEGOTIATE PATH");
-		Add(ConnectStage.Channel, "OPEN CHANNEL");
-		Add(ConnectStage.Auth, "AUTHENTICATE");
-		Add(ConnectStage.Sync, "SYNC WORLD");
+			Add(ConnectStage.Negotiate, "Agree on a route");
+		Add(ConnectStage.Channel, "Open the connection");
+		Add(ConnectStage.Auth, "Sign in");
+		Add(ConnectStage.Sync, "Load the world");
 		FailReason = "";
 		AuthRejected = false;
 		JoinTokenRejected = false;

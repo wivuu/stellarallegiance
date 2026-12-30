@@ -38,11 +38,11 @@ public partial class HudAlerts : Control
 
     public bool OrderShown => _markers.OrderLine() is not null;
 
-    public static void Say(string text, Color? color = null)
+    public static void Say(string text, Color? color = null, double seconds = NoteSec)
     {
         _note = text;
-        _noteColor = color ?? DesignTokens.HudText;
-        _noteUntil = Now + NoteSec;
+        _noteColor = color ?? DesignTokens.TextHi;
+        _noteUntil = Now + seconds;
     }
 
     private static double Now => Time.GetTicksMsec() / 1000.0;
@@ -66,7 +66,7 @@ public partial class HudAlerts : Control
         _salvage = null;
     }
 
-    private static void OnSalvage(string label) => Say($"Salvaged {label}", DesignTokens.HudOk);
+    private static void OnSalvage(string label) => Say($"Salvaged {label}", DesignTokens.Ok);
 
     public override void _Process(double delta)
     {
@@ -76,15 +76,15 @@ public partial class HudAlerts : Control
         WatchLock(delta);
         WatchBounds(delta);
         if (_world.Ships.LocalShip is { IsPod: true })
-            _warnings.Add(("Ejected: reach a friendly base or wait for rescue", DesignTokens.HudAttention, 0f));
+            _warnings.Add(("Ejected: reach a friendly base or wait for rescue", DesignTokens.Warn, 0f));
         if (_world.Fog.ContactLostActive)
-            _warnings.Add(("Contact lost", DesignTokens.HudAttention, 0.6f));
+            _warnings.Add(("Contact lost", DesignTokens.Warn, 0.6f));
 
         // Landed on a carrier: the ship flies on, so this is all that tells its pilot about the refit.
         bool landed = _net.SinceLanding < NoteSec;
         if (landed && !_landed)
         {
-            Say("Repaired and rearmed", DesignTokens.HudOk);
+            Say("Repaired and rearmed", DesignTokens.Ok);
             SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
         }
         _landed = landed;
@@ -123,7 +123,7 @@ public partial class HudAlerts : Control
         }
         Sound(ref _missileAlarm, Inbound is not null, AlarmSec, SfxManager.SfxId.MissileWarning, delta);
         if (Inbound is not null)
-            _warnings.Add(("Incoming missile", DesignTokens.HudDanger, 1.3f));
+            _warnings.Add(("Incoming missile", DesignTokens.Danger, 1.3f));
     }
 
     private void WatchLock(double delta)
@@ -134,9 +134,9 @@ public partial class HudAlerts : Control
             : (byte)0;
         Sound(ref _lockAlarm, _threat >= 2, AlarmSec, SfxManager.SfxId.LockWarning, delta);
         if (_threat >= 2)
-            _warnings.Add(("Missile lock on you", DesignTokens.HudDanger, 1.3f));
+            _warnings.Add(("Missile lock on you", DesignTokens.Danger, 1.3f));
         else if (_threat == 1)
-            _warnings.Add(("Enemy is locking on", DesignTokens.HudAttention, 0.8f));
+            _warnings.Add(("Enemy is locking on", DesignTokens.Warn, 0.8f));
     }
 
     // Past the sector's edge the server wears the hull down.
@@ -147,7 +147,7 @@ public partial class HudAlerts : Control
             over = here.DistanceTo(_world.LocalSectorCenter) - _world.LocalSectorRadius;
         Sound(ref _boundsAlarm, over > 0f, BoundsAlarmSec, SfxManager.SfxId.OutOfBounds, delta);
         if (over > 0f)
-            _warnings.Add(($"Leaving the sector, hull failing: turn back {over:0} u", DesignTokens.HudDanger, 0f));
+            _warnings.Add(($"Leaving the sector, hull failing: turn back {over:0} u", DesignTokens.Danger, 0f));
     }
 
     // At once when the reason appears, then again and again while it lasts.
@@ -170,7 +170,7 @@ public partial class HudAlerts : Control
         // Over the F3 map as well: a right-click there is one of the ways to start one.
         if (_world.Ships.LocalShip != null)
             DrawRipcord(HudLayout.Countdown(view));
-        if (Now < _noteUntil && !Scoreboard.PostMatchActive)
+        if (Now < _noteUntil && !Scoreboard.Active)
             HudDraw.Text(
                 this,
                 HudLayout.Note(view),
@@ -190,7 +190,7 @@ public partial class HudAlerts : Control
         // A small warning triangle on its left: the font has none.
         Vector2 mark = at + new Vector2(-half - 17f, -6f);
         Vector2[] triangle = [mark + new Vector2(0f, -7f), mark + new Vector2(8f, 6f), mark + new Vector2(-8f, 6f)];
-        DrawPolyline([.. triangle, triangle[0]], new Color(DesignTokens.HudShade, 0.6f * swell), 5f, true);
+        DrawPolyline([.. triangle, triangle[0]], new Color(DesignTokens.Void, 0.6f * swell), 5f, true);
         DrawPolyline([.. triangle, triangle[0]], color, 1.75f, true);
         DrawLine(mark + new Vector2(0f, -2.5f), mark + new Vector2(0f, 2f), color, 1.75f, true);
         DrawCircle(mark + new Vector2(0f, 4.5f), 1f, color);
@@ -207,7 +207,7 @@ public partial class HudAlerts : Control
                 this,
                 at,
                 $"Ripcord in {seconds}",
-                DesignTokens.HudText,
+                DesignTokens.TextHi,
                 HudDraw.NameSize,
                 HorizontalAlignment.Center
             );
@@ -216,7 +216,7 @@ public partial class HudAlerts : Control
                 this,
                 new Rect2(at + new Vector2(-width * 0.5f, 8f), new Vector2(width, 2f)),
                 done,
-                DesignTokens.HudText
+                DesignTokens.TextHi
             );
             return;
         }
@@ -226,7 +226,7 @@ public partial class HudAlerts : Control
                 this,
                 at,
                 ShipController.RipcordToast,
-                new Color(DesignTokens.HudAttention, 1f - age / (float)NoteSec),
+                new Color(DesignTokens.Warn, 1f - age / (float)NoteSec),
                 align: HorizontalAlignment.Center
             );
     }
@@ -236,8 +236,8 @@ public partial class HudAlerts : Control
         if (_markers.OrderLine() is not { } order)
             return;
         var at = new Vector2(HudLayout.Side, HudLayout.Top + 22f);
-        HudDraw.Text(this, at, "Your order", DesignTokens.HudDim, HudDraw.SmallSize);
-        HudDraw.Text(this, at + new Vector2(0f, 19f), order.Text, DesignTokens.HudText, HudDraw.NameSize);
-        HudDraw.Text(this, at + new Vector2(0f, 36f), order.Where, DesignTokens.HudDim, HudDraw.SmallSize);
+        HudDraw.Text(this, at, "Your order", DesignTokens.Text2, HudDraw.SmallSize);
+        HudDraw.Text(this, at + new Vector2(0f, 19f), order.Text, DesignTokens.TextHi, HudDraw.NameSize);
+        HudDraw.Text(this, at + new Vector2(0f, 36f), order.Where, DesignTokens.Text2, HudDraw.SmallSize);
     }
 }

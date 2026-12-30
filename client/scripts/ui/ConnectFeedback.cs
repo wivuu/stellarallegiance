@@ -8,8 +8,8 @@ namespace StellarAllegiance.Ui;
 // sweeping highlight. Both freeze (and recolor) once the link settles.
 
 // Rotating radar: two static range rings, an outer dashed ring carrying four tick
-// marks, a counter-rotating inner ring headed by an orange diamond, and a centred
-// mono percentage over a tiny "LINK" caption.
+// marks, a counter-rotating inner ring headed by a small diamond, and a centred
+// percentage over a small "Link" caption.
 public partial class LinkRadar : Control
 {
     public enum LinkState
@@ -71,13 +71,13 @@ public partial class LinkRadar : Control
         {
             LinkState.Ok => new Color(DesignTokens.Ok, 0.4f),
             LinkState.Failed => new Color(DesignTokens.Danger, 0.4f),
-            _ => new Color(DesignTokens.TeamAccent, 0.35f),
+            _ => new Color(DesignTokens.Accent, 0.35f),
         };
         Color tick = _state switch
         {
             LinkState.Ok => DesignTokens.Ok,
             LinkState.Failed => DesignTokens.Danger,
-            _ => DesignTokens.TeamAccent,
+            _ => DesignTokens.Accent,
         };
 
         // Static range rings.
@@ -105,31 +105,31 @@ public partial class LinkRadar : Control
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 
-        // Counter-rotating inner diamond (the design's orange marker).
+        // Counter-rotating inner diamond.
         var head = center + new Vector2(Mathf.Cos(_inner), Mathf.Sin(_inner)) * innerR;
-        UiDraw.Diamond(this, head, 6f, new Color(DesignTokens.Secondary, 0.25f));
-        UiDraw.Diamond(this, head, 4f, DesignTokens.Secondary);
+        UiDraw.Diamond(this, head, 6f, new Color(DesignTokens.Accent, 0.25f));
+        UiDraw.Diamond(this, head, 4f, DesignTokens.Accent);
 
         // Centre readout: percentage + caption.
         Color pctColor = _state switch
         {
             LinkState.Ok => DesignTokens.Ok,
-            LinkState.Failed => DesignTokens.DangerText,
+            LinkState.Failed => DesignTokens.Danger,
             _ => DesignTokens.TextHi,
         };
         string pct = $"{Mathf.RoundToInt(_progress * 100)}%";
-        var sz = UiFonts.Mono.GetStringSize(pct, HorizontalAlignment.Left, -1, 24);
-        DrawString(UiFonts.Mono, center + new Vector2(-sz.X * 0.5f, 4), pct, HorizontalAlignment.Left, -1, 24, pctColor);
-        const string caption = "LINK";
-        var cs = UiFonts.SairaLabel.GetStringSize(caption, HorizontalAlignment.Left, -1, 8);
+        var sz = UiFonts.Light.GetStringSize(pct, HorizontalAlignment.Left, -1, 24);
+        DrawString(UiFonts.Light, center + new Vector2(-sz.X * 0.5f, 4), pct, HorizontalAlignment.Left, -1, 24, pctColor);
+        const string caption = "Link";
+        var cs = UiFonts.Regular.GetStringSize(caption, HorizontalAlignment.Left, -1, DesignTokens.MicroSize);
         DrawString(
-            UiFonts.SairaLabel,
+            UiFonts.Regular,
             center + new Vector2(-cs.X * 0.5f, 18),
             caption,
             HorizontalAlignment.Left,
             -1,
-            8,
-            DesignTokens.TextDim
+            DesignTokens.MicroSize,
+            DesignTokens.Text2
         );
     }
 }
@@ -141,7 +141,7 @@ public partial class ProgressSweepBar : Control
     private const float SweepSec = 1.6f;
 
     private float _fill; // 0..1
-    private Color _color = DesignTokens.TeamAccent;
+    private Color _color = DesignTokens.Accent;
     private bool _sweep;
     private float _phase; // 0..1 sweep position
 

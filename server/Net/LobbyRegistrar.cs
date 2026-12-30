@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using SIPSorcery.Net;
+using StellarAllegiance.Shared.Lobby;
 
 namespace SimServer.Net;
 
@@ -321,7 +322,8 @@ public sealed class LobbyRegistrar : ILobbyIdentity
                     _hub.GameState,
                     (int)Protocol.Version,
                     LobbyStatus.BuildRoster(_hub.RosterSnapshot()),
-                    _protected
+                    _protected,
+                    _hub.AdvertisedGame()
                 ),
                 LobbyHttpJson.Default.RegisterRequestDto
             ),
@@ -552,6 +554,7 @@ public sealed class LobbyRegistrar : ILobbyIdentity
         int lastPlayers = -1;
         string? lastState = null;
         string? lastRosterSig = null; // null so the first update always carries the roster
+        ListingGame? lastGame = null; // ditto, for the map and rules
         int ticks = 0;
         // One timer for the life of the socket: its ticks are allocation-free, where a Task.Delay per
         // wake allocated a Task and a timer every 2 s for as long as the server stayed listed.
@@ -578,16 +581,20 @@ public sealed class LobbyRegistrar : ILobbyIdentity
                     rosterSig = LobbyStatus.RosterSignature(roster);
                 }
 
-                if (players != lastPlayers || state != lastState || rosterSig != lastRosterSig)
+                var game = _hub.AdvertisedGame();
+                bool newGame = !ReferenceEquals(game, lastGame);
+
+                if (players != lastPlayers || state != lastState || rosterSig != lastRosterSig || newGame)
                 {
                     var payload = JsonSerializer.SerializeToUtf8Bytes(
-                        new WsUpdateMsg("update", players, _maxPlayers, state, roster),
+                        new WsUpdateMsg("update", players, _maxPlayers, state, roster, newGame ? game : null),
                         LobbyWsJson.Default.WsUpdateMsg
                     );
                     await ws.SendAsync(new ArraySegment<byte>(payload), WebSocketMessageType.Text, true, ct);
                     lastPlayers = players;
                     lastState = state;
                     lastRosterSig = rosterSig;
+                    lastGame = game;
                     ticks = 0;
                 }
                 else if (++ticks >= PingAfterTicks)

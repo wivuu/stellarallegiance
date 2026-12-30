@@ -2,19 +2,12 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// The escape menu: RESUME / SETTINGS / LEAVE MATCH / QUIT TO DESKTOP on a centred bracket
-// panel over a dim scrim. Opened by Esc from flight, the game lobby, or the server browser
-// (see the Context enum — the browser variant reads MENU/CLOSE since nothing is "paused").
+// The escape menu: resume, settings, keys, leave the match, quit. Top left over whatever is there: the flight, the match
+// lobby or the list of games. Nothing pauses, the match is on the server and runs on.
 //
-// This does NOT pause the tree: the game is multiplayer, so the sim keeps running
-// server-side while the menu is up — the ship just coasts. Closing is instant and lossless.
-//
-// SettingsDialog stacks ABOVE this on the same ModalHost layer (the menu stays open
-// underneath); while it's up, _Input defers Esc handling to it entirely.
-public partial class EscapeMenu : Control
+// The settings come up over this and it stays open beneath them.
+public sealed partial class EscapeMenu : SidePanel
 {
-    public static bool Active { get; private set; }
-
     public enum Context
     {
         Flight,
@@ -22,128 +15,63 @@ public partial class EscapeMenu : Control
         Browser,
     }
 
-    private Context _ctx;
-    private ConnectionManager? _cm;
-    private WorldRenderer? _world;
+    private Context _context;
+    private ConnectionManager? _connection;
 
-    // Opens the menu on the shared modal layer. No-op while a menu or the settings dialog
-    // is already up (their Esc handlers own the key). ConnectionManager is resolved
-    // best-effort so the menu also works where no game nodes exist (UiShowcase): LEAVE
-    // MATCH is hidden and QUIT TO DESKTOP disabled when it's missing. WorldRenderer is
-    // resolved the same way so Close() can recapture the cursor for flight (see Close()).
-    public static void Open(Node context, Context ctx)
+    public static bool Active => Showing<EscapeMenu>();
+
+    protected override bool AtLeft => true;
+    protected override float Wide => 250f;
+    protected override string OwnKey => "";
+
+    // Does nothing where it, or the settings, are open. The gallery has no connection: nothing to leave there.
+    public static void Open(Node context, Context where)
     {
         if (Active || SettingsDialog.Active)
             return;
-        var menu = new EscapeMenu
-        {
-            _ctx = ctx,
-            _cm = context.GetTree().Root.GetNodeOrNull<ConnectionManager>("Main/ConnectionManager"),
-            _world = context.GetTree().Root.GetNodeOrNull<WorldRenderer>("Main/WorldRenderer"),
-        };
-        ModalHost.Ensure(context).AddChild(menu);
+        Open(
+            ModalHost.Ensure(context),
+            new EscapeMenu
+            {
+                _context = where,
+                _connection = context.GetTree().Root.GetNodeOrNull<ConnectionManager>("Main/ConnectionManager"),
+                // It takes two presses of Esc to get here, and the first one freed the mouse.
+                GiveMouseBack = where == Context.Flight,
+            }
+        );
     }
 
-    public override void _EnterTree() => Active = true;
-
-    public override void _ExitTree() => Active = false;
-
-    public override void _Ready()
+    protected override void Build()
     {
-        // SetAnchorsAndOffsetsPreset, not SetAnchorsPreset — code-built overlays need the
-        // offsets reset too or the root never fills the viewport (see ConnectLinkModal).
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        MouseFilter = MouseFilterEnum.Stop;
-        UiTheme.Apply(this);
-        UiFonts.EnsureLoaded();
+        AddHead("Menu");
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", 2);
+        Body.AddChild(list);
 
-        // Scrim: click anywhere outside the panel = resume.
-        var scrim = new ColorRect { Color = new Color(0.012f, 0.02f, 0.043f, 0.82f), MouseFilter = MouseFilterEnum.Stop };
-        scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        scrim.GuiInput += ev =>
-        {
-            if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
-        AddChild(scrim);
-
-        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(center);
-
-        var panel = new BracketPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(340, 0) };
-        center.AddChild(panel);
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 10);
-        panel.AddChild(col);
-
-        bool browser = _ctx == Context.Browser;
-        col.AddChild(UiKit.MakeLabel("GAME MENU", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        col.AddChild(UiKit.MakeLabel(browser ? "MENU" : "PAUSED", UiKit.TextStyle.Title));
-        col.AddChild(new DiamondDivider());
-
-        col.AddChild(Wide(UiKit.MakeButton(browser ? "CLOSE" : "RESUME", Close, ButtonVariant.Primary)));
-        col.AddChild(Wide(UiKit.MakeButton("SETTINGS", () => SettingsDialog.Open(this), ButtonVariant.Secondary)));
-
-        // LEAVE MATCH only makes sense with a live link — hidden otherwise (browser,
-        // showcase, mid-connect states all fall through to QUIT).
-        if (_cm is { State: ConnectionManager.ConnState.Connected })
-        {
-            var cm = _cm;
-            col.AddChild(
-                Wide(
-                    UiKit.MakeButton(
-                        "LEAVE MATCH",
-                        () =>
-                        {
-                            Close();
-                            cm.Leave();
-                        },
-                        ButtonVariant.Danger
-                    )
-                )
+        Add(_context == Context.Browser ? "Close" : "Resume", Dismiss, ButtonVariant.Primary);
+        Add("Settings", () => SettingsDialog.Open(this));
+        Add("Your keys", () => KeyCard.Toggle(this));
+        list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 14) });
+        if (_connection is { State: ConnectionManager.ConnState.Connected } connection)
+            Add(
+                "Leave match",
+                () =>
+                {
+                    Dismiss();
+                    connection.Leave();
+                },
+                ButtonVariant.Danger
             );
-        }
+        Add("Quit to desktop", () => _connection?.QuitGracefully()).Disabled = _connection == null;
 
-        var quit = UiKit.MakeButton("QUIT TO DESKTOP", () => _cm?.QuitGracefully(), ButtonVariant.Secondary);
-        quit.Disabled = _cm == null;
-        col.AddChild(Wide(quit));
-
-        SfxManager.Instance?.PlayUi(SfxManager.SfxId.MenuOpen);
-    }
-
-    public override void _Input(InputEvent @event)
-    {
-        // The settings dialog stacks above and owns Esc while it's open.
-        if (SettingsDialog.Active)
-            return;
-        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        FlatButton Add(string text, System.Action onPressed, ButtonVariant variant = ButtonVariant.Secondary)
         {
-            Close();
-            GetViewport().SetInputAsHandled();
+            var b = UiKit.MakeButton(text, onPressed, variant);
+            b.Alignment = HorizontalAlignment.Left;
+            b.FocusMode = FocusModeEnum.None; // the arrow keys fly the ship
+            b.CustomMinimumSize = new Vector2(0, 44);
+            list.AddChild(b);
+            return b;
         }
-    }
-
-    private void Close()
-    {
-        if (IsQueuedForDeletion())
-            return;
-        SfxManager.Instance?.PlayUi(SfxManager.SfxId.MenuClose);
-        // Mirror SectorOverview.Close(): the menu itself freed the cursor (ShipController's
-        // Esc handler only releases it, never re-captures), so re-capture here whenever
-        // we're closing back into flight, or the ship coasts uncontrollable. But when the
-        // F3 map is still up behind us (menu was opened from the map), leave the cursor free
-        // for the map — SectorOverview.Close() will recapture when the pilot exits the map.
-        if (_ctx == Context.Flight && _world?.Ships.LocalShip != null && !SectorOverview.Active)
-            Input.MouseMode = Input.MouseModeEnum.Captured;
-        QueueFree();
-    }
-
-    private static ChamferButton Wide(ChamferButton b)
-    {
-        b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        b.CustomMinimumSize = new Vector2(0, 44);
-        return b;
     }
 }

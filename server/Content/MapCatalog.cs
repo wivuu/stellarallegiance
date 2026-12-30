@@ -8,8 +8,10 @@ namespace SimServer.Content;
 // whole sector by team). Team 0/1 today; 0xFF is reserved for a future neutral garrison (none yet).
 public sealed record MapCatalogBase(byte Team);
 
-// One sector of a map thumbnail: its id, radius, display name, garrison markers, and optional 2D
-// map-diagram position (MapX/MapY valid when HasMapPos; else the client auto-lays it out).
+// One sector on a map's star chart: its id, radius, display name, garrison markers, and optional 2D
+// map-diagram position (MapX/MapY valid when HasMapPos; else the client auto-lays it out). The rest is what
+// the chart draws inside the circle: the rocks (how they lie and how many), the dust (0..1) and the colors of
+// the sun, the sky and the dust, as 0xRRGGBB.
 public sealed record MapCatalogSector(
     uint Id,
     float Radius,
@@ -17,7 +19,13 @@ public sealed record MapCatalogSector(
     IReadOnlyList<MapCatalogBase> Bases,
     float MapX,
     float MapY,
-    bool HasMapPos
+    bool HasMapPos,
+    AsteroidKind Asteroids,
+    int Rocks,
+    float Dust,
+    uint SunColor,
+    uint SkyColor,
+    uint DustColor
 );
 
 // One aleph gate link on a map thumbnail: a bidirectional sector-id pair, drawn as a connecting
@@ -40,7 +48,7 @@ public sealed record MapCatalogEntry(
 
 // Projects the server's available maps into the client-facing catalog. Most map metadata isn't
 // authored in the map YAML (only name + sector radii), so mode is read from an optional MapDef.Mode
-// (default CONQUEST) and size/garrison count/node layout are DERIVED by actually constructing the
+// (default Conquest) and size/garrison count/node layout are DERIVED by actually constructing the
 // map's World once — the honest source for real garrison positions (they're seed-generated at
 // World construction, not authored). Cheap at current scale (one map); O(maps) World builds.
 public static class MapCatalog
@@ -65,21 +73,29 @@ public static class MapCatalog
             MapLoader.ApplyTo(map, cfg);
             var world = new World(seed, cfg, baseMaxHealth, start, ships);
 
+            var kinds = cfg.Sectors.ToDictionary(s => s.Id, s => s.Asteroids);
+            var rocks = world.Asteroids.CountBy(r => r.SectorId).ToDictionary();
             var sectors = world
                 .Sectors.Select(s => new MapCatalogSector(
                     s.Id,
                     MathF.Round(s.Radius),
-                    string.IsNullOrWhiteSpace(s.Name) ? $"SECTOR {s.Id:00}" : s.Name,
+                    string.IsNullOrWhiteSpace(s.Name) ? $"Sector {s.Id}" : s.Name,
                     world.Bases.Where(b => b.SectorId == s.Id).Select(b => new MapCatalogBase(b.Team)).ToList(),
                     s.MapX,
                     s.MapY,
-                    s.HasMapPos
+                    s.HasMapPos,
+                    kinds.GetValueOrDefault(s.Id, AsteroidKind.Field),
+                    rocks.GetValueOrDefault(s.Id),
+                    s.Env?.Dust?.Amount ?? 0f,
+                    Rgb(s.Env?.Sun?.Color ?? DefaultSun),
+                    Rgb(SkyColor(s.Env?.Nebula)),
+                    Rgb(s.Env?.Dust?.Color ?? DefaultDust)
                 ))
                 .ToList();
 
             float maxRadius = world.Sectors.Count == 0 ? 0f : world.Sectors.Max(s => s.Radius);
-            string mode = string.IsNullOrWhiteSpace(map.Mode) ? "CONQUEST" : map.Mode!.Trim().ToUpperInvariant();
-            string sectorLabel = (sectors.Count > 0 ? sectors[0].Name : "—").ToUpperInvariant();
+            string mode = string.IsNullOrWhiteSpace(map.Mode) ? "Conquest" : map.Mode!.Trim();
+            string sectorLabel = sectors.Count > 0 ? sectors[0].Name : "";
 
             // Derive links from the resolved aleph gates (same source the public-lobby feed uses),
             // deduped to one edge per sector pair — this covers authored links and the default ring.
@@ -112,11 +128,32 @@ public static class MapCatalog
     private static string SizeLabel(float maxRadius) =>
         maxRadius switch
         {
-            < 1500f => "SMALL",
-            < 3000f => "MEDIUM",
-            < 5000f => "LARGE",
-            _ => "HUGE",
+            < 1500f => "Small",
+            < 3000f => "Medium",
+            < 5000f => "Large",
+            _ => "Huge",
         };
+
+    // What the client draws where the map says nothing.
+    private static readonly Vec3 DefaultSun = new(1f, 0.85f, 0.6f);
+    private static readonly Vec3 DefaultSky = new(0.3f, 0.36f, 0.5f);
+    private static readonly Vec3 DefaultDust = new(0.2f, 0.17f, 0.14f);
+
+    // The sky's one color on the chart: between the nebula's two.
+    private static Vec3 SkyColor(SectorNebula? nebula) =>
+        (nebula?.ColorA, nebula?.ColorB) switch
+        {
+            ({ } a, { } b) => (a + b) * 0.5f,
+            ({ } a, null) => a,
+            (null, { } b) => b,
+            _ => DefaultSky,
+        };
+
+    private static uint Rgb(Vec3 color)
+    {
+        static uint Channel(float value) => (uint)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
+        return Channel(color.X) << 16 | Channel(color.Y) << 8 | Channel(color.Z);
+    }
 
     // Shallow clone of the world config. ApplyTo reassigns Sectors to a new list, so a fresh list
     // copy is enough; every other field is a value type carried straight across. Keep in sync if

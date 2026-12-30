@@ -9,10 +9,8 @@ using GColor = Godot.Color;
 namespace StellarAllegiance.Launcher.Theme;
 
 // The launcher's counterpart of the game's UiKit: every colour, font and text style the UI uses comes
-// from here, and everything here comes from the game's OWN DesignTokens.cs (compiled into
-// launcher/Core through a Godot.Color shim — see Core/Theme/GodotColorShim.cs). There are deliberately
-// no colour or size literals in the launcher's UI code: change a token in the game and the launcher
-// follows on the next build. tests/LauncherTest lints for stray literals.
+// from here, and everything here comes from Core/Theme/DesignTokens.cs. There are deliberately no colour or
+// size literals in the launcher's UI code: tests/LauncherTest lints for them.
 public static class Sa
 {
     public static Color C(GColor c) => Color.FromUInt32(c.ToArgb32());
@@ -61,8 +59,7 @@ public static class Sa
         };
 
     // The launcher's UiKit.MakeLabel: font, weight, size, colour and letter spacing all come from the
-    // shared TextStyleTable (drift-tested against the game's UiKit.cs). Like the game, the Label style
-    // does NOT upper-case for you — callers pass caps text.
+    // TextStyleTable. The Label style does NOT upper-case for you — callers pass caps text.
     public static TextBlock Text(string text, TextStyle style, GColor? color = null, int? size = null)
     {
         var spec = TextStyleTable.Get(style);

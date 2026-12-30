@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Lobby;
 using StellarAllegiance.Shared.Net;
 
 namespace SimServer.Net;
@@ -105,6 +106,12 @@ public sealed partial class ClientHub
         public IClientTransport Transport = null!;
         public OutboundChannel Out = null!;
         public ulong ShipId;
+
+        // For the roster: the ladder points its join token carried, and what its pings last said.
+        public int? LadderPoints;
+        public ushort PingMs;
+        public bool Away;
+        public ushort ShownPingMs; // the ping in the last roster that went out
 
         // The last AwarenessMessage sent, so only a change goes out (default = none yet: no ship has id 0).
         public AwarenessMessage Awareness;
@@ -264,8 +271,8 @@ public sealed partial class ClientHub
     // Session-global lobby state, distinct from the per-player _lobby roster and streamed on the
     // tail of MsgLobbyState. Touched by socket receive threads; reference/int field reads & writes
     // are atomic in .NET, and races here are benign (last rename wins; host recomputed from a lobby
-    // snapshot), so no dedicated lock. Team-name defaults come from the design ("IRON COIL"/"ASH
-    // SYNDICATE"), overwritten as pilots rename their side.
+    // snapshot), so no dedicated lock. Team-name defaults come from the design ("Iron Coil"/"Ash
+    // Syndicate"), overwritten as pilots rename their side.
     private readonly string[] _teamNames = DefaultTeamNames();
 
     // The design's two side names, then a plain label for any further side.
@@ -275,9 +282,9 @@ public sealed partial class ClientHub
         for (int i = 0; i < names.Length; i++)
             names[i] = i switch
             {
-                0 => "IRON COIL",
-                1 => "ASH SYNDICATE",
-                _ => $"TEAM {i + 1}",
+                0 => "Iron Coil",
+                1 => "Ash Syndicate",
+                _ => $"Team {i + 1}",
             };
         return names;
     }
@@ -315,6 +322,42 @@ public sealed partial class ClientHub
 
     // True when RosterSnapshot would be empty, without building it (no list, no closures).
     public bool RosterEmpty => _lobby.IsEmpty;
+
+    // The game this server is on, for its listing: the running match's map (the host may already have
+    // picked the next one), or in the lobby the picked one. The registrar asks every 2 s, so the answer is
+    // rebuilt only when something in it changed; the SAME object back means nothing did.
+    public ListingGame AdvertisedGame()
+    {
+        bool playing = _sim.Phase != Simulation.PhaseLobby;
+        string map = playing && _sim.MatchMapName.Length > 0 ? _sim.MatchMapName : _selectedMap;
+        var key = (
+            map,
+            playing ? _sim.MatchStartedAt : (DateTimeOffset?)null,
+            _sim.PigsEnabled,
+            _teamNames[0],
+            _teamNames[1]
+        );
+        if (_listingGame is { } known && _listingGameKey == key)
+            return known;
+
+        var entry = _mapCatalog.FirstOrDefault(m => m.Name == map);
+        _listingGameKey = key;
+        return _listingGame = LobbyStatus.BuildGame(
+            map,
+            entry,
+            key.Item2,
+            new ListingRules(
+                entry?.Mode,
+                _sim.Content.Start.StartingCredits,
+                _sim.Content.World.FogOfWar,
+                Drones: _sim.PigsEnabled
+            ),
+            [_teamNames[0], _teamNames[1]]
+        );
+    }
+
+    private ListingGame? _listingGame;
+    private (string Map, DateTimeOffset? StartedAt, bool Drones, string Team0, string Team1) _listingGameKey;
 
     // This server's relationship to the public lobby (WP2.1: device-code auth, Verified listing,
     // join-token verifier) — NoLobbyIdentity.Instance when unlisted. LobbyRegistrar.FromEnv builds
@@ -403,7 +446,32 @@ public sealed partial class ClientHub
 
     // Wired to Simulation.ShouldStartMatch — polled on the sim thread each step while in the
     // lobby. Reads thread-safe lobby state, so no sim mutation happens off the sim thread.
-    public bool ShouldStartMatch() => _matchmaker.ShouldStart(_lobby.Snapshot());
+    //
+    // Ready pilots don't pull the others in without a warning: while somebody on a side isn't ready, the match counts
+    // down first. Taking back the last ready stops the count.
+    public bool ShouldStartMatch()
+    {
+        var pilots = _lobby.Snapshot();
+        bool wanted = _matchmaker.ShouldStart(pilots);
+        if (wanted && (_matchmaker.AutoStart || pilots.All(p => p.Ready || p.Team >= TeamCount)))
+        {
+            _startsAtTick = null;
+            return true;
+        }
+        if (wanted != _startsAtTick.HasValue)
+        {
+            _startsAtTick = wanted ? _sim.Tick + StartDelayTicks : null;
+            BroadcastLobby();
+        }
+        if (_startsAtTick is not uint at || _sim.Tick < at)
+            return false;
+        _startsAtTick = null;
+        return true;
+    }
+
+    // Sim thread writes, BroadcastLobby reads it from socket threads too: a torn read only shows a wrong second once.
+    private uint? _startsAtTick;
+    private const uint StartDelayTicks = 5 * (uint)FlightModel.TickRate;
 
     // Wired to Simulation.OnReturnToLobby — the sim cleared the match, so reset ready flags and
     // push the fresh roster.
@@ -450,12 +518,35 @@ public sealed partial class ClientHub
         // ONE roster snapshot: folded into the scoreboard's name/team memo and then written to the
         // frame, so the memo can never disagree with the roster the clients were just sent.
         var roster = _lobby.Snapshot(id => _sim.ShipIdOf(id), _players.PlayerIdOf);
-        foreach (var e in roster)
+        for (int i = 0; i < roster.Count; i++)
+        {
+            var e = roster[i];
             _pilotIdentity[e.Id] = new PilotIdentity(e.Name, e.Team, e.PlayerId);
+            if (!_clients.TryGetValue(e.Id, out var pilot))
+                continue;
+            pilot.ShownPingMs = pilot.PingMs;
+            roster[i] = e with { PingMs = pilot.PingMs, Away = pilot.Away, LadderPoints = pilot.LadderPoints };
+        }
         var teams = new (string Name, int Commander)[TeamCount];
         for (byte t = 0; t < TeamCount; t++)
             teams[t] = (_teamNames[t], CommanderOf(t));
-        var frame = Protocol.BuildLobbyState(_sim.Phase, _sim.Winner, roster, teams, _hostId, _selectedMap);
+        bool playing = _sim.Phase != Simulation.PhaseLobby;
+        var match = new Protocol.LobbyMatch(
+            playing ? _sim.MatchMapName : "",
+            playing ? (int)(DateTimeOffset.UtcNow - _sim.MatchStartedAt).TotalSeconds : -1,
+            _startsAtTick is uint at && !playing
+                ? (byte)Math.Clamp(((int)(at - _sim.Tick) + FlightModel.TickRate - 1) / FlightModel.TickRate, 0, 60)
+                : LobbyStateMessage.NotStarting,
+            new RulesRecord
+            {
+                StartingCredits = _sim.Content.Start.StartingCredits,
+                ConquestPercent = (byte)_sim.ConquestPercent,
+                Fog = _sim.FogEnabled,
+                Drones = _sim.PigsEnabled,
+                AiCommanders = _sim.AiCommandsEverySide,
+            }
+        );
+        var frame = Protocol.BuildLobbyState(_sim.Phase, _sim.Winner, roster, teams, _hostId, _selectedMap, match);
         foreach (var c in _clients.Values)
             c.Out.SendReliable(OutFrame.Whole(frame));
     }
@@ -558,7 +649,7 @@ public sealed partial class ClientHub
         // A Welcome REBUILDS the client's world (ApplyWelcome -> WorldRenderer.Reset), and that
         // wipes its scoreboard ledger — so re-seeding the board is part of what a Welcome means.
         // Every re-Welcome site (join, team change, reclaim, match start, the fog re-sync on a phase
-        // flip) would otherwise blank the F5 board, and in the lobby NOTHING re-sends it: the ledger
+        // flip) would otherwise blank the board, and in the lobby NOTHING re-sends it: the ledger
         // only broadcasts on change, and a finished match's ledger never changes again. The cached
         // frame is immutable and the reference read is atomic, so this is safe off the sim thread;
         // callers that just mutated the ledger rebuild the cache (BroadcastMatchStats) FIRST.
@@ -729,6 +820,7 @@ public sealed partial class ClientHub
                         }
                         name = pilot.DisplayName;
                         playerId = pilot.PlayerId;
+                        client.LadderPoints = pilot.LadderPoints;
                         Log.JoinedWithPlayerId(_log, client.Id, playerId.Value, name);
                     }
 
@@ -764,7 +856,7 @@ public sealed partial class ClientHub
                     // A standing Server Notice ("this server wants to restart for an update") reaches a
                     // late joiner too, once the lobby it is shown in has its state.
                     SendStandingNotice(client);
-                    // SendWelcome above already handed this joiner the cached board (mid-match F5 has
+                    // SendWelcome above already handed this joiner the cached board (mid-match it has
                     // to work the moment they're in; in the lobby the previous match's board is still
                     // readable). Ask the SIM thread to rebuild next tick so the joiner's own zero row
                     // reaches everyone — BroadcastLobby just folded them into the name/team memo.
@@ -827,23 +919,22 @@ public sealed partial class ClientHub
                 {
                     if (!SetTeamMessage.TryParse(buffer.AsSpan(0, count), out var setTeam))
                         break;
-                    _lobby.SetTeam(client.Id, setTeam.Team);
-                    // Keep the connection's team in sync with the lobby so chat scope (and any
-                    // later spawn) reflect the pick immediately, not just at deploy time.
-                    byte prevTeam = client.Team;
-                    client.Team = _lobby.TeamOf(client.Id);
-                    // A crew is per-team state: switching sides dissolves the hull this pilot
-                    // advertised and frees any turret station they were holding.
-                    if (client.Team != prevTeam)
-                        _sim.EnqueueCrewClear(client.Id);
-                    // Fog on: the discovered map is per-team, so a team change must re-sync this client
-                    // to the new team's remembered world — re-send a fresh Welcome (the client rebuilds
-                    // its world on it) with the new team's vision + re-seeded reveal cursors (F1). This
-                    // is also what finally streams a real world to a NoTeam joiner (whose join Welcome
-                    // was empty under fog). Fog off: the world is team-agnostic, no re-Welcome needed.
-                    if (_sim.FogEnabled && client.Team != prevTeam)
-                        SendWelcome(client);
-                    BroadcastLobby();
+                    ChangeTeam(client, setTeam.Team);
+                    break;
+                }
+                case Protocol.MsgMakeCommander:
+                {
+                    if (!MakeCommanderMessage.TryParse(buffer.AsSpan(0, count), out var promote))
+                        break;
+                    if (_lobby.TeamOf(promote.ClientId) is var side && side < TeamCount)
+                        HandOverCommand(client, side, promote.ClientId);
+                    break;
+                }
+                case Protocol.MsgRemovePilot:
+                {
+                    if (!RemovePilotMessage.TryParse(buffer.AsSpan(0, count), out var remove))
+                        break;
+                    RemoveFromTeam(client, remove.ClientId);
                     break;
                 }
                 case Protocol.MsgSetReady:
@@ -858,13 +949,13 @@ public sealed partial class ClientHub
                 {
                     // Rename a team. Server-authoritative gate: a real side (0/1), renamed only by
                     // that side's LEADER — the earliest-joined pilot on it (the roster's top row).
-                    // Uppercased + capped to Wire.TeamNameMaxLength to match the client.
+                    // Capped to Wire.TeamNameMaxLength, like the client's field.
                     if (!SetTeamNameMessage.TryParse(buffer.AsSpan(0, count), out var rename))
                         break;
                     byte team = rename.Team;
                     if (team < TeamCount && _lobby.LeaderOf(team) == client.Id)
                     {
-                        string name = rename.Name.Trim().ToUpperInvariant();
+                        string name = rename.Name.Trim();
                         if (name.Length > Wire.TeamNameMaxLength)
                             name = name[..Wire.TeamNameMaxLength];
                         if (name.Length > 0)
@@ -1074,6 +1165,7 @@ public sealed partial class ClientHub
                     if (!PingMessage.TryParse(buffer.AsSpan(0, count), out var ping))
                         break;
                     client.Out.SendLossy(OutFrame.Whole(Protocol.BuildPong(ping.Nonce)));
+                    NotePing(client, ping);
                     break;
                 }
             }
@@ -1247,20 +1339,13 @@ public sealed partial class ClientHub
                     break;
                 if (_sim.AiCommandsEverySide)
                 {
-                    SystemTo(client, "The AI commands every team. The host can change that with /aicommanders off.");
+                    SystemTo(client, AiCommandsText);
                     break;
                 }
-                int cur = CommanderOf(team);
                 if (arg.Length == 0)
                 {
+                    int cur = CommanderOf(team);
                     SystemTo(client, cur >= 0 ? $"Team commander: {_players.NameOf(cur)}." : "Your team has no commander.");
-                    break;
-                }
-                // Hand-off authority: the sitting commander, or the host as arbiter (covers the
-                // "commander dropped, wrong pilot auto-promoted" case without any UI).
-                if (client.Id != cur && client.Id != _hostId)
-                {
-                    SystemTo(client, "Only the current commander (or the host) can hand off command.");
                     break;
                 }
                 if (ResolveTeammate(team, arg, out string errT) is not int targetId)
@@ -1268,20 +1353,93 @@ public sealed partial class ClientHub
                     SystemTo(client, errT);
                     break;
                 }
-                if (_lobby.SetCommander(team, targetId))
-                {
-                    BroadcastLobby(); // CMDR badge + IsCommander flip everywhere
-                    SystemToTeam(
-                        team,
-                        $"{_players.NameOf(targetId)} now commands the team (handed off by {_players.NameOf(client.Id)})."
-                    );
-                }
+                HandOverCommand(client, team, targetId);
                 break;
             }
             default:
                 break; // unknown command: silently ignored
         }
     }
+
+    private const string AiCommandsText = "The AI commands every team. The host can change that with /aicommanders off.";
+
+    // From the pilot in command of the side, or from the host: who else would sort it out when a commander drops and the
+    // wrong pilot is next in line?
+    private void HandOverCommand(Client from, byte team, int targetId)
+    {
+        if (_sim.AiCommandsEverySide)
+        {
+            SystemTo(from, AiCommandsText);
+            return;
+        }
+        if (from.Id != CommanderOf(team) && from.Id != _hostId)
+        {
+            SystemTo(from, "Only the current commander (or the host) can hand off command.");
+            return;
+        }
+        if (!_lobby.SetCommander(team, targetId))
+            return;
+        BroadcastLobby(); // the commander's mark + IsCommander flip everywhere
+        SystemToTeam(team, $"{_players.NameOf(targetId)} now commands the team (handed off by {_players.NameOf(from.Id)}).");
+    }
+
+    // Take a pilot off their side: the side's commander or the host, and never out of a ship. They stay on the server and
+    // may pick a side again.
+    private void RemoveFromTeam(Client from, int targetId)
+    {
+        byte team = _lobby.TeamOf(targetId);
+        if (team >= TeamCount || targetId == from.Id || !_clients.TryGetValue(targetId, out var target))
+            return;
+        if (from.Id != CommanderOf(team) && from.Id != _hostId)
+        {
+            SystemTo(from, "Only the commander (or the host) can take a pilot off the team.");
+            return;
+        }
+        string name = _players.NameOf(targetId);
+        if (_sim.ShipIdOf(targetId) != 0)
+        {
+            SystemTo(from, $"{name} is flying. Wait until they have docked.");
+            return;
+        }
+        ChangeTeam(target, Protocol.NoTeam);
+        SystemTo(target, $"{_players.NameOf(from.Id)} took you off {_teamNames[team]}.");
+        SystemToTeam(team, $"{_players.NameOf(from.Id)} took {name} off the team.");
+    }
+
+    private void ChangeTeam(Client client, byte team)
+    {
+        _lobby.SetTeam(client.Id, team);
+        // Keep the connection's team in sync with the lobby so chat scope (and any
+        // later spawn) reflect the pick immediately, not just at deploy time.
+        byte prevTeam = client.Team;
+        client.Team = _lobby.TeamOf(client.Id);
+        // A crew is per-team state: switching sides dissolves the hull this pilot
+        // advertised and frees any turret station they were holding.
+        if (client.Team != prevTeam)
+            _sim.EnqueueCrewClear(client.Id);
+        // Fog on: the discovered map is per-team, so a team change must re-sync this client
+        // to the new team's remembered world — re-send a fresh Welcome (the client rebuilds
+        // its world on it) with the new team's vision + re-seeded reveal cursors (F1). This
+        // is also what finally streams a real world to a NoTeam joiner (whose join Welcome
+        // was empty under fog). Fog off: the world is team-agnostic, no re-Welcome needed.
+        if (_sim.FogEnabled && client.Team != prevTeam)
+            SendWelcome(client);
+        BroadcastLobby();
+    }
+
+    // A ping carries the pilot's round trip and whether they are away. The roster goes out again for a changed away or a
+    // ping that moved enough to read differently, and AfterStep holds that to once every two seconds.
+    private void NotePing(Client client, in PingMessage ping)
+    {
+        client.PingMs = ping.RoundTripMs;
+        int moved = Math.Abs(ping.RoundTripMs - client.ShownPingMs);
+        if (client.Away != ping.Away || moved > Math.Max(10, client.ShownPingMs / 5))
+            _rosterStale = true;
+        client.Away = ping.Away;
+    }
+
+    private volatile bool _rosterStale;
+    private const uint RosterRefreshTicks = 2 * (uint)FlightModel.TickRate;
 
     // The sender's team for a team-scoped command, or null (+ a usage hint) for a NOAT spectator.
     private byte? TeamOrWarn(Client client)
@@ -1533,6 +1691,11 @@ public sealed partial class ClientHub
         // Push a fresh lobby roster on every phase transition (Lobby->Active->Ended->Lobby) so
         // clients flip their UI between lobby and match in lockstep with the authority.
         HandlePhaseTransition();
+        if (_rosterStale && tick % RosterRefreshTicks == 0)
+        {
+            _rosterStale = false;
+            BroadcastLobby();
+        }
 
         // Scoreboard. Prune the name/team memo of any client id the sim just retired to a reconnect
         // BEFORE building a frame, so a reclaimed pilot never shows up twice (once live, once as a
@@ -1703,6 +1866,13 @@ public sealed partial class ClientHub
                 string what = _sim.BaseTypeName(site.BaseTypeId);
                 SystemAll(to, $"{who} captured {_teamNames[from]}'s {what} in {_sim.World.SectorName(site.SectorId)}.");
             }
+
+        foreach (var kill in _sim.Events.Kills)
+        {
+            var frame = OutFrame.Whole(kill.ToBytes());
+            foreach (var c in _clients.Values)
+                c.Out.SendReliable(frame);
+        }
 
         // Ahead of this tick's snapshots, whose Ended phase opens the results.
         if (_sim.Events.MatchDecided is var (decider, destroyed, conquest))

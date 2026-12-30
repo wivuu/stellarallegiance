@@ -44,7 +44,7 @@ public partial class TurretTestProbe : CanvasLayer
         UiFonts.EnsureLoaded();
         TurretController.StatsEnabled = true;
         _label = new Label { Text = "TURRET TEST — move the mouse" };
-        _label.AddThemeFontOverride("font", UiFonts.Mono);
+        _label.AddThemeFontOverride("font", UiFonts.Regular);
         _label.AddThemeFontSizeOverride("font_size", DesignTokens.DataSize);
         _label.AddThemeColorOverride("font_color", DesignTokens.TextHi);
         _label.AddThemeColorOverride("font_outline_color", DesignTokens.Void);

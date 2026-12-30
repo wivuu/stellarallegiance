@@ -1,53 +1,62 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// One rebindable-control row for the settings CONTROLS tab: an action label on the left, an
-// expanding spacer, and a ChamferButton on the right showing the current binding (InputBindings.
-// Describe). Clicking the button arms capture — it reads "PRESS…" and CaptureRequested fires; the
-// owning SettingsDialog feeds the next input event to InputBindings.Rebind, then calls Refresh().
-// Rendered in UiShowcase per the design-system "show every component" rule.
-public partial class KeybindRow : HBoxContainer
+// One control and its keys, in the settings' key list. A click on the keys makes the row listen ("Press a key"): the
+// settings screen then hands the next input to InputBindings.Rebind.
+public partial class KeybindRow : MarginContainer
 {
-    public string ActionId = "";
-    public string Display = "";
-    public Action<KeybindRow>? CaptureRequested;
+    private readonly FlatButton _keys = UiKit.MakeButton("", null);
+    private bool _listening;
 
-    private ChamferButton _btn = null!;
-    private bool _capturing;
+    public InputBindings.Action Action { get; }
 
-    public override void _Ready()
+    public KeybindRow(InputBindings.Action action, Action<KeybindRow>? onPicked)
     {
-        AddThemeConstantOverride("separation", 10);
+        Action = action;
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddThemeConstantOverride("margin_left", ListRow.Side);
+        CustomMinimumSize = new Vector2(0, 42);
 
-        AddChild(UiKit.MakeLabel(Display, UiKit.TextStyle.Body, DesignTokens.TextHi));
-        AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-
-        _btn = new ChamferButton
-        {
-            Variant = ButtonVariant.Secondary,
-            CustomMinimumSize = new Vector2(150, 32),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        _btn.Pressed += () => CaptureRequested?.Invoke(this);
-        AddChild(_btn);
-
+        var line = new HBoxContainer();
+        line.AddThemeConstantOverride("separation", 6);
+        var name = UiKit.MakeLabel(action.Display, UiKit.TextStyle.Data);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        line.AddChild(name);
+        _keys.TextSize = DesignTokens.DataSize;
+        _keys.Pressed += () => onPicked?.Invoke(this);
+        line.AddChild(_keys);
+        AddChild(line);
         Refresh();
     }
 
-    // Enter/leave capture mode: the button shows "PRESS…" while listening.
-    public void SetCapturing(bool on)
+    public void Listen(bool on)
     {
-        _capturing = on;
-        if (_btn != null)
-            _btn.Text = on ? "PRESS…" : InputBindings.Describe(ActionId);
+        _listening = on;
+        _keys.Selected = on;
+        Refresh();
     }
 
-    // Re-read the current binding into the button (unless we're mid-capture).
     public void Refresh()
     {
-        if (!_capturing && _btn != null)
-            _btn.Text = InputBindings.Describe(ActionId);
+        _keys.Text = _listening ? "Press a key" : InputBindings.Describe(Action.Id);
+        _keys.TooltipText = $"Change the key for: {Action.Display}";
     }
+
+    // What the search finds: a control by its name or its group, or by a key it is on. One letter only means a key.
+    public bool Matches(string search) =>
+        search.Length == 0
+        || InputBindings.Labels(Action.Id).Any(k => k.Equals(search, StringComparison.OrdinalIgnoreCase))
+        || (
+            search.Length > 1
+            && $"{Action.Cat} {Action.Display} {InputBindings.Describe(Action.Id)}".Contains(
+                search,
+                StringComparison.OrdinalIgnoreCase
+            )
+        );
+
+    public override void _Draw() => DrawRect(new Rect2(0, 0, Size.X, 1), DesignTokens.BorderLo);
 }

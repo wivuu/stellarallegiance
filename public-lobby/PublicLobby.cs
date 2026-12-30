@@ -136,6 +136,7 @@ app.MapOrleansHealth();
 app.MapAuthEndpoints();
 app.MapDevWebLogin();
 app.MapProfileApi();
+app.MapLadderApi();
 app.MapJwks();
 app.MapJoin();
 app.MapMatchApi();
@@ -710,7 +711,10 @@ static async Task<WsEnd?> WsRecvServerUpdates(
             }
 
             if (msg.Type == "update")
-                registry.Heartbeat(sessionId, new HeartbeatRequest(msg.Players, msg.MaxPlayers, msg.State, msg.Roster));
+                registry.Heartbeat(
+                    sessionId,
+                    new HeartbeatRequest(msg.Players, msg.MaxPlayers, msg.State, msg.Roster, msg.Game)
+                );
             else if (msg.Type == "ping")
                 registry.Heartbeat(sessionId); // bare touch; no SSE event (values unchanged)
 

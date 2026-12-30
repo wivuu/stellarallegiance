@@ -20,7 +20,8 @@ public static class JoinTokenKit
         string aud,
         DateTimeOffset iat,
         TimeSpan life,
-        string issuer
+        string issuer,
+        int? points = null
     )
     {
         var handler = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false };
@@ -36,6 +37,7 @@ public static class JoinTokenKit
                     new Claim("sub", player.ToString()),
                     new Claim("name", name),
                     new Claim("jti", Guid.NewGuid().ToString("N")),
+                    .. points is int p ? new[] { new Claim("points", p.ToString()) } : [],
                 ]),
                 SigningCredentials = new SigningCredentials(
                     new ECDsaSecurityKey(key) { KeyId = kid },

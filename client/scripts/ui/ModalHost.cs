@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 namespace StellarAllegiance.Ui;
@@ -23,4 +24,12 @@ public static class ModalHost
         }
         return layer;
     }
+
+    // Whether some dialog has the screen, so the one behind it must leave the keys alone.
+    public static bool AnyOpen(Node context) =>
+        SidePanel.Shown
+        || (
+            context.GetTree().Root.GetNodeOrNull<CanvasLayer>("ModalLayer") is { } layer
+            && layer.GetChildren().Any(child => child is not SidePanel && !child.IsQueuedForDeletion())
+        );
 }

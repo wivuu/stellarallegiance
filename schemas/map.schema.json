@@ -16,7 +16,7 @@
         "string",
         "null"
       ],
-      "description": "Optional game-mode label shown in the lobby\u0027s map picker (e.g. \u0022Conquest\u0022); purely descriptive, defaults to \u0022CONQUEST\u0022 when omitted."
+      "description": "Optional game-mode label shown in the lobby\u0027s map picker (e.g. \u0022Conquest\u0022); purely descriptive, defaults to \u0022Conquest\u0022 when omitted."
     },
     "sector-scale": {
       "type": [

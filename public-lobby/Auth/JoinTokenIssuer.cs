@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -5,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using Orleans;
 using PublicLobby.Grains;
 using PublicLobby.Hosting;
+using StellarAllegiance.Shared;
 
 namespace PublicLobby.Auth;
 
@@ -22,7 +24,14 @@ public sealed class JoinTokenIssuer(IGrainFactory grains, LobbyPublicUrl publicU
     ECDsaSecurityKey? _key;
     string? _kid;
 
-    public async Task<string> Mint(Guid playerId, string displayName, string listingId, string jti, DateTimeOffset now)
+    public async Task<string> Mint(
+        Guid playerId,
+        string displayName,
+        string listingId,
+        string jti,
+        DateTimeOffset now,
+        long points = 0
+    )
     {
         var (key, kid) = await SigningKey(now);
         var descriptor = new SecurityTokenDescriptor
@@ -36,6 +45,7 @@ public sealed class JoinTokenIssuer(IGrainFactory grains, LobbyPublicUrl publicU
                 new Claim(JwtRegisteredClaimNames.Sub, playerId.ToString()),
                 new Claim(JwtRegisteredClaimNames.Name, displayName),
                 new Claim(JwtRegisteredClaimNames.Jti, jti),
+                new Claim(JoinTokens.PointsClaim, points.ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             ]),
             SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.EcdsaSha256)
             {

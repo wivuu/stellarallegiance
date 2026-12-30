@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using StellarAllegiance.Shared.Lobby;
 
 namespace PublicLobby;
 
@@ -31,7 +32,8 @@ public sealed record WsServerMsg(
     int Players = 0,
     int MaxPlayers = 0,
     string? State = null,
-    LobbyRosterEntry[]? Roster = null
+    LobbyRosterEntry[]? Roster = null,
+    ListingGame? Game = null
 );
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

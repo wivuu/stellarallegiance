@@ -44,7 +44,7 @@ static class JoinEndpoints
                     // LobbyBearerHandler, which fails a banned player's token outright (401).
 
                     var jti = Guid.NewGuid().ToString("N");
-                    var token = await issuer.Mint(playerId, snapshot.DisplayName, listingId, jti, now);
+                    var token = await issuer.Mint(playerId, snapshot.DisplayName, listingId, jti, now, snapshot.Points);
                     await player.RecordJoinToken(jti, gameServerId, listingId, now, now + JoinTokenIssuer.Lifetime);
                     return Results.Ok(new JoinTokenResponse(token, JoinTokenIssuer.LifetimeSeconds));
                 }

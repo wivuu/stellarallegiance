@@ -16,11 +16,10 @@ public partial class Chat : Control
 {
     public static bool Capturing { get; private set; }
 
-    private static readonly Color AllColor = DesignTokens.HudText;
+    private static readonly Color AllColor = DesignTokens.TextHi;
 
     private const float LogWidth = 760f;
     private const int Backlog = 50;
-    private const double FadeDelay = 5.0;
     private const double FadeDur = 1.0;
     private const float MinAlpha = 0.05f;
 
@@ -36,9 +35,9 @@ public partial class Chat : Control
     // One rendered line: the wire chat plus its local arrival time (the wire carries no stamp).
     // System lines (slash-command output) are rendered locally and never sent to the server.
     private readonly List<(ChatLine Line, string Time, bool System)> _messages = new();
-    private int _shown; // lines that fit this screen
+    private (int Lines, int TextSize) _shown; // what the settings ask for, as far as it fits this screen
     private bool _teamChannel;
-    private double _sinceLastMsg = FadeDelay + FadeDur;
+    private double _sinceLastMsg = double.MaxValue / 2;
     private Input.MouseModeEnum _savedMouseMode = Input.MouseModeEnum.Visible;
 
     // Whether there is anything to read up there, for the shading behind it.
@@ -63,10 +62,10 @@ public partial class Chat : Control
             Size = new Vector2(LogWidth, 0),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _log.AddThemeFontOverride("normal_font", UiFonts.Hud);
+        _log.AddThemeFontOverride("normal_font", UiFonts.Regular);
         _log.AddThemeFontSizeOverride("normal_font_size", HudDraw.TextSize);
         _log.AddThemeColorOverride("default_color", AllColor);
-        _log.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
+        _log.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.Void, 0.6f));
         _log.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
         AddChild(_log);
 
@@ -75,7 +74,7 @@ public partial class Chat : Control
         AddChild(_inputRow);
 
         _chip = new Label();
-        _chip.AddThemeFontOverride("font", UiFonts.HudSemi);
+        _chip.AddThemeFontOverride("font", UiFonts.Semi);
         _chip.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _inputRow.AddChild(_chip);
 
@@ -95,6 +94,8 @@ public partial class Chat : Control
 
     private void OnChat(ChatLine line)
     {
+        if (ChatMutes.Mutes(line, _net.MyTeam))
+            return;
         Push(line, system: false);
         // Chime for what someone ELSE said — one subscriber, so one chime on every screen (the Lobby's
         // comms panel renders the same line silently). Our own lines echo back through the relay, and the
@@ -256,10 +257,14 @@ public partial class Chat : Control
                 AddSystemLine($"Credits: {_world.TeamState.Credits(_net.MyTeam)}");
                 break;
             case "/score":
-                AddSystemLine($"Score — Blue {_world.TeamState.Score(0)}  ·  Red {_world.TeamState.Score(1)}");
+                AddSystemLine(
+                    $"Score: {_net.TeamNameOf(0)} {_world.TeamState.Score(0)}, {_net.TeamNameOf(1)} {_world.TeamState.Score(1)}"
+                );
                 break;
             case "/team":
-                AddSystemLine($"You are on {(_net.MyTeam == 0 ? "Blue" : "Red")} team.");
+                AddSystemLine(
+                    _net.MyTeam is 0 or 1 ? $"You are with {_net.TeamNameOf(_net.MyTeam)}." : "You have no side yet."
+                );
                 break;
             case "/server":
                 AddSystemLine(
@@ -302,9 +307,12 @@ public partial class Chat : Control
         _sinceLastMsg += delta;
 
         Vector2 vp = GetViewportRect().Size;
-        if (_shown != HudLayout.ChatLines(vp))
+        int textSize = UserPrefs.ChatTextSize;
+        int lines = HudLayout.ChatLines(vp, UserPrefs.ChatLines, textSize);
+        if (_shown != (lines, textSize))
         {
-            _shown = HudLayout.ChatLines(vp);
+            _shown = (lines, textSize);
+            _log.AddThemeFontSizeOverride("normal_font_size", textSize);
             Render();
         }
         // The docked screen has its tabs up there: between them and the credits then.
@@ -316,7 +324,7 @@ public partial class Chat : Control
             _log.CustomMinimumSize = new Vector2(width, 0);
             _log.Size = new Vector2(width, 0);
         }
-        _log.Position = new Vector2(logX, SectorOverview.Active ? 52f : 14f); // the map has its sector's name on top
+        _log.Position = new Vector2(logX, HudLayout.ChatTop);
         if (_inputRow.Visible) // under the log, where it covers nothing else
             _inputRow.Position = new Vector2((vp.X - _inputRow.Size.X) * 0.5f, _log.Position.Y + _log.Size.Y + 6f);
 
@@ -324,11 +332,12 @@ public partial class Chat : Control
         // (the gunner is looking at the live sector), so the log fades there like it does in a cockpit.
         bool keepVisible = _inputRow.Visible || (_world.Ships.LocalShip == null && !_world.Ships.Riding);
         float target;
-        if (keepVisible || _sinceLastMsg < FadeDelay)
+        int fade = UserPrefs.ChatFade; // 0 = never
+        if (keepVisible || fade == 0 || _sinceLastMsg < fade)
             target = 1f;
         else
         {
-            float t = (float)Math.Clamp((_sinceLastMsg - FadeDelay) / FadeDur, 0.0, 1.0);
+            float t = (float)Math.Clamp((_sinceLastMsg - fade) / FadeDur, 0.0, 1.0);
             target = Mathf.Lerp(1f, MinAlpha, t);
         }
 
@@ -339,17 +348,10 @@ public partial class Chat : Control
 
     private void Render()
     {
-        int start = Math.Max(0, _messages.Count - _shown);
+        int start = Math.Max(0, _messages.Count - _shown.Lines);
         var sb = new StringBuilder();
         for (int i = start; i < _messages.Count; i++)
-            sb.Append(FormatLine(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
+            sb.Append(ChatFormat.ToBbcode(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
         _log.Text = sb.ToString();
     }
-
-    // The scope-1 tag always reads "team" here (there is no NOAT in flight), and the message text takes the log's
-    // default_color.
-    private static string FormatLine(ChatLine line, string time, bool system) =>
-        ChatFormat.ToBbcode(line, time, isSystem: system, nameColorForTeam: DesignTokens.FactionText, teamTagLabel: _ =>
-            "team"
-        );
 }

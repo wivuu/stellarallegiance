@@ -238,7 +238,7 @@ public partial class ShipyardView : Node3D
         _craneLamp.Visible = held;
         _sun.DirectionalShadowMaxDistance = held ? 60f : 260f;
         Caption =
-            $"YARD CAMERA {(held ? 0 : _layout.CraneShots.Length) + shot + 1} · {(held ? "CRANE ARM" : _layout.BayShots[shot].Name)}";
+            $"Yard camera {(held ? 0 : _layout.CraneShots.Length) + shot + 1}, {(held ? "crane arm" : _layout.BayShots[shot].Name)}";
     }
 
     // Headed for the exit, with its bow where the cameras expect it.

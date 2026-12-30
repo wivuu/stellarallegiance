@@ -416,6 +416,7 @@ public partial class ShipController : Node
     private uint _pingNonce;
     private double _pingAcc;
     private const double PingIntervalSec = 0.25; // 4 Hz
+    private const double LobbyPingSec = 2.0;
 
     public override void _Ready()
     {
@@ -757,6 +758,8 @@ public partial class ShipController : Node
         HandleMouseCapture(InFlightSeat);
 
         TickSpawn(connected, hasShip, delta);
+        if (connected && Native)
+            TickPing(delta, hasShip ? PingIntervalSec : LobbyPingSec);
 
         // Prediction. The prediction tick lives in SERVER-tick space and is kept a
         // small fixed lead ahead of WorldRenderer.ServerTick by SLEWING the local
@@ -799,8 +802,6 @@ public partial class ShipController : Node
         ShowThrust(pc);
 
         UpdateAdaptiveLead();
-        if (Native)
-            TickPing(delta);
 
         StepPrediction(pc, delta);
 
@@ -815,7 +816,11 @@ public partial class ShipController : Node
         _autoFly
             ? AutoInput()
             : (
-                Chat.Capturing || SectorOverview.Active || ShipLoadout.Active || WorldRenderer.MatchOver
+                Chat.Capturing
+                || SectorOverview.Active
+                || ShipLoadout.Active
+                || SettingsDialog.Active
+                || WorldRenderer.MatchOver
                     ? new ShipInputState()
                     : ReadInput(delta)
             );
@@ -1050,10 +1055,11 @@ public partial class ShipController : Node
             (_autoFly && !RipcordTestHandsOff && !_throttleTest)
             || _carrierTestBoost
             || (
-                Input.MouseMode == Input.MouseModeEnum.Captured
+                (Input.MouseMode == Input.MouseModeEnum.Captured || (SidePanel.Shown && !EscapeMenu.Active))
                 && !Chat.Capturing
                 && !SectorOverview.Active
                 && !ShipLoadout.Active
+                && !SettingsDialog.Active
                 && Input.IsActionPressed(InputNames.Afterburner)
             );
         _input.Boost = boost;
@@ -1172,17 +1178,18 @@ public partial class ShipController : Node
             $"E={s.Energy:0.00} A={s.Ammo} P={s.AmmoPacks} CLK={ShipResources.CloakFraction(s.Cloak):P1}";
     }
 
-    private void TickPing(double delta)
+    private void TickPing(double delta, double every)
     {
         // Probe RTT on a steady cadence so the adaptive lead has live latency to size
-        // against (native mode has no reducer ack to piggyback on).
+        // against (native mode has no reducer ack to piggyback on). Without a ship it is only
+        // for the roster, so it goes slower.
         _pingAcc += delta;
-        if (_pingAcc >= PingIntervalSec)
+        if (_pingAcc >= every)
         {
             _pingAcc = 0;
             uint nonce = ++_pingNonce;
             _sentAt[nonce] = Time.GetTicksMsec();
-            _net!.SendPing(nonce);
+            _net!.SendPing(nonce, PingMs);
         }
     }
 
@@ -1310,8 +1317,8 @@ public partial class ShipController : Node
     // edge while the pilot's hull still exists — without the guard, clicking BACK TO LOBBY would
     // re-lock the cursor for mouse-look (InFlightSeat now also drops out once the match is over, so
     // Esc there belongs to the board and then the Lobby's escape menu, never this two-step). The
-    // LIVE (F5) board is deliberately absent: it's read-only, mouse-transparent, and must leave
-    // flight input exactly as it was.
+    // panels in flight (SidePanel) are deliberately absent: they must leave flight input exactly as
+    // it was.
     public override void _Input(InputEvent @event)
     {
         // ScreenRelative, not Relative: Relative is divided by the UI scale (ContentScaleFactor), which
@@ -1327,16 +1334,19 @@ public partial class ShipController : Node
             || ShipLoadout.Active
             || EscapeMenu.Active
             || SettingsDialog.Active
-            || Scoreboard.PostMatchActive
+            || Scoreboard.Active
         )
+            return;
+
+        if (@event is InputEventMouse && SidePanel.HasMouse)
             return;
 
         HandleThrottleInput(@event);
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            if (ZoomView.Active)
-                return; // the scope owns Esc while open (its own handler closes it) — don't release/menu
+            if (ZoomView.Active || SidePanel.Shown)
+                return; // the scope or the panel owns Esc while open (its own handler closes it)
             if (Input.MouseMode == Input.MouseModeEnum.Captured)
             {
                 Input.MouseMode = Input.MouseModeEnum.Visible; // first Esc frees the cursor (command mode)
@@ -1446,7 +1456,7 @@ public partial class ShipController : Node
             // Rebindable via the InputMap (InputBindings). GetAxis(negative, positive) reproduces
             // the old Axis(pos, neg) signs; analog gamepad axes feed through for free.
             Thrust = Input.GetAxis(InputNames.ThrustBack, InputNames.ThrustForward), // forward throttle / reverse
-            StrafeX = Input.GetAxis(InputNames.StrafeLeft, InputNames.StrafeRight), // strafe right / left
+            StrafeX = Input.GetAxis(InputNames.StrafeRight, InputNames.StrafeLeft), // the ship looks along +Z, so +X is its left
             StrafeY = Input.GetAxis(InputNames.StrafeDown, InputNames.StrafeUp), // strafe up / down
             Yaw = yaw,
             Pitch = Mathf.Clamp(

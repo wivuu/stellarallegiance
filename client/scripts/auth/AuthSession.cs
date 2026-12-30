@@ -294,7 +294,7 @@ public partial class AuthSession : Node
 
     // Harness flags / a direct-join address suppress the modal entirely (plan §1.5). Game flags
     // (--autofly, --host, --anonymous, --stress-*) arrive BEFORE `--` (GetCmdlineArgs); UI-harness
-    // flags (--ui-shot, --ui-open, --ui-showcase, --hangar*) arrive AFTER it (GetCmdlineUserArgs) —
+    // flags (--ui-shot, --ui-open, --ui-do, --ui-showcase, --hangar*) arrive AFTER it (GetCmdlineUserArgs) —
     // see client/scripts/ui/UiShowcase.cs and the "Client CLI flags split" convention.
     public static bool IsHarnessSuppressed()
     {
@@ -317,6 +317,7 @@ public partial class AuthSession : Node
                 a == "--ui-shot"
                 || a.StartsWith("--ui-shot=")
                 || a.StartsWith("--ui-open=")
+                || a.StartsWith("--ui-do=")
                 || a == "--ui-showcase"
                 || a == "--hangar"
                 || a.StartsWith("--hangar-demo=")

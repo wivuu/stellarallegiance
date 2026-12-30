@@ -5,7 +5,7 @@ namespace StellarAllegiance.Ui;
 // The sign-in modal (plan .PLAN/LobbyRankingService.md §1.5/WP3.1): shown automatically at launch
 // when AuthSession.State == SignedOut (AuthSession itself decides — see MaybeAutoPromptSignIn),
 // unless a harness flag or a direct-join address suppressed it. Mirrors the SettingsDialog /
-// ServerPasswordModal scaffold (ModalHost layer + click-through scrim + centred BracketPanel), but
+// PasswordDialog scaffold (ModalHost layer + click-through scrim + centred SoftPanel), but
 // drives itself off AuthSession.Instance rather than caller-supplied parameters: opening it kicks
 // off the RFC 8628 device-code flow (unless one is already in flight or settled), and it re-renders
 // whenever AuthSession.StateChanged fires.
@@ -22,7 +22,7 @@ public partial class SignInDialog : Control
 
     private Label _codeLabel = null!;
     private Label _statusLine = null!;
-    private ChamferButton _retryButton = null!;
+    private FlatButton _retryButton = null!;
     private bool _closing;
 
     public override void _EnterTree() => Active = true;
@@ -80,19 +80,19 @@ public partial class SignInDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var panel = new BracketPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(480, 0) };
+        var panel = new SoftPanel { FillOverride = DesignTokens.PanelDeep, CustomMinimumSize = new Vector2(480, 0) };
         center.AddChild(panel);
 
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 14);
         panel.AddChild(col);
 
-        col.AddChild(UiKit.MakeLabel("PUBLIC LOBBY", UiKit.TextStyle.Label, DesignTokens.TextDim));
-        col.AddChild(UiKit.MakeLabel("SIGN IN", UiKit.TextStyle.Title));
+        col.AddChild(UiKit.MakeLabel("Public lobby", UiKit.TextStyle.Label, DesignTokens.TextDim));
+        col.AddChild(UiKit.MakeLabel("Sign in", UiKit.TextStyle.Title));
 
         var body = UiKit.MakeLabel(
             "Sign in once from your browser to keep your career stats and join Verified servers under "
-                + "your account name. We'll open the approval page for you — just click Approve there.",
+                + "your account name. We'll open the approval page for you. Just click Approve there.",
             UiKit.TextStyle.Body,
             DesignTokens.Text2
         );
@@ -107,12 +107,12 @@ public partial class SignInDialog : Control
         well.AddChild(wellCol);
         wellCol.AddChild(
             UiKit
-                .MakeLabel("YOUR CODE", UiKit.TextStyle.Label, DesignTokens.TextDim)
+                .MakeLabel("Your code", UiKit.TextStyle.Label, DesignTokens.TextDim)
                 .With(l => l.HorizontalAlignment = HorizontalAlignment.Center)
         );
-        _codeLabel = UiKit.MakeLabel("····-····", UiKit.TextStyle.Data, DesignTokens.TeamAccent);
+        _codeLabel = UiKit.MakeLabel("····-····", UiKit.TextStyle.Data, DesignTokens.Accent);
         _codeLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _codeLabel.AddThemeFontOverride("font", UiFonts.WithGlyphSpacing(UiFonts.Mono, 4));
+        _codeLabel.AddThemeFontOverride("font", UiFonts.Spaced(UiFonts.Regular, 4));
         _codeLabel.AddThemeFontSizeOverride("font_size", 30);
         wellCol.AddChild(_codeLabel);
 
@@ -124,18 +124,18 @@ public partial class SignInDialog : Control
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
         col.AddChild(row);
-        var openBrowser = UiKit.MakeButton("OPEN BROWSER", ReopenBrowser, ButtonVariant.Primary);
+        var openBrowser = UiKit.MakeButton("Open browser", ReopenBrowser, ButtonVariant.Primary);
         openBrowser.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(openBrowser);
-        row.AddChild(UiKit.MakeButton("COPY CODE", CopyCode, ButtonVariant.Secondary));
+        row.AddChild(UiKit.MakeButton("Copy code", CopyCode, ButtonVariant.Secondary));
 
-        _retryButton = UiKit.MakeButton("GET A NEW CODE", RetryFlow, ButtonVariant.Secondary);
+        _retryButton = UiKit.MakeButton("Get a new code", RetryFlow, ButtonVariant.Secondary);
         _retryButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _retryButton.Visible = false;
         col.AddChild(_retryButton);
 
-        col.AddChild(new DiamondDivider());
-        var anon = UiKit.MakeButton("CONTINUE WITHOUT ACCOUNT", ContinueAnonymous, ButtonVariant.Ghost);
+        col.AddChild(new LineDivider());
+        var anon = UiKit.MakeButton("Continue without account", ContinueAnonymous, ButtonVariant.Ghost);
         anon.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.AddChild(anon);
     }
@@ -190,19 +190,19 @@ public partial class SignInDialog : Control
                 break;
             case AuthSession.State.Expired:
                 _statusLine.Text = "Code expired.";
-                _retryButton.Text = "GET A NEW CODE";
+                _retryButton.Text = "Get a new code";
                 _retryButton.Visible = true;
                 break;
             case AuthSession.State.Denied:
                 _statusLine.Text = "Sign-in was denied.";
-                _retryButton.Text = "TRY AGAIN";
+                _retryButton.Text = "Try again";
                 _retryButton.Visible = true;
                 break;
             case AuthSession.State.SignedOut:
                 if (!string.IsNullOrEmpty(auth.LastError))
                 {
                     _statusLine.Text = $"Error: {auth.LastError}";
-                    _retryButton.Text = "TRY AGAIN";
+                    _retryButton.Text = "Try again";
                     _retryButton.Visible = true;
                 }
                 break;
