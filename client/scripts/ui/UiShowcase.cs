@@ -496,21 +496,52 @@ public partial class UiShowcase : Control
             pictureRow.AddChild(new PartPicture(PartPicture.PathOf(part)!));
         s.AddChild(pictureRow);
 
-        // HUD system ring (equipment PR): three fixed states via SetMock, since the live ring needs a
-        // world/camera/defs the gallery doesn't have — full pools; a cloak engaged and draining an
-        // energy pool near empty (ENRG arc + CLK tag both go Danger); a dry magazine with a pack
-        // mid-load (the AMMO slot reads LOAD nn% with the inner sweep arc, per the ring's design).
-        // One state per row (not side by side): the ring is a full-viewport overlay in flight, so its
-        // tag text is never clipped to a bounding box — cramming three into one row would spill each
-        // ring's tags into its neighbour's. A wide, tall box per row gives every tag clear room.
-        s.AddChild(UiKit.MakeLabel("// HUD — SYSTEM RING", UiKit.TextStyle.Data, DesignTokens.TextDim));
-
-        void RingDemo(string caption, SystemRing.RingReadout readout, params (float Bearing, float Alpha)[] hits)
+        s.AddChild(UiKit.MakeLabel("// HUD — MARKER ICONS", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        var icons = new HFlowContainer();
+        icons.AddThemeConstantOverride("h_separation", 14);
+        icons.AddThemeConstantOverride("v_separation", 10);
+        foreach (var (name, icon) in MarkerIcons.All())
         {
-            s.AddChild(UiKit.MakeLabel(caption, UiKit.TextStyle.Data, DesignTokens.Text2));
-            var ring = new SystemRing { CustomMinimumSize = new Vector2(520, 280) };
-            s.AddChild(ring);
-            ring.SetMock(readout, hits);
+            var box = new VBoxContainer { CustomMinimumSize = new Vector2(96, 0) };
+            box.AddChild(
+                new TextureRect
+                {
+                    Texture = icon,
+                    SelfModulate = DesignTokens.Faction0,
+                    TextureFilter = TextureFilterEnum.LinearWithMipmaps,
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    CustomMinimumSize = new Vector2(36, 36),
+                }
+            );
+            var label = UiKit.MakeLabel(name, UiKit.TextStyle.Data, DesignTokens.Text2);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            box.AddChild(label);
+            icons.AddChild(box);
+        }
+        s.AddChild(icons);
+
+        // The gauge ring, from fixed readings: the live one needs a world, a camera and the defs.
+        s.AddChild(UiKit.MakeLabel("// HUD — GAUGE RING", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        var rings = new GridContainer { Columns = 2 };
+        rings.AddThemeConstantOverride("h_separation", 18);
+        rings.AddThemeConstantOverride("v_separation", 18);
+        s.AddChild(rings);
+
+        // The ring is a full-screen overlay in flight, so each gets a box with room for all its texts.
+        void RingDemo(
+            string caption,
+            SystemRing.RingReadout readout,
+            float scale = 1f,
+            params (float Bearing, float Alpha)[] hits
+        )
+        {
+            var box = new VBoxContainer();
+            box.AddChild(UiKit.MakeLabel(caption, UiKit.TextStyle.Data, DesignTokens.Text2));
+            var ring = new SystemRing { CustomMinimumSize = new Vector2(640, 540) };
+            box.AddChild(ring);
+            rings.AddChild(box);
+            ring.SetMock(readout, scale, hits);
         }
 
         var full = new SystemRing.RingReadout(
@@ -536,79 +567,84 @@ public partial class UiShowcase : Control
             HasCloak: false,
             CloakLevel: 0f,
             CloakEngaged: false,
-            Signature: 1.35f,
-            Seen: true
+            Thrust: 1f,
+            Speed: 118f,
+            Signature: 1.35f
         );
+        var low = full with
+        {
+            Health = 45f,
+            Shield = 12f,
+            Fuel = 13f,
+            FuelPods = 0,
+            Energy = 110f,
+            Ammo = 90,
+            AmmoPacks = 0,
+            Thrust = 0.4f,
+            HeldThrottle = 0.4f,
+            Speed = 47f,
+        };
         RingDemo("FULL", full);
-        // Hit just now from straight to the left, behind the tags, and a moment ago from up on the right.
-        RingDemo("UNDER FIRE", full with { Health = 45f, Shield = 0f, Seen = true }, (-0.7f, 0.5f), (Mathf.Pi, 1f));
-
+        RingDemo("LOW", low);
         RingDemo(
-            "CLOAKED AND DRAINING",
-            new SystemRing.RingReadout(
-                Health: 85f,
-                MaxHealth: 100f,
-                Shield: 30f,
-                MaxShield: 60f,
-                Fuel: 0f,
-                MaxFuel: 0f,
-                HasAfterburner: false,
-                FuelLoading: false,
-                FuelLoadFrac: 0f,
-                FuelPods: 0,
-                ShowEnergy: true,
-                Energy: 90f,
-                MaxEnergy: 1440f,
-                ShowAmmo: false,
-                Ammo: 0,
-                MaxAmmo: 0,
-                AmmoPacks: 0,
-                AmmoLoading: false,
-                AmmoLoadFrac: 0f,
-                HasCloak: true,
-                CloakLevel: 0.6f,
-                CloakEngaged: true,
-                VectorLock: true,
-                Signature: 0.4f
-            )
+            "EMPTY",
+            low with
+            {
+                Health = 20f,
+                Shield = 0f,
+                Fuel = 0f,
+                Energy = 0f,
+                Ammo = 0,
+                Thrust = 0f,
+                HeldThrottle = 0f,
+                Speed = 0f,
+            }
         );
-
         RingDemo(
-            "NO AMMO WITH LOAD",
-            new SystemRing.RingReadout(
-                Health: 100f,
-                MaxHealth: 100f,
-                Shield: 60f,
-                MaxShield: 60f,
-                Fuel: 40f,
-                MaxFuel: 60f,
-                HasAfterburner: true,
-                FuelLoading: false,
-                FuelLoadFrac: 0f,
-                FuelPods: 1,
-                ShowEnergy: false,
-                Energy: 0f,
-                MaxEnergy: 0f,
-                ShowAmmo: true,
-                Ammo: 0,
-                MaxAmmo: 720,
-                AmmoPacks: 1,
-                AmmoLoading: true,
-                AmmoLoadFrac: 0.4f,
-                HasCloak: false,
-                CloakLevel: 0f,
-                CloakEngaged: false,
-                Throttle: 0.6f,
-                Stick: new Vector2(0.5f, -0.3f)
-            )
+            "LOADING A PACK AND A POD, STICK HELD",
+            low with
+            {
+                FuelLoading = true,
+                FuelLoadFrac = 0.7f,
+                AmmoLoading = true,
+                AmmoLoadFrac = 0.4f,
+                Stick = new Vector2(0.5f, -0.3f),
+            }
         );
+        // Hit just now from straight to the left and a moment ago from up on the right.
+        RingDemo("UNDER FIRE", low with { Shield = 0f, Seen = true }, 1f, (-0.7f, 0.5f), (Mathf.Pi, 1f));
+        RingDemo(
+            "CLOAKED, VECTOR LOCK",
+            full with
+            {
+                HasCloak = true,
+                CloakLevel = 0.6f,
+                CloakEngaged = true,
+                Energy = 90f,
+                VectorLock = true,
+                Autopilot = true,
+                Signature = 0.4f,
+                Thrust = 0f,
+            }
+        );
+        RingDemo(
+            "NO SHIELD, BOOSTER OR CLOAK",
+            full with
+            {
+                MaxShield = 0f,
+                HasAfterburner = false,
+                ShowEnergy = false,
+                AmmoPacks = 0,
+            }
+        );
+        RingDemo("A GUNNER'S (NO THRUST), MEDIUM", full with { Thrust = null }, 0.8f);
+        RingDemo("SMALL", low with { Seen = true, HasCloak = true, CloakLevel = 1f, CloakEngaged = true }, 0.6f);
 
-        // HUD crew-gunner strip (ride-along): shown top-centre in game while you man a teammate's
-        // turret station. Rendered here from SetMock so the gallery needs no live world.
+        // Shown in the top right corner while you man a turret on a teammate's ship.
         s.AddChild(UiKit.MakeLabel("// HUD — CREW GUNNER STRIP", UiKit.TextStyle.Data, DesignTokens.TextDim));
         var gunner = new GunnerStrip();
         s.AddChild(gunner);
-        gunner.SetMock("T2", "PW GAT GUN 1", "VEX", "⬟ BOMBER");
+        gunner.SetMock("Vex", "Bomber", "T2", "PW Gat Gun 1");
 
         // A gunner has no crosshair of their own to show here: they get the PILOT's aim reticle,
         // drawn by TargetMarkers on the turret's real firing line (see DESIGN.md).

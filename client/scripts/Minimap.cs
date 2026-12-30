@@ -14,29 +14,19 @@ using StellarAllegiance.Ui;
 // draws. It never touches authoritative state. Created and wired up by the Hud.
 public partial class Minimap : Control
 {
-    internal const float PanelW = 196f;
-    internal const float PanelH = 176f;
-    internal const float Margin = 16f; // inset from the viewport's bottom-left corner
     private const float NodeRadius = 13f;
     private const float HaloRadius = 18f; // current-sector highlight ring
     private const float LayoutRadius = 50f; // radius of the ring the sector nodes sit on
 
-    // Chrome pulls from the shared "Stellar Allegiance" design tokens. Team identity stays
-    // the faction colours (NOT the cyan structural accent); the current-sector marker and
-    // panel brackets are chrome, so they use the accent.
-    private static readonly Color PanelBg = DesignTokens.PanelFill;
-    private static readonly Color BracketColor = DesignTokens.TeamAccent;
-    private static readonly Color EdgeColor = DesignTokens.BorderHi; // quiet aleph link
-    private static readonly Color FrontEdge = DesignTokens.Warn; // link touching a contested sector
+    private static readonly Color EdgeColor = new(DesignTokens.HudText, 0.35f); // quiet aleph link
+    private static readonly Color FrontEdge = DesignTokens.HudAttention; // link touching a contested sector
     private static readonly Color Team0 = DesignTokens.Faction0;
     private static readonly Color Team1 = DesignTokens.Faction1;
-    private static readonly Color Disputed = DesignTokens.Warn; // held by both teams (contested)
-    private static readonly Color Neutral = DesignTokens.TextDim;
-    private static readonly Color HaloColor = DesignTokens.TeamAccent; // current-sector ring (chrome)
-    private static readonly Color HoverColor = DesignTokens.Secondary; // hovered-sector ring (warm, distinct from current)
-    private static readonly Color NodeEdge = DesignTokens.Void; // dark diamond outline
-    private static readonly Color HeaderColor = DesignTokens.Data; // mono header
-    private static readonly Color TextColor = DesignTokens.TextHi;
+    private static readonly Color Disputed = DesignTokens.HudAttention; // held by both teams (contested)
+    private static readonly Color Neutral = DesignTokens.HudDim;
+    private static readonly Color HaloColor = DesignTokens.HudText; // current-sector ring
+    private static readonly Color HoverColor = new(DesignTokens.HudText, 0.55f); // hovered-sector ring
+    private static readonly Color NodeEdge = DesignTokens.HudShade; // dark diamond outline, and the number on a filled one
 
     private ConnectionManager _cm = null!;
     private WorldRenderer _world = null!;
@@ -72,7 +62,7 @@ public partial class Minimap : Control
         _world = world;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // never eat clicks meant for the game/menu
-        UiFonts.EnsureLoaded(); // custom-draw node reads the mono font directly, not via a Theme
+        UiFonts.EnsureLoaded(); // custom-draw node reads its font directly, not via a Theme
     }
 
     public override void _Process(double delta)
@@ -91,19 +81,10 @@ public partial class Minimap : Control
         _sectorsBuf.Sort(static (a, b) => a.SectorId.CompareTo(b.SectorId));
         var sectors = _sectorsBuf;
 
-        // Panel anchored to the viewport's bottom-left.
-        Vector2 view = GetViewportRect().Size;
-        Vector2 panelPos = new(Margin, view.Y - PanelH - Margin);
-        var panel = new Rect2(panelPos, new Vector2(PanelW, PanelH));
-        UiDraw.Hairline(this, panel, PanelBg, DesignTokens.BorderLo);
-        UiDraw.CornerBrackets(this, panel, DesignTokens.BracketLength, BracketColor);
-
-        var font = UiFonts.Mono;
-        DrawString(font, panelPos + new Vector2(12, 20), "▶ SECTOR MAP", HorizontalAlignment.Left, -1, 11, HeaderColor);
-
-        // Layout (centered below the title): authored map-pos → a real 2D shape (star/custom); else a
+        // Layout, in the viewport's bottom left corner: authored map-pos → a real 2D shape (star/custom); else a
         // deterministic ring (index → fixed angle, so nodes hold their places regardless of geometry).
-        Vector2 center = panelPos + new Vector2(PanelW * 0.5f, PanelH * 0.5f + 12f);
+        var origin = new Vector2(HudLayout.Side, GetViewportRect().Size.Y - HudLayout.Bottom - HudLayout.MapHeight);
+        Vector2 center = origin + new Vector2(HudLayout.MapWidth, HudLayout.MapHeight) * 0.5f;
         int n = sectors.Count;
         var pos = _nodePos; // populate the field so clicks can hit-test these centers
         pos.Clear();
@@ -161,7 +142,7 @@ public partial class Minimap : Control
 
         // Nodes (drawn after edges so they sit on top of the lines). Rotated-diamond markers
         // per the design: held sectors fill with the faction colour, neutral draws hollow,
-        // and the currently-viewed sector gets a cyan accent ring. ViewSector is the sector the
+        // and the currently-viewed sector gets a pale ring. ViewSector is the sector the
         // camera is looking at — the local sector while piloting, or the F3-framed sector while
         // the tactical map is open — so the ring tracks the view in both modes.
         uint viewSector = _world.ViewSector;
@@ -205,31 +186,39 @@ public partial class Minimap : Control
             }
 
             string lbl = s.SectorId.ToString();
-            Vector2 ts = font.GetStringSize(lbl, HorizontalAlignment.Left, -1, 11);
-            DrawString(
-                font,
-                p + new Vector2(-ts.X * 0.5f, ts.Y * 0.30f),
-                lbl,
-                HorizontalAlignment.Left,
-                -1,
-                11,
-                hollow ? TextColor : NodeEdge
-            );
+            var at = p + new Vector2(0f, 4f);
+            if (hollow)
+                HudDraw.Text(
+                    this,
+                    at,
+                    lbl,
+                    DesignTokens.HudText,
+                    HudDraw.TagSize,
+                    HorizontalAlignment.Center,
+                    UiFonts.HudSemi
+                );
+            else // dark on the team color, which needs no edge
+                DrawString(
+                    UiFonts.HudSemi,
+                    (at - new Vector2(HudDraw.Width(lbl, HudDraw.TagSize, UiFonts.HudSemi) * 0.5f, 0f)).Round(),
+                    lbl,
+                    HorizontalAlignment.Left,
+                    -1,
+                    HudDraw.TagSize,
+                    NodeEdge
+                );
         }
 
-        // Sector name along the panel's bottom edge: the hovered sector while pointing at a node,
-        // otherwise the sector the camera is viewing (matches the accent ring).
-        uint labelSector = hovered ?? viewSector;
-        string name = _world.SectorName(labelSector);
+        // The name of the sector in view, or of the one the mouse is on.
+        string name = _world.SectorName(hovered ?? viewSector);
         if (!string.IsNullOrEmpty(name))
-            DrawString(
-                font,
-                panelPos + new Vector2(12, PanelH - 9),
+            HudDraw.Text(
+                this,
+                origin + new Vector2(0f, -14f),
                 name,
-                HorizontalAlignment.Left,
-                PanelW - 24,
-                11,
-                hovered.HasValue ? HoverColor : HaloColor
+                DesignTokens.HudText,
+                HudDraw.NameSize,
+                font: UiFonts.HudSemi
             );
     }
 

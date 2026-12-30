@@ -1,4 +1,5 @@
 using Godot;
+using StellarAllegiance.Ui;
 
 // Shared pilot-name label shown floating above a ship. Billboarded + fixed on-screen size so it
 // stays readable at any range/orientation, with no depth test so the hull never clips it, tinted by
@@ -13,42 +14,39 @@ public static class Nameplate
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FixedSize = true, // constant on-screen size at any range
             NoDepthTest = true,
-            FontSize = 28,
+            FontSize = FontPx,
             OutlineSize = 8,
-            Modulate = TeamColor(team), // tint by the pilot's team
+            Font = PlateFont(),
+            Modulate = DesignTokens.FactionText(team), // tint by the pilot's team
             OutlineModulate = new Color(0f, 0f, 0f, 0.85f),
             Position = new Vector3(0f, 1.6f, 0f), // float just above the hull
-            // Sized to read at the flight FOV; UpdateFovScale keeps this on-screen size constant
-            // under other camera FOVs (the F3 overview's narrower FOV would otherwise magnify it).
-            PixelSize = BasePixelSize,
             RenderPriority = 2,
         };
 
-    // The flight camera (CameraRig / Main.tscn Camera3D) runs Godot's default 75° vertical FOV; the
-    // base on-screen size is tuned for it.
-    public const float FlightFovDeg = 75f;
-    public const float BasePixelSize = 0.00055f;
-
-    private static readonly float FlightTanHalfFov = Mathf.Tan(Mathf.DegToRad(FlightFovDeg) * 0.5f);
-
-    // Keep a nameplate the SAME on-screen size at any camera FOV. A fixed-size Label3D's apparent
-    // size scales as 1/tan(fov/2), so scaling PixelSize by tan(fov/2) cancels that out: the flight
-    // camera is the reference (size unchanged) and the F3 overview's narrower FOV — which today
-    // magnifies the label — shrinks back to the flight size. Pass the active render camera, or null
-    // for the flight view (SectorOverview.ActiveCamera). Cheap no-op when unchanged (only an F3
-    // toggle moves it), so it's safe to call every frame from each ship's _Process.
-    public static void UpdateFovScale(Label3D plate, Camera3D? activeCam)
+    private static Font PlateFont()
     {
-        float ps = activeCam is null
-            ? BasePixelSize
-            : BasePixelSize * Mathf.Tan(Mathf.DegToRad(activeCam.Fov) * 0.5f) / FlightTanHalfFov;
+        UiFonts.EnsureLoaded();
+        return UiFonts.HudSemi;
+    }
+
+    // How tall the name is on screen, like the HUD's own text (HudDraw.SmallSize), and the size it is rendered at: larger,
+    // so it stays sharp under a UI scale.
+    private const float ScreenPx = HudDraw.SmallSize;
+    private const int FontPx = 28;
+
+    // Keep the name at that size under any camera FOV, window height and UI scale. A fixed-size Label3D is drawn as if one
+    // unit away, where the view is 2·tan(fov/2) units high. Pass the F3 map's camera, or null for the flight view. It
+    // only writes a real change, so it can run every frame.
+    public static void UpdateScale(Label3D plate, Camera3D? mapCam)
+    {
+        Viewport view = plate.GetViewport();
+        if ((mapCam ?? view.GetCamera3D()) is not { } cam)
+            return;
+        float height = Mathf.Max(1f, view.GetVisibleRect().Size.Y); // in UI pixels: the UI scale is in there already
+        float ps = ScreenPx / FontPx * 2f * Mathf.Tan(Mathf.DegToRad(cam.Fov) * 0.5f) / height;
         if (!Mathf.IsEqualApprox(plate.PixelSize, ps))
             plate.PixelSize = ps;
     }
-
-    // Lightened versions of WorldRenderer's team hull colors (team 0 blue, team 1 red) so the text
-    // reads clearly against the dark sector.
-    public static Color TeamColor(byte team) => team == 0 ? new Color(0.5f, 0.7f, 1f, 1f) : new Color(1f, 0.55f, 0.5f, 1f);
 
     // Shared create/update logic for a pilot nameplate — the null-coalesce, the unchanged-name
     // short-circuit, and the lazy Create+AddChild that PredictionController and RemoteShip both did

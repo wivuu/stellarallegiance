@@ -16,13 +16,9 @@ public partial class Chat : Control
 {
     public static bool Capturing { get; private set; }
 
-    // Team identity stays the faction colours (NOT the cyan structural accent).
-    private static readonly Color Team0 = DesignTokens.Faction0;
-    private static readonly Color Team1 = DesignTokens.Faction1;
-    private static readonly Color AllColor = DesignTokens.TextHi;
+    private static readonly Color AllColor = DesignTokens.HudText;
 
     private const float LogWidth = 760f;
-    private const int MaxShown = 5;
     private const int Backlog = 50;
     private const double FadeDelay = 5.0;
     private const double FadeDur = 1.0;
@@ -33,18 +29,20 @@ public partial class Chat : Control
     private GameNetClient _net = null!;
 
     private RichTextLabel _log = null!;
-    private Label _header = null!;
     private HBoxContainer _inputRow = null!;
     private Label _chip = null!;
-    private StyleBoxFlat _chipStyle = null!;
     private LineEdit _entry = null!;
 
     // One rendered line: the wire chat plus its local arrival time (the wire carries no stamp).
     // System lines (slash-command output) are rendered locally and never sent to the server.
     private readonly List<(ChatLine Line, string Time, bool System)> _messages = new();
+    private int _shown; // lines that fit this screen
     private bool _teamChannel;
     private double _sinceLastMsg = FadeDelay + FadeDur;
     private Input.MouseModeEnum _savedMouseMode = Input.MouseModeEnum.Visible;
+
+    // Whether there is anything to read up there, for the shading behind it.
+    public bool LogShown => Visible && (_inputRow.Visible || (_messages.Count > 0 && _log.Modulate.A > 0.3f));
 
     public void Init(ConnectionManager cm, WorldRenderer world)
     {
@@ -65,42 +63,29 @@ public partial class Chat : Control
             Size = new Vector2(LogWidth, 0),
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _log.AddThemeFontSizeOverride("normal_font_size", 16);
+        _log.AddThemeFontOverride("normal_font", UiFonts.Hud);
+        _log.AddThemeFontSizeOverride("normal_font_size", HudDraw.TextSize);
         _log.AddThemeColorOverride("default_color", AllColor);
+        _log.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
+        _log.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
         AddChild(_log);
 
-        // Faint mono comms strip above the log, matching the design's "▌ COMMS" header. Fades
-        // with the log (see _Process).
-        _header = new Label { Text = "▌ COMMS", MouseFilter = MouseFilterEnum.Ignore };
-        _header.AddThemeFontOverride("font", UiFonts.Mono);
-        _header.AddThemeFontSizeOverride("font_size", 11);
-        _header.AddThemeColorOverride("font_color", DesignTokens.TextDim);
-        AddChild(_header);
-
         _inputRow = new HBoxContainer { Visible = false };
-        _inputRow.AddThemeConstantOverride("separation", 8);
+        _inputRow.AddThemeConstantOverride("separation", 10);
         AddChild(_inputRow);
 
         _chip = new Label();
-        _chip.AddThemeFontOverride("font", UiFonts.MonoMedium);
-        _chip.AddThemeFontSizeOverride("font_size", 16);
-        // Bordered pill (design's channel tag): translucent fill + a 1px border tinted to the
-        // active channel colour (set in UpdateChip).
-        _chipStyle = new StyleBoxFlat { BgColor = DesignTokens.PanelFill, BorderColor = AllColor };
-        _chipStyle.SetBorderWidthAll(1);
-        _chipStyle.ContentMarginLeft = 8f;
-        _chipStyle.ContentMarginRight = 8f;
-        _chipStyle.ContentMarginTop = 2f;
-        _chipStyle.ContentMarginBottom = 2f;
-        _chip.AddThemeStyleboxOverride("normal", _chipStyle);
+        _chip.AddThemeFontOverride("font", UiFonts.HudSemi);
+        _chip.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _inputRow.AddChild(_chip);
 
         _entry = new LineEdit
         {
             CustomMinimumSize = new Vector2(680, 0),
-            PlaceholderText = "Message…  (Tab: team/all · Esc: cancel)",
+            PlaceholderText = "Message (Tab: team or all, Esc: cancel)",
             MaxLength = 240,
         };
+        _entry.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _entry.TextSubmitted += OnSubmit;
         _inputRow.AddChild(_entry);
 
@@ -295,10 +280,8 @@ public partial class Chat : Control
 
     private void UpdateChip()
     {
-        _chip.Text = _teamChannel ? "[TEAM]" : "[ALL]";
-        Color col = _teamChannel ? (_net.MyTeam == 0 ? Team0 : Team1) : AllColor;
-        _chip.AddThemeColorOverride("font_color", col);
-        _chipStyle.BorderColor = col; // pill border tracks the active channel colour
+        _chip.Text = _teamChannel ? "To the team" : "To all";
+        _chip.AddThemeColorOverride("font_color", _teamChannel ? DesignTokens.FactionText(_net.MyTeam) : AllColor);
     }
 
     // ---- rendering & fade ---------------------------------------------
@@ -319,11 +302,23 @@ public partial class Chat : Control
         _sinceLastMsg += delta;
 
         Vector2 vp = GetViewportRect().Size;
-        float logX = (vp.X - LogWidth) * 0.5f;
-        _header.Position = new Vector2(logX, 10f);
-        _log.Position = new Vector2(logX, 28f);
-        if (_inputRow.Visible)
-            _inputRow.Position = new Vector2((vp.X - _inputRow.Size.X) * 0.5f, vp.Y * 0.72f);
+        if (_shown != HudLayout.ChatLines(vp))
+        {
+            _shown = HudLayout.ChatLines(vp);
+            Render();
+        }
+        // The docked screen has its tabs up there: between them and the credits then.
+        bool docked = ShipLoadout.Active && !SectorOverview.Active;
+        float logX = docked ? 800f : (vp.X - LogWidth) * 0.5f;
+        float width = docked ? Mathf.Min(LogWidth, vp.X - logX - 290f) : LogWidth;
+        if (_log.CustomMinimumSize.X != width)
+        {
+            _log.CustomMinimumSize = new Vector2(width, 0);
+            _log.Size = new Vector2(width, 0);
+        }
+        _log.Position = new Vector2(logX, SectorOverview.Active ? 52f : 14f); // the map has its sector's name on top
+        if (_inputRow.Visible) // under the log, where it covers nothing else
+            _inputRow.Position = new Vector2((vp.X - _inputRow.Size.X) * 0.5f, _log.Position.Y + _log.Size.Y + 6f);
 
         // Pinned open whenever there's no flight to watch — but riding a teammate's turret IS flight
         // (the gunner is looking at the live sector), so the log fades there like it does in a cockpit.
@@ -340,24 +335,21 @@ public partial class Chat : Control
         Color m = _log.Modulate;
         m.A = Mathf.MoveToward(m.A, target, (float)delta * 4f);
         _log.Modulate = m;
-        _header.Modulate = new Color(_header.Modulate, m.A); // comms strip fades with the log
     }
 
     private void Render()
     {
-        int start = Math.Max(0, _messages.Count - MaxShown);
+        int start = Math.Max(0, _messages.Count - _shown);
         var sb = new StringBuilder();
         for (int i = start; i < _messages.Count; i++)
             sb.Append(FormatLine(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
         _log.Text = sb.ToString();
     }
 
-    // nameColorForTeam mirrors this file's old `line.FromTeam == 0 ? Team0 : Team1` (Team0/Team1
-    // alias DesignTokens.Faction0/1) — DesignTokens.Faction has the identical two-way ternary, so
-    // handing it over keeps every FromTeam value mapping to the same colour as before. The
-    // scope-1 tag has always read "team" here regardless of FromTeam (no NOAT concept in-flight),
-    // and the message text relies on the log's default_color (AllColor = TextHi) rather than an
-    // explicit wrap, so messageColor is left unset.
+    // The scope-1 tag always reads "team" here (there is no NOAT in flight), and the message text takes the log's
+    // default_color.
     private static string FormatLine(ChatLine line, string time, bool system) =>
-        ChatFormat.ToBbcode(line, time, isSystem: system, nameColorForTeam: DesignTokens.Faction, teamTagLabel: _ => "team");
+        ChatFormat.ToBbcode(line, time, isSystem: system, nameColorForTeam: DesignTokens.FactionText, teamTagLabel: _ =>
+            "team"
+        );
 }

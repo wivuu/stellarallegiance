@@ -461,7 +461,7 @@ equip/re-equip as `Hull.Signature + ShieldPart.Signature + AfterburnerPart.Signa
 CloakPart.Signature` (stock parts all author 0 — Allegiance never actually applies part signatures,
 see [[Equipment (per-ship slots)]]'s Notes). Computed on the sim thread at vision capture
 (`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is told their own ship's value
-and nobody else's (see [[Awareness (SEEN / SIG)]]). All world knobs default
+and nobody else's (see [[Awareness (Spotted / Signature)]]). All world knobs default
 neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
 - **Frequency:** Core (fog-only; stock world.yaml authors boost 1.4 / shield 1.15 / dust 0.5)
 - **Key Files:**
@@ -469,7 +469,7 @@ neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
   - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `DustCoverageAt`, `_sigKnobs` cache
   - `server/Content/core/world.yaml` — `boost/shield/dust-signature-mult`, `signature-min/max-mult` rails
   - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment`'s `SigBias` re-seed (hull + equipped parts)
-- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (SEEN / SIG)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
+- **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (Spotted / Signature)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** tests/FogTest section 0 (unit) + 21 (live-sim boost/shield/dust/bias) guard the pipeline;
   new cloak-after-clamp and cloaked-hull-undetected cases were added alongside (equipment PR).
 
@@ -630,7 +630,7 @@ lost on dock. One entry per slot: a Part (gun) is one slot and never merges; a M
 merges into a same-id entry already aboard WITHOUT spending a slot (count capped at 255). Lives on
 `ShipSim.Hold` as `(Kind, ItemId, Count)` in the salvage kind encoding; streamed on the
 `MsgShipLoadout` tail (`u8 nHold`, `u8 kind | u32 itemId | u8 count`), and `ShipClassDef.CargoCapacity`
-rides the ship def block last (u8) so the HUD can show `HOLD n/cap`. IGC gives every hull the same
+rides the ship def block last (u8) so the HUD can show `Hold n of cap`. IGC gives every hull the same
 fixed cargo bay; we author it per hull so bigger hulls scavenge more.
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -638,7 +638,7 @@ fixed cargo bay; we author it per hull so bigger hulls scavenge more.
   - `server/Content/core/hulls.yaml` — the `cargo-capacity:` values
   - `server/Sim/Simulation.Salvage.cs` — `StowSalvage` (the hold tier), the hold re-drop in `DropSalvage`
   - `server/Sim/Simulation.cs` — `ShipSim.Hold`
-  - `client/scripts/WeaponsPanel.cs` / `client/scripts/PredictionController.cs` — `HOLD` rows / `Hold` mirror
+  - `client/scripts/WeaponsPanel.cs` / `client/scripts/PredictionController.cs` — the hold's rows / `Hold` mirror
   - `client/scripts/ui/ShipLoadout.cs` — the hangar's `n SLOTS · HOLD c` caption
   - `tests/SalvageTest` — scenario 15 + the hold variants of 7/8/9
 - **Related:** [[Salvage (dropped items)]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
@@ -663,7 +663,7 @@ this exact load-time rule, same as the fuel pod.
   - `client/scripts/PredictionController.cs` — `ConsumeFuelPod` two-phase mirror + `FuelLoadFrac`
   - `client/scripts/GameNetClient.cs` — `Local*LoadTick`: the spend tick derived from the streamed
     ammo-byte edge (no new wire bytes — same "derive, don't stream" trade as per-mount gun cadence)
-  - `client/scripts/WeaponsPanel.cs` / `SystemRing.cs` — `RELOADING` rows + the `LOAD nn%` POD line
+  - `client/scripts/WeaponsPanel.cs` / `SystemRing.cs` — `Reloading` rows + the ring's `Loading nn%`
   - `tests/ReloadTest`, `tests/FuelPodTest` — the gate, the window boundary, and the 0-tick legacy path
 - **Related:** [[Fuel Pod]], [[Expendables]], [[Weapon Loadouts]], [[Payload]]
 - **Notes:** Wire v36. The charge leaves the hold at USE time (the streamed ammo byte keeps meaning
@@ -717,8 +717,8 @@ above any allowed booster's drain).
   - `server/Content/core/equipment.yaml` — `afterburners:` — each part's `max-thrust`/`fuel-consumption` (the drain source)
   - `server/Sim/Simulation.cs` — `ShipSim.FuelPodAmmo` + the Pass A auto-load before `FlightModel.Integrate`
   - `client/scripts/PredictionController.cs` — `ConsumeFuelPod` prediction mirror (live Step + reconcile replay)
-  - `client/scripts/SystemRing.cs` — `POD +N` reserve readout under the FUEL arc, `LOAD nn%` + a
-    danger-tone sweep arc while a pod is loading
+  - `client/scripts/SystemRing.cs` — `+N` pods beside the fuel number, `Loading nn%` + a thin
+    sweep inside the blocks while a pod is loading
 - **Related:** [[Reload (load-from-hold)]], [[Expendables]], [[Payload]], [[Equipment (per-ship slots)]]
 - **Notes:** Proto v35: ship record appends u8 fuelPodAmmo; cargo defs append f32 FuelPerCharge.
   FlightModel.Integrate is untouched (PIG determinism) — the refill lands between InputFor and
@@ -738,11 +738,11 @@ Warning that an enemy missile-armed ship is locking you: `ShipSim.ThreatLockStat
   - `client/scripts/GameNetClient.cs` — decodes flags → `Ship.ThreatLock` / `LocalThreatLock`
 - **Related:** [[Target Lock]], [[Missile]]
 
-### Awareness (SEEN / SIG)
+### Awareness (Spotted / Signature)
 What the server tells a pilot about their own ship and nobody else (`MsgAwareness=37`, reliable, sent only when it
 changes; a gunner gets the ridden ship's): whether an enemy team has it on radar, its live
 [[Radar Signature (dynamic pipeline)]], the two ships that hurt it most lately, and its last missile. The
-system ring (`SystemRing`) shows the first two as `SEEN` and `SIG nn%` (100% = seen from exactly the viewer's listed range),
+gauge ring (`SystemRing`) shows the first two as `Spotted` and `Signature nn%` (100% = seen from exactly the viewer's listed range),
 only with fog on. Who hurt it comes from `DamageTrack`: damage per attacking ship, shield damage included, in eight
 slots of 5 s each, as in Allegiance. Each hit is also told on its own (`MsgHitBy=39`, at most two a second per
 attacker): a red arc outside the ring points at the attacker, whose marker flashes and shows its type.
@@ -770,12 +770,12 @@ target of our order, and clear. Settings → CONTROLS → TARGETING lists and re
   - `client/scripts/TargetMarkers.cs` — `HandleTargetKeys`, `GatherContacts`, `TargetMyOrder`
   - `client/scripts/InputBindings.cs` — `Category.Targeting` and both sets of default keys
   - `server/Content/core/hulls.yaml` — `abilities: is-fighter / threat-to-station` → `ShipClassDef.Roles` (`HullRoles`)
-- **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (SEEN / SIG)]], [[Commander Order]]
+- **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (Spotted / Signature)]], [[Commander Order]]
 - **Notes:** the fighter keys leave out bombers, miners and pods. Only what the team can see in the viewed sector is
-  picked, with one exception: with no such base in this sector, a base key puts the NAV waypoint on the closest one the
+  picked, with one exception: with no such base in this sector, a base key puts the waypoint on the closest one the
   team knows of elsewhere, by jumps (`SeekBase`, `TargetPicker.Route`), and pressing again steps outward. An order
   about a base, rock or place out of sight becomes the waypoint too. While the waypoint is in another sector, the gate
-  to take is marked `NAV`.
+  to take is marked `Waypoint`.
 
 ### Labels
 How many marks and names the HUD shows, stepped by one key (`cycle_labels`, F2) and remembered separately for flight
@@ -786,26 +786,23 @@ DEFAULT and the map on ALL.
 - **Key Files:**
   - `client/scripts/TargetMarkers.cs` — `Labels`, `Marked` (ships) and a check in each draw pass
   - `client/scripts/RemoteShip.cs` — the pilot nameplate follows `TargetMarkers.Marks`
-- **Related:** [[Target Keys]], [[Awareness (SEEN / SIG)]]
+- **Related:** [[Target Keys]], [[Awareness (Spotted / Signature)]]
 
 ### Target Pane
-Flight-HUD inspector for the Tab-focused target, docked right of the minimap at its height (issue #97): a
-private-world SubViewport renders the target's real model seen down the line of sight from your hull
-with the screen's up (so your own yaw/pitch never turns it; roll does, as on screen), auto-fit to the
-well, with a magnification caption, beside a per-kind readout. SHIP: pilot/class, HULL/SHLD bars
-(held off until the class def streams; SHLD max is now EQUIPMENT-aware — the same live hull-part ×
-team-attribute function [[Shield]] uses, `DefRegistry.MaxShield` client-side — so a target with no
-shield part equipped, e.g. a bare Lt Interceptor, shows no bar), RNG/SPD/CLOSE, enemy lock progress,
-aspect-angle caption (0° = nose-on to you). BASE: station/owner (+HQ), HULL, friendly DOCK clearance or enemy siege LOCK,
-RNG/CLOSE/ETA, diameter caption. ASTEROID: resource class, He3 ORE bar + YIELD or buildable SITE
-stations, RNG/CLOSE/ETA, MINERS harvesting it, diameter caption.
+The target display at the bottom center of the flight HUD (issues #97, #159): name, armor and shield arcs, and two
+columns of readings around the target's 3D model, drawn as an outline hologram. DESIGN.md ("Target display") says what
+it shows for a ship, a base and an asteroid. The model is seen down the line of sight from your hull with the screen's
+up, so your own yaw and pitch never turn it; roll does, as on screen. The shield arc's maximum follows the target's
+EQUIPMENT (`DefRegistry.MaxShield`, the client's copy of the rule in [[Shield]]), so a target without a shield part
+shows none. Aspect angle: 0° = nose-on to you.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `client/scripts/TargetPane.cs` — the pane (reads `TargetMarkers.FocusedId` + `HudSubject`)
   - `client/scripts/Hud.cs` — wiring; `--ui-open=target|target-base|target-rock|target-he3` focuses the
     nearest ship / base / rock / He3 rock for a `--ui-shot`
 - **Related:** [[Target Lock]]
-- **Notes:** hidden under the F3 overview; while closed the SubViewport neither renders nor processes
+- **Notes:** hidden under the F3 overview, and beside the sector map while the zoom scope is open (`HudLayout.TargetAside`);
+  while closed the SubViewport neither renders nor processes
   (a previewed base's beacons), so it costs nothing when nothing is focused. A rock preview shares the
   world rock's mesh/material and follows its mining shrink.
 
@@ -924,7 +921,7 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
   - `server/Sim/Simulation.cs` — `ApplyDamage` (single damage seam for all 7 sites), the end-of-Step recharge sweep (per-ship clamp-down), `ShieldsEnabled` test toggle
   - `server/Net/Protocol.cs` — shield f16 rides the ship record + `EquipmentDef`'s shield fields in `MsgDefs`
   - `client/scripts/DefRegistry.cs` — `MaxShield(team, classId, isPod, equipIds, teams)`, the client mirror of `ShieldCapacityFor`
-  - `client/scripts/SystemRing.cs` — cyan SHLD solid arc wrapping the HULL gauge; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
+  - `client/scripts/SystemRing.cs` — the shield arc; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
 - **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
@@ -985,7 +982,7 @@ pool, no energy gate, ever.
   - `shared/ShipResources.cs` — `ShipResourceStats.MaxEnergy`/`RechargePerTick`, `EnergyStep` (the recharge + cloak-drain step)
   - `server/Sim/Simulation.Equipment.cs` — `ResourceStatsFor` (reads the team's live MaxEnergy attribute)
   - `client/scripts/DefRegistry.cs` — `MaxEnergy(team, classId, isPod, teams)`, `TryResourceStats`
-  - `client/scripts/SystemRing.cs` — the ENRG arc; `client/scripts/WeaponsPanel.cs` — NO ENRG state
+  - `client/scripts/SystemRing.cs` — the energy arc; `client/scripts/WeaponsPanel.cs` — `No energy`
 - **Related:** [[Resource Rule (`ShipResources`)]], [[Cloak]], [[Ammo Pool & Ammo Pack]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Weapon]]
 - **Notes:** Protocol 44. Energy rides the wire as raw f32 (`ShipPools.Energy`) — a Half/u16 would flip
   the fire gate at fractional energy, breaking exact replay. `EnergyEnabled=false` (the
@@ -1015,7 +1012,7 @@ at a single line's per-charge refill and load time.
   - `shared/ShipResources.cs` — `ShipResourceStats.MinAmmoPerShot`/`AmmoPerCharge`/`AmmoReloadTicks`, `AmmoStep` (the load-commit rule)
   - `server/Sim/Simulation.Equipment.cs` — `RefreshMinAmmoPerShot` (barrels + turret stations, cached on the ship)
   - `client/scripts/DefRegistry.cs` — `AmmoCargoItem()` (the `FuelCargoItem()` twin), `MinAmmoPerShot`
-  - `client/scripts/SystemRing.cs` — `AMMO nnn +P` tag; `client/scripts/WeaponsPanel.cs` — NO AMMO / LOADING states
+  - `client/scripts/SystemRing.cs` — the ammo arc, its number and `+P` packs; `client/scripts/WeaponsPanel.cs` — the `Ammo` row, `No ammo` / `Loading`
 - **Related:** [[Resource Rule (`ShipResources`)]], [[Energy Pool]], [[Fuel Pod]], [[Reload (load-from-hold)]], [[Cargo hold (cargo-capacity)]]
 - **Notes:** Protocol 44. `weapons.yaml`'s old "infinite ammo" header is gone — see
   [[Reload (load-from-hold)]]. Ammo rides the wire as an exact `u16` (`ShipPools.Ammo`), packs as a `u8`.
@@ -1912,7 +1909,7 @@ Overlay layer manager: manages z-order for menus, dialogs, settings.
 - **Notes:** Layer 200 for modals; SettingsDialog uses live write-through + snapshot revert
 
 ### Display Prefs (UI Scale / Render Scale / Anti-Aliasing)
-The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = window height / 1440 in 25% steps, never below 100%; any pick is capped so the logical canvas stays ≥ 1920×1080, and re-resolved on every root `SizeChanged`.
+The settings VIDEO tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = the display's own scale (`DisplayServer.ScreenGetScale`, 2 on a Retina display) or window height / 1440 in 25% steps, whichever is larger, from 100% to 200%; any pick is capped so the logical canvas stays ≥ 1600×900, and re-resolved on every root `SizeChanged` and `DpiChanged`. **Gauge ring** (small / medium / large) sizes only the ring around the crosshair, on top of UI scale.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/UserPrefs.cs` — the prefs, `ApplyDisplayPrefs` (boot), `IsPlayerLaunch` (harness guard), UI-scale cap/AUTO math
@@ -1948,7 +1945,7 @@ The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship cha
   - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
   - `client/scripts/PredictionController.cs` — hides the own ShipModel/TeamTrail/glow/nameplate while `FirstPersonActive && !SectorOverview.Active`
   - `client/scripts/EngineGlow.cs` — `Suppressed` flag folded into the per-frame `Visible` recompute
-  - `client/scripts/ViewModeIndicator.cs` — transient "VIEW FPV/3RD" chip flashed on a toggle
+  - `client/scripts/HudAlerts.cs` — the short note ("View: …") on a toggle
   - `client/scripts/UserPrefs.cs` — `FirstPersonView` persisted pref
   - `server/Content/core/hulls.yaml` — the `kind: cockpit` hardpoint (eye point) on each hull
 - **Related:** [[Looks and Outside Cameras]], [[Zoom Mode (Telescopic Scope)]], [[Hardpoint]], [[UserPrefs]]
@@ -1964,7 +1961,7 @@ facing the focused thing: Allegiance's external target view). The ship is flown 
 - **Key Files:**
   - `client/scripts/CameraRig.cs` — `HeldLook`, `OutsideCamera`, `OutsideShot`, `LookingAway`
   - `client/scripts/SystemRing.cs` / `VelocityIndicator.cs` / `TargetMarkers.cs` — the ring, the velocity marker and the reticle hide while `LookingAway`
-- **Related:** [[First-Person View (Cockpit Camera)]], [[Target Keys]], [[Awareness (SEEN / SIG)]]
+- **Related:** [[First-Person View (Cockpit Camera)]], [[Target Keys]], [[Awareness (Spotted / Signature)]]
 - **Notes:** a lost subject holds the last shot for 1 s (TRACKING not at all); then TARGET, FLYBY and TRACKING end, and MISSILE goes back to the normal
   view until the next launch. Not for crew gunners, who have their own cameras.
 
@@ -2104,13 +2101,13 @@ The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM
 - **Notes:** Opening: ripcord research and a Teleport Receiver in the garrison's sector (so scouts can jump home to defend it), then an Outpost in the nearest empty sector, then the economy; `AiSpend` holds the order. At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a hull its drones fly (`AiUnlocksDroneHull`, bought ahead of further miners and outposts, since no attack starts without the Bomber), a tier of what those hulls launch with and use (guns, racks, shields, boosters, probes), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering. Its drone orders are not announced in chat (they change every few seconds); its pilots get a gold line when an attack starts or ends (`AiTellTeam`)
 
 ### Commander Order
-An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the bottom of the HUD, and the order key in [[Target Keys]] targets them.
+An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the top left of the HUD, and the order key in [[Target Keys]] targets them.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder` verb inference, `TryObeyOrder`
   - `server/Net/ClientHub.cs` — `HandleOrder` routing/authorization
   - `client/scripts/SectorOverview.cs` — selection + right-click dispatch
-  - `client/scripts/TargetMarkers.cs` — the pilot's order line (`DrawOrder`), `EndFinishedOrder`
+  - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `HudAlerts`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
 - **Related:** [[Commander]], [[PigBrain]], [[Fog of War]]
 - **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the commander is not told. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)

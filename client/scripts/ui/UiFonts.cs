@@ -29,6 +29,11 @@ public static class UiFonts
     public static Font SairaSemi { get; private set; } = null!; // 600
     public static Font SairaBold { get; private set; } = null!; // 700
     public static Font SairaLabel { get; private set; } = null!; // 600 + letter-spacing (caps labels)
+
+    // Flight HUD: Saira with digits of equal width, so a changing number doesn't shift the text beside it.
+    public static Font HudLight { get; private set; } = null!; // 300, for the large numbers
+    public static Font Hud { get; private set; } = null!; // 400
+    public static Font HudSemi { get; private set; } = null!; // 600, for names
     public static Font Mono { get; private set; } = null!; // 400
     public static Font MonoMedium { get; private set; } = null!; // 500
 
@@ -48,6 +53,9 @@ public static class UiFonts
         SairaSemi = Weight(sairaBase, 600);
         SairaBold = Weight(sairaBase, 700);
         SairaLabel = Weight(sairaBase, 600, DesignTokens.LabelLetterSpacing);
+        HudLight = Weight(sairaBase, 300, tabular: true);
+        Hud = Weight(sairaBase, 400, tabular: true);
+        HudSemi = Weight(sairaBase, 600, tabular: true);
         Mono = Weight(monoBase, 400);
         MonoMedium = Weight(monoBase, 500);
     }
@@ -72,10 +80,12 @@ public static class UiFonts
     // A FontVariation over a variable base font at a given OpenType weight, with optional
     // extra per-glyph spacing (caps labels). If the base is already the plain fallback we
     // still return it variation-wrapped so weight axes apply when the real font lands.
-    private static Font Weight(Font baseFont, int wght, int glyphSpacing = 0)
+    private static Font Weight(Font baseFont, int wght, int glyphSpacing = 0, bool tabular = false)
     {
         var v = new FontVariation { BaseFont = baseFont };
         v.SetVariationOpentype(new Godot.Collections.Dictionary { { WghtTag, wght } });
+        if (tabular)
+            v.OpentypeFeatures = new Godot.Collections.Dictionary { { TnumTag, 1 } };
         if (glyphSpacing != 0)
             v.SetSpacing(TextServer.SpacingType.Glyph, glyphSpacing);
         return v;
@@ -84,4 +94,5 @@ public static class UiFonts
     // OpenType "wght" axis tag packed big-endian ('w'<<24 | 'g'<<16 | 'h'<<8 | 't').
     // Computed directly because TextServer.NameToTag is an instance (server) method.
     private const long WghtTag = ('w' << 24) | ('g' << 16) | ('h' << 8) | 't';
+    private const long TnumTag = ('t' << 24) | ('n' << 16) | ('u' << 8) | 'm';
 }

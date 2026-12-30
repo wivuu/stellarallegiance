@@ -4,41 +4,41 @@ using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
-// Tab-focused target inspector, docked in the bottom-left to the RIGHT of the Minimap and exactly its
-// height: a zoomed 3D render of the focused target, seen along the line of sight from YOUR HULL with your
-// screen's up (so it shows the target as it sits on screen, but yawing or pitching your own ship leaves it
-// still — it turns when the target does, as you move round it, or as you roll) beside a readout that
-// depends on WHAT is focused:
-//   • SHIP     — pilot, class, hull/shield bars, range / speed / closing rate, and — for an enemy in the
-//                pilot's seat — missile-lock progress.
-//   • BASE     — station, owner (+ HQ for a garrison), hull and shield bars; for a friendly base whether
-//                YOUR hull may dock there, for an enemy one the siege-lock progress when your hull carries
-//                siege ordnance; range / closing rate / ETA.
-//   • ASTEROID — resource class, He3 ore bar + remaining yield (else the stations your team could raise
-//                on it), miners working it; range / closing rate / ETA.
-// Ships keep the aspect-angle caption in the well; the static kinds caption their size instead.
+// The target display at the bottom center: a zoomed 3D render of the focused target between two arcs, with its name on
+// top and what there is to know about it in a column on each side. The model is seen along the line of sight from YOUR
+// HULL with your screen's up, so it shows the target as it sits on screen, but yawing or pitching your own ship leaves
+// it still; it turns when the target does, as you move round it, or as you roll.
+//   • SHIP     — pilot and class; armor and shield; speed, range, closing speed; missile lock, or that it is in range.
+//   • BASE     — station and owner; armor and shield; whether YOUR hull may dock there, or can capture it, or the
+//                siege lock; range and time to arrive.
+//   • ASTEROID — resource; the He3 left in it (else the stations your team could raise on it); miners working it;
+//                range and time to arrive.
 //
 // Opens while anything is Tab-focused (TargetMarkers.FocusedId); no focus or the F3 overview leaves it
 // hidden. Pure overlay: reads the world's nodes/rows and the HUD subject each frame, never touches
 // authoritative state. Created and wired up by the Hud.
 //
-// The render is a private SubViewport WORLD (the LoadoutPreview idiom): only the target's model and
-// two lights live there, so nothing from the sector leaks in, and while the pane is closed the viewport
-// neither renders nor processes (a base's blinking beacons).
+// The model is a see-through hologram (Hologram) in its team's color, or a rock's in the color of its resource.
+//
+// The render is a private SubViewport WORLD (the LoadoutPreview idiom): only the target's model lives
+// there, so nothing from the sector leaks in, and it renders only while the pane is open.
 public partial class TargetPane : Control
 {
-    private const float PanelW = 310f; // right column 156px: bars ~92px wide, telemetry columns 52px
-    private const float Gap = 12f; // space between the Minimap and this pane
-    private const float Pad = 10f;
-    private const float HeaderH = 14f;
-    private const float HeaderGap = 6f;
-    private const float ViewW = 124f; // 3D well; ViewH fills the rest of the minimap-height panel
-    private const float ColGap = 10f;
-    private const float BarLabelW = 34f; // "HULL"/"SHLD"/"LOCK" column
-    private const float BarPctW = 30f; // right-aligned percentage column
-    private const int BarSegments = 12;
+    private const float ArcRadius = 130f;
+    private const float ArcHalfDeg = 25f; // each arc's reach above and below the middle
+    private const float ColumnGap = 10f; // from the display to the text beside it
+    private const float NameMaxW = 340f;
+
+    // The text rows' baselines and the 3D view, inside the display at its full size (HudLayout.TargetSize).
+    private const float NameY = 24f,
+        StatusY = 80f, // room for the lock's bar under it
+        FirstY = 112f,
+        SecondY = 136f,
+        ThirdY = 160f,
+        ZoomY = 204f;
+    private static readonly Rect2 ModelView = new(30f, 46f, 220f, 150f);
     private const float SubFov = 30f; // deg — narrow, so the target reads flat and large
-    private const float FillFrac = 0.82f; // share of the well the model's longest extent spans
+    private const float FillFrac = 0.92f; // share of the view the model's longest extent spans
 
     private WorldRenderer _world = null!;
     private Camera3D _mainCam = null!;
@@ -46,7 +46,7 @@ public partial class TargetPane : Control
     private DefRegistry _defs = null!;
     private MarkerDraw _mk = null!; // the rock-class glyphs, shared with the world markers
 
-    private SubViewportContainer _box = null!;
+    private TextureRect _box = null!;
     private SubViewport _vp = null!;
     private Camera3D _cam = null!;
     private Node3D _pivot = null!; // carries the relative orientation; the model sits under it
@@ -56,8 +56,6 @@ public partial class TargetPane : Control
     private float _camDist = 10f;
     private Aabb _aabb; // the built model's local mesh box (centre + extents)
     private const float FitEase = 6f; // 1/s — how quickly the auto-fit zoom follows a change of aspect
-    private DirectionalLight3D _rim = null!;
-    private Control _overlay = null!; // aspect/size/zoom captions, drawn OVER the 3D well
     private bool _open;
 
     private Basis _sightFrame = Basis.Identity; // last good SightFrame, held through its degenerate cases
@@ -103,50 +101,35 @@ public partial class TargetPane : Control
         UiFonts.EnsureLoaded(); // custom-draw node reads fonts directly, not via a Theme
         Visible = false;
 
-        _box = new SubViewportContainer { Stretch = true, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_box);
         _vp = new SubViewport
         {
             OwnWorld3D = true,
             World3D = new World3D(),
-            TransparentBg = true, // the Well fill + crosshair drawn under it show around the model
+            TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-            ProcessMode = ProcessModeEnum.Disabled,
             Msaa3D = GetTree().Root.Msaa3D, // another setting would compile every pipeline again
             GuiDisableInput = true,
         };
-        _box.AddChild(_vp);
-
-        _cam = new Camera3D
+        AddChild(_vp);
+        // Not a SubViewportContainer: that renders at UI size, so a UI scale above 100% would blur the picture.
+        _box = new TextureRect
         {
-            Fov = SubFov,
-            Environment = new Godot.Environment
-            {
-                AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = new Color(0.35f, 0.45f, 0.55f),
-                AmbientLightEnergy = 0.9f,
-            },
+            Texture = _vp.GetTexture(),
+            Material = Hologram.OverScene,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            MouseFilter = MouseFilterEnum.Ignore,
         };
-        _vp.AddChild(_cam);
+        AddChild(_box);
 
-        // Lights are fixed to the CAMERA frame (the pivot turns, they don't): a warm key from
-        // upper-left and a rim from behind in the target's identity colour — faction for a ship or
-        // base, the resource tint for a rock — never the cyan chrome.
-        var key = new DirectionalLight3D { LightColor = new Color(1f, 0.92f, 0.8f), LightEnergy = 1.2f };
-        key.RotationDegrees = new Vector3(-35f, -30f, 0f);
-        _vp.AddChild(key);
-        _rim = new DirectionalLight3D { LightEnergy = 0.7f };
-        _rim.RotationDegrees = new Vector3(20f, 160f, 0f);
-        _vp.AddChild(_rim);
+        _cam = new Camera3D { Fov = SubFov };
+        _vp.AddChild(_cam);
 
         _pivot = new Node3D { Name = "Pivot" };
         _vp.AddChild(_pivot);
-
-        _overlay = new Control { MouseFilter = MouseFilterEnum.Ignore };
-        _overlay.SetAnchorsPreset(LayoutPreset.FullRect);
-        _overlay.Draw += DrawOverlay;
-        AddChild(_overlay);
     }
+
+    // Where the display is right now, for the shading behind it; null while it is closed.
+    public Rect2? ShownRect => _open ? PanelRect() : null;
 
     public override void _Process(double delta)
     {
@@ -158,14 +141,16 @@ public partial class TargetPane : Control
         {
             _open = show;
             _vp.RenderTargetUpdateMode = show ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-            _vp.ProcessMode = show ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         }
         if (_focus is not { } f || _subject is not { } me)
             return;
 
-        Rect2 well = WellRect(PanelRect());
-        _box.Position = well.Position + Vector2.One; // inside the well's 1px hairline
-        _box.Size = well.Size - Vector2.One * 2f;
+        Rect2 at = PanelRect();
+        _box.Position = at.Position + ModelView.Position * Scaled(at);
+        _box.Size = ModelView.Size * Scaled(at);
+        var pixels = (Vector2I)(_box.Size * UserPrefs.AppliedUiScale * Hologram.Oversample).Ceil();
+        if (_vp.Size != pixels)
+            _vp.Size = pixels;
 
         // The sub camera sits at +Z looking down −Z with an identity basis, so turning the model by
         // (sight⁻¹ · target) shows it as it faces us down the line of sight. Orthonormalized strips a rock
@@ -180,7 +165,6 @@ public partial class TargetPane : Control
         _cam.Far = _camDist * 4f;
 
         QueueRedraw();
-        _overlay.QueueRedraw();
     }
 
     // The world frame the preview camera sees the target in: looking down the line of sight from our
@@ -266,21 +250,18 @@ public partial class TargetPane : Control
         _model?.QueueFree();
         _rockMesh = null;
 
-        Color tint = IdentityColor(f);
-        var mat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.55f, 0.65f, 0.75f).Lerp(tint, 0.25f),
-            Metallic = 0.4f,
-            Roughness = 0.5f,
-        };
+        var mat = new StandardMaterial3D(); // for a hull without a model; the hologram covers it
         _model = f.Kind switch
         {
             TargetKind.Base => BaseModelLoader.Build(_defs, f.TypeId, f.Team, mat, out _),
             TargetKind.Rock => BuildRock(f.Node),
             _ => ShipModelLoader.Build(_defs, f.Ship!.Class, f.Ship.IsPod, mat),
         };
+        foreach (Node child in _model.GetChildren())
+            if (child is BaseBeacon) // no blinking lights on a hologram
+                child.Free();
+        Hologram.Apply(_model, IdentityColor(f));
         _pivot.AddChild(_model);
-        _rim.LightColor = tint;
         Recentre();
         _camDist = FitDistance(); // snap on a new model; eased per frame after
     }
@@ -316,7 +297,7 @@ public partial class TargetPane : Control
     }
 
     // Rotate about the model's VISUAL centre (the mesh box), not its pivot, so the auto-fit keeps it
-    // centred in the well at every attitude.
+    // centred in the view at every attitude.
     private void Recentre()
     {
         _aabb = GlbLoader.MeshLocalAabb(_model!);
@@ -328,7 +309,7 @@ public partial class TargetPane : Control
         _model!.Position = -_aabb.GetCenter();
     }
 
-    // Camera distance that fits the model's box, AS CURRENTLY TURNED, into FillFrac of the well — so a
+    // Camera distance that fits the model's box, AS CURRENTLY TURNED, into FillFrac of the view — so a
     // nose-on hull zooms in as far as a broadside one ("zoomed in" at every aspect).
     private float FitDistance()
     {
@@ -358,451 +339,286 @@ public partial class TargetPane : Control
     private Rect2 PanelRect()
     {
         Vector2 view = GetViewportRect().Size;
-        return new Rect2(
-            new Vector2(Minimap.Margin + Minimap.PanelW + Gap, view.Y - Minimap.PanelH - Minimap.Margin),
-            new Vector2(PanelW, Minimap.PanelH)
-        );
+        return ZoomView.Active ? HudLayout.TargetAside(view) : HudLayout.Target(view);
     }
 
-    private static Rect2 WellRect(Rect2 panel)
-    {
-        float top = panel.Position.Y + Pad + HeaderH + HeaderGap;
-        return new Rect2(panel.Position.X + Pad, top, ViewW, panel.End.Y - Pad - top);
-    }
-
-    // Who/what the target is, in one colour: faction for a ship or base, the resource tint for a rock.
+    // The hologram's color: the team's for a ship or base, the resource's for a rock that has one.
     private static Color IdentityColor(in Focus f) =>
-        f.Kind == TargetKind.Rock ? MarkerDraw.RockGlyphColor(f.Rock!.RockClass) : DesignTokens.Faction(f.Team);
+        f.Kind != TargetKind.Rock ? DesignTokens.FactionText(f.Team)
+        : TargetMarkers.IsSpecialRock(f.Rock!.RockClass) ? MarkerDraw.RockGlyphColor(f.Rock.RockClass)
+        : DesignTokens.HudDim;
 
     public override void _Draw()
     {
         if (_focus is not { } f || _subject is not { } me)
             return;
-
-        Rect2 panel = PanelRect();
-        UiDraw.Hairline(this, panel, DesignTokens.PanelSolid, DesignTokens.BorderLo);
-        UiDraw.CornerBrackets(this, panel, DesignTokens.BracketLength, DesignTokens.TeamAccent);
-
-        byte myTeam = (byte)ShipRenderer.ShipTeamOf(me.Node);
-        bool enemy = f.Kind != TargetKind.Rock && f.Team != myTeam;
-
-        // Header: "▶ TARGET" left, relation right — a ship/base in its faction colour, a rock neutral.
-        float left = panel.Position.X + Pad;
-        float inner = PanelW - Pad * 2f;
-        float y = panel.Position.Y + Pad;
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(left, y + 11f),
-            "▶ TARGET",
-            HorizontalAlignment.Left,
-            -1,
-            11,
-            DesignTokens.Data
-        );
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(left, y + 10f),
-            f.Kind == TargetKind.Rock ? "NEUTRAL"
-                : enemy ? "HOSTILE"
-                : "FRIENDLY",
-            HorizontalAlignment.Right,
-            inner,
-            DesignTokens.MicroSize,
-            f.Kind == TargetKind.Rock ? DesignTokens.Data : DesignTokens.Faction(f.Team)
-        );
-
-        // 3D well backdrop + a faint crosshair ring; the SubViewportContainer child draws the model over it.
-        Rect2 well = WellRect(panel);
-        UiDraw.Hairline(this, well, DesignTokens.Well, DesignTokens.BorderLo);
-        Vector2 c = well.GetCenter();
-        float r = Mathf.Min(well.Size.X, well.Size.Y) * 0.5f - 12f;
-        DrawArc(c, r, 0f, Mathf.Tau, 48, DesignTokens.BorderLo, 1f);
-        DrawLine(c + new Vector2(0, -r - 8), c + new Vector2(0, -r + 2), DesignTokens.BorderLo);
-        DrawLine(c + new Vector2(0, r - 2), c + new Vector2(0, r + 8), DesignTokens.BorderLo);
-        DrawLine(c + new Vector2(-r - 8, 0), c + new Vector2(-r + 2, 0), DesignTokens.BorderLo);
-        DrawLine(c + new Vector2(r - 2, 0), c + new Vector2(r + 8, 0), DesignTokens.BorderLo);
-
-        // Right column: identity (two lines), a two-row status block, telemetry, then a footer row.
-        float x0 = well.End.X + ColGap;
-        float w = panel.End.X - Pad - x0;
-        y = well.Position.Y;
+        Rect2 at = PanelRect();
+        bool enemy = f.Kind != TargetKind.Rock && f.Team != ShipRenderer.ShipTeamOf(me.Node);
         switch (f.Kind)
         {
             case TargetKind.Ship:
-                DrawShipColumn(f.Ship!, me, enemy, x0, y, w);
+                DrawShip(at, f.Ship!, me, enemy);
                 break;
             case TargetKind.Base:
-                DrawBaseColumn(f, me, enemy, x0, y, w);
+                DrawBase(at, f, me, enemy);
                 break;
             default:
-                DrawRockColumn(f, me, myTeam, x0, y, w);
+                DrawRock(at, f, me);
                 break;
         }
+        DrawZoom(at, f);
     }
 
-    private void DrawShipColumn(RemoteShip t, in HudSubject me, bool enemy, float x0, float y, float w)
+    private void DrawShip(Rect2 at, RemoteShip t, in HudSubject me, bool enemy)
     {
-        UiDraw.Diamond(this, new Vector2(x0 + 4f, y + 9f), 4f, DesignTokens.Faction(t.Team));
-        y = DrawIdentity(x0, y, w, PilotLabel(t), ClassLabel(t));
-
-        // Hull + shield. Held off (no baked fallback) until the class def streams: MaxHealth is 0 then.
-        float maxHull = t.MaxHealth;
-        if (maxHull > 0f)
-        {
-            float hull = Mathf.Clamp(t.Health / maxHull, 0f, 1f);
-            DrawSegBar(x0, y, w, "HULL", hull, HullColor(hull), Pct(hull));
-            float maxShield = t.MaxShield;
-            if (maxShield > 0f)
-            {
-                float sh = Mathf.Clamp(t.Shield / maxShield, 0f, 1f);
-                DrawSegBar(x0, y + 14f, w, "SHLD", sh, DesignTokens.TeamAccent, Pct(sh));
-            }
-            else
-                DrawSegBar(x0, y + 14f, w, "SHLD", 0f, DesignTokens.TeamAccent, "—");
-        }
+        DrawName(at, NameOf(t, _defs), HullOf(t, _defs), DesignTokens.FactionText(t.Team));
+        // The maxima stream with the class: nothing to show before that.
+        if (t.MaxHealth > 0f)
+            DrawCondition(at, t.Health / t.MaxHealth, t.MaxShield > 0f ? t.Shield / t.MaxShield : null);
         else
-            DrawAwaiting(x0, y, w, "AWAITING CLASS DEF");
-        y += 30f;
+            Left(at, FirstY, "Waiting for ship data", DesignTokens.HudDim);
 
-        y = DrawTelemetry(x0, y, w, t.GlobalPosition, t.Velocity, me, mobile: true, surfaceRadius: 0f);
+        Vector3 toMe = me.Origin - t.GlobalPosition;
+        if (toMe.LengthSquared() > 1e-6f)
+        {
+            // Between its nose and the line to us: 0° is pointed straight at us.
+            float deg = Mathf.RadToDeg(t.GlobalBasis.Z.Normalized().AngleTo(toMe.Normalized()));
+            string side =
+                deg <= 45f ? "Nose on"
+                : deg >= 135f ? "Tail on"
+                : "Side on";
+            Right(at, StatusY, $"{side} {deg:0}°", DesignTokens.HudDim);
+        }
+        LeftReading(at, SecondY, $"{t.Velocity.Length():0} u/s", "Speed", DesignTokens.HudDim);
+        float? range = DrawRange(at, t.GlobalPosition, t.Velocity, me, surface: null);
 
-        // Footer: missile lock for an enemy from the pilot's seat (a gunner has no launcher;
-        // WireLockId already strips a friendly focus from the lock slot), else — for a friendly
-        // carrying a cloak — its own live cloak level, so a squadmate reads how hidden they are
-        // exactly as their own CLK tag would.
-        if (enemy && me.Pilot is not null)
-            DrawLockRow(x0, y, w);
-        else if (!enemy && t.HasCloak)
-            DrawFact(x0, y, w, "CLOAK", $"{Mathf.RoundToInt(t.CloakLevel * 100f)}%", DesignTokens.TeamAccent);
+        // A gunner has no launcher, and the server takes no lock on a friend (TargetMarkers.WireLockId).
+        if (enemy && !(me.Pilot is not null && DrawLock(at)))
+        {
+            if (me.Gun is not null && range <= me.AimRange)
+                Left(at, StatusY, "In range", DesignTokens.HudOk);
+        }
+        else if (!enemy && t.HasCloak && t.CloakLevel > 0f)
+            Left(at, StatusY, $"Cloaked {HudDraw.Percent(t.CloakLevel)}", DesignTokens.HudText);
     }
 
-    private void DrawBaseColumn(in Focus f, in HudSubject me, bool enemy, float x0, float y, float w)
+    private void DrawBase(Rect2 at, in Focus f, in HudSubject me, bool enemy)
     {
         BaseDef? def = _defs.GetBaseDef(f.TypeId);
-        UiDraw.Diamond(this, new Vector2(x0 + 4f, y + 9f), 4f, DesignTokens.Faction(f.Team));
-        y = DrawIdentity(x0, y, w, def is { Name.Length: > 0 } ? def.Name : "Station", BaseCaption(f.Team, def));
-
-        // Hull, held off like a ship's until the station's def streams (its max is per type).
-        if (def is not null)
+        string owner = _net.TeamNameOf(f.Team);
+        if (def?.Headquarters == true)
+            owner = owner.Length > 0 ? $"{owner} HQ" : "HQ";
+        DrawName(at, def is { Name.Length: > 0 } ? def.Name : "Station", owner, DesignTokens.FactionText(f.Team));
+        if (def is null)
         {
-            DrawSegBar(x0, y, w, "HULL", f.HealthFrac, HullColor(f.HealthFrac), Pct(f.HealthFrac));
-            bool shielded = def.MaxShield > 0f;
-            DrawSegBar(
-                x0,
-                y + 14f,
-                w,
-                "SHLD",
-                shielded ? f.ShieldFrac : 0f,
-                DesignTokens.TeamAccent,
-                shielded ? Pct(f.ShieldFrac) : "—"
-            );
+            Left(at, FirstY, "Waiting for station data", DesignTokens.HudDim);
+            DrawRange(at, f.Node.GlobalPosition, Vector3.Zero, me, surface: 0f);
+            return;
         }
-        else
-            DrawAwaiting(x0, y, w, "AWAITING STATION DEF");
-        y += 30f;
+        DrawCondition(at, f.HealthFrac, def.MaxShield > 0f ? f.ShieldFrac : null);
+        DrawSize(at, def.Radius);
+        DrawRange(at, f.Node.GlobalPosition, Vector3.Zero, me, def.Radius);
 
-        y = DrawTelemetry(x0, y, w, f.Node.GlobalPosition, Vector3.Zero, me, mobile: false, def?.Radius ?? 0f);
-
-        // Footer. A friendly base: may the hull we're in dock there (the station-class gate: a capital hull docks
-        // only at a shipyard)? An enemy one from a hull that captures: can it fly in now? Else the siege lock,
-        // from the pilot's seat, and only when the hull actually mounts CanDamageBase ordnance (the same gate as
-        // TargetMarkers' lock arc; a non-siege hull focuses a base for navigation only, with no lock it could fill).
+        // A friendly base: may the hull we're in dock there? An enemy one: can this hull fly in and capture it now?
+        // Else the siege lock, from a hull with ordnance that hurts bases.
         if (!enemy)
         {
-            if (def is null)
-                return;
             bool cleared = _defs.HullMayLaunchFrom(me.ClassId, f.TypeId);
-            DrawFact(
-                x0,
-                y,
-                w,
-                "DOCK",
-                cleared ? "CLEARED" : _defs.LaunchMaskLabel(me.ClassId),
-                cleared ? DesignTokens.Ok : DesignTokens.Warn
+            Left(
+                at,
+                StatusY,
+                cleared ? "You can dock here" : $"Docks only at: {_defs.LaunchMaskNames(me.ClassId).ToLowerInvariant()}",
+                cleared ? DesignTokens.HudOk : DesignTokens.HudAttention
             );
         }
-        else if (def is { Capturable: true } && _defs.HullCaptures(me.ClassId))
-            DrawFact(
-                x0,
-                y,
-                w,
-                "DOCK",
-                f.ShieldDown ? "TO CAPTURE" : "SHIELD UP",
-                f.ShieldDown ? DesignTokens.Ok : DesignTokens.Warn
+        else if (def.Capturable && _defs.HullCaptures(me.ClassId))
+            Left(
+                at,
+                StatusY,
+                f.ShieldDown ? "Shield down: fly in to capture" : "Shield up: can't be captured yet",
+                f.ShieldDown ? DesignTokens.HudOk : DesignTokens.HudAttention
             );
         else if (me.Pilot is { } pilot && TargetMarkers.HasSiegeCapability(_defs, pilot))
-            DrawLockRow(x0, y, w);
+            DrawLock(at);
     }
 
-    private void DrawRockColumn(in Focus f, in HudSubject me, byte myTeam, float x0, float y, float w)
+    private void DrawRock(Rect2 at, in Focus f, in HudSubject me)
     {
         Asteroid rock = f.Rock!;
         Color tint = MarkerDraw.RockGlyphColor(rock.RockClass);
-        // The valuable classes carry the same glyph as their world label; a common rock a plain diamond.
-        if (TargetMarkers.IsSpecialRock(rock.RockClass))
-            _mk.RockGlyph(new Vector2(x0 + 4f, y + 9f), rock.RockClass, 5f, tint);
-        else
-            UiDraw.Diamond(this, new Vector2(x0 + 4f, y + 9f), 4f, tint);
-        y = DrawIdentity(x0, y, w, TargetMarkers.RockClassName(rock.RockClass), "ASTEROID");
+        float half = DrawName(at, TargetMarkers.RockClassName(rock.RockClass), "asteroid", DesignTokens.HudText) * 0.5f;
+        if (TargetMarkers.IsSpecialRock(rock.RockClass)) // the same mark as in its label out there
+            _mk.RockGlyph(new Vector2(at.GetCenter().X - half - 12f, RowY(at, NameY) - 5f), rock.RockClass, 5f, tint);
 
-        // He3 is the harvestable one: its fill as a bar + the remaining yield. Any other class shows
-        // what the team could build on it instead — a constructor's site question.
+        // He3 is the one to harvest. On any other class a constructor may have business.
         if (rock.RockClass == (byte)RockClass.Helium3 && rock.OreCapacity > 0f)
         {
             float ore = Mathf.Clamp(rock.OrePct / 100f, 0f, 1f);
-            DrawSegBar(x0, y, w, "ORE", ore, tint, Pct(ore));
-            DrawFact(
-                x0,
-                y + 14f,
-                w,
-                "YIELD",
-                rock.OrePct <= 0
-                    ? "DEPLETED"
-                    : $"{Mathf.RoundToInt(ore * rock.OreCapacity)} / {Mathf.RoundToInt(rock.OreCapacity)}",
-                rock.OrePct <= 0 ? DesignTokens.Warn : DesignTokens.Data
-            );
+            LeftArc(at, ore, tint);
+            LeftReading(at, FirstY, HudDraw.Percent(ore), "Ore", tint);
+            string left = $"{Mathf.RoundToInt(ore * rock.OreCapacity)} of {Mathf.RoundToInt(rock.OreCapacity)}";
+            Left(at, SecondY, rock.OrePct <= 0 ? "Mined out" : left, DesignTokens.HudDim);
         }
-        else
+        else if (SiteLabel(rock.RockClass, (byte)ShipRenderer.ShipTeamOf(me.Node)) is { Length: > 0 } sites)
         {
-            string sites = SiteLabel(rock.RockClass, myTeam);
-            DrawFact(
-                x0,
-                y,
-                w,
-                "SITE",
-                sites.Length > 0 ? sites : "—",
-                sites.Length > 0 ? DesignTokens.Text2 : DesignTokens.TextDim
-            );
+            Left(at, FirstY, "Building site for", DesignTokens.HudDim);
+            Left(at, SecondY, sites, DesignTokens.HudText);
         }
-        y += 30f;
-
-        float radius = rock.CurrentRadius > 0f ? rock.CurrentRadius : rock.Radius;
-        y = DrawTelemetry(x0, y, w, f.Node.GlobalPosition, Vector3.Zero, me, mobile: false, radius);
-
         int miners = _world.Mining.MinersOn(f.Id);
         if (miners > 0)
-            DrawFact(x0, y, w, "MINERS", $"{miners} HARVESTING", DesignTokens.Data);
+            Left(at, StatusY, miners == 1 ? "1 miner at work" : $"{miners} miners at work", DesignTokens.HudText);
+
+        float radius = rock.CurrentRadius > 0f ? rock.CurrentRadius : rock.Radius; // mining wears it down
+        DrawSize(at, radius);
+        DrawRange(at, f.Node.GlobalPosition, Vector3.Zero, me, radius);
     }
 
-    // Name (body, TextHi) beside the glyph the caller drew, then a caption line (Text2). Returns the y
-    // the status rows start at.
-    private float DrawIdentity(float x0, float y, float w, string name, string caption)
+    // The name in its side's pale color and what it is, on one centered line. Returns the line's width.
+    private float DrawName(Rect2 at, string name, string kind, Color color)
     {
-        DrawString(
-            UiFonts.SairaSemi,
-            new Vector2(x0 + 14f, y + 14f),
-            Fit(UiFonts.SairaSemi, name, DesignTokens.BodySize, w - 14f),
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.BodySize,
-            DesignTokens.TextHi
-        );
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(x0 + 14f, y + 29f),
-            Fit(UiFonts.SairaLabel, caption, DesignTokens.CaptionSize, w - 14f),
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.CaptionSize,
-            DesignTokens.Text2
-        );
-        return y + 38f;
+        const int size = HudDraw.NameSize;
+        const float gap = 7f;
+        name = Fit(UiFonts.HudSemi, name, size, NameMaxW - 125f);
+        float nameW = HudDraw.Width(name, size, UiFonts.HudSemi);
+        float width = nameW + (kind.Length > 0 ? gap + HudDraw.Width(kind) : 0f);
+        var pen = new Vector2(at.GetCenter().X - width * 0.5f, RowY(at, NameY));
+        HudDraw.Text(this, pen, name, color, size, font: UiFonts.HudSemi);
+        HudDraw.Text(this, pen + new Vector2(nameW + gap, 0f), kind, DesignTokens.HudText);
+        return width;
     }
 
-    // The two-row status block's placeholder while a def is still streaming — no baked fallback.
-    private void DrawAwaiting(float x0, float y, float w, string text)
-    {
-        var box = new Rect2(x0, y, w, 24f);
-        DrawDashedRect(box, DesignTokens.BorderHi);
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(x0, y + 15f),
-            text,
-            HorizontalAlignment.Center,
-            w,
-            DesignTokens.MicroSize,
-            DesignTokens.TextDim
+    private void LeftArc(Rect2 at, float value, Color color) =>
+        HudDraw.ArcBlocks(
+            this,
+            at.GetCenter(),
+            ArcRadius * Scaled(at),
+            180f - ArcHalfDeg,
+            180f + ArcHalfDeg,
+            value,
+            color,
+            width: 6f
         );
+
+    // Armor on the left, shield on the right, as in our own ring. No arc for a target without a shield.
+    private void DrawCondition(Rect2 at, float armor, float? shield)
+    {
+        armor = Mathf.Clamp(armor, 0f, 1f);
+        Color color = HudDraw.Armor(armor);
+        LeftArc(at, armor, color);
+        LeftReading(at, FirstY, HudDraw.Percent(armor), "Armor", color);
+        if (shield is not { } s)
+            return;
+        HudDraw.Arc(this, at.GetCenter(), ArcRadius * Scaled(at), ArcHalfDeg, -ArcHalfDeg, s, DesignTokens.GaugeShield);
+        RightReading(at, FirstY, HudDraw.Percent(s), "Shield", DesignTokens.GaugeShield);
     }
 
-    // Telemetry block: RNG / SPD / CLOSE for a ship; a static target has no speed of its own, so its third
-    // column is the ETA to its SURFACE at the current closing rate (range is centre-to-centre, matching
-    // the TARGET tag on screen). Range, closing and ETA only mean something when the viewed sector is our
-    // own (each sector is its own origin-centred frame). Returns the footer row's y.
-    private float DrawTelemetry(
-        float x0,
-        float y,
-        float w,
-        Vector3 targetPos,
-        Vector3 targetVel,
-        in HudSubject me,
-        bool mobile,
-        float surfaceRadius
-    )
+    private void DrawSize(Rect2 at, float radius)
     {
-        DrawLine(new Vector2(x0, y), new Vector2(x0 + w, y), DesignTokens.BorderLo);
-        y += 4f;
-        bool sameFrame = _world.LocalSector == _world.ViewSector;
+        if (radius > 0f)
+            Right(at, StatusY, $"{FormatRange(radius * 2f)} u across", DesignTokens.HudDim);
+    }
+
+    // How far, and how fast that shrinks; for a target that doesn't move, the time to its SURFACE at that rate instead.
+    // Null in another sector: each is its own frame, so the distance would mean nothing.
+    private float? DrawRange(Rect2 at, Vector3 targetPos, Vector3 targetVel, in HudSubject me, float? surface)
+    {
+        if (_world.LocalSector != _world.ViewSector)
+            return null;
         Vector3 rel = targetPos - me.Origin;
         float range = rel.Length();
         float closing = range > 0.001f ? -(targetVel - me.Velocity).Dot(rel / range) : 0f;
-        float colW = w / 3f;
-        DrawStat(x0, y, "RNG", sameFrame ? FormatRange(range) : "—", sameFrame ? "u" : "", DesignTokens.Data);
-        if (mobile)
-        {
-            DrawStat(x0 + colW, y, "SPD", targetVel.Length().ToString("0"), "u/s", DesignTokens.Data);
-            DrawStat(
-                x0 + colW * 2f,
-                y,
-                "CLOSE",
-                sameFrame ? FormatSigned(closing) : "—",
-                "",
-                sameFrame && closing > 0.5f ? DesignTokens.Warn : DesignTokens.Data
-            );
-        }
+        RightReading(at, SecondY, $"{FormatRange(range)} u", "Range", DesignTokens.HudDim);
+        if (surface is { } radius && closing > 0.5f)
+            RightReading(at, ThirdY, FormatEta(Mathf.Max(0f, range - radius) / closing), "To arrive", DesignTokens.HudDim);
         else
-        {
-            DrawStat(x0 + colW, y, "CLOSE", sameFrame ? FormatSigned(closing) : "—", "", DesignTokens.Data);
-            bool closingIn = sameFrame && closing > 0.5f;
-            DrawStat(
-                x0 + colW * 2f,
-                y,
-                "ETA",
-                closingIn ? FormatEta(Mathf.Max(0f, range - surfaceRadius) / closing) : "—",
-                "",
-                DesignTokens.Data
+            RightReading(
+                at,
+                ThirdY,
+                $"{Mathf.Abs(closing):0} u/s",
+                closing < -0.5f ? "Moving away" : "Closing",
+                DesignTokens.HudDim
             );
-        }
-        return y + 34f;
+        return range;
     }
 
-    // Lock progress off the local lock state (the server's lock on WireLockId — a ship, or a base via
-    // BaseLockFlag). Callers gate it on the pilot's seat and a lockable target.
-    private void DrawLockRow(float x0, float y, float w)
+    // Our missile lock on it while one is building or complete (the server's lock, on a ship or a base).
+    private bool DrawLock(Rect2 at)
     {
-        (bool locked, int prog) = WeaponsPanel.DecodeLockState(_net.LocalLockState);
-        float frac = locked ? 1f : Mathf.Clamp(prog / 100f, 0f, 1f);
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(x0, y + 8f),
-            "LOCK",
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.MicroSize,
-            locked ? DesignTokens.Danger : DesignTokens.TextDim
-        );
-        float bx = x0 + BarLabelW;
-        float bw = w - BarLabelW - BarPctW;
-        DrawRect(new Rect2(bx, y + 3f, bw, 4f), DesignTokens.BorderLo);
-        DrawRect(new Rect2(bx, y + 3f, bw * frac, 4f), DesignTokens.TeamAccent);
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(bx + bw, y + 9f),
-            Pct(frac),
-            HorizontalAlignment.Right,
-            BarPctW,
-            DesignTokens.CaptionSize,
-            DesignTokens.TeamAccent
-        );
+        (bool locked, int progress) = WeaponsPanel.DecodeLockState(_net.LocalLockState);
+        if (!locked && progress == 0)
+            return false;
+        const float width = 54f;
+        Left(at, StatusY, locked ? "Locked" : $"Locking {progress}%", DesignTokens.HudAttention);
+        var bar = new Rect2(at.Position.X - ColumnGap - width, RowY(at, StatusY) + 6f, width, 2f);
+        HudDraw.Bar(this, bar, locked ? 1f : progress / 100f, DesignTokens.HudAttention);
+        return true;
     }
 
-    // Captions drawn on the overlay child so they sit OVER the 3D render: bottom-left the aspect angle
-    // (a ship) or the size (a base / rock), top-right the magnification.
-    private void DrawOverlay()
+    // How much larger the target is here than in the main view: (range / our camera distance), scaled by the two FOVs
+    // and the ratio of the two views' heights.
+    private void DrawZoom(Rect2 at, in Focus f)
     {
-        if (_focus is not { } f || _subject is not { } me)
-            return;
-        Rect2 well = WellRect(PanelRect());
-        Vector3 pos = f.Node.GlobalPosition;
-        var captionAt = new Vector2(well.Position.X + 6f, well.End.Y - 6f);
-
-        if (f.Kind == TargetKind.Ship)
-        {
-            // Aspect angle: between the target's nose (+Z is ship-forward) and the line from it to us.
-            // 0° = pointed straight at us.
-            Vector3 toMe = me.Origin - pos;
-            if (toMe.LengthSquared() > 1e-6f)
-            {
-                float deg = Mathf.RadToDeg(f.Node.GlobalBasis.Z.Normalized().AngleTo(toMe.Normalized()));
-                string tag =
-                    deg <= 45f ? "NOSE-IN"
-                    : deg >= 135f ? "TAIL"
-                    : "BEAM";
-                DrawCaption(captionAt, $"{deg:0}° {tag}", HorizontalAlignment.Left, -1);
-            }
-        }
-        else
-        {
-            // Size: a station's authored diameter, a rock's live (mined-down) one.
-            float radius =
-                f.Kind == TargetKind.Base ? _defs.GetBaseDef(f.TypeId)?.Radius ?? 0f
-                : f.Rock!.CurrentRadius > 0f ? f.Rock.CurrentRadius
-                : f.Rock.Radius;
-            if (radius > 0f)
-                DrawCaption(captionAt, $"Ø {FormatRange(radius * 2f)}u", HorizontalAlignment.Left, -1);
-        }
-
-        // Magnification vs. how big the target appears in the main view: (range / our camera distance)
-        // scaled by the two FOVs and the well-to-screen height ratio.
-        float range = (pos - _mainCam.GlobalPosition).Length();
+        float range = (f.Node.GlobalPosition - _mainCam.GlobalPosition).Length();
         float viewH = GetViewportRect().Size.Y;
-        if (_camDist > 0f && viewH > 0f)
-        {
-            float mag =
-                range
-                / _camDist
-                * Mathf.Tan(Mathf.DegToRad(_mainCam.Fov) * 0.5f)
-                / Mathf.Tan(Mathf.DegToRad(SubFov) * 0.5f)
-                * (well.Size.Y / viewH);
-            DrawCaption(
-                new Vector2(well.Position.X, well.Position.Y + 12f),
-                $"×{mag:0.0}",
-                HorizontalAlignment.Right,
-                well.Size.X - 6f
-            );
-        }
+        if (_camDist <= 0f || viewH <= 0f)
+            return;
+        float zoom =
+            range
+            / _camDist
+            * Mathf.Tan(Mathf.DegToRad(_mainCam.Fov) * 0.5f)
+            / Mathf.Tan(Mathf.DegToRad(SubFov) * 0.5f)
+            * (_box.Size.Y / viewH);
+        HudDraw.Text(
+            this,
+            new Vector2(at.GetCenter().X, RowY(at, ZoomY)),
+            $"{zoom:0.0}×",
+            DesignTokens.HudDim,
+            HudDraw.SmallSize,
+            HorizontalAlignment.Center
+        );
     }
 
-    private void DrawCaption(Vector2 at, string text, HorizontalAlignment align, float width) =>
-        _overlay.DrawString(UiFonts.Mono, at, text, align, width, DesignTokens.MicroSize, DesignTokens.TextDim);
+    // The display shrinks on a small canvas (HudLayout.Fit), its rows moving closer together.
+    private static float Scaled(Rect2 at) => at.Size.X / HudLayout.TargetSize.X;
 
-    // A player's name; a drone reads as its role (PIGs and pods carry no roster name).
-    private string PilotLabel(RemoteShip t)
+    private static float RowY(Rect2 at, float y) => at.Position.Y + y * Scaled(at);
+
+    // The two text columns, aligned toward the display.
+    private static Vector2 LeftEnd(Rect2 at, float y) => new(at.Position.X - ColumnGap, RowY(at, y));
+
+    private static Vector2 RightEnd(Rect2 at, float y) => new(at.End.X + ColumnGap, RowY(at, y));
+
+    private void Left(Rect2 at, float y, string text, Color color) =>
+        HudDraw.Text(this, LeftEnd(at, y), text, color, align: HorizontalAlignment.Right);
+
+    private void Right(Rect2 at, float y, string text, Color color) => HudDraw.Text(this, RightEnd(at, y), text, color);
+
+    private void LeftReading(Rect2 at, float y, string number, string name, Color color) =>
+        HudDraw.Reading(this, LeftEnd(at, y), number, name, color, rightAlign: true);
+
+    private void RightReading(Rect2 at, float y, string number, string name, Color color) =>
+        HudDraw.Reading(this, RightEnd(at, y), number, name, color, rightAlign: false);
+
+    // A player's name; what a drone or pod is (they carry no roster name).
+    internal static string NameOf(RemoteShip t, DefRegistry defs)
     {
         if (t.PilotName.Length > 0)
             return t.PilotName;
         return t.Kind switch
         {
-            ShipKind.Miner => "Miner Drone",
-            ShipKind.Constructor => _defs.IsDroneHull((byte)t.Class) ? "Drone" : "Constructor Drone",
-            ShipKind.Carrier => "Carrier Drone",
-            ShipKind.Pod => "Escape Pod",
-            _ => t.IsPig ? "AI Pilot" : "Unknown Pilot",
+            ShipKind.Miner => "Miner",
+            ShipKind.Constructor => defs.IsDroneHull((byte)t.Class) ? "Drone" : "Constructor",
+            ShipKind.Carrier => "Carrier drone",
+            ShipKind.Pod => "Escape pod",
+            _ => t.IsPig ? "AI pilot" : "Unknown pilot",
         };
     }
 
-    // The hull's authored name; a drone's class byte isn't meaningful (miners resolve to the Fighter
-    // default), so role hulls read as their role.
-    private string ClassLabel(RemoteShip t) =>
-        t.Kind switch
-        {
-            ShipKind.Miner => "MINER",
-            ShipKind.Constructor when !_defs.IsDroneHull((byte)t.Class) => "CONSTRUCTOR",
-            ShipKind.Pod => "POD",
-            _ => _defs.TryGetShipDef((byte)t.Class, out ShipClassDef def) && def.Name.Length > 0
-                ? def.Name.ToUpperInvariant()
-                : "—",
-        };
-
-    // A base's owner line: the team's name, tagged HQ when it's a garrison. "STATION" when neither is known yet.
-    private string BaseCaption(byte team, BaseDef? def)
-    {
-        string owner = _net.TeamNameOf(team).ToUpperInvariant();
-        bool hq = def?.Headquarters == true;
-        return owner.Length > 0 ? (hq ? $"{owner} · HQ" : owner)
-            : hq ? "HQ"
-            : "STATION";
-    }
+    // The hull's name, unless the name above already says what it is (a miner's class byte means nothing).
+    private static string HullOf(RemoteShip t, DefRegistry defs) =>
+        t.Kind is ShipKind.Miner or ShipKind.Pod || (t.Kind == ShipKind.Constructor && !defs.IsDroneHull((byte)t.Class)) ? ""
+        : defs.TryGetShipDef((byte)t.Class, out ShipClassDef def) ? def.Name
+        : "";
 
     // The stations `team` could raise on a rock of this class right now — the Build tab's own
     // constructible + availability tests. Unresearched ones are left out, never listed as locked (the
@@ -818,118 +634,11 @@ public partial class TargetPane : Control
                 && !_siteNames.Contains(s.Name)
             )
                 _siteNames.Add(s.Name);
-        return string.Join("/", _siteNames).ToUpperInvariant();
-    }
-
-    private static Color HullColor(float frac) =>
-        frac > 0.5f ? DesignTokens.Ok
-        : frac > 0.25f ? DesignTokens.Warn
-        : DesignTokens.Danger;
-
-    private void DrawSegBar(float x, float y, float w, string label, float frac, Color on, string pct)
-    {
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(x, y + 8f),
-            label,
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.MicroSize,
-            DesignTokens.TextDim
-        );
-        float bx = x + BarLabelW;
-        float bw = w - BarLabelW - BarPctW;
-        const float segGap = 2f;
-        float segW = (bw - segGap * (BarSegments - 1)) / BarSegments;
-        for (int i = 0; i < BarSegments; i++)
-        {
-            bool lit = (i + 0.5f) / BarSegments <= frac;
-            DrawRect(new Rect2(bx + i * (segW + segGap), y + 2f, segW, 6f), lit ? on : DesignTokens.BorderLo);
-        }
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(bx + bw, y + 9f),
-            pct,
-            HorizontalAlignment.Right,
-            BarPctW,
-            DesignTokens.CaptionSize,
-            on
-        );
-    }
-
-    // A labelled text row on the bar grid: the label in the bar-label column, the value from the bar's
-    // left edge, trimmed to the column.
-    private void DrawFact(float x, float y, float w, string label, string value, Color valueColor)
-    {
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(x, y + 8f),
-            label,
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.MicroSize,
-            DesignTokens.TextDim
-        );
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(x + BarLabelW, y + 9f),
-            Fit(UiFonts.Mono, value, DesignTokens.CaptionSize, w - BarLabelW),
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.CaptionSize,
-            valueColor
-        );
-    }
-
-    private void DrawStat(float x, float y, string label, string value, string unit, Color valueColor)
-    {
-        DrawString(
-            UiFonts.SairaLabel,
-            new Vector2(x, y + 9f),
-            label,
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.MicroSize,
-            DesignTokens.TextDim
-        );
-        DrawString(
-            UiFonts.Mono,
-            new Vector2(x, y + 26f),
-            value,
-            HorizontalAlignment.Left,
-            -1,
-            DesignTokens.DataSize,
-            valueColor
-        );
-        if (unit.Length > 0)
-        {
-            float vw = UiFonts.Mono.GetStringSize(value, HorizontalAlignment.Left, -1, DesignTokens.DataSize).X;
-            DrawString(
-                UiFonts.Mono,
-                new Vector2(x + vw + 1f, y + 26f),
-                unit,
-                HorizontalAlignment.Left,
-                -1,
-                DesignTokens.MicroSize,
-                DesignTokens.TextDim
-            );
-        }
-    }
-
-    private void DrawDashedRect(Rect2 r, Color c)
-    {
-        Vector2 a = r.Position,
-            b = new(r.End.X, r.Position.Y),
-            d = r.End,
-            e = new(r.Position.X, r.End.Y);
-        DrawDashedLine(a, b, c, 1f, 3f);
-        DrawDashedLine(b, d, c, 1f, 3f);
-        DrawDashedLine(d, e, c, 1f, 3f);
-        DrawDashedLine(e, a, c, 1f, 3f);
+        return string.Join(", ", _siteNames);
     }
 
     // Trim to fit `maxW` px, ending in an ellipsis.
-    private static string Fit(Font font, string s, int size, float maxW)
+    internal static string Fit(Font font, string s, int size, float maxW)
     {
         if (font.GetStringSize(s, HorizontalAlignment.Left, -1, size).X <= maxW)
             return s;
@@ -938,18 +647,7 @@ public partial class TargetPane : Control
         return s + "…";
     }
 
-    private static string Pct(float f) => $"{Mathf.RoundToInt(f * 100f)}%";
-
     private static string FormatRange(float r) => r >= 10000f ? $"{r / 1000f:0.0}k" : r.ToString("N0");
-
-    // Signed with a real minus sign so "+24" and "−8" line up in the mono column.
-    private static string FormatSigned(float v)
-    {
-        int n = Mathf.RoundToInt(v);
-        return n > 0 ? $"+{n}"
-            : n < 0 ? $"−{-n}"
-            : "0";
-    }
 
     // "42s" under a minute, "3:07" under an hour; anything longer isn't an arrival worth timing.
     private static string FormatEta(float seconds)

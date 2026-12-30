@@ -98,9 +98,13 @@ public partial class RenderWarmup : Node
             _acts.Enqueue(("damage", () => DamagedShip(ship)));
             _acts.Enqueue(("cloak", () => CloakedShip(ship)));
             _acts.Enqueue(("ripcord", () => Ripcord(ship)));
+            _acts.Enqueue(("hologram", () => TargetHologram(ship)));
         }
         if (Find("/bases/") is { } station)
+        {
             _acts.Enqueue(("wreck", () => Wreck(station)));
+            _acts.Enqueue(("hologram", () => TargetHologram(station)));
+        }
         _acts.Enqueue(("build sphere", Sphere));
         _acts.Enqueue(("gates", Gates));
         foreach (string model in _models)
@@ -327,6 +331,7 @@ public partial class RenderWarmup : Node
             return;
         var solid = NewRock();
         NodeFx.DimNode(NewRock(), 0.5f);
+        Hologram.Apply(NewRock(), Colors.White);
         var cut = NewRock();
         RockWaves.Strike(cut, 1, Vector3.Zero, Vector3.Up, Vector3.Zero);
         cut.GetNodeOrNull(nameof(RockWaves))?._Process(0.0); // puts the waves on now, to compile unseen like the rest
@@ -367,6 +372,12 @@ public partial class RenderWarmup : Node
     {
         if (NewShip(path) is var (ship, _, _))
             CloakFx.Apply(ship.GetNode<Node3D>("ShipModel"), 0.5f, CloakFx.OtherMaxTransparency, Colors.White);
+    }
+
+    private void TargetHologram(string path)
+    {
+        if (Load(path) is { } hull)
+            Hologram.Apply(Show(hull), Colors.White);
     }
 
     private void Ripcord(string path)

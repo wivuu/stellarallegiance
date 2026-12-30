@@ -31,6 +31,7 @@ public static class UserPrefs
     private const string AntiAliasingKey = "anti_aliasing";
     private const string NebulaDetailKey = "nebula_detail";
     private const string UiScaleKey = "ui_scale";
+    private const string GaugeRingKey = "gauge_ring";
     private const string JumpDistortionKey = "jump_distortion";
     private const string BindingsSection = "bindings";
 
@@ -274,8 +275,8 @@ public static class UserPrefs
     }
 
     // ---- Display -------------------------------------------------------------
-    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing, nebula detail and UI scale. Every setter
-    // writes through and applies live; ApplyDisplayPrefs restores them at boot. Godot never changes the
+    // The settings VIDEO tab: window mode, vsync, frame cap, 3D render scale, anti-aliasing, nebula detail, gauge
+    // ring and UI scale. Every setter writes through and applies live; ApplyDisplayPrefs restores them at boot. Godot never changes the
     // display's video mode (both fullscreen modes run at desktop resolution), so the GPU-cost lever is
     // render scale — the root viewport's Scaling3DScale — not a resolution list.
 
@@ -310,6 +311,14 @@ public static class UserPrefs
         High,
     }
 
+    // The ring of gauges around the crosshair. Large is the designed size; a larger one would reach the target display.
+    public enum GaugeRingSize
+    {
+        Small,
+        Medium,
+        Large,
+    }
+
     public const DisplayMode DefaultDisplayMode = DisplayMode.Windowed;
     public const VsyncMode DefaultVsync = VsyncMode.On; // the project default
     public const int DefaultMaxFps = 0; // 0 = uncapped
@@ -317,6 +326,7 @@ public static class UserPrefs
     public const float MinRenderScale = 0.5f;
     public const AntiAliasingMode DefaultAntiAliasing = AntiAliasingMode.Msaa2x;
     public const NebulaDetailLevel DefaultNebulaDetail = NebulaDetailLevel.Medium;
+    public const GaugeRingSize DefaultGaugeRing = GaugeRingSize.Large;
     public const float UiScaleAuto = 0f;
     public const float DefaultUiScale = UiScaleAuto;
 
@@ -324,11 +334,12 @@ public static class UserPrefs
     public static readonly int[] MaxFpsOptions = { 0, 60, 120, 144, 240 };
     public static readonly float[] UiScaleOptions = { UiScaleAuto, 1f, 1.25f, 1.5f, 1.75f, 2f };
 
-    // UI scale never shrinks the logical canvas below the 1920×1080 the UI is laid out for (the
-    // settings panel alone is 1080×840), so no pick can push a dialog's buttons off-screen. AUTO scales
-    // against the 2560×1440 design reference (project.godot's viewport) in 25% steps, never below 100%.
-    private const float MinLogicalWidth = 1920f;
-    private const float MinLogicalHeight = 1080f;
+    // UI scale never shrinks the logical canvas below the 1600×900 every screen still fits on (the
+    // settings panel alone is 1080×840), so no pick can push a dialog's buttons off-screen. AUTO follows
+    // the display's own scale (2 on a Retina display), so text is as large as in any other app there, and
+    // the window's height against the 2560×1440 design reference (project.godot's viewport) in 25% steps.
+    private const float MinLogicalWidth = 1600f;
+    private const float MinLogicalHeight = 900f;
     private const float DesignHeight = 1440f;
 
     // Every display apply is skipped headless (--headless, asset verify): there is no window to drive.
@@ -484,6 +495,23 @@ public static class UserPrefs
         Changed?.Invoke();
     }
 
+    public static GaugeRingSize GaugeRing => GetEnum(GaugeRingKey, DefaultGaugeRing);
+
+    public static float GaugeRingScale =>
+        GaugeRing switch
+        {
+            GaugeRingSize.Small => 0.6f,
+            GaugeRingSize.Medium => 0.8f,
+            _ => 1f,
+        };
+
+    public static void SetGaugeRing(GaugeRingSize s)
+    {
+        SetEnum(GaugeRingKey, s);
+        Save();
+        Changed?.Invoke();
+    }
+
     private static void ApplyAntiAliasing(AntiAliasingMode m)
     {
         if (!CanDriveWindow || Root is not { } root)
@@ -518,7 +546,8 @@ public static class UserPrefs
     public static float UiScaleCap(Vector2I window) =>
         Mathf.Max(1f, Mathf.Min(window.X / MinLogicalWidth, window.Y / MinLogicalHeight));
 
-    public static float AutoUiScale(Vector2I window) => Mathf.Max(1f, Mathf.Floor(window.Y / DesignHeight * 4f) / 4f);
+    public static float AutoUiScale(Vector2I window) =>
+        Mathf.Clamp(Mathf.Max(DisplayServer.ScreenGetScale(), Mathf.Floor(window.Y / DesignHeight * 4f) / 4f), 1f, 2f);
 
     // What a UI scale pref resolves to for a window of this (physical) size: AUTO resolved, then capped.
     public static float EffectiveUiScale(float pref, Vector2I window) =>
@@ -540,6 +569,7 @@ public static class UserPrefs
         {
             _uiScaleTracked = true;
             root.SizeChanged += ApplyUiScale;
+            root.DpiChanged += ApplyUiScale; // dragged to a display with another scale
         }
         ApplyUiScale();
     }
@@ -551,7 +581,8 @@ public static class UserPrefs
         Vector2I size = root.Size; // physical pixels — unaffected by the content scale
         if (size.X <= 0 || size.Y <= 0)
             return; // minimized
-        float f = EffectiveUiScale(UiScale, size); // Assigning ContentScaleFactor re-emits SizeChanged (whose handler is this method), so only
+        float f = EffectiveUiScale(UiScale, size);
+        // Assigning ContentScaleFactor re-emits SizeChanged (whose handler is this method), so only
         // write a real change or it recurses forever.
         if (!Mathf.IsEqualApprox(root.ContentScaleFactor, f))
             root.ContentScaleFactor = f;

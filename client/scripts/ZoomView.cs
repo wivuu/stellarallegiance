@@ -324,7 +324,7 @@ public partial class ZoomView : Control
             return;
         Vector2 view = GetViewportRect().Size;
         Vector2 center = view * 0.5f;
-        float radius = Mathf.Clamp(view.Y * 0.675f * 0.5f, 225f, 384f); // diameter ≈ 67.5% of viewport height
+        float radius = Radius(view);
 
         // The live magnified image, clipped to a disc: scale the unit circle to screen and draw
         // the SubViewport texture through the matching UVs (no shader, no rectangular bleed).
@@ -332,27 +332,23 @@ public partial class ZoomView : Control
             _scaled[i] = center + _circle[i] * radius;
         DrawColoredPolygon(_scaled, Colors.White, _circleUv, _viewport.GetTexture());
 
-        // Chrome: a dim track ring under the cyan accent ring (the chrome gauge-arc convention),
-        // a small centre crosshair on the firing line, and a mono "ZOOM 20x" readout below.
-        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, DesignTokens.BorderLo, 4f, true);
-        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, DesignTokens.TeamAccent, 2f, true);
+        // A pale rim, a small crosshair on the firing line, and the magnification below.
+        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.HudShade, 0.5f), 5f, true);
+        DrawArc(center, radius, 0f, Mathf.Tau, CircleSegments, new Color(DesignTokens.HudText, 0.7f), 2f, true);
 
         const float ch = 6f;
-        DrawLine(center + new Vector2(-ch, 0f), center + new Vector2(ch, 0f), DesignTokens.TeamAccent, 1f, true);
-        DrawLine(center + new Vector2(0f, -ch), center + new Vector2(0f, ch), DesignTokens.TeamAccent, 1f, true);
+        DrawLine(center + new Vector2(-ch, 0f), center + new Vector2(ch, 0f), DesignTokens.HudText, 1f, true);
+        DrawLine(center + new Vector2(0f, -ch), center + new Vector2(0f, ch), DesignTokens.HudText, 1f, true);
 
-        // "ZOOM 20x" — tag in the accent, value in TextHi, matching SystemRing.DrawTagValue.
-        // On a dark scrim chip: the readout sits over the own ship's engine glow in the chase
-        // framing, which washes the bare mono text out completely.
-        const int size = 12;
-        Font font = UiFonts.Mono;
-        const string tag = "ZOOM";
-        string value = $"{Magnification:0}x";
-        float tagW = font.GetStringSize(tag + " ", HorizontalAlignment.Left, -1, size).X;
-        float totalW = font.GetStringSize(tag + " " + value, HorizontalAlignment.Left, -1, size).X;
-        Vector2 pos = center + new Vector2(-totalW * 0.5f, radius + 20f);
-        DrawRect(new Rect2(pos + new Vector2(-6f, -size - 2f), new Vector2(totalW + 12f, size + 8f)), DesignTokens.Scrim);
-        DrawString(font, pos, tag, HorizontalAlignment.Left, -1, size, DesignTokens.TeamAccent);
-        DrawString(font, pos + new Vector2(tagW, 0f), value, HorizontalAlignment.Left, -1, size, DesignTokens.TextHi);
+        HudDraw.Text(
+            this,
+            center + new Vector2(0f, radius + 21f),
+            $"Zoom {Magnification:0}x",
+            DesignTokens.HudText,
+            align: HorizontalAlignment.Center
+        );
     }
+
+    // Two thirds of the view's height across.
+    public static float Radius(Vector2 view) => Mathf.Clamp(view.Y * 0.3375f, 225f, 384f);
 }

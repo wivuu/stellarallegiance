@@ -295,8 +295,10 @@ public partial class RemoteShip : Node3D
         // Hold the nameplate at a constant on-screen size across the flight / F3 camera FOVs.
         if (_nameplate is not null)
         {
-            _nameplate.Visible = _pilotName.Length > 0 && !_nameplateHidden && TargetMarkers.Marks(this);
-            Nameplate.UpdateFovScale(_nameplate, SectorOverview.ActiveCamera);
+            // The target's name stands under its bracket.
+            _nameplate.Visible =
+                _pilotName.Length > 0 && !_nameplateHidden && TargetMarkers.FocusedId != ShipId && TargetMarkers.Marks(this);
+            Nameplate.UpdateScale(_nameplate, SectorOverview.ActiveCamera);
         }
 
         // Throttle proxy: forward speed (local +Z) as a fraction of the class max.

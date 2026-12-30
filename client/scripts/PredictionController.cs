@@ -1016,7 +1016,7 @@ public partial class PredictionController : Node3D
         if (_nameplate is not null)
         {
             _nameplate.Visible = !fp && (ShowOwnNameplate || SectorOverview.Active) && _pilotName.Length > 0;
-            Nameplate.UpdateFovScale(_nameplate, SectorOverview.ActiveCamera);
+            Nameplate.UpdateScale(_nameplate, SectorOverview.ActiveCamera);
         }
     }
 

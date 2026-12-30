@@ -3,7 +3,7 @@ using StellarAllegiance.Ui;
 
 // A prograde velocity marker: a small circle on the HUD sitting where the subject's velocity
 // vector points — i.e. the direction it is actually TRAVELING, independent of where the guns are
-// AIMING (the cyan aim reticle in TargetMarkers shows aim). The ship has true 6DOF flight, so
+// AIMING (the aim reticle in TargetMarkers shows aim). The ship has true 6DOF flight, so
 // strafing/drifting makes travel diverge from aim; this gives the player a cue for "where am I
 // actually going."
 //
@@ -12,11 +12,8 @@ using StellarAllegiance.Ui;
 // forward-hemisphere gate is measured against the FIRING LINE in both seats — the pilot's nose, the
 // gunner's turret aim — so "behind me" always means behind where I am looking.
 //
-// Styled after the design's "self MOVEMENT indicator": a dim cyan ring + centre dot, a mono
-// speed readout to its right, and a couple of faint velocity-trail dots streaming toward the
-// marker. It shares the cyan accent with the aim reticle by design — the two are told apart
-// by the marker being dimmer, spoke-less, and speed-tagged (and they only coincide when
-// flying dead ahead).
+// A dim pale ring with a center dot and two faint dots trailing back toward the ship, plainer than the aim reticle,
+// which has spokes. The speed itself stands under the crosshair (SystemRing).
 //
 // Only shown while moving forward: when traveling backwards the prograde point falls behind
 // the camera (and the forward-hemisphere gate hides it explicitly), and below a small speed
@@ -31,10 +28,8 @@ public partial class VelocityIndicator : Control
     private const float Radius = 13f; // marker ring radius (px) — design's ~26px diameter
     private const float SmoothRate = 12f; // exponential smoothing rate (higher = snappier)
 
-    // Cyan structural accent, matching the design's movement indicator. The ring is dim, the
-    // centre dot brighter, and the trail dots fainter still — see the _Draw comment.
-    private static readonly Color RingColor = new(DesignTokens.TeamAccent, 0.45f);
-    private static readonly Color DotColor = new(DesignTokens.TeamAccent, 0.75f);
+    private static readonly Color RingColor = new(DesignTokens.HudText, 0.5f);
+    private static readonly Color DotColor = new(DesignTokens.HudText, 0.8f);
 
     private WorldRenderer _world = null!;
     private Camera3D _camera = null!;
@@ -46,7 +41,6 @@ public partial class VelocityIndicator : Control
 
     private Vector2 _smoothed; // smoothed screen position the marker is drawn at
     private bool _visible; // whether the marker should draw this frame
-    private float _speed; // current speed (u/s), shown in the mono readout
     private Vector2 _trailDir; // unit screen vector ship->marker; the trail streams back along it
     private bool _hasTrail; // whether the ship centre projected in front (so a trail can draw)
 
@@ -58,7 +52,6 @@ public partial class VelocityIndicator : Control
         _defs = defs;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // never eat clicks meant for the game
-        UiFonts.EnsureLoaded(); // mono speed readout is drawn directly, not via a Theme
     }
 
     public override void _Process(double delta)
@@ -79,7 +72,7 @@ public partial class VelocityIndicator : Control
     }
 
     // The screen point of the prograde marker, or false if it shouldn't be shown. Also caches
-    // the speed readout and the screen-space trail direction (ship centre -> marker).
+    // the screen-space trail direction (ship centre -> marker).
     private bool TryGetTarget(out Vector2 screen)
     {
         screen = default;
@@ -88,8 +81,7 @@ public partial class VelocityIndicator : Control
             return false;
 
         Vector3 vel = local.Velocity;
-        _speed = vel.Length();
-        if (_speed < MinSpeed)
+        if (vel.Length() < MinSpeed)
             return false;
 
         Vector3 dir = vel.Normalized();
@@ -131,22 +123,11 @@ public partial class VelocityIndicator : Control
         // marker reads as "where I'm heading" with a sense of motion. Drawn under the marker.
         if (_hasTrail)
         {
-            DrawCircle(_smoothed - _trailDir * 7f, 1f, new Color(DesignTokens.TeamAccent, 0.34f));
-            DrawCircle(_smoothed - _trailDir * 14f, 1f, new Color(DesignTokens.TeamAccent, 0.22f));
+            DrawCircle(_smoothed - _trailDir * 7f, 1f, new Color(DesignTokens.HudText, 0.4f));
+            DrawCircle(_smoothed - _trailDir * 14f, 1f, new Color(DesignTokens.HudText, 0.25f));
         }
 
         DrawArc(_smoothed, Radius, 0f, Mathf.Tau, 24, RingColor, 1.5f, true);
         DrawCircle(_smoothed, 1.5f, DotColor);
-
-        // Mono speed readout to the marker's right (design: "▲ 218 m/s"); game units are `u`.
-        DrawString(
-            UiFonts.Mono,
-            _smoothed + new Vector2(Radius + 5f, -Radius + 7f),
-            $"▲ {_speed:0} u/s",
-            HorizontalAlignment.Left,
-            -1,
-            9,
-            DesignTokens.Text2
-        );
     }
 }

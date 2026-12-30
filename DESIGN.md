@@ -31,6 +31,20 @@ from these tokens and components** — never re-hardcode colors, fonts, or sizes
 | `Ok` / `Warn` / `Danger` / `Data` | `#4DFFA6` / `#FFB347` / `#FF5A6A` / `#9FD6FF` | status + mono telemetry |
 | `Faction0` / `Faction1` | blue `(.30,.55,1)` / red `(1,.40,.34)` | **team identity** |
 
+In flight, instead of the chrome and status colors above (see "In flight"):
+
+| Token | Hex | Use |
+|-------|-----|-----|
+| `HudText` / `HudDim` | `#E9EDF0` / `#B4BEC5` | text and pale marks / secondary text |
+| `HudAttention` | `#EBC888` | this needs you: loading, a lock building, "Spotted" |
+| `HudDanger` | `#F39A85` | harm: a missile, a hit, no ammo |
+| `HudOk` | `#ACDCC1` | good news: docking allowed, repaired |
+| `HudShade` | `#0B0E12` | the dark edge of text and the soft gradients |
+| `GaugeArmor` / `GaugeArmorLow` / `GaugeCritical` | `#86C9A2` / `#E3B871` / `#EE8B78` | armor; from 50% down; from 25% down (fuel at 25%, energy at 10% too) |
+| `GaugeShield` / `GaugeFuel` / `GaugeAmmo` / `GaugeEnergy` | `#74C5D6` / `#D9A06F` / `#B9D2E6` / `#ABA6E3` | one each; thrust shares fuel's |
+| `GaugeTrack` / `GaugeBlockOff` | `HudText` at .28 / .20 | the empty part of a smooth gauge / of blocks |
+| `FactionText0` / `FactionText1` | `#A9C6EC` / `#F0B0A1` | names in team color; marks keep `Faction0/1` |
+
 **Rule: `TeamAccent` (cyan) is chrome, not team color.** Team identity is always
 `Faction0`/`Faction1`. Never recolor blips, rosters, or trails to cyan. `TeamAccent` is a fixed
 static chrome accent — it is never tinted toward the local team's faction color.
@@ -40,6 +54,9 @@ static chrome accent — it is never tinted toward the local team's faction colo
 - **Saira** — UI / headings / labels. **JetBrains Mono** — telemetry, numbers, coordinates.
 - Both are **variable TTFs** in `client/assets/fonts/`; weights are realized as `FontVariation`
   (no per-weight files). The caps "Label" style bakes in `LabelLetterSpacing`.
+- **Flight HUD:** `UiFonts.Hud` (400), `HudLight` (300, the large numbers) and `HudSemi` (600, names):
+  Saira with digits of equal width, so a changing number doesn't shift its neighbors. No mono in flight. Sizes are the
+  constants in `HudDraw`: numbers and warnings 17, names 15, text 13, small 12, tags at markers 11.
 - Styles: `Display` 34/bold · `Hero` 26/bold · `Title` 22/bold · `Body` 15 · `Data` 14 mono ·
   `Label` 13 caps+spacing · `Caption` 11 · `Micro` 9.
 - `Hero` is the oversized modal headline between `Title` and `Display`; `Caption` is the dense
@@ -50,6 +67,30 @@ static chrome accent — it is never tinted toward the local team's faction colo
 - `UiKit.Tint(alpha)` / `UiKit.TintFull` are the named ends of the "dim a card with `Modulate`"
   idiom; `UiKit.BlankStockLabel(button)` hides the stock `Button` glyph on buttons that paint
   their own content. Use them instead of raw `Colors.White` / `Colors.Transparent`.
+
+## In flight
+
+The flight HUD lies over a live scene, so it is quieter than the menus:
+
+- **No frames, plates or brackets.** Text has a dark edge (`HudDraw.Text`), and `HudShade` darkens the corners a
+  little, and the top and bottom center only while there is text.
+- **No cyan.** Pale is neutral, a gauge has its own muted color, amber needs the player, red is harm.
+- **Sentence case**, whole words, units `u` and `u/s`. Armor and shield are percent.
+- **Blocks or smooth:** what is used up (armor, fuel, ammo, ore) is drawn in 10 blocks; what flows (shield, energy,
+  thrust) is smooth.
+- Draw with `HudDraw` and place with `HudLayout`, where every part has its own place:
+
+| Place | What |
+|-------|------|
+| Top left | FPS and ping, below them our order |
+| Top center | chat, its entry right under it; below that up to 3 warnings (`HudAlerts`) |
+| Top right | the `GunnerStrip`, below it the collision fault alert |
+| Center | the crosshair, the ring around it, a ripcord's countdown inside |
+| Under the ring | one short note that fades: `HudAlerts.Say(…)` |
+| Bottom left / center / right | sector map / target display / weapons |
+
+The layout is drawn for 1920×1080. On a smaller canvas, down to 1600×900, the ring and the target display shrink
+(`HudLayout.Fit`) and fewer chat lines show; text keeps its size.
 
 ## Components
 
@@ -76,8 +117,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   `THRUST 1080 · FUEL 1/s`, `CLOAK 40% · DRAIN 115/s`; hidden — not greyed — when the hull has no
   slot of that kind at all; `Configure`'s `model` puts a `PartPicture` at the card's right), `PartPicture`
   (a still picture of a part's 3D model, photographed once and kept), `ContactChip`, `ResourceReadout`, `RadarFrame`, `GunnerStrip`
-  (the top-centre HUD strip a crew gunner sees while riding a captain's turret station — built from
-  `RosterCells`; `SetMock(…)` renders it standalone in the gallery).
+  (plain text at the top right that a crew gunner sees while riding a captain's turret station: whose ship, which
+  turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery).
 - **Hangar backdrop** — on the HANGAR tab the 3D room (`LoadoutPreview`) fills the screen behind the bars
   and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
   column clear, where the ship is; it finds that gap by itself. Text over the clear part uses `Text2` or
@@ -87,57 +128,50 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   the picture's edges and adds a little grain, and the camera's name is in the gap's top right corner with a
   slowly pulsing `Warn` dot. Text on the picture itself has a dark edge (`HardpointMarkerOverlay.Write`).
   When neither can be had, the ship stands in front of `HoloBackdrop` (hatch, glow, scanline).
-- **Target pane** — `TargetPane` (flight HUD, bottom-left, docked right of the `Minimap` at exactly its
-  height): opens while anything is Tab-focused. A private-world SubViewport renders the target's real model
-  zoomed to fill the well, seen down the line of sight from your hull with the screen's up (yawing/pitching
-  your own ship leaves it still; it turns with the target, as you move round it, or as you roll — never by
-  the camera's whole attitude, and never world-up, which reads upside down when you fly inverted),
-  magnification caption top-right, beside a readout that differs by kind — one grid (identity + caption, a
-  two-row status block, a telemetry strip, a footer row):
-  - **Ship** — pilot / class, segmented HULL/SHLD bars (held off as "AWAITING CLASS DEF" until the def
-    streams — no baked fallback), RNG/SPD/CLOSE, and for an enemy in the pilot's seat LOCK progress; the
-    well captions the aspect angle.
-  - **Base** — station name / owner team (`· HQ` on a garrison), HULL and SHLD bars ("AWAITING STATION
-    DEF" until its def lands); a friendly base's footer is DOCK (`CLEARED`, or the hangar's `SHIPYARD ONLY`
-    wording for a class-restricted hull), an enemy one's is DOCK (`SHIELD UP`, or `TO CAPTURE`)
-    for a hull that captures, else a siege LOCK for one mounting `CanDamageBase` ordnance; RNG/CLOSE/ETA (to the surface); the well captions its diameter.
-  - **Asteroid** — resource class (its HUD rock glyph) / ASTEROID; He3 shows an ORE bar + YIELD
-    remaining/capacity, any other class the SITE stations your team can raise on it now (unresearched
-    ones left out — hidden-not-greyed); RNG/CLOSE/ETA; a MINERS footer while drones harvest it; header
-    reads NEUTRAL in `Data`.
-  `PanelSolid` body (small text over the live scene); faction colour (a rock: its resource tint) for
-  identity and the rim light, cyan only for chrome/shield/lock. Hidden under the F3 overview.
-- **System ring** (`SystemRing`) — the concentric arc gauges framing the aim reticle. Right span: HULL
-  (segmented blocks, tiered green/amber/red) with SHLD (a solid arc wrapping it, only on a hull that
-  carries a shield part) and an AMMO tag underneath (only when a mounted gun costs ammo) reading the
-  shared magazine — `AMMO nnn +P` (pack count), or `LOAD nn%` in the same slot with an inner sweep arc
-  while a pack is loading it back up. Left span, mirrored: FUEL (blocks; only with an EQUIPPED
-  afterburner AND a tank — no legacy fallback) with ENRG wrapping it (only when a cloak or an
-  energy-costing gun draws on the pool) tagged `ENRG nnnn`, `DesignTokens.Data` normally and `Danger`
-  once the pool is critically low; under FUEL, the fuel-pod reserve (`+N`) or its own `LOAD nn%` sweep
-  while a pod is loading. `CLK nn%` sits centred below the ring (only with a cloak equipped),
-  `TeamAccent`, pulsing while engaged or still ramping down, `Danger` when the feeding energy pool is
-  starved. The held throttle (`THR nn%`, `TeamAccent`) or a pulsing `VECTOR LOCK` (`Warn`) takes the next
-  line down, and a mouse stick set to hold shows as a dot inside the ring. A crew gunner reads the ring the same way, centred on the turret aim, over the RIDDEN hull.
-  The ammo-pack LOAD shows there too, off the ridden hull's row (`ShipPools.AmmoLoadLeft`, stepped at
-  the row rate rather than predicted); the fuel-pod reserve/LOAD stays pilot-only, since nothing streams
-  that loader for a hull that isn't the gunner's to fly. With fog on, `SIG nn%` (our live radar signature,
-  `Data`) heads the left column, and an eye with `SEEN` (`Warn`) heads the right one while an enemy has us on
-  radar. Outside it all, a `Danger` arc with a shorter one behind it points at each enemy in sight that has
-  just hit us, fading over 1.5 s; the tags it crosses get a dark outline. The ring hides while the view is turned
-  from the nose. `SystemRing.RingReadout` + `SetMock(readout, hits)` render it standalone in the gallery (see 06 — GAME ELEMENTS).
-- **Flight markers** (`TargetMarkers` decides, `MarkerDraw` draws) — every mark over the scene, in flight and on
-  the F3 map. An enemy hitting us flashes toward white with each hit and shows its type.
-  Our order stands at the bottom centre until it is done: `YOUR ORDER` (`CmdrGold`), the order (`TextHi`), then
-  sector and distance or jumps (`Text2`), on a dark plate. Answers to a key press (`NAV SET TO …`, `LABELS ALL`)
-  use one fading line above it. How many marks and names show is the player's choice (LABELS in GLOSSARY.md); a new
-  mark must follow it.
-- **Weapons panel** (`WeaponsPanel`) — the bottom-right "◀ WEAPONS" readout. Per-gun state now reads
-  the resource gate ahead of cadence: `NO ENRG` / `NO AMMO` (`Danger`) or `LOADING` (`Warn`) whenever a
-  cadence-ready mount can't actually fire, on both the primary slot and every secondary bolt row; the
-  primary's own CYCLE line also carries its pool count (ammo or energy, whichever it costs). A
-  dedicated AMMO row (modelled on the dispenser rows: pool count, pack pips, a `LOADING` state with the
-  load line, `EMPTY`) appears whenever something aboard spends ammo.
+- **Target display** (`TargetPane`): bottom center, no panel, shown while anything is targeted; beside the sector map
+  while the zoom scope covers its place. The target's name in its team's color, below it its 3D model between two
+  arcs, magnification under it. The model is a see-through hologram, all outlines
+  (`Hologram`): a ship or a base in that color, an asteroid in its resource's. It is seen down the line of sight from
+  our hull with the screen's up: our own yaw and pitch leave it still; it turns with the target, as we move round it, or
+  as we roll.
+  The left column is about the target, the right one mostly about reaching it:
+  - **Ship:** armor blocks on the left arc, shield on the right one (only with a shield part). Left: a status line
+    (`Locking 40%`, `Locked`, `In range`, a friend's `Cloaked 60%`), armor, speed. Right: `Nose on` / `Side on` /
+    `Tail on` with the angle, shield, range, `Closing` or `Moving away`. `Waiting for ship data` until the class
+    def streams; never a baked fallback.
+  - **Base:** the same arcs. The status line says whether we can dock, whether it can be captured, or how far a siege
+    lock is. Right: size, shield, range to the surface, time to arrive.
+  - **Asteroid:** a He3 rock has its ore on the left arc in the rock's color, and what is left of it; any other the
+    stations our team can build on it now. Also the miners at work, size, range, time to arrive.
+  Hidden under the F3 map.
+- **Gauge ring** (`SystemRing`) — around the crosshair. Inner: armor left, shield right. Outer: thrust top left, fuel
+  top right, ammo bottom left, energy bottom right. The arcs of each belong to one circle, the outer ones with only
+  small gaps between them. All fill from the bottom. A gauge shows only when the hull has the part: no shield, no
+  booster and tank, no gun that costs ammo, no cloak or energy gun, no arc. Name in the gauge's color, number pale.
+  - **Thrust** is what the engine pushes right now; a small tick marks a held throttle, and backward it reads `Reverse`. A gunner gets none, because
+    the captain's isn't sent.
+  - **Spares:** `+2` beside ammo or fuel. While one loads, the number becomes `Loading 40%` with a thin sweep inside
+    the blocks. A gunner sees the ammo pack load, never the fuel pods.
+  - **Inside**, under the crosshair and centered: speed, `Signature nn%` (with fog on), and an eye with `Spotted` while
+    an enemy has us on radar. While the zoom scope or the F3 map hides the ring, `Spotted` stands outside at the bottom right.
+  - **Outside:** `Autopilot` and `Vector lock` above, `Cloaked nn%` (red once energy runs out) below. Red arcs point at each
+    enemy in sight that has just hit us, fading over 1.5 s, far enough out to clear the texts.
+  - Its size is a setting (GAUGE RING: SMALL / MEDIUM / LARGE); LARGE is the designed one. It hides while the view is turned
+    from the nose. `SystemRing.RingReadout` + `SetMock(readout, scale, hits)` render it standalone (06 — GAME ELEMENTS).
+- **Warnings and notes** (`HudAlerts`) — a missile, a lock on us, leaving the sector, being ejected, a lost contact: the
+  most urgent nearest the ring. Also plays the missile and out-of-bounds alarms. A gunner gets
+  the warnings of the ship they ride. Answers to a key press go through `HudAlerts.Say`.
+- **Flight markers** (`TargetMarkers` decides, `MarkerDraw` draws) — every mark over the scene, in flight and on the
+  F3 map. Each kind of ship and station has an icon (`MarkerIcons`), our own drawings after the original game's radar
+  icons: a shovel for a miner, a cup for a constructor, a star for a station, filled once it is upgraded. A new model
+  needs one. The target has its name and range on it (`FocusTag`), with thin shield and armor bars once damaged. An
+  enemy hitting us flashes toward white with each hit and shows its type. The arrows toward what is off screen are
+  right at the edge, a little see-through, and go over the rest of the flight HUD. Our order stands at the top left
+  until it is done: the order, then sector and distance or jumps. How many marks and names show is the player's choice
+  (LABELS in GLOSSARY.md); a new mark must follow it.
+- **Weapons list** (`WeaponsPanel`) — bottom right, one row each: key, name, count, state, and a thin bar while it
+  loads or cycles. What stops a gun comes first: `No energy` / `No ammo` (red), `Loading` (amber). An `Ammo` row
+  shows when something aboard spends it, and the cargo hold's items follow at the end (`Hold 2 of 4`).
 - **Crew gunner HUD** — a gunner has NO HUD of its own beyond the `GunnerStrip`. A turret seat is a
   pilot's seat minus the controls, so it reuses the pilot's flight HUD verbatim: one aim reticle
   (`MarkerDraw.AimReticle`, drawn by `TargetMarkers` on the turret's real firing line — never a
@@ -215,7 +249,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   standalone and survive a cold import cache.
 - **Per-frame redraw discipline:** call `QueueRedraw()` only on change in gauges/bars/button-glow.
 - **UI scale** (settings VIDEO tab) is the root window's `ContentScaleFactor`, capped so the logical
-  canvas never drops below **1920×1080** — lay screens out to fit that. Size and position from
+  canvas never drops below **1600×900** — lay screens out to fit that. AUTO follows the display's own scale (2 on a
+  Retina display). Size and position from
   `GetViewportRect()` / `GetVisibleRect()` (logical), never `GetWindow().Size` (physical pixels), and
   read captured-mouse aim from `ScreenRelative`, not `Relative`. See GLOSSARY "Display Prefs".
 - **Fonts need import:** `.import` sidecars are gitignored (same convention as the GLBs); run
