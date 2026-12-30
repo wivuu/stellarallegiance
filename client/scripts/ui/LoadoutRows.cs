@@ -1,0 +1,221 @@
+using Godot;
+
+namespace StellarAllegiance.Ui;
+
+// ── HANGAR ROWS ──────────────────────────────────────────────────────────────
+// The rows of the hangar's lists. They leave the keyboard alone: Enter opens the chat there.
+
+// A slot of the ship with what is in it, a part that fits there, or a crew station: a picture, the name, a line below, and
+// a word on the right.
+public sealed partial class PartRow : ListRow
+{
+    private static readonly Vector2 PictureSize = new(62, 42);
+
+    // `pictured` keeps the names in line where some rows have a picture and others have none.
+    public PartRow(
+        string name,
+        string line,
+        string right = "",
+        Color? rightColor = null,
+        bool pictured = false,
+        string? picture = null,
+        bool dim = false
+    )
+    {
+        TakesFocus = false;
+        CustomMinimumSize = new Vector2(0, pictured ? 50 : 46);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 12);
+        AddChild(row);
+        if (pictured)
+        {
+            Control face = picture is null ? new Control { MouseFilter = MouseFilterEnum.Ignore } : new PartPicture(picture);
+            face.CustomMinimumSize = PictureSize;
+            face.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            row.AddChild(face);
+        }
+        var words = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        words.AddThemeConstantOverride("separation", -1);
+        words.AddChild(Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name, dim ? DesignTokens.Text2 : null)));
+        if (line.Length > 0)
+            words.AddChild(Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
+        row.AddChild(words);
+        if (right.Length > 0)
+            row.AddChild(UiKit.MakeLabel(right, UiKit.TextStyle.Label, rightColor));
+    }
+
+    // Godot makes an empty one of every node class now and then.
+    public PartRow()
+        : this("", "") { }
+
+    internal static Label Clipped(Label label)
+    {
+        label.ClipText = true;
+        label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        return label;
+    }
+}
+
+// A ship to fly: the number key that picks it, its name and role, and what it costs.
+public sealed partial class ShipRow : ListRow
+{
+    private readonly Label _number = UiKit.MakeLabel("", UiKit.TextStyle.Label);
+    private readonly Label _cost;
+
+    public ShipRow(string name, string role, int cost)
+    {
+        TakesFocus = false;
+        CustomMinimumSize = new Vector2(0, 52);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        AddChild(row);
+        _number.CustomMinimumSize = new Vector2(16, 0);
+        row.AddChild(_number);
+        var words = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        words.AddThemeConstantOverride("separation", -1);
+        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name)));
+        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(role, UiKit.TextStyle.Caption)));
+        row.AddChild(words);
+        _cost = UiKit.MakeLabel(cost == 0 ? "Free" : Investments.Credits(cost), UiKit.TextStyle.Data);
+        row.AddChild(_cost);
+    }
+
+    public ShipRow()
+        : this("", "", 0) { }
+
+    // 1 to 9, or 0 for none.
+    public int Number
+    {
+        set => _number.Text = value == 0 ? "" : value.ToString();
+    }
+
+    // The side's credits don't cover it now.
+    public bool TooDear
+    {
+        set => _cost.AddThemeColorOverride("font_color", value ? DesignTokens.Warn : DesignTokens.TextHi);
+    }
+}
+
+// A kind of supplies in the hold, with a button for one less and one more.
+public sealed partial class CargoRow : ListRow
+{
+    private readonly Label _count = UiKit.MakeLabel("0", UiKit.TextStyle.Name);
+
+    public readonly FlatButton Less = Step("−");
+    public readonly FlatButton More = Step("+");
+
+    public CargoRow(string name, string line)
+    {
+        TakesFocus = false;
+        CustomMinimumSize = new Vector2(0, 46);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 2);
+        AddChild(row);
+        var words = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        words.AddThemeConstantOverride("separation", -1);
+        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name)));
+        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
+        row.AddChild(words);
+        _count.CustomMinimumSize = new Vector2(24, 0);
+        _count.HorizontalAlignment = HorizontalAlignment.Center;
+        row.AddChild(Less);
+        row.AddChild(_count);
+        row.AddChild(More);
+    }
+
+    public CargoRow()
+        : this("", "") { }
+
+    public int Count
+    {
+        set
+        {
+            _count.Text = value.ToString();
+            _count.AddThemeColorOverride("font_color", value > 0 ? DesignTokens.TextHi : DesignTokens.TextDim);
+        }
+    }
+
+    private static FlatButton Step(string sign)
+    {
+        var b = UiKit.MakeButton(sign, null);
+        b.CustomMinimumSize = new Vector2(36, 36);
+        b.TextSize = DesignTokens.TitleSize;
+        b.FocusMode = FocusModeEnum.None;
+        b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return b;
+    }
+}
+
+// One line of a ship's statistics: the name, a bar, the value. A white tick on the bar marks another value to compare with.
+public sealed partial class StatLine : Control
+{
+    private const float NameWidth = 104f;
+    private const float ValueWidth = 82f;
+    private const float Thick = 4f;
+    private const float TickHeight = 14f;
+
+    private readonly string _name;
+    private readonly Color _fill;
+    private string _value = "";
+    private float _filled;
+    private float? _tick;
+    private bool _bad;
+
+    public StatLine(string name, Color fill)
+    {
+        (_name, _fill) = (name, fill);
+        CustomMinimumSize = new Vector2(0, 26);
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        MouseFilter = MouseFilterEnum.Ignore;
+        Resized += QueueRedraw;
+    }
+
+    public StatLine()
+        : this("", DesignTokens.TextHi) { }
+
+    // `filled` and `tick` are parts of the whole bar; `bad` turns bar and value red.
+    public void Set(string value, float filled, float? tick = null, bool bad = false)
+    {
+        (_value, _filled, _tick, _bad) = (value, Mathf.Clamp(filled, 0f, 1f), tick, bad);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        float middle = Size.Y * 0.5f;
+        UiDraw.TextMiddle(this, new Vector2(0, middle), _name, DesignTokens.Text2, DesignTokens.LabelSize);
+        var bar = new Rect2(NameWidth, middle - Thick * 0.5f, Mathf.Max(0f, Size.X - NameWidth - ValueWidth), Thick);
+        DrawRect(bar, DesignTokens.GaugeTrack);
+        DrawRect(bar with { Size = new Vector2(bar.Size.X * _filled, Thick) }, _bad ? DesignTokens.Danger : _fill);
+        if (_tick is { } at)
+            DrawRect(
+                new Rect2(
+                    Mathf.Round(bar.Position.X + bar.Size.X * Mathf.Clamp(at, 0f, 1f)) - 1f,
+                    middle - TickHeight * 0.5f,
+                    2f,
+                    TickHeight
+                ),
+                Colors.White
+            );
+        float width = HudDraw.Width(_value, DesignTokens.DataSize);
+        UiDraw.TextMiddle(
+            this,
+            new Vector2(Size.X - width, middle),
+            _value,
+            _bad ? DesignTokens.Danger : DesignTokens.TextHi,
+            DesignTokens.DataSize
+        );
+    }
+}

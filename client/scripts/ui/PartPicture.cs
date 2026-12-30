@@ -1,27 +1,34 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
-// A small picture of a part's 3D model, for the hangar's loadout rows. Each model is photographed once and the
-// picture is kept: the rows are rebuilt on every click. Reading a picture back holds up the frame, so RenderWarmup
-// takes them all behind the menus; one that is still missing is taken when it is first shown.
+// A small picture of a 3D model: a part, a ship or a base, for the rows of the hangar and of the investments. Each model
+// is photographed once and the picture is kept: the rows are rebuilt on every click. Reading a picture back holds up the
+// frame, so RenderWarmup takes them all behind the menus; one that is still missing (a painted hull: the paints are only
+// known in a match) is taken when it is first shown, one after the other.
 public partial class PartPicture : TextureRect
 {
     public static readonly Vector2I ShownSize = new(88, 60);
     private const int Sharpness = 5; // photographed this much larger, for high-resolution screens
 
-    private static readonly Dictionary<string, Texture2D> Taken = new();
+    private static readonly Dictionary<string, Texture2D> Taken = new(); // by model and paint
+    private static readonly HashSet<string> Ordered = [];
+    private static bool _busy; // one is being taken
 
     private readonly string _model;
+    private readonly string _paint;
 
     // For Godot, which needs a constructor without parameters.
     public PartPicture()
         : this("") { }
 
-    public PartPicture(string resPath)
+    // `paint` = the hull's or the base's own paint, on a model that others have too.
+    public PartPicture(string resPath, string paint = "")
     {
-        _model = resPath;
+        (_model, _paint) = (resPath, paint);
         CustomMinimumSize = ShownSize;
         ExpandMode = ExpandModeEnum.IgnoreSize;
         StretchMode = StretchModeEnum.KeepAspectCentered;
@@ -30,47 +37,110 @@ public partial class PartPicture : TextureRect
     }
 
     // Null when the part has no model.
-    public static string? PathOf(string? modelName) =>
-        string.IsNullOrEmpty(modelName) ? null : $"res://assets/parts/{modelName}.glb";
+    public static string? PathOf(string? modelName) => In("parts", modelName);
+
+    public static string? OfShip(string? modelName) => In("ships", modelName);
+
+    public static string? OfBase(string? modelName) => In("bases", modelName);
+
+    // What launches or drops something has the model of that.
+    public static string? OfWeapon(WeaponDef? w) =>
+        In(
+            w?.Kind switch
+            {
+                WeaponKind.Missile => "missiles",
+                WeaponKind.Mine => "mines",
+                WeaponKind.Chaff => "chaff",
+                WeaponKind.Probe => "probes",
+                _ => "parts",
+            },
+            w?.ModelName
+        );
+
+    // Supplies have the model of what is dropped, or their own if nothing is (fuel, ammunition).
+    public static string? OfCargo(DefRegistry defs, uint cargoId) =>
+        defs.DispenserForCargo(cargoId) is { ModelName.Length: > 0 } dispenser
+            ? OfWeapon(dispenser)
+            : In("parts", defs.GetCargoItem(cargoId)?.ModelName);
+
+    // Is this one of the models there are pictures of?
+    public static bool Shows(string path) => Folders.Any(f => path.Contains($"/{f}/"));
+
+    private static readonly string[] Folders = ["parts", "missiles", "mines", "chaff", "probes", "ships", "bases"];
+
+    private static string? In(string folder, string? model) =>
+        string.IsNullOrEmpty(model) ? null : $"res://assets/{folder}/{model}.glb";
 
     public override void _Ready()
     {
-        if (Taken.TryGetValue(_model, out var picture))
-            Texture = picture;
-        else
-            Photograph(_model, this);
+        Photograph(GetTree(), _model, _paint);
+        _Process(0);
     }
 
-    public static void TakeAhead(string resPath, Node host)
+    public override void _Process(double delta)
     {
-        if (!Taken.ContainsKey(resPath))
-            Photograph(resPath, host);
-    }
-
-    // `host` = any node in the tree. If it is a picture itself, it shows the result.
-    private static async void Photograph(string model, Node host)
-    {
-        if (GlbLoader.Load(model) is not { } part)
+        if (!Taken.TryGetValue(_model + _paint, out var picture))
             return;
+        Texture = picture;
+        SetProcess(false);
+    }
+
+    public static void TakeAhead(string resPath, SceneTree tree) => Photograph(tree, resPath, "");
+
+    // On its own, because the row that asked for it may be gone before it is done.
+    private static async void Photograph(SceneTree tree, string model, string paint)
+    {
+        if (model.Length == 0 || !Ordered.Add(model + paint))
+            return;
+        bool isBase = model.Contains("/bases/");
+        string name = model.GetFile().GetBaseName();
+        if (isBase)
+            StationTextures.Pose(name, true);
+        do await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        while (_busy || (isBase && !StationTextures.Ready(name)));
+        if (GlbLoader.Load(model) is { } part)
+        {
+            _busy = true;
+            if (paint.Length > 0)
+                ModelPaint.Apply(part, isBase ? ModelPaint.Bases : ModelPaint.Ships, paint);
+            var studio = Studio(tree, part);
+            await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Image image = studio.GetTexture().GetImage();
+            Rect2I filled = image?.GetUsedRect() ?? default;
+            if (filled.HasArea())
+            {
+                image = image!.GetRegion(filled);
+                image.GenerateMipmaps();
+                Taken[model + paint] = ImageTexture.CreateFromImage(image);
+            }
+            studio.QueueFree();
+            _busy = false;
+        }
+        if (isBase)
+            StationTextures.Pose(name, false);
+    }
+
+    private static SubViewport Studio(SceneTree tree, Node3D model)
+    {
         var studio = new SubViewport
         {
             Size = ShownSize * Sharpness,
             OwnWorld3D = true,
             World3D = new World3D(),
             TransparentBg = true,
-            Msaa3D = host.GetTree().Root.Msaa3D, // another setting would compile every pipeline again
+            Msaa3D = tree.Root.Msaa3D, // another setting would compile every pipeline again
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         };
-        host.AddChild(studio);
-        studio.AddChild(part);
+        tree.Root.AddChild(studio);
+        studio.AddChild(model);
         LoadoutPreview.AddLights(studio);
         // The parts are painted dark, for the sun outside; this lamp brings them up to the hull's brightness.
         studio.AddChild(new DirectionalLight3D { LightEnergy = 1.4f, RotationDegrees = new Vector3(-30f, 50f, 0f) });
 
         // Seen from the front quarter and a little above, its length across the picture.
-        GlbLoader.NormalizeLongestAxis(part, 1f);
-        Aabb box = GlbLoader.MeshLocalAabb(part);
-        Vector3 middle = part.Transform * box.GetCenter();
+        GlbLoader.NormalizeLongestAxis(model, 1f);
+        Aabb box = GlbLoader.MeshLocalAabb(model);
+        Vector3 middle = model.Transform * box.GetCenter();
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
@@ -84,21 +154,7 @@ public partial class PartPicture : TextureRect
             middle + (lengthIsZ ? new Vector3(1f, 0.55f, 0.6f) : new Vector3(0.6f, 0.55f, 1f)).Normalized() * 4f,
             middle
         );
-        camera.Size = box.Size.Length() * part.Scale.X; // all of it, whichever way it lies; cropped below
-
-        await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        if (!IsInstanceValid(host) || !host.IsInsideTree())
-            return; // the row was rebuilt meanwhile; its successor takes the picture
-        Image image = studio.GetTexture().GetImage();
-        Rect2I filled = image?.GetUsedRect() ?? default;
-        if (filled.HasArea())
-        {
-            image = image!.GetRegion(filled);
-            image.GenerateMipmaps();
-            Taken[model] = ImageTexture.CreateFromImage(image);
-            if (host is PartPicture shown)
-                shown.Texture = Taken[model];
-        }
-        studio.QueueFree();
+        camera.Size = box.Size.Length() * model.Scale.X; // all of it, whichever way it lies; cropped below
+        return studio;
     }
 }

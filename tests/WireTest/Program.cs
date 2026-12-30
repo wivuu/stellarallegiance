@@ -142,6 +142,7 @@ var sizePins = new (string, int, int)[]
     ("SalvageGoneMessage", SalvageGoneMessage.Size, 26),
     ("GateBlastMessage", GateBlastMessage.Size, 12),
     ("MatchDecidedMessage", MatchDecidedMessage.Size, 11),
+    ("KillMessage", KillMessage.Size, 13),
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
     ("PongMessage", PongMessage.Size, 5),
@@ -227,6 +228,7 @@ var idPairs = new (string, byte, byte)[]
     ("GateBlast", GateBlastMessage.MsgId, 40),
     ("CarrierLanding", CarrierLandingMessage.MsgId, 52),
     ("MatchDecided", MatchDecidedMessage.MsgId, 41),
+    ("Kill", KillMessage.MsgId, 53),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -881,8 +883,10 @@ vision.RevealLogSectors.AddRange(world.Sectors.Select(s => s.Id));
             && t0.OwnedCaps.Length == st0.OwnedCapabilities.Count
             && t0.MinerCap == (byte)world.Mining.MaxMinersPerTeam
             && t0.BuildQueueLimit == (byte)world.Build.QueueLimit
+            && t0.MajorStations == (byte)sim.MajorStationsOf(0)
+            && t0.MajorStations > 0
             && t0.MinerCount == (byte)sim.MinerCount(0),
-        "TeamState: credits/score/unlocks/caps/miner + queue knobs",
+        "TeamState: credits/score/unlocks/caps/miner + queue knobs + main bases",
         "TeamState row 0"
     );
     Check(
@@ -2226,6 +2230,7 @@ var synthTeamState = new TeamStateMessage
             MinerCount = 2,
             MinerCap = 4,
             BuildQueueLimit = 4,
+            MajorStations = 3,
             Attributes = new[] { new AttrMod(4, 1.15f), new AttrMod(13, 1.2f), new AttrMod(20, 0.85f) },
         },
         new TeamStateRecord
@@ -2708,6 +2713,16 @@ var synthMatchDecided = new MatchDecidedMessage
     Conquest = true,
 };
 RoundTrip("MatchDecided", synthMatchDecided.ToBytes(), b => MatchDecidedMessage.Parse(b), v => v.ToBytes());
+var synthKill = new KillMessage
+{
+    Victim = 0x11223344,
+    VictimTeam = 1,
+    VictimClass = 2,
+    Killer = KillMessage.Nobody,
+    KillerTeam = 0,
+    KillerClass = 3,
+};
+RoundTrip("Kill", synthKill.ToBytes(), b => KillMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -3299,6 +3314,7 @@ Golden("PilotOrder.hex", synthPilotOrder.ToBytes(), hash: false);
 Golden("HitBy.hex", synthHitBy.ToBytes(), hash: false);
 Golden("GateBlast.hex", synthGateBlast.ToBytes(), hash: false);
 Golden("MatchDecided.hex", synthMatchDecided.ToBytes(), hash: false);
+Golden("Kill.hex", synthKill.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3400,7 +3416,7 @@ static class Goldens
         ["Welcome.sha"] = "612B4A771FDF596221FC297552749244CB7C4B7FB14AD040BB45248CCEBCA1BE",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
         ["Defs.sha"] = "A6AEB38A97BCD7C9AE1924903D71897E9C0582ED7E02C8852B8D5CEF4128D4AB",
-        ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
+        ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "C876BAC5390996535F243109D81519F94E6943E904E4A2F3676B3F7F7DA7BE3E", // team rows (MsgLobbyState)
         ["MatchStats.sha"] = "99651A6C4F0E547BB0A4C5C12500343B6420A04ECEFCECB784C95C4D2A754CAF",
@@ -3418,6 +3434,7 @@ static class Goldens
         ["HitBy.hex"] = "278877665544332211",
         ["GateBlast.hex"] = "280300900118FCA00F84030F",
         ["MatchDecided.hex"] = "2988776655443322110101",
+        ["Kill.hex"] = "35443322110102FFFFFFFF0003",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

@@ -2,44 +2,6 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// ── 05 DATA & FEEDBACK ───────────────────────────────────────────────────────
-
-// Segmented bar — N discrete cells, `filled` of them lit. The classic hull/ammo readout.
-public partial class SegmentedBar : Control
-{
-    public int Segments = 12;
-    public Color Fill = DesignTokens.Ok;
-
-    private int _filled;
-
-    public override void _Ready()
-    {
-        if (CustomMinimumSize == Vector2.Zero)
-            CustomMinimumSize = new Vector2(0, 8);
-        Resized += QueueRedraw;
-    }
-
-    public void Set(int filled)
-    {
-        filled = Mathf.Clamp(filled, 0, Segments);
-        if (filled == _filled)
-            return;
-        _filled = filled;
-        QueueRedraw();
-    }
-
-    public override void _Draw()
-    {
-        const float gap = 2f;
-        float w = (Size.X - (Segments - 1) * gap) / Segments;
-        for (int i = 0; i < Segments; i++)
-        {
-            var r = new Rect2(i * (w + gap), 0, w, Size.Y);
-            DrawRect(r, i < _filled ? Fill : DesignTokens.GaugeBlockOff, filled: true);
-        }
-    }
-}
-
 // A state: a small dot in its color, then the words. Pulses while something is going on (a missile lock, connecting).
 public partial class StatusPill : PanelContainer
 {

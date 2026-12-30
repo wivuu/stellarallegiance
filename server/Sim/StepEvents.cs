@@ -1,4 +1,5 @@
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 namespace SimServer.Sim;
 
@@ -67,6 +68,9 @@ public sealed class StepEvents
     public bool ProbesChanged;
     public bool BasesChanged;
 
+    // Kills with a pilot on either side, for the kill lines.
+    public readonly List<KillMessage> Kills = new();
+
     // The station whose fall, capture or completion ended the match this step.
     public (ulong BaseId, bool Destroyed, bool Conquest)? MatchDecided;
     public bool TeamStateChanged;
@@ -123,6 +127,7 @@ public sealed class StepEvents
         CarrierLandings.Clear();
         BasesChanged = false;
         MatchDecided = null;
+        Kills.Clear();
         TeamStateChanged = false;
         LoadoutsChanged = false;
         CrewChanged = false;

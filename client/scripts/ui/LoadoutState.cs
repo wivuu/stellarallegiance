@@ -236,14 +236,15 @@ public sealed class LoadoutState
         return differs ? ids : null;
     }
 
-    // RESET one hull: back to the authored loadout, the default equipment and an empty hold (the
-    // hangar's per-hull reset).
-    public void ResetClass(byte classId)
+    // RESET one hull: back to the authored loadout, equipment and hold (the hangar's per-hull reset).
+    public void ResetClass(byte classId, ShipClassDef def)
     {
         _weaponOverrides.Remove(classId);
         _turretOverrides.Remove(classId);
         _equipment.Remove(classId);
         _cargo.Remove(classId);
+        _seeded.Remove(classId);
+        SeedDefaults(classId, def);
     }
 
     // RESET everything back to authored defaults — every hull's weapon overrides, equipment picks,

@@ -147,6 +147,60 @@ public sealed record PlayerProfileDto(
 
 public sealed record UpdateProfileRequest([property: JsonPropertyName("displayName")] string DisplayName);
 
+// ---- GET /api/ladder, GET /api/pilots/{name} ------------------------------
+
+/// <summary>What the ladder can be sorted by. The rank always goes by points.</summary>
+public static class LadderSort
+{
+    public const string Points = "points";
+    public const string Name = "name";
+    public const string Wins = "wins";
+    public const string Losses = "losses";
+    public const string Kills = "kills";
+    public const string Deaths = "deaths";
+    public const string Played = "played";
+
+    public static readonly string[] All = [Points, Name, Wins, Losses, Kills, Deaths, Played];
+}
+
+/// <param name="Rank">By points among everybody with a counted match; 0 without one.</param>
+public sealed record LadderEntryDto(
+    [property: JsonPropertyName("rank")] int Rank,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("points")] long Points,
+    [property: JsonPropertyName("wins")] int Wins,
+    [property: JsonPropertyName("losses")] int Losses,
+    [property: JsonPropertyName("kills")] int Kills,
+    [property: JsonPropertyName("deaths")] int Deaths,
+    [property: JsonPropertyName("ejects")] int Ejects,
+    [property: JsonPropertyName("played")] int Played
+);
+
+/// <param name="Total">How many pilots the search found, over all pages.</param>
+public sealed record LadderDto(
+    [property: JsonPropertyName("pilots")] LadderEntryDto[] Pilots,
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("page")] int Page
+);
+
+/// <param name="Won">Null when the match has no result that counts.</param>
+public sealed record PilotMatchDto(
+    [property: JsonPropertyName("startedAt")] DateTimeOffset StartedAt,
+    [property: JsonPropertyName("map")] string Map,
+    [property: JsonPropertyName("server")] string Server,
+    [property: JsonPropertyName("won")] bool? Won,
+    [property: JsonPropertyName("kills")] int Kills,
+    [property: JsonPropertyName("deaths")] int Deaths,
+    [property: JsonPropertyName("points")] long Points
+);
+
+/// <param name="Ranked">How many pilots are on the ladder.</param>
+public sealed record PilotRecordDto(
+    [property: JsonPropertyName("pilot")] LadderEntryDto Pilot,
+    [property: JsonPropertyName("ranked")] int Ranked,
+    [property: JsonPropertyName("recent")] PilotMatchDto[] Recent
+);
+
 // ---- POST /servers/{listingId}/join ------------------------------------
 
 public sealed record JoinTokenResponse(

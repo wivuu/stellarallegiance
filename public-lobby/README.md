@@ -358,6 +358,11 @@ from memory. `/ladder` (global, ranked-counted aggregates), `/players/{name}` (p
 recent matches) and the `/me` rename form read through `Grains/QueryGrain.cs`, a per-silo
 `[StatelessWorker(1)]` over a no-tracking context with a 5 s cache on lists.
 
+The game's Pilots screen reads the same figures as JSON, without a bearer (`Api/LadderEndpoints.cs`):
+`GET /api/ladder?find=&sort=&page=&pageSize=` (`LadderDto`; `find` is part of a name, `sort` one of
+`LadderSort`, and the rank is always the one by points) and `GET /api/pilots/{name}`
+(`PilotRecordDto`: figures, rank and the last five matches; 404 for an unknown name).
+
 ## Listings: Verified vs Unverified (WP1.4)
 
 The **HTTP API (reference)** table above predates identity — the listing routes now require the

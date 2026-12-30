@@ -47,8 +47,8 @@ public partial class TargetMarkers : Control
 
     // Team palette = the faction identity tokens (same colours as WorldRenderer's 3D ship/
     // base materials) so a marker reads as the SAME colour as the ship it points at.
-    private static readonly Color Team0Color = DesignTokens.Faction0; // blue
-    private static readonly Color Team1Color = DesignTokens.Faction1; // red
+    private static Color Team0Color => DesignTokens.Faction0;
+    private static Color Team1Color => DesignTokens.Faction1;
 
     // Warp gates are team-neutral landmarks.
     private static readonly Color AlephColor = DesignTokens.TextHi;
@@ -180,9 +180,8 @@ public partial class TargetMarkers : Control
     // Everything targetable in sight, rebuilt when a target key is pressed.
     private readonly List<TargetContact> _contacts = new();
 
-    // How much gets marked and named, in flight and on the F3 map (UserPrefs has them across runs).
-    private static readonly UserPrefs.LabelMode[] _labels = { UserPrefs.Labels(map: false), UserPrefs.Labels(map: true) };
-    private static UserPrefs.LabelMode Labels => _labels[SectorOverview.Active ? 1 : 0];
+    // How much gets marked and named, in flight and on the F3 map.
+    private static UserPrefs.LabelMode Labels => UserPrefs.Labels(SectorOverview.Active);
 
     // The known bases of the kind a base key wants, when this sector has none.
     private readonly List<(ulong Id, int Jumps)> _remoteBases = new();
@@ -564,9 +563,10 @@ public partial class TargetMarkers : Control
         {
             bool map = SectorOverview.Active;
             var next = (UserPrefs.LabelMode)(((int)Labels + 1) % 4);
-            _labels[map ? 1 : 0] = next;
             UserPrefs.SetLabels(map, next);
-            HudAlerts.Say($"{(map ? "Map labels" : "Labels")}: {next.ToString().ToLowerInvariant()}");
+            HudAlerts.Say(
+                $"{(map ? "Map labels" : "Labels")}: {(next == UserPrefs.LabelMode.Default ? "normal" : next.ToString().ToLowerInvariant())}"
+            );
         }
         if (Input.IsActionJustPressed(InputNames.DropOrder))
         {

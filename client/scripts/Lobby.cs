@@ -108,7 +108,13 @@ public partial class Lobby : Control, ILobbyActions
             Notice = notice.IsUpdatePending
                 ? $"This server restarts for an update{(notice.Version.Length > 0 ? $" ({notice.Version})" : "")} once everyone has left"
                 : "",
-            HasScores = _world.Phase != MatchPhase.Ended && _world.MatchStats.Pilots.Count > 0,
+            Fell = MatchFeed.Fell,
+            HasScores = _world.Phase switch
+            {
+                MatchPhase.Active => _world.MatchStats.Pilots.Count > 0,
+                MatchPhase.Ended => false, // the result is up already
+                _ => _world.Winner is not null, // the server keeps it until the next match
+            },
         };
     }
 
@@ -188,7 +194,8 @@ public partial class Lobby : Control, ILobbyActions
         // All shows everything. Our own side's channel leaves out what was said to all, but keeps the commander's orders
         // and the server's lines.
         bool Shows(ChatLine line) =>
-            !ChatMutes.Mutes(line) && (!_screen.TeamChat || line.Scope is 1 or 2 || ChatFormat.FromServer(line));
+            !ChatMutes.Mutes(line, _net.MyTeam)
+            && (!_screen.TeamChat || line.Scope is 1 or 2 || ChatFormat.FromServer(line));
     }
 
     // ---- what the pilot does -----------------------------------------------------------------------------------------
@@ -245,7 +252,7 @@ public partial class Lobby : Control, ILobbyActions
     // To our side, which is the others without one while we have none, or to everybody.
     void ILobbyActions.Say(string text, bool teamOnly) => _net.SendChat(text, teamOnly);
 
-    void ILobbyActions.ShowScores() => GetParent<Hud>()?.ToggleScoreboard();
+    void ILobbyActions.ShowScores() => GetParent<Hud>()?.ToggleTeam();
 
     void ILobbyActions.ShowMenu() => EscapeMenu.Open(this, EscapeMenu.Context.Lobby);
 

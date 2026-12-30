@@ -615,7 +615,7 @@ public partial class TargetPane : Control
     }
 
     // The hull's name, unless the name above already says what it is (a miner's class byte means nothing).
-    private static string HullOf(RemoteShip t, DefRegistry defs) =>
+    internal static string HullOf(RemoteShip t, DefRegistry defs) =>
         t.Kind is ShipKind.Miner or ShipKind.Pod || (t.Kind == ShipKind.Constructor && !defs.IsDroneHull((byte)t.Class)) ? ""
         : defs.TryGetShipDef((byte)t.Class, out ShipClassDef def) ? def.Name
         : "";
@@ -629,8 +629,8 @@ public partial class TargetPane : Control
         foreach (StationCatalogDef s in _defs.AllStationCatalog())
             if (
                 s.BuildRockClass == rockClass
-                && BuildTab.IsConstructible(s)
-                && BuildTab.IsAvailable(_world.TeamState, team, s)
+                && Investments.IsConstructible(s)
+                && Investments.IsAvailable(_world.TeamState, team, s)
                 && !_siteNames.Contains(s.Name)
             )
                 _siteNames.Add(s.Name);

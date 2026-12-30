@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using StellarAllegiance.Net;
+using StellarAllegiance.Ui;
 
-// The pilots we don't want to hear, until the game closes. By name, which is what a chat line carries.
+// Whom we don't want to hear: pilots, until the game closes (by name, which is what a chat line carries), and with a
+// setting everybody who isn't on our side.
 public static class ChatMutes
 {
     private static readonly HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase);
@@ -17,6 +19,11 @@ public static class ChatMutes
             Changed?.Invoke();
     }
 
-    // Whether to leave this line out. A commander's orders always show.
-    public static bool Mutes(ChatLine line) => line.Scope != 2 && Has(line.Name);
+    public static IReadOnlyCollection<string> All => Names;
+
+    // Whether to leave this line out. A commander's orders and the server's own lines always show.
+    public static bool Mutes(ChatLine line, int myTeam) =>
+        line.Scope != 2
+        && !ChatFormat.FromServer(line)
+        && (Has(line.Name) || (UserPrefs.ChatTeamOnly && line.FromTeam != myTeam));
 }

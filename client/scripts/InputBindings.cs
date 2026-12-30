@@ -19,81 +19,96 @@ public static class InputBindings
         Combat,
         Targeting,
         View,
+        Screens,
     }
 
-    public sealed record Action(string Id, string Display, Category Cat);
+    // `Short` is what fits on a key of the key card.
+    public sealed record Action(string Id, string Display, Category Cat, string Short);
 
     // The rebindable catalog in UI display order. Paired flight axes are listed so the two halves
     // sit together; ShipController reads each pair via Input.GetAxis(negative, positive) preserving
     // the old ShipController.Axis(pos, neg) sign conventions (see ReadInput).
     public static readonly Action[] All =
     {
-        new("thrust_forward", "Full Throttle (Hold)", Category.Flight),
-        new("thrust_back", "Reverse (Hold)", Category.Flight),
-        new("throttle_up", "Held Throttle +10%", Category.Flight),
-        new("throttle_down", "Held Throttle -10%", Category.Flight),
-        new("throttle_zero", "Held Throttle Off", Category.Flight),
-        new("throttle_third", "Held Throttle 1/3", Category.Flight),
-        new("throttle_two_thirds", "Held Throttle 2/3", Category.Flight),
-        new("throttle_full", "Held Throttle Full", Category.Flight),
-        new("match_speed", "Match Target Speed", Category.Flight),
-        new("vector_lock", "Vector Lock (Coast)", Category.Flight),
-        new("strafe_left", "Strafe Left", Category.Flight),
-        new("strafe_right", "Strafe Right", Category.Flight),
-        new("strafe_up", "Strafe Up", Category.Flight),
-        new("strafe_down", "Strafe Down", Category.Flight),
-        new("yaw_left", "Yaw Left", Category.Flight),
-        new("yaw_right", "Yaw Right", Category.Flight),
-        new("pitch_up", "Pitch Up", Category.Flight),
-        new("pitch_down", "Pitch Down", Category.Flight),
-        new("roll_left", "Roll Left", Category.Flight),
-        new("roll_right", "Roll Right", Category.Flight),
-        new("roll_modifier", "Turn Rolls While Held", Category.Flight),
-        new("fire_primary", "Fire Primary", Category.Combat),
-        new("fire_secondary", "Fire Secondary / Missile", Category.Combat),
-        new("afterburner", "Afterburner", Category.Combat),
-        new("drop_chaff", "Drop Chaff", Category.Combat),
-        new("drop_mine", "Drop Mine", Category.Combat),
-        new("drop_probe", "Deploy Probe", Category.Combat),
-        new("toggle_cloak", "Toggle Cloak", Category.Combat),
-        new("toggle_shield", "Lower / Raise Shield (Carrier)", Category.Combat),
-        new("engage_autopilot", "Engage Autopilot", Category.Combat),
-        new("ripcord", "Ripcord / Cancel Ripcord", Category.Combat),
+        new("thrust_forward", "Full throttle (hold)", Category.Flight, "Throttle"),
+        new("thrust_back", "Reverse (hold)", Category.Flight, "Reverse"),
+        new("throttle_up", "Held throttle up 10%", Category.Flight, "Hold +"),
+        new("throttle_down", "Held throttle down 10%", Category.Flight, "Hold -"),
+        new("throttle_zero", "Held throttle off", Category.Flight, "Hold off"),
+        new("throttle_third", "Held throttle 1/3", Category.Flight, "Hold 1/3"),
+        new("throttle_two_thirds", "Held throttle 2/3", Category.Flight, "Hold 2/3"),
+        new("throttle_full", "Held throttle full", Category.Flight, "Hold full"),
+        new("match_speed", "Match the target's speed", Category.Flight, "Match"),
+        new("vector_lock", "Vector lock (coast)", Category.Flight, "Coast"),
+        new("strafe_left", "Strafe left", Category.Flight, "Left"),
+        new("strafe_right", "Strafe right", Category.Flight, "Right"),
+        new("strafe_up", "Strafe up", Category.Flight, "Up"),
+        new("strafe_down", "Strafe down", Category.Flight, "Down"),
+        new("yaw_left", "Yaw left", Category.Flight, "Yaw"),
+        new("yaw_right", "Yaw right", Category.Flight, "Yaw"),
+        new("pitch_up", "Pitch up", Category.Flight, "Pitch"),
+        new("pitch_down", "Pitch down", Category.Flight, "Pitch"),
+        new("roll_left", "Roll left", Category.Flight, "Roll"),
+        new("roll_right", "Roll right", Category.Flight, "Roll"),
+        new("roll_modifier", "Turning rolls (hold)", Category.Flight, "Roll"),
+        new("fire_primary", "Fire guns", Category.Combat, "Fire"),
+        new("fire_secondary", "Fire missile", Category.Combat, "Missile"),
+        new("afterburner", "Afterburner", Category.Combat, "Boost"),
+        new("drop_chaff", "Drop chaff", Category.Combat, "Chaff"),
+        new("drop_mine", "Drop mine", Category.Combat, "Mine"),
+        new("drop_probe", "Drop probe", Category.Combat, "Probe"),
+        new("toggle_cloak", "Cloak", Category.Combat, "Cloak"),
+        new("toggle_shield", "Carrier shield", Category.Combat, "Shield"),
+        new("engage_autopilot", "Autopilot", Category.Combat, "Autopilot"),
+        new("ripcord", "Ripcord, or cancel it", Category.Combat, "Ripcord"),
         // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
-        new("cycle_target", "Cycle Target", Category.Targeting),
-        new("target_nearest", "Nearest Instead (Hold)", Category.Targeting),
-        new("target_previous", "Previous Instead (Hold)", Category.Targeting),
-        new("target_enemy", "Enemy Ship", Category.Targeting),
-        new("target_enemy_fighter", "Enemy Fighter", Category.Targeting),
-        new("target_enemy_bomber", "Enemy Bomber", Category.Targeting),
-        new("target_enemy_miner", "Enemy Miner", Category.Targeting),
-        new("target_enemy_constructor", "Enemy Constructor", Category.Targeting),
-        new("target_enemy_base", "Enemy Base", Category.Targeting),
-        new("target_friendly", "Friendly Ship", Category.Targeting),
-        new("target_friendly_fighter", "Friendly Fighter", Category.Targeting),
-        new("target_friendly_bomber", "Friendly Bomber", Category.Targeting),
-        new("target_friendly_miner", "Friendly Miner", Category.Targeting),
-        new("target_friendly_constructor", "Friendly Constructor", Category.Targeting),
-        new("target_friendly_pod", "Friendly Escape Pod", Category.Targeting),
-        new("target_friendly_base", "Friendly Base", Category.Targeting),
-        new("target_attacker", "Whoever Is Hurting Me Most", Category.Targeting),
-        new("target_reticle", "Under My Reticle", Category.Targeting),
-        new("target_order", "Target Of My Order", Category.Targeting),
-        new("target_clear", "Clear Target", Category.Targeting),
-        new("drop_order", "Drop My Order", Category.Targeting),
-        new("cycle_labels", "Labels: All / Default / Target / None", Category.Targeting),
-        new("toggle_view", "Toggle View", Category.View),
-        new("look_left", "Look Left (Hold)", Category.View),
-        new("look_right", "Look Right (Hold)", Category.View),
-        new("look_back", "Look Back (Hold)", Category.View),
-        new("view_target", "Target Camera", Category.View),
-        new("view_missile", "Missile Camera", Category.View),
-        new("view_flyby", "Flyby Camera", Category.View),
-        new("view_orbit", "Orbit Camera", Category.View),
-        new("view_track", "Tracking Camera", Category.View),
-        new("scope_zoom_in", "Scope / Zoom In", Category.View),
-        new("scope_zoom_out", "Scope Zoom Out", Category.View),
+        new("cycle_target", "Next target", Category.Targeting, "Next"),
+        new("target_nearest", "Nearest instead (hold)", Category.Targeting, "Nearest"),
+        new("target_previous", "Previous instead (hold)", Category.Targeting, "Previous"),
+        new("target_enemy", "Enemy ship", Category.Targeting, "Enemy"),
+        new("target_enemy_fighter", "Enemy fighter", Category.Targeting, "Fighter"),
+        new("target_enemy_bomber", "Enemy bomber", Category.Targeting, "Bomber"),
+        new("target_enemy_miner", "Enemy miner", Category.Targeting, "Miner"),
+        new("target_enemy_constructor", "Enemy constructor", Category.Targeting, "Constr."),
+        new("target_enemy_base", "Enemy base", Category.Targeting, "Base"),
+        new("target_friendly", "Friendly ship", Category.Targeting, "Friend"),
+        new("target_friendly_fighter", "Friendly fighter", Category.Targeting, "Friend"),
+        new("target_friendly_bomber", "Friendly bomber", Category.Targeting, "Our bomber"),
+        new("target_friendly_miner", "Friendly miner", Category.Targeting, "Our miner"),
+        new("target_friendly_constructor", "Friendly constructor", Category.Targeting, "Our constr."),
+        new("target_friendly_pod", "Friendly escape pod", Category.Targeting, "Our pod"),
+        new("target_friendly_base", "Friendly base", Category.Targeting, "Our base"),
+        new("target_attacker", "Who is hurting me most", Category.Targeting, "Attacker"),
+        new("target_reticle", "Under my crosshair", Category.Targeting, "Aimed at"),
+        new("target_order", "Target of my order", Category.Targeting, "Ordered"),
+        new("target_clear", "Clear target", Category.Targeting, "Clear"),
+        new("drop_order", "Drop my order", Category.Targeting, "Drop order"),
+        new("cycle_labels", "Labels: all, normal, target, none", Category.Targeting, "Labels"),
+        new("toggle_view", "Cockpit or outside", Category.View, "View"),
+        new("look_left", "Look left (hold)", Category.View, "Look left"),
+        new("look_right", "Look right (hold)", Category.View, "Look right"),
+        new("look_back", "Look back (hold)", Category.View, "Look back"),
+        new("view_target", "Target camera", Category.View, "Target cam"),
+        new("view_missile", "Missile camera", Category.View, "Missile cam"),
+        new("view_flyby", "Flyby camera", Category.View, "Flyby"),
+        new("view_orbit", "Orbit camera", Category.View, "Orbit"),
+        new("view_track", "Tracking camera", Category.View, "Tracking"),
+        new("scope_zoom_in", "Scope, zoom in", Category.View, "Zoom in"),
+        new("scope_zoom_out", "Scope, zoom out", Category.View, "Zoom out"),
+        new("screen_keys", "Key card", Category.Screens, "Keys"),
+        new("screen_map", "Map", Category.Screens, "Map"),
+        new("screen_hangar", "Hangar", Category.Screens, "Hangar"),
+        new("screen_investment", "Investment", Category.Screens, "Investment"),
+        new("screen_team", "Pilots and scores", Category.Screens, "Pilots"),
+        new("screen_game", "State of the game", Category.Screens, "Game"),
     };
+
+    // What can't be changed: the keys of the menus, and the mouse in flight.
+    public static readonly (Key Key, string Display, string Short)[] Fixed =
+    [
+        (Key.Escape, "Free the mouse, then the menu", "Menu"),
+        (Key.Enter, "Talk", "Talk"),
+    ];
 
     private static Dictionary<string, List<InputEvent>>? _defaults;
     private static bool _initialized;
@@ -145,15 +160,22 @@ public static class InputBindings
     // Short human label for the UI, e.g. "W", "Space", "Left mouse", "Pad A".
     public static string Describe(string action)
     {
-        var parts = new List<string>();
-        foreach (InputEvent e in CurrentEvents(action))
-        {
-            string? s = Label(e);
-            if (s != null)
-                parts.Add(s);
-        }
+        var parts = Labels(action);
         return parts.Count > 0 ? string.Join(", ", parts) : "Not set";
     }
+
+    // The same, one by one.
+    public static List<string> Labels(string action)
+    {
+        var parts = new List<string>();
+        foreach (InputEvent e in CurrentEvents(action))
+            if (Label(e) is { } s)
+                parts.Add(s);
+        return parts;
+    }
+
+    // The one to show on a button; "" when the action has no key.
+    public static string KeyOf(string action) => Labels(action) is [var first, ..] ? first : "";
 
     // ---- Rebind / reset ------------------------------------------------------
 
@@ -404,7 +426,7 @@ public static class InputBindings
         }
     }
 
-    private static string? Label(InputEvent e)
+    public static string? Label(InputEvent e)
     {
         switch (e)
         {
@@ -489,9 +511,9 @@ public static class InputBindings
         Ax("thrust_forward", JoyAxis.TriggerRight, 1f);
         K("thrust_back", Key.S);
         Ax("thrust_back", JoyAxis.TriggerLeft, 1f);
-        K("strafe_right", Key.A);
+        K("strafe_left", Key.A);
         Pad("strafe_right", JoyButton.DpadRight);
-        K("strafe_left", Key.D);
+        K("strafe_right", Key.D);
         Pad("strafe_left", JoyButton.DpadLeft);
         K("strafe_up", Key.X);
         K("strafe_down", Key.Z);
@@ -557,7 +579,7 @@ public static class InputBindings
         K("target_attacker", Key.Key5);
         K("target_reticle", Key.Key6);
         K("target_order", Key.Key7);
-        K("target_clear", Key.Slash);
+        K("target_clear", Key.Key2);
         K("drop_order", Key.Delete);
         K("cycle_labels", Key.F2);
         // Autopilot toggle: T on keyboard; D-pad Down on the pad (D-pad Up is Toggle View, the
@@ -576,11 +598,19 @@ public static class InputBindings
         K("look_back", Key.Kp2);
         K("look_right", Key.Key0);
         K("look_right", Key.Kp6);
-        K("view_target", Key.F6);
+        K("view_target", Key.Key1);
         K("view_missile", Key.F7);
         K("view_flyby", Key.F8);
         K("view_orbit", Key.F10);
         K("view_track", Key.F12); // F11 is macOS's Show Desktop
+
+        // Screens: all on Allegiance's keys.
+        K("screen_keys", Key.F1);
+        K("screen_map", Key.F3);
+        K("screen_hangar", Key.F4);
+        K("screen_investment", Key.F5);
+        K("screen_team", Key.F6);
+        K("screen_game", Key.Slash);
         K("scope_zoom_in", Key.Equal);
         Add("scope_zoom_in", new InputEventKey { PhysicalKeycode = Key.KpAdd });
         K("scope_zoom_out", Key.Minus);

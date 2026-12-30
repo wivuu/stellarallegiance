@@ -387,7 +387,7 @@ public partial class TurretController : Node
     // ShipController's normal in-flight gate).
     private void TakeCursor()
     {
-        if (!_wantCapture || !InputGate.FlightInputFree || Scoreboard.PostMatchActive)
+        if (!_wantCapture || !InputGate.FlightInputFree || SidePanel.HasMouse || Scoreboard.Active)
             return;
         _wantCapture = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -406,7 +406,7 @@ public partial class TurretController : Node
         _firing =
             look
             && (Input.IsActionPressed(InputNames.FirePrimary) || Input.IsMouseButtonPressed(MouseButton.Left))
-            && !Scoreboard.PostMatchActive;
+            && !Scoreboard.Active;
         if (DemoDrive)
         {
             m += new Vector2(3f, -0.9f); // a slow sweep right and UP (over the top of the mount), every frame

@@ -41,7 +41,8 @@ public sealed class TeamStateStore
         int MinerCap = 0,
         int BuildQueueLimit = 0,
         (byte Attr, float Mult)[]? Attributes = null,
-        ushort[]? CompletedDevs = null
+        ushort[]? CompletedDevs = null,
+        int MajorStations = 0
     );
 
     // Per-base research orders at OUR team's bases (MsgResearchState reconciles by omission — an absent
@@ -109,6 +110,7 @@ public sealed class TeamStateStore
     // Live miner count + per-team cap (MsgTeamState miner tail). Drives the Build tab's "X / N" MINER
     // DRONE card readout + its cap gate. (0, 0) until the first team state arrives.
     private readonly Dictionary<byte, (int Count, int Cap)> _teamMiners = new();
+    private readonly Dictionary<byte, int> _majorStations = new();
 
     // Per-garrison build-queue depth (MsgTeamState build-pipeline tail). World-global scalar: the Build
     // tab grays out when a garrison's pipeline (BuildPipelineCountForBase) reaches this. 0 until the first
@@ -122,6 +124,7 @@ public sealed class TeamStateStore
         _teamEconomy[s.Team] = (s.Credits, s.Score);
         _teamRockClasses[s.Team] = s.DiscoveredRockClasses;
         _teamMiners[s.Team] = (s.MinerCount, s.MinerCap);
+        _majorStations[s.Team] = s.MajorStations;
         BuildQueueLimit = s.BuildQueueLimit; // world-global scalar (same for every team)
         if (!_teamUnlocks.TryGetValue(s.Team, out var set))
             _teamUnlocks[s.Team] = set = new HashSet<byte>();
@@ -160,7 +163,7 @@ public sealed class TeamStateStore
 
     // GameAttribute wire bytes the client resolves effective maxima from. They mirror the factions
     // library's GameAttribute enum ids (APPEND-ONLY there, so these never move); shared/AttrMod carries
-    // the byte, and ResearchTab.AttrName names the same ids.
+    // the byte, and Investments.AttributeNames names the same ids.
     public const byte AttrMaxSpeed = 0;
     public const byte AttrThrust = 1;
     public const byte AttrTurnRate = 2;
@@ -170,6 +173,7 @@ public sealed class TeamStateStore
     public const byte AttrMaxArmorShip = 8;
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;
+    public const byte AttrScanRange = 11;
     public const byte AttrMaxEnergy = 13;
     public const byte AttrAmmoSpeed = 14;
     public const byte AttrEnergyLifespan = 15;
@@ -200,6 +204,9 @@ public sealed class TeamStateStore
     // Miners the team currently fields / the per-team cap (server-authoritative, from MsgTeamState).
     public int MinerCount(byte team) => _teamMiners.TryGetValue(team, out var m) ? m.Count : 0;
 
+    // How many of the bases that decide the match a side holds, seen or not.
+    public int MajorStations(byte team) => _majorStations.GetValueOrDefault(team);
+
     public int MinerCap(byte team) => _teamMiners.TryGetValue(team, out var m) ? m.Cap : 0;
 
     // True once the team's fog has revealed at least one asteroid of `rockClass`. Defers to the server
@@ -207,6 +214,13 @@ public sealed class TeamStateStore
     // authoritative either way).
     public bool RockClassDiscovered(byte team, byte rockClass) =>
         !_teamRockClasses.TryGetValue(team, out var mask) || (mask & (1 << rockClass)) != 0;
+
+    // Moves with every technology and every finished development, for a screen that is written with them.
+    public int ResearchSignature(byte team) =>
+        HashCode.Combine(
+            _teamOwnedTechs.TryGetValue(team, out var techs) ? techs.Count : 0,
+            _teamCompletedDevs.TryGetValue(team, out var devs) ? devs.Count : 0
+        );
 
     public bool OwnsTech(byte team, ushort techIdx) => _teamOwnedTechs.TryGetValue(team, out var s) && s.Contains(techIdx);
 

@@ -27,6 +27,7 @@ public interface INetClientHost
     void RaiseMapListChanged();
     void RaiseServerNoticeChanged();
     void RaiseChat(ChatLine line);
+    void RaiseKill(KillMessage kill);
     void RaisePong(uint nonce);
 }
 
@@ -393,6 +394,9 @@ public sealed class FrameApplier
                 _world.Minefields.NetMineGone(m.FieldId, m.MineIndex, m.Reason, m.Sector, m.Pos);
                 break;
             }
+            case KillMessage.MsgId:
+                _host.RaiseKill(KillMessage.Parse(f));
+                break;
             case MatchDecidedMessage.MsgId:
             {
                 var m = MatchDecidedMessage.Parse(f);
@@ -820,7 +824,8 @@ public sealed class FrameApplier
                     t.MinerCap,
                     t.BuildQueueLimit,
                     attrs,
-                    t.CompletedDevs
+                    t.CompletedDevs,
+                    t.MajorStations
                 )
             );
         }

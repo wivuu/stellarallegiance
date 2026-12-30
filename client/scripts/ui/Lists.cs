@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace StellarAllegiance.Ui;
@@ -96,6 +97,25 @@ public partial class ListRow : MarginContainer
     {
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
         Picked?.Invoke();
+    }
+}
+
+// A key beside what it does, or two that belong together, such as Q and E for the previous and next page.
+public sealed partial class KeyHint(params string[] keys) : Control
+{
+    private const float Gap = 6f;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        CustomMinimumSize = new Vector2(keys.Sum(UiDraw.KeyCapWidth) + Gap * (keys.Length - 1), 24f);
+    }
+
+    public override void _Draw()
+    {
+        float x = 0f;
+        foreach (string key in keys)
+            x += UiDraw.KeyCap(this, new Vector2(x, Size.Y * 0.5f), key) + Gap;
     }
 }
 
@@ -203,6 +223,12 @@ public partial class SearchField : HBoxContainer
 
     public string Text => _input.Text;
 
+    public void Clear()
+    {
+        _input.Clear();
+        Changed?.Invoke("");
+    }
+
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 10);
@@ -266,9 +292,13 @@ public partial class Choice : HBoxContainer
             Symbol = icon,
             CustomMinimumSize = new Vector2(44, 44),
         };
-        b.Pressed += () => Select((Index + step + _options.Length) % _options.Length);
+        b.FocusMode = FocusModeEnum.None;
+        b.Pressed += () => Step(step);
         return b;
     }
+
+    // The next or previous one, around the end.
+    public void Step(int step) => Select((Index + step + _options.Length) % _options.Length);
 
     // As if it had been clicked.
     public void Select(int index)

@@ -7,6 +7,7 @@ using Godot;
 //
 // A station is wanted from when it starts being built (ConstructionRenderer) or is first seen (BaseRenderer, which
 // keeps it hidden until it is Ready and then fades it in). Loading happens in the background, one texture at a time.
+// One that is only to be photographed for the menus (PartPicture) has them for that moment.
 public static class StationTextures
 {
     // Every match starts with one, so it never goes.
@@ -32,6 +33,7 @@ public static class StationTextures
 
     private static readonly Dictionary<string, Model> _models = []; // by model name
     private static readonly HashSet<string> _wanted = [];
+    private static readonly HashSet<string> _posing = []; // for its picture
     private static string? _loading; // the model whose textures are on their way
     private static string? _path; // the one being loaded now
     private static ulong _releaseAt;
@@ -69,6 +71,14 @@ public static class StationTextures
     // This station is in the match, or about to be.
     public static void Want(string name) => _wanted.Add(name);
 
+    public static void Pose(string name, bool on)
+    {
+        if (on)
+            _posing.Add(name);
+        else
+            _posing.Remove(name);
+    }
+
     // Its textures are here. True for a model that has none or isn't registered: there is nothing to wait for.
     public static bool Ready(string name) => !_models.TryGetValue(name, out var model) || model.State == State.Loaded;
 
@@ -91,7 +101,7 @@ public static class StationTextures
         }
         foreach (var (name, model) in _models)
         {
-            bool wanted = name == Always || _wanted.Contains(name);
+            bool wanted = name == Always || _wanted.Contains(name) || _posing.Contains(name);
             if (wanted && model.State == State.Gone)
             {
                 model.State = State.Loading;

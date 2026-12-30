@@ -816,7 +816,11 @@ public partial class ShipController : Node
         _autoFly
             ? AutoInput()
             : (
-                Chat.Capturing || SectorOverview.Active || ShipLoadout.Active || WorldRenderer.MatchOver
+                Chat.Capturing
+                || SectorOverview.Active
+                || ShipLoadout.Active
+                || SettingsDialog.Active
+                || WorldRenderer.MatchOver
                     ? new ShipInputState()
                     : ReadInput(delta)
             );
@@ -1051,10 +1055,11 @@ public partial class ShipController : Node
             (_autoFly && !RipcordTestHandsOff && !_throttleTest)
             || _carrierTestBoost
             || (
-                Input.MouseMode == Input.MouseModeEnum.Captured
+                (Input.MouseMode == Input.MouseModeEnum.Captured || (SidePanel.Shown && !EscapeMenu.Active))
                 && !Chat.Capturing
                 && !SectorOverview.Active
                 && !ShipLoadout.Active
+                && !SettingsDialog.Active
                 && Input.IsActionPressed(InputNames.Afterburner)
             );
         _input.Boost = boost;
@@ -1312,8 +1317,8 @@ public partial class ShipController : Node
     // edge while the pilot's hull still exists — without the guard, clicking BACK TO LOBBY would
     // re-lock the cursor for mouse-look (InFlightSeat now also drops out once the match is over, so
     // Esc there belongs to the board and then the Lobby's escape menu, never this two-step). The
-    // LIVE (F5) board is deliberately absent: it's read-only, mouse-transparent, and must leave
-    // flight input exactly as it was.
+    // panels in flight (SidePanel) are deliberately absent: they must leave flight input exactly as
+    // it was.
     public override void _Input(InputEvent @event)
     {
         // ScreenRelative, not Relative: Relative is divided by the UI scale (ContentScaleFactor), which
@@ -1329,16 +1334,19 @@ public partial class ShipController : Node
             || ShipLoadout.Active
             || EscapeMenu.Active
             || SettingsDialog.Active
-            || Scoreboard.PostMatchActive
+            || Scoreboard.Active
         )
+            return;
+
+        if (@event is InputEventMouse && SidePanel.HasMouse)
             return;
 
         HandleThrottleInput(@event);
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            if (ZoomView.Active)
-                return; // the scope owns Esc while open (its own handler closes it) — don't release/menu
+            if (ZoomView.Active || SidePanel.Shown)
+                return; // the scope or the panel owns Esc while open (its own handler closes it)
             if (Input.MouseMode == Input.MouseModeEnum.Captured)
             {
                 Input.MouseMode = Input.MouseModeEnum.Visible; // first Esc frees the cursor (command mode)
@@ -1448,7 +1456,7 @@ public partial class ShipController : Node
             // Rebindable via the InputMap (InputBindings). GetAxis(negative, positive) reproduces
             // the old Axis(pos, neg) signs; analog gamepad axes feed through for free.
             Thrust = Input.GetAxis(InputNames.ThrustBack, InputNames.ThrustForward), // forward throttle / reverse
-            StrafeX = Input.GetAxis(InputNames.StrafeLeft, InputNames.StrafeRight), // strafe right / left
+            StrafeX = Input.GetAxis(InputNames.StrafeRight, InputNames.StrafeLeft), // the ship looks along +Z, so +X is its left
             StrafeY = Input.GetAxis(InputNames.StrafeDown, InputNames.StrafeUp), // strafe up / down
             Yaw = yaw,
             Pitch = Mathf.Clamp(

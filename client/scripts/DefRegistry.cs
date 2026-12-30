@@ -486,6 +486,8 @@ public partial class DefRegistry : Node, IShipCostSource
     // IShipCostSource: the spawn-gate cost lookup TeamStateStore depends on (0 = unknown, defers to server).
     public int ShipCost(byte classId) => _ships.TryGetValue(classId, out var d) ? d.Cost : 0;
 
+    public IEnumerable<ShipClassDef> AllShips() => _ships.Values.OrderBy(s => s.ClassId);
+
     // Every buildable ship class (every ship def except the reserved pod and team-only ore miners),
     // ascending by ClassId so the buy menu has a stable order regardless of dictionary iteration.
     // Miner hulls (OreCapacity > 0) are AI-owned team drones bought from the Build tab (MsgBuyMiner),

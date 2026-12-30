@@ -8,23 +8,18 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  ShipLoadout.cs — DOCKED SCREEN (tab host + Hangar)
+//  ShipLoadout.cs — THE HANGAR
 //
-//  Full-screen overlay (F4, or the Hangar button on the spawn menu). It hosts three tabs —
-//  Hangar / Build / Research — over a shared 340px CommandSidebar (the "command network" mini-map
-//  + your-bases list). Only the Hangar tab is live in Phase A; Build/Research are server-catalog
-//  guards (ResearchTab/BuildTab) that Phase C/D fill in. The tab BODY (center + right columns,
-//  card strip, demo harness) lives in the partial ShipLoadout.Hangar.cs; this file owns the shell,
-//  the top/launch bars, tab switching, ship selection, and the spawn gate.
+//  The screen of a docked pilot, and the one that opens by itself (OpenedForSpawn) while a match runs and they have no
+//  ship. Launch is then the only way out. F4 in flight opens it to look around. Its pages:
+//    Hangar    where to launch from (CommandSidebar), which ship, and Launch   — ShipLoadout.Hangar.cs
+//    Loadout   what that ship carries                                          — ShipLoadout.Parts.cs
+//    Build, Research   the InvestmentView, as in the panel over the flight view
+//  On the first two, the ship stands in the 3D hangar behind the controls. A pilot who took a turret on a teammate's ship
+//  sees that ship and its crew instead (ShipLoadout.Crew.cs). This file has the frame: pages, bars, the picked ship and
+//  whether it may launch.
 //
-//  Everything the player edits here lives in LoadoutState (CLIENT-LOCAL) — cargo counts and the
-//  per-slot weapon overrides ride Launch's MsgSpawn (RequestSpawn ships CargoFor + WeaponOverridesFor),
-//  and the server validates and spawns with the accepted loadout. The launch-base pick (CommandSidebar)
-//  is stored in LoadoutState.Shared.SelectedBaseId and also rides MsgSpawn as the launch base.
-//
-//  This IS the ship-select screen: the Hud auto-opens it (OpenedForSpawn) whenever you're in an
-//  active match without a ship and closes it once the ship spawns — Launch is the only way out of a
-//  spawn hangar (no ESC/F4 dismiss). F4 while flying opens it as a browsable loadout viewer instead.
+//  What the pilot picks lives in LoadoutState and goes to the server with the launch (ShipController.RequestSpawn).
 // =====================================================================
 public partial class ShipLoadout : Control
 {
@@ -44,78 +39,39 @@ public partial class ShipLoadout : Control
     // hold persists across open/close and rides MsgSpawn to the server.
     private readonly LoadoutState _state = LoadoutState.Shared;
 
-    private const int PayloadSegments = 20;
+    private enum Page
+    {
+        Hangar,
+        Loadout,
+        Build,
+        Research,
+    }
 
-    // -- tab host ------------------------------------------------------------
+    private const int SideWidth = (int)CommandSidebar.Width; // the columns beside the ship
+    private const int ScreenEdge = 30;
+
+    private Page _page;
+    private SegmentedRow _tabs = null!;
+    private VBoxContainer _rows = null!; // top bar, body, picked part, launch bar
+    private HBoxContainer _body = null!;
     private CommandSidebar _sidebar = null!;
     private Control _tabContent = null!;
     private Control? _hangarContent; // built a frame after the screen opens (_Process)
-    private ResearchTab? _researchTab;
-    private BuildTab? _buildTab;
-    private int _activeTab;
+    private Investments _investments = null!;
+    private readonly InvestmentView?[] _investmentViews = new InvestmentView?[2]; // building, research
 
-    // -- hangar: ship-class card strip --------------------------------------
-    private Control _shipClassLabel = null!;
-    private Control _cardStripScroll = null!;
-    private HBoxContainer _cardStrip = null!;
-    private readonly List<(byte classId, ShipCard card)> _shipCards = new();
-    private int _builtShipCount = -1;
-    private long _cardGateSig = long.MinValue;
-
-    // -- hangar: center column ----------------------------------------------
-    private Label _roleLabel = null!;
-    private Label _nameLabel = null!;
-    private Label _hullLabel = null!;
-    private Label _descLabel = null!;
-    private LoadoutPreview _preview = null!;
-    private HangarShade _previewShade = null!;
-    private HardpointMarkerOverlay _markers = null!;
-    private Control _statsRow = null!;
-    private readonly List<(Label value, SegmentedBar bar)> _statBars = new();
-    private static readonly string[] StatNames = ["Velocity", "Armor", "Payload", "Signature"];
-
-    // -- hangar: right column -----------------------------------------------
-    private Label _slotCount = null!;
-    private VBoxContainer _slotList = null!;
-    private readonly List<(byte hpIndex, LoadoutSlot row)> _slotRows = new();
-    private Label _payloadText = null!;
-    private SegmentedBar _payloadBar = null!;
-    private Label _overCapacity = null!;
-
-    // Cached by RefreshPayload's PayloadUsed walk; IsOverCapacity reads this instead of re-running
-    // the full hardpoint+cargo walk itself (RefreshLaunchGate calls it every _Process frame).
-    // RefreshPayload always runs before this is read each frame — either earlier in the same
-    // _Process call (via SelectShip/RefreshLoadoutViews when the ship-card list first builds) or
-    // from a prior frame's loadout edit (equip/unequip, cargo step, reset) — so it's never stale.
-    private bool _payloadOverCap;
-    private PanelContainer _arsenalFrame = null!;
-    private Label _arsenalTitle = null!;
-    private Label _arsenalFit = null!;
-    private VBoxContainer _arsenalRows = null!;
-    private VBoxContainer _cargoList = null!;
-    private readonly List<(uint itemId, Label count)> _cargoCounts = new();
-    private int _builtCargoCount = -1;
-
-    // -- top / launch bars ---------------------------------------------------
-    private Label _topReadout = null!;
-    private StatReadout _costReadout = null!;
-    private StatReadout _payloadReadout = null!;
-    private StatReadout _fromReadout = null!;
+    private Label _credits = null!;
+    private Label _ping = null!;
+    private readonly StatReadout _costReadout = new();
+    private readonly StatReadout _payloadReadout = new();
+    private readonly StatReadout _fromReadout = new();
     private FlatButton _launch = null!;
     private FlatButton _reset = null!;
-    private FlatButton? _firstCargoPlus;
+    private FlatButton _back = null!;
     private Label _launchHint = null!;
     private Control _launchBar = null!;
 
     private byte? _classId;
-
-    // The selected mount in the right column. A weapon slot, a turret station, and an equipment slot
-    // are all MUTUALLY EXCLUSIVE (each indexes from 0, so only one field may be set) —
-    // SelectSlot/SelectTurret/SelectEquip keep that invariant and RefreshArsenal branches on whichever
-    // is live.
-    private byte? _selectedHp;
-    private byte? _selectedTurret;
-    private byte? _selectedEquip;
 
     // A Launch was clicked and the spawn hasn't landed yet — the button holds
     // "Launching…" until the ship exists (Hud then closes us) or the gate refuses
@@ -132,6 +88,7 @@ public partial class ShipLoadout : Control
         _ship = ship;
         _world = world;
         _net = net;
+        _investments = new Investments(defs, world, net);
     }
 
     // The local pilot's team: the world's authoritative LocalTeam once known, else the net
@@ -190,197 +147,198 @@ public partial class ShipLoadout : Control
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(bg);
 
-        var rows = new VBoxContainer();
-        rows.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        rows.AddThemeConstantOverride("separation", 0);
-        AddChild(rows);
+        _rows = new VBoxContainer();
+        _rows.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _rows.AddThemeConstantOverride("separation", 0);
+        AddChild(_rows);
+        _rows.AddChild(BuildTopBar());
 
-        rows.AddChild(BuildTopBar());
-
-        // Build the launch bar's controls up-front (before wiring the sidebar) so _fromReadout exists
-        // when the sidebar's first auto-select fires OnBaseSelected → UpdateBaseReadouts. It's added to
-        // `rows` last so it still sits at the bottom.
+        // Before the sidebar: its first pick of a base already writes to the launch bar.
         _launchBar = BuildLaunchBar();
 
-        // Body = [ shared CommandSidebar | active tab content ].
-        var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 0);
-        rows.AddChild(body);
-
+        _body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _body.AddThemeConstantOverride("separation", 0);
+        _rows.AddChild(_body);
         _tabContent = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-
         _sidebar = new CommandSidebar();
         _sidebar.Init(_world, _net, _defs);
         _sidebar.BaseSelected += OnBaseSelected;
-        body.AddChild(_sidebar);
-        body.AddChild(_tabContent);
-
-        rows.AddChild(_launchBar);
+        _body.AddChild(_sidebar);
+        _body.AddChild(_tabContent);
+        _rows.AddChild(_launchBar);
 
         _sidebar.SeatJoinRequested += OnSeatJoin;
         _sidebar.SeatLeaveRequested += OnLeaveCrew;
         _net.LobbyChanged += OnLobbyChanged; // a callsign resolving must repaint the crew names
 
-        OnTabSelected(0);
+        // Somebody in flight can't launch; they come to look at what they carry.
+        _tabs.Select((int)(OpenedForSpawn ? Page.Hangar : Page.Loadout));
     }
 
     // ---- top bar -------------------------------------------------------------
 
-    private Control BuildTopBar()
+    private static MarginContainer Bar(int top, int bottom)
     {
-        var panel = new PanelContainer();
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(DesignTokens.Void, 0.55f),
-            BorderColor = DesignTokens.BorderHi,
-            AntiAliasing = false,
-        };
-        sb.SetCornerRadiusAll(0);
-        sb.BorderWidthBottom = 1;
-        sb.ContentMarginLeft = sb.ContentMarginRight = 26;
-        sb.ContentMarginTop = sb.ContentMarginBottom = 12;
-        panel.AddThemeStyleboxOverride("panel", sb);
-
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 24);
-        panel.AddChild(row);
-
-        var dot = new ColorRect
-        {
-            Color = DesignTokens.Accent,
-            CustomMinimumSize = new Vector2(12, 12),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        row.AddChild(dot);
-        row.AddChild(UiKit.MakeLabel("Stellar Allegiance", UiKit.TextStyle.Label, DesignTokens.TextHi));
-
-        // Map + the tab strip share one HBox so the Map↔Hangar gap matches the inter-tab gap (12px);
-        // if Map joined `row` directly it'd inherit the outer 24px separation and sit too far out.
-        var navGroup = new HBoxContainer();
-        navGroup.AddThemeConstantOverride("separation", 12);
-        row.AddChild(navGroup);
-
-        // Map opens the F3 sector overview. It's a one-shot action, not a tab: this shell hides
-        // itself while the map is up (see _Process) and reappears when F3 closes it, so the button
-        // sits to the LEFT of the Hangar/Build/Research tab strip rather than joining it.
-        var mapBtn = UiKit.MakeButton("Map", SectorOverview.RequestOpen, ButtonVariant.Secondary);
-        mapBtn.CustomMinimumSize = new Vector2(96, 38);
-        navGroup.AddChild(mapBtn);
-
-        // Real tab strip — Hangar live; BUILD / RESEARCH are server-catalog guards this phase.
-        var tabs = UiKit.MakeSegmented(["Hangar", "Build", "Research"], 0, OnTabSelected);
-        tabs.AddThemeConstantOverride("separation", 12); // wider gap between the three docked-screen tabs
-        tabs.CustomMinimumSize = new Vector2(380, 0);
-        navGroup.AddChild(tabs);
-
-        // (Launch base is shown in the bottom launch footer's FROM readout, not up here — the top
-        // bar's left region overlaps the in-game chat comms.)
-        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        row.AddChild(spacer);
-
-        _topReadout = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
-        row.AddChild(_topReadout);
-        return panel;
+        var bar = new MarginContainer();
+        bar.AddThemeConstantOverride("margin_left", ScreenEdge - 14); // a button's own side, so that its text stands at the edge
+        bar.AddThemeConstantOverride("margin_right", ScreenEdge);
+        bar.AddThemeConstantOverride("margin_top", top);
+        bar.AddThemeConstantOverride("margin_bottom", bottom);
+        return bar;
     }
 
-    // ---- tab switching -------------------------------------------------------
-
-    private void OnTabSelected(int idx)
+    private Control BuildTopBar()
     {
-        _activeTab = idx;
-        ApplyTabVisibility();
+        var bar = Bar(14, 8);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 4);
+        bar.AddChild(row);
 
-        if (idx == 1)
-        {
-            if (_buildTab == null)
-            {
-                _buildTab = new BuildTab();
-                _tabContent.AddChild(_buildTab);
-                _buildTab.Init(_defs, _world, _net);
-                _buildTab.SetBase(_sidebar.SelectedBaseId, _sidebar.SelectedTitle, _sidebar.SelectedSectorName);
-            }
-            _buildTab.Visible = true;
-        }
-        else if (_buildTab != null)
-            _buildTab.Visible = false;
+        // Not a page: the hangar steps aside while the map is up (_Process).
+        var map = UiKit.MakeButton("Map", SectorOverview.RequestOpen);
+        map.Keys = InputBindings.KeyOf("screen_map");
+        map.TextSize = DesignTokens.NameSize;
+        map.FocusMode = FocusModeEnum.None;
+        row.AddChild(map);
 
-        if (idx == 2)
+        _tabs = UiKit.MakeSegmented(Enum.GetNames<Page>(), 0, page => ShowPage((Page)page));
+        foreach (FlatButton tab in _tabs.Buttons)
         {
-            if (_researchTab == null)
-            {
-                _researchTab = new ResearchTab();
-                _tabContent.AddChild(_researchTab);
-                _researchTab.Init(_defs, _world, _net);
-                _researchTab.SetBase(
-                    _sidebar.SelectedBaseId,
-                    _sidebar.SelectedTitle,
-                    _sidebar.SelectedSectorName,
-                    _sidebar.SelectedBaseType
-                );
-            }
-            _researchTab.Visible = true;
+            tab.TextSize = DesignTokens.NameSize;
+            tab.FocusMode = FocusModeEnum.None;
         }
-        else if (_researchTab != null)
-            _researchTab.Visible = false;
+        row.AddChild(_tabs);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(6, 0) });
+        row.AddChild(new KeyHint("Q", "E") { SizeFlagsVertical = SizeFlags.ShrinkCenter });
+
+        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _credits = UiKit.MakeLabel("", UiKit.TextStyle.Title);
+        _ping = UiKit.MakeLabel("", UiKit.TextStyle.Label);
+        row.AddChild(_ping);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(20, 0) });
+        row.AddChild(_credits);
+        row.AddChild(UiKit.MakeLabel("credits", UiKit.TextStyle.Label));
+        return bar;
+    }
+
+    // ---- pages ---------------------------------------------------------------
+
+    private void ShowPage(Page page)
+    {
+        _page = page;
+        ApplyPage();
+        for (int i = 0; i < _investmentViews.Length; i++)
+        {
+            bool shown = page == Page.Build + i;
+            if (shown && _investmentViews[i] == null)
+            {
+                bool research = i == 1;
+                var view = new InvestmentView(() => _investments.Read(!research, research), narrow: false);
+                view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 28);
+                _tabContent.AddChild(view);
+                _investmentViews[i] = view;
+            }
+            if (_investmentViews[i] is { } v)
+                v.Visible = shown;
+        }
+        if (page == Page.Research)
+            _investmentViews[1]!.Show(_investments.TabOf(_sidebar.SelectedBaseType));
+    }
+
+    // The next or the previous page, around the end.
+    private void TurnPage(int step)
+    {
+        int page = (int)_page;
+        do page = (page + step + _tabs.Buttons.Count) % _tabs.Buttons.Count;
+        while (!_tabs.Buttons[page].Visible);
+        _tabs.Select(page);
+    }
+
+    // The key of the Investment panel, which has its own page here. Again: back to the ships.
+    public void ToggleBuild() => _tabs.Select((int)(_page == Page.Build ? Page.Hangar : Page.Build));
+
+    // What of the screen belongs to the page, and to a captain or a gunner.
+    private void ApplyPage()
+    {
+        bool room = _page is Page.Hangar or Page.Loadout;
+        bool loadout = _page == Page.Loadout;
+        _tabs.Buttons[(int)Page.Loadout].Visible = !_crewMode; // the ship is somebody else's
+        _sidebar.Visible = !loadout;
+        _launchBar.Visible = room;
+        _launchRow.Visible = !_crewMode;
+        _crewLaunchRow.Visible = _crewMode;
+        _reset.Visible = loadout;
+        if (_hangarContent == null)
+            return;
+
+        _hangarContent.Visible = _preview.Visible = _previewShade.Visible = room;
+        _shipHeader.Visible =
+            _weaponsColumn.Visible =
+            _equipColumn.Visible =
+            _partStrip.Visible =
+            _factoryNote.Visible =
+                loadout;
+        _shipInfo.Visible = !loadout;
+        _shipColumn.Visible = !loadout && !_crewMode;
+        _crewColumn.Visible = !loadout && _crewMode;
+        _statsBox.Visible = !_crewMode;
+        _markers.DisplayMode =
+            _crewMode ? HardpointMarkerOverlay.Mode.Crewing
+            : loadout ? HardpointMarkerOverlay.Mode.Loadout
+            : HardpointMarkerOverlay.Mode.Hangar;
+        if (!loadout)
+            _preview.SelectedKey = null;
+        RefreshCloakPreview();
     }
 
     // ---- bottom: launch bar --------------------------------------------------
 
     private Control BuildLaunchBar()
     {
-        var panel = new PanelContainer();
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(DesignTokens.Void, 0.6f),
-            BorderColor = DesignTokens.BorderHi,
-            AntiAliasing = false,
-        };
-        sb.SetCornerRadiusAll(0);
-        sb.BorderWidthTop = 1;
-        sb.ContentMarginLeft = sb.ContentMarginRight = 26;
-        sb.ContentMarginTop = sb.ContentMarginBottom = 12;
-        panel.AddThemeStyleboxOverride("panel", sb);
-
+        var bar = Bar(10, 18);
+        bar.AddThemeConstantOverride("margin_left", ScreenEdge);
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 16);
+        row.AddThemeConstantOverride("separation", 34);
         _launchRow = row;
-        panel.AddChild(row);
-        // The CREWING variant of this bar (readouts + LEAVE CREW) stacks in the same panel; exactly
-        // one row is visible at a time (ApplyTabVisibility).
-        panel.AddChild(BuildCrewLaunchRow());
+        bar.AddChild(row);
+        bar.AddChild(BuildCrewLaunchRow()); // in its place for a gunner
 
-        _costReadout = new StatReadout();
-        _payloadReadout = new StatReadout();
-        _fromReadout = new StatReadout();
         _fromReadout.Set("—", "From");
+        row.AddChild(_fromReadout);
         row.AddChild(_costReadout);
         row.AddChild(_payloadReadout);
-        row.AddChild(_fromReadout);
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        // Why a queued launch was refused (locked / can't afford) — the old buy menu's
-        // hint line, relocated next to the button it explains.
-        _launchHint = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Warn);
+        // Why the server refused the launch.
+        _launchHint = UiKit.MakeLabel("", UiKit.TextStyle.Body, DesignTokens.Warn);
         _launchHint.Visible = false;
         row.AddChild(_launchHint);
 
-        _reset = UiKit.MakeButton("Reset", OnReset, ButtonVariant.Ghost);
-        row.AddChild(_reset);
+        var buttons = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        buttons.AddThemeConstantOverride("separation", 6);
+        row.AddChild(buttons);
+        _reset = UiKit.MakeButton("Factory loadout", OnReset);
+        _back = UiKit.MakeButton("Back to the ship", Close);
+        _back.Keys = "Esc";
         _launch = UiKit.MakeButton("Launch", OnLaunch, ButtonVariant.Primary);
-        _launch.CustomMinimumSize = new Vector2(180, 40);
-        row.AddChild(_launch);
-        return panel;
+        _launch.CustomMinimumSize = new Vector2(190, 52);
+        _launch.TextSize = DesignTokens.TitleSize;
+        foreach (FlatButton b in new[] { _reset, _back, _launch })
+        {
+            b.FocusMode = FocusModeEnum.None;
+            buttons.AddChild(b);
+        }
+        return bar;
     }
 
+    // As the ship comes from the factory. That also gives the turrets their first guns back, which the gunners in them see.
     private void OnReset()
     {
-        if (_classId is not byte classId)
+        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
-        _state.ResetClass(classId);
+        _state.ResetClass(classId, def);
         RefreshLoadoutViews();
-        foreach ((uint _, Label count) in _cargoCounts)
-            count.Text = "00";
-        SendHangarIntent(); // the reset also reverted every turret station to its authored gun
+        SendHangarIntent();
     }
 
     // Launch = the spawn request. The screen stays open showing "Launching…" until the
@@ -406,8 +364,8 @@ public partial class ShipLoadout : Control
         _state.SelectedBaseId = baseId; // rides MsgSpawn as the launch base (Phase B)
         UpdateBaseReadouts();
         _preview?.SetBase(_sidebar.SelectedBaseType, _sidebar.SelectedSector, Team);
-        _researchTab?.SetBase(baseId, _sidebar.SelectedTitle, _sidebar.SelectedSectorName, _sidebar.SelectedBaseType);
-        _buildTab?.SetBase(baseId, _sidebar.SelectedTitle, _sidebar.SelectedSectorName);
+        _investments.PickedBase = baseId;
+        _investmentViews[1]?.Show(_investments.TabOf(_sidebar.SelectedBaseType));
     }
 
     private void UpdateBaseReadouts()
@@ -446,24 +404,19 @@ public partial class ShipLoadout : Control
             return;
         }
 
-        // 1..9 select the Nth hull — the old buy menu's 1/2/3 spawn hotkeys, now scoped
-        // to selection (Launch/Enter-free so chat and launch stay deliberate). The order
-        // matches the VISIBLE card strip: hulls that can't fly from here are hidden there, so
-        // they don't consume a number either. A gunner picks no hull, so the strip — and these
-        // hotkeys with it — is gone in crewing mode.
-        if (_crewMode || _hangarContent == null)
-            return;
-        int slot = (int)(key.Keycode - Key.Key1);
-        if (slot >= 0 && slot < 9)
+        if (key.Keycode is Key.Q or Key.E)
         {
-            List<ShipClassDef> ships = _defs.BuildableShips();
-            ships.RemoveAll(s => !Listed(s.ClassId));
-            if (slot < ships.Count)
-            {
-                SelectShip(ships[slot].ClassId);
-                GetViewport().SetInputAsHandled();
-            }
+            TurnPage(key.Keycode == Key.E ? 1 : -1);
+            GetViewport().SetInputAsHandled();
+            return;
         }
+
+        // 1 to 9 pick a ship, by its place among the ones shown. A gunner has no ship to pick.
+        int slot = (int)(key.Keycode - Key.Key1);
+        if (_crewMode || slot is < 0 or > 8 || _shipRows.Where(s => s.Row.Visible).ElementAtOrDefault(slot).Row is null)
+            return;
+        SelectShip(_shipRows.Where(s => s.Row.Visible).ElementAt(slot).ClassId);
+        GetViewport().SetInputAsHandled();
     }
 
     // ---- selection + refresh -----------------------------------------------------
@@ -485,7 +438,7 @@ public partial class ShipLoadout : Control
         {
             _hangarContent = BuildHangarContent();
             _tabContent.AddChild(_hangarContent);
-            ApplyTabVisibility();
+            ApplyPage();
             return;
         }
 
@@ -494,28 +447,28 @@ public partial class ShipLoadout : Control
         else if (_demoDir != null)
             RunDemo(delta);
 
-        // Build (or rebuild) the ship card strip once the streamed defs land / change.
+        // The list of ships, once the streamed defs land or change.
         List<ShipClassDef> ships = _defs.BuildableShips();
         if (ships.Count != _builtShipCount && ships.Count > 0)
         {
             _builtShipCount = ships.Count;
-            RebuildShipCards(ships);
+            BuildShipRows(ships);
             // Prefer an in-session pick, then the last-flown hull, else the first buildable. Loadouts
             // themselves aren't restored — SelectShip → SeedDefaults opens each hull on its authored
             // default (loadouts are per-match; see LoadoutState).
             SelectShip(_classId ?? DefaultShipClassId(ships));
         }
 
-        // Same for the cargo hold — its items are streamed defs too.
-        List<CargoItemDef> cargoItems = VisibleCargo(); // research can add a line
-        if (cargoItems.Count != _builtCargoCount)
-            RefreshCargoSection(cargoItems);
+        // Research can add a kind of supplies.
+        if (VisibleCargo().Count != _builtCargoCount)
+            RefreshLoadoutViews();
 
         // Live telemetry + spawn gating.
         byte team = Team;
-        _topReadout.Text = $"Credits {_world.TeamState.Credits(team)}, ping {_ship.PingMs, 3:0} ms";
+        _credits.Text = Investments.Credits(_world.TeamState.Credits(team));
+        _ping.Text = $"{_ship.PingMs:0} ms";
         RefreshLaunchGate(team);
-        RefreshShipCardStates(team);
+        RefreshShipRows(team);
         RefreshTeamBoosts(team);
 
         // Re-pull the CommandSidebar only when the friendly-base set actually changed.
@@ -535,22 +488,15 @@ public partial class ShipLoadout : Control
             RefreshCrewViews();
     }
 
-    // The multipliers the numbers on show were built with: finished research moves them while the hangar is open.
-    private (float Hull, float Speed, float Shot, float Life) _shownBoosts = (1f, 1f, 1f, 1f);
+    // The research the page was written with: more of it changes the numbers and what there is to choose from.
+    private int _shownResearch;
 
     private void RefreshTeamBoosts(byte team)
     {
-        var teams = _world.TeamState;
-        var now = (
-            teams.TeamAttr(team, TeamStateStore.AttrMaxArmorShip),
-            teams.TeamAttr(team, TeamStateStore.AttrMaxSpeed),
-            teams.TeamAttr(team, TeamStateStore.AttrAmmoSpeed),
-            teams.TeamAttr(team, TeamStateStore.AttrEnergyLifespan)
-        );
-        if (now == _shownBoosts || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
+        int now = _world.TeamState.ResearchSignature(team);
+        if (now == _shownResearch)
             return;
-        _shownBoosts = now;
-        RefreshStatBars(def);
+        _shownResearch = now;
         RefreshLoadoutViews();
     }
 
@@ -575,7 +521,7 @@ public partial class ShipLoadout : Control
         string? hint = _ship.SpawnHint;
         if (flying || hint != null)
             _launchPending = false; // landed, or refused (the hint names why) — let the pilot retry
-        bool overCap = IsOverCapacity();
+        bool overCap = _payloadOverCap;
         // Launch-base gates (2026-07-21 launch-station-classes): the SELECTED base must be able to
         // launch this hull (station class) and must have a launch bay at all (authored exits).
         // Both mirror the server's TryResolveLaunchSite, which rejects such picks pre-charge.
@@ -586,13 +532,14 @@ public partial class ShipLoadout : Control
         var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
         _launch.Disabled = overCap || flying || _launchPending || noBay || gate != TeamStateStore.SpawnGate.Allow;
         _launch.Text =
-            flying ? "In flight"
-            : _launchPending ? "Launching…"
+            _launchPending ? "Launching…"
             : gate == TeamStateStore.SpawnGate.Locked ? "Locked"
             : gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId)
             : noBay ? "No launch bay"
             : overCap ? "Over capacity"
             : "Launch";
+        _launch.Visible = !flying;
+        _back.Visible = !OpenedForSpawn;
         _launchHint.Visible = hint != null;
         if (hint != null)
             _launchHint.Text = hint;
@@ -621,10 +568,8 @@ public partial class ShipLoadout : Control
         _sidebar.SetRowHints(hints);
     }
 
-    // The card to highlight when the picker first opens with no in-session pick yet: the hull the
-    // pilot last docked with (UserPrefs.LastShip) or its best model, if it has a card (Listed: a fresh match can
-    // lock a previously flown hull, and another base may not launch it), otherwise the first ship that has one.
-    // Keeps a returning pilot in their preferred ship.
+    // The ship to open on: the one the pilot last docked with (UserPrefs.LastShip) or its best model, if it can fly from here
+    // (a fresh match can lock it), otherwise the first in the list.
     private byte DefaultShipClassId(List<ShipClassDef> ships)
     {
         byte team = Team;
@@ -645,395 +590,40 @@ public partial class ShipLoadout : Control
         if (!_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         _classId = classId;
-        _selectedHp = null;
-        _selectedTurret = null;
-        _selectedEquip = null;
-        _state.SeedDefaults(classId, def); // open on the hull's authored default hold (once per class)
+        _picked = null;
+        _state.SeedDefaults(classId, def); // the hull's own hold, the first time it is shown
+        foreach ((byte id, ShipRow row) in _shipRows)
+            row.Selected = id == classId;
 
-        foreach ((byte id, ShipCard card) in _shipCards)
-            card.Selected = id == classId;
-
-        (string _, string role, string desc) = FlavorOf(classId);
-        _roleLabel.Text = role;
-        _nameLabel.Text = def.Name;
-        _descLabel.Text = desc;
-
-        RefreshStatBars(def);
-        // While crewing, the preview belongs to the CAPTAIN's hull — a defs-driven re-select of our
-        // own hull underneath must not steal it (RefreshCrewViews re-shows it on the way out).
+        // A gunner looks at their captain's ship, whatever happens to their own choice below.
         if (!_crewMode)
+        {
+            (string role, string description) = FlavorOf(classId);
+            _nameLabel.Text = _headerName.Text = def.Name;
+            _roleLabel.Text = role;
+            _descLabel.Text = description;
+            _preview.SelectedKey = null;
             _preview.ShowShip(_defs, classId);
-        // Rebuild the cargo rows for THIS hull (fuel rows only exist on fuel-modeled hulls),
-        // then relabel — RefreshCargoSection already seeds per-class counts, so the loop is
-        // just the legacy relabel for any row it kept.
-        RefreshCargoSection(VisibleCargo());
-        foreach ((uint itemId, Label count) in _cargoCounts)
-            count.Text = _state.GetCargoCount(classId, itemId).ToString("00"); // counts are per-class
-
+        }
         RefreshLoadoutViews();
-        RefreshBaseLaunchHints(); // the hull changed — the sidebar's can't-launch hints follow it
+        RefreshBaseLaunchHints();
         SendHangarIntent(); // advertise (or clear) this hull's crew stations to the team
     }
 
-    // Normalize each stat against the biggest hull in the buildable set so the bars
-    // compare ships, not absolutes. Signature is mass as a sensor-loudness proxy. The numbers are what the
-    // team flies, research included; a multiplier lifts every hull alike, so the bars don't need it.
-    private void RefreshStatBars(ShipClassDef def)
+    // The ship before or after the picked one in the list.
+    private void StepShip(int step)
     {
-        float hull = def.MaxHull * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxArmorShip);
-        float speed = def.MaxSpeed * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxSpeed);
-        _hullLabel.Text = $"Class hull\n{hull:0} HP";
-        float maxSpeed = 1f,
-            maxHull = 1f,
-            maxCap = 1f,
-            maxMass = 1f;
-        foreach (ShipClassDef s in _defs.BuildableShips())
-        {
-            maxSpeed = MathF.Max(maxSpeed, s.MaxSpeed);
-            maxHull = MathF.Max(maxHull, s.MaxHull);
-            maxCap = MathF.Max(maxCap, s.PayloadCapacity);
-            maxMass = MathF.Max(maxMass, s.Mass);
-        }
-        float cap = def.PayloadCapacity;
-        Span<(float frac, string text)> vals =
-        [
-            (def.MaxSpeed / maxSpeed, $"{speed:0} u/s"),
-            (def.MaxHull / maxHull, $"{hull:0}"),
-            (cap / maxCap, $"{cap:0}"),
-            (def.Mass / maxMass, $"{def.Mass:0} t"),
-        ];
-        for (int i = 0; i < _statBars.Count; i++)
-        {
-            (Label value, SegmentedBar bar) = _statBars[i];
-            value.Text = vals[i].text;
-            bar.Set(Mathf.RoundToInt(vals[i].frac * bar.Segments));
-        }
+        List<byte> shown = _shipRows.Where(s => s.Row.Visible).Select(s => s.ClassId).ToList();
+        int at = shown.FindIndex(id => id == _classId);
+        if (at >= 0)
+            SelectShip(shown[(at + step + shown.Count) % shown.Count]);
     }
 
-    // Whether a weapon slot currently holds a weapon (marker fill + slot text share this).
-    private bool IsSlotFilled(byte hpIndex)
-    {
-        if (_classId is not byte classId || _defs.GetHardpoints(classId) is not List<HardpointDef> hps)
-            return false;
-        foreach (HardpointDef hp in hps)
-            if (hp.Kind == HardpointKind.Weapon && hp.Index == hpIndex)
-                return _state.AssignedWeapon(classId, hp) != null;
-        return false;
-    }
-
-    private void SelectSlot(byte hpIndex)
-    {
-        _selectedHp = hpIndex;
-        _selectedTurret = null;
-        _selectedEquip = null;
-        _preview.SelectedKey = new LoadoutPreview.MountKey(HardpointKind.Weapon, hpIndex);
-        foreach ((byte idx, LoadoutSlot row) in _slotRows)
-            row.Selected = idx == hpIndex;
-        foreach ((byte _, TurretStationRow trow) in _turretRows)
-            trow.Selected = false;
-        foreach ((byte _, LoadoutSlot erow) in _equipRows)
-            erow.Selected = false;
-        RefreshArsenal();
-    }
-
-    // Equipment-slot selection — the mirror of SelectSlot/SelectTurret (all three mutually exclusive).
-    // Has no hardpoint marker of its own (a slot, not a mount), so it just clears every marker
-    // selection instead of setting a new one.
-    private void SelectEquip(byte slot)
-    {
-        _selectedEquip = slot;
-        _selectedHp = null;
-        _selectedTurret = null;
-        _preview.SelectedKey = null;
-        foreach ((byte _, LoadoutSlot row) in _slotRows)
-            row.Selected = false;
-        foreach ((byte _, TurretStationRow trow) in _turretRows)
-            trow.Selected = false;
-        foreach ((byte s, LoadoutSlot erow) in _equipRows)
-            erow.Selected = s == slot;
-        RefreshArsenal();
-    }
-
-    // Rebuild slot rows + payload + arsenal for the current class (after ship switch,
-    // equip/unequip, or reset).
-    private void RefreshLoadoutViews()
-    {
-        foreach (var child in _slotList.GetChildren())
-            child.QueueFree();
-        _slotRows.Clear();
-
-        if (_classId is not byte classId || _defs.GetHardpoints(classId) is not List<HardpointDef> hps)
-            return;
-
-        byte team = Team;
-        int slots = 0;
-        foreach (HardpointDef hp in hps)
-        {
-            if (hp.Kind != HardpointKind.Weapon)
-                continue; // engines/thrusters/docking aren't assignable — 3D dots only
-            if (hp.Mount == WeaponMountKind.NonMountable)
-                continue; // unauthored mesh mount: not a loadout slot, hidden (no row, no marker)
-            slots++;
-            byte hpIndex = hp.Index;
-            // Show the CURRENT tier: a saved/authored Gat Gun 1 reads as Gat Gun 2 once the team owns
-            // gat-2 (the server migrates the same chain at spawn, so display == what actually flies).
-            WeaponDef? w = _state.AssignedWeapon(classId, hp) is uint id ? _defs.GetWeapon(MigrateTier(id, team)) : null;
-            var row = new LoadoutSlot();
-            row.Configure($"P{hpIndex + 1}, weapon mount", w?.Name ?? "Empty", w != null ? WeaponStatLine(w) : "");
-            row.Selected = _selectedHp == hpIndex;
-            row.Pressed += () => SelectSlot(hpIndex);
-            _slotList.AddChild(row);
-            _slotRows.Add((hpIndex, row));
-        }
-        // "hold n": the hull's cargo hold (inert salvage slots) — loadout-inert, so a plain caption.
-        int holdSlots = _defs.TryGetShipDef(classId, out ShipClassDef holdDef) ? holdDef.CargoCapacity : 0;
-        _slotCount.Text = holdSlots > 0 ? $"{slots} slots, hold {holdSlots}" : $"{slots} slots";
-
-        RefreshTurretStations();
-        RefreshEquipmentSection();
-        RefreshPayload();
-        RefreshArsenal();
-    }
-
-    private void RefreshPayload()
-    {
-        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
-            return;
-        float used = _state.PayloadUsed(classId, def.Hardpoints, _defs.GetWeapon, _defs.GetCargoItem);
-        float cap = def.PayloadCapacity;
-        bool over = used > cap;
-        _payloadOverCap = over; // cache for IsOverCapacity — avoids a second walk every _Process frame
-        _payloadText.Text = $"{used:0} / {cap:0}";
-        _payloadText.AddThemeColorOverride("font_color", over ? DesignTokens.Danger : DesignTokens.TextHi);
-        _payloadBar.Fill = over ? DesignTokens.Danger : DesignTokens.Accent;
-        _payloadBar.Set(cap <= 0f ? 0 : Mathf.RoundToInt(Mathf.Min(1f, used / cap) * PayloadSegments)); // pod: no hold
-        _payloadBar.QueueRedraw(); // Fill changes don't self-invalidate
-        _overCapacity.Visible = over;
-        _payloadReadout.Set($"{used:0}/{cap:0}", "Payload", over ? DesignTokens.Danger : null);
-        _costReadout.Set($"{def.Cost}", "Unit cost, credits", DesignTokens.Warn);
-    }
-
-    // Reads the flag RefreshPayload cached from its own PayloadUsed walk — RefreshLaunchGate calls
-    // this every _Process frame, so this stays O(1) rather than re-walking hardpoints+cargo per frame.
-    private bool IsOverCapacity() => _payloadOverCap;
-
-    // The arsenal: every streamed weapon that fits the selected slot, plus the empty-slot
-    // row. Weapons gated behind unresearched tech are hidden outright (no locked rows) —
-    // the arsenal only lists what the pilot can actually equip; research makes rows appear.
-    private void RefreshArsenal()
-    {
-        foreach (var child in _arsenalRows.GetChildren())
-            child.QueueFree();
-
-        // Keep the 3D preview's cloak shimmer in sync with the CLOAK row + pick, whichever branch
-        // below actually runs (or none — switching away from CLOAK stops it too).
-        RefreshCloakPreview();
-
-        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef shipDef))
-        {
-            _arsenalFrame.Visible = false;
-            return;
-        }
-        // An EQUIPMENT slot is selected: needs only the ShipClassDef, not the hardpoint list (a slot
-        // isn't a hardpoint). See ShipLoadout.Hangar.cs for BuildEquipmentSection/RefreshEquipmentSection.
-        if (_selectedEquip is byte equipSlot)
-        {
-            RefreshEquipmentArsenal(classId, shipDef, equipSlot);
-            return;
-        }
-        if (_defs.GetHardpoints(classId) is not List<HardpointDef> hps)
-        {
-            _arsenalFrame.Visible = false;
-            return;
-        }
-        // A TURRET STATION is selected: the frame becomes the crew-station panel (who mans it + the
-        // ASSIGN WEAPON list) instead of the weapon arsenal. See ShipLoadout.Crew.cs.
-        if (_selectedTurret is byte turretIdx)
-        {
-            RefreshTurretArsenal(classId, turretIdx, hps);
-            return;
-        }
-        if (_selectedHp is not byte hpIndex)
-        {
-            _arsenalFrame.Visible = false;
-            return;
-        }
-        StyleArsenalFrame(DesignTokens.Accent, 0.08f);
-        HardpointDef? slot = null;
-        foreach (HardpointDef hp in hps)
-            if (hp.Kind == HardpointKind.Weapon && hp.Index == hpIndex && hp.Mount != WeaponMountKind.NonMountable)
-                slot = hp;
-        if (slot == null)
-        {
-            _arsenalFrame.Visible = false;
-            return;
-        }
-
-        _arsenalFrame.Visible = true;
-        // Name the slot by its mount type so the filtered arsenal is self-explanatory (a missile
-        // mount only lists racks, a gun mount only guns; an untyped mount lists both).
-        _arsenalTitle.Text =
-            $"P{hpIndex + 1}: "
-            + slot.Mount switch
-            {
-                WeaponMountKind.Gun => "Gun hardpoint",
-                WeaponMountKind.Missile => "Missile hardpoint",
-                _ => "Weapon hardpoint",
-            };
-        byte team = Team;
-        // Migrate the equipped id up its tier chain so an obsoleted Gat Gun 1 (now hidden below) still
-        // marks its successor Gat Gun 2 as equipped.
-        uint? equipped = _state.AssignedWeapon(classId, slot) is uint eid ? MigrateTier(eid, team) : (uint?)null;
-
-        if (equipped != null)
-        {
-            var strip = new LoadoutSlot { Accent = DesignTokens.TextDim };
-            strip.Configure("⊘", "Leave slot empty", "");
-            strip.Pressed += () =>
-            {
-                _state.Assign(classId, hpIndex, null);
-                RefreshLoadoutViews();
-            };
-            _arsenalRows.AddChild(strip);
-        }
-
-        int fit = 0;
-        foreach (WeaponDef w in _defs.AllWeapons())
-        {
-            if (!LoadoutState.Compatible(slot, w) || !ArsenalVisible(w, team))
-                continue;
-            fit++;
-            uint weaponId = w.WeaponId;
-            bool isEquipped = equipped == weaponId;
-            var row = new LoadoutSlot { Selected = isEquipped };
-            row.Configure(isEquipped ? "Equipped" : "Equip", w.Name, $"{WeaponStatLine(w)}, payload {w.Mass:0}");
-            row.Pressed += () =>
-            {
-                _state.Assign(classId, hpIndex, weaponId);
-                RefreshLoadoutViews();
-            };
-            _arsenalRows.AddChild(row);
-        }
-        _arsenalFit.Text = $"{fit} fit";
-    }
-
-    // The arsenal frame as an EQUIPMENT PICKER (equipment PR): a "Leave slot empty" strip (equipment
-    // may launch deliberately empty, exactly like a weapon mount) plus every part the hull allows for
-    // this slot AND the team can currently see (DefRegistry.EquipmentVisible — the same
-    // hidden-not-greyed rule ArsenalVisible applies to weapons). Equipment costs no payload, so no
-    // payload suffix on its rows (LoadoutState's own doc: "Equipment costs no payload").
-    private void RefreshEquipmentArsenal(byte classId, ShipClassDef def, byte slot)
-    {
-        StyleArsenalFrame(DesignTokens.Accent, 0.08f);
-        _arsenalFrame.Visible = true;
-
-        (string tag, string kind) = slot switch
-        {
-            EquipmentDef.SlotShield => ("E1", "Shield"),
-            EquipmentDef.SlotAfterburner => ("E2", "Afterburner"),
-            _ => ("E3", "Cloaking device"),
-        };
-        _arsenalTitle.Text = $"{tag}: {kind}";
-
-        byte team = Team;
-        ushort? picked = _state.AssignedEquipment(classId, slot, def);
-        // Migrate the picked id up its tier chain so an obsoleted part (now hidden below) still marks
-        // its successor as equipped — the equipment mirror of RefreshArsenal's weapon `equipped`.
-        ushort? equipped = picked is ushort pid ? _defs.MigrateEquipmentTier(pid, team, _world.TeamState) : (ushort?)null;
-
-        var empty = new LoadoutSlot { Accent = DesignTokens.TextDim, Selected = picked == null };
-        empty.Configure("⊘", "Leave slot empty", "");
-        empty.Pressed += () =>
-        {
-            _state.AssignEquipment(classId, slot, null);
-            RefreshLoadoutViews();
-        };
-        _arsenalRows.AddChild(empty);
-
-        int fit = 0;
-        foreach (EquipmentDef e in _defs.AllowedEquipment(classId, slot))
-        {
-            if (!_defs.EquipmentVisible(e, team, _world.TeamState))
-                continue;
-            fit++;
-            ushort equipmentId = e.EquipmentId;
-            bool isEquipped = equipped == equipmentId;
-            var row = new LoadoutSlot { Selected = isEquipped };
-            row.Configure(isEquipped ? "Equipped" : "Equip", e.Name, EquipmentStatLine(e), PartPicture.PathOf(e.ModelName));
-            row.Pressed += () =>
-            {
-                _state.AssignEquipment(classId, slot, equipmentId);
-                RefreshLoadoutViews();
-            };
-            _arsenalRows.AddChild(row);
-        }
-        _arsenalFit.Text = $"{fit} fit";
-    }
-
-    // The equipped-slot row's and arsenal row's stat line, one format per slot kind — e.g.
-    // "Strength 51, regen 0.69/s, delay 0 s", "Thrust 1080, fuel 1/s", "Cloak 40%, drain 115/s".
-    private static string EquipmentStatLine(EquipmentDef e) =>
-        e.Slot switch
-        {
-            EquipmentDef.SlotShield =>
-                $"Strength {e.MaxStrength:0}, regen {e.RegenRate:0.##}/s, delay {e.RechargeDelaySec:0} s",
-            EquipmentDef.SlotAfterburner => $"Thrust {e.AbThrust:0}, fuel {e.FuelDrain:0.##}/s",
-            EquipmentDef.SlotCloak => $"Cloak {Mathf.RoundToInt(e.MaxCloaking * 100f)}%, drain {e.EnergyDrain:0}/s",
-            _ => "",
-        };
-
-    // Keep the 3D preview's cloak shimmer in sync with the CLOAK row's selection + pick — called from
-    // RefreshArsenal, which already runs after every state change that could move either (selection,
-    // equip/unequip, hull swap, reset).
-    private void RefreshCloakPreview()
-    {
-        if (
-            _selectedEquip == EquipmentDef.SlotCloak
-            && _classId is byte classId
-            && _defs.TryGetShipDef(classId, out ShipClassDef def)
-            && _state.AssignedEquipment(classId, EquipmentDef.SlotCloak, def) is ushort id
-            && _defs.GetEquipment(_defs.MigrateEquipmentTier(id, Team, _world.TeamState)) is { } cloak
-        )
-            _preview.SetCloakPreview(cloak.MaxCloaking, DesignTokens.Faction(Team));
-        else
-            _preview.SetCloakPreview(null);
-    }
-
-    // Whether a weapon is offered at all, for ANY mount (weapon slot or crew station). A tier the team
-    // has outgrown (an owned tech obsoletes it) is retired outright — its successor carries the mount
-    // instead — and a weapon gated behind tech the team hasn't fully researched is HIDDEN, not shown
-    // as a locked row (heavy-cannon is the stock case). Both arsenals share this rule so a station
-    // can never offer a gun the weapon list wouldn't.
-    private bool ArsenalVisible(WeaponDef w, byte team) =>
-        (w.ObsoletedByTechIdx.Length == 0 || !w.ObsoletedByTechIdx.Any(t => _world.TeamState.OwnsTech(team, t)))
-        && (w.RequiredTechIdx.Length == 0 || w.RequiredTechIdx.All(t => _world.TeamState.OwnsTech(team, t)));
-
-    // Walk the weapon-tier successor chain — the DISPLAY mirror of Simulation.ResolveLoadout's
-    // server-side migrate (the authoritative one at spawn). Shared with WeaponsPanel via
-    // DefRegistry.MigrateWeaponTier; see that method for the predicate-by-predicate rationale.
-    private uint MigrateTier(uint weaponId, byte team) => _defs.MigrateWeaponTier(weaponId, team, _world);
-
-    private string WeaponStatLine(WeaponDef w)
-    {
-        w = _defs.TeamGun(Team, w, _world.TeamState);
-        float rof = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
-        // A healing gun (ER Nanite line) restores hull, so its "Damage" is a heal magnitude — label
-        // it HEAL, not DMG, so the arsenal doesn't read a support gun as a damage weapon.
-        // A gun shot that explodes does its splash on top of the hit itself.
-        float damage = w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage;
-        string mag = w.IsHealing ? $"Heal {w.Damage:0}" : $"Damage {damage:0}";
-        string shot = w.Kind == WeaponKind.Beam ? $"Beam {w.BeamRange:0} u" : $"{w.ProjectileSpeed:0} u/s";
-        return $"{mag}, {rof:0.#}/s, {shot}";
-    }
-
-    // Presentation flavor is authored per-hull and streamed (ShipClassDef.Glyph/Role/Description);
-    // the empty-string fallbacks are purely cosmetic for a hull that authored none.
-    private (string Icon, string Role, string Desc) FlavorOf(byte classId) =>
+    private (string Role, string Description) FlavorOf(byte classId) =>
         _defs.TryGetShipDef(classId, out ShipClassDef d)
             ? (
-                d.Glyph.Length > 0 ? d.Glyph : "◇",
-                d.Role.Length > 0 ? d.Role : "Hull",
+                d.Role.Length > 0 ? char.ToUpperInvariant(d.Role[0]) + d.Role[1..].ToLowerInvariant() : "Hull",
                 d.Description.Length > 0 ? d.Description : "Uncatalogued hull."
             )
-            : ("◇", "Hull", "Uncatalogued hull.");
+            : ("Hull", "Uncatalogued hull.");
 }

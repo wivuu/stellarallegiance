@@ -4,6 +4,7 @@ using Orleans;
 using Orleans.Concurrency;
 using PublicLobby.Data;
 using PublicLobby.Data.Entities;
+using StellarAllegiance.Shared.Lobby;
 
 namespace PublicLobby.Grains;
 
@@ -21,6 +22,17 @@ public interface IQueryGrain : IGrainWithIntegerKey
     /// <summary>Global ladder: players ordered by points (ranked-counted aggregates on `players`).</summary>
     [ReadOnly]
     Task<LadderPage> LadderGlobal(int page, int pageSize);
+
+    /// <summary>
+    /// The global ladder as the game shows it: searched by name and sorted by any column (a
+    /// <see cref="LadderSort"/>), every pilot with their rank by points.
+    /// </summary>
+    [ReadOnly]
+    Task<LadderPage> LadderSearch(string? find, string? sort, int page, int pageSize);
+
+    /// <summary>A pilot's place on the global ladder and how many are on it; place 0 without a counted match.</summary>
+    [ReadOnly]
+    Task<(int Rank, int Of)> LadderRank(Guid playerId);
 
     /// <summary>Per-server ladder over every ended match on that game server (plan §1.3).</summary>
     [ReadOnly]
@@ -150,6 +162,79 @@ public sealed class QueryGrain(IDbContextFactory<LobbyDbContext> dbFactory, IMem
                 .ToArray();
             return new LadderPage(ranked, total, page, pageSize);
         })!;
+    }
+
+    public Task<LadderPage> LadderSearch(string? find, string? sort, int page, int pageSize)
+    {
+        (page, pageSize) = Clamp(page, pageSize);
+        if (sort is null || !LadderSort.All.Contains(sort))
+            sort = LadderSort.Points; // anything else would get a cache entry of its own
+        return Like(find) is not null
+            ? Search() // too many different ones to keep
+            : cache.GetOrCreateAsync($"ladder:sorted:{sort}:{page}:{pageSize}", entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = ListTtl;
+                return Search();
+            })!;
+
+        async Task<LadderPage> Search()
+        {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var all = db.Players.AsNoTracking().Where(p => p.MatchesPlayed > 0);
+            var found = Like(find) is { } like ? all.Where(p => EF.Functions.ILike(p.DisplayName, like)) : all;
+            int total = await found.CountAsync();
+            var sorted = sort switch
+            {
+                LadderSort.Name => found.OrderBy(p => p.DisplayName),
+                LadderSort.Wins => found.OrderByDescending(p => p.Wins),
+                LadderSort.Losses => found.OrderByDescending(p => p.Losses),
+                LadderSort.Kills => found.OrderByDescending(p => p.Kills),
+                LadderSort.Deaths => found.OrderByDescending(p => p.Deaths),
+                LadderSort.Played => found.OrderByDescending(p => p.MatchesPlayed),
+                _ => found.OrderByDescending(p => p.Points),
+            };
+            var rows = await sorted
+                .ThenByDescending(p => p.Points)
+                .ThenByDescending(p => p.Wins)
+                .ThenBy(p => p.DisplayName)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(p => new LadderRow(
+                    all.Count(o =>
+                        o.Points > p.Points
+                        || (o.Points == p.Points && o.Wins > p.Wins)
+                        || (o.Points == p.Points && o.Wins == p.Wins && o.DisplayName.CompareTo(p.DisplayName) < 0)
+                    ) + 1,
+                    p.Id,
+                    p.DisplayName,
+                    p.MatchesPlayed,
+                    p.Wins,
+                    p.Losses,
+                    p.Kills,
+                    p.Deaths,
+                    p.Ejects,
+                    p.Points
+                ))
+                .ToArrayAsync();
+            return new LadderPage(rows, total, page, pageSize);
+        }
+    }
+
+    public async Task<(int Rank, int Of)> LadderRank(Guid playerId)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var all = db.Players.AsNoTracking().Where(p => p.MatchesPlayed > 0);
+        int? ahead = await all.Where(p => p.Id == playerId)
+            .Select(p =>
+                (int?)
+                    all.Count(o =>
+                        o.Points > p.Points
+                        || (o.Points == p.Points && o.Wins > p.Wins)
+                        || (o.Points == p.Points && o.Wins == p.Wins && o.DisplayName.CompareTo(p.DisplayName) < 0)
+                    )
+            )
+            .FirstOrDefaultAsync();
+        return (ahead + 1 ?? 0, await all.CountAsync());
     }
 
     public Task<LadderPage> LadderByServer(Guid gameServerId, int page, int pageSize)
@@ -610,5 +695,5 @@ public sealed class QueryGrain(IDbContextFactory<LobbyDbContext> dbFactory, IMem
     }
 
     static (int Page, int PageSize) Clamp(int page, int pageSize) =>
-        (Math.Max(1, page), Math.Clamp(pageSize, 1, MaxPageSize));
+        (Math.Clamp(page, 1, int.MaxValue / MaxPageSize), Math.Clamp(pageSize, 1, MaxPageSize));
 }

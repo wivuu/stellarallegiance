@@ -115,6 +115,31 @@ static partial class Suite
         Eq(1, pageClamp.Page, "page clamps to 1");
         Eq(QueryGrain.MaxPageSize, pageClamp.PageSize, "page size clamps to the max");
 
+        // ---- the same for the game: a ladder to search and sort, and a pilot's record ----
+        var found = await http.GetFromJsonAsync<LadderDto>("/api/ladder?find=PRIME&sort=kills");
+        Eq(1, found?.Total, "GET /api/ladder finds part of a name, whatever its case");
+        Eq(1, found?.Pilots.FirstOrDefault()?.Rank, "…with the rank by points");
+        foreach (string sort in new[] { "points", "name", "wins", "losses", "kills", "deaths", "played", "nonsense" })
+            Eq(
+                1,
+                (await http.GetFromJsonAsync<LadderDto>($"/api/ladder?sort={sort}"))?.Pilots.Length,
+                $"GET /api/ladder?sort={sort}"
+            );
+        Eq(0, (await http.GetFromJsonAsync<LadderDto>("/api/ladder?find=%25"))?.Total, "a % in the search is just a %");
+        var beyond = await http.GetFromJsonAsync<LadderDto>($"/api/ladder?page={int.MaxValue}&pageSize=1000");
+        Eq(0, beyond?.Pilots.Length, "a page far beyond the last is empty");
+        var record = await http.GetFromJsonAsync<PilotRecordDto>("/api/pilots/zed%20prime");
+        Eq(450L, record?.Pilot.Points, "GET /api/pilots/{name} returns the record");
+        Eq((1, 1), (record?.Pilot.Rank, record?.Ranked), "…and the rank among all who have one");
+        Eq(0, record?.Recent.Length, "…and no matches yet");
+        var newcomer = await http.GetFromJsonAsync<PilotRecordDto>("/api/pilots/vex");
+        Eq(0, newcomer?.Pilot.Rank, "a pilot without a ranked match has no rank");
+        Eq(
+            HttpStatusCode.NotFound,
+            (await http.GetAsync("/api/pilots/nobody-here")).StatusCode,
+            "GET /api/pilots/{name} unknown: 404"
+        );
+
         // ---- player profile page ----
         var profile = await http.GetAsync("/players/zed%20prime");
         Eq(HttpStatusCode.OK, profile.StatusCode, "GET /players/{name} is case-insensitive");
