@@ -1,4 +1,5 @@
 using Godot;
+using StellarAllegiance.Shared;
 
 // The visible sun: a small, very bright disc parked in the sky where the DirectionalLight3D shines from.
 // It follows the ACTIVE camera's position (chase or the F3 overview) at a fixed distance, so it holds its
@@ -27,6 +28,11 @@ public partial class Sun : MeshInstance3D
     private readonly ShaderMaterial _mat = new() { Shader = new Shader { Code = DiscShader } };
     private readonly QuadMesh _quad = new();
     private SunGlare _glare = null!;
+    private float _discRadius; // angular, in radians
+    private (Vector3 Dir, float Cos)[] _planets = [];
+
+    // Share of the disc that no planet covers. Both stand still in the sky, so it only changes with the sector.
+    public float PlanetsClear { get; private set; } = 1f;
 
     public override void _Ready()
     {
@@ -48,7 +54,35 @@ public partial class Sun : MeshInstance3D
             return;
         float disc = size * DiscFraction;
         _quad.Size = new Vector2(disc, disc);
-        _glare.DiscRadius = disc * 0.5f / Distance;
+        _glare.DiscRadius = _discRadius = disc * 0.5f / Distance;
+    }
+
+    // The planets of the sector's sky. Call before RefreshFromLight.
+    public void SetPlanets(SkyPlanet[] planets)
+    {
+        _planets = System.Array.ConvertAll(planets, p => (p.Dir, Mathf.Sqrt(1f - p.Closeness * p.Closeness)));
+        var discs = new Vector4[Planets.MaxPerSector];
+        for (int i = 0; i < discs.Length; i++)
+            discs[i] = i < _planets.Length ? With(_planets[i].Dir, _planets[i].Cos) : new Vector4(0f, 0f, 0f, 2f);
+        _mat.SetShaderParameter("planets", discs);
+
+        static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
+    }
+
+    private float MeasurePlanetsClear()
+    {
+        const int Points = 64;
+        var side = SkyDirection.Cross(Mathf.Abs(SkyDirection.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
+        var up = side.Cross(SkyDirection);
+        int clear = 0;
+        for (int i = 0; i < Points; i++) // on a spiral, evenly spread over the disc
+        {
+            float reach = _discRadius * Mathf.Sqrt((i + 0.5f) / Points);
+            var at = (SkyDirection + (side * Mathf.Cos(i * 2.39996f) + up * Mathf.Sin(i * 2.39996f)) * reach).Normalized();
+            if (!System.Array.Exists(_planets, p => at.Dot(p.Dir) > p.Cos))
+                clear++;
+        }
+        return clear / (float)Points;
     }
 
     // The dust between the camera and the sky, null for none.
@@ -68,6 +102,7 @@ public partial class Sun : MeshInstance3D
         var tint = TintFor(_light.LightColor);
         _mat.SetShaderParameter("tint", tint);
         _glare.SetLight(tint, _light.LightEnergy);
+        _glare.PlanetsClear = PlanetsClear = MeasurePlanetsClear();
     }
 
     // The light's hue at full brightness, deepened so that it survives being blown out by the glare.
@@ -101,16 +136,25 @@ public partial class Sun : MeshInstance3D
         + """
 
             varying flat float v_clear;
+            varying vec3 v_dir;
+            uniform vec4 planets[4]; // direction, cosine of the angular radius (2 = none)
             uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.7);
             uniform float energy = 16.0;
             void vertex() {
             	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+            	v_dir = (INV_VIEW_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
             	v_clear = through_dust(CAMERA_POSITION_WORLD, normalize(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD));
             }
             void fragment() {
             	float r = length(UV * 2.0 - 1.0);
             	float edge = 1.0 - smoothstep(1.0 - 2.0 * fwidth(r), 1.0, r);
             	float mu = sqrt(max(1.0 - r * r, 0.0));
+            	vec3 dir = normalize(v_dir);
+            	for (int i = 0; i < 4; i++) {
+            		if (planets[i].w > 1.0) break;
+            		float inside = dot(dir, planets[i].xyz) - planets[i].w;
+            		edge *= 1.0 - smoothstep(-0.5, 0.5, inside / max(fwidth(inside), 1e-7));
+            	}
             	ALBEDO = mix(tint, vec3(1.0), 0.35 + 0.5 * mu) * (0.35 + 0.65 * mu) * energy * edge * v_clear;
             }
             """;

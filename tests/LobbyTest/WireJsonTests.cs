@@ -114,7 +114,9 @@ static class WireJsonTests
             0.333f,
             1,
             2,
-            3
+            3,
+            (byte)PlanetType.Ice + 1,
+            0xC8DCEB
         );
         var home = new MapCatalogSector(
             3,
@@ -127,6 +129,8 @@ static class WireJsonTests
             AsteroidKind.Field,
             0,
             0f,
+            0,
+            0,
             0,
             0,
             0
@@ -151,8 +155,8 @@ static class WireJsonTests
         Check(
             game.Sectors
                 is [
-                    { X: 0.5f, Y: -0.25f, Home: null, Rocks: 40, Dust: 0.33f },
-                    { X: null, Y: null, Home: 1 },
+                    { X: 0.5f, Y: -0.25f, Home: null, Rocks: 40, Dust: 0.33f, Planet: 4, PlanetColor: 0xC8DCEB },
+                    { X: null, Y: null, Home: 1, Planet: 0 },
                     { Home: null },
                 ],
             "listing game: chart places, and the one side that calls a sector home"

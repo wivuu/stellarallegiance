@@ -283,6 +283,9 @@ namespace StellarAllegiance.Net
         public float NebulaSize = 1f;
         public float NebulaStars = 1f;
 
+        // Background only; the server has settled every value.
+        public SkyPlanet[] Planets = System.Array.Empty<SkyPlanet>();
+
         // Dust
         public bool HasDust;
         public bool HasDustColor;

@@ -556,6 +556,27 @@ size (256 / 512 / 768).
   draws in `NebulaLayout` is part of every authored sky: changing it changes them all.
 - **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
+### Sector Planets
+Planets in a sector's background, authored per sector as `environment.planets` (up to 4; types **gas giant**,
+**rocky**, **terran**, **ice**, **lava**, each in two styles, `Planets.StylesOf`). Scenery only: the sim, radar and collision never see them. The server
+settles everything a map leaves out from the seed (`Planets.Settle`) and streams finished values, so all players
+see the same planet and the star chart knows its color. The client paints each planet ONCE, lit by its sector's
+sun, into a texture of its own, sized by how large it looks and by **Nebula detail**; the sky shader lays the
+pictures over stars and gas, so everything in the sector is in front of them. They don't rotate. A close gas
+giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A bright planet
+drowns the gas and stars beside it (`beside_planets`, strength `PlanetLayout.Glare`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their
+brightness follows the sun's `energy`.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Planets.cs` — types, limits, palettes, `Settle`; `server/Content/MapLoader.cs` — YAML and validation
+  - `client/scripts/world/PlanetLook.cs` — the look (cache key) and layout; `PlanetBaker.cs` — queue and memory limit
+  - `client/scripts/world/PlanetShaders.cs` — the painting (GLSL compute) and the sky shader's part
+  - `client/scripts/Sun.cs` — a planet in front of the sun hides its disc, glare and god rays (`PlanetsClear`)
+  - `client/scripts/ui/StarChart.cs` — `DrawPlanet`, the mark on the chart
+- **Notes:** Planets are not in the depth buffer; anything that asks "is the sun hidden" needs `PlanetsClear` too.
+  The order of the random draws in `Settle` and `PlanetLayout` is part of every authored planet.
+- **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
+
 ### Recon Probe
 Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere

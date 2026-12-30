@@ -40,6 +40,9 @@ public partial class SunGlare : MeshInstance3D
     // Share of the disc that gets past the throats of warp gates, as of the last Track.
     public float GatesClear { get; private set; } = 1f;
 
+    // The same past the planets of the sky (Sun.PlanetsClear). They are not in the depth buffer either.
+    public float PlanetsClear { get; set; } = 1f;
+
     private readonly ShaderMaterial _mat = new()
     {
         Shader = new Shader { Code = GlareShader },
@@ -94,7 +97,7 @@ public partial class SunGlare : MeshInstance3D
             if (inView > 0f && _world != null)
                 clear = _world.Bolts.SunVisibility(cam.GlobalPosition, Sun.SkyDirection);
             GatesClear = inView > 0f ? AlephView.LightPast(cam.GlobalPosition, Sun.SkyDirection, DiscRadius) : 1f;
-            _mat.SetShaderParameter(GatesClearParam, GatesClear);
+            _mat.SetShaderParameter(GatesClearParam, GatesClear * PlanetsClear);
             _mat.SetShaderParameter(SunAtParam, at);
             _mat.SetShaderParameter(ToSunParam, Sun.SkyDirection);
             _mat.SetShaderParameter(HalfViewParam, half);
@@ -104,7 +107,7 @@ public partial class SunGlare : MeshInstance3D
         }
         Visible = inView > 0f;
 
-        float target = _strength * inView * clear * GatesClear;
+        float target = _strength * inView * clear * GatesClear * PlanetsClear;
         float seconds = target > _dazzle ? CloseSeconds : OpenSeconds;
         float next = Mathf.Lerp(target, _dazzle, Mathf.Exp(-delta / seconds));
         if (Mathf.Abs(next - target) < 0.002f)
@@ -132,7 +135,7 @@ public partial class SunGlare : MeshInstance3D
             uniform vec2 half_view = vec2(1.0);
             uniform float disc = 0.01;            // angular radius of the sun
             uniform float strength = 1.0;
-            uniform float gates_clear = 1.0;      // share of it that gets past the warp gates
+            uniform float gates_clear = 1.0;      // share of it that gets past the warp gates and planets
             uniform float offscreen_clear = 1.0;  // used when no part of the disc is in the picture
 
             varying flat float v_clear;

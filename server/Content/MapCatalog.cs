@@ -10,8 +10,8 @@ public sealed record MapCatalogBase(byte Team);
 
 // One sector on a map's star chart: its id, radius, display name, garrison markers, and optional 2D
 // map-diagram position (MapX/MapY valid when HasMapPos; else the client auto-lays it out). The rest is what
-// the chart draws inside the circle: the rocks (how they lie and how many), the dust (0..1) and the colors of
-// the sun, the sky and the dust, as 0xRRGGBB.
+// the chart draws inside the circle: the rocks (how they lie and how many), the dust (0..1), the colors of
+// the sun, the sky and the dust as 0xRRGGBB, and the largest planet in its sky (PlanetType + 1, 0 = none).
 public sealed record MapCatalogSector(
     uint Id,
     float Radius,
@@ -25,7 +25,9 @@ public sealed record MapCatalogSector(
     float Dust,
     uint SunColor,
     uint SkyColor,
-    uint DustColor
+    uint DustColor,
+    byte Planet,
+    uint PlanetColor
 );
 
 // One aleph gate link on a map thumbnail: a bidirectional sector-id pair, drawn as a connecting
@@ -89,7 +91,9 @@ public static class MapCatalog
                     s.Env?.Dust?.Amount ?? 0f,
                     Rgb(s.Env?.Sun?.Color ?? DefaultSun),
                     Rgb(SkyColor(s.Env?.Nebula)),
-                    Rgb(s.Env?.Dust?.Color ?? DefaultDust)
+                    Rgb(s.Env?.Dust?.Color ?? DefaultDust),
+                    Planets.Largest(s.Env?.Planets) is { } planet ? (byte)(planet.Type + 1) : (byte)0,
+                    Rgb(ChartColor(Planets.Largest(s.Env?.Planets)))
                 ))
                 .ToList();
 
@@ -148,6 +152,12 @@ public static class MapCatalog
             (null, { } b) => b,
             _ => DefaultSky,
         };
+
+    // A lava world is known by its glow; every other planet by the tone that covers most of it.
+    private static Vec3 ChartColor(SectorPlanet? planet) =>
+        planet is null ? default
+        : planet.Type == PlanetType.Lava ? planet.ColorB
+        : planet.ColorA;
 
     private static uint Rgb(Vec3 color)
     {

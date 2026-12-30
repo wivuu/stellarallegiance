@@ -175,6 +175,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
             br.ReadBytes(nc * 20);
         } // dust: color(3) + opacity + density + brightness + clouds
         br.ReadByte(); // aleph style
+        br.ReadByte(); // number of planets: none on this map
     }
     int nb = br.ReadUInt16();
     br.ReadBytes(nb * BaseStatic.Size);
@@ -894,6 +895,7 @@ Vec3 AtAngle(float dist, float angleDeg)
                 br.ReadBytes(nc * 20);
             }
             br.ReadByte(); // aleph style
+            br.ReadByte(); // number of planets: none on this map
         }
         int nb = br.ReadUInt16();
         br.ReadBytes(nb * BaseStatic.Size);
@@ -2479,6 +2481,18 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        density: 1.5\n"
             + "        brightness: 0.75\n"
             + "        color: [0.3, 0.2, 0.1]\n"
+            + "      planets:\n"
+            + "        - type: gas-giant\n"
+            + "          style: stormy\n"
+            + "          seed: 7\n"
+            + "          azimuth: 100\n"
+            + "          elevation: -8\n"
+            + "          distance: 9\n"
+            + "          radius: 3\n"
+            + "          atmosphere: 0.25\n"
+            + "          color-a: [0.6, 0.5, 0.4]\n"
+            + "          rings: { tilt: 20, color: [0.5, 0.4, 0.3] }\n"
+            + "        - type: lava\n"
             + "      aleph: brown\n"
             + "  - id: 1\n"
             + "    radius: null\n"
@@ -2546,6 +2560,53 @@ Vec3 AtAngle(float dist, float angleDeg)
         "map env: aleph style round-trips through ApplyTo",
         "aleph style did not round-trip"
     );
+    var planets = s0.Env?.Planets ?? [];
+    Check(
+        planets
+            is [
+                {
+                    Type: PlanetType.GasGiant,
+                    Style: 1,
+                    Seed: 7,
+                    Azimuth: 100f,
+                    Elevation: -8f,
+                    Distance: 9f,
+                    Radius: 3f,
+                    Atmosphere: 0.25f,
+                    Rings: { Tilt: 20f, Color.X: 0.5f },
+                    ColorA.Y: 0.5f
+                },
+                { Type: PlanetType.Lava, Rings: null },
+            ],
+        "map env: planets round-trip through ApplyTo",
+        "planets did not round-trip"
+    );
+    {
+        // Only `type` is written for the second one: the seed settles the rest, the same way every time.
+        var bare = new PlanetSpec { Type = PlanetType.Lava };
+        var again = Planets.Settle(bare, 0, 1, 30f);
+        Check(
+            planets.Length == 2
+                && (planets[1].Seed, planets[1].Azimuth, planets[1].Distance, planets[1].Radius)
+                    == (again.Seed, again.Azimuth, again.Distance, again.Radius)
+                && Planets.Settle(bare, 1, 1, 40f).Seed != again.Seed,
+            "map env: an unwritten planet setting comes from the sector, the same on every run",
+            "planet defaults are not repeatable"
+        );
+        bool sane = true;
+        for (uint sector = 0; sector < 40; sector++)
+            foreach (var type in Enum.GetValues<PlanetType>())
+            {
+                var p = Planets.Settle(new PlanetSpec { Type = type, HasRings = sector % 2 == 0 }, sector, 0, 40f);
+                float offSun = MathF.Abs(MathF.IEEERemainder(p.Azimuth - 40f, 360f));
+                sane &= offSun >= 49.9f && p.Radius <= p.Distance * Planets.MaxRingedCloseness;
+            }
+        Check(
+            sane,
+            "map env: unplaced planets keep off the sun and are never too close",
+            "a settled planet is out of bounds"
+        );
+    }
     foreach (
         string bad in new[]
         {
@@ -2556,6 +2617,15 @@ Vec3 AtAngle(float dist, float angleDeg)
             "nebula: { stars: 50 }",
             "nebula: { elevation: 100 }",
             "sun: { specular: 2 }",
+            "planets: [ { seed: 1 } ]",
+            "planets: [ { type: cube } ]",
+            "planets: [ { type: ice, style: stormy } ]",
+            "planets: [ { type: ice, elevation: 100 } ]",
+            "planets: [ { type: ice, atmosphere: 2 } ]",
+            "planets: [ { type: ice, distance: 0 } ]",
+            "planets: [ { type: ice, distance: 1, radius: 0.8 } ]",
+            "planets: [ { type: ice, distance: 2, radius: 1, rings: {} } ]",
+            "planets: [ { type: ice }, { type: ice }, { type: ice }, { type: ice }, { type: ice } ]",
             "dust: { density: 0 }",
             "dust: { brightness: 9 }",
         }

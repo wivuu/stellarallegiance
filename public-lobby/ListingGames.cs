@@ -53,6 +53,8 @@ public static class ListingGames
                 Sun = sector.Sun & 0xFFFFFF,
                 Sky = sector.Sky & 0xFFFFFF,
                 DustColor = sector.DustColor & 0xFFFFFF,
+                Planet = Math.Clamp(sector.Planet, 0, 255),
+                PlanetColor = sector.PlanetColor & 0xFFFFFF,
             };
 
     static float Number(float value, float least, float most) =>

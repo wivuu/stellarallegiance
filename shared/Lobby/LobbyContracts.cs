@@ -221,6 +221,7 @@ public sealed record ListingGame(
 /// <param name="Home">The team whose garrison is here, or null.</param>
 /// <param name="Asteroids">An <c>AsteroidKind</c>: how the rocks lie.</param>
 /// <param name="Sun">The colors are 0xRRGGBB.</param>
+/// <param name="Planet">The largest planet in its sky, as <c>PlanetType</c> + 1; 0 = none.</param>
 public sealed record ListingSector(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("radius")] float Radius,
@@ -232,7 +233,9 @@ public sealed record ListingSector(
     [property: JsonPropertyName("dust")] float Dust = 0f,
     [property: JsonPropertyName("sun")] uint Sun = 0,
     [property: JsonPropertyName("sky")] uint Sky = 0,
-    [property: JsonPropertyName("dustColor")] uint DustColor = 0
+    [property: JsonPropertyName("dustColor")] uint DustColor = 0,
+    [property: JsonPropertyName("planet")] int Planet = 0,
+    [property: JsonPropertyName("planetColor")] uint PlanetColor = 0
 );
 
 /// <summary>The rules a pilot wants to know before joining. The server's settings decide them.</summary>

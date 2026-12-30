@@ -920,7 +920,7 @@ public sealed class FrameApplier
     {
         if (!e.Any)
             return null;
-        var env = new SectorEnv { Aleph = (AlephStyle)e.Aleph };
+        var env = new SectorEnv { Aleph = (AlephStyle)e.Aleph, Planets = Array.ConvertAll(e.Planets ?? [], PlanetOf) };
         if (e.Sun is { } sun)
         {
             env.HasSun = true;
@@ -983,6 +983,24 @@ public sealed class FrameApplier
         }
         return env;
     }
+
+    private static SkyPlanet PlanetOf(PlanetEnvWire p) =>
+        new(
+            (PlanetType)p.Type,
+            p.Style,
+            p.Seed,
+            new Vector3(p.Dir.X, p.Dir.Y, p.Dir.Z).Normalized(),
+            p.Distance,
+            p.Radius,
+            ColorOf(p.ColorA),
+            ColorOf(p.ColorB),
+            p.Atmosphere,
+            p.Rings is not null,
+            p.Rings?.Tilt ?? 0f,
+            ColorOf(p.Rings?.Color ?? default)
+        );
+
+    private static Color ColorOf(Vec3 c) => new(c.X, c.Y, c.Z);
 
     // Radius is not kept (the client renders from BaseDef by type).
     private static Base BaseOf(in BaseStatic b) =>
@@ -1181,7 +1199,9 @@ public sealed class FrameApplier
                         s.Dust,
                         ChartMap.Rgb(s.SunColor),
                         ChartMap.Rgb(s.SkyColor),
-                        ChartMap.Rgb(s.DustColor)
+                        ChartMap.Rgb(s.DustColor),
+                        ChartMap.PlanetOf(s.Planet),
+                        ChartMap.Rgb(s.PlanetColor)
                     )
                 );
             var links = new List<(uint A, uint B)>(map.Links.Length);

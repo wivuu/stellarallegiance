@@ -1408,7 +1408,9 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.Sectors[s].Dust == c.Sectors[s].Dust
                 && a.Sectors[s].SunColor == c.Sectors[s].SunColor
                 && a.Sectors[s].SkyColor == c.Sectors[s].SkyColor
-                && a.Sectors[s].DustColor == c.Sectors[s].DustColor;
+                && a.Sectors[s].DustColor == c.Sectors[s].DustColor
+                && a.Sectors[s].Planet == c.Sectors[s].Planet
+                && a.Sectors[s].PlanetColor == c.Sectors[s].PlanetColor;
     }
     ok &= catalog.All(m => m.Sectors.All(s => (s.Asteroids == AsteroidKind.None) == (s.Rocks == 0)));
     Check(
@@ -2029,6 +2031,23 @@ var synthSector = new SectorStatic
             },
         },
         Aleph = (byte)AlephStyle.Brown,
+        Planets = new[]
+        {
+            new PlanetEnvWire
+            {
+                Type = (byte)PlanetType.GasGiant,
+                Style = 1,
+                Seed = 7u,
+                Dir = new Vec3(0.6f, 0f, 0.8f),
+                Distance = 9f,
+                Radius = 3f,
+                ColorA = new Vec3(0.8f, 0.6f, 0.4f),
+                ColorB = new Vec3(0.5f, 0.3f, 0.2f),
+                Atmosphere = 0.45f,
+                Rings = new PlanetRingsWire { Tilt = 20f, Color = new Vec3(0.7f, 0.6f, 0.5f) },
+            },
+            new PlanetEnvWire { Type = (byte)PlanetType.Lava, Dir = new Vec3(0f, 1f, 0f) },
+        },
     },
 };
 var synthWelcome = new WelcomeMessage
@@ -2587,6 +2606,8 @@ var synthMaps = new MapListMessage
                     SunColor = 0xFFD8A0,
                     SkyColor = 0x405A9E,
                     DustColor = 0x332B24,
+                    Planet = (byte)PlanetType.Ice + 1,
+                    PlanetColor = 0xC8DCEB,
                 },
                 new MapSectorRecord
                 {
@@ -3376,11 +3397,11 @@ static class Goldens
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "C20000242476151B17094411ECF30168F823E1E324EE2A471790153161B21524",
+        ["Welcome.sha"] = "612B4A771FDF596221FC297552749244CB7C4B7FB14AD040BB45248CCEBCA1BE",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
         ["Defs.sha"] = "A6AEB38A97BCD7C9AE1924903D71897E9C0582ED7E02C8852B8D5CEF4128D4AB",
         ["TeamState.sha"] = "C7B7F9ED74EBA78A186F26D2FFC536FF4B672DF1FBEC2A84AE9EF5162187E5A4",
-        ["MapList.sha"] = "5B8F1973B6CC99CD3B7A86FEFC1F24C69301D4E72F1097B00F8537F8E3A08BBF",
+        ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "C876BAC5390996535F243109D81519F94E6943E904E4A2F3676B3F7F7DA7BE3E", // team rows (MsgLobbyState)
         ["MatchStats.sha"] = "99651A6C4F0E547BB0A4C5C12500343B6420A04ECEFCECB784C95C4D2A754CAF",
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
