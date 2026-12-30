@@ -544,13 +544,15 @@ stars) and **dark-cloud** (black dust in front of dense starlight). The gas is r
 compute shader into a cubemap, a few tiles per frame; the sky shader then only reads it and adds stars and
 sun glare. All sectors are queued as their rows arrive: a small cubemap for each first, then the sharp
 ones, the viewed sector first, so a gate jump never waits. The Video tab's **Nebula detail** sets the sharp
-size (256 / 512 / 768).
+size (256 / 512 / 768). Behind the main menu and the match lobby, `MenuSky` fades slowly from one of six
+such nebulas to the next.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `client/scripts/Starscape.cs` — resolves a sector's look, owns the sky material
   - `client/scripts/world/NebulaBaker.cs` — bake queue, frame budget, memory limit
   - `client/scripts/world/NebulaLook.cs` — the look (cache key) and the seeded layout of clouds and stars
-  - `client/scripts/world/NebulaShaders.cs` — bake (GLSL compute) and sky shader sources
+  - `client/scripts/world/NebulaShaders.cs` — bake (GLSL compute), sky and menu shader sources
+  - `client/scripts/ui/MenuSky.cs` — the menu's and the lobby's nebulas, with a baker of its own while one of them shows
   - `client/scripts/FxShowcase.cs` — `--fx=sky` previews a sky without a server
 - **Notes:** Noise uses an integer hash so every GPU draws the same clouds. The order of the seed's random
   draws in `NebulaLayout` is part of every authored sky: changing it changes them all.
@@ -775,7 +777,7 @@ target of our order, and clear. Settings → Controls → Targeting lists and re
   picked, with one exception: with no such base in this sector, a base key puts the waypoint on the closest one the
   team knows of elsewhere, by jumps (`SeekBase`, `TargetPicker.Route`), and pressing again steps outward. An order
   about a base, rock or place out of sight becomes the waypoint too. While the waypoint is in another sector, the gate
-  to take is marked `Waypoint`.
+  to take is marked `Waypoint` with the name of the sector behind it, whatever the [[Labels]] show.
 
 ### Labels
 How many marks and names the HUD shows, stepped by one key (`cycle_labels`, F2) and remembered separately for flight

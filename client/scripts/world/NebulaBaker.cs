@@ -56,6 +56,8 @@ public sealed class NebulaBaker
         public bool Ready => NextTile >= Tiles;
     }
 
+    private static byte[]? _compiled; // the shader, for every baker after the first: compiling it takes a few frames
+
     private readonly RenderingDevice? _rd = RenderingServer.GetRenderingDevice();
     private readonly List<Sky> _skies = new(); // in the order they were first asked for
     private Sky? _shown;
@@ -81,18 +83,24 @@ public sealed class NebulaBaker
         _fullSize = fullSize;
         if (_rd is null)
             return;
-        var source = new RDShaderSource
+        if (_compiled is null)
         {
-            Language = RenderingDevice.ShaderLanguage.Glsl,
-            SourceCompute = NebulaShaders.Bake,
-        };
-        var spirv = _rd.ShaderCompileSpirVFromSource(source);
-        if (spirv.CompileErrorCompute.Length > 0)
-        {
-            Log.Error($"[Nebula] bake shader failed to compile, the sky will show stars only: {spirv.CompileErrorCompute}");
-            return;
+            var source = new RDShaderSource
+            {
+                Language = RenderingDevice.ShaderLanguage.Glsl,
+                SourceCompute = NebulaShaders.Bake,
+            };
+            var spirv = _rd.ShaderCompileSpirVFromSource(source);
+            if (spirv.CompileErrorCompute.Length > 0)
+            {
+                Log.Error(
+                    $"[Nebula] bake shader failed to compile, the sky will show stars only: {spirv.CompileErrorCompute}"
+                );
+                return;
+            }
+            _compiled = spirv.BytecodeCompute;
         }
-        _shader = _rd.ShaderCreateFromSpirV(spirv, "nebula_bake");
+        _shader = _rd.ShaderCreateFromSpirV(new RDShaderSpirV { BytecodeCompute = _compiled }, "nebula_bake");
         _pipeline = _rd.ComputePipelineCreate(_shader);
     }
 
