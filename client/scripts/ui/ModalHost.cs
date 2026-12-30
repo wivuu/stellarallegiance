@@ -27,6 +27,9 @@ public static class ModalHost
 
     // Whether some dialog has the screen, so the one behind it must leave the keys alone.
     public static bool AnyOpen(Node context) =>
-        context.GetTree().Root.GetNodeOrNull<CanvasLayer>("ModalLayer") is { } layer
-        && layer.GetChildren().Any(child => !child.IsQueuedForDeletion());
+        SidePanel.Shown
+        || (
+            context.GetTree().Root.GetNodeOrNull<CanvasLayer>("ModalLayer") is { } layer
+            && layer.GetChildren().Any(child => child is not SidePanel && !child.IsQueuedForDeletion())
+        );
 }

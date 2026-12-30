@@ -75,7 +75,12 @@ public partial class ServerLobbyOverlay : Control
     private Control _callsign = null!;
     private LineEdit _name = null!;
 
+    // The two screens of the menu, and which one shows.
     private MatchBrowser _browser = null!;
+    private PilotsView _pilots = null!;
+    private FlatButton _playTab = null!;
+    private FlatButton _pilotsTab = null!;
+    private bool _onPilots;
     private Control _authGate = null!;
 
     // "A newer build exists" nudge — hidden until the startup check (UpdateChecker) finds one.
@@ -145,6 +150,9 @@ public partial class ServerLobbyOverlay : Control
         col.AddChild(_browser);
         _authGate = BuildAuthGate();
         col.AddChild(_authGate);
+        _pilots = new PilotsView { Visible = false };
+        _ = new PilotsLink(_pilots, _cm.LobbyBase);
+        col.AddChild(_pilots);
 
         // Keep the header callsign field in sync when the settings dialog changes the saved
         // pilot name (unsubscribed in _ExitTree — UserPrefs.Changed is static).
@@ -203,8 +211,17 @@ public partial class ServerLobbyOverlay : Control
         bool arrow = key.Keycode is Key.Up or Key.Down;
         if (key.Echo && !arrow)
             return;
-        if (key.Keycode == Key.Escape)
+        if (key.Keycode == Key.Escape && _onPilots)
+            ShowPilots(false);
+        else if (key.Keycode == Key.Escape)
             EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+        else if (key.Keycode is Key.Q or Key.E)
+            ShowPilots(key.Keycode == Key.E);
+        else if (_onPilots)
+        {
+            if (!_pilots.HandleKey(key.Keycode))
+                return;
+        }
         else if (_browser.Visible)
         {
             if (!_browser.HandleKey(key.Keycode))
@@ -228,6 +245,12 @@ public partial class ServerLobbyOverlay : Control
         col.AddChild(bar);
 
         bar.AddChild(UiKit.MakeLabel("Stellar Allegiance", UiKit.TextStyle.Name));
+        bar.AddChild(new Control { CustomMinimumSize = new Vector2(22, 0) });
+        bar.AddChild(new KeyHint("Q"));
+        _playTab = AddTab("Play", () => ShowPilots(false));
+        _pilotsTab = AddTab("Pilots", () => ShowPilots(true));
+        bar.AddChild(new KeyHint("E"));
+        _playTab.Selected = true;
         bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _online = UiKit.MakeLabel("", UiKit.TextStyle.Label);
         bar.AddChild(_online);
@@ -260,6 +283,16 @@ public partial class ServerLobbyOverlay : Control
         _account.TooltipText = "Your account";
         AddButton("Settings", OpenSettings);
 
+        FlatButton AddTab(string text, Action pressed)
+        {
+            var tab = UiKit.MakeButton(text, pressed);
+            tab.TextSize = DesignTokens.NameSize;
+            tab.FocusMode = FocusModeEnum.None;
+            tab.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            bar.AddChild(tab);
+            return tab;
+        }
+
         FlatButton AddButton(string text, Action pressed)
         {
             var button = UiKit.MakeButton(text, pressed);
@@ -267,6 +300,18 @@ public partial class ServerLobbyOverlay : Control
             buttons.AddChild(button);
             return button;
         }
+    }
+
+    private void ShowPilots(bool on)
+    {
+        if (on == _onPilots)
+            return;
+        _onPilots = on;
+        _playTab.Selected = !on;
+        _pilotsTab.Selected = on;
+        RefreshAuthGate();
+        if (on)
+            _pilots.Open();
     }
 
     private void BuildNotices(VBoxContainer col)
@@ -351,8 +396,10 @@ public partial class ServerLobbyOverlay : Control
         var auth = AuthSession.Instance;
         bool signedIn = auth is { IsSignedIn: true };
         bool browse = auth is null || signedIn;
-        _authGate.Visible = !browse;
-        _browser.Visible = browse;
+        _authGate.Visible = !browse && !_onPilots;
+        _browser.Visible = browse && !_onPilots;
+        _pilots.Visible = _onPilots;
+        _pilots.Me = signedIn ? auth!.DisplayName : "";
         _online.Visible = browse;
         _account.Visible = signedIn;
         _callsign.Visible = !signedIn;

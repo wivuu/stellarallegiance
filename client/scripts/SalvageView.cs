@@ -1,5 +1,6 @@
 using Godot;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Ui;
 
 // =====================================================================
 //  SalvageView.cs — CLIENT DROPPED-SALVAGE ITEM VISUAL
@@ -169,15 +170,8 @@ public partial class SalvageView : Node3D
         }
     }
 
-    // The GLB for one item, by kind — each kind's model lives in the directory its def family already
-    // uses, so nothing new has to be authored for missiles/mines/chaff/probes:
-    //   kind 0 (part)     the gun's own WeaponDef      -> assets/parts/<ModelName>.glb
-    //   kind 2 (missiles) the RACK's WeaponDef, which already carries its missile's model
-    //                                                  -> assets/missiles/<ModelName>.glb
-    //   kind 1 (cargo)    the dispenser that fires it  -> assets/{mines,chaff,probes}/<ModelName>.glb
-    //                     no dispenser (the fuel pod)  -> the cargo def's own model in assets/parts/
-    // Anything missing, unauthored or unloadable falls back to the team-tinted puff (ProbeView's
-    // idiom) — expected for guns and fuel until their meshes land.
+    // The GLB for one item: kind 0 is a gun, kind 2 a missile rack, kind 1 supplies. Anything missing, unauthored or unloadable
+    // falls back to the team-tinted puff (ProbeView's idiom).
     private static Node3D LoadHull(byte kind, uint itemId, byte team, DefRegistry defs)
     {
         string? path = ModelPath(kind, itemId, defs);
@@ -191,39 +185,8 @@ public partial class SalvageView : Node3D
         return puff;
     }
 
-    private static string? ModelPath(byte kind, uint itemId, DefRegistry defs)
-    {
-        switch (kind)
-        {
-            case 0:
-            {
-                string? name = defs.GetWeapon(itemId)?.ModelName;
-                return string.IsNullOrEmpty(name) ? null : $"res://assets/parts/{name}.glb";
-            }
-            case 2:
-            {
-                string? name = defs.GetWeapon(itemId)?.ModelName;
-                return string.IsNullOrEmpty(name) ? null : $"res://assets/missiles/{name}.glb";
-            }
-            default:
-            {
-                // A dispenser claims the cargo id for chaff/mine/probe packs; the fuel pod has none
-                // and carries its own model on the cargo def.
-                if (defs.DispenserForCargo(itemId) is { } disp && !string.IsNullOrEmpty(disp.ModelName))
-                {
-                    string dir = disp.Kind switch
-                    {
-                        WeaponKind.Mine => "mines",
-                        WeaponKind.Chaff => "chaff",
-                        _ => "probes",
-                    };
-                    return $"res://assets/{dir}/{disp.ModelName}.glb";
-                }
-                string? name = defs.GetCargoItem(itemId)?.ModelName;
-                return string.IsNullOrEmpty(name) ? null : $"res://assets/parts/{name}.glb";
-            }
-        }
-    }
+    private static string? ModelPath(byte kind, uint itemId, DefRegistry defs) =>
+        kind is 0 or 2 ? PartPicture.OfWeapon(defs.GetWeapon(itemId)) : PartPicture.OfCargo(defs, itemId);
 
     // HUD name, resolved once. A gun is just its name; a stack carries its count.
     private static string LabelFor(byte kind, uint itemId, byte count, DefRegistry defs) =>

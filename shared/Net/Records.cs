@@ -395,6 +395,7 @@ public partial struct TeamStateRecord
     public byte MinerCount;
     public byte MinerCap;
     public byte BuildQueueLimit;
+    public byte MajorStations; // that it holds: a side without one is out, and enough of them win a conquest game
 
     // The team's resolved team-wide stat multipliers (faction base × completed developments): only
     // the NON-NEUTRAL entries (!= 1.0), sorted by attribute byte, exact f32 as the sim stores them —

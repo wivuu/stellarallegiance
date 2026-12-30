@@ -202,6 +202,7 @@ public partial class ConnectLinkModal : Control
         _retry = new FlatButton
         {
             Text = "Retry",
+            Keys = "Enter",
             Variant = ButtonVariant.Primary,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 44),
@@ -209,6 +210,21 @@ public partial class ConnectLinkModal : Control
         _retry.Pressed += OnRetryPressed;
         actions.AddChild(_retry);
         col.AddChild(actions);
+    }
+
+    public override void _UnhandledKeyInput(InputEvent @event)
+    {
+        if (!Visible || ModalHost.AnyOpen(this) || @event is not InputEventKey { Pressed: true, Echo: false } key)
+            return;
+        bool failed = _cm.State is ConnectionManager.ConnState.Failed or ConnectionManager.ConnState.Disconnected;
+        if (failed && key.Keycode is Key.Enter or Key.KpEnter)
+            OnRetryPressed();
+        // Not while reconnecting: Esc is easily pressed in a fight, and leaving gives up the ship.
+        else if ((failed || _cm.State == ConnectionManager.ConnState.Connecting) && key.Keycode == Key.Escape)
+            OnCancelPressed();
+        else
+            return;
+        GetViewport().SetInputAsHandled();
     }
 
     // RETRY on a failed link. A shared-secret rejection re-prompts for the password (seeding it and
@@ -339,6 +355,7 @@ public partial class ConnectLinkModal : Control
                 _cancel.Text = reconnecting ? "Leave server" : "Cancel";
             }
 
+            _cancel.Keys = reconnecting ? "" : "Esc";
             _cancel.Visible = !connected;
             _abandon.Visible = reconnecting;
             _retry.Visible = failed;
@@ -499,7 +516,7 @@ public partial class ConnectLinkModal : Control
                         row.Mark.Text = "✕";
                         row.Mark.AddThemeColorOverride("font_color", DesignTokens.Danger);
                         row.Name.AddThemeColorOverride("font_color", DesignTokens.Danger);
-                        row.Time.Text = "timed out";
+                        row.Time.Text = "failed";
                         row.Time.AddThemeColorOverride("font_color", DesignTokens.Danger);
                         break;
                     default:

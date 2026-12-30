@@ -136,6 +136,7 @@ app.MapOrleansHealth();
 app.MapAuthEndpoints();
 app.MapDevWebLogin();
 app.MapProfileApi();
+app.MapLadderApi();
 app.MapJwks();
 app.MapJoin();
 app.MapMatchApi();

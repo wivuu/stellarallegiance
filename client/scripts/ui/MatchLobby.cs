@@ -45,6 +45,7 @@ public sealed record LobbyInfo
     public string HostName { get; init; } = "";
     public bool MayRename { get; init; } // our own side
     public IReadOnlyList<(string Name, string Value)> Rules { get; init; } = [];
+    public string Fell { get; init; } = ""; // how our last flight ended, if it was badly
     public string Notice { get; init; } = ""; // something the server wants everyone to know
     public bool HasScores { get; init; } // of the last match, for the result screen
 }
@@ -304,7 +305,6 @@ public sealed partial class MatchLobby : MarginContainer
         right.AddThemeConstantOverride("separation", 16);
         foot.AddChild(right);
         _scores = UiKit.MakeButton("Last match", _actions.ShowScores);
-        _scores.Keys = "F5";
         _scores.FocusMode = FocusModeEnum.None;
         _scores.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         right.AddChild(_scores);
@@ -353,6 +353,7 @@ public sealed partial class MatchLobby : MarginContainer
             : info.HostName.Length > 0 ? $"{info.HostName} is the host and picks the map"
             : "";
         _scores.Visible = info.HasScores;
+        _scores.Keys = InputBindings.KeyOf("screen_team");
         _scores.Text = info.Phase == MatchPhase.Active ? "Scores" : "Last match";
         ShowLaunch();
         ShowChannel();
@@ -374,8 +375,11 @@ public sealed partial class MatchLobby : MarginContainer
 
         int blue = Count(0),
             red = Count(1);
+        bool fell = _info is { Phase: MatchPhase.Active, Fell.Length: > 0 };
+        _facts.AddThemeColorOverride("font_color", fell ? DesignTokens.Danger : DesignTokens.Text2);
         _facts.Text =
-            _info.Phase == MatchPhase.Ended ? "Back to the lobby in a moment"
+            fell ? _info.Fell
+            : _info.Phase == MatchPhase.Ended ? "Back to the lobby in a moment"
             : blue + red == 0 ? "Nobody has picked a side"
             : $"{blue} against {red}";
         var (need, mine) = Need(startsIn is not null);
@@ -617,8 +621,8 @@ public sealed partial class MatchLobby : MarginContainer
         // The columns' shares of the width: while waiting, and while there is a match to count.
         private static readonly string[] WaitHeads = ["Pilot", "Ping", "State"];
         private static readonly float[] WaitShares = [57f, 15f, 28f];
-        private static readonly string[] MatchHeads = ["Pilot", "Kills", "Deaths", "Ejected", "Points"];
-        private static readonly float[] MatchShares = [47f, 11f, 14f, 14f, 14f];
+        private static readonly string[] MatchHeads = ["Pilot", "Kills", "Ships lost", "Deaths", "Points"];
+        private static readonly float[] MatchShares = [42f, 11f, 19f, 14f, 14f];
 
         private readonly int _team;
         private readonly ILobbyActions _actions;
@@ -917,7 +921,7 @@ public sealed partial class MatchLobby : MarginContainer
             string ping = pilot.PingMs > 0 ? pilot.PingMs.ToString(CultureInfo.InvariantCulture) : "";
             string[] values = match
                 ? pilot.Score is { } s
-                    ? [Number(s.Kills), Number(s.Deaths), Number(s.Ejects), Number(s.Points)]
+                    ? [Number(s.Kills), Number(s.Ejects), Number(s.Deaths), Number(s.Points)]
                     : ["0", "0", "0", "0"]
                 : [ping, state];
             for (int i = 0; i < values.Length; i++)

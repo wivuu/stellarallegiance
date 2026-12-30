@@ -265,13 +265,108 @@ public static class UserPrefs
         None,
     }
 
+    public static LabelMode DefaultLabels(bool map) => map ? LabelMode.All : LabelMode.Default;
+
+    // Kept beside the file: every marker asks, every frame.
+    private static readonly LabelMode?[] _labels = new LabelMode?[2];
+
     public static LabelMode Labels(bool map) =>
-        map ? GetEnum(MapLabelsKey, LabelMode.All, ViewSection) : GetEnum(FlightLabelsKey, LabelMode.Default, ViewSection);
+        _labels[map ? 1 : 0] ??= GetEnum(map ? MapLabelsKey : FlightLabelsKey, DefaultLabels(map), ViewSection);
 
     public static void SetLabels(bool map, LabelMode mode)
     {
+        _labels[map ? 1 : 0] = mode;
         SetEnum(map ? MapLabelsKey : FlightLabelsKey, mode, ViewSection);
         Save();
+        Changed?.Invoke();
+    }
+
+    // ---- The flight HUD and the chat in it -------------------------------------
+    // The settings' HUD and Chat pages. The label modes above and the gauge ring's size are there too.
+
+    public enum TeamColorPair
+    {
+        BlueRed,
+        BlueOrange,
+        TealPink,
+    }
+
+    public enum ChatSize
+    {
+        Small,
+        Medium,
+        Large,
+    }
+
+    public const float DefaultHudLight = 1f;
+    public const float MinHudLight = 0.3f;
+    public const TeamColorPair DefaultTeamColors = TeamColorPair.BlueRed;
+    public const bool DefaultDamageDirection = true;
+    public const bool DefaultShowConnection = true;
+    public const int DefaultChatLines = 5;
+    public const ChatSize DefaultChatSize = ChatSize.Medium;
+    public const int DefaultChatFade = 5;
+    public const bool DefaultChatTeamOnly = false;
+
+    public static readonly int[] ChatLinesOptions = { 3, 5, 8 };
+    public static readonly int[] ChatFadeOptions = { 5, 10, 20, 0 }; // seconds; 0 = never
+
+    // How bright the marks and gauges are. Text that needs the player (warnings, chat) stays as it is.
+    public static float HudLight =>
+        Mathf.Clamp((float)(double)Cfg.GetValue(ViewSection, "hud_light", (double)DefaultHudLight), MinHudLight, 1f);
+
+    public static void SetHudLight(float v) => SetView("hud_light", Mathf.Clamp(v, MinHudLight, 1f));
+
+    public static TeamColorPair TeamColors => GetEnum("team_colors", DefaultTeamColors, ViewSection);
+
+    public static void SetTeamColors(TeamColorPair pair)
+    {
+        StellarAllegiance.Ui.DesignTokens.UseTeamColors(pair);
+        SetView("team_colors", pair.ToString().ToLowerInvariant());
+    }
+
+    // The arc around the gauges toward a ship that is hitting us.
+    public static bool DamageDirection => (bool)Cfg.GetValue(ViewSection, "damage_direction", DefaultDamageDirection);
+
+    public static void SetDamageDirection(bool v) => SetView("damage_direction", v);
+
+    // Framerate and ping, in the top left corner.
+    public static bool ShowConnection => (bool)Cfg.GetValue(ViewSection, "show_connection", DefaultShowConnection);
+
+    public static void SetShowConnection(bool v) => SetView("show_connection", v);
+
+    public static int ChatLines => (int)Cfg.GetValue(ViewSection, "chat_lines", DefaultChatLines);
+
+    public static void SetChatLines(int v) => SetView("chat_lines", v);
+
+    public static ChatSize ChatText => GetEnum("chat_size", DefaultChatSize, ViewSection);
+
+    public static int ChatTextSize => ChatPixels(ChatText);
+
+    public static int ChatPixels(ChatSize size) =>
+        size switch
+        {
+            ChatSize.Small => 12,
+            ChatSize.Large => 16,
+            _ => 13,
+        };
+
+    public static void SetChatText(ChatSize v) => SetView("chat_size", v.ToString().ToLowerInvariant());
+
+    public static int ChatFade => (int)Cfg.GetValue(ViewSection, "chat_fade", DefaultChatFade);
+
+    public static void SetChatFade(int seconds) => SetView("chat_fade", seconds);
+
+    // Leaves out what the other side and pilots without a side say to all.
+    public static bool ChatTeamOnly => (bool)Cfg.GetValue(ViewSection, "chat_team_only", DefaultChatTeamOnly);
+
+    public static void SetChatTeamOnly(bool v) => SetView("chat_team_only", v);
+
+    private static void SetView(string key, Variant v)
+    {
+        Cfg.SetValue(ViewSection, key, v);
+        Save();
+        Changed?.Invoke();
     }
 
     // ---- Display -------------------------------------------------------------

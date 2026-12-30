@@ -38,11 +38,11 @@ public partial class HudAlerts : Control
 
     public bool OrderShown => _markers.OrderLine() is not null;
 
-    public static void Say(string text, Color? color = null)
+    public static void Say(string text, Color? color = null, double seconds = NoteSec)
     {
         _note = text;
         _noteColor = color ?? DesignTokens.TextHi;
-        _noteUntil = Now + NoteSec;
+        _noteUntil = Now + seconds;
     }
 
     private static double Now => Time.GetTicksMsec() / 1000.0;
@@ -170,7 +170,7 @@ public partial class HudAlerts : Control
         // Over the F3 map as well: a right-click there is one of the ways to start one.
         if (_world.Ships.LocalShip != null)
             DrawRipcord(HudLayout.Countdown(view));
-        if (Now < _noteUntil && !Scoreboard.PostMatchActive)
+        if (Now < _noteUntil && !Scoreboard.Active)
             HudDraw.Text(
                 this,
                 HudLayout.Note(view),

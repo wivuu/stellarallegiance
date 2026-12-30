@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 namespace SimServer.Sim;
 
@@ -135,6 +136,7 @@ public sealed partial class Simulation
         // may be IsPig, so testing IsPod first is what keeps a downed PIG's pod worth KillPod rather
         // than a second KillPig.
         int killer = CreditedKiller(victim, tick);
+        ReportKill(victim, killer, tick);
         if (killer >= 0)
         {
             var ks = PilotStatsFor(killer);
@@ -182,6 +184,24 @@ public sealed partial class Simulation
             // the EJ counter moved even when the points didn't.
             Events.StatsChanged = true;
         }
+    }
+
+    private void ReportKill(ShipSim victim, int killer, uint tick)
+    {
+        bool piloted = victim.OwnerClientId >= 0 && !victim.IsPig;
+        if (!piloted && killer < 0)
+            return;
+        var kill = new KillMessage
+        {
+            Victim = piloted ? victim.OwnerClientId : KillMessage.Nobody,
+            VictimTeam = victim.Team,
+            VictimClass = victim.IsPod ? GameContent.PodClassId : victim.Class,
+            Killer = killer,
+            KillerTeam = killer >= 0 ? TeamOfClient(killer) : Wire.NoTeam,
+        };
+        if (victim.LastHitBy is { } by && tick - by.Tick <= CreditWindowTicks)
+            (kill.KillerTeam, kill.KillerClass) = (by.Team, by.Class);
+        Events.Kills.Add(kill);
     }
 
     // Score a base that just dropped to 0. Called from ApplyBaseDamage on the alive->dead edge and

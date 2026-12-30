@@ -547,6 +547,7 @@ public static class Frames
                 MinerCount = (byte)sim.MinerCount(kv.Key),
                 MinerCap = (byte)world.Mining.MaxMinersPerTeam,
                 BuildQueueLimit = (byte)world.Build.QueueLimit,
+                MajorStations = (byte)sim.MajorStationsOf(kv.Key),
                 Attributes = NonNeutralAttributes(world.TeamAttributes(kv.Key)),
             };
         }

@@ -108,8 +108,8 @@ public partial class RenderWarmup : Node
         _acts.Enqueue(("build sphere", Sphere));
         _acts.Enqueue(("gates", Gates));
         foreach (string model in _models)
-            if (model.Contains("/parts/"))
-                _acts.Enqueue(("picture", () => PartPicture.TakeAhead(model, this)));
+            if (PartPicture.Shows(model))
+                _acts.Enqueue(("picture", () => PartPicture.TakeAhead(model, GetTree())));
         foreach (char symbol in UiFonts.Symbols)
             _acts.Enqueue(("symbol", () => Symbol(symbol)));
 

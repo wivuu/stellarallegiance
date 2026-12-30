@@ -67,6 +67,12 @@ public static class InputNames
     public static readonly StringName ViewFlyby = "view_flyby";
     public static readonly StringName ViewOrbit = "view_orbit";
     public static readonly StringName ViewTrack = "view_track";
+    public static readonly StringName ScreenKeys = "screen_keys";
+    public static readonly StringName ScreenMap = "screen_map";
+    public static readonly StringName ScreenHangar = "screen_hangar";
+    public static readonly StringName ScreenTeam = "screen_team";
+    public static readonly StringName ScreenInvestment = "screen_investment";
+    public static readonly StringName ScreenGame = "screen_game";
     public static readonly StringName ScopeZoomIn = "scope_zoom_in";
     public static readonly StringName ScopeZoomOut = "scope_zoom_out";
 }

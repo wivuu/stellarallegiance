@@ -179,6 +179,8 @@ public sealed partial class Simulation
             s.LastHitByClient = attackerClientId;
             s.LastHitTick = tick;
         }
+        if (attackerShipId != 0 && _ships.TryGetValue(attackerShipId, out var attacker))
+            s.LastHitBy = (attacker.Team, attacker.IsPod ? GameContent.PodClassId : attacker.Class, tick);
         s.Health -= hullDmg;
     }
 
@@ -401,6 +403,9 @@ public sealed partial class Simulation
         // ages out after Scoring.CreditWindowSeconds. Never serialized.
         public int LastHitByClient = -1;
         public uint LastHitTick;
+
+        // The last enemy ship whose damage reached the hull, with or without a pilot. Only the kill lines read it.
+        public (byte Team, byte Class, uint Tick)? LastHitBy;
 
         // What its own pilot is told about being noticed (AwarenessMessage): who has hurt it lately (null = nobody
         // yet; only kept for a player's ship), and its signature as the last vision sweep measured it (0 = no sweep
@@ -1691,7 +1696,7 @@ public sealed partial class Simulation
         Events.BasesChanged = true;
         Phase = PhaseLobby;
         // Winner is deliberately NOT cleared here. It is match RESULT, not match state: the
-        // post-match scoreboard stays up over the lobby (and F5 reopens it there), so the winning
+        // post-match scoreboard stays up over the lobby (and can be reopened there), so the winning
         // side has to survive the Ended -> Lobby flip exactly the way the ledger above does.
         // StartMatch is the only place it resets.
         _matchDirty = false;

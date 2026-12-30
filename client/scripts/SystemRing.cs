@@ -198,6 +198,8 @@ public partial class SystemRing : Control
     private void FindHits(Camera3D cam, Vector2 c)
     {
         _hits.Clear();
+        if (!UserPrefs.DamageDirection)
+            return;
         foreach (var e in _world.Ships.EnemyShips())
         {
             float left = 1f - (float)(_net.SinceHitBy(e.ShipId) / HitArcSec);

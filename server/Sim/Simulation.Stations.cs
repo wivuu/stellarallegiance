@@ -30,7 +30,7 @@ public sealed partial class Simulation
     private bool IsHeadquarters(byte typeId) => BaseDefForType(typeId)?.Headquarters ?? false;
 
     // Stations still standing that keep this side in the match.
-    private int MajorStationsOf(byte team)
+    public int MajorStationsOf(byte team)
     {
         int n = 0;
         for (int i = 0; i < World.Bases.Count; i++)
@@ -262,6 +262,7 @@ public sealed partial class Simulation
     // without a major station is out; in a conquest game a big enough share of all of them wins.
     private void SettleMatch(int baseIndex, byte? loser, uint tick)
     {
+        Events.TeamStateChanged = true; // both sides see how many major stations each holds
         if (Phase != PhaseActive)
             return;
         if (loser is byte team && MajorStationsOf(team) == 0)

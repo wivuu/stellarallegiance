@@ -7,7 +7,8 @@ using Godot;
 // `--ui-do="<step>; <step>; …"` (after `--`) uses the game through real input events, for checking a screen by
 // working it instead of only looking at it. Works headless too, without the shots. The steps:
 //   wait <seconds>        press <text>[#n]   the nth visible button (or row) that says so, from the top left
-//   click <x> <y>         hover <x> <y>      in canvas pixels
+//   click <x> <y>         rclick <x> <y>     hover <x> <y>      in canvas pixels
+//   scroll <notches>      the wheel, down for more than 0, where the mouse was last
 //   key <name>            type <text>        a Godot key name, like Enter, Escape, F5, Q; text goes to the focused field
 //   shot <path>           print <text>       a picture; a line on stdout
 //   quit
@@ -18,6 +19,8 @@ public sealed partial class UiScript : Node
 
     private readonly Queue<string> _steps = new();
     private double _wait = 1; // the first screen has to come up
+    private Vector2 _mouse;
+    private Key _held; // until the next step, as some keys are read by polling
 
     public static void StartIfRequested(Node parent)
     {
@@ -41,6 +44,9 @@ public sealed partial class UiScript : Node
         _wait -= delta;
         if (_wait > 0 || !_steps.TryDequeue(out string? step))
             return;
+        if (_held != Key.None)
+            Input.ParseInputEvent(KeyEvent(_held, 0, false));
+        _held = Key.None;
         _wait = 0.15; // a few frames for the screen to answer
         int space = step.IndexOf(' ');
         string verb = space < 0 ? step : step[..space],
@@ -66,14 +72,23 @@ public sealed partial class UiScript : Node
             case "click":
                 Click(Point(rest));
                 return true;
+            case "rclick":
+                Click(Point(rest), MouseButton.Right);
+                return true;
             case "hover":
                 Move(Point(rest));
+                return true;
+            case "scroll":
+                int notches = int.Parse(rest, CultureInfo.InvariantCulture);
+                for (int i = 0; i < Math.Abs(notches); i++)
+                    Click(_mouse, notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp);
                 return true;
             case "key":
                 var key = OS.FindKeycodeFromString(rest);
                 if (key == Key.None)
                     return false;
-                Press(key, 0);
+                _held = key;
+                Input.ParseInputEvent(KeyEvent(key, 0, true));
                 return true;
             case "type":
                 foreach (var rune in rest.EnumerateRunes())
@@ -119,9 +134,13 @@ public sealed partial class UiScript : Node
             c is Button b ? b.Text == text : c is Label l && l.Text == text && l.GetParent() is not Button;
     }
 
-    private void Move(Vector2 at) => Push(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+    private void Move(Vector2 at)
+    {
+        _mouse = at;
+        Push(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+    }
 
-    private void Click(Vector2 at)
+    private void Click(Vector2 at, MouseButton button = MouseButton.Left)
     {
         Move(at);
         foreach (bool down in new[] { true, false })
@@ -130,8 +149,8 @@ public sealed partial class UiScript : Node
                 {
                     Position = at,
                     GlobalPosition = at,
-                    ButtonIndex = MouseButton.Left,
-                    ButtonMask = down ? MouseButtonMask.Left : 0,
+                    ButtonIndex = button,
+                    ButtonMask = down && button == MouseButton.Left ? MouseButtonMask.Left : 0,
                     Pressed = down,
                 }
             );
@@ -140,16 +159,17 @@ public sealed partial class UiScript : Node
     private void Press(Key key, long unicode)
     {
         foreach (bool down in new[] { true, false })
-            Push(
-                new InputEventKey
-                {
-                    Keycode = key,
-                    PhysicalKeycode = key,
-                    Unicode = unicode,
-                    Pressed = down,
-                }
-            );
+            Push(KeyEvent(key, unicode, down));
     }
+
+    private static InputEventKey KeyEvent(Key key, long unicode, bool down) =>
+        new()
+        {
+            Keycode = key,
+            PhysicalKeycode = key,
+            Unicode = unicode,
+            Pressed = down,
+        };
 
     // Canvas coordinates, so not through Input.ParseInputEvent, which takes window pixels.
     private void Push(InputEvent input) => GetTree().Root.PushInput(input, inLocalCoords: true);

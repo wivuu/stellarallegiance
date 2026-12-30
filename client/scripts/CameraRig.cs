@@ -851,7 +851,7 @@ public partial class CameraRig : Camera3D
                 break;
             case 15:
                 Snap("12-friendly-base");
-                Tap(Key.F6);
+                Tap(Key.Key1);
                 break;
             case 16:
                 Snap("13-target-camera-base");
@@ -880,7 +880,7 @@ public partial class CameraRig : Camera3D
                 break;
             case 22:
                 Snap("19-order");
-                Tap(Key.Slash);
+                Tap(Key.Key2);
                 break;
             case 23:
                 Snap("20-cleared");
