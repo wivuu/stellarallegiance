@@ -575,6 +575,8 @@ brightness follows the sun's `energy`.
   - `client/scripts/ui/StarChart.cs` — `DrawPlanet`, the mark on the chart
 - **Notes:** Planets are not in the depth buffer; anything that asks "is the sun hidden" needs `PlanetsClear` too.
   The order of the random draws in `Settle` and `PlanetLayout` is part of every authored planet.
+  The Shipyard view paints its own picture of them (`Starscape.BackdropOf`): lit by the yard's light, with the largest
+  one at `ShipyardView.ToPlanet`, in the open sky beside the ship.
 - **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe

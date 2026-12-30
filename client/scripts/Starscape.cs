@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
@@ -49,6 +50,7 @@ public partial class Starscape : Node3D
     private float _planetFade = 1f;
     private bool _churning;
     private double _churn;
+    private readonly List<Backdrop> _backdrops = [];
     private double _bakeSeconds; // since the current run of baking began; 0 while idle
 
     // The look last pushed to the shader; null until the first paint. SetSector dedupes on THIS — the
@@ -60,8 +62,10 @@ public partial class Starscape : Node3D
     public Vector3 MainCloudDir { get; private set; } = Vector3.Forward;
 
     // To the planet that looks largest.
-    public Vector3 PlanetDir =>
-        _planetLooks is { Length: > 0 } looks ? looks.MaxBy(l => l.Planet.Closeness).Planet.Dir : Vector3.Forward;
+    public Vector3 PlanetDir => _planetLooks.Length > 0 ? LargestOf(_planetLooks).Dir : Vector3.Forward;
+
+    private static SkyPlanet LargestOf(PlanetLook[] looks) => looks.MaxBy(l => l.Planet.Closeness).Planet;
+
     public bool Settled => (_sky is null || (_sky.FullReady && _fullMix >= 1f)) && _planetFade >= 1f;
 
     public override void _Ready()
@@ -140,6 +144,8 @@ public partial class Starscape : Node3D
         _mat.SetShaderParameter("gas_full", default(Variant));
         _baker.SetFullSize(size);
         TakeOffPlanets();
+        foreach (var backdrop in _backdrops)
+            backdrop.TakeOffPlanets();
         _planetBaker?.SetDetail(PlanetDetailFor(size));
         ShowPlanets(_planetLooks);
     }
@@ -149,6 +155,8 @@ public partial class Starscape : Node3D
         UserPrefs.Changed -= ApplyDetail;
         ShowSky(null);
         TakeOffPlanets();
+        foreach (var backdrop in _backdrops)
+            backdrop.TakeOffPlanets();
         _baker?.Dispose();
         _baker = null;
         _planetBaker?.Dispose();
@@ -250,12 +258,25 @@ public partial class Starscape : Node3D
     {
         private readonly ShaderMaterial _mat;
         private readonly NebulaBaker.Sky? _gas;
+        private readonly Starscape _owner;
+        private readonly PlanetBaker.Picture[] _planets;
         private bool _hasGas;
+        private bool _hasPlanets;
 
-        internal Backdrop(ShaderMaterial mat, NebulaBaker.Sky? gas, Vector3 rotation, Color ambient, Color sunColor)
+        internal Backdrop(
+            Starscape owner,
+            ShaderMaterial mat,
+            NebulaBaker.Sky? gas,
+            PlanetBaker.Picture[] planets,
+            Vector3 rotation,
+            Color ambient,
+            Color sunColor
+        )
         {
-            (_mat, _gas, Rotation, Ambient, SunColor) = (mat, gas, rotation, ambient, sunColor);
+            (_owner, _mat, _gas, _planets) = (owner, mat, gas, planets);
+            (Rotation, Ambient, SunColor) = (rotation, ambient, sunColor);
             Sky = new Sky { SkyMaterial = mat, RadianceSize = Sky.RadianceSizeEnum.Size128 };
+            owner._backdrops.Add(this);
             Tick();
         }
 
@@ -263,10 +284,20 @@ public partial class Starscape : Node3D
         public Vector3 Rotation { get; } // Environment.SkyRotation
         public Color Ambient { get; }
         public Color SunColor { get; }
+        internal bool Churning => _hasPlanets && Array.Exists(_planets, p => p.Layout.Churn > 0f);
 
-        // Every frame while it is shown.
+        // Its planets are painted, or it has none.
+        public bool Ready => _hasPlanets || _planets.Length == 0;
+
+        // Every frame while it is shown or waited for.
         public void Tick()
         {
+            if (!_hasPlanets && _planets.Length > 0 && Array.TrueForAll(_planets, p => p.Ready))
+            {
+                _hasPlanets = true;
+                PaintPlanets(_mat, _planets);
+                _mat.SetShaderParameter("planet_fade", 1f);
+            }
             if (_hasGas || _gas is not { LowReady: true })
                 return;
             _hasGas = true;
@@ -274,15 +305,26 @@ public partial class Starscape : Node3D
             _mat.SetShaderParameter("gas_fade", 1f);
         }
 
+        // Their textures are about to go. Tick puts the planets back once they are painted again.
+        internal void TakeOffPlanets()
+        {
+            _hasPlanets = false;
+            WipePlanets(_mat);
+        }
+
         public void Dispose()
         {
+            if (!_owner._backdrops.Remove(this))
+                return;
+            PlanetBaker.LetGo(_planets);
             Sky.Dispose();
             _mat.Dispose();
         }
     }
 
-    // `toSun` is where that viewport has its light, `toCloud` where the sector's main cloud should be seen.
-    public Backdrop BackdropOf(uint sectorId, SectorEnv? env, Vector3 toSun, Vector3 toCloud)
+    // `toSun` is where that viewport has its light, `toCloud` where the sector's main cloud should be seen, `toPlanet`
+    // where its largest planet should.
+    public Backdrop BackdropOf(uint sectorId, SectorEnv? env, Vector3 toSun, Vector3 toCloud, Vector3 toPlanet)
     {
         var paint = Resolve(sectorId, env);
         var gas = _baker?.Find(paint.Look);
@@ -299,7 +341,36 @@ public partial class Starscape : Node3D
         var glow = Sun.EmissionColorFor(sun);
         mat.SetShaderParameter("sun_glow_color", new Color(glow.R * 0.5f, glow.G * 0.5f, glow.B * 0.5f));
         PaintStars(mat, paint.Look, layout);
-        return new Backdrop(mat, gas, turned.GetEuler(), AmbientOf(paint.Look), sun);
+        var back = turned.Transposed();
+        var pictures = _planetBaker?.Hold(Moved(PlanetLooksOf(env), back * toSun, back * toPlanet)) ?? [];
+        return new Backdrop(this, mat, gas, pictures, turned.GetEuler(), AmbientOf(paint.Look), sun);
+    }
+
+    // The planets of a sector as they look with the largest one at `toPlanet` and the sun at `toSun`. The others keep
+    // their places around it as the sun sees them, and with that the shadows they cast on each other.
+    private static PlanetLook[] Moved(PlanetLook[] looks, Vector3 toSun, Vector3 toPlanet)
+    {
+        if (looks.Length == 0)
+            return [];
+        var main = LargestOf(looks);
+        var turn = Facing(toSun, toPlanet) * Facing(looks[0].SunDir, main.Dir).Transposed();
+        var moved = Array.ConvertAll(looks, look =>
+        {
+            var beside = look.Planet.Dir * look.Planet.Distance - main.Dir * main.Distance;
+            var at = toPlanet * main.Distance + turn * beside;
+            return look.Planet with { Dir = at.Normalized(), Distance = at.Length() };
+        });
+        moved = Array.FindAll(moved, p => p.Closeness <= Planets.MaxCloseness); // not one that came too near
+        return Array.ConvertAll(moved, p => new PlanetLook(p, toSun, looks[0].SunColor, looks[0].Sunlight).ShadedBy(moved));
+
+        static Basis Facing(Vector3 sun, Vector3 other)
+        {
+            var across = sun.Cross(other);
+            if (across.LengthSquared() < 1e-6f) // in line with the sun: any turn will do
+                across = sun.Cross(Mathf.Abs(sun.Y) < 0.9f ? Vector3.Up : Vector3.Right);
+            across = across.Normalized();
+            return new Basis(sun, across, sun.Cross(across));
+        }
     }
 
     // A sector's row arrived: bake its sky before anyone flies there.
@@ -393,42 +464,52 @@ public partial class Starscape : Node3D
 
     private void PutUpPlanets(float fade)
     {
+        PaintPlanets(_mat, _planets);
+        _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
+        _churning = Array.Exists(_planets, p => p.Layout.Churn > 0f);
+    }
+
+    private static void PaintPlanets(ShaderMaterial mat, PlanetBaker.Picture[] planets)
+    {
         const int Storms = PlanetLayout.MovingStorms;
         var right = new Vector4[Planets.MaxPerSector];
         var up = new Vector4[Planets.MaxPerSector];
         var fwd = new Vector4[Planets.MaxPerSector];
         var pole = new Vector4[Planets.MaxPerSector];
         var storm = new Vector4[Planets.MaxPerSector * Storms];
-        for (int i = 0; i < _planets.Length; i++)
+        for (int i = 0; i < planets.Length; i++)
         {
-            var layout = _planets[i].Layout;
+            var layout = planets[i].Layout;
             right[i] = With(layout.Right, layout.Extent);
             up[i] = With(layout.Up, layout.Distance);
             fwd[i] = With(layout.Fwd, layout.Churn);
             pole[i] = With(layout.Pole, layout.Glare);
             Array.Copy(layout.Storm, 0, storm, i * Storms, Storms);
-            _mat.SetShaderParameter(PlanetTexture[i], _planets[i].Texture);
+            mat.SetShaderParameter(PlanetTexture[i], planets[i].Texture);
         }
-        _mat.SetShaderParameter("planet_right", right);
-        _mat.SetShaderParameter("planet_up", up);
-        _mat.SetShaderParameter("planet_fwd", fwd);
-        _mat.SetShaderParameter("planet_pole", pole);
-        _mat.SetShaderParameter("planet_storm", storm);
-        _mat.SetShaderParameter("planet_n", _planets.Length);
-        _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
-        _churning = Array.Exists(_planets, p => p.Layout.Churn > 0f);
+        mat.SetShaderParameter("planet_right", right);
+        mat.SetShaderParameter("planet_up", up);
+        mat.SetShaderParameter("planet_fwd", fwd);
+        mat.SetShaderParameter("planet_pole", pole);
+        mat.SetShaderParameter("planet_storm", storm);
+        mat.SetShaderParameter("planet_n", planets.Length);
 
         static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
     }
 
     private void TakeOffPlanets()
     {
-        _mat.SetShaderParameter("planet_n", 0);
-        foreach (var name in PlanetTexture)
-            _mat.SetShaderParameter(name, default(Variant));
+        WipePlanets(_mat);
         _planets = [];
         _planetFade = 1f; // nothing to wait for
         _churning = false;
+    }
+
+    private static void WipePlanets(ShaderMaterial mat)
+    {
+        mat.SetShaderParameter("planet_n", 0);
+        foreach (var name in PlanetTexture)
+            mat.SetShaderParameter(name, default(Variant));
     }
 
     private void TickPlanets(double delta)
@@ -442,7 +523,7 @@ public partial class Starscape : Node3D
             else
                 _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
         }
-        if (_churning)
+        if (_churning || _backdrops.Exists(b => b.Churning))
         {
             _churn = (_churn + delta / ChurnSeconds) % 1.0;
             RenderingServer.GlobalShaderParameterSet(ChurnParam, (float)_churn);

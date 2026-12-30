@@ -25,7 +25,8 @@ public sealed class PlanetBaker
         public required PlanetLayout Layout;
         public readonly Texture2Drd Texture = new();
         internal bool Wanted; // belongs to the current world
-        internal bool Shown;
+        internal bool Shown; // in the sector's own sky
+        internal int Held; // by how many other viewports
         internal long LastShown;
         internal int Size; // 0 = no texture at the moment
         internal int NextTile;
@@ -34,6 +35,7 @@ public sealed class PlanetBaker
         internal Rid Set;
 
         internal int Tiles => Size / TileSize * (Size / TileSize);
+        internal bool InUse => Shown || Held > 0;
         internal long Bytes => Size * (long)Size * 8;
         public bool Ready => Size > 0 && NextTile >= Tiles;
     }
@@ -73,7 +75,7 @@ public sealed class PlanetBaker
     {
         foreach (var picture in _pictures)
             picture.Wanted = false;
-        _pictures.RemoveAll(p => p.Size == 0 && !p.Shown);
+        _pictures.RemoveAll(p => p.Size == 0 && !p.InUse);
     }
 
     public void Want(in PlanetLook look)
@@ -99,7 +101,24 @@ public sealed class PlanetBaker
         return shown;
     }
 
-    // Change how sharp planets are. The caller must have taken them off its material.
+    // The same for a viewport beside the sector's own sky, until it lets go of them.
+    public Picture[] Hold(PlanetLook[] looks)
+    {
+        if (!Available)
+            return [];
+        var held = Array.ConvertAll(looks, look => FindOrAdd(look));
+        foreach (var picture in held)
+            picture.Held++;
+        return held;
+    }
+
+    public static void LetGo(Picture[] pictures)
+    {
+        foreach (var picture in pictures)
+            picture.Held--;
+    }
+
+    // Change how sharp planets are. The caller must have taken them off every material.
     public void SetDetail(float texelsPerRadian)
     {
         if (texelsPerRadian == _texelsPerRadian)
@@ -115,7 +134,7 @@ public sealed class PlanetBaker
             return;
         if (picture.Size == 0)
             CreateTexture(picture);
-        Bake(picture, picture.Shown ? UrgentTilesPerFrame : TilesPerFrame);
+        Bake(picture, picture.InUse ? UrgentTilesPerFrame : TilesPerFrame);
     }
 
     public void Dispose()
@@ -133,7 +152,7 @@ public sealed class PlanetBaker
     private Picture? NextJob()
     {
         foreach (var picture in _pictures)
-            if (picture.Shown && !picture.Ready)
+            if (picture.InUse && !picture.Ready)
                 return picture;
         // The rest only while there is room, or an old world's planet to replace: evicting one of this map's planets
         // for another would never end.
@@ -150,7 +169,7 @@ public sealed class PlanetBaker
     }
 
     private bool HasRoomFor(Picture picture) =>
-        _pictures.Where(p => p.Wanted || p.Shown).Sum(p => p.Bytes) + BytesOf(picture) <= MemoryLimit;
+        _pictures.Where(p => p.Wanted || p.InUse).Sum(p => p.Bytes) + BytesOf(picture) <= MemoryLimit;
 
     private Picture FindOrAdd(in PlanetLook look)
     {
@@ -167,7 +186,7 @@ public sealed class PlanetBaker
         long needed = BytesOf(picture);
         while (
             _pictures.Sum(p => p.Bytes) + needed > MemoryLimit
-            && _pictures.Where(p => p.Size > 0 && !p.Shown).OrderBy(p => p.Wanted).ThenBy(p => p.LastShown).FirstOrDefault()
+            && _pictures.Where(p => p.Size > 0 && !p.InUse).OrderBy(p => p.Wanted).ThenBy(p => p.LastShown).FirstOrDefault()
                 is { } old
         )
         {
