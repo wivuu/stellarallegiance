@@ -497,6 +497,14 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         return _friendlyScratch;
     }
 
+    // The same in every sector, for picking the whole team on the F3 map.
+    public IEnumerable<RemoteShip> Teammates()
+    {
+        foreach (var node in _nodes.Values)
+            if (node is RemoteShip rs && rs.Team == _player.MarkerTeam)
+                yield return rs;
+    }
+
     // A live friendly ship by id, IGNORING the view-sector visibility filter — the F3 map keeps units
     // selected while the commander views OTHER sectors. Null once despawned.
     public RemoteShip? FriendlyShipById(ulong shipId) =>

@@ -60,55 +60,6 @@ public static class UiKit
         return b;
     }
 
-    // "<label>  ====slider====  NN%" — writes through onChanged live; the optional
-    // readout shows the value as a percentage of its range (matching the spec), or via a
-    // custom formatter when one is supplied (e.g. "1.25×" for a multiplier). A null label leaves the
-    // title to the caller's own layout (the settings VIDEO tab's label column).
-    public static HBoxContainer MakeSliderRow(
-        string? label,
-        double min,
-        double max,
-        double step,
-        double value,
-        Action<double>? onChanged,
-        bool readout = true,
-        Func<double, string>? format = null
-    )
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        if (label != null)
-            row.AddChild(MakeLabel(label, TextStyle.Label).With(l => l.CustomMinimumSize = new Vector2(80, 0)));
-
-        var slider = new HSlider
-        {
-            MinValue = min,
-            MaxValue = max,
-            Step = step,
-            Value = value,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(240, 0),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        };
-        row.AddChild(slider);
-
-        Label? pct = null;
-        if (readout)
-        {
-            pct = MakeLabel(format?.Invoke(value) ?? Percent(value, min, max), TextStyle.Data);
-            pct.CustomMinimumSize = new Vector2(46, 0);
-            pct.HorizontalAlignment = HorizontalAlignment.Right;
-            row.AddChild(pct);
-        }
-        slider.ValueChanged += v =>
-        {
-            onChanged?.Invoke(v);
-            if (pct != null)
-                pct.Text = format?.Invoke(v) ?? Percent(v, min, max);
-        };
-        return row;
-    }
-
     public static CheckBox MakeCheckbox(string label, bool on, Action<bool>? onToggled)
     {
         var c = new CheckBox { Text = label, ButtonPressed = on };
@@ -160,16 +111,10 @@ public static class UiKit
         )
             b.AddThemeColorOverride(c, Colors.Transparent);
     }
-
-    private static string Percent(double v, double min, double max)
-    {
-        double f = max > min ? (v - min) / (max - min) : 0;
-        return $"{Mathf.RoundToInt((float)(f * 100))}%";
-    }
 }
 
 // UiKit.MakeSegmented's row. Select restyles the buttons and fires OnSelect exactly as a click does
-// (minus the click sound), so code can drive it too: the settings dialog's RESTORE DEFAULTS.
+// (minus the click sound), so code can drive it too: the hangar's pages turn with a key.
 public partial class SegmentedRow : HBoxContainer
 {
     public readonly System.Collections.Generic.List<FlatButton> Buttons = new();
@@ -180,5 +125,16 @@ public partial class SegmentedRow : HBoxContainer
         for (int j = 0; j < Buttons.Count; j++)
             Buttons[j].Selected = j == idx;
         OnSelect?.Invoke(idx);
+    }
+}
+
+// To adjust a control in the same line that makes it.
+public static class UiControlExt
+{
+    public static T With<T>(this T node, Action<T> configure)
+        where T : Node
+    {
+        configure(node);
+        return node;
     }
 }

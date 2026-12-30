@@ -21,9 +21,6 @@ components**; never hardcode colors, fonts, or sizes inline.
 - **A 3D scene is only a backdrop,** dimmed enough for the text on it.
 - Every screen fits **1600×900**.
 
-The hangar, Build, Research, the scoreboard and Settings have the colors and type of this look, but still their old
-layout. Issue #180 has what is left.
-
 ## Foundations
 
 ### Palette (`DesignTokens`)
@@ -109,23 +106,40 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   scale. Each sector has its size, its sky's tint, its dust as hatching and its asteroids as dots, and the gates are
   where they lead. A home sector has a second ring in its team's color. **Where in it the garrison stands is secret** and
   isn't sent before a match. Feed it a `ChartMap` (from a listing, the map catalog or the running match).
-- **Controls** (`UiKit`) — `MakeSliderRow`, `MakeCheckbox`, `MakeSegmented`. `MakeSegmented` returns a `SegmentedRow`
-  whose `Select(idx)` drives it from code (restyle + callback, no click sound), e.g. the settings' "Restore defaults".
-- **KeybindRow** — a rebindable-control row (action label + binding button that captures a new
-  key/mouse/gamepad event) for the settings CONTROLS tab; reads/writes via `InputBindings`.
+- **Controls** (`UiKit`) — `MakeCheckbox` and `MakeSegmented`, whose `SegmentedRow` the hangar's pages are: `Select(idx)`
+  drives it from code (restyle + callback, no click sound).
+- **Panels over the game** — derive from `SidePanel`: text on a soft dark fade that slides in from the left or the right
+  while the game runs on. One at a time; its own key or Esc closes it. The mouse is free while it is open and the ship
+  keeps answering the keyboard; a click on the game takes the mouse back to flying and leaves the panel up. Investment
+  and the pilots come from the right, the state of the game, the Esc menu and the key card from the left.
+- **Settings** (`SettingsDialog`) — the whole screen: pages at the left (Q and E turn them), a row per setting
+  (`SettingRow`: `StepRow` for one of a few values, `RangeRow` for a scale), and at the right a sample of the flight HUD and
+  the chat that follows every change (`HudPreview`). A change counts at once and each row remembers what it was, so Cancel
+  can put it back. A new setting is one more row, with what it does as a note under its name.
+- **Key card** (`KeyCard`, F1) — the keyboard with what each key does, then the mouse, the command map and the gamepad. Drawn
+  from `InputBindings`: a new action needs its `Short` word there, a key that can't be changed a line in `Fixed`.
+- **KeybindRow** — one control and its keys in the settings' key list; a click on the keys makes it listen for a new one.
+  Reads and writes through `InputBindings`.
 - **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
   `InsetWell`, `LineDivider`.
-- **Data & feedback** — `SegmentedBar`, `StatusPill` (optional pulse), `AlertBox`, `StatReadout`.
+- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout`, `TeamBar` (one figure of both sides over a
+  line shared out between them, with a mark where a side has won).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
-- **Game elements** — `LoadoutSlot` (also the hangar's EQUIPMENT rows — one per shield/afterburner/
-  cloak slot the hull actually has, tagged `E1, Shield` / `E2, Afterburner` / `E3, Cloak`, the
-  part's name or `Empty` plus a stat line; hidden — not greyed — when the hull has no
-  slot of that kind at all; `Configure`'s `model` puts a `PartPicture` at the card's right), `PartPicture`
-  (a still picture of a part's 3D model, photographed once and kept), `GunnerStrip`
-  (plain text at the top right that a crew gunner sees while riding a captain's turret station: whose ship, which
-  turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery).
-- **Hangar backdrop** — on the HANGAR tab the 3D room (`LoadoutPreview`) fills the screen behind the bars
+- **Hangar** (`ShipLoadout`) — four pages on one frame, Q and E turn them. **Hangar:** the ships at the right (`ShipRow`, the
+  number keys pick), the picked one in the room with its statistics under it. **Loadout:** its slots left and right, and
+  along the bottom the picked slot with all that fits there (`PartRow`, `CargoRow`); the statistics (`StatLine`) compare the
+  part under the mouse with the one that is in. What a side can't have yet is left out, not greyed. **Build** and
+  **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
+  teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
+- **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
+  what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view
+  (`InvestmentPanel`). `Investments` reads what there is from the game. Each entry shows what kind of thing it is
+  (`InvestmentLook`): the model of the ship, part or base it brings, and an icon for what has none, like a better yield.
+- **Pictures of parts** (`PartPicture`) — a still picture of a 3D model, photographed once and kept.
+- **Gunner strip** (`GunnerStrip`) — plain text at the top right that a crew gunner sees while riding a captain's turret
+  station: whose ship, which turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery.
+- **Hangar backdrop** — on the Hangar and Loadout pages the 3D room (`LoadoutPreview`) fills the screen behind the bars
   and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
   column clear, where the ship is; it finds that gap by itself. Text over the clear part uses `Text2` or
   brighter. While the room
@@ -202,20 +216,18 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   hangar's arsenal previews an equipped cloak the same way: `LoadoutPreview.SetCloakPreview(maxLevel,
   tint)` oscillates the shimmer between visible and the part's own `MaxCloaking` while its row is
   selected.
-- **Crew / turret stations** — `TurretStationRow` (a captain's "Turret stations" row: seat, manned or open, gun,
-  gunner; selectable into the arsenal frame), `CrewManifestRow` (a gunner's read-only row: seat and gun, and who has it
-  or that it is open), and `CrewCard` (the CommandSidebar's crewed ships: the hull, how many seats are manned or that
-  it is in flight, one row per station with its join or leave tag). Station state is always server-owned (`CrewStore`);
-  these never paint an optimistic seat.
-- **Roster primitives** (`RosterCells`) — the small builders that both Scoreboard modes are made of: `Mono`/`Lbl` cells,
-  `Cell` (proportional column width), `Badge`, `RowPanel` (a line below, faction tint and bar for "me"),
-  `HeaderPanel`, `TabStyle`, … The header and its rows must be passed the SAME column ratios or the columns won't line
-  up. The `.With(…)` fluent helper (`UiControlExt`) lives there too. New lists use `ListRow`.
-- **Scoreboard** — the two-mode match board (`Scoreboard`): a centred live board over
-  the running sector (F5, read-only, `MouseFilter.Ignore` everywhere and it never touches
-  `Input.MouseMode`), and a full-screen result screen with sortable columns, team-filter
-  cards, the team-summary comparison bars and the Top Gun `AlertBox`. `--ui-open=scoreboard-live` /
-  `--ui-open=scoreboard-post` raises a mode for a `--ui-shot` capture of the live game UI.
+- **During a match** (`MatchFeed`) — at the top right, only when something happens and only for a few seconds: a line for
+  each pilot shot down, and the score with the clock when the score changes. Who shot us down is said under the gauge ring,
+  and again in the match lobby where we land. The score is never up all the time (the user's choice).
+- **Pilots of the match** (`TeamPanel`, F6) — both sides' pilots with their figures, and what they fly and where as far as we
+  can see it; wide, or small enough to fly beside. **State of the game** (`GameStatePanel`, `/`): how far each side is from
+  winning. **Result** (`Scoreboard`): the finished match over the whole screen, reopened with F6 in the lobby.
+- **Command map** (`SectorOverview`, F3) — the sector on a pale grid, ships on stems in their side's color. `MapReadout` at
+  the left edge has our ship and our target, as the gauge ring makes way for the map. `OrderBar` at the bottom says who gets
+  the next order and what a right-click under the mouse would tell them, or why it can't (`MapWords`, the same refusals as
+  the server's), and picks ships that are hard to click.
+- **Pilots** (`PilotsView`) — the main menu's second screen (Q and E switch): the ladder with search and sorting, and the
+  record of the picked pilot with the last five matches. `PilotsLink` gets it from the public lobby.
 - **Find a match** (`MatchBrowser`) — the public list on the left (search, three filters, sortable columns), the picked
   game's star chart, rules and pilots on the right. The arrow keys move the choice, Enter joins, J joins the best one, C
   connects to an address.

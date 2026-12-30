@@ -146,7 +146,7 @@ public partial class Simulation
                     // Research-at-base rule: a non-upgrade development may only be started at a base whose
                     // FAMILY (home base type + its upgrade tiers) matches the base family that unlocks it —
                     // guns/missiles at the Supremacy, starter lines at the Garrison. Mirrors the client
-                    // ResearchTab family filter so the UI never offers a dev the server would reject.
+                    // Investments view so the UI never offers a dev the server would reject.
                     byte hostType = World.Bases[baseIdx].BaseTypeId;
                     byte want = HomeBaseFamilyRoot(dev);
                     if (FamilyRoot(hostType) != want)
@@ -317,7 +317,7 @@ public partial class Simulation
         return res;
     }
 
-    // ---- research-at-base family maps (mirrors client ResearchTab home-base derivation) -----------
+    // ---- research-at-base family maps (the client works them out in Investments.cs too) -----------
     // A base FAMILY is a root base type plus every tier reachable through its SuccessorBaseTypeId chain
     // (Garrison ↔ Garrison Str, Supremacy ↔ Adv Supremacy, …). Built once — content is immutable after
     // load (same lazy-cache pattern as _baseDefByType).

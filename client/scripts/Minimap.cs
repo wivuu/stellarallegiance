@@ -20,8 +20,8 @@ public partial class Minimap : Control
 
     private static readonly Color EdgeColor = new(DesignTokens.TextHi, 0.35f); // quiet aleph link
     private static readonly Color FrontEdge = DesignTokens.Warn; // link touching a contested sector
-    private static readonly Color Team0 = DesignTokens.Faction0;
-    private static readonly Color Team1 = DesignTokens.Faction1;
+    private static Color Team0 => DesignTokens.Faction0;
+    private static Color Team1 => DesignTokens.Faction1;
     private static readonly Color Disputed = DesignTokens.Warn; // held by both teams (contested)
     private static readonly Color Neutral = DesignTokens.Text2;
     private static readonly Color HaloColor = DesignTokens.TextHi; // current-sector ring

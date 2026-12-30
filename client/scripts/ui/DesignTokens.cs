@@ -50,14 +50,36 @@ public static class DesignTokens
 
     // ---- Teams ---------------------------------------------------------------
     // Marks, blips and trails. Names use the paler FactionText, which reads as text.
-    public static readonly Color Faction0 = new(0.30f, 0.55f, 1.00f); // BLUE
-    public static readonly Color Faction1 = new(1.00f, 0.40f, 0.34f); // RED
-    public static readonly Color FactionText0 = Color.FromHtml("A9C6EC");
-    public static readonly Color FactionText1 = Color.FromHtml("F0B0A1");
+    // Blue and red unless the player picked other ones (settings, HUD): for the marks out there, and lighter for names.
+    private static (Color Mark0, Color Mark1, Color Text0, Color Text1) _sides = Sides(UserPrefs.TeamColors);
+
+    public static Color Faction0 => _sides.Mark0;
+    public static Color Faction1 => _sides.Mark1;
+    public static Color FactionText0 => _sides.Text0;
+    public static Color FactionText1 => _sides.Text1;
 
     public static Color Faction(int team) => team == 0 ? Faction0 : Faction1;
 
     public static Color FactionText(int team) => team == 0 ? FactionText0 : FactionText1;
+
+    public static void UseTeamColors(UserPrefs.TeamColorPair pair) => _sides = Sides(pair);
+
+    private static (Color, Color, Color, Color) Sides(UserPrefs.TeamColorPair pair)
+    {
+        var blue = new Color(0.30f, 0.55f, 1.00f);
+        var paleBlue = Color.FromHtml("A9C6EC");
+        return pair switch
+        {
+            UserPrefs.TeamColorPair.BlueOrange => (blue, new Color(1.00f, 0.58f, 0.16f), paleBlue, Color.FromHtml("F2BE8C")),
+            UserPrefs.TeamColorPair.TealPink => (
+                new Color(0.22f, 0.80f, 0.68f),
+                new Color(1.00f, 0.42f, 0.74f),
+                Color.FromHtml("98DCCD"),
+                Color.FromHtml("EFAFD2")
+            ),
+            _ => (blue, new Color(1.00f, 0.40f, 0.34f), paleBlue, Color.FromHtml("F0B0A1")),
+        };
+    }
 
     // ---- Type scale (px), of the menus. HudDraw has the flight HUD's ----------
     public const int DisplaySize = 40; // the one large name on a screen

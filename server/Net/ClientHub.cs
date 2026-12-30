@@ -649,7 +649,7 @@ public sealed partial class ClientHub
         // A Welcome REBUILDS the client's world (ApplyWelcome -> WorldRenderer.Reset), and that
         // wipes its scoreboard ledger — so re-seeding the board is part of what a Welcome means.
         // Every re-Welcome site (join, team change, reclaim, match start, the fog re-sync on a phase
-        // flip) would otherwise blank the F5 board, and in the lobby NOTHING re-sends it: the ledger
+        // flip) would otherwise blank the board, and in the lobby NOTHING re-sends it: the ledger
         // only broadcasts on change, and a finished match's ledger never changes again. The cached
         // frame is immutable and the reference read is atomic, so this is safe off the sim thread;
         // callers that just mutated the ledger rebuild the cache (BroadcastMatchStats) FIRST.
@@ -856,7 +856,7 @@ public sealed partial class ClientHub
                     // A standing Server Notice ("this server wants to restart for an update") reaches a
                     // late joiner too, once the lobby it is shown in has its state.
                     SendStandingNotice(client);
-                    // SendWelcome above already handed this joiner the cached board (mid-match F5 has
+                    // SendWelcome above already handed this joiner the cached board (mid-match it has
                     // to work the moment they're in; in the lobby the previous match's board is still
                     // readable). Ask the SIM thread to rebuild next tick so the joiner's own zero row
                     // reaches everyone — BroadcastLobby just folded them into the name/team memo.
@@ -1866,6 +1866,13 @@ public sealed partial class ClientHub
                 string what = _sim.BaseTypeName(site.BaseTypeId);
                 SystemAll(to, $"{who} captured {_teamNames[from]}'s {what} in {_sim.World.SectorName(site.SectorId)}.");
             }
+
+        foreach (var kill in _sim.Events.Kills)
+        {
+            var frame = OutFrame.Whole(kill.ToBytes());
+            foreach (var c in _clients.Values)
+                c.Out.SendReliable(frame);
+        }
 
         // Ahead of this tick's snapshots, whose Ended phase opens the results.
         if (_sim.Events.MatchDecided is var (decider, destroyed, conquest))

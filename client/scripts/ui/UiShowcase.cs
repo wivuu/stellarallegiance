@@ -46,11 +46,11 @@ public partial class UiShowcase : Control
         Lists(col);
         DataAndFeedback(col);
         GameElements(col);
-        Research(col);
-        Build(col);
+        Investing(col);
+        CommandMap(col);
         Modals(col);
         Backgrounds(col);
-        ScoreboardStates(col);
+        Results(col);
 
         MaybeCaptureAndQuit();
     }
@@ -88,7 +88,13 @@ public partial class UiShowcase : Control
             if (openModal == "settings")
                 SettingsDialog.Open(this);
             else if (openModal == "controls")
-                SettingsDialog.Open(this, 2); // CONTROLS tab — for verifying the rebind list
+                SettingsDialog.Open(this, SettingsDialog.Page.Controls);
+            else if (openModal == "keys")
+                KeyCard.Toggle(this);
+            else if (openModal == "settings-hud")
+                SettingsDialog.Open(this, SettingsDialog.Page.Hud);
+            else if (openModal == "settings-chat")
+                SettingsDialog.Open(this, SettingsDialog.Page.Chat);
             else if (openModal == "escape")
                 EscapeMenu.Open(this, EscapeMenu.Context.Browser);
             else if (openModal == "password")
@@ -101,13 +107,15 @@ public partial class UiShowcase : Control
                 AccountDialog.Open(this);
             else if (openModal == "browser")
                 OpenBrowser(this);
+            else if (openModal == "pilots")
+                OpenPilots(this);
             else if (openModal == "maps")
                 OpenMaps(this);
             else if (openModal is "lobby" or "lobby-live")
                 OpenLobby(this, live: openModal == "lobby-live");
             else if (openModal == "connect")
                 DirectConnectDialog.Open(this, (_, _) => { });
-            var shotTimer = GetTree().CreateTimer(0.2);
+            var shotTimer = GetTree().CreateTimer(0.7); // past a panel sliding in
             shotTimer.Timeout += () =>
             {
                 Image img = GetViewport().GetTexture().GetImage();
@@ -272,10 +280,10 @@ public partial class UiShowcase : Control
         picks.AddChild(v1);
         row.AddChild(picks);
 
-        var values = new SectionPanel { Title = "Values", CustomMinimumSize = new Vector2(400, 0) };
+        var values = new SectionPanel { Title = "Values", CustomMinimumSize = new Vector2(460, 0) };
         var v2 = Column(14);
-        v2.AddChild(UiKit.MakeSliderRow("Music", 0, 1, 0.01, 0.72, null));
-        v2.AddChild(UiKit.MakeSliderRow("Mouse", 0.1, 3.0, 0.05, 1.0, null, true, v => $"{v:0.00}×"));
+        v2.AddChild(new RangeRow("Engines", "", (0f, 1f, 0.01f), () => 0.72f, _ => { }, 1f, v => $"{v:P0}"));
+        v2.AddChild(StepRow.Toggle("Invert Y-axis", "Mouse pitch", () => false, _ => { }, false));
         v2.AddChild(UiKit.MakeCheckbox("Show locked", true, null));
         v2.AddChild(UiKit.MakeCheckbox("Show finished", false, null));
         values.AddChild(v2);
@@ -285,14 +293,14 @@ public partial class UiShowcase : Control
         var v3 = Column(12);
         v3.AddChild(new SearchField { Hint = "Search games, maps or pilots" });
         v3.AddChild(new LineEdit { Text = "Lark" });
-        v3.AddChild(new KeybindRow { ActionId = "fire_primary", Display = "Fire guns" });
-        var armed = new KeybindRow { ActionId = "afterburner", Display = "Afterburner" };
+        v3.AddChild(new KeybindRow(InputBindings.All.First(a => a.Id == "fire_primary"), null));
+        var armed = new KeybindRow(InputBindings.All.First(a => a.Id == "afterburner"), null);
         v3.AddChild(armed);
         fields.AddChild(v3);
         row.AddChild(fields);
 
         s.AddChild(row);
-        armed.SetCapturing(true); // waiting for a key
+        armed.Listen(true); // waiting for a key
     }
 
     private static void Lists(VBoxContainer parent)
@@ -374,9 +382,6 @@ public partial class UiShowcase : Control
             statRow.AddChild(stat);
         }
         scol.AddChild(statRow);
-        var hull = new SegmentedBar { Segments = 10, Fill = DesignTokens.GaugeArmor };
-        hull.Set(8);
-        scol.AddChild(hull);
         stats.AddChild(scol);
         row.AddChild(stats);
 
@@ -505,40 +510,42 @@ public partial class UiShowcase : Control
         mapRow.AddChild(small);
         s.AddChild(mapRow);
 
-        // Docked-screen ship-class card strip: normal / selected / tech-locked / unaffordable states.
-        s.AddChild(UiKit.MakeLabel("Docked screen, ship class strip", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var cardRow = new HBoxContainer();
-        cardRow.AddThemeConstantOverride("separation", 10);
-        var c1 = new ShipLoadout.ShipCard();
-        c1.Configure("◆", "Interceptor", "Strike, 120 credits");
-        var c2 = new ShipLoadout.ShipCard { Selected = true };
-        c2.Configure("▲", "Fighter", "Line, 180 credits");
-        var c3 = new ShipLoadout.ShipCard();
-        c3.Configure("⬟", "Bomber", "Heavy, 300 credits");
-        c3.SetGate(TeamStateStore.SpawnGate.Locked);
-        var c4 = new ShipLoadout.ShipCard();
-        c4.Configure("◇", "Carrier", "Capital, 900 credits");
-        c4.SetGate(TeamStateStore.SpawnGate.TooPoor);
-        foreach (var card in new[] { c1, c2, c3, c4 })
-            cardRow.AddChild(card);
-        s.AddChild(cardRow);
-
-        // Docked-screen EQUIPMENT rows (equipment PR): the same LoadoutSlot component the weapon
-        // hardpoint rows use, tagged E1/E2/E3 — a shield and afterburner equipped, a cloak launched
-        // deliberately empty (hidden-not-greyed applies to the ROW, not this fixture: a hull with no
-        // slot at all just omits the row entirely, which the hangar's RefreshEquipmentSection does).
-        s.AddChild(UiKit.MakeLabel("Docked screen, equipment rows", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var equipRow = new HBoxContainer();
-        equipRow.AddThemeConstantOverride("separation", 18);
-        var eq1 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
-        eq1.Configure("E1, shield", "Sm Shield 1", "STR 51 · REGEN 0.69/s · DELAY 0s", PartPicture.PathOf("sm-shield"));
-        var eq2 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0) };
-        eq2.Configure("E2, afterburner", "Booster 1", "THRUST 1080 · FUEL 1/s", PartPicture.PathOf("booster"));
-        var eq3 = new LoadoutSlot { CustomMinimumSize = new Vector2(344, 0), Accent = DesignTokens.TextDim };
-        eq3.Configure("E3, cloak", "Empty", "");
-        foreach (var eq in new[] { eq1, eq2, eq3 })
-            equipRow.AddChild(eq);
-        s.AddChild(equipRow);
+        // The hangar's rows: ships to fly, slots with what is in them, supplies, and the statistics under the ship.
+        s.AddChild(UiKit.MakeLabel("Hangar, ships and loadout", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        var loadout = new HBoxContainer();
+        loadout.AddThemeConstantOverride("separation", 30);
+        s.AddChild(loadout);
+        VBoxContainer Rows(params Control[] rows)
+        {
+            var list = new VBoxContainer { CustomMinimumSize = new Vector2(320, 0) };
+            list.AddThemeConstantOverride("separation", 0);
+            foreach (Control row in rows)
+                list.AddChild(row);
+            loadout.AddChild(list);
+            return list;
+        }
+        Rows(
+            new ShipRow("Scout", "Light recon", 0) { Number = 1 },
+            new ShipRow("Fighter", "Line", 180) { Number = 2, Selected = true },
+            new ShipRow("Bomber", "Heavy", 1300) { Number = 3, TooDear = true }
+        );
+        Rows(
+            new PartRow("PW Gat Gun 1", "P1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
+            new PartRow("Empty", "P2, gun", pictured: true, dim: true),
+            new PartRow("Sm Shield 1", "E1, shield", pictured: true, picture: PartPicture.PathOf("sm-shield")),
+            new CargoRow("Prox Mine", "payload 2 for 3") { Count = 2 },
+            new CargoRow("Fuel", "payload 2") { Count = 0 }
+        );
+        var figures = Rows(
+            new StatLine("Max speed", DesignTokens.GaugeFuel),
+            new StatLine("Armor", DesignTokens.GaugeArmor),
+            new StatLine("Shield", DesignTokens.GaugeShield),
+            new StatLine("Payload", DesignTokens.GaugeAmmo)
+        );
+        figures.GetChild<StatLine>(0).Set("120 u/s", 0.6f, 0.5f);
+        figures.GetChild<StatLine>(1).Set("300", 0.45f, 0.45f);
+        figures.GetChild<StatLine>(2).Set("0", 0f, 0.4f);
+        figures.GetChild<StatLine>(3).Set("14 / 12", 1f, bad: true);
         var pictureRow = new HBoxContainer();
         pictureRow.AddThemeConstantOverride("separation", 18);
         foreach (
@@ -696,36 +703,24 @@ public partial class UiShowcase : Control
         var gunner = new GunnerStrip();
         s.AddChild(gunner);
         gunner.SetMock("Vex", "Bomber", "T2", "PW Gat Gun 1");
+        gunner.CustomMinimumSize += new Vector2(400, 0); // it writes to its right edge
+        gunner.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
 
         // A gunner has no crosshair of their own to show here: they get the PILOT's aim reticle,
         // drawn by TargetMarkers on the turret's real firing line (see DESIGN.md).
 
-        // Crew-served turret stations: the captain's ▶ TURRET STATIONS rows (manned+selected / open)
-        // beside a gunner's ▶ TURRET MANIFEST rows (someone else / YOU / OPEN).
-        s.AddChild(UiKit.MakeLabel("Docked screen, turret stations, manifest", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var turretRow = new HBoxContainer();
-        turretRow.AddThemeConstantOverride("separation", 20);
-        var stationCol = new VBoxContainer { CustomMinimumSize = new Vector2(360, 0) };
-        stationCol.AddThemeConstantOverride("separation", 7);
-        var st1 = new TurretStationRow { Selected = true };
-        st1.Configure("T1", "PW Gat Gun 1", true, "Cinder");
-        var st2 = new TurretStationRow();
-        st2.Configure("T2", "PW Gat Gun 1", false, "Unmanned");
-        stationCol.AddChild(st1);
-        stationCol.AddChild(st2);
-        turretRow.AddChild(stationCol);
-        var manifestCol = new VBoxContainer { CustomMinimumSize = new Vector2(360, 0) };
-        manifestCol.AddThemeConstantOverride("separation", 7);
-        var mf1 = new CrewManifestRow();
-        mf1.Configure("T1", "PW Gat Gun 1", "Cinder", mine: false, occupied: true);
-        var mf2 = new CrewManifestRow();
-        mf2.Configure("T2", "PW Gat Gun 1", "You", mine: true, occupied: true);
-        var mf3 = new CrewManifestRow();
-        mf3.Configure("T3", "PW Autocan 1", "Open", mine: false, occupied: false);
-        foreach (var mf in new CrewManifestRow[] { mf1, mf2, mf3 })
-            manifestCol.AddChild(mf);
-        turretRow.AddChild(manifestCol);
-        s.AddChild(turretRow);
+        // A gunner's list of the crew: somebody else, themselves, and an open seat.
+        s.AddChild(UiKit.MakeLabel("Hangar, turret crew", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        var crew = new VBoxContainer
+        {
+            CustomMinimumSize = new Vector2(340, 0),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+        };
+        crew.AddThemeConstantOverride("separation", 0);
+        crew.AddChild(new PartRow("PW Gat Gun 1", "T1", "Cinder") { Pickable = false });
+        crew.AddChild(new PartRow("PW Gat Gun 1", "T2", "You") { Pickable = false, Selected = true });
+        crew.AddChild(new PartRow("PW Autocan 1", "T3", "Open", DesignTokens.Text2) { Pickable = false });
+        s.AddChild(crew);
 
         // Docked-screen CommandSidebar: live map + selectable YOUR BASES rows (active / selected /
         // destroyed) over the CREWED SHIPS join list. Mock data lives only here — the component
@@ -757,7 +752,6 @@ public partial class UiShowcase : Control
                     11,
                     "Vex",
                     "Bomber",
-                    "⬟",
                     0,
                     new[]
                     {
@@ -769,7 +763,6 @@ public partial class UiShowcase : Control
                     12,
                     "Rampart",
                     "Devastator",
-                    "◆",
                     0,
                     new[]
                     {
@@ -783,61 +776,97 @@ public partial class UiShowcase : Control
         );
     }
 
-    // Docked-screen RESEARCH tab building blocks: node cards (each status), a cluster header, the
-    // action-footer states, and a CommandSidebar base row carrying a live research banner. Mock data
-    // lives only here — the components bake none.
-    private static void Research(VBoxContainer parent)
+    // Building and research: the hangar's layout above, the one of the panel over the flight view below, and the bases with
+    // what they are busy with.
+    private static void Investing(VBoxContainer parent)
     {
-        var s = Section(parent, "Research");
+        var s = Section(parent, "Building and research");
+        foreach (bool narrow in new[] { false, true })
+            s.AddChild(
+                new InvestmentView(Sample, narrow)
+                {
+                    CustomMinimumSize = new Vector2(narrow ? 640 : 1100, 470),
+                    SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+                }
+            );
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 20);
-
-        // Cluster: header + node tree (one card per status).
-        var cluster = new VBoxContainer { CustomMinimumSize = new Vector2(460, 0) };
-        cluster.AddThemeConstantOverride("separation", 3);
-        var header = new ClusterHeader();
-        header.Configure("▾", "Weapons", "1/4");
-        cluster.AddChild(header);
-        var nodes = new VBoxContainer();
-        nodes.AddThemeConstantOverride("separation", 3);
-        var done = new NodeCard();
-        done.ConfigureMock(ResearchTab.Status.Done, "Heavy Ordnance", "₡ 400", true, 1f);
-        var prog = new NodeCard();
-        prog.ConfigureMock(ResearchTab.Status.InProgress, "Cannon Tier II", "₡ 300", false, 0.55f);
-        var avail = new NodeCard();
-        avail.ConfigureMock(ResearchTab.Status.Available, "Tactical Doctrine", "₡ 500", false, 0f, selected: true);
-        var deck = new NodeCard();
-        deck.ConfigureMock(ResearchTab.Status.OnDeck, "Expansion Charter", "₡ 500", false, 0f);
-        var locked = new NodeCard();
-        locked.ConfigureMock(ResearchTab.Status.Locked, "Supremacy Core", "₡ 900", false, 0f);
-        foreach (var n in new[] { done, prog, avail, deck, locked })
-        {
-            n.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            nodes.AddChild(n);
-        }
-        cluster.AddChild(nodes);
-        row.AddChild(cluster);
-
-        // Action-footer states (representative).
-        var footers = new VBoxContainer { CustomMinimumSize = new Vector2(360, 0) };
-        footers.AddThemeConstantOverride("separation", 8);
-        footers.AddChild(UiKit.MakeLabel("Action footer states", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var f1 = UiKit.MakeButton("Start research", null, ButtonVariant.Primary);
-        f1.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        footers.AddChild(f1);
-        var f2 = UiKit.MakeButton("Only the commander can do this", null, ButtonVariant.Danger);
-        f2.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        f2.Disabled = true;
-        footers.AddChild(f2);
-        var f3 = UiKit.MakeButton("Locked", null, ButtonVariant.Secondary);
-        f3.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        f3.Disabled = true;
-        footers.AddChild(f3);
-        footers.AddChild(UiKit.MakeLabel("Needs Cannon Tier II", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        row.AddChild(footers);
-
-        s.AddChild(row);
+        static InvestmentTab[] Sample() =>
+            [
+                new(
+                    Investments.Construction,
+                    [
+                        new("order1", "Outpost constructor", InvestmentState.Running, "In production, 0:32 left")
+                        {
+                            Group = "On the way",
+                            Look = new("Base", PartPicture.OfBase("ic_outpost")),
+                            Progress = 0.55f,
+                            Cancel = ("Cancel it for a refund", () => { }),
+                        },
+                        new("miner", "Miner", InvestmentState.Open, "3 of 4 in service")
+                        {
+                            Group = "Drones",
+                            Look = new("Drone", PartPicture.OfShip("ic_miner")),
+                            Description = "Looks for helium-3 by itself, mines it and brings it to your bases.",
+                            Price = 800,
+                            Seconds = 45,
+                            Order = ("Buy a miner", () => { }),
+                        },
+                        new("outpost", "Outpost", InvestmentState.Open, "One on the way")
+                        {
+                            Group = "Bases",
+                            Look = new("Base", PartPicture.OfBase("ic_outpost")),
+                            Description = "A foothold in another sector. Ships can launch and refit there.",
+                            Price = 2000,
+                            Seconds = 120,
+                            Needs = [("a base", true)],
+                            Unlocks = () => ["Shipyard", "Scout 2"],
+                            Note = "It launches from Garrison in Brimstone. Then send it to a regolith asteroid on the map.",
+                            Order = ("Build a constructor", () => { }),
+                        },
+                        new("tactical", "Tactical Center", InvestmentState.Open, "Needs a uranium asteroid")
+                        {
+                            Group = "Bases",
+                            Look = new("Base", PartPicture.OfBase("ic_tactical")),
+                            Price = 4000,
+                            Seconds = 240,
+                            Note = "Nobody on your side has found a uranium asteroid yet.",
+                        },
+                    ]
+                ),
+                new(
+                    "Garrison",
+                    [
+                        new("gat2", "Gat Gun 2", InvestmentState.Done, "Finished")
+                        {
+                            Group = "Guns",
+                            Look = new("Gun", PartPicture.PathOf("gat-gun")),
+                            Price = 150,
+                        },
+                        new("gat3", "Gat Gun 3", InvestmentState.Running, "In research, 0:21 left")
+                        {
+                            Group = "Guns",
+                            Look = new("Gun", PartPicture.PathOf("gat-gun")),
+                            Depth = 1,
+                            Price = 300,
+                            Progress = 0.65f,
+                        },
+                        .. InvestmentLooks.AllAttributes.Select(a => new Investment(a.Name, a.Name, InvestmentState.Open, "")
+                        {
+                            Group = "Enhancements",
+                            Look = a.Look,
+                            Price = 300,
+                        }),
+                        new("mine2", "Prox Mine 2", InvestmentState.Next, "Next in line") { Group = "Mines", Price = 300 },
+                        new("mine3", "Prox Mine 3", InvestmentState.Locked, "Needs Prox Mine 2")
+                        {
+                            Group = "Mines",
+                            Depth = 1,
+                            Price = 600,
+                            Needs = [("Prox Mine 2", false)],
+                        },
+                    ]
+                ),
+            ];
 
         // CommandSidebar base rows with live research banners (mock).
         s.AddChild(UiKit.MakeLabel("Command sidebar, live research rows", UiKit.TextStyle.Data, DesignTokens.TextDim));
@@ -856,89 +885,6 @@ public partial class UiShowcase : Control
             },
             SampleMap()
         );
-    }
-
-    // Build tab (Phase D placeholder): the responsive station-card grid (available / locked /
-    // selected), the shared TechDetailPanel schematic, and the always-disabled CONSTRUCTORS OFFLINE
-    // footer, plus a tech-locked arsenal row. Mock data lives only here — the components bake none.
-    private static void Build(VBoxContainer parent)
-    {
-        var s = Section(parent, "Build");
-
-        // Station cards, one per status.
-        s.AddChild(UiKit.MakeLabel("Docked screen, construction catalog cards", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var cards = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        cards.AddThemeConstantOverride("h_separation", 14);
-        cards.AddThemeConstantOverride("v_separation", 14);
-        var avail = new StationCard();
-        avail.ConfigureMock(
-            "⬡",
-            "Shipyard",
-            "Shipyard",
-            "Builds and services ships away from the home garrison.",
-            "₡ 600",
-            "01:30",
-            available: true
-        );
-        var sel = new StationCard();
-        sel.ConfigureMock(
-            "❖",
-            "Technology lab",
-            "Research",
-            "Hosts advanced research and unlocks the tactical doctrine tree.",
-            "₡ 500",
-            "01:15",
-            available: true,
-            selected: true
-        );
-        var locked = new StationCard();
-        locked.ConfigureMock(
-            "✦",
-            "Supremacy center",
-            "Starbase",
-            "The team's supremacy fortress — raising it unlocks the supremacy victory path.",
-            "₡ 1500",
-            "02:30",
-            available: false
-        );
-        foreach (var c in new[] { avail, sel, locked })
-            cards.AddChild(c);
-        s.AddChild(cards);
-
-        // Shared detail panel with the always-disabled construction footer.
-        s.AddChild(UiKit.MakeLabel("Shared detail panel, constructors offline", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var detail = new TechDetailPanel
-        {
-            CustomMinimumSize = new Vector2(400, 460),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-        };
-        s.AddChild(detail);
-        detail.SetSchematic("❖", "Structure");
-        detail.SetTitle("Technology lab");
-        detail.SetStatus("Available", StatusPill.Kind.Accent);
-        detail.SetDescription("Hosts advanced research and unlocks the tactical doctrine tree.");
-        detail.SetMeta("₡ 500", "01:15", "Garrison 01");
-        detail.SetPrereqs(new[] { ("Tactical doctrine", true) });
-        detail.SetUnlocks(new[] { "Tactical ops", "Supremacy center" });
-        detail.SetFooter(
-            true,
-            "No constructors",
-            ButtonVariant.Secondary,
-            null,
-            "Construction logic arrives with the base-building update."
-        );
-
-        // A tech-locked arsenal row (hangar): the real ⚿ LOCKED affordance replacing "Tech tree (soon)".
-        s.AddChild(UiKit.MakeLabel("Hangar arsenal, tech-locked weapon row", UiKit.TextStyle.Data, DesignTokens.TextDim));
-        var lockedRow = new LoadoutSlot
-        {
-            Accent = DesignTokens.TextDim,
-            CustomMinimumSize = new Vector2(380, 0),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-        };
-        lockedRow.Configure("Locked", "Heavy Cannon", "Requires class-2 cannon doctrine");
-        lockedRow.Modulate = new Color(1, 1, 1, 0.6f);
-        s.AddChild(lockedRow);
     }
 
     private static void Modals(VBoxContainer parent)
@@ -1115,7 +1061,104 @@ public partial class UiShowcase : Control
         public void Leave() => screen.QueueFree();
     }
 
-    private static void OpenBrowser(Node context)
+    // The F3 map's readout of our ship and our target, and its bar: an order that can be given, and one that can't.
+    private static void CommandMap(VBoxContainer parent)
+    {
+        var s = Section(parent, "Command map");
+        var readout = new MapReadout { CustomMinimumSize = new Vector2(400, 270) };
+        readout.SetPanels(
+            new MapReadout.Panel(
+                "Your ship",
+                "Enh Fighter",
+                "",
+                DesignTokens.FactionText0,
+                [
+                    new("Armor", 0.8f, "80%", DesignTokens.GaugeArmor, Blocks: true),
+                    new("Shield", 1f, "100%", DesignTokens.GaugeShield),
+                    new("Ammo", 0.4f, "320", DesignTokens.GaugeAmmo, Blocks: true),
+                ],
+                [("Speed", "78 u/s")]
+            ),
+            new MapReadout.Panel(
+                "Your target",
+                "Brant",
+                "Bomber",
+                DesignTokens.FactionText1,
+                [new("Armor", 0.35f, "35%", DesignTokens.GaugeArmor, Blocks: true)],
+                [("Distance", "1,240 u")]
+            )
+        );
+        s.AddChild(readout);
+        var bar = new OrderBar();
+        bar.SetShips(flying: true, inSector: 4, inTeam: 6, picked: true, ordered: true);
+        bar.SetOrder("4 ships", "Right-click: attack Brant", refused: false);
+        s.AddChild(bar);
+        var refused = new OrderBar();
+        refused.SetShips(flying: false, inSector: 0, inTeam: 1, picked: true, ordered: false);
+        refused.SetOrder("Miner 1", "A miner can't attack", refused: true);
+        s.AddChild(refused);
+    }
+
+    private static void OpenPilots(Node context)
+    {
+        var margin = MenuScreen(context);
+        var pilots = new PilotsView { Me = "Lark" };
+        margin.AddChild(pilots);
+        string[] names =
+        [
+            "Pike",
+            "Lumen",
+            "Ember",
+            "A callsign of 24 letters",
+            "Lark",
+            "Quill",
+            "Brant",
+            "Marlow",
+            "Ives",
+            "Wren",
+        ];
+        LadderEntryDto[] all =
+        [
+            .. names.Select(
+                (name, i) =>
+                    new LadderEntryDto(
+                        i + 1,
+                        name,
+                        12_610 - i * 1137,
+                        148 - i * 13,
+                        96 - i * 7,
+                        1402 - i * 121,
+                        655 - i * 50,
+                        210 - i * 9,
+                        244 - i * 20
+                    )
+            ),
+        ];
+        pilots.PilotWanted += name =>
+            pilots.ShowPilot(
+                new PilotRecordDto(
+                    all.First(p => p.Name == name),
+                    312,
+                    [
+                        new(DateTimeOffset.UtcNow.AddDays(-1), "Brimstone Gambit", "Night Shift", true, 6, 2, 260),
+                        new(DateTimeOffset.UtcNow.AddDays(-2), "Serpent's Reach", "Dry Dock", false, 1, 4, 35),
+                        new(DateTimeOffset.UtcNow.AddDays(-3), "Vesper Crown", "Night Shift", null, 0, 1, 0),
+                    ]
+                )
+            );
+        pilots.LadderWanted += (find, _, page) =>
+            pilots.ShowLadder(
+                new LadderDto(
+                    [.. all.Where(p => p.Name.Contains(find, StringComparison.OrdinalIgnoreCase))],
+                    find.Length == 0 ? 312 : 1,
+                    page
+                )
+            );
+        pilots.Open();
+    }
+
+    // A full screen of the main menu, as the gallery's stand-in for it.
+    private static MarginContainer MenuScreen(Node context)
     {
         var screen = new Control { MouseFilter = MouseFilterEnum.Stop };
         ModalHost.Ensure(context).AddChild(screen);
@@ -1127,7 +1170,12 @@ public partial class UiShowcase : Control
         foreach (string side in new[] { "left", "right", "top", "bottom" })
             margin.AddThemeConstantOverride($"margin_{side}", side == "top" ? 88 : 30);
         screen.AddChild(margin);
+        return margin;
+    }
 
+    private static void OpenBrowser(Node context)
+    {
+        var margin = MenuScreen(context);
         var began = DateTimeOffset.UtcNow;
         string[] names = ["Pike", "Lumen", "Ember", "Tamsin", "Quill", "Brant", "Marlow", "Ives", "Lark", "Wren", "Sable"];
         var browser = new MatchBrowser();
@@ -1141,7 +1189,7 @@ public partial class UiShowcase : Control
             Game("The very long name of somebody's own server", "Far Lantern", 4, 16, 146),
             Game("Behind a Router", "", 2, 32, null, verified: false),
         ]);
-        browser.ConnectPressed += screen.QueueFree;
+        browser.ConnectPressed += margin.GetParent().QueueFree;
         margin.AddChild(browser);
         for (int i = 0; i < 2; i++)
             browser.HandleKey(Key.Down);
@@ -1187,293 +1235,21 @@ public partial class UiShowcase : Control
             );
     }
 
-    // The Scoreboard's building blocks, in every state the real board can put them in. Fixtures only
-    // (no game state) — the live board composes these same RosterCells primitives from the
-    // MsgMatchStats ledger, so this is the visual contract for both it and the lobby roster.
-    private static void ScoreboardStates(VBoxContainer parent)
+    // The two sides' figures, as on the result of a match and in the state of the game: with the mark of what wins.
+    private static void Results(VBoxContainer parent)
     {
-        var s = Section(parent, "Scoreboard");
-        var cols = new HBoxContainer();
-        cols.AddThemeConstantOverride("separation", 26);
-        s.AddChild(cols);
-
-        // --- left: roster rows + the sortable header's four states ---
-        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        left.AddThemeConstantOverride("separation", 8);
-        cols.AddChild(left);
-
-        left.AddChild(UiKit.MakeLabel("Roster row, states", UiKit.TextStyle.Label, DesignTokens.Accent));
-        var rows = new VBoxContainer();
-        rows.AddThemeConstantOverride("separation", 0);
-        left.AddChild(rows);
-        Color blue = DesignTokens.Faction0;
-        Color red = DesignTokens.Faction1;
-        rows.AddChild(FixtureRow("Halyard", "Enh Fighter", 9, 5, 4, 720, false, blue, cmdr: false));
-        rows.AddChild(FixtureRow("Vulcan", "Adv Fighter", 14, 2, 2, 980, false, blue, cmdr: true));
-        rows.AddChild(FixtureRow("Orrery", "Scout", 4, 3, 2, 355, true, blue, cmdr: false));
-        rows.AddChild(FixtureRow("Cinder", "Bomber", 5, 7, 4, 605, true, red, cmdr: true));
-        rows.AddChild(
-            FixtureRow(
-                "Sable",
-                "Bomber",
-                6,
-                4,
-                3,
-                640,
-                false,
-                blue,
-                cmdr: false,
-                badge: RosterCells.TintBadge("Docked", DesignTokens.Text2, new Color(DesignTokens.Text2, 0.16f))
-            )
-        );
-        rows.AddChild(
-            FixtureRow(
-                "Quill",
-                "Lt Interceptor",
-                7,
-                6,
-                5,
-                505,
-                false,
-                blue,
-                cmdr: false,
-                badge: RosterCells.Badge("Pod", DesignTokens.Warn)
-            )
-        );
-        rows.AddChild(
-            FixtureRow(
-                "Slag",
-                "Devastator",
-                1,
-                2,
-                1,
-                230,
-                false,
-                red,
-                cmdr: false,
-                badge: RosterCells.TintBadge("Contact", DesignTokens.Danger, new Color(DesignTokens.Danger, 0.16f))
-            )
-        );
-        rows.AddChild(
-            FixtureRow(
-                "Tinder",
-                "· · ·",
-                0,
-                1,
-                1,
-                410,
-                false,
-                blue,
-                cmdr: false,
-                badge: RosterCells.TintBadge("Left", DesignTokens.TextDim, new Color(DesignTokens.TextDim, 0.16f))
-            )
-        );
-        rows.AddChild(FixtureRow("Rasp", "· · ·", 8, 6, 4, 690, false, red, cmdr: false));
-        left.AddChild(
-            Caption(
-                "Default · commander (★ gold) · you (blue) · you + commander (red) · docked · ejected to pod · "
-                    + "enemy contact · left the match · hull hidden by fog"
-            )
-        );
-
-        left.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-        left.AddChild(UiKit.MakeLabel("Column header, sort states", UiKit.TextStyle.Label, DesignTokens.Accent));
-        var headers = new VBoxContainer();
-        headers.AddThemeConstantOverride("separation", 6);
-        left.AddChild(headers);
-        headers.AddChild(FixtureHeader(-1, false)); // idle
-        headers.AddChild(FixtureHeader(-1, false, hover: true)); // pointer over CALLSIGN
-        headers.AddChild(FixtureHeader(4, true)); // PTS, descending
-        headers.AddChild(FixtureHeader(1, false)); // K, ascending
-        left.AddChild(Caption("Idle · hover · sorted descending · sorted ascending. Only the active column shows a caret."));
-
-        // --- right: the three team-filter cards ---
-        var right = new VBoxContainer { CustomMinimumSize = new Vector2(356, 0) };
-        right.AddThemeConstantOverride("separation", 8);
-        cols.AddChild(right);
-        right.AddChild(UiKit.MakeLabel("Team filter card", UiKit.TextStyle.Label, DesignTokens.Accent));
-        right.AddChild(FixtureFilterCard("Iron Coil", blue, "3610", "6 pilots", "40 kills", selected: true, hollow: false));
-        right.AddChild(
-            FixtureFilterCard("Ash Syndicate", red, "2985", "6 pilots", "21 kills", selected: false, hollow: false)
-        );
-        right.AddChild(
-            FixtureFilterCard(
-                "All pilots",
-                DesignTokens.Text2,
-                "12",
-                "Both teams",
-                "61 kills",
-                selected: false,
-                hollow: true
-            )
-        );
-        right.AddChild(
-            Caption("Selected · unselected · the neutral both-teams filter (hollow diamond, never a faction colour).")
-        );
-        right.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-        right.AddChild(UiKit.MakeLabel("Empty team", UiKit.TextStyle.Label, DesignTokens.Accent));
-        var empty = new SectionPanel();
-        empty.AddChild(UiKit.MakeLabel("No pilots flew for this side.", UiKit.TextStyle.Body, DesignTokens.TextDim));
-        right.AddChild(empty);
-    }
-
-    // A wrapping caption under a fixture group. Autowrap is what lets the fixture columns shrink —
-    // a non-wrapping sentence would set the whole column's minimum width and push the page wide.
-    private static Label Caption(string text)
-    {
-        var l = UiKit.MakeLabel(text, UiKit.TextStyle.Data, DesignTokens.TextDim);
-        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        l.CustomMinimumSize = new Vector2(1, 0);
-        return l;
-    }
-
-    // One roster row fixture, built from the same RosterCells primitives the real board uses.
-    private static Control FixtureRow(
-        string name,
-        string ship,
-        int k,
-        int d,
-        int ej,
-        int pts,
-        bool isMe,
-        Color team,
-        bool cmdr,
-        Control? badge = null
-    )
-    {
-        var panel = RosterCells.RowPanel(isMe, team, vPad: 11, hPad: 16);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
-        panel.AddChild(row);
-        row.AddChild(
-            RosterCells
-                .Mono(isMe ? "◆" : "▸", isMe ? team : DesignTokens.TextDim)
-                .With(l => l.CustomMinimumSize = new Vector2(18, 0))
-        );
-
-        var nameCell = new HBoxContainer();
-        nameCell.AddThemeConstantOverride("separation", 7);
-        RosterCells.Cell(nameCell, 1.5f);
-        nameCell.AddChild(UiKit.MakeLabel(name, UiKit.TextStyle.Body, isMe ? team : DesignTokens.TextHi));
-        if (cmdr)
-            nameCell.AddChild(
-                UiKit
-                    .MakeLabel("★", UiKit.TextStyle.Body, DesignTokens.Warn)
-                    .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
-            );
-        if (isMe)
-            nameCell.AddChild(RosterCells.Badge("You", team));
-        row.AddChild(nameCell);
-
-        var shipCell = new HBoxContainer();
-        shipCell.AddThemeConstantOverride("separation", 6);
-        RosterCells.Cell(shipCell, 1.25f);
-        shipCell.AddChild(RosterCells.Mono(ship, ship == "· · ·" ? DesignTokens.TextDim : DesignTokens.Text2));
-        if (badge != null)
-            shipCell.AddChild(badge);
-        row.AddChild(shipCell);
-
-        Color pt = isMe ? team : DesignTokens.TextHi;
-        row.AddChild(RosterCells.Cell(RosterCells.Mono($"{k}", DesignTokens.TextHi, HorizontalAlignment.Center), 0.45f));
-        row.AddChild(RosterCells.Cell(RosterCells.Mono($"{d}", DesignTokens.TextHi, HorizontalAlignment.Center), 0.45f));
-        row.AddChild(RosterCells.Cell(RosterCells.Mono($"{ej}", DesignTokens.TextHi, HorizontalAlignment.Center), 0.45f));
-        row.AddChild(RosterCells.Cell(RosterCells.Mono($"{pts}", pt, HorizontalAlignment.Right), 0.7f));
-        return panel;
-    }
-
-    // One column-header fixture. `active` = the sorted column index (-1 = none); `hover` brightens a
-    // non-active label the way the pointer does.
-    private static Control FixtureHeader(int active, bool descending, bool hover = false)
-    {
-        (string Label, float Ratio, HorizontalAlignment Align)[] cols =
-        [
-            ("Callsign", 1.5f, HorizontalAlignment.Left),
-            ("K", 0.45f, HorizontalAlignment.Center),
-            ("D", 0.45f, HorizontalAlignment.Center),
-            ("EJ", 0.45f, HorizontalAlignment.Center),
-            ("Pts", 0.7f, HorizontalAlignment.Right),
-        ];
-        var panel = RosterCells.HeaderPanel(16);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
-        panel.AddChild(row);
-        row.AddChild(RosterCells.Lbl("", 18));
-        for (int i = 0; i < cols.Length; i++)
+        var s = Section(parent, "Figures of both sides");
+        var bases = new TeamBar("Main bases", large: true) { CustomMinimumSize = new Vector2(380, 54) };
+        bases.Set(("5  (62%)", 5), ("3  (37%)", 3), 0.75f);
+        var kills = new TeamBar("Kills");
+        kills.Set(41, 33);
+        var none = new TeamBar("Bases taken");
+        none.Set(0, 0);
+        foreach (var bar in new[] { bases, kills, none })
         {
-            var (text, ratio, align) = cols[i];
-            bool on = i == active;
-            var cell = new HBoxContainer();
-            cell.AddThemeConstantOverride("separation", 5);
-            cell.Alignment = align switch
-            {
-                HorizontalAlignment.Center => BoxContainer.AlignmentMode.Center,
-                HorizontalAlignment.Right => BoxContainer.AlignmentMode.End,
-                _ => BoxContainer.AlignmentMode.Begin,
-            };
-            RosterCells.Cell(cell, ratio);
-            cell.AddChild(
-                RosterCells
-                    .Lbl(text)
-                    .With(l =>
-                        l.AddThemeColorOverride(
-                            "font_color",
-                            on ? DesignTokens.Accent
-                                : hover && i == 0 ? DesignTokens.TextHi
-                                : DesignTokens.TextDim
-                        )
-                    )
-            );
-            if (on)
-                cell.AddChild(
-                    RosterCells
-                        .Mono(descending ? "▼" : "▲", DesignTokens.Accent)
-                        .With(l => l.AddThemeFontSizeOverride("font_size", 9))
-                        .With(l => l.SizeFlagsVertical = SizeFlags.ShrinkCenter)
-                );
-            row.AddChild(cell);
+            bar.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            bar.CustomMinimumSize = new Vector2(380, bar.CustomMinimumSize.Y);
+            s.AddChild(bar);
         }
-        return panel;
-    }
-
-    private static Control FixtureFilterCard(
-        string name,
-        Color accent,
-        string big,
-        string sub,
-        string sub2,
-        bool selected,
-        bool hollow
-    )
-    {
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(0, 62) };
-        panel.AddThemeStyleboxOverride("panel", RosterCells.TabStyle(accent, selected));
-        var pad = new MarginContainer();
-        RosterCells.Margins(pad, 13, 10);
-        panel.AddChild(pad);
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 7);
-        pad.AddChild(col);
-
-        var top = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        top.AddThemeConstantOverride("separation", 9);
-        top.AddChild(RosterCells.Diamond(accent, hollow));
-        top.AddChild(
-            UiKit
-                .MakeLabel(name, UiKit.TextStyle.Label, DesignTokens.TextHi)
-                .With(l => l.AddThemeFontSizeOverride("font_size", 14))
-        );
-        top.AddChild(RosterCells.Spacer());
-        top.AddChild(
-            UiKit.MakeLabel(big, UiKit.TextStyle.Data, accent).With(l => l.AddThemeFontSizeOverride("font_size", 18))
-        );
-        col.AddChild(top);
-
-        var bottom = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        bottom.AddChild(RosterCells.Mono(sub, DesignTokens.Text2));
-        bottom.AddChild(RosterCells.Spacer());
-        bottom.AddChild(RosterCells.Mono(sub2, DesignTokens.Text2));
-        col.AddChild(bottom);
-        return panel;
     }
 }

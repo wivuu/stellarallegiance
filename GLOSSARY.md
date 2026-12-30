@@ -202,12 +202,12 @@ Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` 
 - **Notes:** Non-He3 classes are cosmetic v1 (future refinery/shipyard hooks). Vision occlusion + PIG avoidance stay at spawn radius (conservative, deferred). Grid membership stays spawn-size — rocks only shrink.
 
 ### Miner (AI ore drone)
-A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought from the docked **Build tab** (`MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 30 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `World.NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
+A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought under **Construction** (see [[Investments]]; `MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 30 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `World.NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Mining.cs` — `HarvestStep`, `MinerSlot`/`MinerState`, brain + steering + offload + buy/order/status queues
   - `server/Sim/Simulation.cs` — `SeedMinerSlots` (StartMatch), `MinerBrainStep`/`MinerExecute`/`OffloadMiner`/`KillMiner` hook sites, `DrainMinerQueues`
-  - `server/Net/ClientHub.cs` — `MsgBuyMiner`/`MsgOrder` handling (commander-gated; miners are bought from the Build tab and sector/rock-tasked via F3, not chat commands), `SystemToTeam` notice relay; `client/scripts/Chat.cs` — command relay + `/help`
+  - `server/Net/ClientHub.cs` — `MsgBuyMiner`/`MsgOrder` handling (commander-gated; miners are bought as [[Investments]] and sector/rock-tasked via F3, not chat commands), `SystemToTeam` notice relay; `client/scripts/Chat.cs` — command relay + `/help`
   - `server/Content/core/hulls.yaml` — `miner` (class-id 4, unarmed, `ore-capacity`) and its better models, see [[Replacement Models]]; `client/assets/ships/ic_miner.glb`
   - `tests/MiningTest` — full loop, claim rules, cross-sector return, authorization/discovery gating
 - **Related:** [[Rock Class / Ore (Mining)]], [[PigBrain]], [[Autopilot / AutoSteer]], [[Dock Refund]]
@@ -256,9 +256,9 @@ sector plane, picked when construction finishes. `BaseSite` carries that rotatio
   - `server/Sim/Simulation.Constructors.cs` — the drone (FSM Idle→ToRock→Aligning→Approaching→Sinking→Building, buy/charge, brain+steering, completion, orders, build-stream view)
   - `server/Sim/World.cs` — `BaseSite.BaseTypeId`, `_baseModels`/`BaseHullOf`/`BaseRadiusOf`/…, `CreateBase`, `ResetMatchBases`, `GarrisonCount`; `Simulation.cs` — per-type collision sweep, `IsConstructorClass`
   - `server/Net/Protocol.cs` — `MsgBuildConstructor=14`, `MsgConstructorBuilds=25`, `MsgRockGone=27`/`BuildRockGone` (rock despawn), `BuildBaseReveal`, `WriteBaseStatic` (+baseTypeId/per-type radius); `server/Content/core/stations.yaml` (outpost) + `hulls.yaml` (constructor)
-  - `client/scripts/BuildSphere.cs` — the enveloping VFX (preview: `FxShowcase --fx=build`); `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/BuildTab.cs` — commander BUILD action (`GameNetClient.SendBuildConstructor`)
+  - `client/scripts/BuildSphere.cs` — the enveloping VFX (preview: `FxShowcase --fx=build`); `WorldRenderer.UpdateBuildSpheres`/`NetRemoveRock`, `CollisionWorld.RemoveAsteroid`; `ui/Investments.cs` — the order (`GameNetClient.SendBuildConstructor`)
   - `tests/ConstructorTest` — full loop, rock-class gate, def flags; `Capture.cs` — station capture and winning
-- **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Build Tab]]
+- **Related:** [[Miner (AI ore drone)]], [[Autopilot / AutoSteer]], [[Commander orders / F3 select-and-command]], [[Tech Paths / Research]], [[Investments]]
 - **Notes:** The outpost base type binds `ic_outpost.glb` (green mouth docks, red mouth launches) for both server collision and client model. The other 6 station types are authored placeholders — add `base-type-id`+`model-name`+`build-on-rock-class` to activate, no code. Cost = station price. **All beats are YAML (v38)**: per-station `align-time-seconds` + `build-time-seconds` (stations.yaml, streamed on the catalog), drone-wide creep speeds / standoff / embed depth / production dwell under world.yaml `constructor:` (server-only, mirrors `mining:`). Gotcha: `AutoSteer.ApproachPoint` is bang-bang (thrust 0/1) — the slow legs instead COMMAND a speed (throttle = speed/hull-max via `SteerToPoint`, the `Creep` helper), so tuning a hull's max-speed is NOT how you pace the approach.
 
 ### Drone Catalog
@@ -273,9 +273,9 @@ hull can launch from.
 - **Key Files:**
   - `shared/Defs.cs` — `DroneDef`, `BuildProduct`; `server/Content/FactionsContentProjection.cs` — `ProjectDrone`
   - `server/Sim/Simulation.Drones.cs` — buying (`TryBuyDrone`), launch by product (`LaunchDrone`)
-  - `client/scripts/ui/BuildTab.cs` — the drone cards and roster rows
+  - `client/scripts/ui/Investments.cs` — the drones and their orders
   - `tests/ConstructorTest` — scenario 1f
-- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Build Tab]]
+- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Investments]]
 
 ### Layer Drone (Tower & Caltrop)
 A drone of the [[Drone Catalog]] that sets down **one tower or one minefield** where the commander orders it and is used
@@ -337,7 +337,7 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 - **Key Files:**
   - `server/Sim/Simulation.Vision.cs` — `DiscoverRockClass` + the three write sites; `server/Sim/World.cs` — `TeamState.DiscoveredRockClasses`
   - `server/Sim/Simulation.Constructors.cs` — the `TryBuyConstructor` gate; `server/Net/Protocol.cs` — `BuildTeamState` tail
-  - `client/scripts/WorldRenderer.cs` — `TeamRockClassDiscovered` (defers-to-server pre-team-state); `client/scripts/ui/BuildTab.cs` — `RockDiscovered` card/footer/buy-guard
+  - `client/scripts/WorldRenderer.cs` — `TeamRockClassDiscovered` (defers-to-server pre-team-state); `client/scripts/ui/Investments.cs` — says that the rock isn't found yet
   - `tests/ConstructorTest` scenarios 6/7, `tests/FogTest` 14/14b
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Fog of War (Team Vision)]], [[Rock Class / Ore (Mining)]]
 - **Notes:** Every stock map rolls its special rocks per match with `special-spawn-chance` (`SpecialSpawnChance` in `shared/Defs.cs`: each class on its own, 0 never to 1 always), so a research base may be out of reach for a whole match, on purpose (not on Brimstone Gambit, the test map, where every chance is 1); ConstructorTest only checks that no class is ruled out. `special-count` + `special-weights` preset them instead (`SpecialWeights.Deal` repeats no class within a sector until each weighted one is there). A sector that sets none of these gets 1 special per non-home sector of a random class, so a research base may be out of reach there. Mask is monotonic: building on the only discovered Carbonaceous rock does NOT re-lock the card (a second constructor just finds no valid target, same as any no-rock case). Test gotcha: an unmapped test world (no `MapLoader.ApplyTo`) has ONLY home sectors ⇒ zero specials ⇒ no Carbonaceous anywhere — use ConstructorTest's `NewMappedSim`.
@@ -1432,17 +1432,16 @@ Counter/Nanite/Bomber, gated only on `base`) at the Garrison, single-scope upgra
 from-type base. A base family = a root base type + every tier reachable through its
 `SuccessorBaseTypeId` chain (Garrison↔Garrison Str, Supremacy↔Adv Supremacy, …). The home family is
 **derived** (no authored field, no wire change) from `StationCatalogDef.GrantedTechIdx` + the
-successor chains + the existing `UpgradeFromType`/`TriggeredUpgrades` derivation. The `ResearchTab`
-canvas shows only the selected base's family; the sim's `ResearchOpStart` rejects a non-upgrade
+successor chains + the existing `UpgradeFromType`/`TriggeredUpgrades` derivation. The client
+lists all families of the side ([[Investments]]) and sends each order to a base that can take it; the sim's `ResearchOpStart` rejects a non-upgrade
 development started at the wrong family (mirrored derivation — keep the two in sync).
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/Simulation.Research.cs` — the sim engine (enqueue/step/complete, on-deck promotion)
   - `server/Content/core/techs.yaml`, `developments.yaml` — the authored tech + development catalog
-  - `client/scripts/ui/ResearchTab.cs` — the RESEARCH docked-screen tab (clusters, rail-line nodes, banners)
-  - `client/scripts/ui/TechDetailPanel.cs` — shared right-hand detail column (schematic / cost-time-at / prereqs / unlocks / action footer), reused by RESEARCH and BUILD
+  - `client/scripts/ui/Investments.cs` — what a side can research and at which base; `InvestmentView.cs` — how it looks
   - `shared/Net/Wire.cs`, `server/Net/Protocol.cs`, `client/scripts/GameNetClient.cs` — `MsgResearch` (13, c→s: start/queue/cancel) + `MsgResearchState` (24, s→c: per-team live progress)
-- **Related:** [[Tech Tree]], [[YAML Content Pipeline]], [[Def]], [[Build Tab]]
+- **Related:** [[Tech Tree]], [[YAML Content Pipeline]], [[Def]], [[Investments]]
 - **Notes:** Client status is derived from streamed data only (owned techs/caps + per-base research),
   never baked; non-commanders see a disabled affordance. The hub drops every gameplay frame a connection sends after its MsgBye (a quitting client's world reset pops the hangar, whose teardown would otherwise retract the crew advertisement and dissolve the crew before the leave drains). Protocol v36 introduced the wire.
 
@@ -1485,26 +1484,19 @@ Not read by anything yet: DevelopmentCost / DevelopmentTime.
 
 ---
 
-### Build Tab
-The BUILD docked-screen tab: a responsive card grid of the **station catalog** from which a commander
-buys **constructor drones** to raise forward bases (`MsgBuildConstructor=14`, one per station TYPE via
-`GameNetClient.SendBuildConstructor`) and **miner drones** (`MsgBuyMiner=16`, `SendBuyMiner`). Runtime
-forward bases (`BaseTypeId >= 1` with a `build-on-rock-class`, e.g. the outpost / supremacy-center) are
-really constructible; the remaining authored-placeholder structures are display-only until their type is
-filled in. Cards use the same owned-tech/cap rules as research, but an UNRESEARCHED structure is hidden
-outright (no card until its prerequisites are owned); only situational locks — undiscovered build
-rock, full build queue — render as dim "⊘ LOCKED" cards. It reuses `TechDetailPanel`, whose action
-footer buys the drone (commander-only, rock-discovery + build-queue gated).
-- **Frequency:** Occasional
+### Investments
+Everything a side can spend credits on, in one list: bases (by constructor drone), miners and other drones under **Construction**,
+and the research of each [[Tech Paths / Research]] family. The same list shows in the hangar's Build and Research pages and,
+over the flight view, in the Investment panel (key 1). An entry is open, running, next in line, blocked with the reason, or
+finished; what a side can't have yet because of a missing tech is hidden unless "Show locked" is on. The commander's order goes
+to the picked base if that can take it, and else to the one of ours that can take it soonest.
+- **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ui/BuildTab.cs` — the tab + `StationCard` grid cell (`SendBuildConstructor`/`SendBuyMiner`, `RockDiscovered` buy-gate)
-  - `client/scripts/ui/TechDetailPanel.cs` — shared detail column
-  - `server/Content/core/stations.yaml` — the station catalog (runtime bases + authored placeholders)
-  - `shared/Defs.cs` — `StationCatalogDef` (streamed catalog tail of `MsgDefs`)
-- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Miner (AI ore drone)]], [[Tech Paths / Research]], [[YAML Content Pipeline]], [[Def]]
-- **Notes:** The `Catalog()` filter drops the garrison (type 0) and upgrade-tier runtime bases (reached
-  only via research, no `build-on-rock-class`); an empty catalog shows an awaiting-uplink guard (no baked data).
-
+  - `client/scripts/ui/Investments.cs` — reads the lists from the game and sends the orders (`SendBuildConstructor`, `SendBuyMiner`, research)
+  - `client/scripts/ui/InvestmentView.cs`, `InvestmentPanel.cs` — the list, the details and the panel over the flight view
+  - `client/scripts/ui/InvestmentLook.cs` — the word, the model or the icon that says what kind of thing an entry is
+  - `server/Content/core/stations.yaml` — the station catalog; `shared/Defs.cs` — `StationCatalogDef` (streamed in `MsgDefs`)
+- **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Miner (AI ore drone)]], [[Drone Catalog]], [[Tech Paths / Research]], [[YAML Content Pipeline]], [[Def]]
 ---
 
 ## Networking & Protocol
@@ -1570,6 +1562,15 @@ The match scoreboard ledger (id 29, proto v37): `u8 nPilots`, then per pilot `i3
   - `client/scripts/world/MatchStatsStore.cs` — the client ledger (filter/aggregate/sort); `tests/MatchStatsStoreTest`
 - **Related:** [[Scoreboard]], [[Kill Credit]], [[Protocol]], [[Lobby]]
 - **Notes:** The ledger persists across a match ending (so the post-match board and the lobby roster keep reading it) and is cleared server-side only by `StartMatch` or by the empty-server recycle (`Simulation.ClearMatchResult`, run by the sim loop after the reset report, so a later joiner never inherits the last match's board or team scores); client-side only by a world rebuild. No dotnet suite loads the Godot client, so a writer↔reader field-order bug only shows at runtime — smoke a change with `--autofly`.
+
+### MsgKill
+Who shot down whom (id 53): the pilots by connection id, or -1 for a ship without one, with their team and hull; `KillerTeam` is
+`Wire.NoTeam` when no ship did it (a collision, the sector's edge). Sent reliably to everybody whenever a pilot is on either end of it.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Net/Messages.cs` — `KillMessage`; `server/Sim/Simulation.Scoring.cs` — `ReportKill`
+  - `client/scripts/ui/MatchFeed.cs` — the line for each, "You were killed by …", and the score when it changes
+- **Related:** [[Kill Credit]], [[MsgMatchStats]]
 
 ### WireQuant (Wire Quantization)
 Half-precision (f16) floating-point compression for network transmission of velocities, power levels, and health.
@@ -1891,12 +1892,31 @@ Reusable Godot .NET UI controls: `FlatButton`, `ListRow`, `Dialog`, `StarChart`,
 - **Notes:** Never hardcode colors/fonts; derive from DesignTokens; add new components to UiShowcase.tscn
 
 ### UiKit
-Static factory helper for stock UI controls: `MakeLabel`, `MakeButton`, `MakeSliderRow`, `MakeCheckbox`, `MakeSegmented`.
+Static factory helper for stock UI controls: `MakeLabel`, `MakeButton`, `MakeCheckbox`, `MakeSegmented`.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/ui/UiKit.cs` — factory methods
 - **Related:** [[UI Components]], [[DesignTokens]]
 - **Notes:** Use `UiKit.MakeLabel(text, TextStyle, color?)` instead of setting fonts by hand
+
+### Side Panel
+What comes up over the running game: Investment (F5), pilots (F6), state of the game (/), the key card (F1) and the Esc menu. One
+at a time, the ship keeps answering the keyboard, and a click on the game goes back to flying without closing it.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ui/SidePanel.cs` — sliding, the mouse, keys; `KeyCard.cs`, `TeamPanel.cs`, `GameStatePanel.cs`, `InvestmentPanel.cs`, `EscapeMenu.cs`
+  - `client/scripts/InputBindings.cs` — the keys of the screens: Allegiance's, and they can be changed like all others
+- **Related:** [[UI Components]], [[Investments]], [[Scoreboard]]
+
+### Command Map
+The F3 map: the sector from outside with every ship in sight on a stem over the plane. Our ship and our target stand at the left
+edge, and the order bar at the bottom says who gets the next order and what a right-click would tell them.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/SectorOverview.cs` — the camera, picking, orders; `client/scripts/MapWords.cs` — an order in words, or why it can't be given
+  - `client/scripts/ui/OrderBar.cs`, `client/scripts/ui/MapReadout.cs`
+- **Related:** [[Commander Order]], [[Autopilot / AutoSteer]], [[Labels]]
+- **Notes:** `MapWords` repeats the refusals of `Simulation.Orders.cs`: change both.
 
 ### Star Chart
 A map drawn as an old sky chart, in Find a match, the match lobby and the map dialog: per sector its size, the tint of its sky, its dust (hatching), how its asteroids lie (dots), and the gates between them. A home sector has a second ring in its team's color. Where in that sector the garrison stands is NOT sent before the match.
@@ -1914,6 +1934,14 @@ A map drawn as an old sky chart, in Find a match, the match lobby and the map di
   - `client/scripts/PingProbe.cs` — measures the ping to the listed servers
 - **Related:** [[Public Lobby]], [[Listing Game]], [[Star Chart]]
 
+### Pilots Screen
+The main menu's second screen: the ladder, to search and sort, and the record of the pilot picked there.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/ui/PilotsView.cs` — the view; `client/scripts/PilotsLink.cs` — asks the public lobby
+  - `public-lobby/Api/LadderEndpoints.cs` — `GET /api/ladder`, `GET /api/pilots/{name}`; `QueryGrain.LadderSearch` / `LadderRank`
+- **Related:** [[Public Lobby]], [[Ranked]], [[Match Browser]]
+
 ### UI Script (`--ui-do`)
 Test harness that works the real client with real input events: `--ui-do="press Join this side; key Enter; type hello; shot /tmp/a.png; quit"` (after the `--`). Works with `--headless` too, except for `shot`; prints `UI_DO_FAILED:<step>` when a step finds nothing.
 - **Frequency:** Occasional
@@ -1929,14 +1957,14 @@ Overlay layer manager: manages z-order for menus, dialogs, settings.
   - `client/scripts/ui/SettingsDialog.cs` — settings UI
   - `client/scripts/ui/EscapeMenu.cs` — escape menu
 - **Related:** [[UI Components]], [[DesignTokens]]
-- **Notes:** Layer 200 for modals; SettingsDialog uses live write-through + snapshot revert
+- **Notes:** Layer 200 for modals. In the settings a change counts at once, and each row can put back what it was
 
 ### Display Prefs (UI Scale / Render Scale / Anti-Aliasing)
 The settings' Video tab's `[display]` section of `settings.cfg`: window mode (windowed / borderless = Godot `Fullscreen` / fullscreen = `ExclusiveFullscreen`), vsync, max FPS (`Engine.MaxFps`), **render scale** (the root viewport's `Scaling3DScale`, FSR 1.0 below 100% — the GPU-cost lever, since Godot never changes the display's video mode), **anti-aliasing** (the root viewport's `Msaa3D`: off / 2× / 4×, default 2×), **nebula detail** (see [[Sector Sky (Nebula Styles)]]), and **UI scale** (the root's `ContentScaleFactor`; stretch mode stays `disabled`). UI scale AUTO = the display's own scale (`DisplayServer.ScreenGetScale`, 2 on a Retina display) or window height / 1440 in 25% steps, whichever is larger, from 100% to 200%; any pick is capped so the logical canvas stays ≥ 1600×900, and re-resolved on every root `SizeChanged` and `DpiChanged`. **Gauge ring** (small / medium / large) sizes only the ring around the crosshair, on top of UI scale.
 - **Frequency:** Occasional
 - **Key Files:**
   - `client/scripts/UserPrefs.cs` — the prefs, `ApplyDisplayPrefs` (boot), `IsPlayerLaunch` (harness guard), UI-scale cap/AUTO math
-  - `client/scripts/ui/SettingsDialog.cs` — `BuildVideoPage`
+  - `client/scripts/ui/SettingsDialog.cs` — the Video and HUD pages
   - `client/scripts/ConnectionManager.cs` — boot call in `_Ready`
 - **Related:** [[ModalHost]], [[UserPrefs]]
 - **Notes:** Boot apply runs only on a PLAYER launch (no args beyond `--host`/`--lobby`/`--join-listing`/`--anonymous`, nothing after `--`, no `--write-movie`) and never headless, so harness captures keep the project window; `SA_DISPLAY_PREFS=1` opts a harness run back in. Captured-mouse aim reads `InputEventMouseMotion.ScreenRelative` — `Relative` shrinks with the UI scale.
@@ -1997,15 +2025,14 @@ The shot that ends a match: every client's camera goes to the base that decided 
 - **Notes:** Must stay shorter than `ended-to-lobby-seconds` (world.yaml, stock 6), or the lobby cuts it off.
 
 ### Scoreboard
-The match scoreboard overlay, one class in two modes over one ledger (`WorldRenderer.MatchStats`). **LIVE** (F5 in flight) is a centred bracket panel over the running sector showing both teams side by side, read-only, with a fog-gated SHIP/STATUS column — an enemy your team can't see reads `· · ·`, while K/D/EJ/PTS are match RECORD and always shown. **POST-MATCH** is a full-screen result screen the Hud auto-opens on the Active→Ended edge, with a sortable roster, a team filter, the team-summary comparison and the Top Gun callout (no SHIP column — a pilot flies many hulls per match). Created once by the Hud as its last child and visibility-toggled, so sort/filter survive a toggle.
+The figures of a match's pilots, from one ledger (`WorldRenderer.MatchStats`). **During the match** the Team panel (F6) shows both sides: kills, deaths and points are the match's record and always there, but what an enemy flies and where only as far as our side can see it. **After it** the result screen comes up by itself: who won and how, both sides' totals, the best pilot, and a table to sort. F6 in the lobby opens it again.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ui/Scoreboard.cs` — both modes, sorting/filtering, `LiveFor` fog gate, Esc handling
+  - `client/scripts/ui/TeamPanel.cs` — during the match; `client/scripts/ui/Scoreboard.cs` — the result
   - `client/scripts/world/MatchStatsStore.cs` — the ledger + all filter/aggregate/sort rules (headless-tested)
-  - `client/scripts/ui/RosterCells.cs` — the row/header/cell primitives it shares with the Lobby roster
-  - `client/scripts/Hud.cs` — creation, the F5 hotkey, and the Active→Ended auto-open edge
+  - `client/scripts/Hud.cs` — its key, and opening the result when the match ends
 - **Related:** [[MsgMatchStats]], [[Kill Credit]], [[Lobby]], [[Fog of War (Team Vision)]], [[UI Components]]
-- **Notes:** `Scoreboard.Active` is deliberately NOT part of `InputGate.FlightInputFree` — the server replays held input, so freezing the client would leave the pilot thrusting blind; the live board also never touches `Input.MouseMode`. The post-match board DOES free the cursor on open, because it fires a beat after you were flying. The step after the win the server sweeps the finished match out of the world (`Simulation.DespawnMatchEntities`: every ship leaves with ShipGone reason 3 `GoneMatchEnd` — silent, never a dock or a death — plus missiles, probes, mines, salvage, crews; no spawns outside Active), so the ~6s `ended-to-lobby-seconds` hold is board-only and the lobby flip has nothing left to explode. From that same Ended edge — or earlier, when the reliable reason-3 ShipGone overtakes the lossy Ended snapshot — `WorldRenderer.MatchOver` (cleared only on the edge into the next Active, or a world rebuild) takes the finished match out of play: it IS part of `FlightInputFree`, `ShipController` samples neutral input and drops its flight seat, and the Lobby comes up under the board — so Esc / BACK TO LOBBY lands in the lobby, never back in flight. A perpetual server (`SIM_AUTOSTART`) starts the next match the moment the hold ends (`WorldRenderer.RolledOver`): that match pulls nobody into the hangar, and the board keeps its own copy of the result, so it stays up until dismissed. `--ui-open=scoreboard-live|scoreboard-post` opens a mode for a `--ui-shot` capture.
+- **Notes:** The Team panel leaves the ship its keyboard, like every [[Side Panel]]. The result frees the cursor on open, because it comes a beat after you were flying. The step after the win the server sweeps the finished match out of the world (`Simulation.DespawnMatchEntities`: every ship leaves with ShipGone reason 3 `GoneMatchEnd` — silent, never a dock or a death — plus missiles, probes, mines, salvage, crews; no spawns outside Active), so the ~6s `ended-to-lobby-seconds` hold is board-only and the lobby flip has nothing left to explode. From that same Ended edge — or earlier, when the reliable reason-3 ShipGone overtakes the lossy Ended snapshot — `WorldRenderer.MatchOver` (cleared only on the edge into the next Active, or a world rebuild) takes the finished match out of play: it IS part of `FlightInputFree`, `ShipController` samples neutral input and drops its flight seat, and the Lobby comes up under the board — so Esc / BACK TO LOBBY lands in the lobby, never back in flight. A perpetual server (`SIM_AUTOSTART`) starts the next match the moment the hold ends (`WorldRenderer.RolledOver`): that match pulls nobody into the hangar, and the board keeps its own copy of the result, so it stays up until dismissed. `--ui-open=team` and `--ui-open=result` open them for a `--ui-shot` capture.
 
 ---
 
@@ -2548,7 +2575,7 @@ console log) instead of the AppHost build.
 ### Order-Independent Cache / Signature Hashes
 When hashing a SET of rows into a cache key or status signature, aggregate COMMUTATIVELY (XOR/sum) so iteration order can't shift the key — never an order-dependent FNV or sequential fold, and fold each owned cap/base exactly ONCE. (Historical origin: the removed SpacetimeDB `sql` had no ORDER BY and `Iter()` order was unstable across runs; the trap now lives in the Godot UI catalog status signatures.)
 - **Fix:** Fold each row commutatively (XOR/sum); never rely on sequential iteration order.
-- **Key File:** `client/scripts/ui/RefreshGate.cs`, `ui/BuildTab.cs` (`ComputeStatusSig`), `ui/ResearchTab.cs` (`ComputeStatusSig`), `ui/ShipLoadout.cs` (`ComputeBaseSig`)
+- **Key File:** `client/scripts/ui/CommandSidebar.cs`, `ui/ShipLoadout.cs`
 
 ### Client No Baked Tuning Fallback
 Client reads tuning only from subscribed def tables; no compile-time constant fallback.

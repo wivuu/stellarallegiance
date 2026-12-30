@@ -158,6 +158,7 @@ public partial class GameNetClient : Node, INetClientHost
     // ServerNoticeChanged = the server's standing notice appeared, changed or was withdrawn (ServerNotice).
     public event Action? ServerNoticeChanged;
     public event Action<ChatLine>? ChatReceived;
+    public event Action<KillMessage>? Killed;
     public event Action<uint>? Pong;
 
     // Single source: shared/Net/Wire.cs (the server's Protocol.Version aliases the same
@@ -194,6 +195,8 @@ public partial class GameNetClient : Node, INetClientHost
     void INetClientHost.RaiseServerNoticeChanged() => ServerNoticeChanged?.Invoke();
 
     void INetClientHost.RaiseChat(ChatLine line) => ChatReceived?.Invoke(line);
+
+    void INetClientHost.RaiseKill(KillMessage kill) => Killed?.Invoke(kill);
 
     void INetClientHost.RaisePong(uint nonce) => Pong?.Invoke(nonce);
 

@@ -66,7 +66,7 @@ public partial class Hud : CanvasLayer
     // The hangar / ship-loadout overlay (F4 or the HANGAR button), instantiated on demand.
     private ShipLoadout? _hangar;
 
-    // The match scoreboard overlay (F5, and auto-opened post-match). Persistent, not instantiated on
+    // The match scoreboard overlay (auto-opened post-match). Persistent, not instantiated on
     // demand like the two above — see Scoreboard's header.
     private Scoreboard? _scoreboard;
     private bool _boardDue; // the match ended and its post-match board has not opened yet
@@ -79,6 +79,16 @@ public partial class Hud : CanvasLayer
     // The floating chat overlay (created in _Ready). Kept as a field so OpenHangar can raise it
     // above the full-screen hangar, which is added as a later Hud child and would otherwise cover it.
     private Chat? _chat;
+
+    // The marks and gauges, which the brightness setting dims, and the words beside them. All of it steps aside for the
+    // settings, which show a sample of it.
+    private CanvasItem[] _instruments = [];
+    private CanvasItem[] _words = [];
+    private Control _corner = null!;
+    private MatchFeed _feed = null!;
+
+    // Whether we are at the controls of a ship or ride in one.
+    public static bool Flying { get; private set; }
 
     // Deploy intent, raised by the Lobby's LAUNCH. The mandatory ship-select hangar only opens
     // once the pilot asks to deploy — until then the Lobby overlay owns the not-flying screen
@@ -183,7 +193,11 @@ public partial class Hud : CanvasLayer
         _alerts.Init(_world, _net, markers);
 
         // One small line in the top left corner: the framerate, always, and in flight the connection beside it.
-        var corner = new HBoxContainer { Position = new Vector2(16, 6), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var corner = _corner = new HBoxContainer
+        {
+            Position = new Vector2(16, 6),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
         corner.AddThemeConstantOverride("separation", 12);
         AddChild(corner);
         _fps = CornerLabel();
@@ -229,6 +243,9 @@ public partial class Hud : CanvasLayer
         _chat = new Chat { Name = "Chat" };
         AddChild(_chat);
         _chat.Init(_cm, _world);
+        _instruments = [markers, velo, systemRing, minimap, _targetPane, weapons, gunner, zoom];
+        _words = [_shade, _alerts, _chat, _corner];
+        AddFeed();
 
         // Connecting modal on its own high CanvasLayer so it draws above the server
         // browser (ServerInputLayer, layer 100) — the browser stays visible underneath
@@ -239,12 +256,12 @@ public partial class Hud : CanvasLayer
         connLayer.AddChild(conn);
         conn.Init(_cm, _ship);
 
-        // Match scoreboard (F5 live / auto-opened post-match). Added LAST so it draws above the Lobby
+        // Match scoreboard (auto-opened post-match). Added LAST so it draws above the Lobby
         // and Chat, but still under the ConnectLayer (150) and ModalHost (200) canvas layers. It's
         // persistent and visibility-toggled, so its sort column and team filter survive a toggle.
         _scoreboard = new Scoreboard { Name = "Scoreboard" };
         AddChild(_scoreboard);
-        _scoreboard.Init(_world, _net, _defs, _cm);
+        _scoreboard.Init(_world, _net, _cm);
 
         CaptureLiveUiIfRequested();
         UiScript.StartIfRequested(this);
@@ -254,7 +271,7 @@ public partial class Hud : CanvasLayer
 
     // `--ui-shot=<path>` (without --ui-showcase) screenshots the live game UI after a short
     // settle and quits — used to verify the migrated screens render with the design system.
-    // `--ui-open=scoreboard-live|scoreboard-post|target|target-base|target-rock|target-he3|map|settings` raises that
+    // `--ui-open=team|game|investment|keys|escape|result|target|target-base|target-rock|target-he3|map|settings` raises that
     // overlay just before the shot, the way the showcase's own --ui-open does for its modals: overlays
     // behind a hotkey can't otherwise be captured, and the scoreboard's two modes are the ones with no
     // other way in. The target-* forms Tab-focus the nearest ship / base / rock / He3 rock for the pane.
@@ -289,10 +306,18 @@ public partial class Hud : CanvasLayer
         var t = GetTree().CreateTimer(delay);
         t.Timeout += () =>
         {
-            if (openOverlay == "scoreboard-live")
-                _scoreboard?.Open(Scoreboard.Mode.Live);
-            else if (openOverlay == "scoreboard-post")
-                _scoreboard?.Open(Scoreboard.Mode.PostMatch);
+            if (openOverlay == "team")
+                ToggleTeam();
+            else if (openOverlay == "game")
+                ToggleGameState();
+            else if (openOverlay == "investment")
+                ToggleInvestment();
+            else if (openOverlay == "keys")
+                KeyCard.Toggle(this);
+            else if (openOverlay == "escape")
+                EscapeMenu.Open(this, EscapeMenu.Context.Flight);
+            else if (openOverlay == "result")
+                _scoreboard?.Open();
             else if (openOverlay == "target")
                 FocusNearestShipForShot();
             else if (openOverlay == "target-base")
@@ -304,7 +329,7 @@ public partial class Hud : CanvasLayer
             else if (openOverlay == "settings")
                 SettingsDialog.Open(this); // over the live screen — with SA_DISPLAY_PREFS=1, at the saved UI scale
             // One more frame so the overlay lays out before the grab.
-            var shot = GetTree().CreateTimer(0.2);
+            var shot = GetTree().CreateTimer(0.7); // past a panel sliding in
             shot.Timeout += () =>
             {
                 GetViewport().GetTexture().GetImage().SavePng(outPath);
@@ -409,41 +434,65 @@ public partial class Hud : CanvasLayer
             GetViewport().SetInputAsHandled();
         }
 
+        if (@event.IsActionPressed(InputNames.ScreenKeys) && !InputGate.Typing(this))
+        {
+            KeyCard.Toggle(this);
+            GetViewport().SetInputAsHandled();
+        }
+
         // F4 toggles the hangar / loadout screen (same lifecycle as the showcase). Guarded
         // on _defs: in --ui-showcase boot the game nodes were never resolved.
-        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F4 } && _defs != null)
+        if (
+            @event.IsActionPressed(InputNames.ScreenHangar)
+            && _defs != null
+            && !InputGate.Typing(this)
+            && !SettingsDialog.Active
+        )
         {
             ToggleHangar();
             GetViewport().SetInputAsHandled();
         }
 
-        // F5 toggles the match scoreboard: the read-only live board while a match is running, the
-        // result screen otherwise — so F5 back in the LOBBY reopens the finished match's board (the
-        // ledger persists until the next StartMatch). Before the first match there's nothing to show,
-        // so it stays inert. Guarded on the same overlays as F4, plus the hangar (it owns the screen).
-        if (
-            @event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F5 }
-            && _defs != null
-            && _scoreboard != null
-            && !Chat.Capturing
-            && !EscapeMenu.Active
-            && !SettingsDialog.Active
-            && !ShipLoadout.Active
-        )
-        {
-            ToggleScoreboard();
-            GetViewport().SetInputAsHandled();
-        }
+        if (_defs == null || InputGate.Typing(this) || SettingsDialog.Active)
+            return;
+        // The panels over the game. The hangar has a page for building instead of the Investment panel.
+        bool inHangar = ShipLoadout.Active && !SectorOverview.Active && _hangar != null;
+        System.Action? toggle =
+            @event.IsActionPressed(InputNames.ScreenTeam) ? ToggleTeam
+            : !inHangar && !Flying && !SectorOverview.Active ? null
+            : @event.IsActionPressed(InputNames.ScreenGame) ? ToggleGameState
+            : !@event.IsActionPressed(InputNames.ScreenInvestment) ? null
+            : inHangar ? _hangar!.ToggleBuild
+            : ToggleInvestment;
+        if (toggle == null)
+            return;
+        toggle();
+        GetViewport().SetInputAsHandled();
     }
 
-    public void ToggleScoreboard()
+    // The pilots of the match that is on. Between matches: the result of the last one.
+    public void ToggleTeam()
     {
-        bool live = _world.Phase == MatchPhase.Active;
-        if (Scoreboard.PostMatchActive)
-            _scoreboard?.Close(); // whatever is running by now
-        else if (live || _world.MatchStats.Pilots.Count > 0)
-            _scoreboard?.Toggle(live ? Scoreboard.Mode.Live : Scoreboard.Mode.PostMatch);
+        if (Scoreboard.Active)
+            _scoreboard!.Close();
+        else if (_world.Phase == MatchPhase.Active)
+            SidePanel.Toggle(this, () => new TeamPanel(_world, _net, _defs));
+        else if (_scoreboard is { HasResult: true })
+            _scoreboard.Open();
     }
+
+    // The marks at the top right.
+    private void AddFeed()
+    {
+        _feed = new MatchFeed { Name = "MatchFeed" };
+        AddChild(_feed);
+        _feed.Init(_world, _net, _defs);
+        _words = [.. _words, _feed];
+    }
+
+    private void ToggleGameState() => SidePanel.Toggle(this, () => new GameStatePanel(_world, _net));
+
+    private void ToggleInvestment() => SidePanel.Toggle(this, () => new InvestmentPanel(_world, _net, _defs));
 
     private void ToggleHangar()
     {
@@ -672,33 +721,25 @@ public partial class Hud : CanvasLayer
         else
             HangarModel.Load();
 
-        // Match scoreboard lifecycle. The Active→Ended edge auto-opens the post-match board, once the
-        // MatchFinale shot of the last garrison is over (F5 skips ahead to the board). The cursor
-        // is usually still captured at that moment (the pilot was flying a beat ago, and the server only
-        // sweeps the ships out on the step after the win); the board frees it itself. From the same edge
-        // the finished match is out of play
-        // (WorldRenderer.MatchOver): flight input is gated off and the Lobby comes up under the board,
-        // which STAYS up until Esc / BACK TO LOBBY dismisses it — into the lobby, never back into
-        // flight. The live board is dismissed whenever it loses its subject (the match stops being live).
-        // Any board gives way to the mandatory spawn hangar, which is how a new match takes the screen;
-        // one that rolled straight on from the last (WorldRenderer.RolledOver) opens no hangar and so
-        // leaves the results up. Read after the hangar block so the hangar state is current.
+        // The result of a match comes up by itself when it ends, after the MatchFinale shot of the last base (its key skips
+        // ahead). From then on the finished match is out of play (WorldRenderer.MatchOver) and the lobby is up beneath the
+        // result, so closing that lands there and never back in flight. The hangar that a new match opens takes the screen
+        // from it; a match that rolled straight on from the last opens none and so leaves it up.
         if (_scoreboard != null)
         {
             bool spawnHangar = _hangar != null && IsInstanceValid(_hangar) && _hangar.OpenedForSpawn;
             bool matchStarting = _world.Phase == MatchPhase.Active && _prevPhase != MatchPhase.Active;
-            bool liveLostSubject = _scoreboard.CurrentMode == Scoreboard.Mode.Live && !inMatch;
             if (_world.Phase == MatchPhase.Ended && _prevPhase == MatchPhase.Active)
                 _boardDue = true;
-            if (matchStarting || Scoreboard.Active && _scoreboard.CurrentMode == Scoreboard.Mode.PostMatch)
-                _boardDue = false; // too late for it, or F5 already brought it up
-            bool backInFlight = _scoreboard.CurrentMode == Scoreboard.Mode.PostMatch && inMatch && flying;
+            if (matchStarting || Scoreboard.Active)
+                _boardDue = false; // too late for it, or its key already brought it up
+            bool backInFlight = inMatch && flying;
             if (_boardDue && !MatchFinale.Active)
             {
                 _boardDue = false;
-                _scoreboard.Open(Scoreboard.Mode.PostMatch);
+                _scoreboard.Open();
             }
-            else if (Scoreboard.Active && (spawnHangar || liveLostSubject || backInFlight))
+            else if (Scoreboard.Active && (spawnHangar || backInFlight))
                 _scoreboard.Close();
         }
         _prevPhase = _world.Phase;
@@ -805,9 +846,18 @@ public partial class Hud : CanvasLayer
             _label.Text =
                 $"Ping {_ship.PingMs:0} ms (±{_ship.JitterMs:0})   Reconciles {ship!.ReconcileCount} (last {ship.LastReconcileError:0.0} u)";
 
+        Flying = flying || _world.Ships.Riding;
+        bool settings = SettingsDialog.Active;
+        foreach (CanvasItem part in _instruments)
+            part.Modulate = UiKit.Tint(settings ? 0f : UserPrefs.HudLight);
+        foreach (CanvasItem part in _words)
+            part.Modulate = UiKit.Tint(settings ? 0f : 1f);
+        _corner.Visible = showStats || UserPrefs.ShowConnection;
+
         // The corner shading only in flight: menus have their own surfaces.
-        _shade.Visible = flying || _world.Ships.Riding || SectorOverview.Active;
+        _shade.Visible = _feed.Visible = Flying || SectorOverview.Active;
         _shade.TargetRect = _targetPane.ShownRect;
+        _shade.MapShown = SectorOverview.Active;
         _shade.TopShown = _chat!.LogShown || _alerts.OrderShown;
         PerfBuckets.Add(PerfBuckets.Hud, hudT0);
     }

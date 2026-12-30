@@ -772,3 +772,18 @@ public partial struct MatchDecidedMessage
     public bool Destroyed; // else it was captured, or raised in a conquest game
     public bool Conquest; // won by share of the major stations, the loser still has bases
 }
+
+// Somebody shot down a pilot, or a pilot shot something down: one line on everybody's screen. AI ships among themselves
+// aren't told. Reliable.
+[WireMessage(53)]
+public partial struct KillMessage
+{
+    public int Victim; // connection id, or Nobody for a ship without a pilot
+    public byte VictimTeam;
+    public byte VictimClass; // the pod's for an escape pod
+    public int Killer; // connection id, or Nobody: see KillerTeam
+    public byte KillerTeam; // NoTeam = no ship did it: a collision, or the sector's edge
+    public byte KillerClass;
+
+    public const int Nobody = -1;
+}

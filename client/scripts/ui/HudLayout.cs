@@ -29,8 +29,13 @@ public static class HudLayout
     // Warnings stack upward from just above the ring, under the chat.
     public const float WarningStep = 24f;
 
-    // How many chat lines leave room for three warnings and the chat entry.
-    public static int ChatLines(Vector2 view) => view.Y < 1000f ? 3 : 5;
+    public const float ChatTop = 14f;
+
+    public static float ChatLineHeight(int textSize) => textSize * 1.62f;
+
+    // How many of the chat lines the player wants leave room for three warnings and the chat entry.
+    public static int ChatLines(Vector2 view, int wanted, int textSize) =>
+        Mathf.Clamp((int)((Warning(view, 2).Y - 62f - ChatTop) / ChatLineHeight(textSize)), 1, wanted);
 
     public static Vector2 Warning(Vector2 view, int line) =>
         new(view.X * 0.5f, view.Y * 0.5f - RingOuter * Fit(view) - 62f - line * WarningStep);

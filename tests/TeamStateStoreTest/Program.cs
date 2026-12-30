@@ -52,9 +52,11 @@ s.Apply(
         DiscoveredRockClasses: 0b0000_0110,
         MinerCount: 2,
         MinerCap: 4,
-        BuildQueueLimit: 3
+        BuildQueueLimit: 3,
+        MajorStations: 2
     )
 );
+Check(s.MajorStations(0) == 2 && s.MajorStations(1) == 0, "main bases applied");
 Check(s.Credits(0) == 500 && s.Score(0) == 12, "applied credits/score");
 Check(s.HasState(0), "HasState true after Apply");
 Check(s.Unlocked(0, 1) && s.Unlocked(0, 3) && !s.Unlocked(0, 2), "unlock set applied");

@@ -1,3 +1,4 @@
+using Godot;
 using StellarAllegiance.Ui;
 
 // Shared cross-overlay "inputFree" idiom: true only when no full-screen/modal overlay owns the
@@ -8,6 +9,9 @@ using StellarAllegiance.Ui;
 // set can't drift between the sites.
 public static class InputGate
 {
+    // Whether a text field has the keyboard, so that a letter is a letter.
+    public static bool Typing(Node node) => node.GetViewport().GuiGetFocusOwner() is LineEdit;
+
     public static bool FlightInputFree => TargetInputFree && !SectorOverview.Active;
 
     // The target keys also work over the F3 map.
