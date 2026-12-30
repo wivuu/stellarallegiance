@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -168,12 +169,7 @@ public partial class Starscape : Node3D
             ShowSky(_baker?.Show(paint.Look));
             var layout = _sky?.Layout ?? new NebulaLayout(paint.Look);
             MainCloudDir = new Vector3(layout.Cloud[0].X, layout.Cloud[0].Y, layout.Cloud[0].Z);
-            _mat.SetShaderParameter("seed3", layout.NoiseSeed);
-            _mat.SetShaderParameter("band_n", layout.BandNormal);
-            _mat.SetShaderParameter("faint_stars", paint.Look.Style == NebulaStyle.DarkCloud ? 1f : 0f);
-            _mat.SetShaderParameter("hero", layout.Hero);
-            _mat.SetShaderParameter("hero_col", layout.HeroColor);
-            _mat.SetShaderParameter("hero_n", layout.HeroCount);
+            PaintStars(_mat, paint.Look, layout);
         }
 
         // Baseline ambient COLOUR that matches the sector's nebula hue (the mean of its two
@@ -182,7 +178,77 @@ public partial class Starscape : Node3D
         // Lifted well toward white so a SATURATED nebula (e.g. a red brimstone sector) doesn't flood
         // every surface with its own hue — that flattens ships/asteroids into monochrome silhouettes
         // with no fill/key contrast. A mostly-neutral fill lets the directional sun's warm/cool key read.
-        _env.AmbientLightColor = paint.Look.ColorA.Lerp(paint.Look.ColorB, 0.5f).Lerp(Colors.White, 0.65f);
+        _env.AmbientLightColor = AmbientOf(paint.Look);
+    }
+
+    private static Color AmbientOf(in NebulaLook look) => look.ColorA.Lerp(look.ColorB, 0.5f).Lerp(Colors.White, 0.65f);
+
+    private static void PaintStars(ShaderMaterial mat, in NebulaLook look, NebulaLayout layout)
+    {
+        mat.SetShaderParameter("seed3", layout.NoiseSeed);
+        mat.SetShaderParameter("band_n", layout.BandNormal);
+        mat.SetShaderParameter("faint_stars", look.Style == NebulaStyle.DarkCloud ? 1f : 0f);
+        mat.SetShaderParameter("hero", layout.Hero);
+        mat.SetShaderParameter("hero_col", layout.HeroColor);
+        mat.SetShaderParameter("hero_n", layout.HeroCount);
+    }
+
+    // A sector's sky for a viewport of its own. The gas is the small cubemap, which is there within seconds of the
+    // match starting. Dispose it, or it stays in graphics memory until the garbage collector comes by.
+    public sealed class Backdrop : IDisposable
+    {
+        private readonly ShaderMaterial _mat;
+        private readonly NebulaBaker.Sky? _gas;
+        private bool _hasGas;
+
+        internal Backdrop(ShaderMaterial mat, NebulaBaker.Sky? gas, Vector3 rotation, Color ambient, Color sunColor)
+        {
+            (_mat, _gas, Rotation, Ambient, SunColor) = (mat, gas, rotation, ambient, sunColor);
+            Sky = new Sky { SkyMaterial = mat, RadianceSize = Sky.RadianceSizeEnum.Size128 };
+            Tick();
+        }
+
+        public Sky Sky { get; }
+        public Vector3 Rotation { get; } // Environment.SkyRotation
+        public Color Ambient { get; }
+        public Color SunColor { get; }
+
+        // Every frame while it is shown.
+        public void Tick()
+        {
+            if (_hasGas || _gas is not { LowReady: true })
+                return;
+            _hasGas = true;
+            _mat.SetShaderParameter("gas_low", _gas.Low.Texture);
+            _mat.SetShaderParameter("gas_fade", 1f);
+        }
+
+        public void Dispose()
+        {
+            Sky.Dispose();
+            _mat.Dispose();
+        }
+    }
+
+    // `toSun` is where that viewport has its light, `toCloud` where the sector's main cloud should be seen.
+    public Backdrop BackdropOf(uint sectorId, SectorEnv? env, Vector3 toSun, Vector3 toCloud)
+    {
+        var paint = Resolve(sectorId, env);
+        var gas = _baker?.Find(paint.Look);
+        var layout = gas?.Layout ?? new NebulaLayout(paint.Look);
+        var cloud = new Vector3(layout.Cloud[0].X, layout.Cloud[0].Y, layout.Cloud[0].Z).Normalized();
+        var turned = new Basis(new Quaternion(cloud, toCloud));
+        var sun = env is { HasSun: true, HasSunColor: true }
+            ? new Color(env.SunColorR, env.SunColorG, env.SunColorB)
+            : GetNode<DirectionalLight3D>("../DirectionalLight3D").LightColor;
+        var mat = new ShaderMaterial { Shader = _mat.Shader };
+        mat.SetShaderParameter("nebula_intensity", paint.Intensity);
+        mat.SetShaderParameter("star_gain", paint.Stars);
+        mat.SetShaderParameter("sun_dir", turned.Transposed() * toSun);
+        var glow = Sun.EmissionColorFor(sun);
+        mat.SetShaderParameter("sun_glow_color", new Color(glow.R * 0.5f, glow.G * 0.5f, glow.B * 0.5f));
+        PaintStars(mat, paint.Look, layout);
+        return new Backdrop(mat, gas, turned.GetEuler(), AmbientOf(paint.Look), sun);
     }
 
     // A sector's row arrived: bake its sky before anyone flies there.

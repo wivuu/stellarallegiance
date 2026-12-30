@@ -111,6 +111,16 @@ public sealed class NebulaBaker
             FindOrAdd(look).Wanted = true;
     }
 
+    // A sector's sky without showing it. Its small cubemap stays for as long as the world does; the sharp one may go
+    // at any time.
+    public Sky? Find(in NebulaLook look)
+    {
+        if (!Available)
+            return null;
+        Want(look);
+        return FindOrAdd(look);
+    }
+
     // The sky for the sector on screen; it is baked before all others. Poll LowReady / FullReady.
     public Sky? Show(in NebulaLook look)
     {

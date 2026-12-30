@@ -40,6 +40,7 @@ public partial class ShipLoadout
     {
         // The hangar fills the screen, behind the bars and columns.
         _preview = new LoadoutPreview();
+        _preview.Init(_defs, _world);
         _preview.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _previewShade = new HangarShade();
         _previewShade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -88,6 +89,8 @@ public partial class ShipLoadout
         header.AddChild(titleCol);
         _hullLabel = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
         _hullLabel.VerticalAlignment = VerticalAlignment.Top;
+        _hullLabel.AddThemeConstantOverride("outline_size", 6);
+        _hullLabel.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.Void, 0.75f));
         header.AddChild(_hullLabel);
         col.AddChild(header);
 
@@ -102,6 +105,7 @@ public partial class ShipLoadout
             CustomMinimumSize = new Vector2(0, 240),
         };
         _markers.Init(_preview, IsSlotFilled, TurretMarkerFor);
+        _preview.Gap = _markers;
         col.AddChild(_markers);
         _previewShade.Clear = _markers;
         _preview.HardpointClicked += OnMountClicked;
@@ -1272,6 +1276,7 @@ public partial class HardpointMarkerOverlay : Control
 
     private const int TagSize = 10;
     private const int BySize = 9;
+    private const float Overhang = 90f; // px above and below the gap where mounts are still marked
 
     public Mode DisplayMode = Mode.Hangar;
 
@@ -1313,11 +1318,15 @@ public partial class HardpointMarkerOverlay : Control
 
         if (_preview == null)
             return;
+        if (_preview.CameraCaption is { Length: > 0 } caption)
+            DrawCameraCaption(caption);
         foreach (LoadoutPreview.Mount m in _preview.Mounts)
         {
             if (_preview.MountScreenPos(m) is not Vector2 onPreview)
                 continue;
             Vector2 sp = onPreview - PreviewOffset;
+            if (sp.X < 0f || sp.X > Size.X || sp.Y < -Overhang || sp.Y > Size.Y + Overhang)
+                continue; // up close, it would show on top of the columns and bars
             if (!m.Assignable)
             {
                 DrawCircle(sp, 2f, new Color(DesignTokens.TextDim, 0.5f));
@@ -1333,45 +1342,47 @@ public partial class HardpointMarkerOverlay : Control
     // Legend + rotate hint (static chrome, drawn with the markers to stay one pass).
     private void DrawLegend(bool hasStations)
     {
-        Font f = UiFonts.Mono;
+        var bottom = new Vector2(14, Size.Y - 12);
         if (DisplayMode == Mode.Crewing)
         {
-            DrawString(
-                f,
-                new Vector2(14, 20),
-                "◆ YOUR STATION",
-                HorizontalAlignment.Left,
-                -1,
-                TagSize,
-                DesignTokens.TeamAccent
-            );
-            DrawString(f, new Vector2(14, 34), "◆ MANNED", HorizontalAlignment.Left, -1, TagSize, DesignTokens.Text2);
-            DrawString(f, new Vector2(14, 48), "◇ OPEN", HorizontalAlignment.Left, -1, TagSize, DesignTokens.TextDim);
-            DrawString(
-                f,
-                new Vector2(14, Size.Y - 12),
-                "CLICK YOUR STATION TO LEAVE · CLICK OPEN TO SWITCH",
-                HorizontalAlignment.Left,
-                -1,
-                TagSize,
-                DesignTokens.Text2
-            );
+            Write(new Vector2(14, 20), "◆ YOUR STATION", DesignTokens.TeamAccent);
+            Write(new Vector2(14, 34), "◆ MANNED", DesignTokens.Text2);
+            Write(new Vector2(14, 48), "◇ OPEN", DesignTokens.TextDim);
+            Write(bottom, "CLICK YOUR STATION TO LEAVE · CLICK OPEN TO SWITCH", DesignTokens.Text2);
             return;
         }
 
-        DrawString(f, new Vector2(14, 20), "● WEAPON MOUNT", HorizontalAlignment.Left, -1, TagSize, DesignTokens.TeamAccent);
-        DrawString(f, new Vector2(14, 34), "· SYSTEM", HorizontalAlignment.Left, -1, TagSize, DesignTokens.Text2);
+        Write(new Vector2(14, 20), "● WEAPON MOUNT", DesignTokens.TeamAccent);
+        Write(new Vector2(14, 34), "· SYSTEM", DesignTokens.Text2);
         if (hasStations)
-            DrawString(f, new Vector2(14, 48), "◆ TURRET STATION", HorizontalAlignment.Left, -1, TagSize, DesignTokens.Ok);
-        DrawString(
-            f,
-            new Vector2(14, Size.Y - 12),
-            "DRAG TO TURN · SCROLL TO ZOOM · CLICK A MOUNT",
+            Write(new Vector2(14, 48), "◆ TURRET STATION", DesignTokens.Ok);
+        string drag = _preview is { InYard: true } ? "DRAG TO LOOK AROUND" : "DRAG TO TURN";
+        Write(bottom, $"{drag} · SCROLL TO ZOOM · CLICK A MOUNT", DesignTokens.TextHi);
+    }
+
+    // Which outside camera this is, in the top right corner of its picture.
+    private void DrawCameraCaption(string caption)
+    {
+        float width = UiFonts.Mono.GetStringSize(caption, HorizontalAlignment.Left, -1, TagSize).X;
+        var at = new Vector2(Size.X - 14f - width, 20f);
+        Write(at, caption, DesignTokens.Text2);
+        DrawCircle(at + new Vector2(-10f, -4f), 3f, new Color(DesignTokens.Warn, 0.4f + 0.6f * Pulse()));
+    }
+
+    // Text on the picture itself, with a dark edge: what is behind it can be bright.
+    private void Write(Vector2 at, string text, Color color)
+    {
+        DrawStringOutline(
+            UiFonts.Mono,
+            at,
+            text,
             HorizontalAlignment.Left,
             -1,
             TagSize,
-            DesignTokens.TextHi
+            6,
+            new Color(DesignTokens.Void, 0.75f)
         );
+        DrawString(UiFonts.Mono, at, text, HorizontalAlignment.Left, -1, TagSize, color);
     }
 
     private void DrawWeaponMount(Vector2 sp, byte index)

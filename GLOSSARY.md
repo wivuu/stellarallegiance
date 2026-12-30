@@ -1733,11 +1733,22 @@ The 3D room behind the docked screen's HANGAR tab. Hangar **bays** stand in a ri
 - **Key Files:**
   - `client/scripts/ui/HangarRing.cs` — bays, doors, arms, lamps and the camera's path
   - `client/scripts/ui/HangarModel.cs` — loads the model and lets go of it; `Hud` decides when
-  - `client/scripts/ui/LoadoutPreview.cs` — the view: input, zoom, mounts, and the plain view for hulls longer than `HangarRing.MaxShipLength`
+  - `client/scripts/ui/LoadoutPreview.cs` — the view: input, zoom, mounts, and which place the ship is shown in (hangar, [[Yard View]], or the plain view when neither can be had)
   - `client/scripts/ui/ShipLoadout.Hangar.cs` — `HangarShade`, and the `--hangar-demo` steps that photograph it
   - `client/assets/hangar/ic_hangar.glb` + `ic_hangar.json` — the model, and the layout taken from the art repo's `manifest.json`; replace them together
 - **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]], [[Hardpoint]]
 - **Notes:** A corner pillar is made of two halves, one from each neighbouring bay. In the GLB the doors stand partly open and the loose parts lie under the floor, so a bay must be dressed before it is shown. The model is not kept in flight: its textures take about 150 MB of graphics memory. It loads in the background, which takes half a second, when the pilot comes within 400 units of a base of theirs or their ship is gone (after a death, behind the death cam), and goes again 700 units out. The room fades in from dark. Anything that keeps a reference to its meshes, materials or textures keeps them in memory, `--frame-probe` included.
+
+### Yard View
+What the HANGAR tab shows at a Shipyard or Drydock instead of the [[Hangar Ring]]: the ship out in the station's own model, under the sector's own sky, as an outside camera sees it. Hulls up to `ShipyardView.MaxHeldLength` hang in the crane, held by three of its arms while the fourth carries the camera; longer ones float in the bay, seen from the exit ring. Every camera sits on a piece of the yard. Picking another ship makes the picture break up, go dark and come back from another camera (the **cut**). A hull too long for the hangar is shown in a yard at any station.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/ui/ShipyardView.cs` — cameras, crane arms, where they take hold, light
+  - `client/scripts/ui/CameraFeed.cs` — the camera picture (bent edges, grain, lines) and the cut
+  - `client/assets/hangar/<station model>.json` — the shots, in the model's own metres; a station model without one has no yard
+  - `client/scripts/Starscape.cs` — `BackdropOf`, a sector's sky for a viewport other than the main one
+- **Related:** [[Hangar Ring]], [[Station Textures]], [[Hardpoint]]
+- **Notes:** The arms find their grips by casting rays at the hull, so a new ship needs no data. Everything on the picture goes through `CameraFeed.ToScreen` / `ToPicture`, because the lens moves it. The sky is turned so that the sector's main cloud is behind the yard, and the light always comes from the same side.
 
 ### Warm-Up (`RenderWarmup` / `MethodWarmup`)
 Doing the expensive "first time" work behind the menus instead of in the fight. The graphics driver compiles a pipeline the first time a shader+mesh mix is DRAWN and the frame waits for it; loading the model or the shader does not trigger that. `RenderWarmup` therefore plays one of everything a match can show (hulls, stations, rocks, blasts, shots, ripcord, gates) on a tiny hidden stage after `AssetPreloader` has loaded the models, and prepares the hangar's symbols and part pictures. `MethodWarmup` JIT-compiles the client's own methods on a background thread; a packaged game has them precompiled (ReadyToRun).
