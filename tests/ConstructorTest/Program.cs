@@ -1264,6 +1264,28 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
                 [2, 4],
             ]
         ),
+        (
+            "Perennial",
+            [
+                [1, 4],
+                [2, 3],
+            ]
+        ),
+        (
+            // the silicon and uranium lie in the trench both sides reach
+            "Fathomless",
+            [
+                [3, 5],
+                [4, 5],
+            ]
+        ),
+        (
+            "The Orrery",
+            [
+                [3, 5],
+                [4, 6],
+            ]
+        ),
     ];
     string missing = "";
     foreach (var (name, sides) in supply)

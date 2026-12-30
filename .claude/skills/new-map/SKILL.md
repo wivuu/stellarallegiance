@@ -75,13 +75,16 @@ nameless map **throws** rather than loading silently.
 `map-pos: [x, y]` (each ~`-1..1`) is where the sector's node draws on the minimap / lobby
 preview — this is the map's *shape*. Omit `map-pos` on ALL sectors → the client auto-lays them
 on a ring. To author a deliberate silhouette, give every sector a `map-pos` and place the two
-homes at opposing extremes. The three companion maps in this folder are worked examples:
+homes at opposing extremes. The other maps in this folder are worked examples:
 
 | Map | Shape | map-pos idea |
 |-----|-------|--------------|
 | `kestrel-cross.yaml`  | cruciform (+) | hub `[0,0]`, arms `[±1,0]`/`[0,±1]`; homes on opposite arms |
 | `vesper-crown.yaml`   | hexagon ring  | six points on a hex (`[±0.866,±0.5]`,`[0,±1]`); homes top/bottom |
 | `serpents-reach.yaml` | serpentine S  | zig-zag `[-1,-0.7]→[-0.4,0.4]→[0,0]→[0.4,-0.4]→[1,0.7]`; a pure chain |
+| `perennial.yaml`      | hexagon + rungs | homes `[±1,0]`, four seasons `[±0.4,±0.75]`; a rung joins each side's two |
+| `fathomless.yaml`     | diamond (◇)   | homes on the side corners, `[0,1]` the short road, `[±0.5,-0.5]→[0,-1]` the long one |
+| `orrery.yaml`         | hexagon + axis | hub `[0,0]` between the homes, two outer roads `[±0.45,±0.8]` |
 
 **Make the `links` topology match the drawn shape** — a cross should link only through its hub,
 a chain should link only end-to-end, a ring should close the loop. The picture and the pathing
@@ -127,8 +130,10 @@ brimstone header for exact fallbacks). `environment:` carries the look:
 4. Write `links` so the gate topology matches the drawn shape.
 5. Give each sector an `environment` block for mood (homes bright/lit, chokepoints murky/dusty).
    Mirror the two sides (cool vs. warm sun) so teams read as opposed but balanced.
-6. Validate (node check above; then a real boot). Fix any `additionalProperties`/typo errors.
-7. Smoke it: `dotnet run --project server -- --server --map "<name>"` and confirm the boot log
+6. Register the map in the `supply` table of `tests/ConstructorTest/Program.cs`: the neutral sectors that give
+   each side all three research rocks (carbonaceous, silicon, uranium). The suite fails for an unlisted map.
+7. Validate (node check above; then a real boot). Fix any `additionalProperties`/typo errors.
+8. Smoke it: `dotnet run --project server -- --server --map "<name>"` and confirm the boot log
    lists it; the client lobby map picker shows it and draws the silhouette.
 
 ## Gotchas
