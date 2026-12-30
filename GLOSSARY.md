@@ -852,8 +852,8 @@ friendly bases are fully solid (bounce like an enemy base), and at an allowed ba
 stay small-ship-only. Projected to `ShipClassDef.LaunchClassMask` (u16 bitmask over
 `StationClassId`; streamed LAST in the ship block); base class resolved via the station catalog's
 `BaseTypeId → StationClass` map on BOTH peers. Server rejects an illegal spawn pre-charge
-(`TryResolveLaunchSite`); the hangar shows the card visible-greyed "SHIPYARD ONLY" (situational
-lock — never hidden). Related rule: a base whose loaded model has **no authored `HP_DockingExit`**
+(`TryResolveLaunchSite`); the hangar lists the hull only while a base that can launch it is
+selected. Related rule: a base whose loaded model has **no authored `HP_DockingExit`**
 can't launch anything ("NO LAUNCH BAY" grey; `World.BaseLaunchCapableOf`; model-less test bases
 stay launch-capable).
 - **Frequency:** Domain-specific
@@ -1726,6 +1726,18 @@ How the client absorbs a heavy sector (dense belt + dust) without dropping frame
   - `client/scripts/AssetPreloader.cs` — boot-time GLB/SimModel/BVH warming (asteroids + bases + ships)
 - **Related:** [[WorldRenderer]], [[Fog of War]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** Queued rocks still honor MsgRockUpdate/MsgRockGone (rows mutate/drop in the queue); the warp settle window stays open while the drain runs, so the flash covers the streaming. `[perf]`-tagged threshold logs at these seams stay in the build for future spike attribution.
+
+### Hangar Ring
+The 3D room behind the docked screen's HANGAR tab. Hangar **bays** stand in a ring, 45 degrees apart, and all face its centre. The selected ship floats over the turning **plate** of a bay; picking another ship turns the camera to the next bay, whose doors open as it arrives while those of the bay it leaves close. Both ships keep turning meanwhile. A later ship in the list is to the right, an earlier one to the left. Only two bays exist and take turns: both are the same GLB, which holds every arm and loose part once, and a layout file says where they go in each of the four **versions** of a bay.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `client/scripts/ui/HangarRing.cs` — bays, doors, arms, lamps and the camera's path
+  - `client/scripts/ui/HangarModel.cs` — loads the model and lets go of it; `Hud` decides when
+  - `client/scripts/ui/LoadoutPreview.cs` — the view: input, zoom, mounts, and the plain view for hulls longer than `HangarRing.MaxShipLength`
+  - `client/scripts/ui/ShipLoadout.Hangar.cs` — `HangarShade`, and the `--hangar-demo` steps that photograph it
+  - `client/assets/hangar/ic_hangar.glb` + `ic_hangar.json` — the model, and the layout taken from the art repo's `manifest.json`; replace them together
+- **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]], [[Hardpoint]]
+- **Notes:** A corner pillar is made of two halves, one from each neighbouring bay. In the GLB the doors stand partly open and the loose parts lie under the floor, so a bay must be dressed before it is shown. The model is not kept in flight: its textures take about 150 MB of graphics memory. It loads in the background once the pilot's ship is gone (after a death, behind the death cam), and the room fades in from dark. Anything that keeps a reference to its meshes, materials or textures keeps them in memory, `--frame-probe` included.
 
 ### Warm-Up (`RenderWarmup` / `MethodWarmup`)
 Doing the expensive "first time" work behind the menus instead of in the fight. The graphics driver compiles a pipeline the first time a shader+mesh mix is DRAWN and the frame waits for it; loading the model or the shader does not trigger that. `RenderWarmup` therefore plays one of everything a match can show (hulls, stations, rocks, blasts, shots, ripcord, gates) on a tiny hidden stage after `AssetPreloader` has loaded the models, and prepares the hangar's symbols and part pictures. `MethodWarmup` JIT-compiles the client's own methods on a background thread; a packaged game has them precompiled (ReadyToRun).

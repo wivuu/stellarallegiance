@@ -88,6 +88,7 @@ public partial class RenderWarmup : Node
         _acts.Enqueue(("shots", Shots));
         foreach (string model in _models)
             _acts.Enqueue(("model", () => Model(model)));
+        _acts.Enqueue(("hangar", Hangar));
         foreach (string variant in AsteroidShapes.Variants)
             _acts.Enqueue(("rock", () => Rock(variant)));
         if (Find("/ships/") is { } ship)
@@ -411,6 +412,12 @@ public partial class RenderWarmup : Node
             return;
         Show(hull);
         new BaseWreck(hull, new MeshRaycaster(hull, Transform3D.Identity), Vector3.Zero, 5f).Advance(1.0);
+    }
+
+    private void Hangar()
+    {
+        if (HangarRing.Create() is { } ring)
+            Show(ring);
     }
 
     // The shell a station is built in.

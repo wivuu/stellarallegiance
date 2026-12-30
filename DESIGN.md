@@ -78,6 +78,11 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   (a still picture of a part's 3D model, photographed once and kept), `ContactChip`, `ResourceReadout`, `RadarFrame`, `GunnerStrip`
   (the top-centre HUD strip a crew gunner sees while riding a captain's turret station — built from
   `RosterCells`; `SetMock(…)` renders it standalone in the gallery).
+- **Hangar backdrop** — on the HANGAR tab the 3D room (`LoadoutPreview`) fills the screen behind the bars
+  and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
+  column clear, where the ship is; it finds that gap by itself. Text over the clear part uses `Text2` or
+  brighter. A ship too long for the room gets `HoloBackdrop` (hatch, glow, scanline) instead. While the room
+  loads, its place is dark (`Void`) and the rest of the screen already works; then it fades in.
 - **Target pane** — `TargetPane` (flight HUD, bottom-left, docked right of the `Minimap` at exactly its
   height): opens while anything is Tab-focused. A private-world SubViewport renders the target's real model
   zoomed to fill the well, seen down the line of sight from your hull with the screen's up (yawing/pitching

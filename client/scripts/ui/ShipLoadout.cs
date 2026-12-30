@@ -68,6 +68,7 @@ public partial class ShipLoadout : Control
     private Label _hullLabel = null!;
     private Label _descLabel = null!;
     private LoadoutPreview _preview = null!;
+    private HangarShade _previewShade = null!;
     private HardpointMarkerOverlay _markers = null!;
     private Control _statsRow = null!;
     private readonly List<(Label value, SegmentedBar bar)> _statBars = new();
@@ -446,7 +447,7 @@ public partial class ShipLoadout : Control
 
         // 1..9 select the Nth hull — the old buy menu's 1/2/3 spawn hotkeys, now scoped
         // to selection (LAUNCH/Enter-free so chat and launch stay deliberate). The order
-        // matches the VISIBLE card strip: tech-locked and replaced hulls are hidden there, so
+        // matches the VISIBLE card strip: hulls that can't fly from here are hidden there, so
         // they don't consume a number either. A gunner picks no hull, so the strip — and these
         // hotkeys with it — is gone in crewing mode.
         if (_crewMode || _hangarContent == null)
@@ -454,9 +455,8 @@ public partial class ShipLoadout : Control
         int slot = (int)(key.Keycode - Key.Key1);
         if (slot >= 0 && slot < 9)
         {
-            byte hotkeyTeam = Team;
             List<ShipClassDef> ships = _defs.BuildableShips();
-            ships.RemoveAll(s => !_defs.Offered(hotkeyTeam, s.ClassId, _world.TeamState));
+            ships.RemoveAll(s => !Listed(s.ClassId));
             if (slot < ships.Count)
             {
                 SelectShip(ships[slot].ClassId);
@@ -621,9 +621,9 @@ public partial class ShipLoadout : Control
     }
 
     // The card to highlight when the picker first opens with no in-session pick yet: the hull the
-    // pilot last docked with (UserPrefs.LastShip) or its best model, if it's still in the buildable set AND not
-    // tech-locked (locked hulls have no card — a fresh match can lock a previously flown hull),
-    // otherwise the first unlocked ship. Keeps a returning pilot in their preferred ship.
+    // pilot last docked with (UserPrefs.LastShip) or its best model, if it has a card (Listed: a fresh match can
+    // lock a previously flown hull, and another base may not launch it), otherwise the first ship that has one.
+    // Keeps a returning pilot in their preferred ship.
     private byte DefaultShipClassId(List<ShipClassDef> ships)
     {
         byte team = Team;
@@ -631,10 +631,10 @@ public partial class ShipLoadout : Control
         if (last >= 0)
             last = _defs.BestHullOf(team, (byte)last, _world.TeamState);
         foreach (ShipClassDef s in ships)
-            if (s.ClassId == last && _defs.Offered(team, s.ClassId, _world.TeamState))
+            if (s.ClassId == last && Listed(s.ClassId))
                 return s.ClassId;
         foreach (ShipClassDef s in ships)
-            if (_defs.Offered(team, s.ClassId, _world.TeamState))
+            if (Listed(s.ClassId))
                 return s.ClassId;
         return ships[0].ClassId;
     }

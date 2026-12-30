@@ -38,6 +38,16 @@ public partial class ShipLoadout
     // Hangar tab content: [ center column (card strip + 3D preview + stats) | right column ].
     private Control BuildHangarContent()
     {
+        // The hangar fills the screen, behind the bars and columns.
+        _preview = new LoadoutPreview();
+        _preview.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _previewShade = new HangarShade();
+        _previewShade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_preview);
+        AddChild(_previewShade);
+        MoveChild(_preview, 1); // over the plain background
+        MoveChild(_previewShade, 2);
+
         var hb = new HBoxContainer();
         hb.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         hb.AddThemeConstantOverride("separation", 0);
@@ -85,16 +95,15 @@ public partial class ShipLoadout
         _crewNotice = BuildCrewNotice();
         col.AddChild(_crewNotice);
 
-        // Render bay: backdrop (hatch/scanline/glow) under the 3D viewport under the
-        // marker overlay — PanelContainer stacks all children over the same rect.
-        var bay = new BracketPanel { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 240) };
-        col.AddChild(bay);
-        bay.AddChild(new HoloBackdrop());
-        _preview = new LoadoutPreview();
-        bay.AddChild(_preview);
-        _markers = new HardpointMarkerOverlay();
+        // The gap where the ship shows through from behind. It takes the preview's input and draws the markers.
+        _markers = new HardpointMarkerOverlay
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 240),
+        };
         _markers.Init(_preview, IsSlotFilled, TurretMarkerFor);
-        bay.AddChild(_markers);
+        col.AddChild(_markers);
+        _previewShade.Clear = _markers;
         _preview.HardpointClicked += OnMountClicked;
 
         // Stats + description. Captain-only (a gunner is looking at someone else's hull).
@@ -171,12 +180,15 @@ public partial class ShipLoadout
         _cardGateSig = long.MinValue; // force a state refresh next frame
     }
 
-    // Apply the launch gate to the card strip: tech-locked hulls are HIDDEN outright (the strip only
-    // lists what the team can actually field — researching a hull makes its card appear, in place of the
-    // model it replaces), unaffordable
-    // ones grey, and hulls the SELECTED base can't launch grey with the class hint ("SHIPYARD ONLY" —
-    // situational like TooPoor, never hidden). Reads the same gate as the LAUNCH button; only reruns
-    // when the gate inputs (credits/unlocks/selected base) change.
+    // The strip lists only what can fly from here: hulls the team has unlocked (a better model takes the place
+    // of the one it replaces) and the SELECTED base can launch. One the team can't afford yet stays, greyed,
+    // because credits come and go.
+    private bool Listed(byte classId) =>
+        _defs.Offered(Team, classId, _world.TeamState)
+        && (_sidebar.SelectedBaseId == 0 || _defs.HullMayLaunchFrom(classId, _sidebar.SelectedBaseType));
+
+    // Shows and greys the cards by the same gate as the LAUNCH button. Only reruns when its inputs
+    // (credits/unlocks/selected base) change.
     private void RefreshShipCardStates(byte team)
     {
         byte selBaseType = _sidebar.SelectedBaseType;
@@ -191,24 +203,20 @@ public partial class ShipLoadout
 
         foreach (var (classId, card) in _shipCards)
         {
-            bool wrongBase = haveBase && !_defs.HullMayLaunchFrom(classId, selBaseType);
-            var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
-            card.Visible = _defs.Offered(team, classId, _world.TeamState);
-            card.SetGate(gate, gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId) : null);
+            card.Visible = Listed(classId);
+            card.SetGate(_world.TeamState.CheckSpawnGate(team, classId));
         }
 
-        // The selected hull can go hidden under us: a better model was researched, or a persisted last-ship
-        // pick landed before the first team state proved it locked. DefaultShipClassId's rule: its best model,
-        // else the first card.
-        if (_classId is byte sel && !_defs.Offered(team, sel, _world.TeamState))
+        // The selected hull can go hidden under us: another base was picked, a better model was researched, or a
+        // persisted last-ship pick landed before the first team state proved it locked. Its best model, else the
+        // hull the screen would open on.
+        if (_classId is byte sel && !Listed(sel))
         {
-            byte best = _defs.BestHullOf(team, sel, _world.TeamState);
-            byte? next = null;
-            foreach (var (classId, card) in _shipCards)
-                if (card.Visible && (next is null || classId == best))
-                    next = classId;
-            if (next is byte pick)
-                SelectShip(pick);
+            byte next = _defs.BestHullOf(team, sel, _world.TeamState);
+            if (!Listed(next))
+                next = DefaultShipClassId(_defs.BuildableShips());
+            if (Listed(next))
+                SelectShip(next);
         }
     }
 
@@ -701,14 +709,40 @@ public partial class ShipLoadout
             case 38:
                 Snap("18-shield-selected");
                 break;
+            // The room: the camera halfway to the next bay, the longest hull that fits in there, and one that
+            // doesn't, which gets the plain view.
             case 39:
+                ClickShipCardAtLimit(fits: true);
+                _demoWait = 0.45;
+                break;
+            case 40:
+                Snap("19-turning");
+                _demoWait = 2.5;
+                break;
+            case 41:
+                Snap("20-long-hull");
+                ClickFirstMarker();
+                _demoWait = 1.5;
+                break;
+            case 42:
+                Snap("21-long-hull-mount");
+                ClickShipCardAtLimit(fits: false);
+                _demoWait = 1.2;
+                break;
+            case 43:
+                Snap("22-plain-view");
+                ClickShipCard(0);
+                _demoWait = 1.5;
+                break;
+            case 44:
+                Snap("23-back-in-the-room");
                 _demoLaunched = true;
                 ClickAt(_launch.GetGlobalRect().GetCenter());
                 break;
             // Only reached if the spawn never landed — the ship spawning closes this
             // screen first and DemoAfterLaunch takes the final shot instead.
-            case 40:
-                Snap("20-launch-stuck");
+            case 45:
+                Snap("25-launch-stuck");
                 GetTree().Quit();
                 break;
         }
@@ -721,10 +755,35 @@ public partial class ShipLoadout
         foreach ((byte classId, ShipCard card) in _shipCards)
             if (card.Visible && _defs.HasEquipmentSlot(classId, EquipmentDef.SlotCloak))
             {
-                ClickAt(card.GetGlobalRect().GetCenter());
+                ClickCard(card);
                 return;
             }
         GD.PrintErr("HANGAR_DEMO: no ship card with a cloak slot");
+    }
+
+    // The longest hull that fits in the hangar, or the shortest that doesn't.
+    private void ClickShipCardAtLimit(bool fits)
+    {
+        ShipCard? found = null;
+        float length = 0f;
+        foreach ((byte classId, ShipCard card) in _shipCards)
+            if (
+                card.Visible
+                && _defs.TryGetShipDef(classId, out ShipClassDef def)
+                && def.ModelLength <= HangarRing.MaxShipLength == fits
+                && (found == null || def.ModelLength > length == fits)
+            )
+                (found, length) = (card, def.ModelLength);
+        if (found != null)
+            ClickCard(found);
+        else
+            GD.Print($"HANGAR_DEMO: no hull listed at this base {(fits ? "fits" : "is too long for")} the hangar");
+    }
+
+    private void ClickCard(ShipCard card)
+    {
+        ((ScrollContainer)_cardStripScroll).EnsureControlVisible(card);
+        GetTree().CreateTimer(0.1).Timeout += () => ClickAt(card.GetGlobalRect().GetCenter()); // once it has scrolled
     }
 
     private void ClickEquipRow(byte slot)
@@ -806,8 +865,8 @@ public partial class ShipLoadout
         SceneTreeTimer t = tree.CreateTimer(1.0);
         t.Timeout += () =>
         {
-            tree.Root.GetTexture().GetImage().SavePng($"{dir}/19-after-launch.png");
-            GD.Print("HANGAR_DEMO_SHOT:19-after-launch");
+            tree.Root.GetTexture().GetImage().SavePng($"{dir}/24-after-launch.png");
+            GD.Print("HANGAR_DEMO_SHOT:24-after-launch");
             if (_crewDemoRole != CrewDemoRole.Captain)
             {
                 tree.Quit();
@@ -883,7 +942,7 @@ public partial class ShipLoadout
         foreach (var (_, card) in _shipCards)
             if (card.Visible && idx-- == 0)
             {
-                ClickAt(card.GetGlobalRect().GetCenter());
+                ClickCard(card);
                 return;
             }
     }
@@ -1033,11 +1092,9 @@ public partial class ShipLoadout
             Restyle();
         }
 
-        // Reflect the launch gate: unaffordable greys the card and warns the cost line; WrongBase
-        // (selected base's class can't launch this hull) greys it with the class hint — situational,
-        // so the card stays VISIBLE (hidden-not-greyed is for tech locks only). The Locked style is
+        // Reflect the launch gate: unaffordable greys the card and warns the cost line. The Locked style is
         // showcase-only in practice — the hangar hides locked cards instead of greying them.
-        public void SetGate(TeamStateStore.SpawnGate gate, string? wrongBaseLabel = null)
+        public void SetGate(TeamStateStore.SpawnGate gate)
         {
             EnsureBuilt();
             switch (gate)
@@ -1046,11 +1103,6 @@ public partial class ShipLoadout
                     _sub.Text = "⚿ TECH LOCKED";
                     _sub.AddThemeColorOverride("font_color", DesignTokens.TextDim);
                     Modulate = UiKit.Tint(0.6f);
-                    break;
-                case TeamStateStore.SpawnGate.WrongBase:
-                    _sub.Text = $"⚿ {wrongBaseLabel ?? "WRONG BASE"}";
-                    _sub.AddThemeColorOverride("font_color", DesignTokens.Warn);
-                    Modulate = UiKit.Tint(0.7f);
                     break;
                 case TeamStateStore.SpawnGate.TooPoor:
                     _sub.Text = _normalSub;
@@ -1093,7 +1145,55 @@ public partial class ShipLoadout
     }
 }
 
-// Render-bay backdrop: the design's diagonal hatch, radial glow, and sweeping scanline,
+// Darkens the hangar behind the bars and columns, so that their text stays readable, and leaves the ship clear.
+public partial class HangarShade : Control
+{
+    private const float Side = 0.88f; // how dark, behind the columns
+    private const float Top = 0.8f;
+    private const float Bottom = 0.86f;
+    private const float Fade = 180f; // px, into the clear part
+    private const float EdgeFade = 60f; // px, to both sides of its top and bottom edge
+
+    // The part to leave clear.
+    public Control Clear = null!;
+
+    public override void _Ready() => MouseFilter = MouseFilterEnum.Ignore;
+
+    public override void _Process(double delta) => QueueRedraw();
+
+    public override void _Draw()
+    {
+        if (Clear is not { } clear)
+            return;
+        var gap = new Rect2(clear.GlobalPosition - GlobalPosition, clear.Size);
+        float left = gap.Position.X - 24f;
+        float right = gap.End.X + 24f;
+        Across(0f, left, Side, Side);
+        Across(left, left + Fade, Side, 0f);
+        Across(right - Fade, right, 0f, Side);
+        Across(right, Size.X, Side, Side);
+        Down(0f, gap.Position.Y - EdgeFade, Top, Top * 0.75f);
+        Down(gap.Position.Y - EdgeFade, gap.Position.Y + EdgeFade, Top * 0.75f, 0f);
+        Down(gap.End.Y - EdgeFade, gap.End.Y + EdgeFade, 0f, Bottom);
+        Down(gap.End.Y + EdgeFade, Size.Y, Bottom, Bottom);
+
+        void Across(float from, float to, float a, float b) =>
+            Quad(new Vector2(from, 0f), new Vector2(from, Size.Y), new Vector2(to, Size.Y), new Vector2(to, 0f), a, b);
+
+        void Down(float from, float to, float a, float b) =>
+            Quad(new Vector2(0f, from), new Vector2(Size.X, from), new Vector2(Size.X, to), new Vector2(0f, to), a, b);
+
+        // Darkness `a` along the first two corners and `b` along the others.
+        void Quad(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float a, float b)
+        {
+            Color from = new(DesignTokens.Void, a);
+            Color to = new(DesignTokens.Void, b);
+            DrawPolygon([p0, p1, p2, p3], [from, from, to, to]);
+        }
+    }
+}
+
+// Backdrop of the plain ship view: the design's diagonal hatch, radial glow, and sweeping scanline,
 // drawn behind the (transparent-background) 3D viewport.
 public partial class HoloBackdrop : Control
 {
@@ -1187,7 +1287,17 @@ public partial class HardpointMarkerOverlay : Control
             _turretState = turretState;
     }
 
-    public override void _Ready() => MouseFilter = MouseFilterEnum.Ignore;
+    public override void _Ready() => MouseFilter = MouseFilterEnum.Stop;
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        _preview.HandleInput(@event.XformedBy(Transform2D.Identity.Translated(PreviewOffset)));
+        if (@event is InputEventMouseButton or InputEventMagnifyGesture)
+            AcceptEvent();
+    }
+
+    // From this control's coords to the preview's.
+    private Vector2 PreviewOffset => GlobalPosition - _preview.GlobalPosition;
 
     public override void _Process(double delta) => QueueRedraw();
 
@@ -1205,9 +1315,9 @@ public partial class HardpointMarkerOverlay : Control
             return;
         foreach (LoadoutPreview.Mount m in _preview.Mounts)
         {
-            if (_preview.MountScreenPos(m) is not Vector2 sp)
+            if (_preview.MountScreenPos(m) is not Vector2 onPreview)
                 continue;
-            // Overlay and preview share the same rect, so preview coords are ours.
+            Vector2 sp = onPreview - PreviewOffset;
             if (!m.Assignable)
             {
                 DrawCircle(sp, 2f, new Color(DesignTokens.TextDim, 0.5f));
@@ -1250,17 +1360,17 @@ public partial class HardpointMarkerOverlay : Control
         }
 
         DrawString(f, new Vector2(14, 20), "● WEAPON MOUNT", HorizontalAlignment.Left, -1, TagSize, DesignTokens.TeamAccent);
-        DrawString(f, new Vector2(14, 34), "· SYSTEM", HorizontalAlignment.Left, -1, TagSize, DesignTokens.TextDim);
+        DrawString(f, new Vector2(14, 34), "· SYSTEM", HorizontalAlignment.Left, -1, TagSize, DesignTokens.Text2);
         if (hasStations)
             DrawString(f, new Vector2(14, 48), "◆ TURRET STATION", HorizontalAlignment.Left, -1, TagSize, DesignTokens.Ok);
         DrawString(
             f,
             new Vector2(14, Size.Y - 12),
-            "ROTATE ◄ ► · SCROLL ZOOM · CLICK MOUNT",
+            "DRAG TO TURN · SCROLL TO ZOOM · CLICK A MOUNT",
             HorizontalAlignment.Left,
             -1,
             TagSize,
-            DesignTokens.Text2
+            DesignTokens.TextHi
         );
     }
 

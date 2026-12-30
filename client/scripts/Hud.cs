@@ -654,6 +654,13 @@ public partial class Hud : CanvasLayer
             CloseHangar();
         }
 
+        // Out there nobody sees the hangar, and its textures are big. Asked for again the moment the ship is gone,
+        // so after a death it loads behind the death cam.
+        if ((flying || _world.Ships.Riding || shipInbound) && _hangar == null)
+            HangarModel.Unload();
+        else
+            HangarModel.Load();
+
         // Match scoreboard lifecycle. The Active→Ended edge auto-opens the post-match board, once the
         // MatchFinale shot of the last garrison is over (F5 skips ahead to the board). The cursor
         // is usually still captured at that moment (the pilot was flying a beat ago, and the server only
