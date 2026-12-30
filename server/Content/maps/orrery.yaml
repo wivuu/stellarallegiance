@@ -1,7 +1,8 @@
 # The Orrery — a seven-sector map where every sector orbits a DIFFERENT STAR. Three roads join the homes:
-# straight through the red giant in the middle (two gates, no research rocks), or around it by the upper or
-# the lower pair (three gates). Each team's own side has one clear sector and one dusty one, so neither
-# gets the better radar. See brimstone-gambit.yaml for the full field reference on every key.
+# straight through the red giant in the middle (two gates, rarely a research rock), or around it by the
+# upper or the lower pair (three gates). Each team's own side has one clear sector and one dusty one, so
+# neither gets the better radar. Research rocks roll each match with mirrored odds; any of them can be
+# missing. See brimstone-gambit.yaml for the full field reference on every key.
 name: The Orrery
 mode: Conquest
 
@@ -75,8 +76,8 @@ sectors:
     map-pos: [0.0, 0.0]
     asteroids: belt
     asteroid-density: 0.3            # belts fill by area: this keeps the ring near 140 rocks at this radius
-    he3-count: 6                     # good helium, but the research rocks are on the outer roads
-    special-count: 0
+    he3-count: 6                     # good helium; the research rocks are mostly on the outer roads
+    special-spawn-chance: { carbonaceous: 0.1, silicon: 0.1, uranium: 0.1 }   # rarely, a prize in the middle
     environment:
       sun:
         azimuth: 90
@@ -99,8 +100,7 @@ sectors:
     name: Needle
     map-pos: [-0.45, 0.8]
     asteroids: field
-    special-count: 2
-    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.6, silicon: 0.6, uranium: 0.1 }
     environment:
       sun:
         azimuth: -30
@@ -123,8 +123,7 @@ sectors:
     name: The Cradle
     map-pos: [0.45, 0.8]
     asteroids: field
-    special-count: 2
-    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.6, silicon: 0.6, uranium: 0.1 }
     environment:
       sun:
         azimuth: 145
@@ -154,8 +153,7 @@ sectors:
     name: Widow's Veil
     map-pos: [-0.45, -0.8]
     asteroids: field
-    special-count: 1
-    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
+    special-spawn-chance: { carbonaceous: 0.4, silicon: 0.1, uranium: 0.6 }
     environment:
       sun:
         azimuth: 30
@@ -183,8 +181,7 @@ sectors:
     name: Nullpoint
     map-pos: [0.45, -0.8]
     asteroids: field
-    special-count: 1
-    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
+    special-spawn-chance: { carbonaceous: 0.4, silicon: 0.1, uranium: 0.6 }
     environment:
       sun:
         azimuth: -160

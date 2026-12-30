@@ -25,6 +25,11 @@
 #                 to guarantee a class (e.g. carbonaceous 1 / silicon 0 / uranium 0 → always Carbonaceous,
 #                 the rock the Supremacy Center builds on). Within one sector no class repeats until every
 #                 weighted class is there, so special-count 3 with equal weights gives one of each.
+#   special-spawn-chance  instead of the two keys above: how likely each class is to spawn here,
+#                 { carbonaceous, silicon, uranium }, each 0 (never) to 1 (every match); an omitted class is 0.
+#                 Each class rolls on its own every match and brings one rock, so the sector can hold none,
+#                 some or all three, and a class can be missing from the whole map. A sector that authors this
+#                 AND special-count or special-weights is refused.
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
 #                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom

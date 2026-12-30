@@ -803,7 +803,23 @@ public sealed class World
             // (stock home-special-chance is 0 — home fields hold no landmark rock); a map-authored
             // special-count bypasses the roll entirely.
             int specialCount = sc?.SpecialCount ?? _seed.SpecialPerSector;
-            if (sc?.SpecialCount is null && sc?.Garrison is not null && _seed.HomeSpecialChance < 1f)
+            RockClass[]? rolledClasses = null;
+            if (sc?.SpecialSpawnChance is { } chance)
+            {
+                // Each class rolls by itself, on a salted per-sector sub-RNG as below. All three are always
+                // drawn, so changing one chance never changes the other two results for a seed.
+                var cr = new DetRng(
+                    OreMix(
+                        Seed
+                            ^ 0x53504348_414E4345UL /* "SPCHANCE" */
+                        ,
+                        sectorId
+                    )
+                );
+                rolledClasses = chance.Roll(cr.NextDouble(), cr.NextDouble(), cr.NextDouble());
+                specialCount = rolledClasses.Length;
+            }
+            else if (sc?.SpecialCount is null && sc?.Garrison is not null && _seed.HomeSpecialChance < 1f)
             {
                 // Salted per-sector sub-RNG: sector ids overlap the rock-id space, so a raw
                 // OreMix(Seed, sectorId) stream could collide with a rock's own sub-RNG. The salt
@@ -881,11 +897,13 @@ public sealed class World
                 }
             }
 
-            // Which special CLASS each selected rock becomes is dealt from the sector's weights (its own
-            // override else the world seeding default): no class repeats until every weighted one is there.
-            RockClass[] specialClasses = (sc?.SpecialWeights ?? _seed.SpecialWeights).Deal([
-                .. Enumerable.Range(0, n).Where(i => isSpecial[i]).Select(i => hash[i]),
-            ]);
+            // Which special CLASS each selected rock becomes: the ones that passed their spawn roll, else dealt
+            // from the sector's weights (its own override else the world seeding default), where no class
+            // repeats until every weighted one is there.
+            RockClass[] specialClasses = rolledClasses
+                ?? (sc?.SpecialWeights ?? _seed.SpecialWeights).Deal([
+                    .. Enumerable.Range(0, n).Where(i => isSpecial[i]).Select(i => hash[i]),
+                ]);
             int nextSpecial = 0;
 
             float richness = sc?.OreRichnessMult ?? 1f;

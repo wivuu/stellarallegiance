@@ -130,8 +130,11 @@ brimstone header for exact fallbacks). `environment:` carries the look:
 4. Write `links` so the gate topology matches the drawn shape.
 5. Give each sector an `environment` block for mood (homes bright/lit, chokepoints murky/dusty).
    Mirror the two sides (cool vs. warm sun) so teams read as opposed but balanced.
-6. Register the map in the `supply` table of `tests/ConstructorTest/Program.cs`: the neutral sectors that give
-   each side all three research rocks (carbonaceous, silicon, uranium). The suite fails for an unlisted map.
+6. Decide the research rocks (carbonaceous, silicon, uranium) of the neutral sectors, with the same odds on both
+   sides. `special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }` rolls each class on its own
+   every match (0 never, 1 always), so one can be missing from the map: that is allowed. To guarantee them, use
+   `special-count` + `special-weights` and list the map in the `supply` table of `tests/ConstructorTest/Program.cs`;
+   the suite fails for a map that does neither.
 7. Validate (node check above; then a real boot). Fix any `additionalProperties`/typo errors.
 8. Smoke it: `dotnet run --project server -- --server --map "<name>"` and confirm the boot log
    lists it; the client lobby map picker shows it and draws the silhouette.

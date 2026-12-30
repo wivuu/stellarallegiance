@@ -1,7 +1,9 @@
 # Perennial — a six-sector map where every neutral sector is one SEASON. Four seasons form a square
 # between the two homes: spring and summer are the clear upper lane, winter and autumn the dusty lower
 # lane, and a gate on each side joins that side's two seasons, so a team can swap lanes next to its own
-# home. See brimstone-gambit.yaml for the full field reference on every key.
+# home. Research rocks roll each match, with the same odds on both sides: carbonaceous and silicon favour
+# the upper lane, uranium the lower, and any of them can be missing. See brimstone-gambit.yaml for the
+# full field reference on every key.
 name: Perennial
 mode: Conquest
 
@@ -48,9 +50,7 @@ sectors:
     name: Verdance
     map-pos: [-0.4, 0.75]
     asteroids: field
-    # Each team's two neighbours hold one rock of each class between them.
-    special-count: 2
-    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }
     environment:
       sun:
         azimuth: -20
@@ -74,8 +74,7 @@ sectors:
     name: Highsun
     map-pos: [0.4, 0.75]
     asteroids: field
-    special-count: 2
-    special-weights: { carbonaceous: 1, silicon: 1, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }
     environment:
       sun:
         azimuth: 160
@@ -103,8 +102,7 @@ sectors:
     map-pos: [0.4, -0.75]
     asteroids: field
     asteroid-density: 1.15
-    special-count: 1
-    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.25, uranium: 0.6 }
     environment:
       sun:
         azimuth: 115
@@ -131,8 +129,7 @@ sectors:
     map-pos: [-0.4, -0.75]
     asteroids: field
     asteroid-density: 1.15
-    special-count: 1
-    special-weights: { carbonaceous: 0, silicon: 0, uranium: 1 }
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.25, uranium: 0.6 }
     environment:
       sun:
         azimuth: -115

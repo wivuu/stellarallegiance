@@ -1,8 +1,8 @@
 # Fathomless — a six-sector DIAMOND that dives. The homes float at its side corners. The top corner is an
-# empty, sunlit surface, the short road between them. The other way each side sinks through its own reef to
-# the bottom corner, one shared trench: a longer road with almost no light, the richest helium and the only
-# silicon and uranium. The two halves mirror each other. See brimstone-gambit.yaml for the full field
-# reference on every key.
+# empty, sunlit surface, the short road between them. The other way each side sinks through its own reef
+# to the bottom corner, one shared trench: a longer road with almost no light, the richest helium and the
+# best odds of silicon and uranium. Research rocks roll each match, so any of them can be missing. The two
+# halves mirror each other. See brimstone-gambit.yaml for the full field reference on every key.
 name: Fathomless
 mode: Conquest
 
@@ -99,8 +99,7 @@ sectors:
     map-pos: [-0.5, -0.5]
     asteroids: field
     asteroid-density: 1.2
-    special-count: 1                 # the Supremacy rock is safe on each side; the rest lies in the trench
-    special-weights: { carbonaceous: 1, silicon: 0, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.15, uranium: 0.15 }
     environment:
       sun:
         azimuth: 20
@@ -127,8 +126,7 @@ sectors:
     map-pos: [0.5, -0.5]
     asteroids: field
     asteroid-density: 1.2
-    special-count: 1
-    special-weights: { carbonaceous: 1, silicon: 0, uranium: 0 }
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.15, uranium: 0.15 }
     environment:
       sun:
         azimuth: -20
@@ -157,8 +155,7 @@ sectors:
     asteroid-density: 1.3
     he3-count: 7                     # worth the dive: the ordinary count is 4
     ore-richness-mult: 1.25
-    special-count: 4                 # two silicon and two uranium
-    special-weights: { carbonaceous: 0, silicon: 1, uranium: 1 }
+    special-spawn-chance: { carbonaceous: 0.25, silicon: 0.75, uranium: 0.75 }
     environment:
       sun:
         azimuth: 180

@@ -1071,6 +1071,30 @@ namespace StellarAllegiance.Shared
         }
     }
 
+    // How likely each special class is to spawn in one sector, 0 (never) to 1 (every match). Each class rolls
+    // on its own and brings one rock when it passes, so a sector can hold none, some or all three, and a class
+    // can be missing from a whole map. Authored per sector in a map (`sectors[].special-spawn-chance`).
+    // Server-side only.
+    public sealed class SpecialSpawnChance
+    {
+        public float Carbonaceous;
+        public float Silicon;
+        public float Uranium;
+
+        // The classes that turn up this match, from three draws in 0..1 (1 excluded).
+        public RockClass[] Roll(double carbonaceous, double silicon, double uranium)
+        {
+            var spawned = new List<RockClass>(3);
+            if (carbonaceous < Carbonaceous)
+                spawned.Add(RockClass.Carbonaceous);
+            if (silicon < Silicon)
+                spawned.Add(RockClass.Silicon);
+            if (uranium < Uranium)
+                spawned.Add(RockClass.Uranium);
+            return spawned.ToArray();
+        }
+    }
+
     // A team's home base (garrison) in a sector. The SET of garrisons across a map's sectors
     // determines how many teams the map supports (one home per team).
     public sealed class SectorGarrison
@@ -1116,6 +1140,10 @@ namespace StellarAllegiance.Shared
         // becomes). Null → the world seeding default (WorldSeedingTuning.SpecialWeights). Composes
         // with SpecialCount: count = how many special rocks, weights = which class each is.
         public SpecialWeights? SpecialWeights;
+
+        // Optional: roll each special class on its own instead. Replaces SpecialCount and SpecialWeights
+        // (the map loader refuses a sector that authors both), in home sectors too.
+        public SpecialSpawnChance? SpecialSpawnChance;
         public float? OreRichnessMult;
         public float? OreCapacityMin;
         public float? OreCapacityMax;
