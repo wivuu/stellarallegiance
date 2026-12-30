@@ -401,11 +401,18 @@ public partial class Lobby : Control
         body.AddChild(rightCol);
 
         // Third column: the sector pane (map thumbnail + Sector Intel + Garrison Control).
+        // On a low canvas it scrolls, or it would push the chat entry off the bottom.
         body.AddChild(RosterCells.Hairline(vertical: true));
-        var sectorMargin = new MarginContainer { CustomMinimumSize = new Vector2(320, 0) };
+        var sectorScroll = new ScrollContainer
+        {
+            CustomMinimumSize = new Vector2(320, 0),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        };
+        var sectorMargin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         RosterCells.Margins(sectorMargin, 16, 16);
         sectorMargin.AddChild(BuildSectorPane());
-        body.AddChild(sectorMargin);
+        sectorScroll.AddChild(sectorMargin);
+        body.AddChild(sectorScroll);
 
         return body;
     }

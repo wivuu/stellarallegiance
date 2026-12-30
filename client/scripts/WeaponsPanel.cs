@@ -3,53 +3,38 @@ using Godot;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
-// HUD weapons readout: the bottom-right "◀ WEAPONS" panel from the "Stellar Allegiance" Game-HUD
-// design — the symmetric counterpart to the bottom-left Minimap (same bracket frame, same margin).
-// It lists the local ship's actual armament and its live state:
+// The weapons list in the bottom right corner: one plain line for everything the ship can fire or drop, with its key, how
+// much of it there is, and what it is doing.
+//   • Guns: whether they can fire.
+//   • The missile launcher: rounds left and the lock (as the server sees it).
+//   • The magazine and its spare packs, when a gun aboard uses ammo.
+//   • Chaff, mines and probes.
+//   • What was salvaged but can't be used on this hull.
+// A line gets a thin bar while its weapon cycles or loads. A crew GUNNER sees only the gun of their seat: the rest is
+// the captain's.
 //
-//   • PRIMARY  — the hull's bolt gun (Space / LMB). Shown in the highlighted accent slot with a
-//                fire-cadence bar that charges from just-fired back to READY. The cadence is read
-//                from the predictor's own fire gate (ClientTick - LastFireTick vs FireInterval), so
-//                the bar reads the same tick space the sim actually fires on.
-//   • ORDNANCE — the missile / torpedo launcher (F / RMB), if the hull mounts one. Shown as a
-//                secondary row: magazine as diamond pips + the authoritative lock state
-//                (READY / LOCK nn% / LOCKED / EMPTY) decoded from the local ship's snapshot.
-//   • any further gun mounts fall out as extra secondary rows (rare — most hulls carry one gun).
-//
-// A crew GUNNER gets the panel too (v42 crews slice 2c), cut down to the one thing they actually
-// hold: a single PRIMARY row for the SEAT's gun, its cadence bar driven by this client's own turret
-// fire gate (TurretController.PredTick/LastFireTick — the same prediction-tick space the pilot's
-// predictor uses). No ordnance, dispenser or hold rows: a gunner carries none of it, and the
-// captain's rack is not theirs to read out.
-//
-// Pure overlay, exactly like the Minimap/SystemRing siblings: it reads the HUD subject's
-// authoritative-derived state (weapon mounts from the def registry, ammo/lock from GameNetClient,
-// fire cadence from the predictor) and draws. It never touches authoritative state. Mouse-transparent
-// so it never eats a click meant for the game. Created and wired up by the Hud.
+// It only reads the HUD subject, the net client's own-ship state and the defs. Created and wired up by the Hud.
 public partial class WeaponsPanel : Control
 {
-    private const float Margin = 16f; // inset from the viewport's bottom-right corner (matches Minimap)
-    private const float PanelW = 244f;
-    private const float PadX = 12f;
-    private const float PadTop = 10f;
-    private const float PadBottom = 12f;
-    private const float HeaderH = 18f;
-    private const float GapAfterHeader = 8f;
-    private const float PrimaryH = 42f; // highlighted primary slot
-    private const float SecRowH = 26f; // each secondary weapon row
-    private const float RowGap = 4f;
+    private const float KeyW = 20f;
+    private const float StateW = 88f; // the count stands to the left of this
+
+    // A gun that fires faster than this is always "cycling": saying so on every shot would only flicker.
+    private const uint SlowGunTicks = (uint)FlightModel.TickRate / 2;
 
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
     private DefRegistry _defs = null!;
-    private int _localHoldCount; // slots in use this draw, for the first HOLD row's n/cap label
 
     // Whoever the HUD is about this frame (pilot or crew gunner), sampled in _Process so the
     // visibility gate and the draw can never disagree about whose armament they list.
     private HudSubject? _subject;
 
-    // Pulse phase for the LOCKED cues (mirrors the design's saPulse), advanced by real time.
-    private double _t;
+    // The lines of this frame, top to bottom.
+    private readonly List<Row> _rows = new();
+
+    // Bar is how far a cycle or a load has come, null without one.
+    private readonly record struct Row(string Key, string Name, string Count, string State, Color Tone, float? Bar = null);
 
     // Distinct weapon mounts for the subject, rebuilt each frame (a cheap cached lookup on the
     // registry). Deduped by WeaponId in hardpoint order so a twin-barrel gun is one row, not two.
@@ -67,7 +52,6 @@ public partial class WeaponsPanel : Control
 
     public override void _Process(double delta)
     {
-        _t += delta;
         _subject = HudSubject.Resolve(_world, _defs);
         // Only armed hulls in flight get the readout — a pod (no weapon hardpoint) shows nothing.
         BuildWeapons(_subject);
@@ -110,242 +94,152 @@ public partial class WeaponsPanel : Control
     {
         if (_subject is not { } local || _weapons.Count == 0)
             return;
+        _rows.Clear();
 
-        // Primary = the first bolt gun (the Space/LMB weapon); everything else is a secondary row.
-        int primaryIdx = _weapons.FindIndex(w => w.Kind.IsGun());
-        if (primaryIdx < 0)
-            primaryIdx = 0; // pathological all-missile hull: still show something as primary
-        WeaponDef primary = _weapons[primaryIdx];
-
-        // Dispenser rows (chaff / mine / probe) — NOT hardpoint-mounted, so absent from _weapons;
-        // resolved from the class's default hold OR live ammo (the spawned hold can differ from the
-        // default). Own-hull state, so a gunner (who fires exactly one gun and carries nothing) gets
-        // none of these rows and none of the hold rows either.
-        byte cls = local.ClassId;
-        PredictionController? pilot = local.Pilot;
-        // Each kind comes in several lines sharing one bay, so the loadout row names the one aboard.
-        (uint probeCargo, uint mineCargo, uint chaffCargo) = pilot is null ? default : _world.Ships.BaysOf(pilot.ShipId);
-        WeaponDef? chaffDisp = pilot is null
-            ? null
-            : _defs.DispenserForCargo(chaffCargo) ?? DispenserFor(cls, WeaponKind.Chaff, _net.LocalChaffAmmo);
-        WeaponDef? mineDisp = pilot is null
-            ? null
-            : _defs.DispenserForCargo(mineCargo) ?? DispenserFor(cls, WeaponKind.Mine, _net.LocalMineAmmo);
-        WeaponDef? probeDisp = pilot is null
-            ? null
-            : _defs.DispenserForCargo(probeCargo) ?? DispenserFor(cls, WeaponKind.Probe, _net.LocalProbeAmmo);
-
-        // The cargo hold (v40): one HOLD row per inert salvaged item, and nothing at all when the
-        // hold is empty — the common case, which must cost the panel no height.
-        IReadOnlyList<(byte Kind, uint ItemId, byte Count)> hold = pilot?.Hold
-            ?? System.Array.Empty<(byte Kind, uint ItemId, byte Count)>();
-        _localHoldCount = hold.Count;
-
-        int secCount =
-            _weapons.Count
-            - 1
-            + (local.ShowAmmo ? 1 : 0)
-            + (chaffDisp != null ? 1 : 0)
-            + (mineDisp != null ? 1 : 0)
-            + (probeDisp != null ? 1 : 0)
-            + hold.Count;
-        float panelH =
-            PadTop + HeaderH + GapAfterHeader + PrimaryH + (secCount > 0 ? RowGap + secCount * SecRowH : 0f) + PadBottom;
-
-        Vector2 view = GetViewportRect().Size;
-        Vector2 panelPos = new(view.X - PanelW - Margin, view.Y - panelH - Margin);
-        var panel = new Rect2(panelPos, new Vector2(PanelW, panelH));
-        UiDraw.Hairline(this, panel, DesignTokens.PanelFill, DesignTokens.BorderLo);
-        UiDraw.CornerBrackets(this, panel, DesignTokens.BracketLength, DesignTokens.TeamAccent);
-
-        Font mono = UiFonts.Mono;
-        float left = panelPos.X + PadX;
-        float right = panelPos.X + PanelW - PadX;
-        float y = panelPos.Y + PadTop;
-
-        // ---- Header: "◀ WEAPONS" (chrome) + a right-aligned ordnance/guns status cue ----
-        DrawString(mono, new Vector2(left, y + 12f), "◀ WEAPONS", HorizontalAlignment.Left, -1, 11, DesignTokens.Data);
-        DrawHeaderStatus(new Vector2(right, y + 12f), mono);
-        y += HeaderH + GapAfterHeader;
-
-        // ---- Primary slot (highlighted accent box + inset left bar) ----
-        var primRect = new Rect2(left, y, right - left, PrimaryH);
-        DrawRect(primRect, new Color(DesignTokens.TeamAccent, 0.10f));
-        DrawRect(primRect, new Color(DesignTokens.TeamAccent, 0.45f), false, 1f);
-        DrawRect(new Rect2(primRect.Position, new Vector2(2f, primRect.Size.Y)), DesignTokens.TeamAccent); // inset accent bar
-
-        float readyFrac = BoltReadyFrac(local, primary);
-        bool ready = readyFrac >= 1f;
-        GateBlock primBlock = local.GateBlockFor(primary);
-        (string primState, Color primStateColor) = GateStateText(primBlock, ready);
-        float primStateW = MonoWidth(mono, primState, 10);
-        DrawString(mono, new Vector2(left + 8f, y + 14f), "[1]", HorizontalAlignment.Left, -1, 10, DesignTokens.TeamAccent);
-        DrawString(
-            UiFonts.SairaBold,
-            new Vector2(left + 30f, y + 15f),
-            primary.Name.ToUpperInvariant(),
-            HorizontalAlignment.Left,
-            right - 6f - primStateW - 8f - (left + 30f),
-            14,
-            DesignTokens.TextHi
-        );
-        DrawStringRight(mono, new Vector2(right - 6f, y + 14f), primState, 10, primStateColor);
-
-        // Cadence bar: charges from just-fired (empty) back to full = READY. Green when ready and
-        // affordable, cyan while charging, the gate's own tone while resource-blocked (a dry gun is
-        // dry whether or not its cooldown has finished). The pool it draws on rides the same line,
-        // right-aligned — ammo if it costs ammo, else energy if it costs energy (an ER Nanite-style
-        // gun); neither for a free-firing weapon.
-        DrawString(mono, new Vector2(left + 8f, y + 33f), "CYCLE", HorizontalAlignment.Left, -1, 9, DesignTokens.TextDim);
-        var pbar = new Rect2(left + 44f, y + 27f, primRect.Size.X - 44f - 10f, 5f);
-        DrawBar(
-            pbar,
-            readyFrac,
-            primBlock != GateBlock.None ? primStateColor
-                : ready ? DesignTokens.Ok
-                : DesignTokens.TeamAccent
-        );
-        if (primary.AmmoPerShot > 0)
-            DrawStringRight(mono, new Vector2(right - 6f, y + 33f), $"{local.Ammo}", 9, DesignTokens.Data);
-        else if (primary.EnergyPerShot > 0f)
-            DrawStringRight(mono, new Vector2(right - 6f, y + 33f), $"{local.Energy:0}", 9, DesignTokens.Data);
-        y += PrimaryH + RowGap;
-
-        // ---- Secondary rows (launcher + any extra guns) ----
-        int slot = 2;
+        // The gun on the main trigger first.
+        int primary = Mathf.Max(0, _weapons.FindIndex(w => w.Kind.IsGun()));
+        int slot = 1;
+        AddWeapon(_weapons[primary], slot++, local);
         for (int i = 0; i < _weapons.Count; i++)
-        {
-            if (i == primaryIdx)
-                continue;
-            DrawSecondaryRow(_weapons[i], slot++, left, right, y, mono, local);
-            y += SecRowH;
-        }
-
-        // ---- Ammo row: the shared magazine, only when something aboard actually spends it ----
+            if (i != primary)
+                AddWeapon(_weapons[i], slot++, local);
         if (local.ShowAmmo)
+            AddMagazine(local);
+
+        if (local.Pilot is { } pilot)
         {
-            DrawAmmoRow(local, left, right, y, mono);
-            y += SecRowH;
+            // Each kind comes in several lines sharing one bay, so the loadout row names the one aboard. The class's
+            // default hold or live ammo stands in until that row lands.
+            (uint probe, uint mine, uint chaff) = _world.Ships.BaysOf(pilot.ShipId);
+            AddDispenser("C", WeaponKind.Chaff, chaff, _net.LocalChaffAmmo, _net.LocalChaffLoadTick);
+            AddDispenser("B", WeaponKind.Mine, mine, _net.LocalMineAmmo, _net.LocalMineLoadTick);
+            AddDispenser("G", WeaponKind.Probe, probe, _net.LocalProbeAmmo, _net.LocalProbeLoadTick);
+            AddHold(pilot);
         }
 
-        // ---- Dispenser rows (chaff [C] / mine [B] / probe [G]), keyed to their hotkeys ----
-        if (chaffDisp != null)
+        Vector2 corner = GetViewportRect().Size - new Vector2(HudLayout.Side, HudLayout.Bottom);
+        for (int i = 0; i < _rows.Count; i++)
+            DrawRow(corner - new Vector2(0f, (_rows.Count - 1 - i) * HudLayout.WeaponsRow), _rows[i]);
+
+        void AddDispenser(string key, WeaponKind kind, uint cargo, int ammo, uint spentTick)
         {
-            DrawDispenserRow("C", chaffDisp, _net.LocalChaffAmmo, _net.LocalChaffLoadTick, left, right, y, mono);
-            y += SecRowH;
+            if ((_defs.DispenserForCargo(cargo) ?? DispenserFor(local.ClassId, kind, ammo)) is not { } carried)
+                return;
+            // A spent charge takes the live tier's load time to come out of the hold, and the server won't drop the
+            // next one before that.
+            WeaponDef live = MigratedDispenser(carried);
+            float load = LoadFrac(live, spentTick);
+            int perPack = Mathf.Max(1, _defs.GetCargoItem(carried.CargoId)?.ChargesPerPack ?? 1);
+            int packs = (ammo + perPack - 1) / perPack; // those that still hold a charge
+            string count = perPack > 1 && packs > 1 ? $"{ammo} in {packs} packs" : $"{ammo}";
+            _rows.Add(
+                ammo == 0 ? new(key, live.Name, "", "Empty", DesignTokens.HudDim)
+                : load < 1f ? new(key, live.Name, count, WaitLabel(live), DesignTokens.HudAttention, load)
+                : new(key, live.Name, count, "Ready", DesignTokens.HudDim)
+            );
         }
-        if (mineDisp != null)
+    }
+
+    // One line, its baseline ending at `end`.
+    private void DrawRow(Vector2 end, in Row row)
+    {
+        float left = end.X - HudLayout.WeaponsWidth;
+        HudDraw.Text(this, new Vector2(left, end.Y), row.Key, DesignTokens.HudDim, HudDraw.SmallSize);
+        float countEnd = end.X - StateW;
+        float countW =
+            row.Count.Length > 0
+                ? HudDraw.Text(this, new(countEnd, end.Y), row.Count, DesignTokens.HudText, align: HorizontalAlignment.Right)
+                : 0f;
+        string name = TargetPane.Fit(UiFonts.Hud, row.Name, HudDraw.TextSize, countEnd - countW - 10f - (left + KeyW));
+        HudDraw.Text(
+            this,
+            new Vector2(left + KeyW, end.Y),
+            name,
+            row.State == "Empty" ? DesignTokens.HudDim : DesignTokens.HudText
+        );
+        HudDraw.Text(this, end, row.State, row.Tone, align: HorizontalAlignment.Right);
+        if (row.Bar is { } bar)
+            HudDraw.Bar(this, new Rect2(left + KeyW, end.Y + 5f, HudLayout.WeaponsWidth - KeyW, 2f), bar, row.Tone);
+    }
+
+    private void AddWeapon(WeaponDef w, int slot, in HudSubject local)
+    {
+        string key = slot.ToString();
+        if (w.Kind == WeaponKind.Missile)
         {
-            DrawDispenserRow("B", mineDisp, _net.LocalMineAmmo, _net.LocalMineLoadTick, left, right, y, mono);
-            y += SecRowH;
-        }
-        if (probeDisp != null)
-        {
-            DrawDispenserRow("G", probeDisp, _net.LocalProbeAmmo, _net.LocalProbeLoadTick, left, right, y, mono);
-            y += SecRowH;
+            (bool locked, int progress) = DecodeLockState(_net.LocalLockState);
+            int ammo = _net.LocalMissileAmmo;
+            byte full = _defs.TryGetShipDef(local.ClassId, out ShipClassDef hull) ? hull.MagazineOf(w) : w.MagazineSize;
+            string count = $"{ammo} of {Mathf.Max(full, ammo)}";
+            // While the next round comes out of the rack the tube is empty, so even a finished lock can't launch.
+            float load = LoadFrac(w, _net.LocalMissileLoadTick);
+            _rows.Add(
+                ammo == 0 ? new(key, w.Name, count, "Empty", DesignTokens.HudDim)
+                : load < 1f ? new(key, w.Name, count, WaitLabel(w), DesignTokens.HudAttention, load)
+                : locked ? new(key, w.Name, count, "Locked", HudDraw.Pulse(DesignTokens.HudAttention))
+                : progress > 0 ? new(key, w.Name, count, $"Locking {progress}%", DesignTokens.HudAttention, progress / 100f)
+                : new(key, w.Name, count, "Ready", DesignTokens.HudDim)
+            );
+            return;
         }
 
-        // ---- Hold rows: salvage this hull carries but can't use (inert dead weight) ----
-        int holdCap = _defs.TryGetShipDef(cls, out var shipDef) ? shipDef.CargoCapacity : 0;
+        // The resource gate outranks the cadence: a dry or loading gun says so even in mid-cycle. What it draws on is in
+        // the ring, and the ammo has a line of its own.
+        float ready = BoltReadyFrac(local, w);
+        bool cycling = ready < 1f && w.FireIntervalTicks >= SlowGunTicks;
+        _rows.Add(
+            local.GateBlockFor(w) switch
+            {
+                GateBlock.NoEnergy => new(key, w.Name, "", "No energy", DesignTokens.HudDanger),
+                GateBlock.NoAmmo => new(key, w.Name, "", "No ammo", DesignTokens.HudDanger),
+                GateBlock.Loading => new(key, w.Name, "", "Loading", DesignTokens.HudAttention),
+                _ => cycling
+                    ? new(key, w.Name, "", "Cycling", DesignTokens.HudDim, ready)
+                    : new(key, w.Name, "", "Ready", DesignTokens.HudDim),
+            }
+        );
+    }
+
+    // The magazine every gun aboard that uses ammo draws on, the turrets' too, and the packs left to refill it.
+    private void AddMagazine(in HudSubject local)
+    {
+        string count = local.AmmoPacks switch
+        {
+            0 => $"{local.Ammo}",
+            1 => $"{local.Ammo} and 1 pack",
+            _ => $"{local.Ammo} and {local.AmmoPacks} packs",
+        };
+        _rows.Add(
+            local.AmmoLoading ? new("", "Ammo", count, "Loading", DesignTokens.HudAttention, local.AmmoLoadFrac)
+            : local.Ammo > 0 ? new("", "Ammo", count, "Ready", DesignTokens.HudDim)
+            : local.AmmoPacks > 0 ? new("", "Ammo", count, "No ammo", DesignTokens.HudDanger)
+            : new("", "Ammo", "", "Empty", DesignTokens.HudDim)
+        );
+    }
+
+    // What the hull picked up but can't use: a gun with no free mount, rounds for a rack it doesn't have. It drops again
+    // when the ship is lost, and no key fires it.
+    private void AddHold(PredictionController pilot)
+    {
+        if (pilot.Hold is not { Count: > 0 } hold)
+            return;
+        int cap = _defs.TryGetShipDef(pilot.IsPod ? DefRegistry.PodClassId : (byte)pilot.Class, out var def)
+            ? def.CargoCapacity
+            : 0;
         for (int i = 0; i < hold.Count; i++)
         {
-            var (kind, itemId, count) = hold[i];
-            DrawHoldRow(kind, itemId, count, i == 0 ? holdCap : -1, left, right, y, mono);
-            y += SecRowH;
+            (byte kind, uint itemId, byte count) = hold[i];
+            string? name = kind == 1 ? _defs.GetCargoItem(itemId)?.Name : _defs.GetWeapon(itemId)?.Name;
+            if (string.IsNullOrEmpty(name)) // not streamed yet, or gone from the catalog
+                name = kind switch
+                {
+                    1 => "Cargo",
+                    2 => "Missiles",
+                    _ => "Part",
+                };
+            string state = i == 0 && cap > 0 ? $"Hold {Mathf.Min(hold.Count, cap)} of {cap}" : "In the hold";
+            _rows.Add(new("", name, kind == 0 ? "" : $"{count}", state, DesignTokens.HudDim));
         }
-    }
-
-    // One AMMO row: the ship's shared magazine — every ammo-costing gun (pilot barrels AND this
-    // hull's turret stations) draws on it, so it earns its own row rather than repeating on each gun
-    // row. Modelled on DrawDispenserRow: pool count, pack pips (packs still holding a charge, all
-    // shown filled — a pack ridden dry no longer counts), LOADING with the load line while a charge
-    // is inbound, EMPTY when the mag and every pack are dry. Own-hull PREDICTED state (AmmoLoading is
-    // pilot-only on HudSubject — a gunner's row always reads NO AMMO instead of LOADING mid-load; see
-    // HudSubject.GateBlockFor).
-    private void DrawAmmoRow(in HudSubject local, float left, float right, float y, Font mono)
-    {
-        float mid = y + SecRowH * 0.5f;
-        DrawString(mono, new Vector2(left, mid + 4f), "[A]", HorizontalAlignment.Left, -1, 10, DesignTokens.TextDim);
-
-        bool loading = local.AmmoLoading;
-        bool empty = !loading && local.Ammo <= 0 && local.AmmoPacks <= 0;
-        (string txt, Color col) =
-            empty ? ("EMPTY", DesignTokens.TextDim)
-            : loading ? ("LOADING", DesignTokens.Warn)
-            : local.Ammo <= 0 ? ("NO AMMO", DesignTokens.Danger)
-            : ("READY", DesignTokens.Ok);
-        DrawStringRight(mono, new Vector2(right, mid + 4f), txt, 10, col);
-        if (loading)
-            DrawLoadLine(left, right, y, local.AmmoLoadFrac);
-
-        string countTxt = local.Ammo.ToString();
-        float countRight = right - MonoWidth(mono, txt, 10) - 10f;
-        DrawStringRight(
-            mono,
-            new Vector2(countRight, mid + 4f),
-            countTxt,
-            10,
-            local.Ammo <= 0 ? DesignTokens.TextDim : DesignTokens.Data
-        );
-
-        float pipsRight = countRight - MonoWidth(mono, countTxt, 10) - 10f;
-        float clusterLeft = DrawPips(pipsRight, mid, local.AmmoPacks, System.Math.Max(local.AmmoPacks, 1));
-
-        float nameX = left + 26f;
-        DrawString(
-            UiFonts.Saira,
-            new Vector2(nameX, mid + 4f),
-            "AMMO",
-            HorizontalAlignment.Left,
-            Mathf.Max(24f, clusterLeft - 8f - nameX),
-            12,
-            DesignTokens.Text2
-        );
-    }
-
-    // One HOLD row: "HOLD  NAME ×N  INERT" (the first row's label also carries "n/cap"). Whatever
-    // the hull salvaged but couldn't equip rides along as cargo — a gun with no free mount, rounds
-    // for a rack it doesn't fly, a pack it had no room for. It re-drops on death, but no key fires
-    // it, so the row carries no hotkey hint, no pips and no cadence bar. Dim throughout (TextDim/
-    // Text2): it is inventory the pilot should notice, never a weapon they might reach for.
-    private void DrawHoldRow(
-        byte kind,
-        uint itemId,
-        byte count,
-        int capForLabel,
-        float left,
-        float right,
-        float y,
-        Font mono
-    )
-    {
-        float mid = y + SecRowH * 0.5f;
-        string label = capForLabel > 0 ? $"HOLD {Mathf.Min(_localHoldCount, capForLabel)}/{capForLabel}" : "HOLD";
-        DrawString(mono, new Vector2(left, mid + 4f), label, HorizontalAlignment.Left, -1, 9, DesignTokens.TextDim);
-
-        const string state = "INERT";
-        DrawStringRight(mono, new Vector2(right, mid + 4f), state, 10, DesignTokens.TextDim);
-
-        // The def names the item: the gun / the rack the rounds belong to / the cargo line. A def
-        // that hasn't streamed (or one retired from the catalog) still gets a readable row.
-        string name = kind switch
-        {
-            1 => _defs.GetCargoItem(itemId)?.Name is { Length: > 0 } cn ? cn : "Cargo",
-            2 => _defs.GetWeapon(itemId)?.Name is { Length: > 0 } rn ? rn : "Missiles",
-            _ => _defs.GetWeapon(itemId)?.Name is { Length: > 0 } wn ? wn : "Part",
-        };
-        string text = kind == 0 ? name : $"{name} ×{count}";
-        float nameX = left + (capForLabel > 0 ? MonoWidth(mono, label, 9) + 8f : 26f);
-        float clusterLeft = right - MonoWidth(mono, state, 10) - 10f;
-        DrawString(
-            UiFonts.Saira,
-            new Vector2(nameX, mid + 4f),
-            text.ToUpperInvariant(),
-            HorizontalAlignment.Left,
-            Mathf.Max(24f, clusterLeft - 8f - nameX),
-            12,
-            DesignTokens.Text2
-        );
     }
 
     // The chaff/mine dispenser WeaponDef the local ship carries, or null if it carries none of that
@@ -371,9 +265,7 @@ public partial class WeaponsPanel : Control
     // Simulation.SeedDispenserAmmo applies the same shared rule server-side — so the row names the
     // LIVE tier. The pack/ammo math stays on the tier-1 def (it owns the CargoId). The hangar's cargo
     // hold names its rows the same way (ShipLoadout.Hangar), both via DefRegistry.MigrateWeaponTier.
-    private string MigratedDispenserName(WeaponDef disp) => MigratedDispenser(disp).Name;
-
-    // The tier that actually fires — the def whose cadence/load-time the server gates on.
+    // The server gates on that tier's cadence and load time too.
     private WeaponDef MigratedDispenser(WeaponDef disp) =>
         _defs.GetWeapon(_defs.MigrateWeaponTier(disp.WeaponId, _net.MyTeam, _world)) ?? disp;
 
@@ -392,201 +284,14 @@ public partial class WeaponsPanel : Control
     }
 
     // Is the wait dominated by pulling the next charge out of the hold, or by the launcher's own
-    // cadence? Only the former earns the RELOADING label (an author who leaves load-time at 0 keeps
-    // the old CYCLING readout verbatim).
-    private static string WaitLabel(WeaponDef live) => live.ReloadTicks > live.FireIntervalTicks ? "RELOADING" : "CYCLING";
-
-    // Thin progress line along the row's bottom edge — the reload readout for the compact secondary/
-    // dispenser rows, which have no room for the primary slot's full CYCLE bar.
-    private void DrawLoadLine(float left, float right, float y, float frac) =>
-        DrawBar(new Rect2(left, y + SecRowH - 3f, right - left, 2f), frac, DesignTokens.Warn);
-
-    // One dispenser row: "[key]  NAME  <pack-pips>  NN  READY/EMPTY". `ammo` is the local ship's
-    // authoritative TOTAL charge count (LocalChaffAmmo / LocalMineAmmo); dispensers are loaded in
-    // packs of `ChargesPerPack`, so the pips show PACKS still holding a charge (bounded, readable)
-    // and the NN number carries the exact remaining charges.
-    private void DrawDispenserRow(
-        string keyHint,
-        WeaponDef disp,
-        int ammo,
-        uint spentTick,
-        float left,
-        float right,
-        float y,
-        Font mono
-    )
-    {
-        float mid = y + SecRowH * 0.5f;
-        DrawString(
-            mono,
-            new Vector2(left, mid + 4f),
-            $"[{keyHint}]",
-            HorizontalAlignment.Left,
-            -1,
-            10,
-            DesignTokens.TextDim
-        );
-
-        int packSize = _defs.GetCargoItem(disp.CargoId)?.ChargesPerPack ?? 1;
-        if (packSize < 1)
-            packSize = 1;
-        int packs = (ammo + packSize - 1) / packSize; // ceil — packs still holding at least one charge
-
-        // A spent charge takes the live tier's load time to come out of the hold — until then the
-        // dispenser is gated server-side, so the row says so (and shows how far along it is).
-        WeaponDef live = MigratedDispenser(disp);
-        float loadFrac = LoadFrac(live, spentTick);
-        (string txt, Color col) =
-            ammo == 0 ? ("EMPTY", DesignTokens.TextDim)
-            : loadFrac < 1f ? (WaitLabel(live), DesignTokens.Warn)
-            : ("READY", DesignTokens.Ok);
-        DrawStringRight(mono, new Vector2(right, mid + 4f), txt, 10, col);
-        if (ammo > 0 && loadFrac < 1f)
-            DrawLoadLine(left, right, y, loadFrac);
-
-        // Exact remaining charges, just left of the state tag.
-        float countRight = right - MonoWidth(mono, txt, 10) - 10f;
-        string countTxt = ammo.ToString();
-        DrawStringRight(
-            mono,
-            new Vector2(countRight, mid + 4f),
-            countTxt,
-            10,
-            ammo == 0 ? DesignTokens.TextDim : DesignTokens.Data
-        );
-
-        float pipsRight = countRight - MonoWidth(mono, countTxt, 10) - 10f;
-        float clusterLeft = DrawPips(pipsRight, mid, packs, System.Math.Max(packs, 1));
-
-        float nameX = left + 26f;
-        DrawString(
-            UiFonts.Saira,
-            new Vector2(nameX, mid + 4f),
-            MigratedDispenserName(disp).ToUpperInvariant(),
-            HorizontalAlignment.Left,
-            Mathf.Max(24f, clusterLeft - 8f - nameX),
-            12,
-            DesignTokens.Text2
-        );
-    }
-
-    // One secondary weapon row: "[n]  NAME  <pips|bar>  STATE".
-    private void DrawSecondaryRow(WeaponDef w, int slot, float left, float right, float y, Font mono, in HudSubject local)
-    {
-        float mid = y + SecRowH * 0.5f;
-        DrawString(mono, new Vector2(left, mid + 4f), $"[{slot}]", HorizontalAlignment.Left, -1, 10, DesignTokens.TextDim);
-
-        // Draw the right-hand cluster first (state tag + pips/bar) so the name can be clipped to
-        // end just before whatever the cluster's leftmost element is — no overlap at any mag size.
-        float clusterLeft;
-        if (w.Kind == WeaponKind.Missile)
-        {
-            // Ammo (pips) + authoritative lock state, from the local ship's snapshot.
-            (bool locked, int prog) = DecodeLockState(_net.LocalLockState);
-            int ammo = _net.LocalMissileAmmo;
-            byte full = _defs.TryGetShipDef(local.ClassId, out ShipClassDef hull) ? hull.MagazineOf(w) : w.MagazineSize;
-            int mag = System.Math.Max(full, (byte)ammo);
-
-            (string txt, Color col, bool pulse) = LauncherStatus(ammo, locked, prog);
-            // Loading the next round out of the rack outranks the lock readout: the tube is empty,
-            // so a completed lock still can't launch until the charge is in.
-            float loadFrac = LoadFrac(w, _net.LocalMissileLoadTick);
-            if (ammo > 0 && loadFrac < 1f)
-            {
-                (txt, col, pulse) = (WaitLabel(w), DesignTokens.Warn, false);
-                DrawLoadLine(left, right, y, loadFrac);
-            }
-            DrawStringRight(mono, new Vector2(right, mid + 4f), txt, 10, pulse ? Pulsed(col) : col);
-
-            float pipsRight = right - MonoWidth(mono, txt, 10) - 10f;
-            clusterLeft = DrawPips(pipsRight, mid, ammo, mag);
-        }
-        else
-        {
-            // Extra gun mount: its own cadence bar (rare — most hulls carry a single gun), gated by
-            // the same resource check as the primary slot.
-            float frac = BoltReadyFrac(local, w);
-            bool ready = frac >= 1f;
-            GateBlock block = local.GateBlockFor(w);
-            (string txt, Color col) = GateStateText(block, ready);
-            DrawStringRight(mono, new Vector2(right, mid + 4f), txt, 10, col);
-            float barLeft = right - MonoWidth(mono, txt, 10) - 8f - 56f;
-            DrawBar(
-                new Rect2(barLeft, mid - 2f, 56f, 4f),
-                frac,
-                block != GateBlock.None ? col
-                    : ready ? DesignTokens.Ok
-                    : DesignTokens.TeamAccent
-            );
-            clusterLeft = barLeft;
-        }
-
-        float nameX = left + 26f;
-        DrawString(
-            UiFonts.Saira,
-            new Vector2(nameX, mid + 4f),
-            w.Name.ToUpperInvariant(),
-            HorizontalAlignment.Left,
-            Mathf.Max(24f, clusterLeft - 8f - nameX),
-            12,
-            DesignTokens.Text2
-        );
-    }
-
-    // Right-aligned header cue: the launcher's state if the hull carries one, else a guns-armed tag.
-    private void DrawHeaderStatus(Vector2 rightAnchor, Font mono)
-    {
-        WeaponDef? launcher = _weapons.Find(w => w.Kind == WeaponKind.Missile);
-        string txt;
-        Color col;
-        bool pulse = false;
-        if (launcher != null)
-        {
-            (bool locked, int prog) = DecodeLockState(_net.LocalLockState);
-            int ammo = _net.LocalMissileAmmo;
-            var (s, c, p) = LauncherStatus(ammo, locked, prog, "ARMED");
-            txt = "● " + s;
-            col = c;
-            pulse = p;
-        }
-        else
-        {
-            txt = "● GUNS";
-            col = DesignTokens.Ok;
-        }
-        DrawStringRight(mono, rightAnchor, txt, 10, pulse ? Pulsed(col) : col);
-    }
+    // cadence? Only the former earns the "Reloading" label (an author who leaves load-time at 0 keeps
+    // "Cycling").
+    private static string WaitLabel(WeaponDef live) => live.ReloadTicks > live.FireIntervalTicks ? "Reloading" : "Cycling";
 
     // Decode the local ship's authoritative missile lock byte (bit7 = locked, bits0-6 = progress
     // 0..100). Public so TargetMarkers' lock-progress arc (a third consumer of the same wire byte)
     // shares this exact bit math instead of re-deriving it.
     public static (bool locked, int progressPct) DecodeLockState(byte ls) => ((ls & 0x80) != 0, ls & 0x7F);
-
-    // The launcher's EMPTY / LOCKED / LOCK n% / <ready> status tuple, shared by the secondary-row
-    // and header readouts. `readyText` differs between them (plain "READY" for the row, "ARMED"
-    // for the header's more general armed-and-ready cue) — text/color/pulse are otherwise identical.
-    private static (string text, Color color, bool pulse) LauncherStatus(
-        int ammo,
-        bool locked,
-        int prog,
-        string readyText = "READY"
-    ) =>
-        ammo == 0 ? ("EMPTY", DesignTokens.TextDim, false)
-        : locked ? ("LOCKED", DesignTokens.Danger, true)
-        : prog > 0 ? ($"LOCK {prog}%", DesignTokens.Warn, false)
-        : (readyText, DesignTokens.Ok, false);
-
-    // A bolt gun's state tag + colour: the resource gate outranks cadence — a dry or loading gun says
-    // so even mid-cycle — and cadence supplies READY/CYCLING once the gate is clear. Shared by the
-    // primary slot and every secondary bolt-gun row so the two can never disagree about a mount.
-    private static (string Text, Color Color) GateStateText(GateBlock block, bool cadenceReady) =>
-        block switch
-        {
-            GateBlock.NoEnergy => ("NO ENRG", DesignTokens.Danger),
-            GateBlock.NoAmmo => ("NO AMMO", DesignTokens.Danger),
-            GateBlock.Loading => ("LOADING", DesignTokens.Warn),
-            _ => cadenceReady ? ("READY", DesignTokens.Ok) : ("CYCLING", DesignTokens.Warn),
-        };
 
     // Fire-cadence readiness for a bolt gun, 0..1 (1 = READY). Mirrors the fire gate the SIM will
     // apply, in the seat's own prediction-tick space: the pilot's per-mount gate (mixed loadouts cool
@@ -601,68 +306,5 @@ public partial class WeaponsPanel : Control
             : (TurretController.PredTick, TurretController.LastFireTick);
         uint elapsed = now >= last ? now - last : 0u;
         return Mathf.Clamp((float)elapsed / gun.FireIntervalTicks, 0f, 1f);
-    }
-
-    // Magazine as a row of diamond pips: filled up to `ammo`, hollow to `mag`, capped at MaxPips so a
-    // large torpedo magazine (or a big missile rack) never overruns the row — the state text carries
-    // the exact count. Pips are laid out right-to-left ending at `rightX`.
-    private const int MaxPips = 6;
-
-    private float DrawPips(float rightX, float midY, int ammo, int mag)
-    {
-        int shown = System.Math.Min(mag, MaxPips);
-        if (shown <= 0)
-            return rightX;
-        const float pip = 6f,
-            gap = 4f;
-        float x = rightX - shown * (pip + gap) + gap;
-        for (int i = 0; i < shown; i++)
-        {
-            var c = new Vector2(x + i * (pip + gap) + pip * 0.5f, midY);
-            if (i < ammo)
-                UiDraw.Diamond(this, c, pip * 0.5f, DesignTokens.Danger);
-            else
-                DrawPipOutline(c, pip, DesignTokens.TextDim);
-        }
-        return x; // leftmost pip edge, so the name clips before it
-    }
-
-    // Hollow diamond outline (spent round), drawn as a 4-point polyline.
-    private void DrawPipOutline(Vector2 c, float size, Color color)
-    {
-        float r = size * 0.5f;
-        var pts = new Vector2[]
-        {
-            c + new Vector2(0f, -r),
-            c + new Vector2(r, 0f),
-            c + new Vector2(0f, r),
-            c + new Vector2(-r, 0f),
-            c + new Vector2(0f, -r),
-        };
-        DrawPolyline(pts, color, 1f, true);
-    }
-
-    private void DrawBar(Rect2 r, float frac, Color fill)
-    {
-        DrawRect(r, DesignTokens.BorderLo);
-        if (frac > 0f)
-            DrawRect(new Rect2(r.Position, new Vector2(r.Size.X * frac, r.Size.Y)), fill);
-    }
-
-    // DrawString that ends AT `rightAnchor.X` (right-aligned), used for state tags along the panel edge.
-    private void DrawStringRight(Font font, Vector2 rightAnchor, string text, int size, Color color)
-    {
-        float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
-        DrawString(font, new Vector2(rightAnchor.X - w, rightAnchor.Y), text, HorizontalAlignment.Left, -1, size, color);
-    }
-
-    private static float MonoWidth(Font font, string text, int size) =>
-        font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
-
-    // The design's saPulse: dip alpha on a ~0.7s cycle for LOCKED cues.
-    private Color Pulsed(Color c)
-    {
-        float a = 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin((float)_t * 8f));
-        return new Color(c, a);
     }
 }

@@ -1,0 +1,234 @@
+using System.Collections.Generic;
+using Godot;
+using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
+using StellarAllegiance.Ui;
+
+// What the flight HUD says in words, each kind in its own place (HudLayout): warnings stacked over the gauge ring, a
+// ripcord's countdown under the crosshair, one short note under the ring, and our order at the top left. Also sounds
+// the missile and out-of-bounds alarms, which belong to the same states. Drawn over the zoom scope, so a warning is
+// seen there too.
+public partial class HudAlerts : Control
+{
+    private const double NoteSec = 2.0;
+    private const int MaxWarnings = 3; // what fits under the chat
+    private const double AlarmSec = 3.0; // a missile alarm repeats this often while its reason lasts
+    private const double BoundsAlarmSec = 2.2; // Allegiance looped this one: the clip's length
+
+    private WorldRenderer _world = null!;
+    private GameNetClient _net = null!;
+    private TargetMarkers _markers = null!;
+    private SalvageRenderer? _salvage; // the one subscribed to; the world may be rebuilt since
+
+    // The short note. The latest one counts.
+    private static string _note = "";
+    private static Color _noteColor;
+    private static double _noteUntil;
+
+    private readonly List<(string Text, Color Color, float Hz)> _warnings = new(); // most urgent first
+    private byte _threat; // an enemy missile lock on us: 1 building, 2 complete
+    private double _lockAlarm,
+        _missileAlarm,
+        _boundsAlarm; // seconds until each may sound again; 0 = at once
+    private bool _landed;
+    private bool _autopilot;
+
+    // The nearest missile homing on us, for the marker arrow.
+    public Vector3? Inbound { get; private set; }
+
+    public bool OrderShown => _markers.OrderLine() is not null;
+
+    public static void Say(string text, Color? color = null)
+    {
+        _note = text;
+        _noteColor = color ?? DesignTokens.HudText;
+        _noteUntil = Now + NoteSec;
+    }
+
+    private static double Now => Time.GetTicksMsec() / 1000.0;
+
+    public void Init(WorldRenderer world, GameNetClient net, TargetMarkers markers)
+    {
+        _world = world;
+        _net = net;
+        _markers = markers;
+        _salvage = world.Salvage;
+        _salvage.PickedUp += OnSalvage;
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        UiFonts.EnsureLoaded();
+    }
+
+    public override void _ExitTree()
+    {
+        if (_salvage is not null)
+            _salvage.PickedUp -= OnSalvage;
+        _salvage = null;
+    }
+
+    private static void OnSalvage(string label) => Say($"Salvaged {label}", DesignTokens.HudOk);
+
+    public override void _Process(double delta)
+    {
+        Visible = !MatchFinale.Active;
+        _warnings.Clear();
+        WatchMissiles(delta);
+        WatchLock(delta);
+        WatchBounds(delta);
+        if (_world.Ships.LocalShip is { IsPod: true })
+            _warnings.Add(("Ejected: reach a friendly base or wait for rescue", DesignTokens.HudAttention, 0f));
+        if (_world.Fog.ContactLostActive)
+            _warnings.Add(("Contact lost", DesignTokens.HudAttention, 0.6f));
+
+        // Landed on a carrier: the ship flies on, so this is all that tells its pilot about the refit.
+        bool landed = _net.SinceLanding < NoteSec;
+        if (landed && !_landed)
+        {
+            Say("Repaired and rearmed", DesignTokens.HudOk);
+            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
+        }
+        _landed = landed;
+
+        // Whatever ended it: the key, a hand on the stick, arrival, or a target that is gone. A ripcord takes over from it.
+        bool autopilot = ShipController.ApEngagedLocal;
+        if (_autopilot && !autopilot && ShipController.RipcordLeft == 0)
+            Say("Autopilot off");
+        _autopilot = autopilot;
+        QueueRedraw();
+    }
+
+    // Missile rows carry the last snapshot's places, good enough for a direction. Every missile aimed at us is
+    // streamed at any range, so this sees one the moment it launches.
+    private void WatchMissiles(double delta)
+    {
+        Inbound = null;
+        if (_world.Ships.LocalShip is { } local)
+        {
+            float nearest = float.MaxValue;
+            foreach (var m in _net.MissileRows.Values)
+            {
+                if (m.TargetShipId != local.ShipId)
+                    continue;
+                var at = new Vector3(m.PosX, m.PosY, m.PosZ);
+                float d2 = at.DistanceSquaredTo(local.GlobalPosition);
+                if (d2 < nearest)
+                    (nearest, Inbound) = (d2, at);
+            }
+        }
+        Sound(ref _missileAlarm, Inbound is not null, AlarmSec, SfxManager.SfxId.MissileWarning, delta);
+        if (Inbound is not null)
+            _warnings.Add(("Incoming missile", DesignTokens.HudDanger, 1.3f));
+    }
+
+    private void WatchLock(double delta)
+    {
+        _threat = _world.Ships.LocalShip != null ? _net.LocalThreatLock : (byte)0;
+        Sound(ref _lockAlarm, _threat >= 2, AlarmSec, SfxManager.SfxId.LockWarning, delta);
+        if (_threat >= 2)
+            _warnings.Add(("Missile lock on you", DesignTokens.HudDanger, 1.3f));
+        else if (_threat == 1)
+            _warnings.Add(("Enemy is locking on", DesignTokens.HudAttention, 0.8f));
+    }
+
+    // Past the sector's edge the server wears the hull down.
+    private void WatchBounds(double delta)
+    {
+        float over = 0f;
+        if (_world.Ships.LocalShip is { } ship && _world.LocalSectorRadius > 0f)
+            over = (ship.Position - _world.LocalSectorCenter).Length() - _world.LocalSectorRadius;
+        Sound(ref _boundsAlarm, over > 0f, BoundsAlarmSec, SfxManager.SfxId.OutOfBounds, delta);
+        if (over > 0f)
+            _warnings.Add(($"Leaving the sector, hull failing: turn back {over:0} u", DesignTokens.HudDanger, 0f));
+    }
+
+    // At once when the reason appears, then again and again while it lasts.
+    private static void Sound(ref double wait, bool on, double every, SfxManager.SfxId sound, double delta)
+    {
+        wait = on ? wait - delta : 0;
+        if (!on || wait > 0)
+            return;
+        SfxManager.Instance?.PlayUi(sound);
+        wait = every;
+    }
+
+    public override void _Draw()
+    {
+        Vector2 view = GetViewportRect().Size;
+        bool map = SectorOverview.Active;
+        if (!map)
+            for (int i = 0; i < Mathf.Min(_warnings.Count, MaxWarnings); i++)
+                DrawWarning(HudLayout.Warning(view, i), _warnings[i]);
+        // Over the F3 map as well: a right-click there is one of the ways to start one.
+        if (_world.Ships.LocalShip != null)
+            DrawRipcord(HudLayout.Countdown(view));
+        if (Now < _noteUntil && !Scoreboard.PostMatchActive)
+            HudDraw.Text(
+                this,
+                HudLayout.Note(view),
+                _note,
+                new Color(_noteColor, Mathf.Min(1f, (float)(_noteUntil - Now) * 1.5f)),
+                align: HorizontalAlignment.Center
+            );
+        DrawOrder();
+    }
+
+    private void DrawWarning(Vector2 at, (string Text, Color Color, float Hz) w)
+    {
+        const int size = HudDraw.NumberSize;
+        float swell = w.Hz > 0f ? 0.7f + 0.3f * Mathf.Sin((float)Now * w.Hz * Mathf.Tau) : 1f;
+        var color = new Color(w.Color, swell);
+        float half = HudDraw.Text(this, at, w.Text, color, size, HorizontalAlignment.Center) * 0.5f;
+        // A small warning triangle on its left: the font has none.
+        Vector2 mark = at + new Vector2(-half - 17f, -6f);
+        Vector2[] triangle = [mark + new Vector2(0f, -7f), mark + new Vector2(8f, 6f), mark + new Vector2(-8f, 6f)];
+        DrawPolyline([.. triangle, triangle[0]], new Color(DesignTokens.HudShade, 0.6f * swell), 5f, true);
+        DrawPolyline([.. triangle, triangle[0]], color, 1.75f, true);
+        DrawLine(mark + new Vector2(0f, -2.5f), mark + new Vector2(0f, 2f), color, 1.75f, true);
+        DrawCircle(mark + new Vector2(0f, 4.5f), 1f, color);
+    }
+
+    // The seconds left over a bar that fills toward the jump, or why it ended or didn't start.
+    private void DrawRipcord(Vector2 at)
+    {
+        const float width = 120f;
+        if (ShipController.RipcordLeft is > 0 and var left)
+        {
+            int seconds = Mathf.CeilToInt(left * 0.2f);
+            HudDraw.Text(
+                this,
+                at,
+                $"Ripcord in {seconds}",
+                DesignTokens.HudText,
+                HudDraw.NameSize,
+                HorizontalAlignment.Center
+            );
+            float done = 1f - left / (float)ShipController.RipcordTotal;
+            HudDraw.Bar(
+                this,
+                new Rect2(at + new Vector2(-width * 0.5f, 8f), new Vector2(width, 2f)),
+                done,
+                DesignTokens.HudText
+            );
+            return;
+        }
+        float age = (float)(Now - ShipController.RipcordToastAt);
+        if (ShipController.RipcordToast.Length > 0 && age < NoteSec)
+            HudDraw.Text(
+                this,
+                at,
+                ShipController.RipcordToast,
+                new Color(DesignTokens.HudAttention, 1f - age / (float)NoteSec),
+                align: HorizontalAlignment.Center
+            );
+    }
+
+    private void DrawOrder()
+    {
+        if (_markers.OrderLine() is not { } order)
+            return;
+        var at = new Vector2(HudLayout.Side, HudLayout.Top + 22f);
+        HudDraw.Text(this, at, "Your order", DesignTokens.HudDim, HudDraw.SmallSize);
+        HudDraw.Text(this, at + new Vector2(0f, 19f), order.Text, DesignTokens.HudText, HudDraw.NameSize);
+        HudDraw.Text(this, at + new Vector2(0f, 36f), order.Where, DesignTokens.HudDim, HudDraw.SmallSize);
+    }
+}

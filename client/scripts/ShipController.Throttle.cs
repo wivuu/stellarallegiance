@@ -12,6 +12,7 @@ public partial class ShipController
     // What the HUD shows (SystemRing). Stick is where the mouse stick rests, in screen directions; zero
     // unless it is set to stay where you leave it.
     public static float HeldThrottle { get; private set; }
+    public static float ThrustNow { get; private set; } // -1..1, what the engine is pushing
     public static bool VectorLockOn { get; private set; }
     public static Vector2 HeldStick { get; private set; }
 
@@ -99,6 +100,13 @@ public partial class ShipController
             _input.Thrust = Mathf.Max(_thrustAxis, HeldThrottle);
         _input.VectorLock = VectorLockOn && _thrustAxis == 0f; // W and S push while held
     }
+
+    // While the server flies us its thrust isn't sent, so the speed it keeps stands in for it.
+    private void ShowThrust(PredictionController pc) =>
+        ThrustNow =
+            !pc.AutopilotActive ? Mathf.Clamp(_input.Thrust, -1f, 1f)
+            : pc.MaxSpeed > 0f ? Mathf.Clamp(pc.Speed / pc.MaxSpeed, 0f, 1f)
+            : 0f;
 
     private float? TargetSpeed() =>
         _world.Ships.Nodes.TryGetValue(TargetMarkers.FocusedId, out var node)

@@ -85,11 +85,6 @@ public partial class CameraRig : Camera3D
     // gun, and the hull would fill the view). Cleared the moment the seat is gone.
     public static bool TurretFirstPerson { get; private set; }
 
-    // Surfaced for the transient HUD view-mode chip: the view the player last selected and when
-    // (ms), so the readout can flash briefly on a change and fade out.
-    public static string ViewLabel { get; private set; } = "";
-    public static ulong ViewChangedMsec { get; private set; }
-
     // The camera is not looking along the nose (a held look, or an outside camera), so everything drawn around
     // the aim point is hidden.
     public static bool LookingAway { get; private set; }
@@ -287,9 +282,9 @@ public partial class CameraRig : Camera3D
     }
 
     // Move the GUNNER between the gun cam and the inside-the-turret view. The mode itself isn't
-    // persisted (a seat is transient, unlike the pilot's chosen framing), but it stamps the same
-    // view-mode statics the pilot's toggle does so the transient FPV/3RD chip flashes in both seats.
-    // Edge-guarded: the "seat is gone" reset below clears the flag without a flash.
+    // persisted (a seat is transient, unlike the pilot's chosen framing), but it is
+    // told the same way as the pilot's toggle.
+    // Edge-guarded: the "seat is gone" reset below clears the flag without a word.
     private static void SetTurretFirstPerson(bool fp)
     {
         if (TurretFirstPerson == fp)
@@ -298,19 +293,15 @@ public partial class CameraRig : Camera3D
         FlashView(FramingLabel(fp));
     }
 
-    private static string FramingLabel(bool fp) => fp ? "FPV" : "3RD";
+    private static string FramingLabel(bool fp) => fp ? "cockpit" : "chase";
 
-    private static void FlashView(string label)
-    {
-        ViewLabel = label;
-        ViewChangedMsec = Time.GetTicksMsec();
-    }
+    private static void FlashView(string label) => HudAlerts.Say($"View: {label}");
 
     private void SetOutside(OutsideCamera camera)
     {
         if (NeedsTarget(camera) && FocusedThing() is null)
         {
-            FlashView("NO TARGET");
+            HudAlerts.Say("No target to look at", DesignTokens.HudAttention);
             return;
         }
         if (_outside == OutsideCamera.None)
@@ -322,11 +313,11 @@ public partial class CameraRig : Camera3D
         FlashView(
             camera switch
             {
-                OutsideCamera.Target => "TARGET",
-                OutsideCamera.Missile => "MISSILE",
-                OutsideCamera.Flyby => "FLYBY",
-                OutsideCamera.Orbit => "ORBIT",
-                OutsideCamera.Track => "TRACKING",
+                OutsideCamera.Target => "target",
+                OutsideCamera.Missile => "missile",
+                OutsideCamera.Flyby => "flyby",
+                OutsideCamera.Orbit => "orbit",
+                OutsideCamera.Track => "tracking",
                 _ => FramingLabel(_fpDesired),
             }
         );

@@ -199,16 +199,24 @@ public partial class SectorOverview : Node3D
         {
             Visible = false,
             HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             AnchorRight = 1f,
             AnchorTop = 1f,
             AnchorBottom = 1f,
-            OffsetTop = -46f,
-            OffsetBottom = -14f,
+            // Beside the sector network in the corner, in as many lines as it takes, and above the arrows at the edge.
+            OffsetLeft = HudLayout.Side + HudLayout.MapWidth + 60f,
+            OffsetRight = -HudLayout.Side,
+            OffsetTop = -146f,
+            OffsetBottom = -40f,
             Text =
-                "SECTOR MAP — drag box-select · shift-click add · right-drag / arrows orbit · shift-drag / mid-drag pan · trackpad two-finger orbit, shift pans · wheel zoom · click select · right-click command / engage · F3 to exit",
+                "Click or drag to select, with Shift to add · Right-click to order or engage · Right-drag, arrows or two fingers to orbit · Shift-drag, middle-drag or Shift and two fingers to pan · Wheel to zoom · F3 to close",
         };
-        _hint.AddThemeFontSizeOverride("font_size", 18);
-        _hint.AddThemeColorOverride("font_color", new Color(0.6f, 0.85f, 1f));
+        _hint.AddThemeFontOverride("font", UiFonts.Hud);
+        _hint.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
+        _hint.AddThemeColorOverride("font_color", DesignTokens.HudDim);
+        _hint.AddThemeColorOverride("font_outline_color", new Color(DesignTokens.HudShade, 0.6f));
+        _hint.AddThemeConstantOverride("outline_size", HudDraw.EdgeSize);
         _hudLayer.AddChild(_hint);
 
         // Selection brackets: a passive full-rect overlay whose Draw callback paints four corner
@@ -252,7 +260,7 @@ public partial class SectorOverview : Node3D
         // Ordered-destination glyphs: the SAME hollow diamond + center dot + tag the waypoint
         // uses (TargetMarkers.DrawWaypoint), recolored commander-gold with a CMD tag, plus a faint
         // leader line from the unit so multi-unit orders read as "who goes where".
-        const float r = 9.2f; // TargetMarkers: GlyphSize (8) * 1.15
+        const float r = 10.4f; // like TargetMarkers' waypoint: IconSize (9) * 1.15
         Color gold = DesignTokens.CmdrGold;
         foreach (var (ship, point, line, glyph) in _orderMarkerDraws)
         {
@@ -291,8 +299,8 @@ public partial class SectorOverview : Node3D
         }
     }
 
-    private const float RockEdgeMargin = 40f; // off-screen rock-order-arrow inset from the viewport edge (px)
-    private const float RockArrowSize = 10f; // off-screen rock-order-arrow half-extent (px); MarkerDraw.ArrowSize is 13
+    private const float RockEdgeMargin = RockArrowSize; // of the off-screen rock-order arrow: its tip touches the viewport edge
+    private const float RockArrowSize = 10f; // off-screen rock-order-arrow half-extent (px)
 
     private void DrawSelectionBox()
     {

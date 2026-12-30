@@ -46,6 +46,31 @@ public static class DesignTokens
     public static readonly Color DangerText = Color.FromHtml("FF8A96"); // danger on dark, for legibility
     public static readonly Color Data = Color.FromHtml("9FD6FF"); // mono telemetry / numbers
 
+    // ---- Flight HUD ----------------------------------------------------------
+    // In flight nothing glows: text is pale, gauges are muted, amber means "this needs you" and red means harm.
+    public static readonly Color HudText = Color.FromHtml("E9EDF0");
+    public static readonly Color HudDim = Color.FromHtml("B4BEC5");
+    public static readonly Color HudAttention = Color.FromHtml("EBC888");
+    public static readonly Color HudDanger = Color.FromHtml("F39A85");
+    public static readonly Color HudOk = Color.FromHtml("ACDCC1");
+    public static readonly Color HudShade = Color.FromHtml("0B0E12"); // the dark edge of text and the soft gradients
+
+    public static readonly Color GaugeArmor = Color.FromHtml("86C9A2");
+    public static readonly Color GaugeArmorLow = Color.FromHtml("E3B871"); // from half down
+    public static readonly Color GaugeCritical = Color.FromHtml("EE8B78"); // armor and fuel at a quarter, energy at a tenth
+    public static readonly Color GaugeShield = Color.FromHtml("74C5D6");
+    public static readonly Color GaugeFuel = Color.FromHtml("D9A06F"); // and thrust
+    public static readonly Color GaugeAmmo = Color.FromHtml("B9D2E6");
+    public static readonly Color GaugeEnergy = Color.FromHtml("ABA6E3");
+    public static readonly Color GaugeTrack = new(HudText, 0.28f); // under a smooth arc or bar
+    public static readonly Color GaugeBlockOff = new(HudText, 0.20f); // an unlit block
+
+    // Names in flight: the team colors, pale enough to read as text. Marks keep Faction0/1.
+    public static readonly Color FactionText0 = Color.FromHtml("A9C6EC");
+    public static readonly Color FactionText1 = Color.FromHtml("F0B0A1");
+
+    public static Color FactionText(int team) => team == 0 ? FactionText0 : FactionText1;
+
     // ---- Gameplay team identity (preserved from existing code; NOT the accent) ----
     public static readonly Color Faction0 = new(0.30f, 0.55f, 1.00f); // BLUE
     public static readonly Color Faction1 = new(1.00f, 0.40f, 0.34f); // RED

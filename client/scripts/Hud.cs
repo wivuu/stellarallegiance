@@ -7,7 +7,7 @@ using StellarAllegiance.Ui;
 // UI; ship selection is the ShipLoadout hangar overlay, auto-opened whenever you're in
 // an active match without a ship AFTER you've deployed once (first spawn, then respawn
 // after docking or death — deploy intent is sticky for the match) and closed once the
-// ship exists. While flying the Hud shows a speed + reconcile readout; F4 reopens the
+// ship exists. F4 reopens the
 // hangar read-only (LAUNCH gated to "IN FLIGHT").
 public partial class Hud : CanvasLayer
 {
@@ -17,8 +17,9 @@ public partial class Hud : CanvasLayer
     private GameNetClient _net = null!;
     private DefRegistry _defs = null!;
     private Label _label = null!;
-    private Label _credits = null!;
-    private Label _warning = null!;
+    private HudShade _shade = null!;
+    private HudAlerts _alerts = null!;
+    private TargetPane _targetPane = null!;
 
     // Standing alert, top-right: a collision model the SERVER fielded that this client cannot build
     // (CollisionModels.FieldedFaults). Polled by version — the ledger is written from a worker thread.
@@ -90,12 +91,6 @@ public partial class Hud : CanvasLayer
     // persistent Main.tscn node, so this has the same session lifetime the instance field had.
     public static bool DeployRequested { get; private set; }
 
-    // Out of bounds: Allegiance looped its boundary alarm for as long as the ship stayed out
-    // (outOfBoundsLoopSound), so it re-sounds every BoundsAlarmSec — the clip's length — while the
-    // sector warning is up, from the first frame outside. 0 = sound on the next frame out.
-    private const double BoundsAlarmSec = 2.2;
-    private double _boundsAlarmCd;
-
     // The match-start horn and the payday chime, edge-detected off the phase and our team's balance.
     private readonly MatchCues _matchCues = new();
 
@@ -132,19 +127,24 @@ public partial class Hud : CanvasLayer
         _world.WarpSettled += warpFlash.Release; // clear once the destination sector has loaded
         _world.WarpSettled += jumpWarp.Settle;
 
+        // Soft dark gradients behind the flight HUD's text, under everything else.
+        _shade = new HudShade { Name = "HudShade" };
+        AddChild(_shade);
+
+        // What the flight HUD says in words. Added further down, over the zoom scope; the markers write to it.
+        _alerts = new HudAlerts { Name = "HudAlerts" };
+
         // Enemy target markers (added first so the HUD text/menu draw on top of it).
         var markers = new TargetMarkers { Name = "TargetMarkers" };
         AddChild(markers);
-        markers.Init(_world, GetNode<Camera3D>("../Camera3D"), _net, _defs);
+        markers.Init(_world, GetNode<Camera3D>("../Camera3D"), _net, _defs, _alerts);
 
         // Prograde velocity marker (direction of travel, not aim). Drawn under the text/menu.
         var velo = new VelocityIndicator { Name = "VelocityIndicator" };
         AddChild(velo);
         velo.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs);
 
-        // HULL + BOOST system ring: concentric arc gauges framing the aim reticle. Added here
-        // so the top-left text/menu still draw over it. Reads the HUD subject's hull + boost ramp
-        // (the own hull, or the one a crew gunner rides).
+        // The gauge ring around the aim reticle, for the own hull or the one a crew gunner rides.
         var systemRing = new SystemRing { Name = "SystemRing" };
         AddChild(systemRing);
         systemRing.Init(_world, GetNode<Camera3D>("../Camera3D"), _defs, _net);
@@ -154,11 +154,10 @@ public partial class Hud : CanvasLayer
         AddChild(minimap);
         minimap.Init(_cm, _world);
 
-        // Tab-target inspector, docked right of the minimap at its height: a zoomed 3D render of the
-        // focused ship (turned as it faces our camera) + pilot, class, hull/shield, range/speed/closing.
-        var targetPane = new TargetPane { Name = "TargetPane" };
-        AddChild(targetPane);
-        targetPane.Init(_world, GetNode<Camera3D>("../Camera3D"), _net, _defs);
+        // The target display, bottom center: a zoomed 3D render of the focused target and what is known about it.
+        _targetPane = new TargetPane { Name = "TargetPane" };
+        AddChild(_targetPane);
+        _targetPane.Init(_world, GetNode<Camera3D>("../Camera3D"), _net, _defs);
 
         // Weapons readout, bottom-right (symmetric to the minimap): the local ship's armament —
         // primary gun cadence + launcher ammo/lock. Added here so the top-left text draws over it.
@@ -166,7 +165,7 @@ public partial class Hud : CanvasLayer
         AddChild(weapons);
         weapons.Init(_world, _net, _defs);
 
-        // Crew gunner strip, top-centre: shown only while riding a captain's turret station. The ONE
+        // Crew gunner strip, top right: shown only while riding a captain's turret station. The ONE
         // gunner-only piece of chrome — every other readout above is the pilot's, re-pointed at the
         // ridden hull and the seat's gun through HudSubject.
         var gunner = new GunnerStrip { Name = "GunnerStrip" };
@@ -179,38 +178,26 @@ public partial class Hud : CanvasLayer
         AddChild(zoom);
         zoom.Init(_world);
 
-        // Transient first/third-person view-mode readout, flashed on a V toggle or wheel transition.
-        var viewMode = new ViewModeIndicator { Name = "ViewModeIndicator" };
-        AddChild(viewMode);
-        viewMode.Init();
+        AddChild(_alerts);
+        _alerts.Init(_world, _net, markers);
 
-        // Live framerate, pinned to the very top-left corner. Always on (unlike the match-gated
-        // readouts below), so it's useful on the menus/lobby too. Mono Data style, muted color.
-        _fps = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.TextDim);
-        _fps.Position = new Vector2(16, 12);
-        AddChild(_fps);
+        // One small line in the top left corner: the framerate, always, and in flight the connection beside it.
+        var corner = new HBoxContainer { Position = new Vector2(16, 6), MouseFilter = Control.MouseFilterEnum.Ignore };
+        corner.AddThemeConstantOverride("separation", 12);
+        AddChild(corner);
+        _fps = CornerLabel();
+        _label = CornerLabel();
 
-        _label = UiKit.MakeLabel("", UiKit.TextStyle.Data);
-        _label.Position = new Vector2(16, 38);
-        AddChild(_label);
+        Label CornerLabel()
+        {
+            var label = UiKit.MakeLabel("", UiKit.TextStyle.Data, new Color(DesignTokens.HudDim, 0.75f));
+            label.AddThemeFontOverride("font", UiFonts.Hud);
+            label.AddThemeFontSizeOverride("font_size", HudDraw.TagSize);
+            corner.AddChild(label);
+            return label;
+        }
 
-        // Team credits readout (Stage-2 economy), under the flight/controls line. Hidden until a
-        // match is live. The Secondary token replaces the old inline gold.
-        _credits = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Secondary);
-        _credits.Position = new Vector2(16, 64);
-        _credits.Visible = false;
-        AddChild(_credits);
-
-        // Out-of-bounds warning (sector boundary): centered in the upper third, hidden
-        // until the local ship strays past its sector radius and starts taking damage.
-        _warning = UiKit.MakeLabel("", UiKit.TextStyle.Display, DesignTokens.Danger);
-        _warning.Visible = false;
-        _warning.HorizontalAlignment = HorizontalAlignment.Center;
-        _warning.AnchorRight = 1f;
-        _warning.OffsetTop = 90f;
-        AddChild(_warning);
-
-        // Collision-fault alert, top-right (the one free corner in flight): a standing AlertBox, Danger
+        // Collision-fault alert, top-right, under where a gunner reads their seat: a standing AlertBox, Danger
         // tone, for as long as something in THIS match has no collision model. The ship rubber-bands
         // near such a body, and without this the only explanation is a line in a log file — which is
         // how a packaging defect came to be reported as server lag. Existing parts only; never clickable.
@@ -224,7 +211,7 @@ public partial class Hud : CanvasLayer
         _faultBacking.GrowHorizontal = Control.GrowDirection.Begin;
         _faultBacking.OffsetLeft = -(FaultAlertWidth + 16f);
         _faultBacking.OffsetRight = -16f;
-        _faultBacking.OffsetTop = 12f;
+        _faultBacking.OffsetTop = GunnerStrip.BottomEdge + 16f;
         _faultBacking.CustomMinimumSize = new Vector2(FaultAlertWidth, 0);
         _faultAlert = new AlertBox { MouseFilter = Control.MouseFilterEnum.Ignore };
         _faultBacking.AddChild(_faultAlert);
@@ -265,7 +252,7 @@ public partial class Hud : CanvasLayer
 
     // `--ui-shot=<path>` (without --ui-showcase) screenshots the live game UI after a short
     // settle and quits — used to verify the migrated screens render with the design system.
-    // `--ui-open=scoreboard-live|scoreboard-post|target|target-base|target-rock|target-he3|settings` raises that
+    // `--ui-open=scoreboard-live|scoreboard-post|target|target-base|target-rock|target-he3|map|settings` raises that
     // overlay just before the shot, the way the showcase's own --ui-open does for its modals: overlays
     // behind a hotkey can't otherwise be captured, and the scoreboard's two modes are the ones with no
     // other way in. The target-* forms Tab-focus the nearest ship / base / rock / He3 rock for the pane.
@@ -310,6 +297,8 @@ public partial class Hud : CanvasLayer
                 FocusNearestBaseForShot();
             else if (openOverlay is "target-rock" or "target-he3")
                 FocusNearestRockForShot(he3Only: openOverlay == "target-he3");
+            else if (openOverlay == "map")
+                SectorOverview.RequestOpen();
             else if (openOverlay == "settings")
                 SettingsDialog.Open(this); // over the live screen — with SA_DISPLAY_PREFS=1, at the saved UI scale
             // One more frame so the overlay lays out before the grab.
@@ -573,7 +562,7 @@ public partial class Hud : CanvasLayer
             if (fps != _fpsShown)
             {
                 _fpsShown = fps;
-                _fps.Text = $"FPS: {fps}";
+                _fps.Text = $"FPS {fps}";
             }
         }
 
@@ -703,12 +692,8 @@ public partial class Hud : CanvasLayer
         }
         _prevPhase = _world.Phase;
 
-        // Running team balance (server-authoritative; accrues on the paycheck cadence). Same team
-        // source as the buy menu so the balance shown matches what gates the buttons.
+        // Same team source as the buy menu.
         byte creditTeam = _world.LocalTeam ?? _net.MyTeam;
-        _credits.Visible = inMatch;
-        if (inMatch)
-            _credits.Text = $"Credits: {_world.TeamState.Credits(creditTeam)}";
 
         // Match-start horn + payday chime. Unlike _prevPhase above, a phase only counts here once a
         // snapshot has reported it: ServerTick reads 0 after a Welcome rebuild (the server re-Welcomes
@@ -803,47 +788,16 @@ public partial class Hud : CanvasLayer
             SfxManager.Instance?.PlayCockpit(cloakEngaged ? SfxManager.SfxId.CloakOn : SfxManager.SfxId.CloakOff);
         _cloakEngagedHeld = cloakEngaged;
 
-        // Sector boundary: warn (and pulse) once the ship is past the radius, where the
-        // server is eroding the hull. Distance is measured from the local sector center.
-        float radius = _world.LocalSectorRadius;
-        if (flying && radius > 0f)
-        {
-            float dist = (ship!.Position - _world.LocalSectorCenter).Length();
-            if (dist > radius)
-            {
-                float over = dist - radius;
-                _warning.Text = $"⚠  LEAVING SECTOR — HULL FAILING  ⚠\nreturn to bounds ({over:0} u out)";
-                _warning.Visible = true;
-            }
-            else
-            {
-                _warning.Visible = false;
-            }
-        }
-        else
-        {
-            _warning.Visible = false;
-        }
-        if (!_warning.Visible)
-            _boundsAlarmCd = 0;
-        else if ((_boundsAlarmCd -= delta) <= 0)
-        {
-            SfxManager.Instance?.PlayUi(SfxManager.SfxId.OutOfBounds);
-            _boundsAlarmCd = BoundsAlarmSec;
-        }
-        // Top-left readout: the live flight stats while flying; nothing otherwise (the
-        // hangar owns the pre-spawn screen, the lobby overlay everything outside a match).
-        // Hidden in the F3 sector map — telemetry is ship-centric combat chrome, not a map aid.
-        _label.Visible = !SectorOverview.Active;
-        _label.Text = flying
-            ? ship!.IsPod
-                // Ejected: flying the escape pod. Just the resolve hint — hull/speed now read
-                // off the HULL gauge and the velocity marker (the pod is unarmed, just fleeing).
-                ? "⚠  EJECTED — reach a friendly base or get rescued"
-                // HP + Speed are shown graphically (HULL gauge / velocity marker), so the text
-                // line keeps only the network telemetry: ping and reconcile stats.
-                : $"Ping: {_ship.PingMs, 3:0} ms (±{_ship.JitterMs:0})   Reconciles: {ship.ReconcileCount} (last err {ship.LastReconcileError:0.0}u)"
-            : "";
+        // How the connection is doing, in flight (not over the F3 map, which is no place for it).
+        _label.Visible = flying && !SectorOverview.Active;
+        if (_label.Visible)
+            _label.Text =
+                $"Ping {_ship.PingMs:0} ms (±{_ship.JitterMs:0})   Reconciles {ship!.ReconcileCount} (last {ship.LastReconcileError:0.0} u)";
+
+        // The corner shading only in flight: menus have their own surfaces.
+        _shade.Visible = flying || _world.Ships.Riding || SectorOverview.Active;
+        _shade.TargetRect = _targetPane.ShownRect;
+        _shade.TopShown = _chat!.LogShown || _alerts.OrderShown;
         PerfBuckets.Add(PerfBuckets.Hud, hudT0);
     }
 

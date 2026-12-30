@@ -40,6 +40,7 @@ public partial class SettingsDialog : Control
     private UserPrefs.AntiAliasingMode _aaSnapshot;
     private UserPrefs.NebulaDetailLevel _nebulaSnapshot;
     private bool _jumpSnapshot;
+    private UserPrefs.GaugeRingSize _ringSnapshot;
     private float _uiScaleSnapshot;
     private readonly Dictionary<string, float> _busSnapshot = new();
     private float _sensSnapshot;
@@ -59,6 +60,7 @@ public partial class SettingsDialog : Control
     private SegmentedRow _aaRow = null!;
     private SegmentedRow _nebulaRow = null!;
     private SegmentedRow _jumpRow = null!;
+    private SegmentedRow _ringRow = null!;
     private SegmentedRow _uiScaleRow = null!;
     private Label _uiScaleNote = null!;
     private readonly Dictionary<string, HSlider> _busSliders = new();
@@ -97,6 +99,7 @@ public partial class SettingsDialog : Control
         _aaSnapshot = UserPrefs.AntiAliasing;
         _nebulaSnapshot = UserPrefs.NebulaDetail;
         _jumpSnapshot = UserPrefs.JumpDistortion;
+        _ringSnapshot = UserPrefs.GaugeRing;
         _uiScaleSnapshot = UserPrefs.UiScale;
         foreach (string bus in UserPrefs.AudioBuses)
             _busSnapshot[bus] = UserPrefs.GetBusVolume(bus);
@@ -358,6 +361,11 @@ public partial class SettingsDialog : Control
             UserPrefs.SetJumpDistortion(i == 1)
         );
         AddVideoRow(grid, "JUMP DISTORTION", MakeSubCaption("bends the view in a ripcord"), _jumpRow);
+
+        _ringRow = MakeVideoSegmented(["SMALL", "MEDIUM", "LARGE"], (int)UserPrefs.GaugeRing, i =>
+            UserPrefs.SetGaugeRing((UserPrefs.GaugeRingSize)i)
+        );
+        AddVideoRow(grid, "GAUGE RING", MakeSubCaption("around the crosshair"), _ringRow);
 
         // Discrete steps, not a slider: rescaling the UI mid-drag would move the slider under the cursor.
         _uiScaleRow = MakeVideoSegmented(
@@ -655,6 +663,8 @@ public partial class SettingsDialog : Control
             UserPrefs.SetNebulaDetail(_nebulaSnapshot);
         if (UserPrefs.JumpDistortion != _jumpSnapshot)
             UserPrefs.SetJumpDistortion(_jumpSnapshot);
+        if (UserPrefs.GaugeRing != _ringSnapshot)
+            UserPrefs.SetGaugeRing(_ringSnapshot);
         if (!Mathf.IsEqualApprox(UserPrefs.UiScale, _uiScaleSnapshot))
             UserPrefs.SetUiScale(_uiScaleSnapshot);
         foreach (var (bus, v) in _busSnapshot)
@@ -682,6 +692,7 @@ public partial class SettingsDialog : Control
         _aaRow.Select((int)UserPrefs.DefaultAntiAliasing);
         _nebulaRow.Select((int)UserPrefs.DefaultNebulaDetail);
         _jumpRow.Select(UserPrefs.DefaultJumpDistortion ? 1 : 0);
+        _ringRow.Select((int)UserPrefs.DefaultGaugeRing);
         _uiScaleRow.Select(Array.IndexOf(UserPrefs.UiScaleOptions, UserPrefs.DefaultUiScale));
         foreach (string bus in UserPrefs.AudioBuses)
             _busSliders[bus].Value = UserPrefs.DefaultBusVolume(bus);

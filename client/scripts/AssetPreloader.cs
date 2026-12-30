@@ -148,6 +148,8 @@ public partial class AssetPreloader : Node
         AlephView.WarmShaders();
         AlephWake.WarmShaders();
         CloakFx.WarmShaders();
+        Hologram.WarmShaders();
+        MarkerIcons.Warm();
         RipcordLook.Warm();
         StellarAllegiance.Ui.JumpWarp.WarmShaders();
     }

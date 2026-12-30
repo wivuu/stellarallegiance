@@ -35,6 +35,7 @@ public partial class DefRegistry : Node, IShipCostSource
     private readonly Dictionary<byte, ShipClassDef> _ships = new();
     private readonly Dictionary<uint, WeaponDef> _weapons = new();
     private readonly Dictionary<byte, BaseDef> _bases = new();
+    private readonly HashSet<byte> _upgradedBases = new(); // the types a base becomes by an upgrade
     private readonly Dictionary<uint, CargoItemDef> _cargo = new();
     private readonly Dictionary<ushort, EquipmentDef> _equipment = new();
     private readonly List<EquipmentDef> _equipmentById = new(); // AllEquipment(), ascending EquipmentId
@@ -110,8 +111,13 @@ public partial class DefRegistry : Node, IShipCostSource
             _ships[s.ClassId] = s;
         foreach (var w in weapons)
             _weapons[w.WeaponId] = w;
+        _upgradedBases.Clear();
         foreach (var b in bases)
+        {
             _bases[b.BaseTypeId] = b;
+            if (b.SuccessorBaseTypeId >= 0)
+                _upgradedBases.Add((byte)b.SuccessorBaseTypeId);
+        }
         foreach (var c in cargoItems)
         {
             _cargo[c.CargoId] = c;
@@ -160,8 +166,10 @@ public partial class DefRegistry : Node, IShipCostSource
 
     // "SHIPYARD ONLY" / "SHIPYARD/ORDNANCE ONLY" — names the hull's allowed station classes from
     // its LaunchClassMask bits ("" for an unrestricted hull). The hangar's launch gate and the
-    // TargetPane's DOCK row both word the restriction with it.
-    public string LaunchMaskLabel(byte classId)
+    // TargetPane's docking line both word the restriction with it.
+    public string LaunchMaskLabel(byte classId) => LaunchMaskNames(classId) is { Length: > 0 } names ? $"{names} ONLY" : "";
+
+    public string LaunchMaskNames(byte classId)
     {
         ushort mask = LaunchClassMask(classId);
         if (mask == 0)
@@ -174,7 +182,7 @@ public partial class DefRegistry : Node, IShipCostSource
                         ? ((StationClassId)bit).ToString().ToUpperInvariant()
                         : $"CLASS {bit}"
                 );
-        return string.Join("/", names) + " ONLY";
+        return string.Join("/", names);
     }
 
     // Does a base of this type have a launch bay at all? A streamed BaseDef with a model but no
@@ -626,6 +634,8 @@ public partial class DefRegistry : Node, IShipCostSource
     }
 
     public IEnumerable<BaseDef> AllBaseDefs() => _bases.Values;
+
+    public bool IsUpgradedBase(byte baseTypeId) => _upgradedBases.Contains(baseTypeId);
 
     // A base type's def (radius/health/hardpoints), for the base-mesh loader. Null until it arrives.
     public BaseDef? GetBaseDef(byte baseTypeId) => _bases.TryGetValue(baseTypeId, out var b) ? b : null;

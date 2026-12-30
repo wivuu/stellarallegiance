@@ -4,7 +4,6 @@ using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
-using Kind = StellarAllegiance.Ui.MarkerDraw.Kind;
 
 // On-screen + off-screen HUD indicators for every relevant entity — friendly AND enemy
 // ships AND bases — plus enemy target focus and a lead-indicator reticle.
@@ -51,60 +50,28 @@ public partial class TargetMarkers : Control
     private static readonly Color Team0Color = DesignTokens.Faction0; // blue
     private static readonly Color Team1Color = DesignTokens.Faction1; // red
 
-    // Warp gates are team-neutral navigation landmarks, so they get their own cyan tint
-    // matching the AlephView vortex rather than a team color.
-    private static readonly Color AlephColor = new(0.45f, 0.85f, 1f);
+    // Warp gates are team-neutral landmarks.
+    private static readonly Color AlephColor = DesignTokens.HudText;
 
-    // Asteroids are team-neutral navigation targets — a focused rock reads in the bright mono-data
-    // chrome tint rather than a faction color (it's never a combat lock).
-    private static readonly Color AsteroidFocusColor = DesignTokens.Data;
+    // Asteroids are team-neutral, so a focused one is as pale as the text.
+    private static readonly Color AsteroidFocusColor = DesignTokens.HudText;
 
     private WorldRenderer _world = null!;
     private Camera3D _camera = null!;
     private GameNetClient _net = null!; // own missile ammo / lock state + the live missile set
     private DefRegistry _defs = null!; // resolves the local hull's missile mount (siege capability)
 
-    // Every screen-space primitive (class glyphs, brackets, rings, bars, arrows, captions, banners)
+    // Every screen-space primitive (icons, brackets, rings, bars, arrows, captions, banners)
     // renders through this collaborator onto this Control — see MarkerDraw, which also owns the
-    // marker geometry sizes and the Kind glyph vocabulary aliased at the top of this file.
+    // marker geometry sizes.
     // Constructed here rather than in Init so a _Draw that lands first still has one.
     private readonly MarkerDraw _mk;
 
     public TargetMarkers() => _mk = new MarkerDraw(this);
 
-    // Missile HUD state, updated in _Process and read by _Draw. The lock tone fires on the rising
-    // edge into a full lock; the incoming warning tracks the nearest missile homing on the local
-    // ship (world position, null = none) and re-arms its sound on a cooldown while any is inbound.
-    private bool _wasLocked;
-    private Vector3? _inbound; // nearest inbound-missile world position, or null
-    private bool _landed; // a carrier landing's note is up
-    private double _warnCd; // seconds until the incoming-missile warning tone may re-fire
+    private bool _wasLocked; // our own missile lock was complete last frame: its tone sounds once
 
-    // Being-locked warning (A2): the server-reported threat state on the local ship (0 none / 1 an
-    // enemy lock is progressing / 2 a lock completed), cached in _Process and drawn as a banner.
-    // The tone fires on the rising edge into a full lock (state 2), then re-arms on a cooldown while
-    // still locked — the same idiom as the incoming-missile warning.
-    private byte _threat;
-    private byte _prevThreat;
-    private double _lockWarnCd; // seconds until the lock-warning tone may re-fire
-
-    // Autopilot HUD: an "AUTOPILOT" chrome banner while engaged (tracked from ShipController's
-    // server-synced ApEngagedLocal flag), plus a brief "AUTOPILOT DISENGAGED" toast that fades on the
-    // falling edge (any cause — voluntary T, manual override, or server-side arrival/target-loss).
-    private bool _apPrevEngaged;
-    private double _apToastUntil; // wall-clock seconds until the disengage toast fully fades
-    private const double ApToastSec = 2.0;
-
-    // Salvage pickup toast: the SalvageRenderer raises PickedUp(label) when the reliable gone frame
-    // says the LOCAL ship collected an item, and that one-shot event is the only authority for the
-    // banner (the stream can't distinguish "picked up" from "expired"). Latched here, faded in _Draw.
-    private double _salvageToastUntil;
-    private string _salvageToastText = "";
-    private const double SalvageToastSec = 2.5;
-
-    // The renderer this overlay's PickedUp handler is attached to (held so _ExitTree can detach from
-    // the exact instance it subscribed to, even if the world was rebuilt since).
-    private SalvageRenderer? _salvageSub;
+    private HudAlerts _alerts = null!; // the notes, and the missile the threat arrow points at
 
     // The camera the indicators project through: the F3 overview camera while the sector
     // map is open (so every bracket / glyph / arrow reprojects onto the map), otherwise the
@@ -138,7 +105,7 @@ public partial class TargetMarkers : Control
     // Navigation waypoint dropped from the F3 sector map (Has, its sector, and world position). A
     // static so SectorOverview can set it and ShipController can resolve it for an autopilot engage
     // without a node reference — the same cross-overlay idiom as FocusedId. Drawn as a diamond marker
-    // tagged "NAV" (below) only while its sector matches the viewed/local sector.
+    // tagged "Waypoint" (below) only while its sector matches the viewed/local sector.
     public static (bool Has, uint Sector, Vector3 Pos) Waypoint { get; private set; }
 
     // Arrive band shared by every waypoint dismissal (own-ship NAV here, commander goto markers in
@@ -160,7 +127,7 @@ public partial class TargetMarkers : Control
 
     // Drop the own-ship waypoint once the ship reaches it — same arrive rule the commander goto
     // markers use. Called every frame by ShipController with the live own-ship sector + position so
-    // the "NAV" diamond vanishes on arrival whether or not the F3 map is open.
+    // the waypoint marker vanishes on arrival whether or not the F3 map is open.
     public static void DismissWaypointIfReached(uint shipSector, Vector3 shipPos)
     {
         if (Waypoint.Has && Waypoint.Sector == shipSector && ReachedWaypoint(shipPos, Waypoint.Pos))
@@ -213,11 +180,6 @@ public partial class TargetMarkers : Control
     // Everything targetable in sight, rebuilt when a target key is pressed.
     private readonly List<TargetContact> _contacts = new();
 
-    // What came of a key that changed nothing in view, fading like the autopilot toast.
-    private string _note = "";
-    private Color _noteColor;
-    private double _noteUntil;
-
     // How much gets marked and named, in flight and on the F3 map (UserPrefs has them across runs).
     private static readonly UserPrefs.LabelMode[] _labels = { UserPrefs.Labels(map: false), UserPrefs.Labels(map: true) };
     private static UserPrefs.LabelMode Labels => _labels[SectorOverview.Active ? 1 : 0];
@@ -255,35 +217,17 @@ public partial class TargetMarkers : Control
     private readonly List<(float D2, RemoteShip S)> _shipSort = new();
 
     // Wired up by the Hud (which already resolves these siblings).
-    public void Init(WorldRenderer world, Camera3D camera, GameNetClient net, DefRegistry defs)
+    public void Init(WorldRenderer world, Camera3D camera, GameNetClient net, DefRegistry defs, HudAlerts alerts)
     {
+        _alerts = alerts;
         _world = world;
         _camera = camera;
         _net = net;
         _defs = defs;
         _instance = this;
-        // The pickup banner's only trigger: the renderer raises this when the reliable gone frame
-        // names the local ship as the collector. Released in _ExitTree — the renderer outlives this
-        // overlay across a world rebuild, and invoking a handler on a freed Control would throw.
-        _salvageSub = world.Salvage;
-        _salvageSub.PickedUp += OnSalvagePickedUp;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // never eat clicks meant for the game
         UiFonts.EnsureLoaded(); // mono font for the focused-target tag, read directly (no Theme)
-    }
-
-    public override void _ExitTree()
-    {
-        if (_salvageSub is not null)
-            _salvageSub.PickedUp -= OnSalvagePickedUp;
-        _salvageSub = null;
-    }
-
-    // One collected item — latch the banner. Upper-cased here (once per pickup) rather than in _Draw.
-    private void OnSalvagePickedUp(string label)
-    {
-        _salvageToastText = label.ToUpperInvariant();
-        _salvageToastUntil = Time.GetTicksMsec() / 1000.0 + SalvageToastSec;
     }
 
     public override void _Process(double delta)
@@ -294,6 +238,9 @@ public partial class TargetMarkers : Control
         // the telescopic scope is up: brackets/reticle/lead project through the MAIN camera and
         // would sit wrong over the magnified image.
         Visible = !ZoomView.Active && !MatchFinale.Active;
+        // In flight the markers go over the rest of the HUD, so that nothing there hides an arrow at the edge.
+        bool flying = _world.Ships.LocalShip is not null || _world.Ships.Riding;
+        ZIndex = flying && !ShipLoadout.Active && !Scoreboard.Active ? 1 : 0;
         HandleHudKeys();
         EndFinishedOrder();
         HandleFocusCycle();
@@ -302,7 +249,7 @@ public partial class TargetMarkers : Control
         // is a fly-to / follow target, never a missile lock). Bases/asteroids handled by their flags.
         _focusFriendlyShip =
             _focused is ulong ff && !GameContent.IsBaseLock(ff) && !GameContent.IsAsteroidFocus(ff) && IsFriendlyShipId(ff);
-        UpdateMissileHud(delta);
+        SoundOwnLock();
         QueueRedraw();
         PerfBuckets.Add(PerfBuckets.MkProc, t0);
     }
@@ -588,7 +535,7 @@ public partial class TargetMarkers : Control
         ulong found = TargetPicker.RemoteBase(_remoteBases, step, current);
         if (found == 0)
         {
-            Note(friendly ? "NO FRIENDLY BASE KNOWN" : "NO ENEMY BASE KNOWN", DesignTokens.Warn);
+            HudAlerts.Say(friendly ? "No friendly base known" : "No enemy base known", DesignTokens.HudAttention);
             return;
         }
         foreach (var (id, sector, _, _, _) in _world.Bases.Known())
@@ -596,10 +543,7 @@ public partial class TargetMarkers : Control
             {
                 SetFocus(0); // autopilot prefers a focus to the waypoint
                 SetWaypoint(sector, PlaceOf(id));
-                Note(
-                    $"NAV SET TO {BaseName(id)}  ·  {_world.SectorName(sector)}".ToUpperInvariant(),
-                    DesignTokens.TeamAccent
-                );
+                HudAlerts.Say($"Waypoint set: {BaseName(id)}, {_world.SectorName(sector)}");
             }
 
         Vector3 PlaceOf(ulong id) => _world.Bases.Info(id)!.Value.Node.GlobalPosition;
@@ -622,11 +566,11 @@ public partial class TargetMarkers : Control
             var next = (UserPrefs.LabelMode)(((int)Labels + 1) % 4);
             _labels[map ? 1 : 0] = next;
             UserPrefs.SetLabels(map, next);
-            Note($"{(map ? "MAP LABELS" : "LABELS")}  {next.ToString().ToUpperInvariant()}", DesignTokens.TeamAccent);
+            HudAlerts.Say($"{(map ? "Map labels" : "Labels")}: {next.ToString().ToLowerInvariant()}");
         }
         if (Input.IsActionJustPressed(InputNames.DropOrder))
         {
-            Note(_net.Order is null ? "NO ORDER" : "ORDER DROPPED", DesignTokens.Warn);
+            HudAlerts.Say(_net.Order is null ? "You have no order" : "Order dropped");
             _net.DropOrder();
         }
     }
@@ -687,23 +631,21 @@ public partial class TargetMarkers : Control
         }
     }
 
-    // Our order, at the bottom of the view until it is done, withdrawn or dropped: what it is, and how far.
-    private void DrawOrder(Vector2 view)
+    // Our order until it is done, withdrawn or dropped, and where that is.
+    public (string Text, string Where)? OrderLine()
     {
-        if (_net.Order is not { } order || _world.Ships.LocalShip is not { } ship)
-            return;
-        string far = "OUT OF SIGHT";
+        if (_net.Order is not { Text.Length: > 0 } order || _world.Ships.LocalShip is not { } ship)
+            return null;
+        string where = "Out of sight";
         if (OrderPlace(order) is { } place)
         {
-            far = _world.SectorName(place.Sector).ToUpperInvariant();
+            where = _world.SectorName(place.Sector);
             if (place.Sector == _world.LocalSector)
-                far += $"  ·  {ship.GlobalPosition.DistanceTo(place.Pos):0} u";
+                where += $", {ship.GlobalPosition.DistanceTo(place.Pos):0} u";
             else if (RouteTo(place.Sector) is { } way)
-                far += way.Jumps == 1 ? "  ·  1 JUMP" : $"  ·  {way.Jumps} JUMPS";
+                where += way.Jumps == 1 ? ", 1 jump" : $", {way.Jumps} jumps";
         }
-        // Over the F3 map's hint line.
-        var at = new Vector2(view.X * 0.5f, view.Y - (SectorOverview.Active ? 62f : 24f));
-        _mk.OrderLine(at, order.Text, far);
+        return (char.ToUpperInvariant(order.Text[0]) + order.Text[1..], where);
     }
 
     // Focus what our order is about. A place, or a base or rock that is out of sight, becomes the NAV waypoint
@@ -712,7 +654,7 @@ public partial class TargetMarkers : Control
     {
         if (_net.Order is not { } order)
         {
-            Note("NO ORDER", DesignTokens.Warn);
+            HudAlerts.Say("You have no order");
             return;
         }
         ulong id = order.TargetKind switch
@@ -725,26 +667,13 @@ public partial class TargetMarkers : Control
         if (id != 0 && InSight(id, enemies, bases))
             SetFocus(id);
         else if (order.TargetKind == PilotOrderMessage.KindShip || OrderPlace(order) is not { } place)
-            Note("ORDER TARGET OUT OF SIGHT", DesignTokens.Warn);
+            HudAlerts.Say("Your order's target is out of sight", DesignTokens.HudAttention);
         else
         {
             SetFocus(0); // autopilot prefers a focus to the waypoint
             SetWaypoint(place.Sector, place.Pos);
-            Note("NAV SET TO YOUR ORDER", DesignTokens.TeamAccent);
+            HudAlerts.Say("Waypoint set to your order");
         }
-    }
-
-    private void Note(string text, Color color)
-    {
-        _note = text;
-        _noteColor = color;
-        _noteUntil = Now + ApToastSec;
-    }
-
-    private void DrawNote(Vector2 view)
-    {
-        if (Now < _noteUntil)
-            _mk.CenterBanner(view, 0.76f, _note, 13, new Color(_noteColor, (float)((_noteUntil - Now) / ApToastSec)));
     }
 
     // Index of a ShipId within the aim-distance-sorted _visible list, or -1.
@@ -833,96 +762,13 @@ public partial class TargetMarkers : Control
         return best;
     }
 
-    // Drive the missile HUD's audio + threat tracking each frame (the visuals are drawn in _Draw
-    // from the state cached here). Two channels: the lock tone on the rising edge into a full
-    // lock (LocalLockState bit7), and the incoming-missile warning when any live missile is homing
-    // on the local ship — the nearest one's world position feeds the off-screen threat arrow.
-    private void UpdateMissileHud(double delta)
+    // Once, when the server confirms our lock is complete.
+    private void SoundOwnLock()
     {
-        var local = _world.Ships.LocalShip;
-
-        // Lock tone: fire once when the server confirms a full lock (bit7). Resets naturally when
-        // the lock drops (progress zeroed server-side), re-arming the tone for the next lock.
-        bool locked = local != null && (_net.LocalLockState & 0x80) != 0;
+        bool locked = _world.Ships.LocalShip != null && WeaponsPanel.DecodeLockState(_net.LocalLockState).locked;
         if (locked && !_wasLocked)
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.MissileLock);
         _wasLocked = locked;
-
-        // Incoming warning: the nearest live missile whose target is our ship. Missile rows carry
-        // last-snapshot positions (good enough for a threat-direction arrow); AOI streams any
-        // missile aimed at us at every range, so this catches a seeker the moment it launches.
-        _inbound = null;
-        if (local != null)
-        {
-            ulong myId = local.ShipId;
-            Vector3 me = local.GlobalPosition;
-            float bestSq = float.MaxValue;
-            foreach (var m in _net.MissileRows.Values)
-                if (m.TargetShipId == myId)
-                {
-                    Vector3 p = new(m.PosX, m.PosY, m.PosZ);
-                    float d2 = (p - me).LengthSquared();
-                    if (d2 < bestSq)
-                    {
-                        bestSq = d2;
-                        _inbound = p;
-                    }
-                }
-        }
-
-        // Warning tone: re-fires on a cooldown while any missile stays inbound; cleared to fire
-        // immediately when a fresh threat appears after a lull.
-        if (_warnCd > 0)
-            _warnCd -= delta;
-        if (_inbound.HasValue)
-        {
-            if (_warnCd <= 0)
-            {
-                SfxManager.Instance?.PlayUi(SfxManager.SfxId.MissileWarning);
-                _warnCd = 3.0;
-            }
-        }
-        else
-        {
-            _warnCd = 0;
-        }
-
-        // Being-locked warning: the server raises LocalThreatLock on us while an enemy is locking
-        // (1) or has locked (2). Play the alarm on the rising edge into a full lock (a fresh 2), then
-        // re-fire on a cooldown while the lock holds. State drops to 0 the tick the lock breaks.
-        _threat = local != null ? _net.LocalThreatLock : (byte)0;
-        if (_lockWarnCd > 0)
-            _lockWarnCd -= delta;
-        if (_threat >= 2)
-        {
-            if (_prevThreat < 2 || _lockWarnCd <= 0)
-            {
-                SfxManager.Instance?.PlayUi(SfxManager.SfxId.LockWarning);
-                _lockWarnCd = 3.0;
-            }
-        }
-        else
-        {
-            _lockWarnCd = 0;
-        }
-        _prevThreat = _threat;
-
-        // Landed on a carrier: the ship flies on, so this is all that tells its pilot about the refit.
-        bool landed = _net.SinceLanding < ApToastSec;
-        if (landed && !_landed)
-        {
-            Note("REPAIRED AND REARMED", DesignTokens.Data);
-            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
-        }
-        _landed = landed;
-
-        // Autopilot engaged/disengaged edges: on the falling edge start the disengage toast. The flag
-        // is server-authoritative (WorldRenderer syncs it from ShipFlagAutopilot), so this fires for a
-        // server-initiated disengage (arrival / target loss / override) as well as a voluntary one.
-        bool apEngaged = ShipController.ApEngagedLocal;
-        if (_apPrevEngaged && !apEngaged && ShipController.RipcordLeft == 0) // a ripcord takes over from it
-            _apToastUntil = Time.GetTicksMsec() / 1000.0 + ApToastSec;
-        _apPrevEngaged = apEngaged;
     }
 
     public override void _Draw()
@@ -955,11 +801,8 @@ public partial class TargetMarkers : Control
         DrawMinefieldsPass(view);
         DrawSalvagePass(view);
 
-        // Fog last-known ghost contacts (HUD glyph only, never a 3D mesh) + the brief "CONTACT LOST"
-        // note when one just faded. Drawn before the local-ship gate so they still read pre-spawn /
-        // in the F3 overview (which reprojects through Cam like everything else here).
+        // Fog last-known ghost contacts (HUD glyph only, never a 3D mesh). They too draw without an own ship.
         DrawGhosts(view);
-        DrawContactLost(view);
 
         // The ship glyphs, brackets, and focus tags below reproject through Cam and need no own ship,
         // so they draw in EVERY state (hangar, F3, in flight); that's why a miner or teammate shows on
@@ -974,28 +817,9 @@ public partial class TargetMarkers : Control
         if (!SectorOverview.Active && !CameraRig.LookingAway && shooter is { } sh)
             DrawFiringSolution(view, sh, focusedShip);
 
-        // The missile / autopilot readouts are OWN-HULL state: a gunner carries no launcher, is never
-        // locked as a ship and never flies an autopilot, so these stay pilot-only.
-        if (_world.Ships.LocalShip != null && !SectorOverview.Active)
-        {
-            DrawIncomingWarning(view);
-            DrawLockWarning(view);
-            if (!RipcordStatusShown)
-                DrawAutopilotStatus(view);
-        }
-        // Shown over the F3 map as well: a right-click there is one of the ways to start it.
-        if (_world.Ships.LocalShip != null)
-        {
-            DrawRipcordStatus(view);
-            DrawCarrierStatus(view);
-        }
-
-        // Pickup feedback, drawn last so the banner sits over every marker. Not gated on the own ship:
-        // the gone frame can land the same tick the collector dies, and a toast that vanished mid-fade
-        // would read as a bug.
-        DrawSalvageToast(view);
-        DrawNote(view);
-        DrawOrder(view);
+        // Toward the missile homing on us, also when it is on screen.
+        if (_alerts.Inbound is { } missile && !SectorOverview.Active)
+            _mk.EdgeArrowTo(Cam, view, missile, HudDraw.Pulse(DesignTokens.HudDanger));
         PerfBuckets.Add(PerfBuckets.MkDraw, t0);
     }
 
@@ -1040,15 +864,15 @@ public partial class TargetMarkers : Control
             }
             else if (dead)
                 // Fog stale memory: a destroyed base still remembered on the team map draws as a
-                // dim hollow marker (no health bar — Bases.VisibleHealth() skips it) so it reads as
+                // dim crossed-out icon (no health bar — Bases.VisibleHealth() skips it) so it reads as
                 // wreckage, not a live station.
-                _mk.StaleBase(Cam, view, pos, TeamColor(team));
+                _mk.StaleBase(Cam, view, pos, BaseIcon(id), TeamColor(team));
             else
                 _mk.Entity(
                     Cam,
                     view,
                     pos,
-                    Kind.Base,
+                    BaseIcon(id),
                     TeamColor(team),
                     focused: false,
                     friendly: true,
@@ -1079,12 +903,14 @@ public partial class TargetMarkers : Control
     {
         if (focusedBasePos is Vector3 fp)
         {
-            _mk.Entity(Cam, view, fp, Kind.Base, FocusTint(focusedBaseTeam), focused: true, friendly: false);
-            DrawFocusTag(view, fp, FocusTint(focusedBaseTeam), rangeFrom);
+            ulong id = _focused is ulong f ? GameContent.BaseIdOf(f) : 0;
+            string name = BaseName(id);
+            _mk.Entity(Cam, view, fp, BaseIcon(id), FocusTint(focusedBaseTeam), focused: true, friendly: false);
+            _mk.FocusTag(Cam, view, fp, name, DesignTokens.FactionText(focusedBaseTeam), RangeTo(fp, rangeFrom));
             // Lock arc ONLY for an enemy base the local hull can actually siege — never for a friendly
             // base (a dock destination), which focuses for navigation but can't be locked/damaged.
             if (focusedBaseEnemy && _world.Ships.LocalShip is { } ls && HasSiegeCapability(_defs, ls))
-                DrawLockArc(fp, focusedBaseTeam);
+                DrawLockArc(fp);
         }
 
         if (_focused is ulong rf && GameContent.IsAsteroidFocus(rf))
@@ -1094,8 +920,8 @@ public partial class TargetMarkers : Control
                 if (id == rockId)
                 {
                     Vector3 rp = node.GlobalPosition;
-                    _mk.Entity(Cam, view, rp, Kind.Asteroid, AsteroidFocusColor, focused: true, friendly: false);
-                    DrawFocusTag(view, rp, AsteroidFocusColor, rangeFrom);
+                    _mk.Entity(Cam, view, rp, MarkerIcons.Rock, AsteroidFocusColor, focused: true, friendly: false);
+                    _mk.FocusTag(Cam, view, rp, "", AsteroidFocusColor, RangeTo(rp, rangeFrom));
                     DrawRockDetail(view, rp, rockId);
                     break;
                 }
@@ -1149,15 +975,15 @@ public partial class TargetMarkers : Control
                 Vector2 sp = rockCam.UnprojectPosition(rp);
                 if (!new Rect2(Vector2.Zero, view).HasPoint(sp))
                     continue;
-                const float labelDy = MarkerDraw.GlyphSize + 12f;
-                float w = _mk.CenteredText(sp, labelDy, RockLabel(rock), 10, DesignTokens.Text2);
+                const float labelDy = MarkerDraw.IconSize + 12f;
+                float w = _mk.CenteredText(sp, labelDy, RockLabel(rock), DesignTokens.HudDim);
                 // Special rocks (He3/U/Si/C) get a distinctive material-tinted glyph just left of the
                 // label so the valuable classes read at a glance; commons draw text only.
                 if (IsSpecialRock(rock.RockClass))
                 {
-                    const float rg = 5.5f;
+                    const float rg = 4.5f;
                     _mk.RockGlyph(
-                        sp + new Vector2(-w * 0.5f - rg - 4f, labelDy - 3f),
+                        sp + new Vector2(-w * 0.5f - rg - 5f, labelDy - 4f),
                         rock.RockClass,
                         rg,
                         MarkerDraw.RockGlyphColor(rock.RockClass)
@@ -1183,10 +1009,10 @@ public partial class TargetMarkers : Control
         {
             string label = Labels == UserPrefs.LabelMode.Target ? "" : _world.SectorName(dest);
             if (dest == nav)
-                label = label.Length == 0 ? "NAV" : $"NAV · {label}";
+                label = label.Length == 0 ? "Waypoint" : $"Waypoint: {label}";
             if (blastIn >= 0)
-                label = $"{label}  BLAST {blastIn}".TrimStart(); // a resonator is in it: stay clear
-            _mk.Entity(Cam, view, pos, Kind.Aleph, AlephColor, focused: false, friendly: true, label: label);
+                label = $"{label}  Blast in {blastIn}".TrimStart(); // a resonator is in it: stay clear
+            _mk.Entity(Cam, view, pos, MarkerIcons.Gate, AlephColor, focused: false, friendly: true, label: label);
         }
     }
 
@@ -1215,7 +1041,7 @@ public partial class TargetMarkers : Control
                 Cam,
                 view,
                 pos,
-                Kind.Probe,
+                MarkerIcons.Probe,
                 TeamColor(team),
                 focused: false,
                 friendly: true,
@@ -1235,8 +1061,8 @@ public partial class TargetMarkers : Control
         if (!new Rect2(Vector2.Zero, view).HasPoint(at))
             return;
         bool ready = _defs.TryGetShipDef((byte)ship.Class, out var hull) && probe.RipcordReady(hull.RipcordCost);
-        string text = $"RIPCORD {probe.RipcordCharge}%";
-        _mk.CenteredText(at, MarkerDraw.GlyphSize + 12f, text, 10, ready ? DesignTokens.Text2 : DesignTokens.Warn);
+        string text = $"Ripcord {probe.RipcordCharge}%";
+        _mk.CenteredText(at, MarkerDraw.IconSize + 12f, text, ready ? DesignTokens.HudDim : DesignTokens.HudAttention);
     }
 
     // Deployed minefields: a hazard-burst glyph over any visible field (own always; enemy once
@@ -1248,7 +1074,16 @@ public partial class TargetMarkers : Control
         if (Labels == UserPrefs.LabelMode.None)
             return;
         foreach (var (pos, team) in _world.Minefields.VisibleMinefields())
-            _mk.Entity(Cam, view, pos, Kind.Mine, TeamColor(team), focused: false, friendly: true, hideOffScreen: true);
+            _mk.Entity(
+                Cam,
+                view,
+                pos,
+                MarkerIcons.Mine,
+                TeamColor(team),
+                focused: false,
+                friendly: true,
+                hideOffScreen: true
+            );
     }
 
     // Dropped salvage: a quiet crate glyph over every visible item (the stream is already anchor-sector
@@ -1284,7 +1119,16 @@ public partial class TargetMarkers : Control
             float dist = (anchor - pos).Length();
             if (labels == UserPrefs.LabelMode.Target && dist > SalvageLabelRange)
                 continue;
-            _mk.Entity(cam, view, pos, Kind.Salvage, DesignTokens.Ok, focused: false, friendly: true, hideOffScreen: true);
+            _mk.Entity(
+                cam,
+                view,
+                pos,
+                MarkerIcons.Salvage,
+                DesignTokens.HudOk,
+                focused: false,
+                friendly: true,
+                hideOffScreen: true
+            );
             if (every || (labels == UserPrefs.LabelMode.Default && dist <= SalvageLabelRange))
                 _nearSalvage.Add((dist, pos, label));
         }
@@ -1301,24 +1145,9 @@ public partial class TargetMarkers : Control
             Vector2 sp = cam.UnprojectPosition(pos);
             if (!new Rect2(Vector2.Zero, view).HasPoint(sp))
                 continue;
-            _mk.CenteredText(sp, MarkerDraw.GlyphSize + 12f, label, 10, DesignTokens.Text2);
+            _mk.CenteredText(sp, MarkerDraw.IconSize + 12f, label, DesignTokens.HudDim);
             shown++;
         }
-    }
-
-    // "SALVAGED <ITEM>" under the autopilot banner's slot, fading over SalvageToastSec in the Ok status
-    // token (a collection is a gain, not chrome or a threat). Suppressed on the post-match scoreboard,
-    // which owns the screen once the match is decided. A rejected pickup gets no banner and no chime —
-    // the ricochet plus the server's system-chat line already say it.
-    private void DrawSalvageToast(Vector2 view)
-    {
-        if (_salvageToastText.Length == 0 || Scoreboard.PostMatchActive)
-            return;
-        double now = Time.GetTicksMsec() / 1000.0;
-        if (now >= _salvageToastUntil)
-            return;
-        float alpha = Mathf.Clamp((float)((_salvageToastUntil - now) / SalvageToastSec), 0f, 1f);
-        _mk.CenterBanner(view, 0.72f, $"SALVAGED  {_salvageToastText}", 14, new Color(DesignTokens.Ok, alpha));
     }
 
     // Friendly ships: a subtle team glyph, or — when Tab-focused — the same bright focus bracket as
@@ -1415,9 +1244,9 @@ public partial class TargetMarkers : Control
             return;
         bool focused = _focused is ulong ff && ff == fr.ShipId;
         Color color = focused ? FocusTint(fr.Team) : TeamColor(fr.Team);
-        _mk.Entity(Cam, view, fr.GlobalPosition, KindOf(fr), color, focused, friendly: !focused, GlyphOf(fr));
+        _mk.Entity(Cam, view, fr.GlobalPosition, IconOf(fr), color, focused, friendly: !focused);
         if (named && !focused)
-            _mk.TypeLabel(Cam, view, fr.GlobalPosition, ShipTypeLabel(fr), TeamColor(fr.Team));
+            _mk.TypeLabel(Cam, view, fr.GlobalPosition, ShipTypeLabel(fr), DesignTokens.FactionText(fr.Team));
     }
 
     // Draw one enemy ship's marker (bracket reticle + class glyph, brighter when Tab-focused). Same
@@ -1431,9 +1260,9 @@ public partial class TargetMarkers : Control
         Color color = focused ? FocusTint(e.Team) : TeamColor(e.Team);
         if (sinceHit < HitFlashSec)
             color = color.Lightened(0.75f);
-        _mk.Entity(Cam, view, e.GlobalPosition, KindOf(e), color, focused, friendly: false, GlyphOf(e));
+        _mk.Entity(Cam, view, e.GlobalPosition, IconOf(e), color, focused, friendly: false);
         if ((named || sinceHit < HitMarkSec) && !focused)
-            _mk.TypeLabel(Cam, view, e.GlobalPosition, ShipTypeLabel(e), TeamColor(e.Team));
+            _mk.TypeLabel(Cam, view, e.GlobalPosition, ShipTypeLabel(e), DesignTokens.FactionText(e.Team));
     }
 
     // The human-readable ship type for the F3 map caption. Utility drones read as their role (the
@@ -1462,43 +1291,31 @@ public partial class TargetMarkers : Control
         return "Constructor";
     }
 
-    // A layer is built and ordered like a constructor, but goes by its hull's name.
-    private string ConstructorRole(RemoteShip s) =>
-        _defs.IsDroneHull((byte)s.Class) && _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def)
-            ? def.Name.ToUpperInvariant()
-            : "CONSTRUCTOR";
-
-    // A mono "TARGET" tag + range over the focused enemy — a light echo of the design's
-    // target chrome — plus the missile lock-progress arc on its bracket, filling as the
-    // server-authoritative lock timer runs and snapping to a steady ring once locked.
-    //
-    // A focused FRIENDLY ship gets the target tag + health arc + MINER role tag, but NEVER a lock
-    // arc — a teammate is a fly-to / escort target, not a missile lock. (WireLockId already strips
-    // a friendly focus from the wire lock slot.)
+    // The focused ship's name, range and condition under its bracket, and the missile lock around it. The lock only on
+    // an enemy: a friend is somewhere to fly to (WireLockId keeps a friendly focus out of the wire's lock slot).
     private void DrawFocusTagsPass(Vector2 view, RemoteShip? focusedShip, RemoteShip? focusedFriendly, Vector3? rangeFrom)
     {
         if (focusedShip != null)
-        {
-            DrawFocusTag(view, focusedShip, rangeFrom);
-            DrawLockArc(focusedShip);
-            DrawTargetHealthArc(view, focusedShip);
-            // A non-combat drone reads as its role under its bracket so it's obvious at focus.
-            if (focusedShip.IsMiner)
-                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, "MINER");
-            else if (focusedShip.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedShip.GlobalPosition, ConstructorRole(focusedShip));
-        }
-
-        if (focusedFriendly != null)
-        {
-            DrawFocusTag(view, focusedFriendly, rangeFrom);
-            DrawTargetHealthArc(view, focusedFriendly);
-            if (focusedFriendly.IsMiner)
-                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, "MINER");
-            else if (focusedFriendly.IsConstructor)
-                _mk.RoleTag(Cam, view, focusedFriendly.GlobalPosition, ConstructorRole(focusedFriendly));
-        }
+            DrawLockArc(focusedShip.GlobalPosition);
+        if ((focusedShip ?? focusedFriendly) is not { } ship)
+            return;
+        // The maxima stream with the class: no bars before that.
+        _mk.FocusTag(
+            Cam,
+            view,
+            ship.GlobalPosition,
+            TargetPane.NameOf(ship, _defs),
+            DesignTokens.FactionText(ship.Team),
+            RangeTo(ship.GlobalPosition, rangeFrom),
+            ship.MaxHealth > 0f ? Mathf.Clamp(ship.Health / ship.MaxHealth, 0f, 1f) : null,
+            ship.MaxShield > 0f ? Mathf.Clamp(ship.Shield / ship.MaxShield, 0f, 1f) : null
+        );
     }
+
+    // From the pilot's hull, or the one a crew gunner rides. Null with nothing to measure from, and while another sector
+    // is viewed: each is its own frame, so a distance across two means nothing.
+    private float? RangeTo(Vector3 worldPos, Vector3? from) =>
+        from is { } p && _world.LocalSector == _world.ViewSector ? worldPos.DistanceTo(p) : null;
 
     // The shot leaves the MUZZLE along the shooter's firing line, not the camera's view axis — the
     // pilot's chase camera is offset above/behind the hull and the gunner's gun cam sits above and
@@ -1575,159 +1392,28 @@ public partial class TargetMarkers : Control
         }
     }
 
-    // The ONE gunner-specific thing about the gunner's reticle: Warn while the mount is pinned against
+    // The ONE gunner-specific thing about the gunner's reticle: amber while the mount is pinned against
     // its firing arc, so the input that is going nowhere says so instead of silently vanishing. Null
-    // (the cyan chrome) in every other state and in the pilot's seat, where Clamped is never set.
-    private static Color? ClampTint() => TurretController.Clamped ? DesignTokens.Warn : null;
+    // (the usual pale) in every other state and in the pilot's seat, where Clamped is never set.
+    private static Color? ClampTint() => TurretController.Clamped ? DesignTokens.HudAttention : null;
 
-    // Autopilot flight-HUD readout: a steady "◈ AUTOPILOT" chrome banner low-center while engaged, and
-    // a brief "AUTOPILOT DISENGAGED" toast that fades over ApToastSec on the falling edge. Cyan chrome
-    // family (DesignTokens.TeamAccent) per the design system — not a threat colour. Kept clear of the
-    // top-center missile/lock banners by sitting in the lower third.
-    private void DrawAutopilotStatus(Vector2 view)
-    {
-        if (ShipController.ApEngagedLocal)
-        {
-            // Gentle breathing pulse so it reads as an active, hands-off state (not an alarm).
-            float pulse = 0.7f + 0.3f * Mathf.Sin(Time.GetTicksMsec() / 1000f * 2.2f);
-            _mk.CenterBanner(view, 0.66f, "◈  AUTOPILOT", 14, new Color(DesignTokens.TeamAccent, pulse));
-            return;
-        }
-        double now = Time.GetTicksMsec() / 1000.0;
-        if (now < _apToastUntil)
-        {
-            float alpha = Mathf.Clamp((float)((_apToastUntil - now) / ApToastSec), 0f, 1f); // fade out
-            _mk.CenterBanner(view, 0.66f, "AUTOPILOT DISENGAGED", 13, new Color(DesignTokens.TeamAccent, alpha));
-        }
-    }
-
-    private static bool RipcordStatusShown =>
-        ShipController.RipcordLeft > 0
-        || (ShipController.RipcordToast.Length > 0 && Now - ShipController.RipcordToastAt < ApToastSec);
-    private static double Now => Time.GetTicksMsec() / 1000.0;
-
-    // Ripcord readout in the autopilot banner's place: the seconds left over a bar that fills toward the
-    // jump, or why it ended / didn't start, fading like the autopilot toast.
-    private void DrawRipcordStatus(Vector2 view)
-    {
-        const float yFrac = 0.66f;
-        if (ShipController.RipcordLeft is > 0 and var left)
-        {
-            int seconds = Mathf.CeilToInt(left * 0.2f);
-            _mk.CenterPlate(view, yFrac, 176f); // the third-person engine glow sits right behind it
-            _mk.CenterBanner(view, yFrac, $"◈  RIPCORD  {seconds}", 14, DesignTokens.TeamAccent);
-            _mk.CenterMeter(view, yFrac, 1f - left / (float)ShipController.RipcordTotal, DesignTokens.TeamAccent);
-        }
-        else if (RipcordStatusShown)
-        {
-            float alpha = 1f - (float)((Now - ShipController.RipcordToastAt) / ApToastSec);
-            _mk.CenterBanner(view, yFrac, ShipController.RipcordToast, 13, new Color(DesignTokens.Warn, alpha));
-        }
-    }
-
-    // Flying a carrier: whether ships can land on us, which is also whether our shield is down.
-    private void DrawCarrierStatus(Vector2 view)
-    {
-        if (_world.Ships.LocalShip is { BayOpen: true })
-            _mk.CenterBanner(view, 0.71f, "◈  BAY OPEN · SHIELD DOWN", 13, DesignTokens.Warn);
-    }
-
-    // The being-locked warning banner (A2): "⚠ MISSILE LOCK" flashing amber (state 1, a lock is
-    // progressing) or red (state 2, an enemy has a full lock and can launch a guided missile). Sits
-    // just below the incoming-missile banner so the two never overlap. State cached in _Process.
-    private void DrawLockWarning(Vector2 view)
-    {
-        if (_threat == 0)
-            return;
-
-        bool locked = _threat >= 2;
-        Color baseColor = locked ? DesignTokens.Danger : DesignTokens.Warn;
-        // Pulse faster/harder once locked so a completed lock reads as more urgent than a progressing
-        // one. Same throb idiom as the incoming banner (no timer node).
-        float hz = locked ? 8f : 5f;
-        float pulse = 0.55f + 0.45f * Mathf.Sin(Time.GetTicksMsec() / 1000f * hz);
-        string txt = locked ? "⚠  MISSILE LOCK" : "⚠  MISSILE LOCKING";
-        _mk.CenterBanner(view, 0.37f, txt, 15, new Color(baseColor, pulse));
-    }
-
-    // The missile lock-progress arc wrapping the focused target's bracket, driven by the local
-    // ship's own LockState (bits 0-6 = progress 0..100, bit7 = locked). A partial cyan arc grows
-    // clockwise from the top while the lock timer runs; once locked it snaps to a full steady red
-    // ring with a LOCK tag in a shade of the target's team color. Skipped when there's no lock
-    // activity or the target is behind us.
-    private void DrawLockArc(RemoteShip ship) => DrawLockArc(ship.GlobalPosition, ship.Team);
-
-    // Position-based overload so a locked BASE (a static target with no RemoteShip) can share
-    // the same lock-progress arc as a locked ship.
-    private void DrawLockArc(Vector3 worldPos, byte team)
+    // Our own missile lock around the focused ship or base, off the state the server reports.
+    private void DrawLockArc(Vector3 worldPos)
     {
         (bool locked, int progress) = WeaponsPanel.DecodeLockState(_net.LocalLockState);
-        if (!locked && progress == 0)
-            return;
-        _mk.LockRing(Cam, worldPos, locked, progress, FocusTint(team));
+        if (locked || progress > 0)
+            _mk.LockRing(Cam, worldPos, locked, progress);
     }
 
-    // The focused target's condition indicator: a bottom-left quarter arc wrapping the bracket that
-    // drains and shifts green→amber→red as its hull falls, with a thin cyan shield band just outside
-    // (shielded hulls only) — the design's target HP arc. Uses the same tiered colours as the local
-    // SystemRing gauge so the target and own-ship readouts agree. Only drawn when the target is on
-    // screen and has taken damage, so a pristine target stays uncluttered.
-    private void DrawTargetHealthArc(Vector2 view, RemoteShip ship)
+    private Texture2D IconOf(RemoteShip s) => s.IsPod ? MarkerIcons.Pod : ShipIcon((byte)s.Class);
+
+    private Texture2D ShipIcon(byte cls) => MarkerIcons.Ship(_defs.TryGetShipDef(cls, out ShipClassDef def) ? def : null);
+
+    private Texture2D BaseIcon(ulong id)
     {
-        if (ship.MaxHealth <= 0f)
-            return; // class def not streamed yet — no baked fallback, hold off until it lands
-
-        bool hasShield = ship.MaxShield > 0f;
-        _mk.TargetHealthArc(
-            Cam,
-            view,
-            ship.GlobalPosition,
-            Mathf.Clamp(ship.Health / ship.MaxHealth, 0f, 1f),
-            hasShield,
-            hasShield ? Mathf.Clamp(ship.Shield / ship.MaxShield, 0f, 1f) : 0f
-        );
+        byte type = _world.Bases.Info(id)?.TypeId ?? 0;
+        return MarkerIcons.Station(_defs.GetBaseDef(type), _defs.IsUpgradedBase(type));
     }
-
-    // Flashing "incoming missile" banner + an edge-clamped arrow pointing toward the nearest
-    // missile homing on the local ship. No-op when nothing is inbound (_inbound set in _Process).
-    private void DrawIncomingWarning(Vector2 view)
-    {
-        if (_inbound is not Vector3 threat)
-            return;
-
-        // Pulse the alpha so the warning flashes (a ~4 Hz throb) without a per-frame timer node.
-        float pulse = 0.55f + 0.45f * Mathf.Sin(Time.GetTicksMsec() / 1000f * 8f);
-        Color c = new(DesignTokens.Danger, pulse);
-        _mk.CenterBanner(view, 0.32f, "⚠  INCOMING MISSILE", 15, c);
-
-        // Edge arrow toward the threat, reusing the off-screen clamp path (points the way to turn
-        // even when the missile is on screen — a threat indicator, not just an off-screen marker).
-        _mk.EdgeArrowTo(Cam, view, threat, c);
-    }
-
-    // Map a ship to its HUD glyph. The ship's ROLE (ShipKind) wins first: a pod uses the pod symbol
-    // and a miner its own pentagon (the miner hull carries no distinct ShipClass value — its class
-    // byte resolves to the Fighter default below — so the role is what gives it a distinct marker).
-    // A combat hull falls through to a per-ShipClass glyph. (Constructor has no glyph yet — reserved.)
-    private static Kind KindOf(RemoteShip s) =>
-        s.Kind switch
-        {
-            ShipKind.Pod => Kind.Pod,
-            ShipKind.Miner => Kind.Miner,
-            ShipKind.Carrier => Kind.Miner, // a non-combat drone too
-            ShipKind.Constructor => Kind.Miner, // a non-combat drone; reuses the miner glyph (v37)
-            _ => s.Class switch
-            {
-                ShipClass.Scout => Kind.Scout,
-                ShipClass.Bomber => Kind.Bomber,
-                _ => Kind.Fighter,
-            },
-        };
-
-    // The hull's authored marker glyph (ShipClassDef.Glyph), rendered as text by DrawClassGlyph.
-    // Empty for a pod (keeps the drawn circle) or a hull that authored none (drawn silhouette).
-    private string GlyphOf(RemoteShip s) =>
-        !s.IsPod && _defs.TryGetShipDef((byte)s.Class, out ShipClassDef def) ? def.Glyph : "";
 
     // Fog last-known enemy ghosts in the current view sector, each drawn as a dimmed memory glyph
     // (MarkerDraw.GhostMarker). WorldRenderer.GhostContacts(sector) has already applied the
@@ -1737,52 +1423,8 @@ public partial class TargetMarkers : Control
         if (Labels == UserPrefs.LabelMode.None)
             return;
         foreach (var g in _world.Fog.GhostContacts(_world.ViewSector))
-            _mk.GhostMarker(
-                Cam,
-                view,
-                g.Pos,
-                KindOfClass(g.Cls),
-                TeamColor(g.Team),
-                _defs.TryGetShipDef(g.Cls, out ShipClassDef def) ? def.Glyph : ""
-            );
+            _mk.GhostMarker(Cam, view, g.Pos, ShipIcon(g.Cls), TeamColor(g.Team));
     }
-
-    // A brief "CONTACT LOST" note when an enemy just slipped out of the team's streamed set (fog
-    // lost-contact). Mono, DesignTokens.Warn (an information change, not a Danger threat), sat above
-    // the missile banners so it never collides with them. Time-gated by WorldRenderer.ContactLostActive.
-    private void DrawContactLost(Vector2 view)
-    {
-        if (!_world.Fog.ContactLostActive)
-            return;
-        float pulse = 0.5f + 0.4f * Mathf.Sin(Time.GetTicksMsec() / 1000f * 4f);
-        _mk.CenterBanner(view, 0.27f, "CONTACT LOST", 13, new Color(DesignTokens.Warn, pulse));
-    }
-
-    // Map a ship class byte (ghost contacts carry the raw class, not a RemoteShip) to its HUD glyph
-    // kind. Ghosts are enemy hulls — pods don't leave ghosts — so no pod case is needed.
-    private static Kind KindOfClass(byte cls) =>
-        (ShipClass)cls switch
-        {
-            ShipClass.Scout => Kind.Scout,
-            ShipClass.Bomber => Kind.Bomber,
-            _ => Kind.Fighter,
-        };
-
-    // The focused target's "▣ TARGET" tag above its marker and range below, in mono. Only
-    // drawn when the focus is on screen; skipped when behind the camera or off-screen (the
-    // edge arrow already points the way). Range is in world units, matching the HUD's u/s.
-    private void DrawFocusTag(Vector2 view, RemoteShip ship, Vector3? rangeFrom) =>
-        DrawFocusTag(view, ship.GlobalPosition, FocusTint(ship.Team), rangeFrom);
-
-    // Position-based overload so a focused BASE or ASTEROID (no RemoteShip) shares the same TARGET
-    // tag + range readout as a focused ship. `tint` colors the tag; `rangeFrom` is the shooter's own
-    // point (the pilot's hull, or the hull a crew gunner rides). The range line is skipped when there
-    // is nothing to measure from (pre-spawn / spectating), and when the viewed sector isn't the
-    // shooter's — a focus tag only draws for a target in ViewSector, and each sector is an
-    // origin-centered frame, so subtracting a position across sectors (e.g. an F3/commander view of
-    // another sector) yields a meaningless distance.
-    private void DrawFocusTag(Vector2 view, Vector3 worldPos, Color tint, Vector3? rangeFrom) =>
-        _mk.FocusTag(Cam, view, worldPos, tint, _world.LocalSector == _world.ViewSector ? rangeFrom : null);
 
     // Resource class name for a rock class byte (mirrors Shared.RockClass). Only Helium-3 is
     // harvestable; Regolith are the common majority, the rest are rare cosmetic specials today
@@ -1812,7 +1454,7 @@ public partial class TargetMarkers : Control
         if (rock.RockClass == (byte)RockClass.Helium3 && rock.OreCapacity > 0f)
         {
             if (rock.OrePct <= 0)
-                label += "  DEPLETED";
+                label += ", mined out";
             else
                 label += $"  {Mathf.RoundToInt(rock.OrePct / 100f * rock.OreCapacity)}/{Mathf.RoundToInt(rock.OreCapacity)}";
         }
@@ -1820,7 +1462,7 @@ public partial class TargetMarkers : Control
     }
 
     // A focused rock's resource class under its TARGET tag, with the He3 remaining/capacity ore
-    // readout (or "DEPLETED" when mined out). Neutral data chrome, minimal text — no new panel. Drawn
+    // readout (or that it is mined out). Neutral data chrome, minimal text — no new panel. Drawn
     // a line below DrawFocusTag's range readout.
     private void DrawRockDetail(Vector2 view, Vector3 worldPos, ulong rockId)
     {
@@ -1831,7 +1473,7 @@ public partial class TargetMarkers : Control
         // (and, from MarkerDraw, the material-tinted glyph beside it that matches the near/F3 labels).
         if (!IsSpecialRock(rock.RockClass))
             return;
-        _mk.RockDetail(Cam, view, worldPos, RockLabel(rock), rock.RockClass, AsteroidFocusColor);
+        _mk.RockDetail(Cam, view, worldPos, RockLabel(rock), rock.RockClass);
     }
 
     // The navigation waypoint: a hollow cyan (chrome) diamond with a center dot at the dropped point, or on the
@@ -1849,8 +1491,8 @@ public partial class TargetMarkers : Control
             foreach (var (pos, dest, _) in _world.Alephs.Visible())
                 if (dest == gate)
                 {
-                    // The gate's own label says NAV, unless labels are off.
-                    _mk.WaypointMarker(Cam, view, pos, Labels == UserPrefs.LabelMode.None ? "NAV" : "");
+                    // The gate's own label says so, unless labels are off.
+                    _mk.WaypointMarker(Cam, view, pos, Labels == UserPrefs.LabelMode.None ? "Waypoint" : "");
                     break;
                 }
     }
