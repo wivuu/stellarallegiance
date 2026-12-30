@@ -99,8 +99,8 @@ Check(
 
 // Mapped sim: apply a stock map so NON-home sectors exist. The bare 2-home-sector test world seeds
 // NO special rocks at all (specials skip garrison sectors, home-special-chance 0), so scenarios that
-// need a Carbonaceous rock must run on a real map — Kestrel Cross: 3 non-home sectors, each with one
-// hash-rolled C/S/U special (~70% of seeds hold a Carbonaceous one; the callers seed-scan).
+// need a Carbonaceous rock must run on a real map — Kestrel Cross, with its two arms pinned to one rock of
+// each class (the map itself only rolls for them).
 (Simulation sim, World world) NewMappedSim(ulong seed, bool fog = false, string? tech = null)
 {
     var c = ContentLoader.Load(manifest, worldPath);
@@ -108,6 +108,8 @@ Check(
         c.Start.BaseTechs.Add(tech);
     var maps = MapLoader.LoadAvailable(Path.Combine(AppContext.BaseDirectory, "content", "maps"), null);
     MapLoader.ApplyTo(MapLoader.Resolve(maps, "Kestrel Cross"), c.World);
+    foreach (var arm in c.World.Sectors.Where(s => s.SpecialSpawnChance is not null))
+        (arm.SpecialSpawnChance, arm.SpecialCount) = (null, 3);
     var world = new World(seed, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
     var sim = new Simulation(world, c);
     sim.PigsEnabled = false;
@@ -1232,60 +1234,109 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"dealing wrong ({string.Join(",", even)} / {string.Join(",", noCarb)} / {string.Join(",", onlyUranium)})"
     );
 
-    // Every stock map holds all three classes on each side on EVERY seed, so no research base is ever out of
-    // reach. Listed per map: the neutral sectors that must hold them between them, one group per side.
+    // Stock maps roll their special rocks, so a match may lack one; but no class may be ruled out by a map.
     var maps = MapLoader.LoadAvailable(Path.Combine(AppContext.BaseDirectory, "content", "maps"), null);
-    (string Map, uint[][] Sides)[] supply =
-    [
-        (
-            "Brimstone Gambit",
-            [
-                [2],
-            ]
-        ),
-        (
-            "Kestrel Cross",
-            [
-                [3],
-                [4],
-            ]
-        ),
-        (
-            "Serpent's Reach",
-            [
-                [1],
-                [3],
-            ]
-        ),
-        (
-            "Vesper Crown",
-            [
-                [1, 5],
-                [2, 4],
-            ]
-        ),
-    ];
-    string missing = "";
-    foreach (var (name, sides) in supply)
-        for (ulong seed = 1; seed <= 20; seed++)
-        {
-            var bc = ContentLoader.Load(manifest, worldPath);
-            MapLoader.ApplyTo(MapLoader.Resolve(maps, name), bc.World);
-            var bw = new World(seed, bc.World, baseHp8, bc.Start, bc.Ships);
-            foreach (uint[] side in sides)
-            {
-                var classes = bw
-                    .Asteroids.Where(r => side.Contains(r.SectorId))
-                    .Select(r => bw.RockClassOf(r.Id))
-                    .ToHashSet();
-                if (!classes.IsSupersetOf([RockClass.Carbonaceous, RockClass.Silicon, RockClass.Uranium]))
-                    missing = $"{name}, seed {seed}, sectors {string.Join("+", side)}: {string.Join(",", classes)}";
-            }
-        }
+    var barren = maps
+        .Values.Where(m =>
+            !m.Sectors.Any(s => s.SpecialSpawnChance?.Carbonaceous > 0)
+            || !m.Sectors.Any(s => s.SpecialSpawnChance?.Silicon > 0)
+            || !m.Sectors.Any(s => s.SpecialSpawnChance?.Uranium > 0)
+        )
+        .Select(m => m.Name)
+        .ToList();
     Check(
-        missing == "" && supply.Length == maps.Count,
-        "every stock map holds carbonaceous, silicon and uranium rock on each side, on every seed",
-        $"a research base can be out of reach ({missing}; {maps.Count} maps)"
+        maps.Count > 0 && barren.Count == 0,
+        $"every special class can turn up on each of the {maps.Count} stock maps",
+        $"a special class can never turn up on: {string.Join(", ", barren)}"
+    );
+
+    // Brimstone Gambit is the test map: its neutral sector holds all three in every match.
+    Check(
+        maps["Brimstone Gambit"].Sectors.Single(s => s.Garrison is null).SpecialSpawnChance
+            is { Carbonaceous: 1, Silicon: 1, Uranium: 1 },
+        "Brimstone Gambit always spawns all three special classes in its neutral sector",
+        "Brimstone Gambit can miss a special class"
+    );
+
+    // special-spawn-chance: each class rolls on its own, 0 = never, 1 = every match.
+    WorldConfig ChanceMap(string sectorKeys)
+    {
+        string dir = Directory.CreateTempSubdirectory("chance-map").FullName;
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "m.yaml"),
+                "name: Chance\nsectors:\n  - { id: 0, radius: 3000, garrison: { team: 0 } }\n"
+                    + "  - { id: 1, radius: 3000, garrison: { team: 1 } }\n"
+                    + $"  - {{ id: 2, radius: 3000, {sectorKeys} }}\n"
+            );
+            var cfg = ContentLoader.Load(manifest, worldPath).World;
+            MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(dir, null), "Chance"), cfg);
+            return cfg;
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+    var chanceContent = ContentLoader.Load(manifest, worldPath);
+    List<RockClass> Specials(WorldConfig cfg, ulong seed)
+    {
+        var cw = new World(seed, cfg, baseHp8, chanceContent.Start, chanceContent.Ships);
+        return cw
+            .Asteroids.Where(r => r.SectorId == 2)
+            .Select(r => cw.RockClassOf(r.Id))
+            .Where(c => c is RockClass.Carbonaceous or RockClass.Silicon or RockClass.Uranium)
+            .Order()
+            .ToList();
+    }
+    const int Matches = 400;
+    var rolled = ChanceMap("special-spawn-chance: { carbonaceous: 1, silicon: 0.5, uranium: 0 }");
+    int carb = 0,
+        sil = 0,
+        uran = 0;
+    for (ulong seed = 1; seed <= Matches; seed++)
+    {
+        var found = Specials(rolled, seed);
+        carb += found.Count(c => c == RockClass.Carbonaceous);
+        sil += found.Count(c => c == RockClass.Silicon);
+        uran += found.Count(c => c == RockClass.Uranium);
+    }
+    Check(
+        carb == Matches && uran == 0 && sil is > Matches * 4 / 10 and < Matches * 6 / 10,
+        $"special-spawn-chance: 1 spawns every match, 0 never, 0.5 about half ({carb}/{sil}/{uran} of {Matches})",
+        $"special-spawn-chance is off (carb {carb}, sil {sil}, uran {uran} of {Matches} matches)"
+    );
+    var moreUranium = ChanceMap("special-spawn-chance: { carbonaceous: 1, silicon: 0.5, uranium: 1 }");
+    Check(
+        Enumerable
+            .Range(1, 30)
+            .All(s =>
+                Specials(rolled, (ulong)s).Append(RockClass.Uranium).SequenceEqual(Specials(moreUranium, (ulong)s))
+                && Specials(rolled, (ulong)s).SequenceEqual(Specials(rolled, (ulong)s))
+            ),
+        "special-spawn-chance: a seed always rolls the same, and one class's chance leaves the others alone",
+        "special-spawn-chance rolls depend on each other or are not repeatable"
+    );
+    bool Refused(string keys)
+    {
+        try
+        {
+            ChanceMap(keys);
+            return false;
+        }
+        catch (InvalidDataException)
+        {
+            return true;
+        }
+    }
+    Check(
+        Refused("special-spawn-chance: { silicon: 1.5 }")
+            && Refused("special-spawn-chance: { silicon: -0.1 }")
+            && Refused("special-count: 1, special-spawn-chance: { silicon: 1 }")
+            && Refused("special-weights: { silicon: 1 }, special-spawn-chance: { silicon: 1 }"),
+        "special-spawn-chance outside 0 to 1, or next to special-count or special-weights, is refused",
+        "a bad special-spawn-chance was accepted"
     );
 }
 

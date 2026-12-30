@@ -1,0 +1,182 @@
+# Perennial — a six-sector map where every neutral sector is one SEASON. Four seasons form a square
+# between the two homes: spring and summer are the clear upper lane, winter and autumn the dusty lower
+# lane, and a gate on each side joins that side's two seasons, so a team can swap lanes next to its own
+# home. Research rocks roll each match, with the same odds on both sides: carbonaceous and silicon favour
+# the upper lane, uranium the lower, and any of them can be missing. See brimstone-gambit.yaml for the
+# full field reference on every key.
+name: Perennial
+mode: Conquest
+
+sector-radius: 1600   # × the world sector-scale (2.25) = 3600 for the four seasons
+
+links:
+  - [0, 1]   # Vernal Gate ↔ Verdance (spring)
+  - [0, 4]   # Vernal Gate ↔ Rimefall (winter)
+  - [5, 2]   # Harvest Gate ↔ Highsun (summer)
+  - [5, 3]   # Harvest Gate ↔ Emberwood (autumn)
+  - [1, 2]   # upper lane: spring ↔ summer, clear sightlines
+  - [4, 3]   # lower lane: winter ↔ autumn, dust and short radar
+  - [1, 4]   # team 0's side: spring ↔ winter
+  - [2, 3]   # team 1's side: summer ↔ autumn
+
+sectors:
+  - id: 0        # Vernal Gate — team 0's home; first light at the end of winter
+    name: Vernal Gate
+    radius: 4200
+    map-pos: [-1.0, 0.0]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 50
+        elevation: 14
+        color: [0.84, 0.90, 1.0]     # cold dawn
+        energy: 3.8
+        ambient: 0.55
+        specular: 0.15
+        size: 2000
+        god-rays: 0.8
+      nebula:
+        style: emission
+        seed: 7
+        azimuth: -15
+        elevation: 12
+        color-a: [0.20, 0.46, 0.52]  # frost teal
+        color-b: [0.52, 0.34, 0.60]  # crocus violet
+        intensity: 0.10
+        size: 1.4
+
+  - id: 1        # Verdance — SPRING; green gas and blossom pink, clear and bright
+    name: Verdance
+    map-pos: [-0.4, 0.75]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: -20
+        elevation: 38
+        color: [0.98, 1.0, 0.86]
+        energy: 3.4
+        ambient: 0.55
+        size: 1100
+        god-rays: 0.4
+      nebula:
+        style: emission
+        seed: 4
+        azimuth: 45
+        elevation: 8
+        color-a: [0.20, 0.58, 0.30]  # new leaf
+        color-b: [0.80, 0.50, 0.70]  # blossom
+        intensity: 0.11
+        size: 1.5
+
+  - id: 2        # Highsun — SUMMER; a huge white-gold sun over an open field, nowhere to hide
+    name: Highsun
+    map-pos: [0.4, 0.75]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.8, silicon: 0.5, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: 160
+        elevation: 52
+        color: [1.0, 0.92, 0.66]
+        energy: 4.6
+        ambient: 0.7
+        bloom: 0.9
+        specular: 0.1                # this bright, hulls white out at the default 0.3
+        size: 3600
+        god-rays: 1
+      nebula:
+        style: reflection
+        seed: 18
+        azimuth: 100
+        elevation: 18
+        color-a: [0.80, 0.66, 0.34]  # wheat
+        color-b: [0.24, 0.52, 0.86]  # summer sky
+        intensity: 0.11
+        size: 1.5
+        stars: 0.6
+
+  - id: 3        # Emberwood — AUTUMN; copper haze, long shadows, low sun
+    name: Emberwood
+    map-pos: [0.4, -0.75]
+    asteroids: field
+    asteroid-density: 1.15
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.25, uranium: 0.6 }
+    environment:
+      sun:
+        azimuth: 115
+        elevation: 10
+        color: [1.0, 0.62, 0.32]
+        energy: 2.8
+        ambient: 0.32
+        size: 2200
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 35
+        color-a: [0.62, 0.30, 0.12]  # copper
+        color-b: [0.44, 0.14, 0.10]  # oxblood
+        intensity: 0.08
+      dust:
+        amount: 0.5
+        opacity: 0.65
+        color: [0.34, 0.20, 0.10]
+      aleph: brown
+
+  - id: 4        # Rimefall — WINTER; pale ice fog under a small white sun
+    name: Rimefall
+    map-pos: [-0.4, -0.75]
+    asteroids: field
+    asteroid-density: 1.15
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.25, uranium: 0.6 }
+    environment:
+      sun:
+        azimuth: -115
+        elevation: 10
+        color: [0.80, 0.90, 1.0]
+        energy: 2.8
+        ambient: 0.42
+        size: 700                    # far away
+        god-rays: 0.5
+      nebula:
+        style: reflection
+        seed: 40
+        azimuth: -50
+        elevation: 15
+        color-a: [0.50, 0.66, 0.84]  # ice
+        color-b: [0.34, 0.44, 0.62]
+        intensity: 0.10
+        size: 1.5
+        stars: 1.4
+      dust:                          # same amount and opacity as Emberwood: both sides lose the same radar
+        amount: 0.5
+        opacity: 0.65
+        brightness: 0.45             # pale dust under a white sun burns out at the default 1
+        color: [0.32, 0.37, 0.44]
+
+  - id: 5        # Harvest Gate — team 1's home; the last warm evening of the year
+    name: Harvest Gate
+    radius: 4200
+    map-pos: [1.0, 0.0]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -50
+        elevation: 14
+        color: [1.0, 0.80, 0.56]     # warm dusk, mirror of Vernal Gate
+        energy: 3.8
+        ambient: 0.55
+        specular: 0.15
+        size: 2000
+        god-rays: 0.8
+      nebula:
+        style: emission
+        seed: 21
+        azimuth: 15
+        elevation: 12
+        color-a: [0.62, 0.38, 0.16]  # straw
+        color-b: [0.46, 0.18, 0.34]  # plum
+        intensity: 0.10
+        size: 1.4

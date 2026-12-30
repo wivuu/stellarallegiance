@@ -171,6 +171,37 @@
             "description": "Optional per-sector override of the special-class weights \u2014 which class each special rock becomes (e.g. carbonaceous 1 / silicon 0 / uranium 0 guarantees Carbonaceous here). Omitted inherits the world seeding default. Composes with special-count (count = how many, weights = which class).",
             "additionalProperties": false
           },
+          "special-spawn-chance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "carbonaceous": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Carbonaceous rock in this sector each match; omitted = 0."
+              },
+              "silicon": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Silicon rock in this sector each match; omitted = 0."
+              },
+              "uranium": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Uranium rock in this sector each match; omitted = 0."
+              }
+            },
+            "description": "Optional chance for each special rock class to spawn here, 0 (never) to 1 (every match). Each class rolls on its own and brings one rock, so the sector can hold none, some or all three. Replaces special-count and special-weights: a sector may not author both.",
+            "additionalProperties": false
+          },
           "ore-richness-mult": {
             "type": [
               "number",

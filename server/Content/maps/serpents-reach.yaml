@@ -42,7 +42,7 @@ sectors:
     map-pos: [-0.4, 0.4]
     asteroids: field
     asteroid-density: 1.5
-    special-count: 3             # one rock of each class: every research base can be built from this flank
+    special-spawn-chance: { carbonaceous: 0.75, silicon: 0.45, uranium: 0.45 }   # same odds as Rattlespur
     environment:
       sun:
         azimuth: 0
@@ -88,7 +88,7 @@ sectors:
     map-pos: [0.4, -0.4]
     asteroids: belt
     asteroid-density: 0.21       # belts fill by area: this keeps the ring near 100 rocks at this radius
-    special-count: 3             # one rock of each class: every research base can be built from this flank
+    special-spawn-chance: { carbonaceous: 0.75, silicon: 0.45, uranium: 0.45 }   # same odds as Coilrun
     environment:
       sun:
         azimuth: 180

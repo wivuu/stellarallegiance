@@ -1,0 +1,182 @@
+# Fathomless — a six-sector DIAMOND that dives. The homes float at its side corners. The top corner is an
+# empty, sunlit surface, the short road between them. The other way each side sinks through its own reef
+# to the bottom corner, one shared trench: a longer road with almost no light, the richest helium and the
+# best odds of silicon and uranium. Research rocks roll each match, so any of them can be missing. The two
+# halves mirror each other. See brimstone-gambit.yaml for the full field reference on every key.
+name: Fathomless
+mode: Conquest
+
+sector-radius: 1600   # × the world sector-scale (2.25) = 3600 for the four neutral sectors
+
+links:
+  - [0, 2]   # surface road: Shoalhaven ↔ Skylight ↔ Lagoon's Rest
+  - [2, 1]
+  - [0, 3]   # the dive: Shoalhaven ↔ Kelpfall ↔ Midnight Trench ↔ Coralspire ↔ Lagoon's Rest
+  - [3, 5]
+  - [5, 4]
+  - [4, 1]
+
+sectors:
+  - id: 0        # Shoalhaven — team 0's home; clear blue shallows
+    name: Shoalhaven
+    radius: 4200
+    map-pos: [-1.0, 0.0]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 35
+        elevation: 48
+        color: [0.80, 0.96, 1.0]
+        energy: 3.8
+        ambient: 0.6
+        specular: 0.15
+        size: 1800
+        god-rays: 1
+      nebula:
+        style: emission
+        seed: 16
+        azimuth: -30
+        elevation: 8
+        color-a: [0.10, 0.44, 0.62]  # shallow blue
+        color-b: [0.12, 0.30, 0.60]
+        intensity: 0.11
+        size: 1.4
+
+  - id: 1        # Lagoon's Rest — team 1's home; the same shallows at sunset
+    name: Lagoon's Rest
+    radius: 4200
+    map-pos: [1.0, 0.0]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -35
+        elevation: 48
+        color: [1.0, 0.86, 0.74]
+        energy: 3.8
+        ambient: 0.6
+        specular: 0.15
+        size: 1800
+        god-rays: 1
+      nebula:
+        style: emission
+        seed: 31
+        azimuth: 30
+        elevation: 8
+        color-a: [0.74, 0.50, 0.46]  # sunset coral
+        color-b: [0.16, 0.36, 0.54]  # lagoon
+        intensity: 0.10
+        size: 1.4
+
+  - id: 2        # Skylight — the surface; no rocks, no dust, no cover: fast and exposed
+    name: Skylight
+    map-pos: [0.0, 1.0]
+    asteroids: none
+    environment:
+      sun:
+        azimuth: 0
+        elevation: 70
+        color: [0.94, 1.0, 0.98]
+        energy: 4.8
+        ambient: 0.8
+        specular: 0.1                # this bright, hulls white out at the default 0.3
+        size: 3000
+        god-rays: 1
+      nebula:
+        style: reflection
+        seed: 9
+        azimuth: 55
+        elevation: 20
+        color-a: [0.30, 0.76, 0.78]  # turquoise
+        color-b: [0.56, 0.80, 0.86]  # foam
+        intensity: 0.12
+        size: 1.5
+        stars: 0.5
+
+  - id: 3        # Kelpfall — team 0's way down; green murk between the rocks
+    name: Kelpfall
+    map-pos: [-0.5, -0.5]
+    asteroids: field
+    asteroid-density: 1.2
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.15, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: 20
+        elevation: 62
+        color: [0.62, 0.98, 0.74]
+        energy: 2.4
+        ambient: 0.32
+        size: 1200
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 14
+        color-a: [0.10, 0.42, 0.26]
+        color-b: [0.08, 0.28, 0.32]
+        intensity: 0.08
+        stars: 0.5
+      dust:
+        amount: 0.45
+        opacity: 0.6
+        color: [0.12, 0.28, 0.18]
+
+  - id: 4        # Coralspire — team 1's way down; the same depth, grown over with coral
+    name: Coralspire
+    map-pos: [0.5, -0.5]
+    asteroids: field
+    asteroid-density: 1.2
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.15, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: -20
+        elevation: 62
+        color: [1.0, 0.72, 0.76]
+        energy: 2.4
+        ambient: 0.32
+        size: 1200
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 27
+        color-a: [0.60, 0.26, 0.38]
+        color-b: [0.24, 0.18, 0.46]
+        intensity: 0.08
+        stars: 0.5
+      dust:                          # same amount and opacity as Kelpfall: both ways down cost the same radar
+        amount: 0.45
+        opacity: 0.6
+        color: [0.32, 0.17, 0.22]
+
+  - id: 5        # Midnight Trench — the bottom; almost no sun, only the glow of living things
+    name: Midnight Trench
+    map-pos: [0.0, -1.0]
+    asteroids: field
+    asteroid-density: 1.3
+    he3-count: 7                     # worth the dive: the ordinary count is 4
+    ore-richness-mult: 1.25
+    special-spawn-chance: { carbonaceous: 0.25, silicon: 0.75, uranium: 0.75 }
+    environment:
+      sun:
+        azimuth: 180
+        elevation: 80
+        color: [0.34, 0.62, 1.0]
+        energy: 0.9
+        ambient: 0.24
+        size: 300                    # the surface, a long way up
+        god-rays: 0.2
+      nebula:
+        style: emission
+        seed: 50
+        azimuth: 90
+        elevation: -8
+        color-a: [0.06, 0.52, 0.56]  # bioluminescence
+        color-b: [0.34, 0.12, 0.62]
+        intensity: 0.07
+        size: 1.2
+        stars: 0.3
+      dust:
+        amount: 0.7
+        opacity: 0.8
+        brightness: 0.8
+        color: [0.05, 0.14, 0.22]

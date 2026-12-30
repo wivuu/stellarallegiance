@@ -31,6 +31,7 @@ namespace SimServer.Content;
 // ---- maps/*.yaml ----
 [YamlSerializable(typeof(MapDef))]
 [YamlSerializable(typeof(MapSectorDef))]
+[YamlSerializable(typeof(SpecialSpawnChanceDef))]
 [YamlSerializable(typeof(GarrisonDef))]
 [YamlSerializable(typeof(SectorEnvDef))]
 [YamlSerializable(typeof(SunDef))]

@@ -67,6 +67,9 @@ public sealed class MapSectorDef
     /// <summary>Optional per-sector override of the special-class weights — which class each special rock becomes (e.g. carbonaceous 1 / silicon 0 / uranium 0 guarantees Carbonaceous here). Omitted inherits the world seeding default. Composes with special-count (count = how many, weights = which class).</summary>
     public SpecialWeightsDef? SpecialWeights { get; set; }
 
+    /// <summary>Optional chance for each special rock class to spawn here, 0 (never) to 1 (every match). Each class rolls on its own and brings one rock, so the sector can hold none, some or all three. Replaces special-count and special-weights: a sector may not author both.</summary>
+    public SpecialSpawnChanceDef? SpecialSpawnChance { get; set; }
+
     /// <summary>Optional per-sector multiplier on the per-He3-rock ore capacity here.</summary>
     public double? OreRichnessMult { get; set; }
 
@@ -81,6 +84,19 @@ public sealed class MapSectorDef
 
     /// <summary>Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector's legacy default look.</summary>
     public SectorEnvDef? Environment { get; set; }
+}
+
+// A sector's `special-spawn-chance:` block.
+public sealed class SpecialSpawnChanceDef
+{
+    /// <summary>Chance (0 to 1) of a Carbonaceous rock in this sector each match; omitted = 0.</summary>
+    public double? Carbonaceous { get; set; }
+
+    /// <summary>Chance (0 to 1) of a Silicon rock in this sector each match; omitted = 0.</summary>
+    public double? Silicon { get; set; }
+
+    /// <summary>Chance (0 to 1) of a Uranium rock in this sector each match; omitted = 0.</summary>
+    public double? Uranium { get; set; }
 }
 
 // A team's garrison (home base) declaration.
@@ -275,6 +291,7 @@ public static class MapLoader
                         s.SpecialWeights,
                         $"map '{map.Name}' sector {s.Id}: special-weights"
                     ),
+                    SpecialSpawnChance = ProjectSpawnChance(s, map.Name),
                     OreRichnessMult = F(s.OreRichnessMult),
                     // Ore-capacity band resolves sector → map → world: a sector's own bound wins,
                     // else the map-wide default, else (null here) the world ore-capacity-min/max in
@@ -323,6 +340,26 @@ public static class MapLoader
         if (g.Team is not { } t || t < 0 || t > byte.MaxValue)
             throw new InvalidDataException($"sector {sectorId}: `garrison` requires a valid `team` id.");
         return new SectorGarrison { Team = (byte)t };
+    }
+
+    private static SpecialSpawnChance? ProjectSpawnChance(MapSectorDef s, string? map)
+    {
+        if (s.SpecialSpawnChance is not { } c)
+            return null;
+        string where = $"map '{map}' sector {s.Id}: special-spawn-chance";
+        if (s.SpecialCount is not null || s.SpecialWeights is not null)
+            throw new InvalidDataException($"{where} replaces special-count and special-weights; author one or the other.");
+        return new SpecialSpawnChance
+        {
+            Carbonaceous = Chance(c.Carbonaceous, "carbonaceous"),
+            Silicon = Chance(c.Silicon, "silicon"),
+            Uranium = Chance(c.Uranium, "uranium"),
+        };
+
+        float Chance(double? v, string key) =>
+            v is null ? 0f
+            : v is >= 0 and <= 1 ? (float)v.Value
+            : throw new InvalidDataException($"{where} `{key}` must be 0 to 1, got {v}.");
     }
 
     private static AsteroidKind ParseAsteroidKind(string? s, byte sectorId) =>
