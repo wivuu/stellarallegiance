@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // ── THE LOADOUT PAGE ─────────────────────────────────────────────────────────
-// What the picked ship carries: weapons and turret stations on the left, equipment and cargo on the right, the ship's
+// What the picked ship carries: guns, missiles and turret stations on the left, equipment and cargo on the right, the ship's
 // statistics under it, and along the bottom the picked slot with all that fits there. A part the side can't have yet is
 // left out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
 public partial class ShipLoadout
@@ -65,10 +65,13 @@ public partial class ShipLoadout
 
     private Control _weaponsColumn = null!;
     private Control _equipColumn = null!;
-    private readonly VBoxContainer _weaponList = Rows();
+    private readonly VBoxContainer _gunList = Rows();
+    private readonly VBoxContainer _missileList = Rows();
     private readonly VBoxContainer _turretList = Rows();
     private readonly VBoxContainer _equipList = Rows();
     private readonly VBoxContainer _cargoList = Rows();
+    private Control _gunSection = null!;
+    private Control _missileSection = null!;
     private Control _turretSection = null!;
     private Control _equipSection = null!;
     private readonly Label _turretCount = UiKit.MakeLabel("", UiKit.TextStyle.Label);
@@ -151,11 +154,10 @@ public partial class ShipLoadout
 
     private Control BuildWeaponsColumn()
     {
+        _gunSection = Section("Guns", _gunList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
+        _missileSection = Section("Missiles", _missileList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
         _turretSection = Section("Turret stations", _turretList, _turretCount);
-        return _weaponsColumn = SideColumn(
-            Section("Weapons", _weaponList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label)),
-            _turretSection
-        );
+        return _weaponsColumn = SideColumn(_gunSection, _missileSection, _turretSection);
     }
 
     private Control BuildEquipColumn()
@@ -243,24 +245,25 @@ public partial class ShipLoadout
     // Write out the picked hull anew: another hull, another part, a reset, research.
     private void RefreshLoadoutViews()
     {
-        foreach (var list in new[] { _weaponList, _turretList, _equipList, _cargoList })
+        foreach (var list in new[] { _gunList, _missileList, _turretList, _equipList, _cargoList })
             Empty(list);
         _slotRows.Clear();
         if (_hangarContent == null || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
 
-        foreach (HardpointDef hp in def.Hardpoints)
+        // Not a slot: engines and docking points, and a mount of the model that no content uses.
+        ILookup<bool, HardpointDef> mounts = def
+            .Hardpoints.Where(hp => hp.Kind == HardpointKind.Weapon && hp.Mount != WeaponMountKind.NonMountable)
+            .ToLookup(hp => hp.Mount == WeaponMountKind.Missile);
+        foreach (HardpointDef hp in mounts[false].Concat(mounts[true]))
         {
-            // Not a slot: engines and docking points, and a mount of the model that no content uses.
-            if (hp.Kind != HardpointKind.Weapon || hp.Mount == WeaponMountKind.NonMountable)
-                continue;
             WeaponDef? w = WeaponIn(classId, hp);
             Add(
-                _weaponList,
+                hp.Mount == WeaponMountKind.Missile ? _missileList : _gunList,
                 new Slot(SlotKind.Weapon, hp.Index),
                 new PartRow(
                     w?.Name ?? "Empty",
-                    WhereOf(hp),
+                    WhereOf(def, hp),
                     w is null ? "" : $"{w.Mass:0}",
                     DesignTokens.TextHi,
                     pictured: true,
@@ -269,8 +272,10 @@ public partial class ShipLoadout
                 )
             );
         }
-        if (_slotRows.Count == 0)
-            _weaponList.AddChild(new PartRow("None on this ship", "", dim: true) { Pickable = false });
+        _missileSection.Visible = mounts[true].Any();
+        _gunSection.Visible = mounts[false].Any() || !_missileSection.Visible;
+        if (mounts.Count == 0)
+            _gunList.AddChild(new PartRow("None on this ship", "", dim: true) { Pickable = false });
 
         List<HardpointDef> stations = StationsOf(def.Hardpoints);
         foreach (HardpointDef hp in stations)
@@ -355,8 +360,9 @@ public partial class ShipLoadout
         RefreshPart();
     }
 
-    private static string WhereOf(HardpointDef hp) =>
-        $"P{hp.Index + 1}, "
+    private static string WhereOf(ShipClassDef def, HardpointDef hp) =>
+        LoadoutPreview.TagOf(def.Hardpoints, hp)
+        + ", "
         + hp.Mount switch
         {
             WeaponMountKind.Gun => "gun",
@@ -523,7 +529,7 @@ public partial class ShipLoadout
             case SlotKind.Weapon or SlotKind.Turret:
                 HardpointKind kind = slot.Kind == SlotKind.Weapon ? HardpointKind.Weapon : HardpointKind.Turret;
                 if (def.Hardpoints.Find(h => h.Kind == kind && h.Index == slot.Id) is { } mount)
-                    ShowMount(classId, mount);
+                    ShowMount(classId, def, mount);
                 break;
             case SlotKind.Equipment:
                 ShowEquipment(classId, def, (byte)slot.Id);
@@ -582,11 +588,11 @@ public partial class ShipLoadout
     }
 
     // A weapon mount, or a turret station with who mans it.
-    private void ShowMount(byte classId, HardpointDef hp)
+    private void ShowMount(byte classId, ShipClassDef def, HardpointDef hp)
     {
         bool turret = hp.Kind == HardpointKind.Turret;
         WeaponDef? w = turret ? TurretGun(classId, hp) : WeaponIn(classId, hp);
-        string where = WhereOf(hp);
+        string where = WhereOf(def, hp);
         if (turret)
         {
             (bool manned, string by) = SeatOccupancy(classId, hp.Index);

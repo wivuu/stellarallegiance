@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -45,9 +46,20 @@ public partial class LoadoutPreview : SubViewportContainer
 
     // One pickable/markable mount on the current model. Assignable = a mount this screen edits or
     // claims (weapon slots in the hangar, turret stations always); the rest render as dim inert dots.
-    public readonly record struct Mount(HardpointDef Hp, Vector3 LocalPos, bool Assignable)
+    public readonly record struct Mount(HardpointDef Hp, Vector3 LocalPos, bool Assignable, string Tag)
     {
         public MountKey Key => new(Hp.Kind, Hp.Index);
+    }
+
+    // What the hangar calls a weapon mount: G1, G2 … for the guns and M1, M2 … for the missiles, each in the hull's order.
+    public static string TagOf(IEnumerable<HardpointDef> hull, HardpointDef mount)
+    {
+        bool missiles = mount.Mount == WeaponMountKind.Missile;
+        int before = hull.Where(IsSlot).TakeWhile(hp => hp.Index != mount.Index).Count(hp => IsMissiles(hp) == missiles);
+        return $"{(missiles ? 'M' : 'G')}{before + 1}";
+
+        static bool IsSlot(HardpointDef hp) => hp.Kind == HardpointKind.Weapon && hp.Mount != WeaponMountKind.NonMountable;
+        static bool IsMissiles(HardpointDef hp) => hp.Mount == WeaponMountKind.Missile;
     }
 
     private const float Fov = 40f;
@@ -478,7 +490,7 @@ public partial class LoadoutPreview : SubViewportContainer
             Node3D? marker = _model.GetNodeOrNull<Node3D>($"HP_{hp.Kind}_{hp.Index}");
             Vector3 pos = marker?.Position ?? new Vector3(hp.OffX, hp.OffY, hp.OffZ);
             bool assignable = (hp.Kind == HardpointKind.Weapon && !_turretsOnly) || hp.Kind == HardpointKind.Turret;
-            _mounts.Add(new Mount(hp, pos, assignable));
+            _mounts.Add(new Mount(hp, pos, assignable, hp.Kind == HardpointKind.Weapon ? TagOf(hardpoints, hp) : ""));
 
             if (!assignable)
                 continue;

@@ -728,8 +728,9 @@ public partial class HoloBackdrop : Control
     }
 }
 
-// The marks on the ship in the hangar: a dot with a tag for each weapon mount (filled = a weapon is in it, a pulsing ring =
-// picked), a diamond with the seat and its gunner for each turret station, and faint dots for engines and the like. It lies
+// The marks on the ship in the hangar: a dot with a tag for each gun mount and a triangle for each missile mount (filled = a
+// weapon is in it, a pulsing ring = picked), a diamond with the seat and its gunner for each turret station, and faint dots
+// for engines and the like. It lies
 // over the 3D view and follows its camera every frame. The loadout page explains them; a gunner sees only the stations of
 // their captain's ship, and clicks one to change seats or leave.
 public partial class HardpointMarkerOverlay : Control
@@ -789,13 +790,7 @@ public partial class HardpointMarkerOverlay : Control
 
     public override void _Draw()
     {
-        bool hasStations = false;
-        if (_preview != null)
-            foreach (LoadoutPreview.Mount m in _preview.Mounts)
-                if (m.Hp.Kind == HardpointKind.Turret)
-                    hasStations = true;
-
-        DrawLegend(hasStations);
+        DrawLegend();
 
         if (_preview == null)
             return;
@@ -816,12 +811,12 @@ public partial class HardpointMarkerOverlay : Control
             if (m.Hp.Kind == HardpointKind.Turret)
                 DrawStation(sp, m.Hp.Index);
             else
-                DrawWeaponMount(sp, m.Hp.Index);
+                DrawWeaponMount(sp, m);
         }
     }
 
     // What the marks mean, and what the mouse does.
-    private void DrawLegend(bool hasStations)
+    private void DrawLegend()
     {
         var at = new Vector2(14, 20);
         if (DisplayMode == Mode.Crewing)
@@ -834,12 +829,24 @@ public partial class HardpointMarkerOverlay : Control
         }
         if (DisplayMode == Mode.Loadout)
         {
-            Line("● Weapon mount", DesignTokens.TextHi);
-            if (hasStations)
+            if (Has(HardpointKind.Weapon, missiles: false))
+                Line("● Gun mount", DesignTokens.TextHi);
+            if (Has(HardpointKind.Weapon, missiles: true))
+                Line("▲ Missile mount", DesignTokens.TextHi);
+            if (Has(HardpointKind.Turret, missiles: false))
                 Line("◆ Turret station", DesignTokens.TextHi);
             Line("· Engines and the rest", DesignTokens.Text2);
         }
         Hint($"{(_preview is { InYard: true } ? "Drag to look around" : "Drag to turn")}, scroll to zoom, click a mount");
+
+        bool Has(HardpointKind kind, bool missiles)
+        {
+            if (_preview != null)
+                foreach (LoadoutPreview.Mount m in _preview.Mounts)
+                    if (m.Hp.Kind == kind && m.Hp.Mount == WeaponMountKind.Missile == missiles)
+                        return true;
+            return false;
+        }
 
         void Line(string text, Color color)
         {
@@ -876,12 +883,12 @@ public partial class HardpointMarkerOverlay : Control
         DrawString(UiFonts.Regular, at, text, HorizontalAlignment.Left, -1, size, color);
     }
 
-    private void DrawWeaponMount(Vector2 sp, byte index)
+    // Round for a gun, a triangle for a missile.
+    private void DrawWeaponMount(Vector2 sp, LoadoutPreview.Mount mount)
     {
-        var key = new LoadoutPreview.MountKey(HardpointKind.Weapon, index);
-        bool selected = _preview.SelectedKey == key;
-        bool hovered = _preview.HoverKey == key;
-        bool filled = _isFilled(index);
+        bool selected = _preview.SelectedKey == mount.Key;
+        bool hovered = _preview.HoverKey == mount.Key;
+        bool filled = _isFilled(mount.Hp.Index);
         Color c = DesignTokens.Accent;
         float r =
             selected ? 9f
@@ -893,13 +900,26 @@ public partial class HardpointMarkerOverlay : Control
             float pulse = Pulse();
             DrawCircle(sp, r + 4f + pulse * 3f, new Color(c, 0.12f + 0.10f * pulse));
         }
-        DrawCircle(sp, r, filled ? c : new Color(DesignTokens.Void, 0.75f));
-        DrawArc(sp, r, 0, Mathf.Tau, 24, c, 2f, true);
-        DrawTag(sp, r, $"P{index + 1}", selected || hovered ? c : DesignTokens.Text2, TagSize, null, default);
+        Color inside = filled ? c : new Color(DesignTokens.Void, 0.75f);
+        if (mount.Hp.Mount == WeaponMountKind.Missile)
+        {
+            float side = r * 1.1f; // looks as big as the dot
+            Vector2 top = sp + new Vector2(0, -1.15f * side),
+                right = sp + new Vector2(side, 0.75f * side),
+                left = sp + new Vector2(-side, 0.75f * side);
+            DrawColoredPolygon([top, right, left], inside);
+            DrawPolyline([top, right, left, top, right], c, 2f, true); // the last side again, to close the corner
+        }
+        else
+        {
+            DrawCircle(sp, r, inside);
+            DrawArc(sp, r, 0, Mathf.Tau, 24, c, 2f, true);
+        }
+        DrawTag(sp, r, mount.Tag, selected || hovered ? c : DesignTokens.Text2, TagSize, null, default);
     }
 
-    // A crew-served station: a DIAMOND (never a circle — the shape is what separates a station from a
-    // gun mount at a glance), with the seat id and who mans it stacked underneath.
+    // A crew-served station: a DIAMOND (the shape is what separates a station from the pilot's own
+    // mounts at a glance), with the seat id and who mans it stacked underneath.
     private void DrawStation(Vector2 sp, byte index)
     {
         var key = new LoadoutPreview.MountKey(HardpointKind.Turret, index);

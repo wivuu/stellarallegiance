@@ -533,8 +533,8 @@ public partial class UiShowcase : Control
             new ShipRow("Bomber", "Heavy", 1300) { Number = 3, TooDear = true }
         );
         Rows(
-            new PartRow("PW Gat Gun 1", "P1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
-            new PartRow("Empty", "P2, gun", pictured: true, dim: true),
+            new PartRow("PW Gat Gun 1", "G1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
+            new PartRow("Empty", "M1, missile rack", pictured: true, dim: true),
             new PartRow("Sm Shield 1", "E1, shield", pictured: true, picture: PartPicture.PathOf("sm-shield")),
             new CargoRow("Prox Mine", "payload 2 for 3") { Count = 2 },
             new CargoRow("Fuel", "payload 2") { Count = 0 }
