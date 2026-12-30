@@ -1250,6 +1250,14 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         $"a special class can never turn up on: {string.Join(", ", barren)}"
     );
 
+    // Brimstone Gambit is the test map: its neutral sector holds all three in every match.
+    Check(
+        maps["Brimstone Gambit"].Sectors.Single(s => s.Garrison is null).SpecialSpawnChance
+            is { Carbonaceous: 1, Silicon: 1, Uranium: 1 },
+        "Brimstone Gambit always spawns all three special classes in its neutral sector",
+        "Brimstone Gambit can miss a special class"
+    );
+
     // special-spawn-chance: each class rolls on its own, 0 = never, 1 = every match.
     WorldConfig ChanceMap(string sectorKeys)
     {

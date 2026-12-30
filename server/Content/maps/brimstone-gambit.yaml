@@ -116,5 +116,6 @@ sectors:
     name: Defaultio
     radius: 3600
     map-pos: [0.0, 1.0]
-    # Rolled each match: carbonaceous is for the Supremacy, uranium for the Expansion, silicon for the Tactical.
-    special-spawn-chance: { carbonaceous: 0.85, silicon: 0.6, uranium: 0.6 }
+    # This is the test map, so all three are always here: carbonaceous for the Supremacy, uranium for the
+    # Expansion, silicon for the Tactical.
+    special-spawn-chance: { carbonaceous: 1, silicon: 1, uranium: 1 }
