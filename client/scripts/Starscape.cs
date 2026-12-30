@@ -113,7 +113,7 @@ public partial class Starscape : Node3D
     }
 
     // The VIDEO tab's nebula detail: the size of the sharp cubemap.
-    private static int FullSizeFor(UserPrefs.NebulaDetailLevel detail) =>
+    public static int FullSizeFor(UserPrefs.NebulaDetailLevel detail) =>
         detail switch
         {
             UserPrefs.NebulaDetailLevel.Low => 256,

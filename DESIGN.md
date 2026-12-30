@@ -128,9 +128,11 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Hangar** (`ShipLoadout`) — four pages on one frame, Q and E turn them. **Hangar:** the ships at the right (`ShipRow`, the
   number keys pick), the picked one in the room with its statistics under it. **Loadout:** its slots left and right, and
-  along the bottom the picked slot with all that fits there (`PartRow`, `CargoRow`); the statistics (`StatLine`) compare the
-  part under the mouse with the one that is in. What a side can't have yet is left out, not greyed. **Build** and
-  **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
+  along the bottom the picked slot with all that fits there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
+  lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
+  mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". The statistics
+  (`StatLine`) compare the part under the mouse with the one that is in. What a side can't have yet is left out, not
+  greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
   teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
 - **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
   what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view
@@ -242,8 +244,12 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   backing — an `AlertBox`'s own 10% wash is unreadable over a sunlit sky. Both poll `CollisionModels.Version`
   and call `Configure` only when it moves. No new component — existing parts only; never clickable.
   `SA_FAULT_COLLISION_MODELS=all` shows both from a dev run.
-- **Backgrounds** — `MenuBackdrop` (the dark background with a few still stars) behind a full-screen menu that has no
-  scene to show, like Find a match. What is shown over the running game lets that shine through instead.
+- **Backgrounds** — `MenuSky` behind the main menu (Find a match, Pilots) and the match lobby: the view turns slowly
+  past the stars, and one of the maps' nebulas fades into the next (50 seconds each, 12 of them the change). It is
+  darker at the left, top and bottom, where the text is, and with `TextAtRight` at the right too. A new nebula goes
+  into its list with a strength that keeps the text readable, checked with `--ui-open=browser` and `lobby`, both with
+  `--ui-shot-delay=10`. `MenuBackdrop` (the dark background with a few still stars) is for the other full-screen menus
+  without a scene, like Settings. What is shown over the running game lets that shine through instead.
 - **Draw helpers** — `UiDraw`: `Row`, `Frame`, `KeyCap`, `TextMiddle`, `Diamond`, `DrawEdgeArrow`.
 - **Mouse cursor** — `UiCursor.Apply()` (called once at boot) replaces the OS arrow and I-beam
   with `assets/ui/cursor*.png`: a small angular dark pointer with a pale

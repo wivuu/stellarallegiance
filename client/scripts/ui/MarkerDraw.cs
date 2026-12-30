@@ -116,7 +116,8 @@ internal sealed class MarkerDraw
         bool focused,
         bool friendly,
         string label = "",
-        bool hideOffScreen = false
+        bool hideOffScreen = false,
+        bool labelAbove = false
     )
     {
         Vector2 center = size * 0.5f;
@@ -137,7 +138,9 @@ internal sealed class MarkerDraw
                 // Subtle teammate / base marker: dimmer and small so it never competes with
                 // the enemy reticles or clutters the view.
                 MarkerIcons.Draw(_ci, icon, sp, IconSize * 0.9f, new Color(color, 0.65f));
-                if (label.Length > 0)
+                if (label.Length > 0 && labelAbove)
+                    CenteredText(sp, -IconSize * 1.15f - 7f, label, color); // as over a waypoint
+                else if (label.Length > 0)
                     EntityLabel(sp, IconSize * 0.9f, color, label);
             }
             else

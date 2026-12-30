@@ -1004,17 +1004,31 @@ public partial class TargetMarkers : Control
     // sector id 0 is a real sector (the stock map's home hub), not a "no destination" sentinel.
     private void DrawAlephsPass(Vector2 view)
     {
-        if (Labels == UserPrefs.LabelMode.None)
-            return;
         uint? nav = NavGate;
         foreach (var (pos, dest, blastIn) in _world.Alephs.Visible())
         {
-            string label = Labels == UserPrefs.LabelMode.Target ? "" : _world.SectorName(dest);
+            string label = _world.SectorName(dest);
+            // The gate to take keeps its mark and its name however few labels there are.
             if (dest == nav)
                 label = label.Length == 0 ? "Waypoint" : $"Waypoint: {label}";
+            else if (Labels == UserPrefs.LabelMode.None)
+                continue;
+            else if (Labels == UserPrefs.LabelMode.Target)
+                label = "";
             if (blastIn >= 0)
                 label = $"{label}  Blast in {blastIn}".TrimStart(); // a resonator is in it: stay clear
-            _mk.Entity(Cam, view, pos, MarkerIcons.Gate, AlephColor, focused: false, friendly: true, label: label);
+            // Over the mark, or it would run into the shield gauge on the way there.
+            _mk.Entity(
+                Cam,
+                view,
+                pos,
+                MarkerIcons.Gate,
+                AlephColor,
+                focused: false,
+                friendly: true,
+                label: label,
+                labelAbove: dest == nav
+            );
         }
     }
 
@@ -1493,8 +1507,7 @@ public partial class TargetMarkers : Control
             foreach (var (pos, dest, _) in _world.Alephs.Visible())
                 if (dest == gate)
                 {
-                    // The gate's own label says so, unless labels are off.
-                    _mk.WaypointMarker(Cam, view, pos, Labels == UserPrefs.LabelMode.None ? "Waypoint" : "");
+                    _mk.WaypointMarker(Cam, view, pos, ""); // the gate's own label says so
                     break;
                 }
     }

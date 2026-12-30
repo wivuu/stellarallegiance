@@ -226,6 +226,22 @@ public static class NebulaShaders
             }
             """;
 
+    private const string Star = """
+
+        vec3 star_layer(vec3 dir, float scale, float density, int salt, float steep, float px) {
+        	vec3 p = dir * scale; vec3 fl = floor(p);
+        	vec3 h = hash01(ivec3(fl) + salt), k = hash01(ivec3(fl) + salt + 5000);
+        	if (k.x > density) return vec3(0.0);
+        	float r = max(0.05, 1.15 * px * scale);
+        	float d = length(p - fl - 0.5 - (h - 0.5) * (1.0 - 2.0 * min(r, 0.45)));
+        	float mag = pow(k.y, steep);   // many faint, few bright
+        	float x = max(1.0 - d / r, 0.0);
+        	vec3 tint = mix(vec3(1.0, 0.72, 0.48), vec3(0.68, 0.82, 1.0), smoothstep(0.1, 0.75, k.z));
+        	float spread = min(0.0009 / px, 1.0); // a star held up to pixel size on a small screen gets dimmer, not heavier
+        	return tint * x * x * (3.0 - 2.0 * x) * mag * spread;
+        }
+        """;
+
     // Per frame: one or two cubemap reads, three star lookups (five for the dark cloud), a few hero stars, and
     // where a planet stands one read of its picture.
     public const string Sky =
@@ -252,21 +268,9 @@ public static class NebulaShaders
             """
         + PlanetShaders.SkyUniforms
         + Noise
+        + Star
         + PlanetShaders.SkyFunctions
         + """
-
-            vec3 star_layer(vec3 dir, float scale, float density, int salt, float steep, float px) {
-            	vec3 p = dir * scale; vec3 fl = floor(p);
-            	vec3 h = hash01(ivec3(fl) + salt), k = hash01(ivec3(fl) + salt + 5000);
-            	if (k.x > density) return vec3(0.0);
-            	float r = max(0.05, 1.15 * px * scale);
-            	float d = length(p - fl - 0.5 - (h - 0.5) * (1.0 - 2.0 * min(r, 0.45)));
-            	float mag = pow(k.y, steep);   // many faint, few bright
-            	float x = max(1.0 - d / r, 0.0);
-            	vec3 tint = mix(vec3(1.0, 0.72, 0.48), vec3(0.68, 0.82, 1.0), smoothstep(0.1, 0.75, k.z));
-            	float spread = min(0.0009 / px, 1.0); // a star held up to pixel size on a small screen gets dimmer, not heavier
-            	return tint * x * x * (3.0 - 2.0 * x) * mag * spread;
-            }
 
             void sky() {
             	vec3 dir = normalize(EYEDIR);
@@ -308,6 +312,57 @@ public static class NebulaShaders
             		color *= 1.0 - sun_dazzle * mix(0.72, 0.97, close);
             	}
             	COLOR = color;
+            }
+            """;
+
+    // Behind the main menu (MenuSky): the same gas and stars on a flat screen, with two skies to fade between.
+    public const string Menu =
+        """
+            shader_type canvas_item;
+            render_mode unshaded;
+            const ivec3 seed3 = ivec3(417, 90, 2216);
+            uniform samplerCube low_a : filter_linear, repeat_disable, hint_default_black;
+            uniform samplerCube full_a : filter_linear, repeat_disable, hint_default_black;
+            uniform samplerCube low_b : filter_linear, repeat_disable, hint_default_black;
+            uniform samplerCube full_b : filter_linear, repeat_disable, hint_default_black;
+            uniform vec3 show_a = vec3(0.0);   // how much of it is there, how much of that is the sharp one, its strength
+            uniform vec3 show_b = vec3(0.0);
+            uniform mat3 turn = mat3(1.0);     // where the view looks among the stars
+            uniform mat3 place_a = mat3(1.0);  // and from there into each sky, so that its cloud passes the screen
+            uniform mat3 place_b = mat3(1.0);
+            uniform vec2 half_view = vec2(1.36, 0.77); // tangents of half the view
+            uniform float right = 1.0;         // the light left at the right edge
+
+            """
+        + Noise
+        + Star
+        + """
+
+            vec4 gas(samplerCube low, samplerCube full, vec3 dir, vec3 show) {
+            	vec4 c = mix(textureLod(low, dir, 0.0), textureLod(full, dir, 0.0), show.y);
+            	return vec4(c.rgb * show.z * show.x, mix(1.0, clamp(c.a, 0.0, 1.0), show.x));
+            }
+
+            void fragment() {
+            	vec2 at = (UV * 2.0 - 1.0) * half_view;
+            	vec3 dir = turn * normalize(vec3(at.x, -at.y, -1.0));
+            	vec4 a = gas(low_a, full_a, place_a * dir, show_a);
+            	vec4 b = gas(low_b, full_b, place_b * dir, show_b);
+            	float px = max(length(dFdy(dir)), 0.0002);
+            	vec3 stars = star_layer(dir, 70.0, 0.05, 0, 5.0, px) * 3.0
+            			+ star_layer(dir, 130.0, 0.09, 111, 5.0, px) * 0.8
+            			+ star_layer(dir, 200.0, 0.14, 222, 4.0, px) * 0.30;
+            	vec3 light = a.rgb + b.rgb;
+            	// More contrast than in flight, where bloom and the tone curve give it: dark lanes stay dark.
+            	light *= sqrt(dot(light, vec3(0.3, 0.6, 0.1)));
+            	light += stars * a.a * b.a * 0.6;
+            	// Darker where the text is thickest: at the left, and along the top and the bottom.
+            	light *= mix(0.45, 1.0, smoothstep(0.05, 0.6, UV.x)) * mix(0.5, 1.0, smoothstep(0.0, 0.25, 0.5 - abs(UV.y - 0.5)));
+            	light *= mix(right, 1.0, smoothstep(0.05, 0.6, 1.0 - UV.x));
+            	light = pow(1.0 - exp(-light), vec3(1.0 / 2.2));
+            	// Half a step of noise, or the soft edges of the gas would show as bands.
+            	light += (hash01(ivec3(ivec2(FRAGCOORD.xy), 0)) - 0.5) / 255.0;
+            	COLOR.rgb = COLOR.rgb + light * (1.0 - COLOR.rgb);
             }
             """;
 }

@@ -123,7 +123,7 @@ public partial class ServerLobbyOverlay : Control
         MouseFilter = MouseFilterEnum.Stop;
         UiTheme.Apply(this);
         UiFonts.EnsureLoaded();
-        AddChild(new MenuBackdrop());
+        AddChild(new MenuSky());
 
         var margin = new MarginContainer();
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

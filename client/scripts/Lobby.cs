@@ -43,10 +43,7 @@ public partial class Lobby : Control, ILobbyActions
         MouseFilter = MouseFilterEnum.Stop;
         UiTheme.Apply(this);
 
-        // The sector we would launch into shows faintly through it.
-        var scrim = new ColorRect { Color = new Color(DesignTokens.Void, 0.86f), MouseFilter = MouseFilterEnum.Ignore };
-        scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(scrim);
+        AddChild(new MenuSky { TextAtRight = true });
         _screen = new MatchLobby(this);
         AddChild(_screen);
         _screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

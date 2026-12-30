@@ -60,12 +60,13 @@ public partial class UiShowcase : Control
     // `--ui-shot[=path]` renders one frame and saves a PNG, for screenshot verification.
     // `--ui-scroll=<px>` scrolls the gallery down first so below-the-fold sections land in shot.
     // `--ui-open=settings|controls|escape|password|password-error|signin|account|browser|connect` opens that modal before the shot
-    // (dialog verification).
+    // (dialog verification). `--ui-shot-delay=<sec>` waits longer with it.
     private void MaybeCaptureAndQuit()
     {
         string? outPath = null;
         int scrollTo = 0;
         string? openModal = null;
+        double delay = 0.7; // past a panel sliding in
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a == "--ui-shot")
@@ -76,6 +77,8 @@ public partial class UiShowcase : Control
                 scrollTo = px;
             else if (a.StartsWith("--ui-open="))
                 openModal = a.Substring("--ui-open=".Length);
+            else if (a.StartsWith("--ui-shot-delay="))
+                delay = a.Substring("--ui-shot-delay=".Length).ToFloat();
         }
         if (outPath == null)
             return;
@@ -115,7 +118,7 @@ public partial class UiShowcase : Control
                 OpenLobby(this, live: openModal == "lobby-live");
             else if (openModal == "connect")
                 DirectConnectDialog.Open(this, (_, _) => { });
-            var shotTimer = GetTree().CreateTimer(0.7); // past a panel sliding in
+            var shotTimer = GetTree().CreateTimer(delay);
             shotTimer.Timeout += () =>
             {
                 Image img = GetViewport().GetTexture().GetImage();
@@ -530,8 +533,8 @@ public partial class UiShowcase : Control
             new ShipRow("Bomber", "Heavy", 1300) { Number = 3, TooDear = true }
         );
         Rows(
-            new PartRow("PW Gat Gun 1", "P1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
-            new PartRow("Empty", "P2, gun", pictured: true, dim: true),
+            new PartRow("PW Gat Gun 1", "G1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
+            new PartRow("Empty", "M1, missile rack", pictured: true, dim: true),
             new PartRow("Sm Shield 1", "E1, shield", pictured: true, picture: PartPicture.PathOf("sm-shield")),
             new CargoRow("Prox Mine", "payload 2 for 3") { Count = 2 },
             new CargoRow("Fuel", "payload 2") { Count = 0 }
@@ -949,7 +952,7 @@ public partial class UiShowcase : Control
         ModalHost.Ensure(context).AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         UiTheme.Apply(screen);
-        screen.AddChild(new MenuBackdrop());
+        screen.AddChild(new MenuSky { TextAtRight = true });
         var lobby = new MatchLobby(new NoActions(screen));
         screen.AddChild(lobby);
         lobby.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -1164,7 +1167,7 @@ public partial class UiShowcase : Control
         ModalHost.Ensure(context).AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         UiTheme.Apply(screen);
-        screen.AddChild(new MenuBackdrop());
+        screen.AddChild(new MenuSky());
         var margin = new MarginContainer();
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         foreach (string side in new[] { "left", "right", "top", "bottom" })
