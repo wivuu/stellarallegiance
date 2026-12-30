@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Ui;
 
 // =====================================================================
 //  AssetPreloader.cs — STARTUP CACHE WARMING
@@ -98,6 +99,8 @@ public partial class AssetPreloader : Node
             return;
         }
 
+        // The hangar first: a pilot joining a running match sees it within seconds. Not kept here: see HangarModel.
+        HangarModel.Load();
         foreach (string path in paths)
             if (ResourceLoader.Exists(path))
                 _unrequestedScenes.Enqueue(path);
@@ -150,7 +153,8 @@ public partial class AssetPreloader : Node
     // Top the threaded loads up to MaxLoadsInFlight.
     private void RequestScenes()
     {
-        while (_pendingScenes.Count < MaxLoadsInFlight && _unrequestedScenes.TryDequeue(out string? path))
+        int max = HangarModel.Loading ? MaxLoadsInFlight - 1 : MaxLoadsInFlight;
+        while (_pendingScenes.Count < max && _unrequestedScenes.TryDequeue(out string? path))
             if (ResourceLoader.LoadThreadedRequest(path) == Error.Ok)
                 _pendingScenes.Add(path);
     }
@@ -235,7 +239,7 @@ public partial class AssetPreloader : Node
                 EnvironmentRenderer.WarmModelScene(_scenes[path]);
         }
 
-        if (!_done && _pendingScenes.Count == 0 && _finishQueue.Count == 0)
+        if (!_done && _pendingScenes.Count == 0 && _finishQueue.Count == 0 && !HangarModel.Loading)
         {
             _done = true;
             Log.Print($"[AssetPreloader] warm complete: {_scenes.Count} models in {Time.GetTicksMsec() - _startMs}ms");

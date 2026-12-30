@@ -229,6 +229,8 @@ public partial class ShipLoadout
             return;
 
         _hangarContent.Visible = hangar;
+        _preview.Visible = hangar;
+        _previewShade.Visible = hangar;
         _shipClassLabel.Visible = captain;
         _cardStripScroll.Visible = captain;
         _statsRow.Visible = captain;
