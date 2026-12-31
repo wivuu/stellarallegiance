@@ -142,7 +142,13 @@ public partial class AlephView : Node3D
         _moteMesh = BuildMoteMesh(streams, rng);
         _moteMesh.CustomAabb = bounds;
         var moteMat = MakeMaterial(MoteShader);
-        var starMat = new ShaderMaterial { Shader = new Shader { Code = StarShader } };
+        // After the funnel: behind its nearly solid throat the star went out as soon as a ship came in at an angle,
+        // and flickered where the wall just covered it. It is what a pilot steers for.
+        var starMat = new ShaderMaterial
+        {
+            Shader = new Shader { Code = StarShader },
+            RenderPriority = 1,
+        };
         var waveMat = MakeMaterial(WaveShader);
         var bendMat = new ShaderMaterial
         {
