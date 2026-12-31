@@ -15,8 +15,8 @@ public sealed partial class InvestmentView : HBoxContainer
     private const double AnswerWithin = 3.0; // seconds the server has before the button comes back
 
     // Whether to show what is locked and what is finished; for building and for research, as long as the game runs.
-    // Building starts without the locked ones: what the side can't build yet only gets in the way there.
-    private static readonly bool[] ShowLocked = [false, true];
+    // Both start without the locked ones: what the side can't have yet only gets in the way.
+    private static readonly bool[] ShowLocked = [false, false];
     private static readonly bool[] ShowDone = [true, true];
 
     private readonly Func<IReadOnlyList<InvestmentTab>> _read;
@@ -200,7 +200,8 @@ public sealed partial class InvestmentView : HBoxContainer
         _tabs.Visible = _all.Count > 1;
         if (!_narrow)
             _tabs.GetParent<Control>().Visible = _tabs.Visible;
-        if (_tabs.GetChildCount() != _all.Count)
+        // By name: one kind of base can go as another comes.
+        if (!_tabs.GetChildren().OfType<FlatButton>().Select(b => b.Text).SequenceEqual(_all.Select(t => t.Name)))
         {
             Clear(_tabs);
             foreach (var tab in _all)

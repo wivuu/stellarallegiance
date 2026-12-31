@@ -330,8 +330,8 @@ byte bitmask `World.TeamState.DiscoveredRockClasses` (`1 << (byte)RockClass`), *
 **Fog OFF stamps `0xFF`** at match (re)start AND the server gate short-circuits on `!FogEnabled` —
 without fog there is no gate. Server-enforced in `TryBuyConstructor` (before the caps/tech
 `StationAvailableTo` check, one seam covering the Build tab + `/build` chat); streamed as a trailing
-`u8` on `MsgTeamState` so the client Build tab predicts the lock (card greyed, footer
-"NO {CLASS} ASTEROID DISCOVERED"). The tech bases are otherwise **independent of the Outpost** —
+`u8` on `MsgTeamState` so the client Build list predicts the lock (hidden unless
+"Show locked" is on, then "Needs a {class} asteroid"). The tech bases are otherwise **independent of the Outpost** —
 the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + credits are the gate).
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -1531,7 +1531,8 @@ Not read by anything yet: DevelopmentCost / DevelopmentTime.
 Everything a side can spend credits on, in one list: bases (by constructor drone), miners and other drones under **Construction**,
 and the research of each [[Tech Paths / Research]] family. The same list shows in the hangar's Build and Research pages and,
 over the flight view, in the Investment panel (key 1). An entry is open, running, next in line, blocked with the reason, or
-finished; what a side can't have yet because of a missing tech is hidden unless "Show locked" is on. The commander's order goes
+finished; what a side can't have yet because of a missing tech, or a base whose kind of asteroid nobody has found, is hidden
+unless "Show locked" is on. A family's research shows only while the side has a base of that family. The commander's order goes
 to the picked base if that can take it, and else to the one of ours that can take it soonest.
 - **Frequency:** Common
 - **Key Files:**
