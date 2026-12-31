@@ -198,7 +198,7 @@ public sealed partial class Simulation
             Events.MinerNotices.Add((team, "Mining is disabled on this server."));
             return;
         }
-        if (Phase != PhaseActive)
+        if (!InPlay(team))
         {
             Events.MinerNotices.Add((team, "Miners can only be bought during a match."));
             return;

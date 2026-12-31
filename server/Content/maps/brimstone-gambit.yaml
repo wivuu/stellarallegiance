@@ -8,8 +8,8 @@
 # data-driven here — there is no per-sector-id special-casing. Anything a sector omits falls back to
 # ONE shared default:
 #   radius        absolute world units; omit → `sector-radius` (below, or the world default) × scale.
-#   garrison      { team: N } → a home base for team N here. The SET of garrisons = the teams the map
-#                 supports (this stock map = 2 teams). Omit → no base in this sector.
+#   garrison      { team: N } → a home base for team N here. The SET of garrisons = the sides of the
+#                 match: 2 to 6, numbered from 0 without a gap (this stock map = 2). Omit → no base in this sector.
 #   asteroids     field (disc) | belt (ring) | none. Omit → field. `asteroid-density` scales the count.
 #   map-pos       [x, y] normalized ~[-1,1] — where the sector's node draws on the minimap / lobby
 #                 preview (star/custom layouts). Omit → the client auto-lays sectors on a ring.

@@ -167,7 +167,7 @@ public partial class GameNetClient : Node, INetClientHost
     public const byte ProtocolVersion = Wire.ProtocolVersion;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT"). Single source: shared
-    // Wire.NoTeam — a fresh joiner starts here (Welcome/roster carry it) and must pick BLUE/RED
+    // Wire.NoTeam — a fresh joiner starts here (Welcome/roster carry it) and must pick a side
     // before deploying.
     public const byte NoTeam = Wire.NoTeam;
 

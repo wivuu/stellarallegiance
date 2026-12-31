@@ -1,0 +1,381 @@
+# Six Thrones: six sides, the most a map may have, on the points of a six-pointed star. Between every two
+# neighbors lies a neutral sector that both homes open into, and the six of those form an inner ring, so the
+# way to anybody runs past somebody else's door. Around the ring clear fords (carbonaceous) take turns with
+# dusty passes (uranium): every home has one of each. See brimstone-gambit.yaml for every key.
+name: Six Thrones
+mode: Conquest
+
+sector-radius: 1400   # × the world sector-scale (2.25) = 3150 for the ring
+
+links:
+  - [0, 6]   # Aldermere ↔ Long Ford
+  - [1, 6]   # Rookhold ↔ Long Ford
+  - [1, 7]   # Rookhold ↔ Cinder Pass
+  - [2, 7]   # Gilt Harbor ↔ Cinder Pass
+  - [2, 8]   # Gilt Harbor ↔ Heron Ford
+  - [3, 8]   # Nightshade ↔ Heron Ford
+  - [3, 9]   # Nightshade ↔ Murk Pass
+  - [4, 9]   # Greenmantle ↔ Murk Pass
+  - [4, 10]  # Greenmantle ↔ Willow Ford
+  - [5, 10]  # Rosemarch ↔ Willow Ford
+  - [5, 11]  # Rosemarch ↔ Slate Pass
+  - [0, 11]  # Aldermere ↔ Slate Pass
+  - [6, 7]   # the inner ring
+  - [7, 8]   # Cinder Pass ↔ Heron Ford
+  - [8, 9]   # Heron Ford ↔ Murk Pass
+  - [9, 10]  # Murk Pass ↔ Willow Ford
+  - [10, 11] # Willow Ford ↔ Slate Pass
+  - [11, 6]  # Slate Pass ↔ Long Ford
+
+sectors:
+  - id: 0      # Aldermere: team 0's home; blue-white light over an ice world
+    name: Aldermere
+    radius: 4000
+    map-pos: [0.00, -1.00]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 40
+        elevation: 16
+        color: [0.84, 0.91, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 101
+        color-a: [0.24, 0.42, 0.72]
+        color-b: [0.46, 0.58, 0.76]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: ice
+          style: pale
+          seed: 14
+          azimuth: 165
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 1      # Rookhold: team 1's home; a deep orange sun and rust-colored gas
+    name: Rookhold
+    radius: 4000
+    map-pos: [0.87, -0.50]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 100
+        elevation: 16
+        color: [1.00, 0.72, 0.48]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 108
+        color-a: [0.62, 0.30, 0.18]
+        color-b: [0.40, 0.18, 0.24]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: rocky
+          style: basin
+          seed: 21
+          azimuth: -135
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 2      # Gilt Harbor: team 2's home; rich yellow light on a banded giant
+    name: Gilt Harbor
+    radius: 4000
+    map-pos: [0.87, 0.50]
+    garrison: { team: 2 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 160
+        elevation: 16
+        color: [1.00, 0.90, 0.62]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 115
+        color-a: [0.62, 0.50, 0.20]
+        color-b: [0.36, 0.28, 0.44]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 6
+          azimuth: -75
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 3      # Nightshade: team 3's home; violet haze over a violet world
+    name: Nightshade
+    radius: 4000
+    map-pos: [0.00, 1.00]
+    garrison: { team: 3 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -140
+        elevation: 16
+        color: [0.92, 0.86, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 122
+        color-a: [0.44, 0.28, 0.66]
+        color-b: [0.24, 0.30, 0.58]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: terran
+          style: violet
+          seed: 10
+          azimuth: -15
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 4      # Greenmantle: team 4's home; mild light on a living world
+    name: Greenmantle
+    radius: 4000
+    map-pos: [-0.87, 0.50]
+    garrison: { team: 4 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -80
+        elevation: 16
+        color: [0.96, 1.00, 0.86]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 129
+        color-a: [0.22, 0.52, 0.32]
+        color-b: [0.24, 0.40, 0.52]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: terran
+          style: temperate
+          seed: 17
+          azimuth: 45
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 5      # Rosemarch: team 5's home; a pink dawn on cratered rock
+    name: Rosemarch
+    radius: 4000
+    map-pos: [-0.87, -0.50]
+    garrison: { team: 5 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -20
+        elevation: 16
+        color: [1.00, 0.84, 0.84]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 136
+        color-a: [0.66, 0.34, 0.50]
+        color-b: [0.34, 0.30, 0.56]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: rocky
+          style: cratered
+          seed: 25
+          azimuth: 105
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 6      # Long Ford: between Aldermere and Rookhold; clear, with the better odds of carbonaceous rock
+    name: Long Ford
+    map-pos: [0.29, -0.50]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.4, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: 20
+        elevation: 34
+        color: [0.98, 0.94, 0.90]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 151
+        color-a: [0.56, 0.42, 0.44]
+        color-b: [0.32, 0.44, 0.66]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 7      # Cinder Pass: between Rookhold and Gilt Harbor; dust, close rocks, and uranium more often than not
+    name: Cinder Pass
+    map-pos: [0.58, -0.00]
+    asteroids: field
+    asteroid-density: 1.15
+    special-spawn-chance: { carbonaceous: 0.2, silicon: 0.4, uranium: 0.6 }
+    environment:
+      sun:
+        azimuth: 80
+        elevation: 10
+        color: [1.00, 0.70, 0.44]
+        energy: 2.7
+        ambient: 0.36
+        specular: 0.15
+        size: 1800
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 156
+        color-a: [0.50, 0.28, 0.14]
+        color-b: [0.26, 0.16, 0.18]
+        intensity: 0.07
+      dust:
+        amount: 0.45
+        opacity: 0.65
+        brightness: 0.7
+        color: [0.30, 0.19, 0.11]
+      aleph: brown
+
+  - id: 8      # Heron Ford: between Gilt Harbor and Nightshade; clear, with the better odds of carbonaceous rock
+    name: Heron Ford
+    map-pos: [0.29, 0.50]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.4, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: 140
+        elevation: 34
+        color: [0.96, 0.94, 0.98]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 161
+        color-a: [0.52, 0.46, 0.38]
+        color-b: [0.42, 0.36, 0.62]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 9      # Murk Pass: between Nightshade and Greenmantle; dust, close rocks, and uranium more often than not
+    name: Murk Pass
+    map-pos: [-0.29, 0.50]
+    asteroids: field
+    asteroid-density: 1.15
+    special-spawn-chance: { carbonaceous: 0.2, silicon: 0.4, uranium: 0.6 }
+    environment:
+      sun:
+        azimuth: -160
+        elevation: 10
+        color: [0.90, 0.82, 1.00]
+        energy: 2.7
+        ambient: 0.36
+        specular: 0.15
+        size: 1800
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 166
+        color-a: [0.24, 0.24, 0.40]
+        color-b: [0.18, 0.30, 0.34]
+        intensity: 0.07
+      dust:
+        amount: 0.45
+        opacity: 0.65
+        brightness: 0.7
+        color: [0.20, 0.19, 0.27]
+
+  - id: 10     # Willow Ford: between Greenmantle and Rosemarch; clear, with the better odds of carbonaceous rock
+    name: Willow Ford
+    map-pos: [-0.58, 0.00]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.4, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: -100
+        elevation: 34
+        color: [0.98, 0.96, 0.88]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 171
+        color-a: [0.38, 0.52, 0.40]
+        color-b: [0.58, 0.40, 0.50]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 11     # Slate Pass: between Rosemarch and Aldermere; dust, close rocks, and uranium more often than not
+    name: Slate Pass
+    map-pos: [-0.29, -0.50]
+    asteroids: field
+    asteroid-density: 1.15
+    special-spawn-chance: { carbonaceous: 0.2, silicon: 0.4, uranium: 0.6 }
+    environment:
+      sun:
+        azimuth: -40
+        elevation: 10
+        color: [0.84, 0.90, 1.00]
+        energy: 2.7
+        ambient: 0.36
+        specular: 0.15
+        size: 1800
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 176
+        color-a: [0.28, 0.32, 0.42]
+        color-b: [0.34, 0.24, 0.34]
+        intensity: 0.07
+      dust:
+        amount: 0.45
+        opacity: 0.65
+        brightness: 0.7
+        color: [0.22, 0.24, 0.29]

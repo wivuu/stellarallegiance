@@ -11,7 +11,7 @@ namespace StellarAllegiance.Ui;
 // A pilot's numbers in the match that is on or just ended.
 public sealed record PilotScore(int Kills, int Deaths, int Ejects, int Points);
 
-// A pilot on the server. Team is 0, 1, or -1 before they pick a side.
+// A pilot on the server. Team is -1 before they pick a side.
 public sealed record LobbyPilot(
     int Id,
     string Name,
@@ -36,7 +36,8 @@ public sealed record LobbyInfo
     public double? Seconds { get; init; } // of the match so far
     public double? StartsIn { get; init; } // null = nothing is counting down
     public string[] Teams { get; init; } = ["Iron Coil", "Ash Syndicate"];
-    public int[] Scores { get; init; } = [0, 0];
+    public int[] Scores { get; init; } = [0, 0]; // as many as there are teams
+    public IReadOnlyList<int> Out { get; init; } = []; // sides with no main base left
     public IReadOnlyList<LobbyPilot> Pilots { get; init; } = [];
     public string Map { get; init; } = "";
     public ChartMap? Chart { get; init; }
@@ -68,14 +69,16 @@ public interface ILobbyActions
     void Leave();
 }
 
-// The match lobby: a side on the left and one on the right, with the map and the rules between them, the chat below and
+// The match lobby: a side on the left and one on the right (or up to three each), with the map and the rules between them, the chat below and
 // one large button to play. It only shows what it is given and passes on what is pressed (Lobby).
 public sealed partial class MatchLobby : MarginContainer
 {
     private const float LogLine = 25f;
 
     private readonly ILobbyActions _actions;
-    private readonly TeamSide[] _sides = new TeamSide[2];
+    private readonly TeamSide[] _sides = new TeamSide[Wire.MaxTeams];
+    private readonly VBoxContainer[] _stacks = new VBoxContainer[2]; // the sides of a column
+    private int _arranged; // for how many sides
     private readonly VBoxContainer[] _columns = new VBoxContainer[2];
     private LobbyInfo _info = new();
     private int? _picked; // the pilot whose actions show
@@ -120,6 +123,8 @@ public sealed partial class MatchLobby : MarginContainer
         var columns = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         columns.AddThemeConstantOverride("separation", 36);
         root.AddChild(columns);
+        for (int i = 0; i < _sides.Length; i++)
+            _sides[i] = new TeamSide(i, _actions, Pick);
         columns.AddChild(BuildLeft());
         columns.AddChild(BuildMiddle());
         columns.AddChild(BuildRight());
@@ -146,7 +151,7 @@ public sealed partial class MatchLobby : MarginContainer
         var column = _columns[0] = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 0);
         _server = Top(column, UiKit.TextStyle.Hero);
-        column.AddChild(_sides[0] = new TeamSide(0, _actions, Pick));
+        column.AddChild(_stacks[0] = Stack());
         _undecided = new Undecided(Pick);
         column.AddChild(_undecidedPicked = new PilotActions(_actions));
         column.AddChild(_undecided);
@@ -161,8 +166,36 @@ public sealed partial class MatchLobby : MarginContainer
         _online = Top(column, UiKit.TextStyle.Body);
         _online.HorizontalAlignment = HorizontalAlignment.Right;
         _online.AddThemeColorOverride("font_color", DesignTokens.Text2);
-        column.AddChild(_sides[1] = new TeamSide(1, _actions, Pick));
+        column.AddChild(_stacks[1] = Stack());
         return column;
+    }
+
+    private static VBoxContainer Stack()
+    {
+        var stack = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        stack.AddThemeConstantOverride("separation", 10);
+        return stack;
+    }
+
+    // The sides left and right by turns. An odd one goes to the right, where no chat takes up room.
+    private void Arrange(int sides)
+    {
+        if (_arranged == sides)
+            return;
+        _arranged = sides;
+        foreach (var side in _sides)
+            side.GetParent()?.RemoveChild(side);
+        for (int i = 0; i < sides; i++)
+            _stacks[i % 2 == 1 || (i == sides - 1 && sides % 2 == 1) ? 1 : 0].AddChild(_sides[i]);
+    }
+
+    // It is only in the tree while its map has it.
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete)
+            foreach (var side in _sides)
+                if (side is not null && IsInstanceValid(side) && side.GetParent() is null)
+                    side.Free();
     }
 
     // The line above a side.
@@ -365,7 +398,10 @@ public sealed partial class MatchLobby : MarginContainer
         var (title, color) = _info.Phase switch
         {
             MatchPhase.Active => (seconds is double played ? $"Live {Clock(played)}" : "Live", DesignTokens.TextHi),
-            MatchPhase.Ended => ($"{_info.Teams[_info.Winner == 1 ? 1 : 0]} won", DesignTokens.FactionText(_info.Winner)),
+            MatchPhase.Ended => (
+                $"{(_info.Winner < _info.Teams.Length ? _info.Teams[_info.Winner] : "Nobody")} won",
+                DesignTokens.FactionText(_info.Winner)
+            ),
             _ when startsIn is double left => ($"Starting in {Math.Max(1, (int)Math.Ceiling(left))}", DesignTokens.Ok),
             _ => ("Waiting", DesignTokens.TextHi),
         };
@@ -373,20 +409,18 @@ public sealed partial class MatchLobby : MarginContainer
             _title.Text = title;
         _title.AddThemeColorOverride("font_color", color);
 
-        int blue = Count(0),
-            red = Count(1);
+        int[] sides = [.. _info.Teams.Select((_, team) => _info.Pilots.Count(p => p.Team == team))];
         bool fell = _info is { Phase: MatchPhase.Active, Fell.Length: > 0 };
         _facts.AddThemeColorOverride("font_color", fell ? DesignTokens.Danger : DesignTokens.Text2);
         _facts.Text =
             fell ? _info.Fell
             : _info.Phase == MatchPhase.Ended ? "Back to the lobby in a moment"
-            : blue + red == 0 ? "Nobody has picked a side"
-            : $"{blue} against {red}";
+            : sides.Sum() == 0 ? "Nobody has picked a side"
+            : sides.Length == 2 ? $"{sides[0]} against {sides[1]}"
+            : $"{string.Join(", ", sides[..^1])} and {sides[^1]} pilots";
         var (need, mine) = Need(startsIn is not null);
         _need.Text = need;
         _need.AddThemeColorOverride("font_color", mine ? DesignTokens.Warn : DesignTokens.Text2);
-
-        int Count(int team) => _info.Pilots.Count(p => p.Team == team);
     }
 
     // Why the match hasn't started, and whether it is up to us.
@@ -398,6 +432,8 @@ public sealed partial class MatchLobby : MarginContainer
             return ("", false);
         if (!sided)
             return ("Pick a side to play", true);
+        if (_info.Out.Contains(me!.Team))
+            return ("Your side is out. Watch, or join another one", true);
         if (_info.Phase == MatchPhase.Active)
             return ("Launch to join the fight", true);
         var late = _info.Pilots.Where(p => p is { Team: >= 0, Ready: false }).ToList();
@@ -423,6 +459,7 @@ public sealed partial class MatchLobby : MarginContainer
         {
             MatchPhase.Ended => ("Match over", true),
             _ when !sided => ("Pick a side", true),
+            _ when _info.Out.Contains(me!.Team) => ("Your side is out", true),
             MatchPhase.Active => ("Launch", false),
             _ => (me!.Ready ? "Stand down" : "Ready", false),
         };
@@ -457,7 +494,8 @@ public sealed partial class MatchLobby : MarginContainer
 
     private void ShowPilots()
     {
-        foreach (var side in _sides)
+        Arrange(_info.Teams.Length);
+        foreach (var side in _sides[.._info.Teams.Length])
             side.Show(_info, _picked);
         _undecided.Show(_info, _picked);
         var undecided = _info.Pilots.FirstOrDefault(p => p.Id == _picked && p is { Team: < 0, Me: false });
@@ -642,6 +680,9 @@ public sealed partial class MatchLobby : MarginContainer
 
         public bool Renaming => _name is not null;
 
+        // Several sides share a column: what a side takes up beside its pilots goes into its first line.
+        private bool Compact => _info.Teams.Length > 2;
+
         public TeamSide(int team, ILobbyActions actions, Action<int> pick)
         {
             (_team, _actions, _pick) = (team, actions, pick);
@@ -695,6 +736,10 @@ public sealed partial class MatchLobby : MarginContainer
             var pilots = info.Pilots.Where(p => p.Team == _team).OrderBy(p => p.Id).ToList();
             var me = info.Pilots.FirstOrDefault(p => p.Me);
             bool ours = me?.Team == _team;
+            CustomMinimumSize = new Vector2(0, Compact ? 124 : 260);
+            _heads.Visible = info.Teams.Length <= 4 || _team < 2; // with three in a column, only over the first
+            _foot.Visible = !Compact;
+            _nobody.CustomMinimumSize = new Vector2(0, Compact ? 36 : 52);
             if (Renaming && !(ours && info.MayRename))
                 _name = null;
             if (!Renaming)
@@ -722,8 +767,10 @@ public sealed partial class MatchLobby : MarginContainer
             }
             _nobody.Visible = pilots.Count == 0;
 
-            _picked.Show(info, info.Pilots.FirstOrDefault(p => p.Id == picked && p.Team == _team));
-            ShowFoot(me, ours);
+            var chosen = pilots.FirstOrDefault(p => p.Id == picked);
+            _picked.Visible = !Compact || chosen is not null;
+            _picked.Show(info, chosen);
+            ShowFoot();
             Callable.From(FitList).CallDeferred();
         }
 
@@ -734,7 +781,11 @@ public sealed partial class MatchLobby : MarginContainer
             name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             _head.AddChild(name);
             var line = UiKit.MakeLabel(
-                (count == 1 ? "1 pilot" : $"{count} pilots") + (ours ? ", your side" : ""),
+                (
+                    _info.Out.Contains(_team) ? "Out"
+                    : count == 1 ? "1 pilot"
+                    : $"{count} pilots"
+                ) + (ours && !Compact ? ", your side" : ""),
                 UiKit.TextStyle.Data,
                 DesignTokens.Text2
             );
@@ -747,6 +798,11 @@ public sealed partial class MatchLobby : MarginContainer
                 rename.FocusMode = FocusModeEnum.None;
                 rename.TextSize = DesignTokens.LabelSize;
                 _head.AddChild(rename);
+            }
+            if (Compact && JoinButton() is { } join)
+            {
+                join.TextSize = DesignTokens.LabelSize;
+                _head.AddChild(join);
             }
             if (_info.Phase == MatchPhase.Lobby)
                 return;
@@ -776,25 +832,41 @@ public sealed partial class MatchLobby : MarginContainer
             }
         }
 
-        private void ShowFoot(LobbyPilot? me, bool ours)
+        private void ShowFoot()
         {
             Clear(_foot);
-            if (_info.Phase == MatchPhase.Ended)
+            if (JoinButton() is not { } button)
                 return;
             var hint = UiKit.MakeLabel("", UiKit.TextStyle.Data, DesignTokens.Text2);
             hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _foot.AddChild(hint);
-            bool sided = me is { Team: >= 0 };
+            _foot.AddChild(button);
+        }
+
+        // Nothing to join once the match or this side is over.
+        private FlatButton? JoinButton()
+        {
+            var me = _info.Pilots.FirstOrDefault(p => p.Me);
+            bool sided = me is { Team: >= 0 },
+                ours = me?.Team == _team;
+            if (_info.Phase == MatchPhase.Ended || (!ours && _info.Out.Contains(_team)))
+                return null;
+            string text =
+                ours ? "Leave"
+                : sided ? "Switch"
+                : "Join";
+            string where =
+                ours ? " this side"
+                : sided ? " to this side"
+                : " this side";
             var button = UiKit.MakeButton(
-                ours ? "Leave this side"
-                    : sided ? "Switch to this side"
-                    : "Join this side",
+                Compact ? text : text + where,
                 () => _actions.PickTeam(ours ? -1 : _team),
                 sided ? ButtonVariant.Secondary : ButtonVariant.Primary
             );
             button.FocusMode = FocusModeEnum.None;
             button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            _foot.AddChild(button);
+            return button;
         }
 
         // ---- the side's name ----

@@ -305,13 +305,11 @@ public partial class WorldRenderer
     public MatchStatsStore MatchStats { get; } = new();
 
     private StandardMaterial3D _asteroidMat = null!;
-    private StandardMaterial3D _team0Mat = null!;
-    private StandardMaterial3D _team1Mat = null!;
+    private readonly StandardMaterial3D[] _teamMats = new StandardMaterial3D[Wire.MaxTeams];
 
     // AI drones (PIGs): keep the team hue for friend/foe, but darker + metallic with a
     // faint emissive rim so they read as menacing drones in-world (HUD highlights them too).
-    private StandardMaterial3D _pigTeam0Mat = null!;
-    private StandardMaterial3D _pigTeam1Mat = null!;
+    private readonly StandardMaterial3D[] _pigTeamMats = new StandardMaterial3D[Wire.MaxTeams];
 
     private ShipController? _ship; // sibling; lazily resolved for the live latency readout
     private Starscape? _starscape; // sibling; repaints the backdrop as the local sector changes
@@ -329,6 +327,10 @@ public partial class WorldRenderer
     // Match phase + winning team (T9). Read by Hud to show the match-end banner.
     public MatchPhase Phase => _clock.Phase;
     public byte? Winner => _clock.Winner;
+
+    // A side without a main base left is out of the match that is on (Simulation.IsOut).
+    public bool IsSideOut(byte team) =>
+        Phase == MatchPhase.Active && TeamState.HasState(team) && TeamState.MajorStations(team) == 0;
 
     // The match this client was in is over: latched when the phase reaches Ended — or earlier, by the
     // reliable match-end ShipGone (LatchMatchOver), which can overtake the lossy Ended snapshot — and
@@ -429,26 +431,20 @@ public partial class WorldRenderer
         AddChild(_ambience);
 
         _asteroidMat = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.42f, 0.38f) };
-        _team0Mat = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.5f, 0.95f) };
-        _team1Mat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.3f, 0.25f) };
-        _pigTeam0Mat = new StandardMaterial3D
+        for (int team = 0; team < Wire.MaxTeams; team++)
         {
-            AlbedoColor = new Color(0.12f, 0.22f, 0.4f),
-            Metallic = 0.8f,
-            Roughness = 0.35f,
-            EmissionEnabled = true,
-            Emission = new Color(0.2f, 0.45f, 0.85f),
-            EmissionEnergyMultiplier = 1.0f,
-        };
-        _pigTeam1Mat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.4f, 0.14f, 0.12f),
-            Metallic = 0.8f,
-            Roughness = 0.35f,
-            EmissionEnabled = true,
-            Emission = new Color(0.85f, 0.25f, 0.2f),
-            EmissionEnergyMultiplier = 1.0f,
-        };
+            var color = StellarAllegiance.Ui.DesignTokens.Faction(team);
+            _teamMats[team] = new StandardMaterial3D { AlbedoColor = color.Darkened(0.1f) };
+            _pigTeamMats[team] = new StandardMaterial3D
+            {
+                AlbedoColor = color.Darkened(0.6f),
+                Metallic = 0.8f,
+                Roughness = 0.35f,
+                EmissionEnabled = true,
+                Emission = color.Darkened(0.2f),
+                EmissionEnergyMultiplier = 1.0f,
+            };
+        }
 
         _defs = GetNode<DefRegistry>("../DefRegistry");
         _starscape = GetNodeOrNull<Starscape>("../Starscape");
@@ -464,8 +460,7 @@ public partial class WorldRenderer
             _bases,
             _defs,
             TeamState, // station hull research → each base's full health
-            _team0Mat,
-            _team1Mat,
+            _teamMats,
             _collisionWorld,
             _clip,
             _sectorView,
@@ -488,7 +483,7 @@ public partial class WorldRenderer
             _ships,
             _defs,
             TeamState, // attribute vector → per-ship shield / energy maxima + the predictor's gate
-            (team, pig) => pig ? (team == 0 ? _pigTeam0Mat : _pigTeam1Mat) : (team == 0 ? _team0Mat : _team1Mat),
+            (team, pig) => (pig ? _pigTeamMats : _teamMats)[Math.Min((int)team, Wire.MaxTeams - 1)],
             _sectorView,
             _player,
             _collisionWorld,

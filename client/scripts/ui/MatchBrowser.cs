@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Lobby;
 
 namespace StellarAllegiance.Ui;
@@ -66,7 +67,7 @@ public sealed partial class MatchBrowser : VBoxContainer
     // The columns' shares of the width.
     private static readonly float[] Shares = [26f, 24f, 22f, 12f, 16f];
     private const int CellGap = 10;
-    private const int MostNames = 14; // of one side, before "and 3 more"
+    private const int MostNames = 28; // of all sides together, before "and 3 more"
 
     private readonly Dictionary<string, BrowserGame> _games = [];
     private readonly Dictionary<string, GameRow> _rows = [];
@@ -98,8 +99,7 @@ public sealed partial class MatchBrowser : VBoxContainer
     private Label _trust = null!;
     private HFlowContainer _rules = null!;
     private StarChart _chart = null!;
-    private SidePilots _side0 = null!;
-    private SidePilots _side1 = null!;
+    private readonly SidePilots[] _sides = new SidePilots[Wire.MaxTeams];
     private Label _undecided = null!;
     private FlatButton _join = null!;
     private BrowserGame? _drawn;
@@ -277,12 +277,11 @@ public sealed partial class MatchBrowser : VBoxContainer
         side.AddChild(map);
         _chart = map.Chart;
 
-        var sides = new HBoxContainer();
-        sides.AddThemeConstantOverride("separation", 40);
-        _side0 = new SidePilots(0);
-        _side1 = new SidePilots(1);
-        sides.AddChild(_side0);
-        sides.AddChild(_side1);
+        var sides = new GridContainer { Columns = 2 };
+        sides.AddThemeConstantOverride("h_separation", 40);
+        sides.AddThemeConstantOverride("v_separation", 10);
+        for (int i = 0; i < _sides.Length; i++)
+            sides.AddChild(_sides[i] = new SidePilots(i));
         side.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         side.AddChild(sides);
         _undecided = Centered(UiKit.TextStyle.Label);
@@ -505,8 +504,13 @@ public sealed partial class MatchBrowser : VBoxContainer
         _trust.Visible = !game.Verified;
         ShowRules(game);
         _chart.SetMap(game.Chart);
-        _side0.Show(game);
-        _side1.Show(game);
+        int count = Math.Clamp(game.Game?.Teams?.Length ?? 0, 2, _sides.Length);
+        for (int i = 0; i < _sides.Length; i++)
+        {
+            _sides[i].Visible = i < count;
+            if (i < count)
+                _sides[i].Show(game, count);
+        }
         string undecided = string.Join(", ", game.Pilots.Where(p => p.Team < 0).Select(p => p.Name));
         _undecided.Text = undecided.Length > 0 ? $"Choosing a side: {undecided}" : "";
         _undecided.Visible = undecided.Length > 0;
@@ -659,7 +663,7 @@ public sealed partial class MatchBrowser : VBoxContainer
             _team = team;
             SizeFlagsHorizontal = SizeFlags.ExpandFill;
             AddThemeConstantOverride("separation", 2);
-            bool right = team == 1;
+            bool right = team % 2 == 1;
 
             _title = UiKit.MakeLabel("", UiKit.TextStyle.Name, DesignTokens.FactionText(team));
             var head = new HBoxContainer
@@ -678,18 +682,19 @@ public sealed partial class MatchBrowser : VBoxContainer
             AddChild(_pilots);
         }
 
-        public void Show(BrowserGame game)
+        public void Show(BrowserGame game, int sides)
         {
             var here = game.Pilots.Where(p => p.Team == _team).ToList();
-            _title.Text = game.Game?.Teams is { Length: 2 } names ? names[_team] : Names[_team];
-            _count.Text = $"{here.Count} of {Math.Max(game.Max / 2, here.Count)}";
+            _title.Text = game.Game?.Teams is { } names && _team < names.Length ? names[_team] : Names[_team];
+            _count.Text = $"{here.Count} of {Math.Max(game.Max / sides, here.Count)}";
+            int most = MostNames / sides;
 
             foreach (var child in _pilots.GetChildren())
             {
                 _pilots.RemoveChild(child);
                 child.QueueFree();
             }
-            foreach (var pilot in here.Take(MostNames))
+            foreach (var pilot in here.Take(most))
             {
                 // Bright: in the fight, or ready for it.
                 bool set = game.Started ? pilot.Flying : pilot.Ready;
@@ -705,10 +710,8 @@ public sealed partial class MatchBrowser : VBoxContainer
                     : "In the lobby";
                 _pilots.AddChild(name);
             }
-            if (here.Count > MostNames)
-                _pilots.AddChild(
-                    UiKit.MakeLabel($"and {here.Count - MostNames} more", UiKit.TextStyle.Body, DesignTokens.Text2)
-                );
+            if (here.Count > most)
+                _pilots.AddChild(UiKit.MakeLabel($"and {here.Count - most} more", UiKit.TextStyle.Body, DesignTokens.Text2));
         }
     }
 }

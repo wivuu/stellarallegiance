@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Godot;
 using StellarAllegiance.Net;
@@ -258,12 +259,18 @@ public partial class Chat : Control
                 break;
             case "/score":
                 AddSystemLine(
-                    $"Score: {_net.TeamNameOf(0)} {_world.TeamState.Score(0)}, {_net.TeamNameOf(1)} {_world.TeamState.Score(1)}"
+                    "Score: "
+                        + string.Join(
+                            ", ",
+                            Enumerable
+                                .Range(0, _net.TeamCount)
+                                .Select(t => $"{_net.TeamNameOf((byte)t)} {_world.TeamState.Score((byte)t)}")
+                        )
                 );
                 break;
             case "/team":
                 AddSystemLine(
-                    _net.MyTeam is 0 or 1 ? $"You are with {_net.TeamNameOf(_net.MyTeam)}." : "You have no side yet."
+                    _net.MyTeam < _net.TeamCount ? $"You are with {_net.TeamNameOf(_net.MyTeam)}." : "You have no side yet."
                 );
                 break;
             case "/server":

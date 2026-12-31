@@ -685,6 +685,9 @@ public partial class Hud : CanvasLayer
         // …and a commander or the host may have taken them off their side while they sat in the hangar.
         if (_sided && _net.MyTeam == GameNetClient.NoTeam)
             DeployRequested = false;
+        // …and a side that is out launches nothing any more: its pilots watch from the lobby, or join another side there.
+        if (!flying && !_world.Ships.DeathCamActive && _world.IsSideOut(_net.MyTeam))
+            DeployRequested = false;
         _sided = _net.MyTeam != GameNetClient.NoTeam;
         // The hangar IS the ship-select screen. While in an active match with no ship and deploy
         // requested (first spawn, respawn after dock/death): open it if it isn't up, and promote a

@@ -10,6 +10,7 @@ public static class ListingGames
     const int MaxLinks = 128;
     const float MaxRadius = 100_000f;
     const float MaxPlace = 10f; // chart places run roughly -1..1
+    public const int MaxTeams = 6; // the most sides a map may have
 
     public static ListingGame? Clean(ListingGame? game)
     {
@@ -30,7 +31,7 @@ public static class ListingGames
                     Credits = Math.Clamp(rules.Credits, 0, 1_000_000),
                 }
                 : null,
-            game.Teams is { Length: 2 } teams
+            game.Teams is { Length: >= 2 and <= MaxTeams } teams
                 ? [.. teams.Select(t => InMemoryServerRegistry.CleanShortText(t, 32) ?? "?")]
                 : null
         );
@@ -46,7 +47,7 @@ public static class ListingGames
                 // Half a place is no place.
                 X = sector is { X: { } x, Y: not null } ? Number(x, -MaxPlace, MaxPlace) : null,
                 Y = sector is { X: not null, Y: { } y } ? Number(y, -MaxPlace, MaxPlace) : null,
-                Home = sector.Home is 0 or 1 ? sector.Home : null,
+                Home = sector.Home is >= 0 and < MaxTeams ? sector.Home : null,
                 Asteroids = Math.Clamp(sector.Asteroids, 0, 255),
                 Rocks = Math.Clamp(sector.Rocks, 0, 10_000),
                 Dust = Number(sector.Dust, 0f, 1f),

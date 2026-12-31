@@ -30,9 +30,18 @@ public static partial class WebArt
     public static string Versioned(HttpContext http, string path) =>
         http.RequestServices.GetRequiredService<IFileVersionProvider>().AddFileVersionToPath(http.Request.PathBase, path);
 
-    // Team 0 is blue and team 1 is red, as in the game.
+    // The sides in the colors the game gives them.
     public static (string Label, string Dot) Winner(int team) =>
-        team == 0 ? ("Blue won", "bg-side-blue") : ("Red won", "bg-side-red");
+        team switch
+        {
+            0 => ("Blue won", "bg-side-blue"),
+            1 => ("Red won", "bg-side-red"),
+            2 => ("Gold won", "bg-side-gold"),
+            3 => ("Violet won", "bg-side-violet"),
+            4 => ("Green won", "bg-side-green"),
+            5 => ("Pink won", "bg-side-pink"),
+            _ => ($"Side {team + 1} won", "bg-text-dim"),
+        };
 
     public static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n:N0} {many}";
 

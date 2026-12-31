@@ -76,6 +76,9 @@ public sealed class StepEvents
     public bool TeamStateChanged;
     public bool LoadoutsChanged;
 
+    // Sides that lost their last major station this step: announced to everyone.
+    public readonly List<byte> SidesOut = new();
+
     // Hangar crews: a captain advertised/retracted a crewable hull, a seat changed hands, a crew
     // launched or dissolved (Simulation.Crew.cs). Gates the per-team MsgCrew stream.
     public bool CrewChanged;
@@ -127,6 +130,7 @@ public sealed class StepEvents
         CarrierLandings.Clear();
         BasesChanged = false;
         MatchDecided = null;
+        SidesOut.Clear();
         Kills.Clear();
         TeamStateChanged = false;
         LoadoutsChanged = false;

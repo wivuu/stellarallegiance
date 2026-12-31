@@ -1372,6 +1372,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
 }
 
 CaptureTests.Run(manifest, worldPath, Check);
+SidesTests.Run(manifest, worldPath, Check);
 
 Console.WriteLine(failures == 0 ? "\nALL CONSTRUCTOR TESTS PASSED" : $"\n{failures} CONSTRUCTOR TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

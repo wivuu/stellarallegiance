@@ -58,7 +58,7 @@ public partial class Simulation
 
     private void ApplyResearchOp(int cid, byte team, byte op, ulong baseId, ushort devIndex, uint tick)
     {
-        if (Phase != PhaseActive)
+        if (!InPlay(team))
         {
             Events.ResearchNotices.Add((cid, "Research requires an active match."));
             return;

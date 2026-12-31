@@ -16,7 +16,7 @@ components**; never hardcode colors, fonts, or sizes inline.
 - **Regular weight, sentence case.** Size tells what matters, not capitals or bold. Whole words, plain ones: "Waiting
   for Lumen", not "AWAITING PILOTS".
 - **Color is a small mark.** Amber (`Warn`) needs the player, red (`Danger`) is harm or can't be undone, green (`Ok`)
-  is good news, blue and red are the teams. What is chosen, on, or filled is pale like the text.
+  is good news, blue, red, gold, violet, green and magenta are the teams. What is chosen, on, or filled is pale like the text.
 - **It must read as a game,** not as a website: no cards, no navigation bar, no side sheets. And nothing is loud.
 - **A 3D scene is only a backdrop,** dimmed enough for the text on it.
 - Every screen fits **1600×900**.
@@ -42,10 +42,11 @@ components**; never hardcode colors, fonts, or sizes inline.
 | `GaugeArmor` / `GaugeArmorLow` / `GaugeCritical` | `#86C9A2` / `#E3B871` / `#EE8B78` | armor; from 50% down; from 25% down (fuel at 25%, energy at 10% too) |
 | `GaugeShield` / `GaugeFuel` / `GaugeAmmo` / `GaugeEnergy` | `#74C5D6` / `#D9A06F` / `#B9D2E6` / `#ABA6E3` | one each; thrust shares fuel's |
 | `GaugeTrack` / `GaugeBlockOff` | `TextHi` at .28 / .20 | the empty part of a smooth gauge / of blocks |
-| `Faction0` / `Faction1` | blue `(.30,.55,1)` / red `(1,.40,.34)` | the teams' marks, blips and trails |
-| `FactionText0` / `FactionText1` | `#A9C6EC` / `#F0B0A1` | names in team color |
+| `Faction(0..5)` | blue `(.30,.55,1)`, red `(1,.40,.34)`, `#FFE140`, `#D68CFF`, `#9BE88A`, `#E03BAE` | the teams' marks, blips and trails |
+| `FactionText(0..5)` | `#A9C6EC`, `#F0B0A1`, `#F2E3A2`, `#DFC4F2`, `#C3E6B9`, `#EBA6D3` | names in team color |
 
-**Team identity is always `Faction` or `FactionText`,** and nothing else is blue or red like them.
+**Team identity is always `Faction` or `FactionText`,** and nothing else is colored like them. The six differ in
+lightness too, for the color-blind; the other two pairs in the settings bring their own four.
 
 ### Type (`UiFonts`, `UiKit.TextStyle`)
 
@@ -123,7 +124,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
   `InsetWell`, `LineDivider`.
 - **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout`, `TeamBar` (one figure of both sides over a
-  line shared out between them, with a mark where a side has won).
+  line shared out between them, with a mark where a side has won), `SidesTable` (a line of figures for each of more than two
+  sides; one that is out is dim).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Hangar** (`ShipLoadout`) — four pages on one frame, Q and E turn them. **Hangar:** the ships at the right (`ShipRow`, the
@@ -221,7 +223,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **During a match** (`MatchFeed`) — at the top right, only when something happens and only for a few seconds: a line for
   each pilot shot down, and the score with the clock when the score changes. Who shot us down is said under the gauge ring,
   and again in the match lobby where we land. The score is never up all the time (the user's choice).
-- **Pilots of the match** (`TeamPanel`, F6) — both sides' pilots with their figures, and what they fly and where as far as we
+- **Pilots of the match** (`TeamPanel`, F6) — every side's pilots with their figures, and what they fly and where as far as we
   can see it; wide, or small enough to fly beside. **State of the game** (`GameStatePanel`, `/`): how far each side is from
   winning. **Result** (`Scoreboard`): the finished match over the whole screen, reopened with F6 in the lobby.
 - **Command map** (`SectorOverview`, F3) — the sector on a pale grid, ships on stems in their side's color. `MapReadout` at
@@ -234,7 +236,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   game's star chart, rules and pilots on the right. The arrow keys move the choice, Enter joins, J joins the best one, C
   connects to an address.
 - **Match lobby** (`MatchLobby`) — a side on the left and on the right, each with its pilots; between them how the match
-  stands and what it waits for, the chart, and the server's rules, which are only shown. The picked pilot's actions show
+  stands and what it waits for, the chart, and the server's rules, which are only shown. More than two sides share the two
+  columns, by turns, each with its Join in the first line. The picked pilot's actions show
   under the list. The host steps through the maps with Q and E, or picks one in `MapDialog`. Something the server wants
   everybody to know (an update that is due) is a line of amber text under the chart's heading. While the lobby is up
   (`Lobby.Active`), the sector map and the marks over the view behind it don't draw.

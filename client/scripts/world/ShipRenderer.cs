@@ -200,6 +200,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     private const byte GoneClean = 1;
     public const byte GoneLostContact = 2;
     private const byte GoneMatchEnd = 3;
+    private const byte GoneSideOut = 4; // blown up with its whole side, and no pod
     private const float ContactFadeSec = 0.5f;
 
     // ---- IShipQuery + coordinator handshakes ----------------------------------------------------
@@ -1472,10 +1473,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 _bases.RememberDockedBase(node.GlobalPosition, row.SectorId, row.Team);
                 UserPrefs.SetLastShip((byte)row.Class);
             }
-            // Death-cam ONLY when the local POD is DESTROYED — the real death (spawn menu reopens). A local
+            // Death-cam ONLY when the local POD is DESTROYED, or our side is out — the real death (spawn menu reopens). A local
             // COMBAT ship's death instead ejects an escape pod the SAME tick (its OnShipInsert re-points
             // LocalShip), so skip the death-cam there and only fire it for the pod.
-            if (row.IsPod && !rescued)
+            if (reason == GoneSideOut || (row.IsPod && !rescued))
             {
                 // Hold the chase camera on the death point for a beat; the return to the home overview is
                 // deferred until the hold expires (see NeedsHomeReset), keeping the death sector on screen.

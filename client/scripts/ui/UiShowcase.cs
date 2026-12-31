@@ -116,6 +116,8 @@ public partial class UiShowcase : Control
                 OpenMaps(this);
             else if (openModal is "lobby" or "lobby-live")
                 OpenLobby(this, live: openModal == "lobby-live");
+            else if (openModal?.StartsWith("lobby-") == true && int.TryParse(openModal["lobby-".Length..], out int sides))
+                OpenLobby(this, live: sides > 3, Math.Clamp(sides, 2, Wire.MaxTeams));
             else if (openModal == "connect")
                 DirectConnectDialog.Open(this, (_, _) => { });
             else if (openModal?.StartsWith("sky") == true)
@@ -168,30 +170,28 @@ public partial class UiShowcase : Control
         swatches.AddThemeConstantOverride("h_separation", 12);
         swatches.AddThemeConstantOverride("v_separation", 12);
         foreach (
-            var (name, color) in new[]
-            {
-                ("Void", DesignTokens.Void),
-                ("PanelDeep", DesignTokens.PanelDeep),
-                ("Panel", DesignTokens.Panel),
-                ("Hover", DesignTokens.Hover),
-                ("Selected", DesignTokens.Selected),
-                ("TextHi", DesignTokens.TextHi),
-                ("TextIdle", DesignTokens.TextIdle),
-                ("Text2", DesignTokens.Text2),
-                ("TextDim", DesignTokens.TextDim),
-                ("Ok", DesignTokens.Ok),
-                ("Warn", DesignTokens.Warn),
-                ("Danger", DesignTokens.Danger),
-                ("Faction0", DesignTokens.Faction0),
-                ("Faction1", DesignTokens.Faction1),
-                ("FactionText0", DesignTokens.FactionText0),
-                ("FactionText1", DesignTokens.FactionText1),
-                ("GaugeArmor", DesignTokens.GaugeArmor),
-                ("GaugeShield", DesignTokens.GaugeShield),
-                ("GaugeFuel", DesignTokens.GaugeFuel),
-                ("GaugeAmmo", DesignTokens.GaugeAmmo),
-                ("GaugeEnergy", DesignTokens.GaugeEnergy),
-            }
+            var (name, color) in ((string, Color)[])
+                [
+                    ("Void", DesignTokens.Void),
+                    ("PanelDeep", DesignTokens.PanelDeep),
+                    ("Panel", DesignTokens.Panel),
+                    ("Hover", DesignTokens.Hover),
+                    ("Selected", DesignTokens.Selected),
+                    ("TextHi", DesignTokens.TextHi),
+                    ("TextIdle", DesignTokens.TextIdle),
+                    ("Text2", DesignTokens.Text2),
+                    ("TextDim", DesignTokens.TextDim),
+                    ("Ok", DesignTokens.Ok),
+                    ("Warn", DesignTokens.Warn),
+                    ("Danger", DesignTokens.Danger),
+                    .. Enumerable.Range(0, Wire.MaxTeams).Select(t => ($"Faction{t}", DesignTokens.Faction(t))),
+                    .. Enumerable.Range(0, Wire.MaxTeams).Select(t => ($"FactionText{t}", DesignTokens.FactionText(t))),
+                    ("GaugeArmor", DesignTokens.GaugeArmor),
+                    ("GaugeShield", DesignTokens.GaugeShield),
+                    ("GaugeFuel", DesignTokens.GaugeFuel),
+                    ("GaugeAmmo", DesignTokens.GaugeAmmo),
+                    ("GaugeEnergy", DesignTokens.GaugeEnergy),
+                ]
         )
         {
             var cell = new VBoxContainer();
@@ -931,6 +931,8 @@ public partial class UiShowcase : Control
         row.AddChild(UiKit.MakeButton("Open Find a match", () => OpenBrowser(parent)));
         row.AddChild(UiKit.MakeButton("Open match lobby", () => OpenLobby(parent, live: false)));
         row.AddChild(UiKit.MakeButton("Open match lobby, live", () => OpenLobby(parent, live: true)));
+        row.AddChild(UiKit.MakeButton("Three sides", () => OpenLobby(parent, live: false, 3)));
+        row.AddChild(UiKit.MakeButton("Six sides, live", () => OpenLobby(parent, live: true, 6)));
         row.AddChild(UiKit.MakeButton("Open maps", () => OpenMaps(parent)));
         row.AddChild(UiKit.MakeButton("Open direct connect", () => DirectConnectDialog.Open(parent, (_, _) => { })));
         s.AddChild(row);
@@ -948,7 +950,17 @@ public partial class UiShowcase : Control
             _ => { }
         );
 
-    private static void OpenLobby(Node context, bool live)
+    private static readonly string[] SideNames =
+    [
+        "Iron Coil",
+        "Ash Syndicate",
+        "Gilded Meridian",
+        "Violet Choir",
+        "Verdant League",
+        "Rose Concord",
+    ];
+
+    private static void OpenLobby(Node context, bool live, int sides = 2)
     {
         var screen = new Control { MouseFilter = MouseFilterEnum.Stop };
         ModalHost.Ensure(context).AddChild(screen);
@@ -965,9 +977,14 @@ public partial class UiShowcase : Control
                 Phase = live ? MatchPhase.Active : MatchPhase.Lobby,
                 Seconds = live ? 24 * 60 + 18 : null,
                 StartsIn = live ? null : 4,
-                Scores = [1240, -25],
+                Teams = SideNames[..sides],
+                Scores = new[] { 1240, -25, 860, 0, 415, 90 }[..sides],
+                Out = sides > 3 ? [3] : [],
                 Pilots =
                 [
+                    .. Enumerable
+                        .Range(0, sides > 2 ? 16 : 0)
+                        .Select(i => Pilot(20 + i, $"Pilot {i}", i % sides, 30 + i, 900 - i * 40, ready: i % 3 != 0)),
                     Pilot(1, "Pike", 0, 21, 3688, ready: true, commander: true),
                     Pilot(2, "Quill", 1, 29, 3702, ready: true, commander: true),
                     Pilot(3, "Lumen", 0, 48, 2530, ready: true),
@@ -1194,6 +1211,7 @@ public partial class UiShowcase : Control
             Game("Dry Dock", "Vesper Crown", 0, 16, 22),
             Game("Cold Harbor", "Kestrel Cross", 8, 16, 34),
             Game("Rookie Yard", "Brimstone Gambit", 8, 12, 41, minutes: 7),
+            Game("Free for All", "Six Thrones", 22, 32, 52, minutes: 12, sides: 6),
             Game("Long Watch", "Vesper Crown", 16, 16, 63, minutes: 118),
             Game("Squad Practice", "Serpent's Reach", 3, 10, 88, locked: true),
             Game("The very long name of somebody's own server", "Far Lantern", 4, 16, 146),
@@ -1212,7 +1230,8 @@ public partial class UiShowcase : Control
             int? ping,
             int minutes = -1,
             bool locked = false,
-            bool verified = true
+            bool verified = true,
+            int sides = 2
         ) =>
             new(
                 name,
@@ -1225,7 +1244,8 @@ public partial class UiShowcase : Control
                     : new ListingGame(
                         map,
                         StartedAt: minutes >= 0 ? began.AddMinutes(-minutes) : null,
-                        Rules: new ListingRules("Conquest", 10_000, true, minutes > 20)
+                        Rules: new ListingRules("Conquest", 10_000, true, minutes > 20),
+                        Teams: SideNames[..sides]
                     ),
                 map.Length == 0 ? null : SampleMap(),
                 ping,
@@ -1237,7 +1257,7 @@ public partial class UiShowcase : Control
                         .Range(0, pilots)
                         .Select(i => new BrowserPilot(
                             i < names.Length ? names[i] : $"Pilot {i}",
-                            i == 4 ? -1 : i % 2,
+                            i == 4 ? -1 : i % sides,
                             i % 3 != 0,
                             minutes >= 0 && i % 3 != 0
                         )),
@@ -1261,5 +1281,19 @@ public partial class UiShowcase : Control
             bar.CustomMinimumSize = new Vector2(380, bar.CustomMinimumSize.Y);
             s.AddChild(bar);
         }
+
+        s.AddChild(UiKit.MakeLabel("With more than two sides", UiKit.TextStyle.Label));
+        var table = new SidesTable("Bases", "Score", "Kills", "Lost", "Taken")
+        {
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+        };
+        table.Set([
+            .. SideNames.Select(
+                (name, i) =>
+                    new SidesTable.Side((byte)i, name, i == 3, [i == 3 ? 0 : 6 - i, 1240 - i * 233, 41 - i * 6, i, i % 3])
+            ),
+        ]);
+        table.CustomMinimumSize = new Vector2(400, table.CustomMinimumSize.Y);
+        s.AddChild(table);
     }
 }

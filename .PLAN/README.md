@@ -326,13 +326,9 @@ YAML pipeline.
   [`GLOSSARY.md` → *Team Attribute Vector*](../GLOSSARY.md). Left: Expansion's 16 and Tactical's 10, which are
   only content now (append them to `developments.yaml`) and wait for those two stations. Station Shield also
   needs *Station shields + repair*, as does the repair half of Station Hull.
-- ☐ **[L] Update plan to include multiple teams** — each map only supports a certain number of
-  teams, so this is a constraint that must be reflected in the plan. Plan should include a richer
-  'game lobby' (as opposed to server lobby) experience; allowing users to select or join teams before
-  the match starts. First person on a perspective team (and not on NOAT/not on a team) can configure
-  the number of teams (2-6 for now). *Concentrated behind `World.MaxSupportedTeams = 2` (a const with
-  a fail-fast validator), but it fans out into the lobby, the per-team fog streams, the PIG team loops
-  and the win condition — correctly an [L], not a const bump.*
+- ✅ **[L] More than two sides** (#145) — 2 to 6, decided by the map (`Tricorne` has three, `Six Thrones` six); a
+  side without a main base is out and the last one left wins. See [`GLOSSARY.md` → *Team*](../GLOSSARY.md). The rest of
+  #145 (limits on imbalance, win modes, match options) is open.
 - ☐ **[L] Factions** — distinct factions with unique ship classes, tech trees, and visual styles for
   asymmetric play (a faction dimension on YAML defs). *Faction rules ride the YAML pipeline; faction
   assets ride runtime asset streaming (deep backlog).*

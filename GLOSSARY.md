@@ -1370,7 +1370,7 @@ Server-side sim tuning authored in the standalone `server/Content/core/world.yam
   - `server/Content/WorldLoader.cs` — WorldDef DTOs + Load/Project override-or-stock resolve
   - `server/Sim/Simulation.Pig.cs` — InitPigTuning (seconds→ticks conversion)
 - **Related:** [[YAML Content Pipeline]], [[PigBrain]], [[WorldConfig]]
-- **Notes:** Durations authored in seconds, converted at TickHz; NumTeams stays compile-time (World.MaxSupportedTeams — engine limit, not a knob)
+- **Notes:** Durations authored in seconds, converted at TickHz; the most sides stays compile-time (`Wire.MaxTeams` — engine limit, not a knob)
 
 ### Def (Definition)
 Compiled gameplay constant: hull stats, weapon stats, tech gating, prices, etc. Streamed from server to clients via MsgDefs.
@@ -2105,10 +2105,11 @@ In-game social state: player roster, team assignment, ready status, faction sele
 - **Roster:** also carries each pilot's round trip (`Ping`, measured by the client), whether they are away, and their ladder points (join token claim). It is only resent for a clear change, at most every 2 s.
 - **Remove:** `RemovePilotMessage` (22) takes a pilot off their side, not off the server. The side's commander and the host may. `MakeCommanderMessage` (21) hands command over.
 - **Mute:** `client/scripts/ChatMutes.cs` hides a pilot's chat, on this client only and until the game closes.
-- **Notes:** Server-hosted; no external DB; team/ready state replicated to all clients. Protocol 39 (the salvage branch's one bump over master's 38): `MsgLobbyState` carries ONE row per team (`TeamRowRecord`: name + commander id) — the row count is the team count; the hub and `Lobby` read `TeamCount` (= `World.MaxSupportedTeams`) for every side gate, never a `0/1` literal, and the client exposes `TeamCount` / `TeamNameOf` / `CommanderIdOf`. Growing the sim past two teams needs no protocol change (the UI's two-column presentation is the remaining Stage-4 work).
+- **Notes:** Server-hosted; no external DB; team/ready state replicated to all clients. Protocol 39 (the salvage branch's one bump over master's 38): `MsgLobbyState` carries ONE row per team (`TeamRowRecord`: name + commander id) — the row count is the team count; the hub's `SideCount` is that of the map up next in the lobby and of the world during a match, and the client exposes `TeamCount` / `TeamNameOf` / `CommanderIdOf`. A pilot whose side the next map doesn't have is without one again.
 
 ### Team
-Player faction assignment: team 0 (Faction0, blue) or team 1 (Faction1, red).
+A side of the match, numbered from 0. The map's garrisons decide how many there are, 2 to `Wire.MaxTeams` (6). Each has a color, `DesignTokens.Faction(team)`: blue, red, gold, violet, green, magenta.
+- **Out:** a side that loses its last major station is out of the match (`Simulation.IsOut`, `Simulation.Stations.cs`): its ships and drones blow up without pods (`GoneSideOut`), nothing of it launches or gets built again, and what else it had standing stays. The others play on, and the last side left wins. The client reads it off `TeamState.MajorStations` (`WorldRenderer.IsSideOut`). Its pilots may join another side.
 - **Frequency:** Very common
 - **Key Files:**
   - `server/Net/Lobby.cs` — team assignment logic

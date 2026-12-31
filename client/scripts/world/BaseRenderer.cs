@@ -25,8 +25,7 @@ public sealed class BaseRenderer
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
     private readonly TeamStateStore _teamState;
-    private readonly StandardMaterial3D _team0Mat;
-    private readonly StandardMaterial3D _team1Mat;
+    private readonly StandardMaterial3D[] _teamMats;
     private readonly CollisionWorld _collisionWorld;
     private readonly ClipCache _clip;
     private readonly SectorView _sectors;
@@ -37,8 +36,7 @@ public sealed class BaseRenderer
         Node3D container,
         DefRegistry defs,
         TeamStateStore teamState,
-        StandardMaterial3D team0Mat,
-        StandardMaterial3D team1Mat,
+        StandardMaterial3D[] teamMats,
         CollisionWorld collisionWorld,
         ClipCache clip,
         SectorView sectors,
@@ -49,8 +47,7 @@ public sealed class BaseRenderer
         _container = container;
         _defs = defs;
         _teamState = teamState;
-        _team0Mat = team0Mat;
-        _team1Mat = team1Mat;
+        _teamMats = teamMats;
         _collisionWorld = collisionWorld;
         _clip = clip;
         _sectors = sectors;
@@ -210,13 +207,7 @@ public sealed class BaseRenderer
 
         // Procedural sphere + hardpoint markers + blinking nav beacons, all sized/placed from the
         // subscribed BaseDef. v37: the base type is streamed per-base (garrison 0, outpost 1).
-        var node = BaseModelLoader.Build(
-            _defs,
-            row.BaseTypeId,
-            row.Team,
-            row.Team == 0 ? _team0Mat : _team1Mat,
-            out Node3D? glbHull
-        );
+        var node = BaseModelLoader.Build(_defs, row.BaseTypeId, row.Team, _teamMats[row.Team], out Node3D? glbHull);
         node.Name = $"Base_{row.BaseId}";
         node.Position = new Vector3(row.PosX, row.PosY, row.PosZ);
         node.Quaternion = ShipMath.ToGodot(row.Rot).Normalized();
@@ -292,7 +283,7 @@ public sealed class BaseRenderer
         if (!_hulls.ContainsKey(baseId))
             foreach (var child in was.Node.GetChildren())
                 if (child is MeshInstance3D sphere)
-                    sphere.MaterialOverride = team == 0 ? _team0Mat : _team1Mat;
+                    sphere.MaterialOverride = _teamMats[team];
         UpdateDoors(baseId, team);
         _rehomePreLaunch(); // we may have lost, or won, the base our view waits at
         Log.Print($"[WorldRenderer] Base {baseId} captured: team {was.Team} -> {team}");

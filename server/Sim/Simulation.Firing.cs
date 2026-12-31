@@ -444,7 +444,14 @@ public sealed partial class Simulation
                     if (own && shot.Weapon.IsHealing)
                         RepairBase((int)shot.TargetId, shot.Damage, shot.Weapon);
                     else if (!own && !shot.Weapon.IsHealing)
-                        ApplyBaseDamage((int)shot.TargetId, shot.Damage, tick, shot.Weapon, shot.AttackerClientId);
+                        ApplyBaseDamage(
+                            (int)shot.TargetId,
+                            shot.Damage,
+                            tick,
+                            shot.Weapon,
+                            shot.Team,
+                            shot.AttackerClientId
+                        );
                     break;
                 case ShotHit.Ship when _ships.TryGetValue(shot.TargetId, out var s) && s.Alive:
                     if (shot.Weapon.IsHealing)

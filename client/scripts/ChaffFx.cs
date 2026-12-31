@@ -140,7 +140,12 @@ public partial class ChaffFx : Node3D
     // GLB-missing fallback so the two dispenser visuals don't duplicate the tint/material logic.
     public static MeshInstance3D FallbackPuff(byte team)
     {
-        Color tint = team == 0 ? new Color(0.8f, 0.95f, 1.25f) : new Color(1.25f, 0.9f, 0.8f);
+        Color tint = team switch
+        {
+            0 => new Color(0.8f, 0.95f, 1.25f),
+            1 => new Color(1.25f, 0.9f, 0.8f),
+            _ => StellarAllegiance.Ui.DesignTokens.FactionText(team) * 1.2f,
+        };
         return new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(PuffQuadSize, PuffQuadSize) },

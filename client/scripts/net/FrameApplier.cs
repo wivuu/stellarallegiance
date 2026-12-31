@@ -1140,7 +1140,7 @@ public sealed class FrameApplier
         // (covers a ship snapshot that arrived before its roster row, and respawns under a new id).
         _world.Ships.NetApplyPilotNames(list);
         // Tell the renderer which side WE picked so the pre-launch home-sector view / F3 peek frames
-        // our garrison (a fresh joiner is NoTeam → null until they pick BLUE/RED).
+        // our garrison (a fresh joiner is NoTeam → null until they pick a side).
         // A pick sends no new Welcome while fog is off, so MyTeam follows the roster too.
         byte? myTeam = null;
         foreach (var p in list)

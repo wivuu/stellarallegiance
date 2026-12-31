@@ -170,7 +170,7 @@ public sealed class InMemoryServerRegistry : IServerRegistry
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    // Roster caps: at most min(maxPlayers, 64) entries, names cleaned, team 0/1 or -1
+    // Roster caps: at most min(maxPlayers, 64) entries, names cleaned, a side or -1
     // for a pilot who has not picked a side yet.
     // PlayerId passes through untouched (the `with` copy below preserves it) — a Pilot's Player id
     // when they joined with a join token, null for an Anonymous Join (CONTEXT.md); the lobby has no
@@ -182,7 +182,13 @@ public sealed class InMemoryServerRegistry : IServerRegistry
             return null;
         var cap = Math.Min(maxPlayers > 0 ? maxPlayers : 64, 64);
         return roster
-            .Select(r => r with { Name = CleanShortText(r.Name, 24) ?? "?", Team = r.Team is 0 or 1 ? r.Team : -1 })
+            .Select(r =>
+                r with
+                {
+                    Name = CleanShortText(r.Name, 24) ?? "?",
+                    Team = r.Team is >= 0 and < ListingGames.MaxTeams ? r.Team : -1,
+                }
+            )
             .Take(cap)
             .ToArray();
     }

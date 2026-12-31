@@ -94,9 +94,12 @@ public sealed partial class Simulation
         return new Vec3(i % side - half, i / (side * side) - half, i / side % side - half) * plan.Spacing;
     }
 
+    // Two crowds whatever the map has, so that runs stay comparable.
+    private const int StressSides = 2;
+
     private ShipSim SpawnStressShip(int i, StressPlan plan, uint tick)
     {
-        byte team = (byte)(i % NumTeams);
+        byte team = (byte)(i % StressSides);
         byte cls = StressHulls[i % StressHulls.Length];
         Vec3 at = StressPlace(i, plan);
         // At the ship opposite, which is on the other side: the fire crosses the whole crowd.
@@ -179,9 +182,9 @@ public sealed partial class Simulation
             var pos = new Vec3(MathF.Cos(turn) * radius, 0f, MathF.Sin(turn) * radius);
             if (World.Bases.Any(b => b.SectorId == StressSector && (b.Pos - pos).Length() < clearance))
                 continue;
-            byte team = (byte)(built % NumTeams);
+            byte team = (byte)(built % StressSides);
             ulong id = World.CreateBase(team, types[built % types.Length], StressSector, pos);
-            for (byte viewer = 0; viewer < NumTeams; viewer++)
+            foreach (byte viewer in World.TeamStates.Keys)
                 RevealBaseToTeam(viewer, id);
             Events.BasesCreated.Add(id);
             _stressBases.Add(World.Bases.Count - 1);

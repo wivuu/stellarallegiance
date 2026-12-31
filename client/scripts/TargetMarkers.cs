@@ -47,8 +47,7 @@ public partial class TargetMarkers : Control
 
     // Team palette = the faction identity tokens (same colours as WorldRenderer's 3D ship/
     // base materials) so a marker reads as the SAME colour as the ship it points at.
-    private static Color Team0Color => DesignTokens.Faction0;
-    private static Color Team1Color => DesignTokens.Faction1;
+    private static Color TeamColor(byte team) => DesignTokens.Faction(team);
 
     // Warp gates are team-neutral landmarks.
     private static readonly Color AlephColor = DesignTokens.TextHi;
@@ -252,8 +251,6 @@ public partial class TargetMarkers : Control
         QueueRedraw();
         PerfBuckets.Add(PerfBuckets.MkProc, t0);
     }
-
-    private static Color TeamColor(byte team) => team == 0 ? Team0Color : Team1Color;
 
     // The focused/locked target's chrome (bracket, glyph, TARGET tag, lock ring) is drawn in a
     // brightened SHADE of the target's team color, so it reads as the SAME faction as the ship it

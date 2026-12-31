@@ -24,8 +24,7 @@ public sealed partial class Simulation
     private const byte PigKindRearm = 6; // guns dry: fly home to a friendly base and dock (TryRearm)
     private const byte PigKindRipcord = 7; // counting down to a jump (TryDroneRipcord)
 
-    // The number of teams the sim drives drones for — an ENGINE capability limit (win condition,
-    // lobby validation, World's garrison fail-fast), not a tuning knob, so it stays compile-time.
+    // Per-team storage covers the most sides a map may have; which of them play is World.TeamCount's to say.
     private const byte NumTeams = (byte)World.MaxSupportedTeams;
 
     // ---- PIG tuning — authored in world.yaml (`ai:`), resolved once in InitPigTuning ----
@@ -237,7 +236,7 @@ public sealed partial class Simulation
             return false;
         if (_clientInfo.Count > 0)
             return true;
-        for (byte team = 0; team < NumTeams; team++)
+        for (byte team = 0; team < World.TeamCount; team++)
             if (TeamHasPilot?.Invoke(team) == true)
                 return true;
         return false;
@@ -362,7 +361,7 @@ public sealed partial class Simulation
     {
         for (byte team = 0; team < NumTeams; team++)
         {
-            if (TeamBaseSector(team) is null)
+            if (IsOut(team) || TeamBaseSector(team) is null)
                 continue;
 
             // Squad waves cover the scout/fighter slots only; the bomber slot is tracked
@@ -655,7 +654,7 @@ public sealed partial class Simulation
                 continue;
             if (b.Team == me.Team)
                 ctx.MyBasePos = b.Pos;
-            else
+            else if (!IsOut(b.Team)) // what a beaten side left behind decides nothing
             {
                 float bd2 = (ctx.MyPos - b.Pos).LengthSquared();
                 if (bd2 < eb2)
@@ -909,7 +908,7 @@ public sealed partial class Simulation
         {
             foreach (var b in World.Bases)
             {
-                if (b.Team == ctx.Me.Team || !BaseIsAlive(b.Id))
+                if (b.Team == ctx.Me.Team || IsOut(b.Team) || !BaseIsAlive(b.Id))
                     continue;
                 if (AlephTo(ctx.Me.SectorId, b.SectorId) is World.Gate gate)
                 {
@@ -1320,7 +1319,7 @@ public sealed partial class Simulation
     private bool EnemyBaseExists(byte team)
     {
         foreach (var b in World.Bases)
-            if (b.Team != team && BaseIsAlive(b.Id))
+            if (b.Team != team && !IsOut(b.Team) && BaseIsAlive(b.Id))
                 return true;
         return false;
     }

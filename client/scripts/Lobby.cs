@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
@@ -81,15 +82,17 @@ public partial class Lobby : Control, ILobbyActions
         var host = _net.LobbyPlayers.FirstOrDefault(p => p.Id == _net.HostId);
         var notice = _net.ServerNotice;
         int team = _net.MyTeam;
+        byte[] teams = [.. Enumerable.Range(0, _net.TeamCount).Select(t => (byte)t)];
         return new LobbyInfo
         {
             Server = _cm.ServerDisplayName.Length > 0 ? _cm.ServerDisplayName : _cm.ServerAddress,
             Phase = _world.Phase,
-            Winner = _world.Winner ?? 0,
+            Winner = _world.Winner ?? Wire.NoTeam,
             Seconds = _net.MatchSeconds,
             StartsIn = _net.StartsInSeconds,
-            Teams = [_net.TeamNameOf(0), _net.TeamNameOf(1)],
-            Scores = [_world.TeamState.Score(0), _world.TeamState.Score(1)],
+            Teams = [.. teams.Select(_net.TeamNameOf)],
+            Scores = [.. teams.Select(_world.TeamState.Score)],
+            Out = [.. teams.Where(_world.IsSideOut).Select(t => (int)t)],
             Pilots = [.. _net.LobbyPlayers.OrderBy(p => p.Id).Select(PilotOf)],
             Map = playing ? _net.PlayedMap : map?.Name ?? "",
             Chart = map?.Layout,
@@ -98,7 +101,7 @@ public partial class Lobby : Control, ILobbyActions
             HostName = host.Name ?? "",
             // The server lets only the pilot who has been on the side longest rename it.
             MayRename =
-                team is 0 or 1
+                team < _net.TeamCount
                 && _net.LobbyPlayers.Where(p => p.Team == team).Select(p => p.Id).DefaultIfEmpty(-1).Min()
                     == _net.LocalClientId,
             Rules = Rules(map),
@@ -118,7 +121,7 @@ public partial class Lobby : Control, ILobbyActions
     private LobbyPilot PilotOf(LobbyPlayer p)
     {
         string name = string.IsNullOrEmpty(p.Name) ? $"Pilot{p.Id}" : p.Name;
-        bool sided = p.Team is 0 or 1;
+        bool sided = p.Team < _net.TeamCount;
         var score = _world.MatchStats.For(p.Id) is { } s ? new PilotScore(s.Kills, s.Deaths, s.Ejects, s.Points) : null;
         return new LobbyPilot(
             p.Id,
@@ -153,9 +156,16 @@ public partial class Lobby : Control, ILobbyActions
         ];
         if (map is not null)
         {
-            int blue = map.Layout.Sectors.Count(s => s.HomeTeam == 0),
-                red = map.Layout.Sectors.Count(s => s.HomeTeam == 1);
-            list.Add(("Garrisons", blue == red ? $"{blue} each" : $"{blue} against {red}"));
+            int[] homes =
+            [
+                .. map
+                    .Layout.Sectors.Select(s => s.HomeTeam)
+                    .OfType<int>()
+                    .CountBy(team => team)
+                    .OrderBy(h => h.Key)
+                    .Select(h => h.Value),
+            ];
+            list.Add(("Garrisons", homes.Distinct().Count() == 1 ? $"{homes[0]} each" : string.Join(" against ", homes)));
             list.Add(("Sectors", map.Layout.Sectors.Count.ToString(CultureInfo.InvariantCulture)));
         }
         return list;
@@ -197,11 +207,12 @@ public partial class Lobby : Control, ILobbyActions
 
     // ---- what the pilot does -----------------------------------------------------------------------------------------
 
-    void ILobbyActions.PickTeam(int team) => _net.SetTeam(team is 0 or 1 ? (byte)team : GameNetClient.NoTeam);
+    void ILobbyActions.PickTeam(int team) =>
+        _net.SetTeam(team >= 0 && team < _net.TeamCount ? (byte)team : GameNetClient.NoTeam);
 
     void ILobbyActions.Launch()
     {
-        if (_net.MyTeam is not (0 or 1))
+        if (_net.MyTeam >= _net.TeamCount || _world.IsSideOut(_net.MyTeam))
             return;
         var hud = GetParent<Hud>();
         switch (_world.Phase)
@@ -290,7 +301,7 @@ public partial class Lobby : Control, ILobbyActions
             phase == MatchPhase.Active
             && _prevPhase != MatchPhase.Active
             && !_world.RolledOver
-            && _net.LobbyPlayers.Any(p => p.Id == _net.LocalClientId && p.Team is 0 or 1)
+            && _net.LobbyPlayers.Any(p => p.Id == _net.LocalClientId && p.Team < _net.TeamCount)
         )
             GetParent<Hud>()?.RequestDeploy();
         if (phase != _prevPhase)

@@ -5,7 +5,7 @@ namespace SimServer.Content;
 
 // One garrison (base) marker on a map thumbnail: only which team owns it — the sector-local
 // position is intentionally omitted (randomized per match, kept secret; the preview highlights the
-// whole sector by team). Team 0/1 today; 0xFF is reserved for a future neutral garrison (none yet).
+// whole sector by team). 0xFF is reserved for a future neutral garrison (none yet).
 public sealed record MapCatalogBase(byte Team);
 
 // One sector on a map's star chart: its id, radius, display name, garrison markers, and optional 2D
@@ -46,7 +46,11 @@ public sealed record MapCatalogEntry(
     int GarrisonCount,
     IReadOnlyList<MapCatalogSector> Sectors,
     IReadOnlyList<MapCatalogLink> Links
-);
+)
+{
+    // How many sides play on this map (World numbers them without a gap).
+    public int TeamCount { get; } = Sectors.SelectMany(s => s.Bases).Select(b => b.Team + 1).DefaultIfEmpty(0).Max();
+}
 
 // Projects the server's available maps into the client-facing catalog. Most map metadata isn't
 // authored in the map YAML (only name + sector radii), so mode is read from an optional MapDef.Mode

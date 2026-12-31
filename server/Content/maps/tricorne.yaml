@@ -1,0 +1,225 @@
+# Tricorne: three sides, a home on each corner of a triangle. A clear sector lies halfway along each edge,
+# between two homes, so everybody has the same two neighbors at the same distance. The Bight in the middle
+# joins the three: the short way around a side that watches its own gates, and dusty enough to be missed there.
+# See brimstone-gambit.yaml for the full field reference on every key.
+name: Tricorne
+mode: Conquest
+
+sector-radius: 1600   # × the world sector-scale (2.25) = 3600 for the neutral sectors
+
+links:
+  - [0, 3]   # Cormorant ↔ Port Tack
+  - [1, 3]   # Bellwether ↔ Port Tack
+  - [1, 4]   # Bellwether ↔ Lee Shore
+  - [2, 4]   # Tansy ↔ Lee Shore
+  - [2, 5]   # Tansy ↔ Windward
+  - [0, 5]   # Cormorant ↔ Windward
+  - [3, 6]   # the three roads into the middle
+  - [4, 6]
+  - [5, 6]
+
+sectors:
+  - id: 0      # Cormorant: team 0's home; cold white light over a pale ice world
+    name: Cormorant
+    radius: 4200
+    map-pos: [0.00, -1.00]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 40
+        elevation: 16
+        color: [0.86, 0.92, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1700
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 11
+        color-a: [0.30, 0.48, 0.74]
+        color-b: [0.52, 0.62, 0.78]
+        intensity: 0.1
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: ice
+          style: pale
+          seed: 9
+          azimuth: 165
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 1      # Bellwether: team 1's home; low amber sun and straw-colored gas
+    name: Bellwether
+    radius: 4200
+    map-pos: [0.87, 0.50]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -60
+        elevation: 14
+        color: [1.00, 0.80, 0.54]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 2100
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 23
+        color-a: [0.60, 0.40, 0.18]
+        color-b: [0.44, 0.20, 0.32]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 5
+          azimuth: 70
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 2      # Tansy: team 2's home; a green world under a soft yellow sun
+    name: Tansy
+    radius: 4200
+    map-pos: [-0.87, 0.50]
+    garrison: { team: 2 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 170
+        elevation: 18
+        color: [0.98, 0.98, 0.80]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1500
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 31
+        color-a: [0.22, 0.50, 0.36]
+        color-b: [0.30, 0.38, 0.58]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: terran
+          style: temperate
+          seed: 12
+          azimuth: -65
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 3      # Port Tack: between Cormorant and Bellwether; clear and open
+    name: Port Tack
+    map-pos: [0.43, -0.25]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: 20
+        elevation: 34
+        color: [1.00, 0.93, 0.84]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 42
+        color-a: [0.62, 0.42, 0.36]
+        color-b: [0.34, 0.42, 0.62]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 4      # Lee Shore: between Bellwether and Tansy; clear and open
+    name: Lee Shore
+    map-pos: [0.00, 0.50]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: 140
+        elevation: 34
+        color: [1.00, 0.96, 0.78]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 57
+        color-a: [0.46, 0.56, 0.34]
+        color-b: [0.62, 0.48, 0.28]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 5      # Windward: between Tansy and Cormorant; clear and open
+    name: Windward
+    map-pos: [-0.43, -0.25]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.15 }
+    environment:
+      sun:
+        azimuth: -100
+        elevation: 34
+        color: [0.86, 0.96, 1.00]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 68
+        color-a: [0.28, 0.54, 0.54]
+        color-b: [0.36, 0.44, 0.70]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 6      # The Bight: the middle, one gate from every road; dust, close rocks and the best odds of uranium
+    name: The Bight
+    map-pos: [0.00, 0.00]
+    asteroids: field
+    asteroid-density: 1.2
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.3, uranium: 0.7 }
+    environment:
+      sun:
+        azimuth: 80
+        elevation: 10
+        color: [1.00, 0.72, 0.46]
+        energy: 2.7
+        ambient: 0.34
+        specular: 0.15
+        size: 2000
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 77
+        color-a: [0.44, 0.26, 0.16]
+        color-b: [0.20, 0.18, 0.30]
+        intensity: 0.07
+      planets:
+        - type: lava
+          style: embers
+          seed: 8
+          azimuth: -140
+          elevation: 5
+          distance: 7
+          radius: 1.2
+      dust:
+        amount: 0.5
+        opacity: 0.65
+        color: [0.30, 0.20, 0.13]
+      aleph: brown

@@ -43,9 +43,9 @@ public sealed class MatchStatsStore
         Points,
     }
 
-    // The "both sides" filter id, one past the two real teams — the post-match board's ALL PILOTS card.
+    // The filter id for every side, which no real team has — the post-match board's ALL PILOTS card.
     // Every aggregate below accepts it in place of a team byte.
-    public const byte AllTeams = 2;
+    public const byte AllTeams = byte.MaxValue;
 
     private readonly List<PilotStat> _pilots = new();
     private readonly Dictionary<int, int> _byClient = new(); // client id -> index into _pilots
@@ -97,7 +97,7 @@ public sealed class MatchStatsStore
 
     public int Captures(byte team) => _tallies.TryGetValue(team, out var t) ? t.Captures : 0;
 
-    // ---- aggregates (team, or AllTeams for both sides) ----------------------------------------
+    // ---- aggregates (team, or AllTeams for every side) ----------------------------------------
 
     public int PilotCount(byte team) => Sum(team, static _ => 1);
 

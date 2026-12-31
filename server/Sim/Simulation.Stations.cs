@@ -43,9 +43,16 @@ public sealed partial class Simulation
 
     private float ShieldOfBase(int i) => ShieldsEnabled ? World.BaseShield[i] : 0f;
 
-    // One hit on a station. attackerClientId is the pilot behind it (-1 = a PIG / nobody): damage that reaches the
+    // One hit on a station by attackerTeam. attackerClientId is the pilot behind it (-1 = a PIG / nobody): damage that reaches the
     // hull stamps base kill credit the way ApplyDamage stamps a ship's.
-    private void ApplyBaseDamage(int baseIndex, float damage, uint tick, WeaponDef by, int attackerClientId = -1)
+    private void ApplyBaseDamage(
+        int baseIndex,
+        float damage,
+        uint tick,
+        WeaponDef by,
+        byte attackerTeam,
+        int attackerClientId
+    )
     {
         if (World.BaseHealth[baseIndex] <= 0f || damage <= 0f)
             return; // a wreck
@@ -78,7 +85,7 @@ public sealed partial class Simulation
             return;
         World.BaseShield[baseIndex] = 0f;
         // Score the killing blow BEFORE the match can end: ScoreBaseKill guards on Phase == PhaseActive.
-        ScoreBaseKill(baseIndex, tick);
+        ScoreBaseKill(baseIndex, attackerTeam, tick);
         SettleMatch(baseIndex, World.Bases[baseIndex].Team, tick);
     }
 
@@ -258,17 +265,77 @@ public sealed partial class Simulation
 
     // ---- Winning -----------------------------------------------------------------------------------
 
+    // Sides that have lost their last major station: out for the rest of the match, whatever minor stations they
+    // still have. Nothing of theirs flies, launches or gets built any more (as in Allegiance).
+    private readonly bool[] _out = new bool[World.MaxSupportedTeams];
+
+    // Raised when a side goes out, which is mid-pass; the next Step takes its ships out of the world.
+    private bool _outTeardownPending;
+
+    public bool IsOut(byte team) => team < _out.Length && _out[team];
+
+    private bool InPlay(byte team) => Phase == PhaseActive && !IsOut(team);
+
     // Decide the match after a station was lost by `loser` (destroyed or captured), or raised (null). A side
-    // without a major station is out; in a conquest game a big enough share of all of them wins.
+    // without a major station is out, and the last side in wins; in a conquest game a big enough share of all
+    // major stations wins too.
     private void SettleMatch(int baseIndex, byte? loser, uint tick)
     {
-        Events.TeamStateChanged = true; // both sides see how many major stations each holds
+        Events.TeamStateChanged = true; // every side sees how many major stations each holds
         if (Phase != PhaseActive)
             return;
-        if (loser is byte team && MajorStationsOf(team) == 0)
-            EndMatch((byte)(team == 0 ? 1 : 0), baseIndex, conquest: false, tick);
-        else if (ConquestWinner() is byte winner)
+        if (loser is byte team && !IsOut(team) && MajorStationsOf(team) == 0)
+        {
+            _out[team] = true;
+            _outTeardownPending = true;
+            Events.SidesOut.Add(team);
+            byte[] left = [.. World.TeamStates.Keys.Where(t => !IsOut(t))];
+            if (left.Length <= 1)
+            {
+                EndMatch(left.Length == 1 ? left[0] : NoWinner, baseIndex, conquest: false, tick);
+                return;
+            }
+        }
+        if (ConquestWinner() is byte winner)
             EndMatch(winner, baseIndex, conquest: true, tick);
+    }
+
+    private void ResetSidesOut()
+    {
+        Array.Clear(_out);
+        _outTeardownPending = false;
+    }
+
+    // Everything a side that is out still had flying or in the works. Its stations, probes and mines stay.
+    private void SweepSidesOut()
+    {
+        if (!_outTeardownPending)
+            return;
+        _outTeardownPending = false;
+        foreach (var s in _order.Where(s => IsOut(s.Team)).ToArray())
+        {
+            _byClient.Remove(s.OwnerClientId);
+            RemoveShipNow(s, GoneSideOut);
+        }
+        foreach (int captain in _crewByCaptain.Where(c => IsOut(c.Value.Team)).Select(c => c.Key).ToArray())
+            DissolveCrewCaptainedBy(captain);
+        foreach (var slot in _pigs.Where(p => IsOut(p.Team)))
+        {
+            slot.Ship = null;
+            slot.State = PigState.Idle;
+            slot.TargetShipId = null;
+        }
+        _miners.RemoveAll(m => IsOut(m.Team));
+        _constructors.RemoveAll(c => IsOut(c.Team));
+        for (int i = 0; i < World.Bases.Count; i++)
+            if (IsOut(World.Bases[i].Team))
+            {
+                World.ResearchByBase[i].Active.Clear();
+                World.ResearchByBase[i].OnDeck = null;
+            }
+        Events.ResearchChanged = true;
+        Events.ConstructorChanged = true;
+        Events.TeamStateChanged = true;
     }
 
     private byte? ConquestWinner()
@@ -284,8 +351,11 @@ public sealed partial class Simulation
                 all++;
                 held[World.Bases[i].Team]++;
             }
-        int winner = Array.FindIndex(held, n => n > 0 && n * 100 >= goal * all);
-        return winner < 0 ? null : (byte)winner;
+        // Several sides can reach a goal of half or less at once: the largest share wins, and a tie plays on.
+        int most = held.Max();
+        if (most == 0 || most * 100 < goal * all || held.Count(n => n == most) > 1)
+            return null;
+        return (byte)Array.IndexOf(held, most);
     }
 
     private void EndMatch(byte winner, int decidedBy, bool conquest, uint tick)

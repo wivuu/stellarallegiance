@@ -405,6 +405,7 @@ MatchResultInfo BuildMatchResult(string endReason) =>
         sim.Winner,
         endReason,
         sim.MatchStats,
+        sim.World.TeamCount,
         sim.GarrisonsDestroyed,
         sim.OutpostsDestroyed,
         hub.PilotIdentitySnapshot(),

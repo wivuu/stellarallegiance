@@ -50,35 +50,53 @@ public static class DesignTokens
 
     // ---- Teams ---------------------------------------------------------------
     // Marks, blips and trails. Names use the paler FactionText, which reads as text.
-    // Blue and red unless the player picked other ones (settings, HUD): for the marks out there, and lighter for names.
-    private static (Color Mark0, Color Mark1, Color Text0, Color Text1) _sides = Sides(UserPrefs.TeamColors);
+    // The first two are blue and red unless the player picked other ones (settings, HUD). The rest differ in lightness as
+    // well as hue, for the color-blind. Marks for what is out there, and lighter ones for names.
+    private static (Color Mark, Color Text)[] _sides = Sides(UserPrefs.TeamColors);
 
-    public static Color Faction0 => _sides.Mark0;
-    public static Color Faction1 => _sides.Mark1;
-    public static Color FactionText0 => _sides.Text0;
-    public static Color FactionText1 => _sides.Text1;
+    public static Color Faction0 => Faction(0);
+    public static Color Faction1 => Faction(1);
+    public static Color FactionText0 => FactionText(0);
+    public static Color FactionText1 => FactionText(1);
 
-    public static Color Faction(int team) => team == 0 ? Faction0 : Faction1;
+    public static Color Faction(int team) => team >= 0 && team < _sides.Length ? _sides[team].Mark : Text2;
 
-    public static Color FactionText(int team) => team == 0 ? FactionText0 : FactionText1;
+    public static Color FactionText(int team) => team >= 0 && team < _sides.Length ? _sides[team].Text : Text2;
 
     public static void UseTeamColors(UserPrefs.TeamColorPair pair) => _sides = Sides(pair);
 
-    private static (Color, Color, Color, Color) Sides(UserPrefs.TeamColorPair pair)
+    private static (Color Mark, Color Text)[] Sides(UserPrefs.TeamColorPair pair)
     {
-        var blue = new Color(0.30f, 0.55f, 1.00f);
-        var paleBlue = Color.FromHtml("A9C6EC");
+        var blue = (new Color(0.30f, 0.55f, 1.00f), Color.FromHtml("A9C6EC"));
+        var red = (new Color(1.00f, 0.40f, 0.34f), Color.FromHtml("F0B0A1"));
+        var gold = Side("FFE140", "F2E3A2");
+        var violet = Side("D68CFF", "DFC4F2");
+        var green = Side("9BE88A", "C3E6B9");
+        var magenta = Side("E03BAE", "EBA6D3");
         return pair switch
         {
-            UserPrefs.TeamColorPair.BlueOrange => (blue, new Color(1.00f, 0.58f, 0.16f), paleBlue, Color.FromHtml("F2BE8C")),
-            UserPrefs.TeamColorPair.TealPink => (
-                new Color(0.22f, 0.80f, 0.68f),
-                new Color(1.00f, 0.42f, 0.74f),
-                Color.FromHtml("98DCCD"),
-                Color.FromHtml("EFAFD2")
-            ),
-            _ => (blue, new Color(1.00f, 0.40f, 0.34f), paleBlue, Color.FromHtml("F0B0A1")),
+            UserPrefs.TeamColorPair.BlueOrange =>
+            [
+                blue,
+                (new Color(1.00f, 0.58f, 0.16f), Color.FromHtml("F2BE8C")),
+                Side("FFF799", "F5F0C4"),
+                violet,
+                Side("5FA64C", "AFD4A5"),
+                magenta,
+            ],
+            UserPrefs.TeamColorPair.TealPink =>
+            [
+                (new Color(0.22f, 0.80f, 0.68f), Color.FromHtml("98DCCD")),
+                (new Color(1.00f, 0.42f, 0.74f), Color.FromHtml("EFAFD2")),
+                Side("FFDC99", "F5E4C3"),
+                Side("3F7DFF", "A3BFF0"),
+                Side("7DF040", "BDE8A2"),
+                Side("E0482D", "EBA595"),
+            ],
+            _ => [blue, red, gold, violet, green, magenta],
         };
+
+        static (Color, Color) Side(string mark, string text) => (Color.FromHtml(mark), Color.FromHtml(text));
     }
 
     // ---- Type scale (px), of the menus. HudDraw has the flight HUD's ----------
