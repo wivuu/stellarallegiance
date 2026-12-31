@@ -11,7 +11,7 @@
 # window exits: a private sim server on its own port, a small CAPTAIN client that launches the bomber
 # and sits still (--turret-test=captain), and YOUR client, which claims station T1 and hands you the
 # mouse (--turret-test=gunner|auto). The server runs a throwaway copy of the stock content with the
-# bomber pre-unlocked (faction `base-techs: [bomber]`), skipping the 120 s research.
+# bomber pre-unlocked (added to each faction's `base-techs`), skipping the 120 s research.
 #
 # The on-screen readout / [turret-stats] log line (once a second while the mouse is captured):
 #   hand px/s · want °/s vs got °/s · limited % (frames the slew bucket scaled) · dropped ° ·
@@ -55,8 +55,14 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 Copy-Item "$RepoRoot/server/Content/core" $Content -Recurse
 foreach ($f in Get-ChildItem "$Content/factions/*.yaml") {
     $text = Get-Content $f -Raw
-    if ($text -match '(?m)^base-techs:') {
-        Write-Warning "[turret-test] $($f.Name) already authors base-techs — not patched; the captain will research the bomber if it is locked (~120 s)"
+    if ($text -match '(?m)^base-techs:\s*\[([^\]]*)\]') {
+        # Added to the techs the faction already starts with.
+        $techs = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if ($techs -notcontains 'bomber') { $techs += 'bomber' }
+        $text = $text -replace '(?m)^base-techs:\s*\[[^\]]*\]', "base-techs: [$($techs -join ', ')]"
+        Set-Content $f $text -NoNewline
+    } elseif ($text -match '(?m)^base-techs:') {
+        throw "$($f.Name): base-techs is not a one-line [list], so the bomber can't be unlocked"
     } else {
         Add-Content $f "`nbase-techs: [bomber]   # turret-test: skip the bomber research`n"
     }
