@@ -214,6 +214,7 @@ public static class Frames
                 DiscSize = sun.Size ?? -1f,
                 Bloom = sun.Bloom,
                 Specular = sun.Specular ?? -1f,
+                PlanetLight = sun.PlanetLight,
             };
         var neb = env?.Nebula;
         if (neb != null)

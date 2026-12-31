@@ -29,14 +29,19 @@ public partial class Sun : MeshInstance3D
     private readonly QuadMesh _quad = new();
     private SunGlare _glare = null!;
     private float _discRadius; // angular, in radians
-    private (Vector3 Dir, float Cos)[] _planets = [];
+    private Starscape? _sky;
+    private SkyPlanet[] _skyPlanets = [];
+    private (Vector3 Dir, float Cos)[] _planets = []; // as the camera sees them now
+    private Vector3 _planetEye;
 
-    // Share of the disc that no planet covers. Both stand still in the sky, so it only changes with the sector.
+    // Share of the disc that no planet covers. It changes as the camera crosses the sector, because planets shift and the
+    // sun does not.
     public float PlanetsClear { get; private set; } = 1f;
 
     public override void _Ready()
     {
         _light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
+        _sky = GetNodeOrNull<Starscape>("../Starscape");
         Mesh = _quad;
         MaterialOverride = _mat;
         CastShadow = ShadowCastingSetting.Off;
@@ -54,13 +59,27 @@ public partial class Sun : MeshInstance3D
             return;
         float disc = size * DiscFraction;
         _quad.Size = new Vector2(disc, disc);
-        _glare.DiscRadius = _discRadius = disc * 0.5f / Distance;
+        _glare.DiscRadius = _discRadius = RadiusOf(size);
     }
+
+    // Angular radius of the disc of a sun of this `sun.size`, in radians.
+    public static float RadiusOf(float size) => size * DiscFraction * 0.5f / Distance;
 
     // The planets of the sector's sky. Call before RefreshFromLight.
     public void SetPlanets(SkyPlanet[] planets)
     {
-        _planets = System.Array.ConvertAll(planets, p => (p.Dir, Mathf.Sqrt(1f - p.Closeness * p.Closeness)));
+        _skyPlanets = planets;
+        PlacePlanets();
+    }
+
+    private void PlacePlanets()
+    {
+        _planetEye = _sky?.PlanetEye ?? Vector3.Zero;
+        _planets = System.Array.ConvertAll(_skyPlanets, p =>
+        {
+            var seen = p.SeenFrom(_planetEye);
+            return (seen.Dir, Mathf.Sqrt(Mathf.Max(1f - seen.Closeness * seen.Closeness, 0f)));
+        });
         var discs = new Vector4[Planets.MaxPerSector];
         for (int i = 0; i < discs.Length; i++)
             discs[i] = i < _planets.Length ? With(_planets[i].Dir, _planets[i].Cos) : new Vector4(0f, 0f, 0f, 2f);
@@ -69,20 +88,26 @@ public partial class Sun : MeshInstance3D
         static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
     }
 
-    private float MeasurePlanetsClear()
+    // Also finds the middle of what they leave of the disc, where its glare comes from.
+    private void MeasurePlanetsClear()
     {
         const int Points = 64;
         var side = SkyDirection.Cross(Mathf.Abs(SkyDirection.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
         var up = side.Cross(SkyDirection);
-        int clear = 0;
+        var sum = Vector3.Zero;
+        float clear = 0f;
         for (int i = 0; i < Points; i++) // on a spiral, evenly spread over the disc
         {
             float reach = _discRadius * Mathf.Sqrt((i + 0.5f) / Points);
             var at = (SkyDirection + (side * Mathf.Cos(i * 2.39996f) + up * Mathf.Sin(i * 2.39996f)) * reach).Normalized();
-            if (!System.Array.Exists(_planets, p => at.Dot(p.Dir) > p.Cos))
-                clear++;
+            float left = 1f;
+            foreach (var (dir, cos) in _planets) // a soft edge, so that the share does not change in steps
+                left *= Mathf.Clamp(0.5f + (at.AngleTo(dir) - Mathf.Acos(cos)) / (0.25f * _discRadius), 0f, 1f);
+            clear += left;
+            sum += at * left;
         }
-        return clear / (float)Points;
+        _glare.PlanetsClear = PlanetsClear = clear / Points;
+        _glare.ClearDirection = clear > 0f ? sum.Normalized() : SkyDirection;
     }
 
     // The dust between the camera and the sky, null for none.
@@ -102,7 +127,7 @@ public partial class Sun : MeshInstance3D
         var tint = TintFor(_light.LightColor);
         _mat.SetShaderParameter("tint", tint);
         _glare.SetLight(tint, _light.LightEnergy);
-        _glare.PlanetsClear = PlanetsClear = MeasurePlanetsClear();
+        MeasurePlanetsClear();
     }
 
     // The light's hue at full brightness, deepened so that it survives being blown out by the glare.
@@ -120,6 +145,11 @@ public partial class Sun : MeshInstance3D
         if (GetViewport().GetCamera3D() is not { } cam)
             return;
         GlobalPosition = cam.GlobalPosition + SkyDirection * Distance;
+        if (_skyPlanets.Length > 0 && _sky != null && _sky.PlanetEye != _planetEye)
+        {
+            PlacePlanets();
+            MeasurePlanetsClear();
+        }
         _glare.Track(cam, (float)delta);
         // A gate's wall lets a twentieth through, and a twentieth of the disc is still white.
         _mat.SetShaderParameter(EnergyParam, DiscEnergy * _glare.GatesClear);

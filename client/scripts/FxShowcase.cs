@@ -38,11 +38,13 @@ using StellarAllegiance.Shared;
 //                        --fx-planet-radius=1 --fx-planet-a=r,g,b --fx-planet-b=r,g,b --fx-planet-air=0..1
 //                        --fx-planet-rings=tilt --fx-planet-ring-color=r,g,b; --fx-view=planet looks at it
 //                        --fx-height=0 (units above the sector's plane, for rings around the camera)
+//                        --fx-eye=x,y,z (where the camera is in a sector of radius 1000: planets shift with it)
 //                        --fx-moon=toward,aside,radius adds a moon, in the planet's radii: how far toward the sun it
 //                        stands (its shadow falls on the planet), how far to the side, its size. Prints it as map keys.
 //   --fx=sun             no blast: look at the sun, with the sky options above and a map's `sun:` keys as options:
 //                        --fx-sun-energy=1.3 --fx-sun-size=900 --fx-rays=0 --fx-ambient=0.25 --fx-bloom=1
 //                        --fx-specular=0.3 --fx-aim=x,y (degrees the view points away from the sun)
+//                        --fx-planet-light=0 (how much its planets add to the ambient light; 1 = natural)
 //                        --fx-eclipse=x,y (put a rock in front, that many degrees off the sun)
 //   --fx=dust            no blast: a stock dusty sector with its rocks, --fx-map=verge|aerie
 //                        --fx-view=sun|side|away|over|rim --fx-speed=0 (camera speed, forward)
@@ -647,6 +649,7 @@ public partial class FxShowcase : Node3D
         env.SunEnergy = Number("--fx-sun-energy", -1f);
         env.SunSize = Number("--fx-sun-size", -1f);
         env.SunAmbient = Number("--fx-ambient", -1f);
+        env.PlanetLight = Number("--fx-planet-light", 0f);
         env.SunSpecular = Number("--fx-specular", -1f);
         env.Bloom = Number("--fx-bloom", 1f);
         env.GodRays = Number("--fx-rays", 0f);
@@ -782,21 +785,24 @@ public partial class FxShowcase : Node3D
             _ => main,
         };
         cam.Fov = 75f;
-        var at = Vector3.Up * Number("--fx-height", 0f);
+        var at = Eye();
         cam.LookAtFromPosition(at, at + dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
     }
+
+    private Vector3 Eye() =>
+        Numbers("--fx-eye") is [var x, var y, var z] ? new Vector3(x, y, z) : Vector3.Up * Number("--fx-height", 0f);
 
     // Look at the sun past a ship, optionally with a rock across it.
     private void FrameSun(Camera3D cam)
     {
         cam.Fov = 75f;
-        cam.LookAtFromPosition(Vector3.Zero, Sun.SkyDirection);
+        cam.LookAtFromPosition(Eye(), Eye() + Sun.SkyDirection);
         var toSun = cam.GlobalBasis;
         Vector3 Off(float x, float y) =>
             toSun
             * (new Basis(Vector3.Up, Mathf.DegToRad(-x)) * new Basis(Vector3.Right, Mathf.DegToRad(y)) * Vector3.Forward);
         if (Numbers("--fx-aim") is [var ax, var ay])
-            cam.LookAtFromPosition(Vector3.Zero, Off(ax, ay));
+            cam.LookAtFromPosition(Eye(), Eye() + Off(ax, ay));
         AddShip("ic_fighter", 5.5f, cam.GlobalTransform * new Vector3(-5f, -3.4f, -13f), 35f);
         AddShip("ic_bomber", 9.6f, cam.GlobalTransform * new Vector3(15f, -7f, -26f), -50f);
         if (Numbers("--fx-eclipse") is [var ex, var ey])

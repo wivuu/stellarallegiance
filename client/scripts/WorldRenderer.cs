@@ -130,6 +130,7 @@ public partial class WorldRenderer
     // Sector state + per-node visibility now live in SectorView, warp flags in WarpState. The coordinator
     // keeps thin forwarding members (_localSector, _warpSettling, InSector, SetNodeSector, …) so its
     // warp/ship/bolt/effect code reads them unchanged. _sectorView is built in _Ready (needs _fade + _warp).
+    private PlanetShade? _planetShade;
     private readonly WarpState _warp = new();
     private SectorView _sectorView = null!;
     private uint _localSector
@@ -479,6 +480,14 @@ public partial class WorldRenderer
             this
         );
         _environment = new EnvironmentRenderer(sectorEnv, _base, _rocks);
+        if (_starscape != null && GetNodeOrNull<DirectionalLight3D>("../DirectionalLight3D") is { } sun)
+            _planetShade = new PlanetShade(
+                sun,
+                _starscape,
+                _sectorView,
+                [_bases, _asteroids],
+                [_ships, _projectiles, _alephs, _effects, chaff, minefields]
+            );
         _shipRenderer = new ShipRenderer(
             _ships,
             _defs,
@@ -996,6 +1005,7 @@ public partial class WorldRenderer
         // visible surface sparks + sounds at its stored impact point before it frees).
         _bolts.CullTick();
         _shipRenderer.FreeWrecks();
+        _planetShade?.Tick(delta);
         PerfBuckets.Add(PerfBuckets.World, worldT0);
     }
 }

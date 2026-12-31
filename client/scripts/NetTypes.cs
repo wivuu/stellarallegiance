@@ -259,6 +259,7 @@ namespace StellarAllegiance.Net
             SunColorB;
         public float SunEnergy; // < 0 → default
         public float SunAmbient; // sector ambient/fill light energy; < 0 → client default
+        public float PlanetLight; // how much the planets add to it, in their color; 0 = nothing, 1 = natural
         public float SunSize; // visible disc world-space width; < 0 → client default (Sun.DefaultSize)
         public float Bloom = 1f; // multiplier on the scene's authored glow intensity
         public float SunSpecular = -1f; // strength of the sun's highlights; < 0 → client default

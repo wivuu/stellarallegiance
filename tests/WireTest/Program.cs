@@ -116,7 +116,7 @@ var sizePins = new (string, int, int)[]
     ("RockStatic", RockStatic.Size, 51),
     ("AlephStatic", AlephStatic.Size, 28),
     ("DustCloudWire", DustCloudWire.Size, 20),
-    ("SunEnvWire", SunEnvWire.Size, 48),
+    ("SunEnvWire", SunEnvWire.Size, 52),
     ("HardpointDef", HardpointDef.Size, 43),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
@@ -2006,6 +2006,7 @@ var synthSector = new SectorStatic
             DiscSize = 900f,
             Bloom = 0.8f,
             Specular = 0.6f,
+            PlanetLight = 1.5f,
         },
         Nebula = new NebulaEnvWire
         {
@@ -3413,7 +3414,7 @@ static class Goldens
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
-        ["Welcome.sha"] = "612B4A771FDF596221FC297552749244CB7C4B7FB14AD040BB45248CCEBCA1BE",
+        ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
         ["Defs.sha"] = "A6AEB38A97BCD7C9AE1924903D71897E9C0582ED7E02C8852B8D5CEF4128D4AB",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
