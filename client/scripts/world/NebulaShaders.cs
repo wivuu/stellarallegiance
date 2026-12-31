@@ -310,7 +310,7 @@ public static class NebulaShaders
             				float r = 1.1 * px * (0.7 + 0.6 * hero[i].w);
             				color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
             			}
-            			color *= beside_planets(dir, sun_dir);
+            			color *= beside_planets(dir);
             			color = with_planets(color, dir, sun_dir, PLANET_LIGHT, HALF_RES_COLOR);
             			// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
             			// picture, and most of all close to it.

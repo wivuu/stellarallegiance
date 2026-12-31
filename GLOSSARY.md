@@ -579,9 +579,9 @@ settles everything a map leaves out from the seed (`Planets.Settle`) and streams
 see the same planet and the star chart knows its color. The client paints each planet ONCE, lit by its sector's
 sun, into a texture of its own, sized by how large it looks and by **Nebula detail**; the sky shader lays the
 pictures over stars and gas, so everything in the sector is in front of them. They don't rotate. A close gas
-giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A bright planet
-drowns the gas and stars beside it (`beside_planets`, strength `PlanetLayout.Glare`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their
-brightness follows the sun's `energy`.
+giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A planet drowns
+the gas and stars around it; its brightness times its apparent size decides how much and how far (`beside_planets`,
+`PlanetLayout.LightOf`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their brightness follows the sun's `energy`.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/Planets.cs` — types, limits, palettes, `Settle`; `server/Content/MapLoader.cs` — YAML and validation

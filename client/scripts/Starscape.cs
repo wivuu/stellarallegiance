@@ -491,6 +491,7 @@ public partial class Starscape : Node3D
         var up = new Vector4[Planets.MaxPerSector];
         var fwd = new Vector4[Planets.MaxPerSector];
         var pole = new Vector4[Planets.MaxPerSector];
+        var drowns = new Vector2[Planets.MaxPerSector];
         var storm = new Vector4[Planets.MaxPerSector * Storms];
         int around = -1;
         for (int i = 0; i < planets.Length; i++)
@@ -509,7 +510,8 @@ public partial class Starscape : Node3D
             right[i] = With(layout.Right, layout.Extent);
             up[i] = With(layout.Up, layout.Distance);
             fwd[i] = With(layout.Fwd, layout.Churn);
-            pole[i] = With(layout.Pole, layout.Glare);
+            pole[i] = With(layout.Pole, 0f);
+            drowns[i] = new Vector2(layout.Drowns, layout.DrownsWithin);
             Array.Copy(layout.Storm, 0, storm, i * Storms, Storms);
             mat.SetShaderParameter(PlanetTexture[i], planets[i].Texture);
         }
@@ -517,6 +519,7 @@ public partial class Starscape : Node3D
         mat.SetShaderParameter("planet_up", up);
         mat.SetShaderParameter("planet_fwd", fwd);
         mat.SetShaderParameter("planet_pole", pole);
+        mat.SetShaderParameter("planet_drowns", drowns);
         mat.SetShaderParameter("planet_storm", storm);
         mat.SetShaderParameter("ring_planet", around);
         mat.Shader = around < 0 ? _plainSky : _ringSky;

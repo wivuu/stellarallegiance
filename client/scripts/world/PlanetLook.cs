@@ -98,7 +98,8 @@ public sealed class PlanetLayout
     public readonly Vector4[] Storm = new Vector4[MaxStorms];
     public readonly float Churn; // 0..1 how much the storms move
 
-    public readonly float Glare; // 0..1 how much of the gas and stars beside it its light drowns
+    public readonly float Drowns; // 0..1 how much of the gas and stars beside it its light drowns
+    public readonly float DrownsWithin; // and how far around it, 1 = most of the view
 
     private ulong _state;
     private int _storms;
@@ -124,10 +125,10 @@ public sealed class PlanetLayout
         float reach = planet is { HasRings: true, RingsAround: false } ? Planets.RingReach : 1f + 0.14f * planet.Atmosphere;
         Extent = Mathf.Tan(Mathf.Asin(Mathf.Min(0.95f, reach / Distance)) * 0.5f) * 1.03f;
 
-        // A large, pale planet seen fully lit is the brightest thing in its part of the sky; a crescent hardly counts.
-        float lit = (1f - look.SunDir.Dot(Fwd)) * 0.5f * look.Sunlight;
-        float pale = Mathf.Lerp(0.6f, 1.2f, NebulaLayout.Linear(planet.ColorA).Length() * 0.7f);
-        Glare = 0.94f * Mathf.SmoothStep(0.04f, 0.55f, lit * pale) * Mathf.SmoothStep(0.02f, 0.14f, planet.Closeness);
+        // The light it sends the viewer decides how much of the sky it drowns, and how far around it.
+        float light = LightOf(look);
+        Drowns = 1f - Mathf.Exp(-60f * light);
+        DrownsWithin = Mathf.Min(Mathf.Pow(5f * light, 0.4f), 1.25f);
 
         if (planet.Type == PlanetType.Rocky && planet.Style == 1)
             AddStorms(1, look.SunDir, false, _ => 0.24f + 0.14f * (float)Next());
@@ -144,6 +145,29 @@ public sealed class PlanetLayout
             : 0.022f + 0.03f * (float)Next()
         );
     }
+
+    // Brightness times apparent size: about 0.2 for a cloudy planet 25 degrees wide in ordinary sunlight, 0.003 for a moon.
+    private static float LightOf(in PlanetLook look)
+    {
+        var planet = look.Planet;
+        // How much light its ground throws back on the whole, going by its colors. Close to what PlanetShaders paints.
+        float pale = Brightness(NebulaLayout.Linear(planet.ColorA).Lerp(NebulaLayout.Linear(planet.ColorB), 0.35f));
+        if (planet.Type == PlanetType.Terran)
+            pale = Mathf.Lerp(pale, 0.85f, 0.4f); // clouds and polar ice
+        float sunlight = Brightness(NebulaLayout.Linear(look.SunColor)) * look.Sunlight;
+
+        // A sphere's phases: 1 when full, a third at half, next to nothing as a crescent.
+        float phase = Mathf.Acos(Mathf.Clamp(-look.SunDir.Dot(planet.Dir), -1f, 1f));
+        float day = (Mathf.Sin(phase) + (Mathf.Pi - phase) * Mathf.Cos(phase)) / Mathf.Pi;
+
+        float size = planet.Closeness / 0.2f,
+            area = size * size;
+        if (planet is { HasRings: true, RingsAround: false })
+            area *= 1f + 1.5f * Mathf.Abs(Mathf.Sin(Mathf.DegToRad(planet.RingTilt)));
+        return Mathf.Max(pale * sunlight * day * area, 1e-6f); // rounding can take a planet right before the sun below 0
+    }
+
+    private static float Brightness(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
 
     private void AddStorms(int count, Vector3 sun, bool rings, Func<int, float> radiusOf)
     {

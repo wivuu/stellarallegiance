@@ -451,7 +451,8 @@ public static class PlanetShaders
         uniform vec4 planet_right[4];      // the picture's axes; w half its width on the projection plane
         uniform vec4 planet_up[4];         // w distance to the planet's middle, in its radii
         uniform vec4 planet_fwd[4];        // w how much its storms move
-        uniform vec4 planet_pole[4];       // w how much of the sky around it its light drowns
+        uniform vec4 planet_pole[4];
+        uniform vec2 planet_drowns[4];     // x how much of the sky around it its light drowns, y how far (1 = most of the view)
         uniform vec4 planet_storm[12];     // three per planet: direction from its middle, w angular radius (0 = none)
         uniform int ring_planet = -1;      // the one the viewer is so close to that its rings reach all around
         uniform vec4 ring_light;           // their color in full sunlight; w where they begin, in planet radii
@@ -504,16 +505,14 @@ public static class PlanetShaders
             	}
             	return planet_read(i, at);
             }
-            // Eyes set for a sunlit planet can't make out faint gas and stars next to it. What is left of them at `dir`:
-            // least close to the planet, and less on its day side.
-            float beside_planets(vec3 dir, vec3 sun) {
+            // Eyes set for a sunlit planet can't make out faint gas and stars. What is left of them at `dir`: nothing next to a
+            // large or bright planet, day side or night side, and more of it the farther away.
+            float beside_planets(vec3 dir) {
             	float left = 1.0;
             	for (int i = 0; i < planet_n; i++) {
-            		vec3 at = planet_fwd[i].xyz;
-            		float c = dot(dir, at), size = asin(1.0 / planet_up[i].w);
-            		float away = max(acos(clamp(c, -1.0, 1.0)) - size, 0.0) / (0.9 * size + 0.12);
-            		float side = dot(normalize(dir - at * c + 1e-5), normalize(sun - at * dot(sun, at) + 1e-5));
-            		left *= 1.0 - planet_pole[i].w * planet_fade * (0.86 + 0.14 * side) * exp(-0.55 * away * away);
+            		float size = asin(1.0 / planet_up[i].w);
+            		float away = acos(clamp(dot(dir, planet_fwd[i].xyz), -1.0, 1.0)) - size;
+            		left *= 1.0 - planet_drowns[i].x * planet_fade * (1.0 - smoothstep(0.4, 1.7, away / planet_drowns[i].y));
             	}
             	return left;
             }
