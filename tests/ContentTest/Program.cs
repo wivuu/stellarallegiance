@@ -654,23 +654,19 @@ Check(
     );
 }
 
-// Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
-// pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
-// weapon-id 5). Guns at the low indices, rack last. bomber's
-// 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations (PW Gat Gun 1 apiece).
+// Bomber: 3 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek pair) and the
+// anti-base torpedo rack (HP_Weapon_4, weapon-id 5). The chin pair (HP_Weapon_1/2) is unbound, so no
+// loadout slot. Its 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations.
 Check(
-    bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 5
-        && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 5
-        && bomber.Hardpoints[0].WeaponId == 0
-        && bomber.Hardpoints[1].WeaponId == 12
-        && bomber.Hardpoints[2].WeaponId == 12
-        && bomber.Hardpoints[3].WeaponId == 0
-        && bomber.Hardpoints[4].Kind == HardpointKind.Weapon
-        && bomber.Hardpoints[4].WeaponId == 5
-        && bomber.Hardpoints[2].OffX < 0f
-        && bomber.Hardpoints[3].OffX > 0f
+    bomber
+        .Hardpoints.Where(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon)
+        .Select(h => (h.Index, h.WeaponId))
+        .SequenceEqual([((byte)0, 0u), ((byte)3, 0u), ((byte)4, 5u)])
+        && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.Mount == WeaponMountKind.NonMountable) == 2
+        && bomber.Hardpoints[0].OffX < 0f
+        && bomber.Hardpoints[1].OffX > 0f
         && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Turret) == 2,
-    "merged bomber hardpoints (5 armed mounts: Gat + 2 AutoCan + Gat + torpedo rack; 2 turret stations)",
+    "merged bomber hardpoints (3 armed mounts: 2 Gat + torpedo rack; 2 chin mounts out of use; 2 turret stations)",
     $"bomber merged hardpoints wrong (weapons {bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon)}, ids [{string.Join(",", bomber.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).Select(h => h.WeaponId))}])"
 );
 
@@ -1536,16 +1532,7 @@ void HullEquipment(
         $"{name} equipment wrong (name {h.Name}, allowed [{EqList(h.AllowedEquipment)}], default [{EqList(h.DefaultEquipment)}], energy {h.MaxEnergy}/{h.EnergyRecharge}, ammo {h.MaxAmmo}, fuel {h.MaxFuel}, sigBias {h.SignatureBias})"
     );
 }
-HullEquipment(
-    0,
-    "Scout",
-    new ushort[] { 0, 1, 2, 16, 18, 19, 20, 21, 22 },
-    new ushort[] { 0, NoEq, NoEq },
-    1200f,
-    60f,
-    960,
-    4f
-);
+HullEquipment(0, "Scout", new ushort[] { 0, 1, 2, 16 }, new ushort[] { 0, NoEq, NoEq }, 1200f, 60f, 960, 4f);
 HullEquipment(3, "Lt Interceptor", new ushort[] { 9, 10, 11, 12, 13 }, new ushort[] { NoEq, 9, NoEq }, 600f, 50f, 540, 13f);
 HullEquipment(
     1,

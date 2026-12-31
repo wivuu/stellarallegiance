@@ -41,7 +41,7 @@ table blindly after edits):
 | 4/20/21 | SRM Quickfire 1/2/3 (ids `mrm-quickfire-*`) | launchers | 2 |
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
 | 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
-| 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo) | launchers | 0 |
+| 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo, on hulls that accept `counter` / `prox-mine` / `probe`) | launchers | 0 |
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
 | 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side / 2-Side 2 Resonator | launchers | see file |
@@ -54,8 +54,8 @@ table blindly after edits):
 | 85/86 · 87/88/89 · 92/93 | LRM Killer Swarm 1/2 (salvo of 5) · XRM Hunter Killer 1/2/3 · XRM Torpedo 1/2 (salvo of 2) — the capital racks against ships | launchers | see file |
 | 90/91 · 94 · 95/96 | XRM Cruise Missile 1/2 · MRM Seismic · SRM Tactical Nuke 1/2 — the capital racks against bases (all **`can-damage-base`**) | launchers | see file |
 | 97/98/99 | hvy-counter dispensers 1/2/3 (cargo-id 25; only hulls that accept `hvy-counter` stock them, and they share the one chaff bay with the Counter) | launchers | 0 |
-| 46/47 | mine-pack dispensers (cargo-id 8; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
-| 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers | launchers | 0 |
+| 46/47 | mine-pack dispensers (cargo-id 8, `mount-family: mine-pack`; share the one mine bay with the prox mines, listed AFTER them) | launchers | 0 |
+| 45 · 48 | ripcord-probe 2 · rescue-probe (cargo-id 9) dispensers (`mount-family: probe`, like the EWS line) | launchers | 0 |
 | 52/53 | PW EMP Cannon 1/2 — hurts shields, not hulls; explodes (`blast-power`) | weapons | 1 |
 | 54 | SRM EMP — bombers and the Hvy Troop Transport | launchers | 4 |
 | 55/56/57 · 58/59/60 | quick-load Seeker / Dumbfire 1/2/3 — the Hvy Scout only | launchers | 4 |
@@ -102,8 +102,8 @@ hardpoints:
 - **Mount families** (which guns and racks): each gun and rack names one `mount-family`, and a hull lists the
   families its mounts and turret stations take in `accepts`; a hardpoint's own `accepts` replaces that list for
   one mount. No `accepts` = anything of the mount's type. A new weapon line needs a family, and every hull
-  that should carry it must list it. A dispenser (chaff/mine/probe launcher) may name one too: only hulls whose own
-  `accepts` lists it can load its cargo, and without one it fits every hull. A default weapon its mount doesn't take refuses boot. The values are
+  that should carry it must list it. A dispenser (chaff/mine/probe launcher) names one too: only hulls whose own
+  `accepts` lists it can load its cargo, and without one it would fit every hull. A default weapon its mount doesn't take refuses boot. The values are
   Allegiance's part masks; `--dump hulls` and `--dump parts` in the `igc-format` skill print them.
   ```yaml
   accepts: [standard-gun, mrm-rack, dumbfire-rack]

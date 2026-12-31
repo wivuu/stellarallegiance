@@ -718,16 +718,16 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    // Probes onto a hull carrying none: the dispenser id is SET, tier-migrated by team research.
+    // Probes onto a Scout carrying none: the dispenser id is SET, tier-migrated by team research.
     uint ProbeIdAfterPickup(string[]? techs)
     {
         var sim = BootSim(techs: techs);
-        var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor);
+        var bare = Spawn(sim, 1, team: 0, cls: ClassScout, cargo: [(ChaffCargo, 1)]);
         Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout));
         var probe = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == ProbeCargo);
         IsolateItem(sim, probe);
-        PressItemOnShip(sim, probe, inter, 2);
-        return inter.ProbeAmmo == 2 ? inter.ProbeWeaponId : 0u;
+        PressItemOnShip(sim, probe, bare, 2);
+        return bare.ProbeAmmo == 2 ? bare.ProbeWeaponId : 0u;
     }
     Check(
         ProbeIdAfterPickup(null) == 8u,
@@ -812,7 +812,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    // Chaff: one dispenser, and Hvy Counters only load on a capital ship.
+    // Chaff: Hvy Counters only load on a capital ship, and plain Counters on none.
     const uint Counter = 3;
     const uint HvyCounter = 25;
     const byte Frigate = 30;
@@ -834,14 +834,15 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     Kill(sim, Spawn(sim, 4, team: 0, cls: ClassScout, cargo: [(Counter, 1)]));
     var small = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == Counter);
     IsolateItem(sim, small);
-    var inUse = PressItemOnShip(sim, small, frigate, 2);
+    var tooSmall = PressItemOnShip(sim, small, frigate, 2);
     Check(
         ammo > 0
             && frigate.ChaffAmmo == ammo
             && frigate.ChaffCargoId == HvyCounter
-            && inUse.Any(n => n.Contains("chaff bay in use")),
-        "a Frigate's Hvy Counters keep salvaged Counters out of the dispenser",
-        $"chaff bay wrong (ammo {ammo} -> {frigate.ChaffAmmo}, cargo {frigate.ChaffCargoId}, notices {string.Join(" | ", inUse)})"
+            && frigate.Hold is [(1, Counter, _)]
+            && tooSmall.Any(n => n.Contains("doesn't fit this ship")),
+        "a Frigate can only stow plain Counters",
+        $"chaff bay wrong (ammo {ammo} -> {frigate.ChaffAmmo}, cargo {frigate.ChaffCargoId}, notices {string.Join(" | ", tooSmall)})"
     );
 }
 {
@@ -1112,8 +1113,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     // flying its AUTHORED loadout (MountWeaponIds null — no row before this feature) that stowed a
     // foreign rack's rounds. The row must carry the authored per-barrel ids AND the hold entry.
     var sim = BootSim(techs: ["bomber"]);
-    var bomber = Spawn(sim, 1, team: 0, cls: 2); // authored: gat | autocan | autocan | gat | SRM rack
-    bomber.MineAmmo = 0; // free the payload its authored 8-mine hold is using
+    var bomber = Spawn(sim, 1, team: 0, cls: 2); // authored: gat | gat | SRM rack
     Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout, mounts: [((byte)1, QuickfireRack1)]));
     var rounds = sim.Salvage.Single(i => i.Kind == 2);
     IsolateItem(sim, rounds);
@@ -1186,7 +1186,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     }
     Check(
         found
-            && ids is [GatGun1, 12u, 12u, GatGun1, 5u]
+            && ids is [GatGun1, GatGun1, 5u, HardpointDef.NoWeapon, HardpointDef.NoWeapon] // the chin mounts are out of use
             && stowed is [(2, QuickfireRack1, 2)]
             && turrets is [12u, 12u]
             && equipment.SequenceEqual(sim.Content.Ships.First(d => d.ClassId == 2).DefaultEquipment),

@@ -1078,9 +1078,8 @@ rails — a cloaked ship can drop below the normal detection floor, and firing d
 match Allegiance, `shipIGC.h:270`). Every viewer who RECEIVES the ship (fog alone decides whether an
 enemy streams at all) sees a translucent shimmer scaled by that same fraction — the owner's own ship is
 capped LESS than everyone else's view of it (0.75 vs 0.85 max transparency), so the chase cam still
-reads it. The Scouts' cloak slot (Sig Cloak 1: 115 energy/s, 0.4 max cloaking; the Hvy Cloaks hide more and cost more) is a deliberate
-STAND-IN, not lore: verified against ac_20, no ported Iron combat hull can cloak (only the unported
-Stealth Fighter can) — the slot holds the spot until a stealth hull lands.
+reads it. As in ac_20, the Stealth Fighters and the Stealth Bomber take a Sig Cloak (tier 1: 115 energy/s, 0.4 max cloaking) or
+a Hvy Cloak (hides more, costs more), the Frigate and the Assault Ship a Hvy Cloak only, and no other hull cloaks.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Content/core/equipment.yaml` — `cloaks:` (Sig Cloak 1, Hvy Cloak 1-2; header explains why Sig Cloak 2/3 aren't ported)
@@ -1092,7 +1091,7 @@ Stealth Fighter can) — the slot holds the spot until a stealth hull lands.
   - `server/Sim/Simulation.Vision.cs` — passes the live level into the signature pipeline
 - **Related:** [[Equipment (per-ship slots)]], [[Energy Pool]], [[Radar Signature (dynamic pipeline)]], [[Resource Rule (`ShipResources`)]], [[Fog of War (Team Vision)]]
 - **Notes:** Protocol 44 (`InputFlags.Cloak`, `ShipPools.Cloak`). `--cloak-test` game flag drives a
-  client through engage/starve/disengage for smoke. `EquipmentTier` migrates a cloak pick like any
+  Stealth Fighter through engage/starve/disengage for smoke (the server's side must own `tactical-1`). `EquipmentTier` migrates a cloak pick like any
   other equipment (no mass guard — a cloak costs no payload).
 
 ### Resource Rule (`ShipResources`)
@@ -1284,7 +1283,7 @@ loadout AND its hull's `DefaultEquipment`).
 ### Mount Family
 The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
 `mount-family` (`standard-gun`, `mini-gun`, `autocan`, `mini-autocan`, `nanite`, `rail-gun`, `galvonic`, `mrm-rack`,
-`dumbfire-rack`, `anti-base-rack`, `xrm-anti-base-rack`, `resonator-rack`, `skycap`, `skyrip`, `cruise-rack`, `heavy-rack`, `hvy-counter`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
+`dumbfire-rack`, `anti-base-rack`, `xrm-anti-base-rack`, `resonator-rack`, `skycap`, `skyrip`, `cruise-rack`, `heavy-rack`, `counter`, `hvy-counter`, `prox-mine`, `mine-pack`, `emp-mine`, `probe`, `pulse-probe`); a hull's `accepts` lists the ones its mounts and turret stations take, and a hardpoint's own
 `accepts` replaces that list for one mount. A hull that lists nothing takes anything of the mount's type. So
 only the Scouts carry the ER Nanite, only the Hvy Bomber the XRM Anti-Base, and a Lt Interceptor only Mini-Guns.
 - **Frequency:** Domain-specific
@@ -1294,9 +1293,10 @@ only the Scouts carry the ER Nanite, only the Hvy Bomber the XRM Anti-Base, and 
   - Who asks it: `LoadoutState` (hangar), `Simulation.ResolveLoadout` (launch), `ResolveTurretWeapon` (turret picks), `EquipSalvagePart` (a loose gun), `ContentValidator` (default weapons)
   - `tests/LoadoutTest` §4c — what every stock mount takes
 - **Related:** [[Hardpoint]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Crew / Turret Station]], [[Weapon Tier Migration]]
-- **Dispensers:** a chaff, mine or probe launcher may name a family too. It then says who may carry the cargo: only a
+- **Dispensers:** every chaff, mine and probe launcher a pilot can load names a family too. It says who may carry the cargo: only a
   hull whose own `accepts` lists it (`ShipClassDef.TakesDispenser`; the hangar hides the row elsewhere, the launch and
-  salvage refuse it). A dispenser without a family fits every hull.
+  salvage refuse it). So only the Scouts and two capital ships lay Prox Mines, a fighter carries Mine Packs, and a Lt
+  Interceptor or a Bomber only Counters. A dispenser without a family fits every hull.
 - **Notes:** The bits come from the order the families first appear in the catalog, at most 32, and are never
   authored. Every tier of a line shares one family; the validator refuses a successor with another.
 
