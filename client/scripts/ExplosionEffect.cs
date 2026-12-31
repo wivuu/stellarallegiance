@@ -32,7 +32,7 @@ public partial class ExplosionEffect : Node3D
     private float _tempo = 1f;
     private float _lightPhase;
     private OmniLight3D _light = null!;
-    private readonly System.Collections.Generic.List<GeometryInstance3D> _layers = [];
+    private readonly System.Collections.Generic.List<MeshInstance3D> _layers = [];
     private readonly System.Collections.Generic.List<GeometryInstance3D> _wreckage = []; // the layers that keep _velocity
 
     // A hull of `hullLength` units coming apart while moving at `velocity`.
@@ -126,10 +126,14 @@ public partial class ExplosionEffect : Node3D
     public override void _Process(double delta)
     {
         // The node follows the gas, and the wreckage flies on out of it at the ship's own speed.
-        Position += _gasVelocity * (float)delta;
-        foreach (var layer in _wreckage)
-            layer.Position += (_velocity - _gasVelocity) * (float)delta;
-        _gasVelocity *= Mathf.Exp(-GasDrag * (float)delta);
+        // Moving a node costs time even by nothing, so what stands still is left alone.
+        if (_gasVelocity != Vector3.Zero)
+        {
+            Position += _gasVelocity * (float)delta;
+            foreach (var layer in _wreckage)
+                layer.Position += (_velocity - _gasVelocity) * (float)delta;
+            _gasVelocity *= Mathf.Exp(-GasDrag * (float)delta);
+        }
         Advance(delta * _tempo);
         if (_age >= Life)
             QueueFree();
@@ -139,13 +143,21 @@ public partial class ExplosionEffect : Node3D
     {
         _age += step;
         float t = (float)_age;
-        foreach (var layer in _layers)
-            layer.SetInstanceShaderParameter(AgeParam, t);
+        for (int i = _layers.Count - 1; i >= 0; i--)
+            if (t > ExplosionLayers.LifeOf(_layers[i].Mesh))
+            {
+                _layers[i].Visible = false;
+                _layers.RemoveAt(i);
+            }
+            else
+                _layers[i].SetInstanceShaderParameter(AgeParam, t);
 
+        _light.Visible = t < 1.6f;
+        if (!_light.Visible)
+            return;
         // A white slam, then firelight that gutters out over about a second.
         float flicker = 0.8f + 0.2f * Mathf.Sin(t * 41f + _lightPhase) * Mathf.Sin(t * 23f + _lightPhase);
         _light.LightEnergy = 20f * Mathf.Exp(-t * 16f) + 9f * flicker * Mathf.Exp(-t * 3.4f);
         _light.LightColor = new Color(1f, 0.55f, 0.25f).Lerp(new Color(1f, 0.93f, 0.8f), Mathf.Exp(-t * 9f));
-        _light.Visible = t < 1.6f;
     }
 }

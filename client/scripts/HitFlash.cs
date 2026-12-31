@@ -3,7 +3,7 @@ using Godot;
 // A small bright spark at the point a projectile actually hits something. A single
 // billboarded, unshaded + additive quad whose HDR emission blooms via the WorldEnvironment
 // glow. Hand-animated in _Process (expand + fade) then self-frees — same self-managing idiom
-// as ProjectileView/TeamTrail. Spawned by WorldRenderer only on a real hit, never on a shot
+// as TeamTrail. Spawned by WorldRenderer only on a real hit, never on a shot
 // that simply expires downrange.
 public partial class HitFlash : Node3D
 {

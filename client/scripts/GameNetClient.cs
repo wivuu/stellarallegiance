@@ -978,5 +978,6 @@ public partial class GameNetClient : Node, INetClientHost
             Log.Print($"[perf] net drain: {perfFrames} frames in {perfMs}ms");
 
         _frames.TickGhostHeal();
+        _frames.InsertWaiting();
     }
 }

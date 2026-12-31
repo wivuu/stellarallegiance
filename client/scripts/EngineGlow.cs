@@ -69,13 +69,7 @@ public partial class EngineGlow : Node3D
     private const int MaxSmokeNozzles = 8; // the shader's array size; more nozzles than this go without smoke
     private const float SmokeOpacity = 0.6f; // of one mote
 
-    // Per-nozzle visuals we modulate every frame. Materials/particles are unique
-    // per EngineGlow instance so one ship's throttle never bleeds into another's.
-    private readonly System.Collections.Generic.List<StandardMaterial3D> _plumeMats = new();
-    private readonly System.Collections.Generic.List<StandardMaterial3D> _innerMats = new();
-    private readonly System.Collections.Generic.List<Node3D> _plumeHolders = new();
-    private readonly System.Collections.Generic.List<Node3D> _innerHolders = new();
-    private readonly System.Collections.Generic.List<StandardMaterial3D> _coreMats = new();
+    private EngineFlame _flame = null!;
     private GpuParticles3D _smoke = null!;
     private float _smokeShown = 1f; // what the smoke shader last got
 
@@ -103,6 +97,22 @@ public partial class EngineGlow : Node3D
     private AudioStreamPlayer3D? _boostStartSfx;
     private const float EngineUnitSize = 50f;
     private const float EngineMaxDistance = 1400f;
+
+    // Only the engines nearest to the camera are heard: in a crowd the others drown in them, and every playing loop
+    // costs time even when it is silent.
+    private const int MaxHeard = 16;
+    private const float OwnShipDistance = 40f; // the camera is this close to the ship it follows
+
+    // How far away the engine light still shows on the hull, in LightRange. Every light is matched against every mesh
+    // around it, seen or not.
+    private const float LightSeen = 30f;
+
+    private const ulong ChooseEveryFrames = 10;
+    private static readonly System.Collections.Generic.List<EngineGlow> _all = [];
+    private static ulong _chosenAt;
+    private float _rank;
+    private bool _heard;
+    private bool _audioBuilt;
 
     // Rising/falling-edge detection on the eased boost level, so the ignition one-shot
     // fires exactly once per afterburner engagement and the sustain loop gets a brief
@@ -185,15 +195,15 @@ public partial class EngineGlow : Node3D
         WarmShaders();
         _flicker = GD.Randf() * Mathf.Tau;
 
-        // Soft radial mote for the hot cores: an 8-bit shape only — the HDR brightness
-        // that drives bloom comes from emission energy.
-        var dot = VfxTextures.RadialDot();
         var avg = Vector3.Zero;
+        var scales = new float[Nozzles.Length];
         for (int i = 0; i < Nozzles.Length; i++)
         {
             avg += Nozzles[i];
-            BuildNozzle(Nozzles[i], NozzleScale(i), dot);
+            scales[i] = NozzleScale(i);
         }
+        _flame = EngineFlame.Create(Nozzles, scales, NozzleRadius, PlumeLength, CoreColor);
+        AddChild(_flame);
         avg /= Nozzles.Length;
         _smoke = BuildSmoke();
         AddChild(_smoke);
@@ -209,12 +219,13 @@ public partial class EngineGlow : Node3D
             // and it bloomed into a second pair of "engines" on the Bomber's tail fins.
             LightSpecular = 0f,
             ShadowEnabled = false,
+            DistanceFadeEnabled = true,
+            DistanceFadeBegin = LightRange * LightSeen * 0.6f,
+            DistanceFadeLength = LightRange * LightSeen * 0.4f,
         };
         AddChild(_light);
 
         ApplyVisual(0f, 0f); // start dark; _Process lights it once throttle is fed
-
-        BuildAudio();
     }
 
     // Engine hum + afterburner whoosh, both looping and parked behind the hull with
@@ -282,121 +293,6 @@ public partial class EngineGlow : Node3D
         level <= 0.001f ? -80f : Mathf.Lerp(-27.4f, -3.4f, Mathf.Clamp(level, 0f, 1f));
 
     private float NozzleScale(int i) => NozzleScales != null && i < NozzleScales.Length ? NozzleScales[i] : 1f;
-
-    private void BuildNozzle(Vector3 pos, float scale, Texture2D dot)
-    {
-        // This nozzle's built size: the shared per-ship base × its own multiplier (a
-        // Booster burns smaller than the main engine). ApplyVisual's per-frame holder
-        // scales are relative, so they ride on top unchanged.
-        float radius = NozzleRadius * scale;
-        float plumeLength = PlumeLength * scale;
-
-        // Holder sits at the nozzle, axis-aligned with the hull, so scaling its Z
-        // stretches the plume backward (afterburner) while pinning the wide end to
-        // the hull. 90° child rotations keep the basis axis-aligned, so this
-        // non-uniform parent scale stays shear-free.
-        var holder = new Node3D { Position = pos };
-        AddChild(holder);
-        _plumeHolders.Add(holder);
-
-        // Flame plume: wide at the nozzle, narrowing to a CUT-OFF tail (a frustum, not a
-        // sharp spike) so it reads as a jet-exhaust mouth rather than a needle. ApplyVisual
-        // jitters its length/width every frame for the licking-flame turbulence.
-        var plumeMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = CoreColor,
-            EmissionEnabled = true,
-            Emission = CoreColor,
-            EmissionEnergyMultiplier = 3f,
-        };
-        _plumeMats.Add(plumeMat);
-        holder.AddChild(
-            new MeshInstance3D
-            {
-                Mesh = new CylinderMesh
-                {
-                    TopRadius = radius * 0.22f, // cut-off tail (exhaust mouth, not a point)
-                    BottomRadius = radius, // wide at the nozzle
-                    Height = plumeLength,
-                    RadialSegments = 12,
-                },
-                MaterialOverride = plumeMat,
-                // +Y wide-end -> -Z (backward); offset back by half-length so the wide end sits
-                // on the nozzle and growth extends behind the ship.
-                RotationDegrees = new Vector3(-90f, 0f, 0f),
-                Position = new Vector3(0f, 0f, -plumeLength * 0.5f),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            }
-        );
-
-        // Hotter, shorter INNER plume in its OWN holder so ApplyVisual can stretch it
-        // out of phase with the outer flame — the two layers writhe independently, which
-        // is what sells a fluid jet instead of a single rigid cone.
-        var innerHolder = new Node3D { Position = pos };
-        AddChild(innerHolder);
-        _innerHolders.Add(innerHolder);
-
-        var innerMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = CoreColor,
-            EmissionEnabled = true,
-            Emission = CoreColor,
-            EmissionEnergyMultiplier = 5f,
-        };
-        _innerMats.Add(innerMat);
-        float innerLen = plumeLength * 0.55f;
-        innerHolder.AddChild(
-            new MeshInstance3D
-            {
-                Mesh = new CylinderMesh
-                {
-                    TopRadius = radius * 0.1f,
-                    BottomRadius = radius * 0.55f,
-                    Height = innerLen,
-                    RadialSegments = 12,
-                },
-                MaterialOverride = innerMat,
-                RotationDegrees = new Vector3(-90f, 0f, 0f),
-                Position = new Vector3(0f, 0f, -innerLen * 0.5f),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            }
-        );
-
-        // Hot inner core right at the nozzle mouth (a bright billboarded mote).
-        var coreMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            AlbedoTexture = dot,
-            EmissionEnabled = true,
-            EmissionTexture = dot,
-            Emission = Colors.White,
-            EmissionEnergyMultiplier = 4f,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-            BillboardKeepScale = true,
-        };
-        _coreMats.Add(coreMat);
-        // The core hangs off the EngineGlow (not the holder) so the afterburner length-scale
-        // only stretches the flame cone, never the billboard.
-        AddChild(
-            new MeshInstance3D
-            {
-                Mesh = new QuadMesh { Size = new Vector2(radius * 2.2f, radius * 2.2f) },
-                MaterialOverride = coreMat,
-                Position = pos,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            }
-        );
-    }
 
     // One emitter serves every nozzle, taking them in turn: a Fighter has five, and an emitter costs far
     // more than its motes. World-anchored: a mote keeps its own path once emitted and the ship flies away
@@ -474,6 +370,65 @@ public partial class EngineGlow : Node3D
         }
         LightSmoke();
 
+        ChooseNearest();
+        if (_heard)
+            DriveAudio(dt);
+        PerfBuckets.Add(PerfBuckets.Glow, t0);
+    }
+
+    public override void _EnterTree() => _all.Add(this);
+
+    public override void _ExitTree() => _all.Remove(this);
+
+    // Which engines are heard and which of their lights are seen, for all of them at once.
+    private void ChooseNearest()
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame - _chosenAt < ChooseEveryFrames || GetViewport().GetCamera3D() is not { } camera)
+            return;
+        _chosenAt = frame;
+        Vector3 ear = camera.GlobalPosition;
+        foreach (var glow in _all)
+        {
+            glow._rank = ear.DistanceSquaredTo(glow.GlobalPosition);
+            float seen = glow.LightRange * LightSeen;
+            glow._light.Visible = glow._rank < seen * seen;
+            bool silent = glow._shown <= 0.001f && glow._shownBoost <= 0.001f;
+            float audible = silent ? OwnShipDistance : EngineMaxDistance; // our own must be ready to start at once
+            if (glow._rank > audible * audible)
+                glow._rank = float.PositiveInfinity;
+        }
+        _all.Sort((a, b) => a._rank.CompareTo(b._rank));
+        for (int i = 0; i < _all.Count; i++)
+            _all[i].SetHeard(i < MaxHeard && _all[i]._rank < float.PositiveInfinity);
+    }
+
+    private void SetHeard(bool heard)
+    {
+        if (_heard == heard)
+            return;
+        _heard = heard;
+        _boosting = _shownBoost > BoostEdgeThreshold; // it was lit before we heard it: no ignition
+        if (heard && !_audioBuilt)
+        {
+            _audioBuilt = true;
+            BuildAudio();
+        }
+        else if (heard)
+        {
+            _engineSfx?.Play();
+            _boostSfx?.Play();
+        }
+        else
+        {
+            _engineSfx?.Stop();
+            _boostSfx?.Stop();
+            _boostStartSfx?.Stop();
+        }
+    }
+
+    private void DriveAudio(float dt)
+    {
         // Engine pitch rises with throttle; both loops fade in with their drive level
         // (boost only audible while the afterburner is lit).
         if (_engineSfx != null)
@@ -507,7 +462,6 @@ public partial class EngineGlow : Node3D
             _boostSfx.VolumeDb = _boostAudioDb;
             _boostSfx.PitchScale = Mathf.Lerp(0.9f, 1.3f, _shownBoost);
         }
-        PerfBuckets.Add(PerfBuckets.Glow, t0);
     }
 
     // Spool UP smoothly; cut DOWN instantly. The flame must die the frame the pilot drops
@@ -521,8 +475,8 @@ public partial class EngineGlow : Node3D
     {
         // Master on/off envelope: the engine is fully dark at rest and ramps to full
         // glow by IdleThrottle, so a parked ship (throttle 0, no boost) shows nothing.
-        // Folds into every emission energy, every additive-plume ALBEDO alpha, and the wash
-        // light, so at glow 0 the flame draws nothing even though the node stays alive.
+        // Folds into the flame's every brightness and alpha (EngineFlame) and the wash light, so at glow 0
+        // the flame draws nothing even though the node stays alive.
         float glow = Mathf.Clamp(Mathf.Max(throttle / IdleThrottle, boost), 0f, 1f);
 
         // Smoke must outlive the flame. The instant boost drops, the hot plume cuts out
@@ -533,7 +487,7 @@ public partial class EngineGlow : Node3D
         // exactly what used to kill the live smoke particles mid-flight.)
         bool burning = boost > 0.02f;
         if (burning)
-            _smokeFade = SmokeLifetime;
+            _smokeFade = SmokeLifetime * 1.25f; // a little more than the last mote needs
         // First person hides the glow too — via the parent "ShipModel" container (ancestor
         // visibility beats this per-frame recompute), not a flag here, so its own exhaust glare
         // can't wash out the cockpit view.
@@ -541,67 +495,22 @@ public partial class EngineGlow : Node3D
         if (!Visible)
         {
             _light.LightEnergy = 0f;
-            _smoke.Emitting = false;
+            _smoke.Emitting = _smoke.Visible = false;
             return;
         }
 
         // Tiny brightness flicker so the flame lives a little; deeper at low power.
         float flick = 1f + (0.04f + 0.03f * (1f - throttle)) * Mathf.Sin(_flicker);
 
-        // Turbulence: layered out-of-phase sines breathe the plume's length (and a touch
-        // of width) so the exhaust licks like a fluid jet instead of holding a rigid cone.
-        // Amplitude is kept gentle and the harmonics low so it flows rather than blinks;
-        // it still grows with throttle so an idling engine stays calm. The inner layer
-        // uses a different phase/frequency so the two cones writhe independently — the
-        // offset between them is what reads as turbulent flow.
-        float turbAmp = 0.08f + 0.2f * throttle;
-        float outerTurb = 0.6f * Mathf.Sin(_flicker * 1.7f) + 0.4f * Mathf.Sin(_flicker * 3.1f + 1.3f);
-        float innerTurb = 0.6f * Mathf.Sin(_flicker * 2.3f + 2.1f) + 0.4f * Mathf.Sin(_flicker * 3.9f);
-        float widthTurb = 1f + turbAmp * 0.4f * Mathf.Sin(_flicker * 2.5f + 0.7f);
-
         Color plumeColor = CoreColor.Lerp(BoostColor, boost);
-        // Short base plume; the afterburner is the only thing that really stretches it.
-        float baseLen = Mathf.Lerp(0.3f, 0.7f, throttle) + boost * 0.55f;
-        float lengthScale = baseLen * (1f + turbAmp * outerTurb);
-        float innerLength = baseLen * 0.8f * (1f + turbAmp * 1.4f * innerTurb); // shorter + livelier
-        float widthScale = Mathf.Lerp(0.7f, 1f, throttle) * widthTurb;
-        float plumeEnergy = (1.4f + 4.6f * throttle + 2.5f * boost) * flick * glow;
-        float coreEnergy = (1f + 5f * throttle + 3f * boost) * flick * glow;
-        // Inner jet runs hotter and biases toward white; brightest under afterburner.
-        Color innerColor = plumeColor.Lerp(Colors.White, 0.5f);
-        float innerEnergy = (2f + 6f * throttle + 4f * boost) * flick * glow;
-
-        for (int i = 0; i < _plumeHolders.Count; i++)
-        {
-            // Wispier outer flame (lower alpha) so it reads as gas, not a solid shell. All
-            // albedo alphas are scaled by `glow` so the additive flame fully stops drawing
-            // at glow 0 (the node may still be alive for lingering smoke).
-            _plumeHolders[i].Scale = new Vector3(widthScale, widthScale, lengthScale);
-            _plumeMats[i].Emission = plumeColor;
-            _plumeMats[i].AlbedoColor = new Color(
-                plumeColor.R,
-                plumeColor.G,
-                plumeColor.B,
-                Mathf.Lerp(0.15f, 0.45f, throttle) * glow
-            );
-            _plumeMats[i].EmissionEnergyMultiplier = plumeEnergy;
-            _innerHolders[i].Scale = new Vector3(widthScale * 0.9f, widthScale * 0.9f, innerLength);
-            _innerMats[i].Emission = innerColor;
-            _innerMats[i].AlbedoColor = new Color(
-                innerColor.R,
-                innerColor.G,
-                innerColor.B,
-                Mathf.Lerp(0.25f, 0.6f, throttle) * glow
-            );
-            _innerMats[i].EmissionEnergyMultiplier = innerEnergy;
-            _coreMats[i].Emission = Colors.White.Lerp(plumeColor, 0.4f * (1f - boost));
-            _coreMats[i].AlbedoColor = new Color(1f, 1f, 1f, glow);
-            _coreMats[i].EmissionEnergyMultiplier = coreEnergy;
-        }
+        _flame.Burn(throttle, boost, glow, _flicker);
 
         // Exhaust smoke is the afterburner's tell: it only EMITS while boosting, but motes
         // already in the air keep aging out and fading after boost ends (see _smokeFade).
+        // Hidden once they are gone: an emitter costs as much as a hull even when it has nothing to show, because
+        // its big box is matched against every light around.
         _smoke.Emitting = burning;
+        _smoke.Visible = _smokeFade > 0f;
 
         _light.LightColor = plumeColor;
         _light.LightEnergy = (0.4f + 2.6f * throttle + 1.5f * boost) * flick * glow * _cloakDim;

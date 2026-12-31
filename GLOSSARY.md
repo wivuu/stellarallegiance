@@ -1207,7 +1207,7 @@ carries the motion of the ship that fired it, unless its projectile says `ignore
 `WeaponRules.ShotVelocity` / `CarriedVelocity`.
 - **Frequency:** Very common
 - **Key Files:**
-  - `client/scripts/ProjectileView.cs` — render and interpolation
+  - `client/scripts/world/BoltField.cs` — moves and draws every bolt, one draw call per look
   - `server/Sim/Simulation.cs` — server-side ballistic hit detection (in-memory `ShotResolution`, no wire message)
   - `shared/Defs.cs` — projectile speed/lifetime constants
 - **Related:** [[ShotResolution]], [[Client-Side Hit Sparks]]
@@ -1259,7 +1259,7 @@ In-memory, server-only ballistic hit record (target ship ID, impact position, ti
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/Simulation.cs` — batched `ShotResolution` drain + ballistic hit detection (the in-memory equivalent of the removed module's table)
-  - `client/scripts/ProjectileView.cs` — client-side bolt render only (no resolution consumer)
+  - `client/scripts/world/BoltField.cs` — client-side bolt render only (no resolution consumer)
 - **Related:** [[Projectile]], [[Client-Side Hit Sparks]]
 - **Notes:** Hit detection is server-authoritative; there is no `MsgShotResolution` and the client never consumes resolutions — hit VFX are client-side interception (`CheckBoltImpacts`) per [[Client-Side Hit Sparks]].
 
@@ -1735,7 +1735,7 @@ Reusable snapshot-smoothing engine for any server-controlled streamed entity (re
 - **Notes:** Wire velocity + LOCAL angular velocity (f16) ride every ship record; rotation extrapolation right-composes yaw→pitch→roll like `FlightModel.Step`. Ship records carry raw f32 position and a 20-bit smallest-three quaternion (`WireEnc.QuatFine`) because a remote hull renders straight off them: the old 0.25 u / 0.17° steps were a visible 30 Hz wobble up close.
 
 ### Render Timeline
-The one playback clock every server-driven entity is rendered on (`MatchClock.RenderMs` / `ServerNowMs`). `RenderMs` advances once per frame by the frame delta Godot reports — under vsync with delta smoothing that is the display cadence, i.e. the instant the frame will be SHOWN — never by a raw `Time.GetTicksMsec()` read (integer ms, sampled whenever the CPU reaches a node: on a loaded machine that scheduling jitter rendered straight into remote ships as a per-frame kink of ~1.4 u at 150 u/s for 2 ms of jitter). `ServerNowMs` maps it onto the server tick axis through ONE offset observed per drained snapshot (`OnSnapshot(tick)` from `WorldRenderer.NetSetMatch`), seeded from the connect burst's freshest tick, converged fast during the first ~2 s (lobby) and thereafter rate-limited to ≤0.5 % so estimator motion can never be a step. The own ship already renders on the same delta-accumulated timeline (`ShipController` accumulator → `PredictionController.RenderAlpha`) and so do bolts (`ProjectileView._elapsed`), so the two-clocks split is gone. Relies on the frame delta being the presentation cadence, which Godot's delta smoothing (`application/run/delta_smoothing`, on by default) provides under vsync — `[interp-stats] delta_snap=NN%` reports whether that holds for a given run/display; with raw deltas the clock is exactly as jittery as the wall clock was (InterpTest `-raw` arms). Movie Maker mode (`--write-movie`/`--fixed-fps`) reports a fixed movie-time delta, so `WorldRenderer` feeds the clock measured wall time there instead.
+The one playback clock every server-driven entity is rendered on (`MatchClock.RenderMs` / `ServerNowMs`). `RenderMs` advances once per frame by the frame delta Godot reports — under vsync with delta smoothing that is the display cadence, i.e. the instant the frame will be SHOWN — never by a raw `Time.GetTicksMsec()` read (integer ms, sampled whenever the CPU reaches a node: on a loaded machine that scheduling jitter rendered straight into remote ships as a per-frame kink of ~1.4 u at 150 u/s for 2 ms of jitter). `ServerNowMs` maps it onto the server tick axis through ONE offset observed per drained snapshot (`OnSnapshot(tick)` from `WorldRenderer.NetSetMatch`), seeded from the connect burst's freshest tick, converged fast during the first ~2 s (lobby) and thereafter rate-limited to ≤0.5 % so estimator motion can never be a step. The own ship already renders on the same delta-accumulated timeline (`ShipController` accumulator → `PredictionController.RenderAlpha`) and so do bolts (`Bolt._elapsed`), so the two-clocks split is gone. Relies on the frame delta being the presentation cadence, which Godot's delta smoothing (`application/run/delta_smoothing`, on by default) provides under vsync — `[interp-stats] delta_snap=NN%` reports whether that holds for a given run/display; with raw deltas the clock is exactly as jittery as the wall clock was (InterpTest `-raw` arms). Movie Maker mode (`--write-movie`/`--fixed-fps`) reports a fixed movie-time delta, so `WorldRenderer` feeds the clock measured wall time there instead.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `client/scripts/world/MatchClock.cs` — `RenderMs`, `ServerNowMs`, `Advance(delta, frame)`, `OnSnapshot(tick)`
@@ -1838,7 +1838,7 @@ The collision representation of one GLB on BOTH peers: merged convex hull, compo
 Visual hit feedback: spawned client-side on projectile collision, not server-driven.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ProjectileView.cs` — hit effect spawning
+  - `client/scripts/world/BoltRenderer.cs` — hit effect spawning
   - `client/scripts/SfxManager.cs` — impact audio playback
   - `server/Net/Protocol.cs` — ShotResolution message confirms hit
 - **Related:** [[Projectile]], [[ShotResolution]], [[VFX]]
@@ -1905,6 +1905,7 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
   - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields, `--fx=damage` at bare hulls)
   - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
+  - `client/scripts/EngineFlame.cs` — the flames of all of a ship's nozzles as one mesh, with one material for every ship
   - `client/scripts/HitFlash.cs` — flash of a hit on a rock, station or probe, and of a healing shot
   - `client/scripts/HullHit.cs` / `HullDamage.cs` — hits on a bare hull and lasting damage (see [[Hull Damage]])
   - `client/scripts/ShieldSkin.cs` — shield hit ripples and break (see [[Shield Skin]])
@@ -2561,7 +2562,7 @@ YAML-to-GLB pipeline: converts modular hull part definitions into 3D models with
   - `client/assets/audio/` — the streams, mostly Allegiance originals from `pick-assets/sound-effects`
   - `audio-index.md` — every Allegiance sound file → the engine event it played; a new cue uses the file Allegiance bound to that event, copied verbatim under the `SfxId`'s name
 - **Related:** [[VFX]], [[Client-Side Hit Sparks]]
-- **Notes:** Per-ship engine/booster loops live on EngineGlow; volume per bus (Master/SFX/Engines/Ambient/UI) in Settings → AUDIO
+- **Notes:** Per-ship engine/booster loops live on EngineGlow, and only the 16 nearest that can be heard play; volume per bus (Master/SFX/Engines/Ambient/UI) in Settings → AUDIO
 
 ### Cockpit Cue
 A one-shot sound for something happening to the player's OWN hull or match — dock, launch, warp,

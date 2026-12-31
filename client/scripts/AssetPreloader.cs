@@ -70,6 +70,7 @@ public partial class AssetPreloader : Node
         // MaxLoadsInFlight for why the two must not overlap).
         ExplosionEffect.WarmShaders();
         EngineGlow.WarmShaders();
+        EngineFlame.WarmShaders();
         HullDamage.WarmShaders();
         ModelPaint.Warm();
 

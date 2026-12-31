@@ -4,7 +4,7 @@ using Godot;
 using StellarAllegiance.Shared;
 
 // Builds what a gun's shots look like from the `bolt:` block of its projectile (BoltLookDef). Every shot of one
-// look shares one mesh and one material; the turning runs in the shader, so a bolt in flight costs one draw.
+// look shares one mesh and one material, and the turning runs in the shader, so BoltField draws them all at once.
 //
 // A mesh stacks up to four layers, all in one surface: the body (core, strands, ridges or rings), a soft glow
 // around it, and a flare that always faces the camera, because a pilot sees their own shots from straight behind.
@@ -26,15 +26,22 @@ public static class BoltModels
 
     internal static void WarmShaders() => _ = BoltShader;
 
-    // One bolt flying along its parent's +Z, centred on it.
-    public static MeshInstance3D New(in BoltLookDef look)
+    // What every bolt of this look shares. It flies along +Z, centred.
+    public static (Mesh Mesh, ShaderMaterial Material) Of(in BoltLookDef look)
     {
         if (!Cache.TryGetValue(look, out var model))
             Cache[look] = model = (Build(look), NewMaterial(look));
+        return model;
+    }
+
+    // A single one as a node, to show it off or to warm it up. The bolts in flight are drawn by BoltField.
+    public static MeshInstance3D New(in BoltLookDef look)
+    {
+        var (mesh, material) = Of(look);
         return new MeshInstance3D
         {
-            Mesh = model.Mesh,
-            MaterialOverride = model.Mat,
+            Mesh = mesh,
+            MaterialOverride = material,
             Rotation = new Vector3(0f, 0f, GD.Randf() * Mathf.Tau), // so a volley doesn't turn in step
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             ExtraCullMargin = 4f, // the shader widens distant bolts and turns the flare
