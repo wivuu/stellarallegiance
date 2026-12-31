@@ -45,6 +45,7 @@ Simulation BootSim(ulong seed, bool sync = true)
     // this suite reads a bomber's signature, so seed the tech so StartMatch unlocks class 2.
     content.Start.BaseTechs.Add("bomber");
     content.Start.BaseTechs.Add("supremacy-1"); // unlock the Enh Fighter hull (gated since Phase 4) — used as a vision target
+    TestKit.StandIns.CloakableScout(content); // for the live cloak (21e)
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content);
     sim.PigsEnabled = false;
@@ -3158,8 +3159,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
 }
 
-// (21e) The cloak in the LIVE sim (equipment PR): two Scouts fitted with the cloak their slot takes
-// (hangar pick — the slot starts empty), identical in every other input; only one engages it (the held
+// (21e) The cloak in the LIVE sim (equipment PR): two Scouts fitted with a cloak (a stand-in: no stock
+// Scout has the slot), identical in every other input; only one engages it (the held
 // Cloak input LEVEL) and ramps to its max-cloaking. Its signature is then the clamped pipeline ×
 // (1 − level): at a range where its UNCLOAKED twin is a radar contact the cloaked one is not, and at a
 // range where the twin is only an eyeball glimpse the cloaked one is not even that.

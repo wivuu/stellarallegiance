@@ -15,7 +15,7 @@
 //                                 GUN-typed mounts (racks reject — scenario 4b). hp2 = EMPTY belly
 //                                 mount, MISSILE-typed (no default rack). Effective mount order is
 //                                 [hp0, hp1, hp3, hp2] = [gat, gat, gat, empty].
-//   Bomber (cls 2, payload 20):  hp0/hp3 gat, hp1/hp2 autocan (all gun-typed); hp4 = SRM anti-base
+//   Bomber (cls 2, payload 20):  hp0/hp3 gat (gun-typed; hp1/hp2 are no slots); hp4 = SRM anti-base
 //                                 rack (id 5, mass 4) — the one MISSILE-typed mount.
 //   Seeker rack 1:   weapon-id 3 (Missile, mass 4, magazine 6) — mountable with no tech; obsoleted by
 //                     seeker-2 -> migrates to weapon-id 18 (seeker-rack-2) once owned.
@@ -497,12 +497,10 @@ Simulation.ShipSim Spawn(
         ["Adv Fighter W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Adv Fighter W2"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1",
         ["Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Bomber W1"] = "PW AutoCan 1",
-        ["Bomber W2"] = "PW AutoCan 1",
         ["Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Bomber W4"] = "SRM Anti-Base 1, SRM Seismic, SRM EMP, LRM Hunter 1, LRM Killer 1",
-        ["Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
-        ["Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1",
+        ["Bomber T0"] = "PW AutoCan 1",
+        ["Bomber T1"] = "PW AutoCan 1",
         ["Devastator W0"] = "PW AutoCan 1, Rail Gun, SkyCap 1, LongTom, SkyRip",
         ["Devastator T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Devastator T2"] = "PW AutoCan 1, SkyCap 1, LongTom",
@@ -511,16 +509,14 @@ Simulation.ShipSim Spawn(
         ["Adv Scout W1"] = "MRM Seeker 1, SRM Quickfire 1, SRM Dumbfire 1",
         ["Gunship W2"] = "PW Gat Gun 1, EW Disruptor 1, PW Mini-AC 1",
         ["Gunship W4"] = "MRM Seeker 1, SRM Quickfire 1, LRM Hunter 1, LRM Killer 1",
-        ["Gunship T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
-        ["Gunship T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
+        ["Gunship T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Gunship T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Hvy Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
-        ["Hvy Bomber W1"] = "PW AutoCan 1",
-        ["Hvy Bomber W2"] = "PW AutoCan 1",
         ["Hvy Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Hvy Bomber W4"] =
             "SRM Anti-Base 1, XRM Anti-Base 1, SRM Seismic, LRM 2-Side Resonator, LRM 1-Side Resonator, SRM EMP, LRM Hunter 1, LRM Killer 1",
-        ["Hvy Bomber T0"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
-        ["Hvy Bomber T1"] = "PW Gat Gun 1, PW AutoCan 1, EW Disruptor 1, SkyCap 1, LongTom",
+        ["Hvy Bomber T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
+        ["Hvy Bomber T1"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Fighter/Bomber W0"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W1"] = "PW Gat Gun 1, EW Disruptor 1",
         ["Fighter/Bomber W3"] = "PW Gat Gun 1, EW Disruptor 1",
@@ -598,6 +594,58 @@ Simulation.ShipSim Spawn(
         ),
         "every tier of a line has the same mount family",
         "a tier changes its line's mount family"
+    );
+
+    // What each hull can load into its hold, as Allegiance's chaff and dispenser masks have it.
+    const string anyScout = "Counter, Prox Mine, Mine Pack, EMP Mine, EWS Probe, Ripcord Probe, Rescue Probe",
+        capital = "Hvy Counter, Prox Mine, Mine Pack, EWS Probe, Ripcord Probe, Rescue Probe";
+    var carries = new Dictionary<string, string>
+    {
+        ["Scout"] = anyScout,
+        ["Adv Scout"] = anyScout,
+        ["Hvy Scout"] = anyScout,
+        ["Enh Fighter"] = "Counter, Mine Pack",
+        ["Adv Fighter"] = "Counter, Mine Pack",
+        ["Fighter/Bomber"] = "Counter, Mine Pack",
+        ["Lt Interceptor"] = "Counter",
+        ["Interceptor"] = "Counter, Pulse Probe",
+        ["Hvy Interceptor"] = "Counter, Pulse Probe",
+        ["Stealth Fighter"] = "Counter, EMP Mine",
+        ["Adv Stl Fighter"] = "Counter, EMP Mine",
+        ["Stealth Bomber"] = "Counter",
+        ["Bomber"] = "Counter",
+        ["Hvy Bomber"] = "Counter",
+        ["Gunship"] = "Counter",
+        ["Hvy Troop Transport"] = "Counter",
+        ["Frigate"] = "Hvy Counter",
+        ["Devastator"] = "Hvy Counter",
+        ["Cruiser"] = "Hvy Counter",
+        ["Assault Ship"] = capital,
+        ["Attack Carrier"] = capital,
+    };
+    string Sorted(IEnumerable<string> names) => string.Join(", ", names.Order(StringComparer.Ordinal));
+    var loads = content.Weapons.Where(w => w.CargoId != 0).ToList();
+    var misloaded = content
+        .Ships.Select(s =>
+            (
+                s.Name,
+                Is: Sorted(loads.Where(s.TakesDispenser).Select(w => w.Name.Replace(" Dispenser", ""))),
+                Want: Sorted(carries.GetValueOrDefault(s.Name, "").Split(", ", StringSplitOptions.RemoveEmptyEntries))
+            )
+        )
+        .Where(x => x.Is != x.Want)
+        .Select(x => $"{x.Name}: [{x.Is}], expected [{x.Want}]")
+        .ToList();
+    Check(
+        misloaded.Count == 0,
+        "every hull carries the counters, mines and probes Allegiance gives it, and drones none",
+        string.Join("; ", misloaded)
+    );
+    var light = Spawn(sim, 6, team: 0, cls: 3, cargo: [(2u, 1), (3u, 1)]);
+    Check(
+        light is { MineAmmo: 0, ChaffAmmo: 8 } && light.Pools.AmmoPacks == 2,
+        "Prox Mines on a Lt Interceptor revert the hold to the authored one",
+        $"the Lt Interceptor's hold is wrong (mines {light.MineAmmo}, chaff {light.ChaffAmmo}, ammo packs {light.Pools.AmmoPacks})"
     );
 
     // The same rule at spawn. Payload allows every one of these, so only the family can refuse them.
@@ -692,8 +740,8 @@ Simulation.ShipSim Spawn(
     var better = Load(YardSim("hvy-counter-2"), frigate);
     var light = Load(YardSim(), frigate, (counter, 1));
     Check(
-        better.ChaffWeaponId == 98 && light is { ChaffAmmo: 8, ChaffWeaponId: 6, ChaffCargoId: counter },
-        "research upgrades Hvy Counters, and a Frigate can load plain Counters instead",
+        better.ChaffWeaponId == 98 && light is { ChaffAmmo: 8, ChaffWeaponId: 97, ChaffCargoId: hvyCounter },
+        "research upgrades Hvy Counters, and plain Counters on a Frigate revert the hold to the authored one",
         $"chaff wrong (researched {better.ChaffWeaponId}, plain {light.ChaffAmmo} of {light.ChaffWeaponId})"
     );
     var both = Load(YardSim(), frigate, (counter, 1), (hvyCounter, 1));

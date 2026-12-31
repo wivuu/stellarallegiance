@@ -38,6 +38,7 @@ Simulation BootSim(Action<ContentSet>? tune = null, bool fog = false, bool garri
     // receiver with launch bays. Section 0 checks the stock rule.
     foreach (var b in c.Bases.Where(b => b.BaseTypeId is 0 or 4))
         b.RipcordMult = garrisons ? c.World.Ripcord.StationMultiplier : 0f;
+    TestKit.StandIns.CloakableScout(c);
     tune?.Invoke(c);
     var world = new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
     var sim = new Simulation(world, c)

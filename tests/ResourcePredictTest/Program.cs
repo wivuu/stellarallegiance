@@ -40,9 +40,9 @@
 //      then exact for the rest of the burst.
 //
 // Content facts (server/Content/core, Iron Coalition — team attributes ON, so MaxEnergy is ×1.2): Scout
-// (cls 0) one PW Gat Gun (2 ammo/shot every 4 ticks), MaxAmmo 960, energy 1200 +60/s, a cloak slot
-// (Sig Cloak 1: 115 energy/s, max 0.4); Enh Fighter (cls 1) three Gats + an empty rack mount; Bomber
-// (cls 2) two Gats + two AutoCans + a rack, two crew stations (Gats); ER Nanite 1 = weapon-id 15 (60
+// (cls 0) one PW Gat Gun (2 ammo/shot every 4 ticks), MaxAmmo 960, energy 1200 +60/s, and here a cloak
+// slot it doesn't have in the game (Sig Cloak 1: 115 energy/s, max 0.4); Enh Fighter (cls 1) three Gats + an empty rack mount; Bomber
+// (cls 2) two Gats + a rack, two crew stations (AutoCans); ER Nanite 1 = weapon-id 15 (60
 // energy/shot every 10 ticks). Every rule input is read from the content or the wire, never hardcoded.
 
 using SimServer.Content;
@@ -80,6 +80,7 @@ Simulation BootSim(ulong seed)
     var content = ContentLoader.Load(stockPath, worldPath);
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
+    TestKit.StandIns.CloakableScout(content);
     foreach (var h in content.Ships.SelectMany(s => s.Hardpoints))
         h.AcceptMask = 0; // any gun on any hull: the Gat + Nanite mix has no stock hull
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);

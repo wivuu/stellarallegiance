@@ -220,9 +220,6 @@ techs:
   - id: resonator-2
     name: LRM 1-Side Resonator
     description: "A bomb carried into a gate that blows up at the far end only."
-  - id: resonator-3
-    name: LRM 2-Side Resonator 2
-    description: "A 2-Side Resonator with a wider blast."
   - id: retro-booster
     name: Retro Booster
     description: "A booster that points forward, for scouts: brakes hard and backs away."

@@ -236,10 +236,8 @@ YAML, so it lands in the existing seams without rework.
   - ✅ **The cloak mechanic itself shipped** (2026-09-27, branch equipment-energy-ammo, with *Ammo &
     energy* above): toggle (`toggle_cloak`), ramp, energy drain, signature × (1 − cloaking) applied
     after the fog clamp, and a shimmer for every viewer — see
-    [`GLOSSARY.md` → *Cloak*](../GLOSSARY.md). Carrier: **Sig Cloak 1 on the Scout**, a DELIBERATE
-    STAND-IN — verified against PCore014, no ported Iron combat hull can cloak (Iron Scout id 410
-    and Lt Interceptor id 415 both have `pmEquipment[Cloak] = 0`; only the unported Stealth Fighter
-    can), so the Scout holds the slot until a real stealth hull lands.
+    [`GLOSSARY.md` → *Cloak*](../GLOSSARY.md). The Scout
+    held the cloak slot until the stealth hulls landed; since #202 it has none, as in ac_20.
   - Still open: the Stealth Fighter / Adv Stl Fighter / Stealth Bomber hulls themselves, the EW
     Sniper / EW Utl Cannon guns, Sig Cloak 2/3 and Hvy Cloak 1/2 (all gated on the Tactical base,
     which isn't ported — the Silicon and Uranium special rocks it could build on are seeded but

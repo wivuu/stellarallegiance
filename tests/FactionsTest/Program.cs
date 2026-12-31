@@ -184,11 +184,13 @@ Check(stockVr.IsValid, "stock bundle passes CoreValidator", $"stock bundle inval
         () =>
         {
             frigate.PayloadCapacity = 1000;
+            frigate.Accepts.Add("counter"); // so the family rule can't be either
             frigate.DefaultCargo.Add(new() { Item = "counter-1", Count = 1 });
         },
         () =>
         {
             frigate.PayloadCapacity = frigatePayload;
+            frigate.Accepts.Remove("counter");
             frigate.DefaultCargo.RemoveAt(frigateLines);
         }
     );
@@ -358,10 +360,9 @@ var scoutAllowed = scout.AllowedParts;
 var advFighter = stock.Hulls.Single(h => h.Id == "adv-fighter");
 var ltInterceptor = stock.Hulls.Single(h => h.Id == "lt-interceptor");
 Check(
-    scoutAllowed.Count == 3
+    scoutAllowed.Count == 2
         && scoutAllowed[EquipmentSlot.Afterburner].SequenceEqual(new[] { "retro-booster" })
         && scoutAllowed[EquipmentSlot.Shield].SequenceEqual(new[] { "sm-shield-1" })
-        && scoutAllowed[EquipmentSlot.Cloak].SequenceEqual(new[] { "sig-cloak-1", "hvy-cloak-1" })
         && scout.PreferredParts.SequenceEqual(new[] { "sm-shield-1" })
         && scout is { MaxEnergy: 1200, EnergyRechargeRate: 60, MaxAmmo: 960, MaxFuel: 4 }
         && !ltInterceptor.AllowedParts.ContainsKey(EquipmentSlot.Shield)
@@ -371,7 +372,7 @@ Check(
             .AllowedParts[EquipmentSlot.Afterburner]
             .SequenceEqual(new[] { "booster-1", "lt-booster-1", "crs-booster", "hvy-booster" })
         && advFighter.PreferredParts.SequenceEqual(new[] { "hvy-booster", "booster-1", "sm-shield-1" }),
-    "stock hulls carry allowed-parts / preferred-parts + IGC energy/ammo pools (Scout shield+cloak+Retro Booster, Lt Interceptor no shield, Adv Fighter prefers the Hvy Booster)",
+    "stock hulls carry allowed-parts / preferred-parts + IGC energy/ammo pools (Scout shield+Retro Booster and no cloak, Lt Interceptor no shield, Adv Fighter prefers the Hvy Booster)",
     $"stock hull slots wrong (scout [{string.Join(",", scoutAllowed.Keys)}], lt-int [{string.Join(",", ltInterceptor.AllowedParts.Keys)}], adv prefers [{string.Join(",", advFighter.PreferredParts)}])"
 );
 
@@ -549,15 +550,15 @@ Check(
     $"fighter default-cargo wrong ({string.Join(",", fighter.DefaultCargo.Select(c => $"{c.Item}x{c.Count}"))})"
 );
 
-// The bomber authors 5 weapon mounts (2 Gat + 2 AutoCan + torpedo rack). The anti-base torpedo rack
-// (weapon-id 5, the only can-damage-base weapon) rides the last authored weapon index (4).
+// The pilot of a Bomber has two Gats and the anti-base torpedo rack (weapon-id 5); its AutoCans are turrets, for
+// gunners. Same on the Hvy Bomber.
 var bomberHull = stock.Hulls.Single(h => h.Id == "bomber");
+static string Mounts(Hull h) => string.Join(" ", h.Hardpoints.Select(p => $"{p.Kind}{p.Index}:{p.WeaponId}"));
 Check(
-    bomberHull.Hardpoints.Count > 4
-        && bomberHull.Hardpoints[4].Kind == RuntimeHardpointKind.Weapon
-        && bomberHull.Hardpoints[4].WeaponId == 5,
-    "stock bomber weapon index 4 mounts the torpedo rack (weapon-id 5)",
-    $"stock bomber hardpoint wrong ({(bomberHull.Hardpoints.Count > 4 ? bomberHull.Hardpoints[4].WeaponId.ToString() : "missing")})"
+    Mounts(bomberHull) == "Weapon0:0 Weapon3:0 Weapon4:5 Turret0:12 Turret1:12"
+        && Mounts(stock.Hulls.Single(h => h.Id == "hvy-bomber")) == Mounts(bomberHull),
+    "stock Bomber and Hvy Bomber: two Gats and the torpedo rack for the pilot, two AutoCan turrets",
+    $"stock bomber mounts wrong ({Mounts(bomberHull)})"
 );
 
 // Devastator (Phase 4 capital hull, class-id 7): one fixed mount with the Rail Gun (weapon-id 33),

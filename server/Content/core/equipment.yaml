@@ -27,8 +27,7 @@
 # 2.0, Sm Shield 0.5, …) but never applies them — a ship's signature is its hull's × (1 − cloaking),
 # shipIGC.h:270. Authoring one here would make it live (an additive per-ship bias).
 #
-# Not ported:
-# The Scouts' cloak slot is ours: in ac_20 only the stealth hulls (and a few capital ships) can cloak.
+# As in ac_20, only the stealth hulls, the Frigate and the Assault Ship can cloak.
 #
 # Tier succession mirrors the gun lines: each non-top tier carries obsoleted-by-techs (the next tier's
 # tech — once owned the hangar hides this tier) + successor-part-id (what an equipped tier migrates
@@ -280,8 +279,8 @@ afterburners:
     required-techs: [retro-booster, hvy-scout]
 
 cloaks:
-  # ---- Sig Cloak 1/2/3 (ids 18-20) — tier 1 is an Iron starting tech; 2 and 3 are researched at the Tactical. A full 1440-energy Scout pool (1200 × Iron's 1.2) lasts ~26 s cloaked against its
-  # 60/s recharge. ----
+  # ---- Sig Cloak 1/2/3 (ids 18-20) — tier 1 is an Iron starting tech; 2 and 3 are researched at the Tactical. A
+  # full 3120-energy Stealth Fighter pool (2600 × Iron's 1.2) lasts ~78 s cloaked against its 75/s recharge. ----
   - id: sig-cloak-1
     name: Sig Cloak 1
     description: "Cloaking device"
@@ -320,7 +319,7 @@ cloaks:
     required-techs: [sig-cloak-3]
 
   # ---- Hvy Cloak 1/2 (ids 21-22) — hides far better than the Sig Cloak and empties the pool far faster: a full
-  # 1440-energy Scout lasts ~10 s (tier 2: 12 s). Iron starts with tier 1 (factions/iron-coalition.yaml);
+  # 3120-energy Stealth Fighter lasts ~25 s (tier 2: ~30 s). Iron starts with tier 1 (factions/iron-coalition.yaml);
   # tier 2 is researched at the Garrison (Str). A line of its own, not the Sig Cloak's next tier: owning it never replaces a fitted Sig Cloak. ----
   - id: hvy-cloak-1
     name: Hvy Cloak 1

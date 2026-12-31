@@ -250,11 +250,11 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // dev-chaff-2/3, dev-probe-2/3, in that order) so every index above (0-11) stays stable.
 // Equipment PR: the 12 EQUIPMENT research devs append after them (indices 26-37 — the Sm / Med / Lrg
 // Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-25 stable.
-// Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 39-48), and the 19 Supremacy
-// and Garrison ones (#141) after those (49-67), then the Expansion (#139, 68-93) and the capital ships and their weapons
-// (#142, 94-109).
+// Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 39-48), and the 17 Supremacy
+// and Garrison ones (#141) after those (49-65), then the Expansion (#139, 66-91), Tactical (#140, 92-116) and the capital ships and
+// their weapons (#142, from 117).
 Check(
-    content.Developments.Count == 136
+    content.Developments.Count == 134
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
@@ -290,7 +290,7 @@ Check(
         && content.Developments[38].Id == "dev-ripcord"
         && content.Developments[39].Id == "dev-missile-damage-1"
         && content.Developments[48].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12-25 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 26-37 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 38 ripcord, 39-48 Supremacy stat boosts, 49-67 Supremacy and Garrison, then Expansion, Tactical, then capital ships)",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12-25 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 26-37 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 38 ripcord, 39-48 Supremacy stat boosts, 49-65 Supremacy and Garrison, then Expansion, Tactical, then capital ships)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 

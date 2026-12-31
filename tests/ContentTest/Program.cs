@@ -269,9 +269,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 98,
-    "loader projected guns + missile launchers + dispensers (32 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon + 3 SkyCap + LongTom + SkyRip + 2 EMP Cannon] + 66 launchers [3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop + EMP + 6 quick-load + 2 pulse probe + 3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 3 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 2 swarm + 3 hunter killer + 2 cruise + 2 torpedo + MRM seismic + 2 nuke + 3 hvy counter])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 98)"
+    stock.Weapons.Count == 97,
+    "loader projected guns + missile launchers + dispensers (32 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon + 3 SkyCap + LongTom + SkyRip + 2 EMP Cannon] + 65 launchers [3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop + EMP + 6 quick-load + 2 pulse probe + 3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 2 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 2 swarm + 3 hunter killer + 2 cruise + 2 torpedo + MRM seismic + 2 nuke + 3 hvy counter])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 97)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -654,23 +654,19 @@ Check(
     );
 }
 
-// Bomber: 5 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek
-// pair), AutoCan 1 (HP_Weapon_1/2, chin pair), and the anti-base torpedo rack (HP_Weapon_4,
-// weapon-id 5). Guns at the low indices, rack last. bomber's
-// 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations (PW Gat Gun 1 apiece).
+// Bomber: 3 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek pair) and the
+// anti-base torpedo rack (HP_Weapon_4, weapon-id 5). The chin pair (HP_Weapon_1/2) is unbound, so no
+// loadout slot. Its 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations.
 Check(
-    bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 5
-        && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 5
-        && bomber.Hardpoints[0].WeaponId == 0
-        && bomber.Hardpoints[1].WeaponId == 12
-        && bomber.Hardpoints[2].WeaponId == 12
-        && bomber.Hardpoints[3].WeaponId == 0
-        && bomber.Hardpoints[4].Kind == HardpointKind.Weapon
-        && bomber.Hardpoints[4].WeaponId == 5
-        && bomber.Hardpoints[2].OffX < 0f
-        && bomber.Hardpoints[3].OffX > 0f
+    bomber
+        .Hardpoints.Where(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon)
+        .Select(h => (h.Index, h.WeaponId))
+        .SequenceEqual([((byte)0, 0u), ((byte)3, 0u), ((byte)4, 5u)])
+        && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.Mount == WeaponMountKind.NonMountable) == 2
+        && bomber.Hardpoints[0].OffX < 0f
+        && bomber.Hardpoints[1].OffX > 0f
         && bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Turret) == 2,
-    "merged bomber hardpoints (5 armed mounts: Gat + 2 AutoCan + Gat + torpedo rack; 2 turret stations)",
+    "merged bomber hardpoints (3 armed mounts: 2 Gat + torpedo rack; 2 chin mounts out of use; 2 turret stations)",
     $"bomber merged hardpoints wrong (weapons {bomber.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon)}, ids [{string.Join(",", bomber.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).Select(h => h.WeaponId))}])"
 );
 
@@ -991,14 +987,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 126
-        && stock.TechIndexById.Count == 126
+    stock.Techs.Count == 125
+        && stock.TechIndexById.Count == 125
         && stock.TechIndexById["seeker-2"] == 15
         && stock.TechIndexById["sm-shield-2"] == 29
         && stock.TechIndexById["hvy-booster"] == 40
         && stock.TechIndexById["ripcord-1"] == 41
         && stock.TechIndexById["ship-shield-1"] == 46,
-    "loader projected 126 Iron Coalition techs (+14 ordnance at 15-28, +12 equipment at 29-40: sm-shield-2 29 … hvy-booster 40, ripcord-1 41, stat boosts 42-46, Supremacy + Garrison 47-65, research-base 66, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
+    "loader projected 125 Iron Coalition techs (+14 ordnance at 15-28, +12 equipment at 29-40: sm-shield-2 29 … hvy-booster 40, ripcord-1 41, stat boosts 42-46, Supremacy + Garrison 47-64, research-base 65, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -1030,8 +1026,8 @@ Check(
     );
 }
 Check(
-    stock.Developments.Count == 136 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 136 developments, all with positive price + build-time (+14 ordnance devs at 12-25, +12 equipment devs at 26-37, ripcord 38, stat boosts 39-48, Supremacy + Garrison 49-67, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
+    stock.Developments.Count == 134 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 134 developments, all with positive price + build-time (+14 ordnance devs at 12-25, +12 equipment devs at 26-37, ripcord 38, stat boosts 39-48, Supremacy + Garrison 49-65, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
@@ -1536,16 +1532,7 @@ void HullEquipment(
         $"{name} equipment wrong (name {h.Name}, allowed [{EqList(h.AllowedEquipment)}], default [{EqList(h.DefaultEquipment)}], energy {h.MaxEnergy}/{h.EnergyRecharge}, ammo {h.MaxAmmo}, fuel {h.MaxFuel}, sigBias {h.SignatureBias})"
     );
 }
-HullEquipment(
-    0,
-    "Scout",
-    new ushort[] { 0, 1, 2, 16, 18, 19, 20, 21, 22 },
-    new ushort[] { 0, NoEq, NoEq },
-    1200f,
-    60f,
-    960,
-    4f
-);
+HullEquipment(0, "Scout", new ushort[] { 0, 1, 2, 16 }, new ushort[] { 0, NoEq, NoEq }, 1200f, 60f, 960, 4f);
 HullEquipment(3, "Lt Interceptor", new ushort[] { 9, 10, 11, 12, 13 }, new ushort[] { NoEq, 9, NoEq }, 600f, 50f, 540, 13f);
 HullEquipment(
     1,

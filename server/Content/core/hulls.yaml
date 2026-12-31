@@ -47,8 +47,10 @@
 #   turret stations take, by the `mount-family` each weapon names (weapons.yaml, launchers.yaml) — IGC's part
 #   masks with names. A hardpoint's own `accepts` replaces the hull's list for that mount. A hull that lists
 #   nothing takes anything of the right category. The same rule covers the hangar, the launch, turret picks and
-#   salvaged guns, and a default weapon that breaks it refuses to boot. A dispenser that names a family (the Hvy
-#   Counter) is loaded only on a hull whose own `accepts` has it.
+#   salvaged guns, and a default weapon that breaks it refuses to boot. Counters, mines and probes go by the hull's
+#   own list, as IGC's chaff and dispenser masks: `counter` 0x1 and `hvy-counter` 0x2; `probe` 0x1 (EWS, Ripcord and
+#   Rescue), `pulse-probe` 0x2, `mine-pack` 0x400, `prox-mine` 0x800, `emp-mine` 0x1000. A hull that lists none of
+#   them carries none.
 #   Armor: defense-type is what the hull is made of, which decides how much each weapon hurts it (damage.yaml).
 #   Equipment (shield / afterburner / cloak) lives on the PARTS in equipment.yaml, one per slot, picked
 #   per ship in the hangar. A hull has a slot only if its `allowed-parts` lists that key (shield /
@@ -115,14 +117,13 @@ hulls:
     defense-type: light
     max-fuel: 4                 # IGC; feeds only the Retro Booster (~4.6 s)
     ab-fuel-recharge: 0         # dock-only
-    max-energy: 1200            # IGC; ×1.2 Iron = 1440 — feeds an ER Nanite and the cloak
+    max-energy: 1200            # IGC; ×1.2 Iron = 1440 — feeds an ER Nanite
     energy-recharge-rate: 60    # IGC, per second
     max-ammo: 960               # IGC; the Gat Gun draws 2 per shot (~96 s of fire)
     allowed-parts:
       shield: [sm-shield-1]     # IGC pmEquipment shield 0x1 (the Sm Shield line)
       afterburner: [retro-booster]           # IGC pmEquipment afterburner 0x10
-      cloak: [sig-cloak-1, hvy-cloak-1]      # NOT IGC (Iron Scout pmEquipment cloak 0): the cloak stand-in until the stealth hulls land
-    preferred-parts: [sm-shield-1]  # default: Sm Shield 1; the cloak slot starts EMPTY (fit it in the hangar)
+    preferred-parts: [sm-shield-1]
     vision-cone-length: 2400
     vision-cone-angle-deg: 30
     vision-sphere-radius: 1080  # 900 x1.2 — scout's omnidirectional radar bubble
@@ -137,7 +138,7 @@ hulls:
     required-capabilities: [base]
     # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly): the PW Gat Gun 1 and the MRM Seeker 1 rack.
     # Unclaimed nodes append: Booster_0/1, Thruster_0, Light_0..2.
-    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]   # IGC gun mask 0x3, rack mask 0x81
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, counter, prox-mine, mine-pack, emp-mine, probe]   # IGC gun mask 0x3, rack mask 0x81, dispenser mask 0x1c01
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
       - { kind: weapon, index: 1, weapon-id: 3 }   # belly rack (MRM Seeker 1; binds mesh HP_Weapon_1)
@@ -188,7 +189,7 @@ hulls:
     # The mesh supplies the cockpit, twin main engines, nav lights and nose gun positions. It also has a chin
     # mount, HP_Weapon_0, left unbound on purpose: it is not a loadout slot here. A heavier interceptor on
     # this mesh arms it with { kind: weapon, index: 0, weapon-id: N }, listed after 1 and 2.
-    accepts: [mini-gun, emp-cannon]   # IGC gun mask 0x18
+    accepts: [mini-gun, emp-cannon, counter]   # IGC gun mask 0x18; no dispenser, so no mines or probes
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
       - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
@@ -241,7 +242,7 @@ hulls:
     required-capabilities: [base]
     required-techs: [supremacy-1]   # unbuildable until the team raises a Supremacy base
     # Keep right, left, center in spread-seed slots 0–2. All geometry comes from ic_fighter.glb.
-    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81
+    accepts: [standard-gun, mrm-rack, dumbfire-rack, counter, mine-pack]   # IGC gun mask 0x1, rack mask 0x81, dispenser mask 0x400
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -300,7 +301,7 @@ hulls:
     required-techs: [supremacy-adv]   # unbuildable until the Supremacy (Adv) base grants it
     # Same mounts as the Enh Fighter: right, left, center in spread-seed slots 0–2, all geometry from
     # ic_fighter.glb.
-    accepts: [standard-gun, mrm-rack, dumbfire-rack]   # IGC gun mask 0x1, rack mask 0x81
+    accepts: [standard-gun, mrm-rack, dumbfire-rack, counter, mine-pack]   # IGC gun mask 0x1, rack mask 0x81, dispenser mask 0x400
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0, accepts: [standard-gun, galvonic] }   # IGC 0x5: one gun mount takes the Galvonic Blaster
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -312,9 +313,9 @@ hulls:
       - { item: fuel-pod-1, count: 2 }
       - { item: ammo-pack-1, count: 2 }
 
-  # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
-  # SRM Anti-Base rack (can-damage-base, so the bomber can end a match; so can the Devastator's Rail Gun). IGC
-  # 2×0x1 + 2×0x4000. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
+  # Bomber (class-id 2): the heavy assault hull — the pilot's 2x PW Gat Gun and SRM Anti-Base
+  # rack (can-damage-base, so the bomber can end a match; so can the Devastator's Rail Gun), and two PW AutoCan turrets
+  # for gunners. IGC 2×0x1 fixed + 2×0x4000 turrets: the AutoCan is never the pilot's. Gated behind the `bomber` tech (dev-bomber, researchable at match start).
   - id: bomber
     name: Bomber
     glyph: "⬢"
@@ -337,7 +338,7 @@ hulls:
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 1500            # IGC
     energy-recharge-rate: 90    # IGC, per second
-    max-ammo: 1440              # IGC; shared by the Gats, the AutoCans and the two turret Gats
+    max-ammo: 1440              # IGC; shared by the Gats and the two turrets
     allowed-parts:
       shield: [med-shield-1]    # IGC pmEquipment shield 0x2 (the Med Shield line)
     preferred-parts: [med-shield-1]
@@ -346,7 +347,7 @@ hulls:
     vision-sphere-radius: 400
     radar-signature: 1.75  # big and loud — seen from much further away than a scout
     price: 400
-    payload-capacity: 20 # 2x gat 2 + 2x autocan 2 + anti-base rack 4 + counter 1 + ammo 2 = 11 -> 9 free
+    payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
@@ -354,19 +355,17 @@ hulls:
     successor-hull-id: hvy-bomber
     required-capabilities: [base]
     required-techs: [bomber]
-    # The mesh supplies every mount position plus the cockpit, engines and nav lights. Guns stay at the
-    # low indices, rack last. The two turret entries are crew-served gun stations (see the header note).
-    accepts: [standard-gun]   # the cheek guns, IGC 0x1; the other mounts list their own
+    # The mesh supplies every mount position plus the cockpit, engines and nav lights. Its two chin mounts
+    # (HP_Weapon_1/2) stay unbound: IGC gives the pilot two guns. The two turret entries are crew-served gun stations (see the header note).
+    accepts: [standard-gun, counter]   # the cheek guns, IGC 0x1; the other mounts list their own
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # starboard cheek PW Gat Gun 1
-      - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }   # port chin PW AutoCan 1 (IGC 0x4000)
-      - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }   # starboard chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
       - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, emp-rack, hunter-rack, killer-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126)
-      # IGC's bomber turrets take the AutoCan (0x4000); ours start with it and take a Gat Gun too.
+      # The turrets take the AutoCan and nothing else (IGC 0x4000).
       # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
-      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW AutoCan 1)
-      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box (PW AutoCan 1)
+      - { kind: turret, index: 0, weapon-id: 12, accepts: [autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW AutoCan 1)
+      - { kind: turret, index: 1, weapon-id: 12, accepts: [autocan], turret-size: 1.0 }   # crew station T2, tail box (PW AutoCan 1)
     default-cargo:
       - { item: counter-1, count: 1 }
       - { item: ammo-pack-1, count: 2 }
@@ -435,7 +434,7 @@ hulls:
     # engines, so the entries below move it into the big port nozzle and add the other three (boosters glow smaller).
     accepts: [autocan, skycap, hvy-counter]   # IGC gun mask 0xc000; no missile racks
     hardpoints:
-      - { kind: weapon, index: 0, weapon-id: 33, accepts: [rail-gun, skyrip, autocan, skycap] }   # on the centre line at the bow (Rail Gun; IGC 0xc400)
+      - { kind: weapon, index: 0, weapon-id: 33, accepts: [rail-gun, skyrip, autocan, skycap] }   # on the centre line at the bow (the Rail Gun is ours; the others IGC 0xc400)
       - { kind: turret, index: 1, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T1, belly (SkyCap 1)
       - { kind: turret, index: 2, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T2, port stern shoulder
       - { kind: turret, index: 3, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T3, starboard stern shoulder
@@ -564,7 +563,7 @@ hulls:
     name: Adv Scout
     glyph: "▲"
     role: RECON
-    description: "Faster, quieter and sharper-eyed than the Scout, with the energy to keep a cloak or a Nanite running."
+    description: "Faster, quieter and sharper-eyed than the Scout, with the energy to keep a Nanite running."
     model-name: ic_scout
     paint: ic_adv-scout
     model-length: 4.0
@@ -587,7 +586,6 @@ hulls:
     allowed-parts:
       shield: [sm-shield-1]
       afterburner: [retro-booster]
-      cloak: [sig-cloak-1, hvy-cloak-1]   # the Scout's stand-in (see there)
     preferred-parts: [sm-shield-1]
     vision-cone-length: 2570
     vision-cone-angle-deg: 30
@@ -602,7 +600,7 @@ hulls:
     successor-hull-id: hvy-scout
     required-capabilities: [base]
     required-techs: [adv-scout]
-    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, counter, prox-mine, mine-pack, emp-mine, probe]   # IGC gun mask 0x3, rack mask 0x81, dispenser mask 0x1c01
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 3 }   # belly rack (MRM Seeker 1)
@@ -658,13 +656,13 @@ hulls:
     abilities: [is-fighter, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [gunship]
-    accepts: [standard-gun, mini-autocan]
+    accepts: [standard-gun, mini-autocan, counter]
     # HP_Weapon_4 and the first two lights sit on the rack pods, so their folded places are authored.
     hardpoints:
       - { kind: weapon, index: 2, weapon-id: 39 }   # starboard chin PW Mini-AC 1
       - { kind: weapon, index: 4, weapon-id: 3, accepts: [mrm-rack, hunter-rack, killer-rack], off-x: 0.448, off-y: 0.603, off-z: 1.245 }   # folded port rack (MRM Seeker 1)
-      - { kind: turret, index: 0, weapon-id: 80, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
-      - { kind: turret, index: 1, weapon-id: 80, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }   # crew station T2, tail box
+      - { kind: turret, index: 0, weapon-id: 80, accepts: [autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
+      - { kind: turret, index: 1, weapon-id: 80, accepts: [autocan, skycap], turret-size: 1.0 }   # crew station T2, tail box
       - { kind: light, index: 0, off-x: 0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
       - { kind: light, index: 1, off-x: -0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
     default-cargo:
@@ -702,22 +700,20 @@ hulls:
     vision-sphere-radius: 457
     radar-signature: 1.75
     price: 400
-    payload-capacity: 24 # the Bomber's 11 -> 13 free
+    payload-capacity: 24 # the Bomber's 9 -> 15 free
     cargo-capacity: 4
     ripcord-multiplier: 1.0
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [hvy-bomber]
-    accepts: [standard-gun]
+    accepts: [standard-gun, counter]
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
-      - { kind: weapon, index: 1, weapon-id: 12, accepts: [autocan] }
-      - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 3, weapon-id: 0 }
       - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack, emp-rack, hunter-rack, killer-rack] }   # IGC 0x726
-      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
-      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }
+      - { kind: turret, index: 0, weapon-id: 12, accepts: [autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
+      - { kind: turret, index: 1, weapon-id: 12, accepts: [autocan, skycap], turret-size: 1.0 }
     default-cargo:
       - { item: counter-1, count: 1 }
       - { item: ammo-pack-1, count: 2 }
@@ -764,7 +760,7 @@ hulls:
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [fighter-bomber]
-    accepts: [standard-gun]
+    accepts: [standard-gun, counter, mine-pack]   # IGC gun mask 0x1, dispenser mask 0x400
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
@@ -816,7 +812,7 @@ hulls:
     successor-hull-id: hvy-interceptor
     required-capabilities: [base]
     required-techs: [expansion-1]
-    accepts: [mini-gun, emp-cannon, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
+    accepts: [mini-gun, emp-cannon, counter, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }
       - { kind: weapon, index: 2, weapon-id: 9 }
@@ -861,7 +857,7 @@ hulls:
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [expansion-adv]
-    accepts: [mini-gun, emp-cannon, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
+    accepts: [mini-gun, emp-cannon, counter, pulse-probe]   # IGC gun mask 0x18, dispenser mask 0x2
     hardpoints:
       - { kind: weapon, index: 1, weapon-id: 9 }
       - { kind: weapon, index: 2, weapon-id: 9 }
@@ -899,7 +895,6 @@ hulls:
     allowed-parts:
       shield: [sm-shield-1]
       afterburner: [retro-booster, retro-booster-2]
-      cloak: [sig-cloak-1, hvy-cloak-1]   # the Scout's stand-in (see there)
     preferred-parts: [sm-shield-1]
     vision-cone-length: 2913
     vision-cone-angle-deg: 30
@@ -913,7 +908,7 @@ hulls:
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     required-techs: [hvy-scout]
-    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, quick-load-rack, emp-mine]   # IGC rack mask 0x1081, dispenser mask 0x1c01
+    accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, quick-load-rack, counter, prox-mine, mine-pack, emp-mine, probe]   # IGC gun mask 0x3, rack mask 0x1081, dispenser mask 0x1c01
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 55 }   # MRM Seeker 1 QL
@@ -960,7 +955,7 @@ hulls:
     abilities: [is-fighter, threat-to-station, can-capture, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [expansion-1, hvy-troop-transport]
-    accepts: [emp-cannon]   # IGC 0x10
+    accepts: [emp-cannon, counter]   # IGC 0x10
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 52 }
       - { kind: weapon, index: 1, weapon-id: 52 }
@@ -1141,7 +1136,7 @@ hulls:
     successor-hull-id: adv-stl-fighter
     required-capabilities: [base]
     required-techs: [tactical-1]
-    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, emp-mine]
+    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, counter, emp-mine]   # IGC gun mask 0x20, rack mask 0x103, dispenser mask 0x1000
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 68 }
       - { kind: weapon, index: 1, weapon-id: 68 }
@@ -1190,7 +1185,7 @@ hulls:
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     required-capabilities: [base]
     required-techs: [tactical-adv]
-    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, emp-mine]
+    accepts: [stealth-gun, mrm-rack, hunter-rack, killer-rack, counter, emp-mine]   # IGC gun mask 0x20, rack mask 0x103, dispenser mask 0x1000
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 68 }
       - { kind: weapon, index: 1, weapon-id: 68 }
@@ -1239,7 +1234,7 @@ hulls:
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
     required-capabilities: [base]
     required-techs: [stealth-bomber]
-    accepts: [stealth-gun, hunter-rack, anti-base-rack, killer-rack]   # IGC rack mask 0x106
+    accepts: [stealth-gun, hunter-rack, anti-base-rack, killer-rack, counter]   # IGC rack mask 0x106
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 68 }
       - { kind: weapon, index: 1, weapon-id: 68 }
@@ -1399,7 +1394,7 @@ hulls:
     required-capabilities: [base]
     required-techs: [shipyard-1, medium-class]
     launch-station-classes: [shipyard]
-    accepts: [autocan, skycap, hvy-counter]
+    accepts: [autocan, skycap, hvy-counter, prox-mine, mine-pack, probe]   # IGC gun mask 0xc000, dispenser mask 0xc01
     hardpoints:
       - { kind: weapon, index: 2, weapon-id: 80 }   # bow gun
       - { kind: weapon, index: 3, mount: missile, accepts: [resonator-rack] }   # belly rack (IGC 0x200), empty until gate bombs are researched
@@ -1582,7 +1577,7 @@ hulls:
     # A Shipyard, and any one of the Medium or Heavy Class upgrade or a Supremacy, Expansion or Tactical base.
     required-techs: [shipyard-1, attack-carrier]
     launch-station-classes: [shipyard]
-    accepts: [skycap, hvy-counter]
+    accepts: [skycap, hvy-counter, prox-mine, mine-pack, probe]   # IGC gun mask 0x8000, dispenser mask 0xc01
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 80 }   # under the bow (IGC 0x8000: no AutoCan)
       - { kind: turret, index: 0, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.47 }   # crew station T1, roof

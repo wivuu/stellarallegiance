@@ -393,6 +393,7 @@ public partial class ShipController : Node
     private bool _cloakKeyHeld; // edge-detect the toggle key (the latch, not the key, is the input)
 
     // --cloak-test bookkeeping: engage the cloak this long after spawn, then log the pools every 2 s.
+    private const byte CloakTestClass = 20; // the Stealth Fighter: Scouts, Fighters and Bombers have no cloak slot
     private const double CloakTestEngageSec = 8.0;
     private const double CloakTestLogSec = 2.0;
     private bool _cloakTestEngaged;
@@ -523,8 +524,8 @@ public partial class ShipController : Node
                 _autoFly = true;
                 _salvageTest = true;
             }
-            // Cloak / resource-prediction harness: autofly the class (Scout by default) fitted with its
-            // first visible cloak and a couple of ammo packs, latch the cloak on after CloakTestEngageSec,
+            // Cloak / resource-prediction harness: autofly a Stealth Fighter (the server's side must own
+            // tactical-1) fitted with its first visible cloak and a couple of ammo packs, latch the cloak on after CloakTestEngageSec,
             // and log the predicted pools against the authoritative row every CloakTestLogSec — the
             // weave fires constantly, so the magazine drains and a pack loads while the cloak starves
             // the energy pool. Pair with --interp-stats for the [predict-stats] reconcile window.
@@ -532,6 +533,7 @@ public partial class ShipController : Node
             {
                 _autoFly = true;
                 _cloakTest = true;
+                autoClass = (ShipClass)CloakTestClass;
             }
             // Render stress-test knobs (see StressRender / the --stress-fighters server harness).
             // --render-stats alone just shows the counters; --stress-fx=<mode> also strips ship fx
@@ -946,11 +948,11 @@ public partial class ShipController : Node
                 // Autofly ships a fixed test hold (3 mines + 1 decoy + 1 recon-probe pack — mass
                 // 3+1+2 = 6, exactly the scout's free payload alongside its cannon) so headless runs
                 // exercise the full MsgSpawn cargo path AND actually carry probes for the pinned
-                // DropProbe in AutoInput to deploy (cargo-ids: 2 mine, 3 decoy, 4 recon-probe).
+                // DropProbe in AutoInput to deploy. Other hulls take only the part of it they may carry.
                 var hold =
                     _cloakTest ? CloakTestHold()
                     : ReceiverTestCarriesProbe ? [(RipcordProbeCargo, (byte)1)]
-                    : _autoFly ? new (uint cargoId, byte count)[] { (2u, (byte)3), (3u, (byte)1), (4u, (byte)1) }
+                    : _autoFly ? AutoflyHold((byte)cls)
                     : LoadoutState.Shared.CargoFor((byte)cls);
                 // v36: carry the hangar sidebar's launch-base pick (0 = server default; the
                 // server validates friendly+alive and silently falls back). The weapon-slot
@@ -992,6 +994,16 @@ public partial class ShipController : Node
                 SpawnHint = hint;
             }
         }
+    }
+
+    // --autofly's hold: cargo-ids 2 mine, 3 decoy, 4 recon-probe, less what the hull has no dispenser for (the server
+    // refuses the whole hold over one such item).
+    private (uint cargoId, byte count)[] AutoflyHold(byte cls)
+    {
+        (uint cargoId, byte count)[] hold = [(2u, 3), (3u, 1), (4u, 1)];
+        return _defs != null && _defs.TryGetShipDef(cls, out ShipClassDef def)
+            ? System.Array.FindAll(hold, c => _defs.DispenserForCargo(c.cargoId) is { } d && def.TakesDispenser(d))
+            : hold;
     }
 
     // --cloak-test hold: two ammo packs (THE ammo-pack line from the defs — mass 1 each on stock

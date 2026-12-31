@@ -9,14 +9,14 @@
 // the ride-along anchoring, and the slice-2 aim/fire rule.
 //
 // Content facts this suite leans on (server/Content/core — Iron Coalition roster):
-//   Bomber (cls 2, tech `bomber`): FIVE weapon hardpoints + TWO crew-served turret stations,
-//     hardpoint indices 0 and 1, both authored PW Gat Gun 1 (weapon-id 0). Price 350.
+//   Bomber (cls 2, tech `bomber`): THREE weapon mounts + TWO crew-served turret stations,
+//     hardpoint indices 0 and 1, both authored PW AutoCan 1 (weapon-id 12). Price 350.
 //   Scout (cls 0): no turret stations at all — the "not crewable" hull.
-//   PW Gat Gun 1:  weapon-id 0  (Bolt, no tech) — the other gun the bomber's stations take.
+//   PW Gat Gun 1:  weapon-id 0  (Bolt, no tech) — a swap only BootSim's opened stations take.
 //   PW Gat Gun 2:  weapon-id 1  (Bolt) — TECH-GATED behind gat-2.
 //   PW AutoCan 1/2: weapon-ids 12/13 (Bolt) — the bomber's authored station gun; a team that owns
 //                                autocan-2 has its stations tier-migrated to tier 2 at resolve.
-//   PW Mini-Gun 1: weapon-id 9  (Bolt, no tech) — a legal station swap.
+//   PW Mini-Gun 1: weapon-id 9  (Bolt, no tech) — likewise.
 //   Seeker rack 1: weapon-id 3  (Missile) — a RACK: never mountable on a gun station.
 //   Counter disp.: weapon-id 6  (Chaff) — a dispenser: never hardpoint-mountable at all.
 //
@@ -110,6 +110,11 @@ Simulation BootSim(ulong seed, params string[] techs)
     content.Start.BaseTechs.Add("bomber");
     foreach (var t in techs)
         content.Start.BaseTechs.Add(t);
+    // The Bomber's turrets take the AutoCan alone; here any gun, so there is something to swap to. Section 6 puts the
+    // stock rule back.
+    foreach (var h in content.Ships.First(s => s.ClassId == Bomber).Hardpoints)
+        if (h.Kind == HardpointKind.Turret)
+            h.AcceptMask = 0;
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content)
     {
@@ -466,6 +471,19 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         CrewOf(tiered, 1)!.SeatWeaponIds[0] == GatGun2,
         "...and the same team's explicit gat-2 pick is now accepted",
         "gat-2 was refused by a team that owns the tech"
+    );
+
+    // As shipped, the Bomber's stations take the AutoCan and nothing else.
+    var stock = BootSim(67);
+    uint autoCanFamily = stock.Content.Weapons.First(w => w.WeaponId == AutoCan1).FamilyBit;
+    foreach (var h in stock.Content.Ships.First(s => s.ClassId == Bomber).Hardpoints)
+        if (h.Kind == HardpointKind.Turret)
+            h.AcceptMask = autoCanFamily;
+    Intent(stock, 1, 0, Bomber, (0, GatGun1));
+    Check(
+        CrewOf(stock, 1)!.SeatWeaponIds[0] == AutoCan1,
+        "a gun of a family the station doesn't accept falls back to the authored gun",
+        "a Gat Gun was mounted on an AutoCan-only station"
     );
 }
 
