@@ -53,6 +53,9 @@ public abstract partial class SettingRow : MarginContainer
     // To what it is out of the box.
     public abstract void Restore();
 
+    // Show the setting as it is now, after something else changed it.
+    public abstract void Sync();
+
     protected abstract void Nudge(int direction);
 
     public override void _GuiInput(InputEvent @event)
@@ -85,6 +88,7 @@ public sealed partial class StepRow : SettingRow
         (_get, _set, _standard) = (get, set, standard);
         _before = get();
         _choice = Choice.Create(options, _before, set);
+        Sync();
         Line.AddChild(_choice);
     }
 
@@ -101,6 +105,8 @@ public sealed partial class StepRow : SettingRow
 
     public override void Restore() => _choice.Select(_standard);
 
+    public override void Sync() => _choice.Show(_get());
+
     protected override void Nudge(int direction) => _choice.Step(direction);
 }
 
@@ -108,6 +114,9 @@ public sealed partial class StepRow : SettingRow
 public sealed partial class RangeRow : SettingRow
 {
     private readonly HSlider _slider;
+    private readonly Label _value;
+    private readonly Func<float> _get;
+    private readonly Func<float, string> _format;
     private readonly Action<float> _set;
     private readonly float _before;
     private readonly float _standard;
@@ -123,7 +132,7 @@ public sealed partial class RangeRow : SettingRow
     )
         : base(title, note)
     {
-        (_set, _standard, _before) = (set, standard, get());
+        (_get, _set, _format, _standard, _before) = (get, set, format, standard, get());
         _slider = new HSlider
         {
             MinValue = scale.From,
@@ -133,17 +142,17 @@ public sealed partial class RangeRow : SettingRow
             CustomMinimumSize = new Vector2(206, 44),
             FocusMode = FocusModeEnum.None,
         };
-        var value = UiKit.MakeLabel(format(_before));
-        value.AddThemeFontOverride("font", UiFonts.Medium);
-        value.CustomMinimumSize = new Vector2(48, 0);
-        value.HorizontalAlignment = HorizontalAlignment.Right;
+        _value = UiKit.MakeLabel(format(_before));
+        _value.AddThemeFontOverride("font", UiFonts.Medium);
+        _value.CustomMinimumSize = new Vector2(48, 0);
+        _value.HorizontalAlignment = HorizontalAlignment.Right;
         _slider.ValueChanged += v =>
         {
-            value.Text = format((float)v);
+            _value.Text = format((float)v);
             set((float)v);
         };
         Line.AddChild(_slider);
-        Line.AddChild(value);
+        Line.AddChild(_value);
     }
 
     public override void Revert()
@@ -153,6 +162,12 @@ public sealed partial class RangeRow : SettingRow
     }
 
     public override void Restore() => _slider.Value = _standard;
+
+    public override void Sync()
+    {
+        _slider.SetValueNoSignal(_get());
+        _value.Text = _format((float)_slider.Value);
+    }
 
     protected override void Nudge(int direction) => _slider.Value += direction * _slider.Step;
 }

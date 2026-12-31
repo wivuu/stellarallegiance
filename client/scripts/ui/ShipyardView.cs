@@ -119,6 +119,8 @@ public partial class ShipyardView : Node3D
         return view;
     }
 
+    public override void _Ready() => ContactShading.Follow(this, _air);
+
     public override void _ExitTree()
     {
         _waiting?.Ship.QueueFree(); // not in the tree yet, so not freed with it

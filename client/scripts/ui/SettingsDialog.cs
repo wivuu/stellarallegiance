@@ -40,6 +40,7 @@ public sealed partial class SettingsDialog : Control
     private readonly List<FlatButton> _tabs = [];
     private readonly List<Control> _pages = [];
     private readonly List<SettingRow>[] _rows = Enum.GetValues<Page>().Select(_ => new List<SettingRow>()).ToArray();
+    private readonly List<SettingRow> _graphics = new(); // one sets the others
     private readonly ScrollContainer _scroll = new();
     private readonly HudPreview _preview = new();
     private Page _page;
@@ -73,6 +74,7 @@ public sealed partial class SettingsDialog : Control
         Active = false;
         GetTree().Root.SizeChanged -= ShowUiScaleNote;
         ChatMutes.Changed -= ShowMuted;
+        UserPrefs.Changed -= SyncGraphics;
     }
 
     public override void _Ready()
@@ -96,6 +98,7 @@ public sealed partial class SettingsDialog : Control
         // The scale that applies follows the window's size.
         GetTree().Root.SizeChanged += ShowUiScaleNote;
         ChatMutes.Changed += ShowMuted;
+        UserPrefs.Changed += SyncGraphics;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.MenuOpen);
     }
 
@@ -374,7 +377,21 @@ public sealed partial class SettingsDialog : Control
                     UserPrefs.DefaultMaxFps
                 )
             );
-            Add(
+            AddGraphics(
+                new StepRow(
+                    "Graphics quality",
+                    "Sets the four below in one go",
+                    ["Low", "Medium", "High"],
+                    () => (int?)UserPrefs.Graphics ?? -1,
+                    i =>
+                    {
+                        if (i >= 0) // undoing to a mix is up to the rows below
+                            UserPrefs.SetGraphics((UserPrefs.GraphicsQuality)i);
+                    },
+                    (int)UserPrefs.DefaultGraphics
+                )
+            );
+            AddGraphics(
                 new RangeRow(
                     "Render scale",
                     "The scene only, menus stay sharp",
@@ -385,7 +402,7 @@ public sealed partial class SettingsDialog : Control
                     Percent
                 )
             );
-            Add(
+            AddGraphics(
                 new StepRow(
                     "Anti-aliasing",
                     "Smooths the edges of ships and stations",
@@ -395,7 +412,7 @@ public sealed partial class SettingsDialog : Control
                     (int)UserPrefs.DefaultAntiAliasing
                 )
             );
-            Add(
+            AddGraphics(
                 new StepRow(
                     "Nebula detail",
                     "Lower loads faster after joining",
@@ -403,6 +420,15 @@ public sealed partial class SettingsDialog : Control
                     () => (int)UserPrefs.NebulaDetail,
                     i => UserPrefs.SetNebulaDetail((UserPrefs.NebulaDetailLevel)i),
                     (int)UserPrefs.DefaultNebulaDetail
+                )
+            );
+            AddGraphics(
+                StepRow.Toggle(
+                    "Contact shading",
+                    "Soft shadows where surfaces meet",
+                    () => UserPrefs.ContactShading,
+                    UserPrefs.SetContactShading,
+                    UserPrefs.DefaultContactShading
                 )
             );
             Add(
@@ -431,6 +457,12 @@ public sealed partial class SettingsDialog : Control
                 )
             );
             ShowUiScaleNote();
+        }
+
+        void AddGraphics(SettingRow row)
+        {
+            Add(row);
+            _graphics.Add(row);
         }
 
         void FillHud()
@@ -776,6 +808,8 @@ public sealed partial class SettingsDialog : Control
     }
 
     // ---- Leaving -----------------------------------------------------------------------------------------------------
+
+    private void SyncGraphics() => _graphics.ForEach(row => row.Sync());
 
     private void RestorePage()
     {

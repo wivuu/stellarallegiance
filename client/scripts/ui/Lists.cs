@@ -298,7 +298,15 @@ public partial class Choice : HBoxContainer
     }
 
     // The next or previous one, around the end.
-    public void Step(int step) => Select((Index + step + _options.Length) % _options.Length);
+    public void Step(int step) =>
+        Select(Index < 0 ? (step > 0 ? 0 : _options.Length - 1) : (Index + step + _options.Length) % _options.Length);
+
+    // Show another value without choosing it; -1 for none of the options.
+    public void Show(int index)
+    {
+        Index = Mathf.Clamp(index, -1, _options.Length - 1);
+        _face.QueueRedraw();
+    }
 
     // As if it had been clicked.
     public void Select(int index)
@@ -310,7 +318,7 @@ public partial class Choice : HBoxContainer
 
     private void DrawFace()
     {
-        string text = _options[Index];
+        string text = Index < 0 ? "Custom" : _options[Index];
         float width = UiFonts.Medium.GetStringSize(text, HorizontalAlignment.Left, -1, DesignTokens.BodySize).X;
         float middle = _face.Size.X * 0.5f;
         UiDraw.TextMiddle(

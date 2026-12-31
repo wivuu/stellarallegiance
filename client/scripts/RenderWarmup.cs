@@ -77,7 +77,7 @@ public partial class RenderWarmup : Node
                     AmbientLightSource = Godot.Environment.AmbientSource.Color,
                     AmbientLightColor = new Color(0.45f, 0.45f, 0.5f),
                     AmbientLightEnergy = 0.2f,
-                    SsaoEnabled = true,
+                    SsaoEnabled = UserPrefs.ContactShading,
                     GlowEnabled = true,
                 },
             }
