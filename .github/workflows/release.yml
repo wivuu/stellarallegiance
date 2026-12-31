@@ -111,7 +111,6 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
-      release: true
     secrets: inherit
 
   # ---------------------------------------------------------------------------------------------
@@ -215,7 +214,8 @@ jobs:
   # ---------------------------------------------------------------------------------------------
   server-image:
     name: Server image (GHCR)
-    needs: [prepare, package-server]
+    # Also waits for the client packages: a game that fails to package must not leave :latest on a version nobody can play.
+    needs: [prepare, package, package-server]
     runs-on: ubuntu-latest
     permissions:
       contents: read

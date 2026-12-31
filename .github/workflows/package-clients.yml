@@ -1,7 +1,7 @@
 name: Package clients
 
-# Builds the three desktop packages (Game Launcher + Godot client). release.yml calls this for a tag;
-# package-dryrun.yml calls it with `release: false` to try the same path by hand without publishing.
+# Builds the three desktop packages (Game Launcher + Godot client) of a release. release.yml calls this for a tag,
+# after making the release-notes artifact.
 #
 #   import ──► package (linux | macos | windows)
 #
@@ -18,10 +18,6 @@ on:
         required: true
       prerelease:
         description: Look for the delta base among the pre-releases too
-        type: boolean
-        default: false
-      release:
-        description: A real release - uses the caller's release-notes artifact and uploads the packages
         type: boolean
         default: false
 
@@ -215,7 +211,6 @@ jobs:
           fi
 
       - name: Download release notes
-        if: inputs.release
         uses: actions/download-artifact@v8
         with:
           name: release-notes
@@ -233,7 +228,7 @@ jobs:
 
       - name: Package ${{ matrix.name }}
         shell: pwsh
-        run: ./scripts/package-clients.ps1 -Version $env:VERSION ${{ inputs.release && '-ReleaseNotes notes.md' || '' }} -OutputDir "build/releases/${{ matrix.channel }}" -Ci
+        run: ./scripts/package-clients.ps1 -Version $env:VERSION -ReleaseNotes notes.md -OutputDir "build/releases/${{ matrix.channel }}" -Ci
 
       # Only THIS version's files travel on: the delta base fetched above is already on the last release.
       - name: Drop the delta base
@@ -245,7 +240,6 @@ jobs:
           Get-ChildItem "build/releases/${{ matrix.channel }}" | Format-Table Name, Length
 
       - name: Upload ${{ matrix.name }} package
-        if: inputs.release
         uses: actions/upload-artifact@v7
         with:
           name: velopack-${{ matrix.channel }}
