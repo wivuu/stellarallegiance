@@ -413,7 +413,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     var gone = new List<(ulong Id, byte Reason)>();
     void Step()
     {
-        world.TeamStates[0].Credits = 1000;
+        world.TeamStates[0].Credits = 10_000;
         sim.Step();
         gone.AddRange(sim.Events.Deaths);
         said.AddRange(sim.Events.ConstructorNotices.Select(n => n.Text));
@@ -423,7 +423,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     {
         int index = sim.Content.Drones.ToList().FindIndex(d => d.Id == id);
         sim.EnqueueDroneBuy(0, (byte)index, 0);
-        for (int i = 0; i < 1300 && ConstructorShip(sim) is null; i++)
+        for (int i = 0; i < 3000 && ConstructorShip(sim) is null; i++)
             Step();
         return ConstructorShip(sim) ?? throw new Exception($"the {id} never launched");
     }

@@ -1201,6 +1201,20 @@
           ],
           "description": "Team credits granted per ore unit offloaded at a base."
         },
+        "ore-per-team": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "He3 on the map for every team it seats, shared out over the He3 rocks (0 = no total, the capacity band is the ore itself)."
+        },
+        "ore-regrowth-per-minute": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Part of the ore missing from a rock that grows back each minute (0 = never)."
+        },
         "offload-delay-seconds": {
           "type": [
             "number",

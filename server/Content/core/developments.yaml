@@ -4,8 +4,8 @@
 # instead, multipliers on the team's stats. `group:` clusters them in the client Research tab.
 # APPEND ONLY: a development's position is its index on the wire and in the tests.
 #
-# Iron Coalition weapon/hull research (ac_20.igc). Prices are IGC ×0.06; build-times are
-# scaled in line with the existing dev magnitudes (150→30s, 300→60s, 600→120s).
+# Iron Coalition weapon/hull research (ac_20.igc). Prices and build times are IGC's:
+# 120 seconds, or 180 for a station upgrade.
 # Gat/AutoCan 2 require supremacy-1, Gat/AutoCan 3 require supremacy-adv (granted by the Supremacy
 # base tiers in Phase 3/4) — until then those tiers show truthfully LOCKED.
 developments:
@@ -19,7 +19,7 @@ developments:
     name: Bomber Doctrine
     description: "Certify the team for the assault bomber and its base-cracking ordnance."
     group: Ships
-    price: 600
+    price: 10000
     build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
@@ -30,8 +30,8 @@ developments:
     name: PW Gat Gun 2
     description: "Uprate the Gat Gun line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [gat-2]
@@ -39,8 +39,8 @@ developments:
     name: PW Gat Gun 3
     description: "Uprate the Gat Gun line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, gat-2]
     granted-techs: [gat-3]
@@ -50,8 +50,8 @@ developments:
     name: PW Mini-Gun 2
     description: "Uprate the Mini-Gun line to tier 2."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-1]
     granted-techs: [minigun-2]
@@ -59,8 +59,8 @@ developments:
     name: PW Mini-Gun 3
     description: "Uprate the Mini-Gun line to tier 3."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv, minigun-2]
     granted-techs: [minigun-3]
@@ -70,8 +70,8 @@ developments:
     name: PW AutoCan 2
     description: "Uprate the AutoCannon line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [autocan-2]
@@ -79,8 +79,8 @@ developments:
     name: PW AutoCan 3
     description: "Uprate the AutoCannon line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, autocan-2]
     granted-techs: [autocan-3]
@@ -94,8 +94,8 @@ developments:
     name: Upgrade Garrison
     description: "Structurally reinforce this garrison — more armor, same headquarters role. Opens the Gunship, the Hvy Bomber and the best miners and constructors."
     group: Upgrades
-    price: 720
-    build-time-seconds: 144
+    price: 12000
+    build-time-seconds: 180
     tech-only: true
     upgrade-scope: single
     required-capabilities: [base]
@@ -104,8 +104,8 @@ developments:
     name: Upgrade Supremacy
     description: "Advance this Supremacy Center to its top tier — opens the top gun tier and the Adv Fighter."
     group: Upgrades
-    price: 1800
-    build-time-seconds: 360
+    price: 30000
+    build-time-seconds: 180
     tech-only: true
     upgrade-scope: single
     required-techs: [supremacy-1]
@@ -114,8 +114,8 @@ developments:
     name: Upgrade Heavy Class
     description: "Convert this Shipyard to a dry dock and certify heavy-class construction — the gate to the Cruiser and the Devastator."
     group: Upgrades
-    price: 1080
-    build-time-seconds: 216
+    price: 18000
+    build-time-seconds: 180
     tech-only: true
     upgrade-scope: single
     required-techs: [shipyard-1, medium-class, research-base]
@@ -129,8 +129,8 @@ developments:
     name: ER Nanite 2
     description: "Uprate the repair-nanite line to tier 2 — a stronger hull-restoring beam."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [nanite-2]
@@ -138,39 +138,23 @@ developments:
     name: ER Nanite 3
     description: "Uprate the repair-nanite line to tier 3 — the fastest field hull-restore."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, nanite-2, research-base]
     granted-techs: [nanite-3]
 
-  # ---- Outpost upgrade (station upgrade, single-scope). Appended at the VERY END so every dev wire
-  # index above stays stable (StrategyTest drives research ops by dev index). group: Upgrades clusters
-  # it with the other station-upgrade devs in the client Research tab regardless of file order. The
-  # from→to swap (Outpost → Outpost (Hvy)) is derived by the sim from the granted tech vs the heavy
-  # outpost's required-techs, and ResearchOpStart rejects queuing it at a base that isn't an Outpost. ----
-  - id: dev-upgrade-outpost
-    name: Upgrade Outpost
-    description: "Reinforce this Outpost to its heavy tier in place — tougher armor and longer sight."
-    group: Upgrades
-    price: 360
-    build-time-seconds: 72
-    tech-only: true
-    upgrade-scope: single
-    required-capabilities: [base]
-    granted-techs: [outpost-hvy]
-
   # ---- Iron Coalition ordnance research (ac_20.igc). Appended at the VERY END
-  # (indices 13-26) so every dev wire index above stays stable (StrategyTest drives research ops by
+  # (indices 12-25) so every dev wire index above stays stable (StrategyTest drives research ops by
   # dev index). All group: Weapons, tech-only, each granting its same-named tech. Missiles/chaff/
-  # probes price 150cr/30s, mines 300cr/60s (IGC 2500/5000 x0.06, matching the gun-dev price points).
+  # probes cost 2500, mines 5000.
   # Missiles, anti-base and probes are researched at the Supremacy, mines at the Expansion, chaff at the Garrison. ----
   - id: dev-seeker-2
     name: MRM Seeker 2
     description: "Uprate the MRM Seeker line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [seeker-2]
@@ -178,8 +162,8 @@ developments:
     name: MRM Seeker 3
     description: "Uprate the MRM Seeker line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, seeker-2]
     granted-techs: [seeker-3]
@@ -187,8 +171,8 @@ developments:
     name: SRM Quickfire 2
     description: "Uprate the SRM Quickfire line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [quickfire-2]
@@ -196,8 +180,8 @@ developments:
     name: SRM Quickfire 3
     description: "Uprate the SRM Quickfire line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, quickfire-2]
     granted-techs: [quickfire-3]
@@ -205,8 +189,8 @@ developments:
     name: SRM Dumbfire 2
     description: "Uprate the SRM Dumbfire line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [dumbfire-2]
@@ -214,8 +198,8 @@ developments:
     name: SRM Dumbfire 3
     description: "Uprate the SRM Dumbfire line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, dumbfire-2]
     granted-techs: [dumbfire-3]
@@ -223,8 +207,8 @@ developments:
     name: SRM Anti-Base 2
     description: "Uprate the SRM Anti-Base line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [anti-base-2]
@@ -232,8 +216,8 @@ developments:
     name: SRM Anti-Base 3
     description: "Uprate the SRM Anti-Base line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, anti-base-2]
     granted-techs: [anti-base-3]
@@ -241,8 +225,8 @@ developments:
     name: Prox Mine 2
     description: "Uprate the Prox Mine line to tier 2."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-1]
     granted-techs: [mine-2]
@@ -250,8 +234,8 @@ developments:
     name: Prox Mine 3
     description: "Uprate the Prox Mine line to tier 3."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv, mine-2]
     granted-techs: [mine-3]
@@ -259,8 +243,8 @@ developments:
     name: Counter 2
     description: "Uprate the Counter chaff line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [chaff-2]
@@ -268,8 +252,8 @@ developments:
     name: Counter 3
     description: "Uprate the Counter chaff line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, chaff-2]
     granted-techs: [chaff-3]
@@ -277,8 +261,8 @@ developments:
     name: EWS Probe 2
     description: "Uprate the EWS Probe line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [probe-2]
@@ -286,17 +270,16 @@ developments:
     name: EWS Probe 3
     description: "Uprate the EWS Probe line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, probe-2]
     granted-techs: [probe-3]
 
   # ---- Iron Coalition equipment research (ac_20.igc). Appended at the VERY END
-  # (indices 27-38) so every dev wire index above stays stable (StrategyTest drives research ops by dev
+  # (indices 26-37) so every dev wire index above stays stable (StrategyTest drives research ops by dev
   # index). All group: Equipment, tech-only, each granting its same-named tech (see equipment.yaml for
-  # the parts). Price = IGC × 0.06 (2500 → 150, the Large Shields 3750 → 225); build-time = price ÷ 5
-  # seconds, like the gun research. Homing follows the IGC gates: the Sm Shield / Booster / Crs / Hvy
+  # the parts). Prices are IGC's (2500, the Large Shields 3750). Homing follows the IGC gates: the Sm Shield / Booster / Crs / Hvy
   # lines research at the Supremacy (tier 3 at its Adv tier), the Med Shield / Lt Booster lines at the
   # Garrison (Med Shield 2 and Lt Booster 1 from match start, the next tier behind garrison-str), the
   # Large Shields at the Shipyard.
@@ -306,8 +289,8 @@ developments:
     name: Sm Shield 2
     description: "Uprate the small-ship shield line to tier 2."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [sm-shield-2]
@@ -315,8 +298,8 @@ developments:
     name: Sm Shield 3
     description: "Uprate the small-ship shield line to tier 3."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, sm-shield-2]
     granted-techs: [sm-shield-3]
@@ -324,8 +307,8 @@ developments:
     name: Med Shield 2
     description: "Uprate the medium-ship shield line to tier 2."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [med-shield-2]
@@ -333,8 +316,8 @@ developments:
     name: Med Shield 3
     description: "Uprate the medium-ship shield line to tier 3."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, med-shield-2]
     granted-techs: [med-shield-3]
@@ -342,8 +325,8 @@ developments:
     name: Large Shield 2
     description: "Uprate the capital-ship shield line to tier 2."
     group: Equipment
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [lrg-shield-2]
@@ -351,8 +334,8 @@ developments:
     name: Large Shield 3
     description: "Uprate the capital-ship shield line to tier 3."
     group: Equipment
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, lrg-shield-2]
     granted-techs: [lrg-shield-3]
@@ -360,8 +343,8 @@ developments:
     name: Booster 2
     description: "Uprate the Booster line to tier 2."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [booster-2]
@@ -369,8 +352,8 @@ developments:
     name: Booster 3
     description: "Uprate the Booster line to tier 3."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, booster-2]
     granted-techs: [booster-3]
@@ -378,8 +361,8 @@ developments:
     name: Lt Booster 1
     description: "Certify the frugal light booster for the fighter hulls."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [lt-booster-1]
@@ -387,8 +370,8 @@ developments:
     name: Lt Booster 2
     description: "Uprate the light booster to tier 2."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, lt-booster-1]
     granted-techs: [lt-booster-2]
@@ -396,8 +379,8 @@ developments:
     name: Cruise Booster
     description: "Certify the efficient cruise booster for the fighter hulls."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1, lt-booster-1]
     granted-techs: [crs-booster]
@@ -405,8 +388,8 @@ developments:
     name: Hvy Booster
     description: "Certify the heavy sprint booster for the Adv Fighter."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, lt-booster-1, booster-3]
     granted-techs: [hvy-booster]
@@ -414,8 +397,8 @@ developments:
     name: Ripcord Relays
     description: "Certify the Teleport Receiver station and the Ripcord Probe."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [ripcord-1]
@@ -429,8 +412,8 @@ developments:
     name: Missile Damage 1
     description: "Improve missile damage by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [supremacy-1]
     granted-techs: [missile-damage-1]
     attributes: { missile-damage: 1.1 }
@@ -438,16 +421,16 @@ developments:
     name: Missile Damage 2
     description: "Improve missile damage by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [supremacy-adv, missile-damage-1]
     attributes: { missile-damage: 1.1 }
   - id: dev-ripcord-speed-1
     name: Ripcord Speed 1
     description: "Improve ripcord speed by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [supremacy-1]
     granted-techs: [ripcord-speed-1]
     attributes: { ripcord-time: 1.1 }
@@ -455,16 +438,16 @@ developments:
     name: Ripcord Speed 2
     description: "Improve ripcord speed by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [supremacy-adv, ripcord-speed-1]
     attributes: { ripcord-time: 1.1 }
   - id: dev-ship-hull-1
     name: Ship Hull 1
     description: "Improve ship hull strength by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [supremacy-1]
     granted-techs: [ship-hull-1]
     attributes: { max-armor-ship: 1.1 }
@@ -472,16 +455,16 @@ developments:
     name: Ship Hull 2
     description: "Improve ship hull strength by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [supremacy-adv, ship-hull-1]
     attributes: { max-armor-ship: 1.1 }
   - id: dev-ship-sensors-1
     name: Ship Sensors 1
     description: "Improve the sensor range of ships, stations and probes by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [supremacy-1]
     granted-techs: [ship-sensors-1]
     attributes: { scan-range: 1.1 }
@@ -489,16 +472,16 @@ developments:
     name: Ship Sensors 2
     description: "Improve the sensor range of ships, stations and probes by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [supremacy-adv, ship-sensors-1]
     attributes: { scan-range: 1.1 }
   - id: dev-ship-shield-1
     name: Ship Shield 1
     description: "Improve ship shield strength and recharge rate by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [supremacy-1]
     granted-techs: [ship-shield-1]
     attributes: { max-shield-ship: 1.1, shield-regeneration-ship: 1.1 }
@@ -506,18 +489,18 @@ developments:
     name: Ship Shield 2
     description: "Improve ship shield strength and recharge rate by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [supremacy-adv, ship-shield-1]
     attributes: { max-shield-ship: 1.1, shield-regeneration-ship: 1.1 }
 
-  # ---- Supremacy completion (ac_20.igc). Price = IGC × 0.06, build time = price ÷ 5 seconds. ----
+  # ---- Supremacy completion (ac_20.igc) ----
   - id: dev-disruptor-2
     name: EW Disruptor 2
     description: "Uprate the Disruptor line to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [disruptor-2]
@@ -525,8 +508,8 @@ developments:
     name: EW Disruptor 3
     description: "Uprate the Disruptor line to tier 3."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, disruptor-2]
     granted-techs: [disruptor-3]
@@ -534,8 +517,8 @@ developments:
     name: EW Galvonic Blaster
     description: "Certify the heavy energy gun for the Adv Fighter."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, disruptor-2]
     granted-techs: [galvonic]
@@ -543,8 +526,8 @@ developments:
     name: Fighter/Bomber
     description: "Certify the fighter that carries anti-base missiles."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, bomber]
     granted-techs: [fighter-bomber]
@@ -552,8 +535,8 @@ developments:
     name: Mine Pack 1
     description: "Certify the Mine Pack: a small, short-lived and violent minefield."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [mine-pack-1]
@@ -561,8 +544,8 @@ developments:
     name: Mine Pack 2
     description: "Uprate the Mine Pack to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, mine-pack-1]
     granted-techs: [mine-pack-2]
@@ -570,8 +553,8 @@ developments:
     name: XRM Anti-Base 1
     description: "Certify the long-range siege missile for the Hvy Bomber and the Fighter/Bomber."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-1]
     granted-techs: [xrm-anti-base-1]
@@ -579,8 +562,8 @@ developments:
     name: XRM Anti-Base 2
     description: "Uprate the XRM Anti-Base to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, xrm-anti-base-1]
     granted-techs: [xrm-anti-base-2]
@@ -588,8 +571,8 @@ developments:
     name: Ripcord Probe 2
     description: "Halve the time a ship takes to jump to a ripcord probe."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [supremacy-adv, ripcord-1]
     granted-techs: [ripcord-2]
@@ -599,8 +582,8 @@ developments:
     name: Adv Scout
     description: "Certify the faster, tougher and quieter scout."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [adv-scout]
@@ -608,8 +591,8 @@ developments:
     name: Gunship
     description: "Certify the armored escort with two crewed turrets."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str]
     granted-techs: [gunship]
@@ -617,8 +600,8 @@ developments:
     name: Hvy Bomber
     description: "Certify the heavily armored bomber."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, bomber, gunship]
     granted-techs: [hvy-bomber]
@@ -627,8 +610,8 @@ developments:
     name: Hvy Cloak 1
     description: "Certify the heavy cloak: it hides far better than the Sig Cloak and drains far faster."
     group: Equipment
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [hvy-cloak-1]
@@ -636,8 +619,8 @@ developments:
     name: Hvy Cloak 2
     description: "Uprate the heavy cloak to tier 2."
     group: Equipment
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, hvy-cloak-1]
     granted-techs: [hvy-cloak-2]
@@ -645,8 +628,8 @@ developments:
     name: SRM Seismic
     description: "Certify the missile that breaks up asteroids."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [seismic]
@@ -654,8 +637,8 @@ developments:
     name: LRM 2-Side Resonator
     description: "Certify the gate bomb: 10 seconds after it goes in, both ends of the gate blow up."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [resonator-1]
@@ -663,8 +646,8 @@ developments:
     name: LRM 1-Side Resonator
     description: "Certify a gate bomb that blows up only the far end, and spares the side that fired it."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     required-techs: [resonator-1]
@@ -673,8 +656,8 @@ developments:
     name: LRM 2-Side Resonator 2
     description: "Widen the blast of the 2-Side Resonator."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, resonator-2]
     granted-techs: [resonator-3]
@@ -682,22 +665,22 @@ developments:
     name: Retro Booster
     description: "Certify the forward-pointing booster for scouts."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [retro-booster]
 
   # ---- Expansion (#139, ac_20.igc) ----
-  # Price = IGC × 0.06, build time = price ÷ 5 seconds. A development runs at the station that grants the first of
+  # A development runs at the station that grants the first of
   # its required techs with a station of its own, so the better miners, constructors and the Hvy Scout (Garrison
   # (Str) first) stay at the Garrison.
   - id: dev-upgrade-expansion
     name: Upgrade Expansion
     description: "Advance this Expansion Complex to its top tier — opens the Hvy Interceptor, the Hvy Troop Transport and the top interceptor research."
     group: Upgrades
-    price: 1800
-    build-time-seconds: 360
+    price: 30000
+    build-time-seconds: 180
     tech-only: true
     upgrade-scope: single
     required-techs: [expansion-1]
@@ -706,8 +689,8 @@ developments:
     name: Hvy Scout
     description: "Certify the toughest scout, with the longest eyes and quick-loading missiles."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, adv-scout, research-base]
     granted-techs: [hvy-scout]
@@ -715,8 +698,8 @@ developments:
     name: Hvy Troop Transport
     description: "Certify the armored transport whose troops take enemy stations."
     group: Ships
-    price: 900
-    build-time-seconds: 180
+    price: 15000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv]
     granted-techs: [hvy-troop-transport]
@@ -725,8 +708,8 @@ developments:
     name: Enh Miner
     description: "Replace your miners with a tougher, faster and quieter model."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [enh-miner]
@@ -734,8 +717,8 @@ developments:
     name: Adv Miner
     description: "Replace your miners with the toughest, fastest and quietest model."
     group: Ships
-    price: 450
-    build-time-seconds: 90
+    price: 7500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, enh-miner]
     granted-techs: [adv-miner]
@@ -743,8 +726,8 @@ developments:
     name: Enh Constructor
     description: "Replace your constructors with a tougher, faster and quieter model."
     group: Ships
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [enh-constructor]
@@ -752,8 +735,8 @@ developments:
     name: Adv Constructor
     description: "Replace your constructors with the toughest, fastest and quietest model."
     group: Ships
-    price: 450
-    build-time-seconds: 90
+    price: 7500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [garrison-str, enh-constructor]
     granted-techs: [adv-constructor]
@@ -761,8 +744,8 @@ developments:
     name: PW EMP Cannon 1
     description: "Certify a cannon for interceptors and the Hvy Troop Transport whose shots burst on shields."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-1]
     granted-techs: [emp-cannon-1]
@@ -770,8 +753,8 @@ developments:
     name: PW EMP Cannon 2
     description: "Uprate the EMP Cannon to tier 2."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv, emp-cannon-1]
     granted-techs: [emp-cannon-2]
@@ -779,8 +762,8 @@ developments:
     name: SRM EMP
     description: "Certify the missile that strips a shield in one hit, for bombers and the Hvy Troop Transport."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv]
     granted-techs: [srm-emp]
@@ -788,8 +771,8 @@ developments:
     name: Pulse Probe 1
     description: "Certify a probe for interceptors that shows a whole sector for a few seconds."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-1]
     granted-techs: [pulse-probe-1]
@@ -797,8 +780,8 @@ developments:
     name: Pulse Probe 2
     description: "Uprate the Pulse Probe to tier 2 — it lasts longer."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [expansion-adv, pulse-probe-1]
     granted-techs: [pulse-probe-2]
@@ -807,8 +790,8 @@ developments:
     name: Faster He3 1
     description: "Mine helium-3 10% faster."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [mining-rate-1]
     attributes: { mining-rate: 1.1 }
@@ -816,16 +799,16 @@ developments:
     name: Faster He3 2
     description: "Mine helium-3 10% faster."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, mining-rate-1]
     attributes: { mining-rate: 1.1 }
   - id: dev-mining-yield-1
     name: He3 Yield 1
     description: "Earn 10% more from helium-3."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [mining-yield-1]
     attributes: { mining-yield: 1.1 }
@@ -833,16 +816,16 @@ developments:
     name: He3 Yield 2
     description: "Earn 10% more from helium-3."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, mining-yield-1]
     attributes: { mining-yield: 1.1 }
   - id: dev-gun-range-1
     name: PW Range 1
     description: "Improve the range of guns that use ammo by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [gun-range-1]
     attributes: { ammo-speed: 1.1 }
@@ -850,16 +833,16 @@ developments:
     name: PW Range 2
     description: "Improve the range of guns that use ammo by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, gun-range-1]
     attributes: { ammo-speed: 1.1 }
   - id: dev-gun-damage-1
     name: PW&EW Damage 1
     description: "Improve gun damage by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [gun-damage-1]
     attributes: { gun-damage: 1.1 }
@@ -867,16 +850,16 @@ developments:
     name: PW&EW Damage 2
     description: "Improve gun damage by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, gun-damage-1]
     attributes: { gun-damage: 1.1 }
   - id: dev-ship-acceleration-1
     name: Ship Acceleration 1
     description: "Improve ship acceleration by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [ship-acceleration-1]
     attributes: { thrust: 1.1 }
@@ -884,16 +867,16 @@ developments:
     name: Ship Acceleration 2
     description: "Improve ship acceleration by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, ship-acceleration-1]
     attributes: { thrust: 1.1 }
   - id: dev-ship-signature-1
     name: Ship Signature 1
     description: "Cut the distance your ships and stations are seen from by 9%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [ship-signature-1]
     attributes: { signature: 1.1 }
@@ -901,16 +884,16 @@ developments:
     name: Ship Signature 2
     description: "Cut the distance your ships and stations are seen from by 9%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, ship-signature-1]
     attributes: { signature: 1.1 }
   - id: dev-station-defense-1
     name: Station Defense 1
     description: "Improve station hulls, shields and repairs by 10%."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [expansion-1]
     granted-techs: [station-defense-1]
     attributes: { max-armor-station: 1.1, armor-regeneration-station: 1.1, max-shield-station: 1.1, shield-regeneration-station: 1.1 }
@@ -918,19 +901,18 @@ developments:
     name: Station Defense 2
     description: "Improve station hulls, shields and repairs by 10%."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [expansion-adv, station-defense-1]
     attributes: { max-armor-station: 1.1, armor-regeneration-station: 1.1, max-shield-station: 1.1, shield-regeneration-station: 1.1 }
 
   # ---- Tactical (#140, ac_20.igc) ----
-  # Price = IGC × 0.06, build time = price ÷ 5 seconds.
   - id: dev-upgrade-tactical
     name: Upgrade Tactical
     description: "Advance this Tactical Lab to its top tier: the Adv Stl Fighter, the Stealth Bomber's research and the top stealth equipment."
     group: Upgrades
-    price: 1800
-    build-time-seconds: 360
+    price: 30000
+    build-time-seconds: 180
     tech-only: true
     upgrade-scope: single
     required-techs: [tactical-1]
@@ -939,8 +921,8 @@ developments:
     name: Stealth Bomber
     description: "Certify a cloaked ship that carries siege torpedoes."
     group: Ships
-    price: 450
-    build-time-seconds: 90
+    price: 7500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, bomber]
     granted-techs: [stealth-bomber]
@@ -948,8 +930,8 @@ developments:
     name: EW Sniper 1
     description: "Certify a long-range energy gun for stealth ships."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [sniper-1]
@@ -957,8 +939,8 @@ developments:
     name: EW Sniper 2
     description: "Uprate the EW Sniper to tier 2."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, sniper-1]
     granted-techs: [sniper-2]
@@ -966,8 +948,8 @@ developments:
     name: EW Utl Cannon 2
     description: "Uprate the EW Utl Cannon to tier 2."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [utility-cannon-2]
@@ -975,8 +957,8 @@ developments:
     name: EW Utl Cannon 3
     description: "Uprate the EW Utl Cannon to tier 3."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, utility-cannon-2]
     granted-techs: [utility-cannon-3]
@@ -984,8 +966,8 @@ developments:
     name: LRM Hunter 2
     description: "Uprate the LRM Hunter to tier 2."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [hunter-2]
@@ -993,8 +975,8 @@ developments:
     name: LRM Hunter 3
     description: "Uprate the LRM Hunter to tier 3."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, hunter-2]
     granted-techs: [hunter-3]
@@ -1002,8 +984,8 @@ developments:
     name: LRM Killer 1
     description: "Certify a long-range missile that eats shields and hurts big ships."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [killer-1]
@@ -1011,8 +993,8 @@ developments:
     name: LRM Killer 2
     description: "Uprate the LRM Killer to tier 2."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, killer-1]
     granted-techs: [killer-2]
@@ -1020,8 +1002,8 @@ developments:
     name: EMP Mine 1
     description: "Certify a minefield that strips shields, for scouts and stealth fighters."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [emp-mine-1]
@@ -1029,8 +1011,8 @@ developments:
     name: EMP Mine 2
     description: "Uprate the EMP Mine to tier 2."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, emp-mine-1]
     granted-techs: [emp-mine-2]
@@ -1038,8 +1020,8 @@ developments:
     name: Sig Cloak 2
     description: "Uprate the Sig Cloak to tier 2."
     group: Equipment
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [sig-cloak-2]
@@ -1047,8 +1029,8 @@ developments:
     name: Sig Cloak 3
     description: "Uprate the Sig Cloak to tier 3."
     group: Equipment
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-adv, sig-cloak-2]
     granted-techs: [sig-cloak-3]
@@ -1056,8 +1038,8 @@ developments:
     name: Tower SC
     description: "Certify the tower drone with the SkyCap cannon. Its layer is bought in the Build tab."
     group: Weapons
-    price: 210
-    build-time-seconds: 42
+    price: 3500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [tactical-1]
     granted-techs: [tower-sc]
@@ -1066,8 +1048,8 @@ developments:
     name: EW Range 1
     description: "Energy weapons reach 10% farther."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [tactical-1]
     granted-techs: [ew-range-1]
     attributes: { energy-lifespan: 1.1 }
@@ -1075,16 +1057,16 @@ developments:
     name: EW Range 2
     description: "Energy weapons reach 10% farther."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [tactical-adv, ew-range-1]
     attributes: { energy-lifespan: 1.1 }
   - id: dev-missile-track-1
     name: Missile Track 1
     description: "Missiles turn 20% tighter."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [tactical-1]
     granted-techs: [missile-track-1]
     attributes: { missile-turn-rate: 1.2 }
@@ -1092,16 +1074,16 @@ developments:
     name: Missile Track 2
     description: "Missiles turn 20% tighter."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [tactical-adv, missile-track-1]
     attributes: { missile-turn-rate: 1.2 }
   - id: dev-ship-agility-1
     name: Ship Agility 1
     description: "Ships turn 10% faster, and get there sooner."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [tactical-1]
     granted-techs: [ship-agility-1]
     attributes: { turn-rate: 1.1, turn-torque: 1.21 }
@@ -1109,16 +1091,16 @@ developments:
     name: Ship Agility 2
     description: "Ships turn 10% faster, and get there sooner."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [tactical-adv, ship-agility-1]
     attributes: { turn-rate: 1.1, turn-torque: 1.21 }
   - id: dev-ship-energy-1
     name: Ship Energy 1
     description: "Ships hold 10% more energy."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [tactical-1]
     granted-techs: [ship-energy-1]
     attributes: { max-energy: 1.1 }
@@ -1126,16 +1108,16 @@ developments:
     name: Ship Energy 2
     description: "Ships hold 10% more energy."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [tactical-adv, ship-energy-1]
     attributes: { max-energy: 1.1 }
   - id: dev-ship-speed-1
     name: Ship Speed 1
     description: "Ships fly 10% faster."
     group: Enhancements
-    price: 120
-    build-time-seconds: 24
+    price: 2000
+    build-time-seconds: 120
     required-techs: [tactical-1]
     granted-techs: [ship-speed-1]
     attributes: { max-speed: 1.1 }
@@ -1143,8 +1125,8 @@ developments:
     name: Ship Speed 2
     description: "Ships fly 10% faster."
     group: Enhancements
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     required-techs: [tactical-adv, ship-speed-1]
     attributes: { max-speed: 1.1 }
 
@@ -1154,8 +1136,8 @@ developments:
     name: Upgrade Medium Class
     description: "Certify the Shipyard for the Frigate and the Assault Ship. Heavy-class work starts from here."
     group: Upgrades
-    price: 720
-    build-time-seconds: 144
+    price: 12000
+    build-time-seconds: 180
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [medium-class, attack-carrier]
@@ -1163,8 +1145,8 @@ developments:
     name: SkyCap 2
     description: "Research the second SkyCap tier."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [skycap-2]
@@ -1172,8 +1154,8 @@ developments:
     name: SkyCap 3
     description: "Research the top SkyCap tier."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, skycap-2]
     granted-techs: [skycap-3]
@@ -1181,8 +1163,8 @@ developments:
     name: LongTom
     description: "Certify the slow, heavy capital gun that outranges every other cannon."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, skycap-3]
     granted-techs: [longtom]
@@ -1190,8 +1172,8 @@ developments:
     name: LRM Killer Swarm 1
     description: "Certify the capital rack that looses five shield-breaking missiles at once."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [killer-swarm-1]
@@ -1199,8 +1181,8 @@ developments:
     name: LRM Killer Swarm 2
     description: "Research faster, harder-hitting Killer Swarms."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, killer-swarm-1]
     granted-techs: [killer-swarm-2]
@@ -1208,8 +1190,8 @@ developments:
     name: XRM Hunter Killer 2
     description: "Research a quicker lock and a bigger warhead for the Hunter Killer."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [hunter-killer-2]
@@ -1217,8 +1199,8 @@ developments:
     name: XRM Hunter Killer 3
     description: "Research the top Hunter Killer tier."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, hunter-killer-2]
     granted-techs: [hunter-killer-3]
@@ -1226,8 +1208,8 @@ developments:
     name: XRM Cruise Missile 1
     description: "Certify the capital missile that reaches a station from the other side of the sector."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [cruise-1]
@@ -1235,8 +1217,8 @@ developments:
     name: XRM Cruise Missile 2
     description: "Research a bigger Cruise Missile warhead."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, cruise-1]
     granted-techs: [cruise-2]
@@ -1244,8 +1226,8 @@ developments:
     name: XRM Torpedo 1
     description: "Certify the paired heavy torpedoes that break capital ships."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [torpedo-1]
@@ -1253,8 +1235,8 @@ developments:
     name: XRM Torpedo 2
     description: "Research torpedoes that steer better and shrug off decoys."
     group: Weapons
-    price: 225
-    build-time-seconds: 45
+    price: 3750
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, torpedo-1]
     granted-techs: [torpedo-2]
@@ -1262,8 +1244,8 @@ developments:
     name: MRM Seismic
     description: "Certify the capital missile that breaks up asteroids from far away."
     group: Weapons
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [mrm-seismic]
@@ -1271,8 +1253,8 @@ developments:
     name: SRM Tactical Nuke 2
     description: "Research a bigger Tactical Nuke that flies farther."
     group: Weapons
-    price: 300
-    build-time-seconds: 60
+    price: 5000
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry]
     granted-techs: [tactical-nuke-2]
@@ -1280,8 +1262,8 @@ developments:
     name: Hvy Counter 2
     description: "Research stronger decoys for capital ships."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-1]
     granted-techs: [hvy-counter-2]
@@ -1289,8 +1271,8 @@ developments:
     name: Hvy Counter 3
     description: "Research the strongest decoys for capital ships."
     group: Equipment
-    price: 150
-    build-time-seconds: 30
+    price: 2500
+    build-time-seconds: 120
     tech-only: true
     required-techs: [shipyard-dry, hvy-counter-2]
     granted-techs: [hvy-counter-3]
@@ -1300,8 +1282,8 @@ developments:
     name: Enh Carrier Drone
     description: "Develop a faster, quieter and tougher carrier drone, with more energy and a longer scan range."
     group: Ships
-    price: 450
-    build-time-seconds: 60
+    price: 7500
+    build-time-seconds: 120
     tech-only: true
     required-capabilities: [base]
     granted-techs: [enh-carrier]

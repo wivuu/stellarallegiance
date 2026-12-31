@@ -349,7 +349,7 @@ public partial class Simulation
 
         // tech idx -> family root: a station's granted techs map to that base's family (supremacy-1 →
         // Supremacy, shipyard-1 → Shipyard); an upgrade dev's granted techs map to the family of the base
-        // it is authorized AT (garrison-str → Garrison, supremacy-adv → Supremacy, outpost-hvy → Outpost).
+        // it is authorized AT (garrison-str → Garrison, supremacy-adv → Supremacy).
         var techFam = new Dictionary<ushort, byte>();
         foreach (var s in Content.StationCatalog)
             if (s.BaseTypeId >= 0)

@@ -301,12 +301,12 @@ def _dedup(lst):
 #   GUN anchor:  our `fighter-cannon`/`fighter-bolt` <-> IGC "PW Gat Gun 1". our: power 10, proj speed 200,
 #                fire-interval-ticks 4, projectile-life-ticks 16.  IGC Gat1: proj power 3.2, proj speed 600,
 #                dtimeReady 0.25, dtimeBurst 0.10.
-#   STATION/DEV price anchor: our outpost 300 <-> IGC 5000  =>  x0.06.  STATION armor: our garrison
+#   PRICES are used as they are (no scale).  STATION armor: our garrison
 #                max-armor 2000 <-> IGC Garrison maxArmor 20000  => x0.10.  radius: our garrison 90 <-> 423.5.
 _A = dict(hull_speed=100.0, hull_armor=120.0, hull_mass=36.0, hull_thrust=25.0, hull_turn=60.0,
           igc_speed=120.0, igc_hp=350.0, igc_mass=30.0, igc_thrust=750.0, igc_turn=1.047197,
           gun_power=10.0, gun_pspeed=200.0, igc_gpower=3.2, igc_gspeed=600.0,
-          price_mult=0.06, sta_armor=2000.0, igc_sta_armor=20000.0, sta_radius=90.0, igc_sta_radius=423.5)
+          sta_armor=2000.0, igc_sta_armor=20000.0, sta_radius=90.0, igc_sta_radius=423.5)
 
 #   ORDNANCE anchors: unlike HULL/GUN/STATION above, these are NOT measured against an existing
 #   our-side ordnance item (none exists yet pre-import) — they are judgment-call multipliers picked
@@ -403,28 +403,27 @@ def iron_slice_report(data):
             print(f"    raw proj: MISSING (projectileTypeID {w['projectileTypeID']} unresolved)")
 
     # ---------------- STATIONS ----------------
-    print("\n================= STATIONS (anchor: Garrison armor 20000 <-> our 2000; price x0.06) =================")
+    print("\n================= STATIONS (anchor: Garrison armor 20000 <-> our 2000; prices unscaled) =================")
     for name in ['Garrison','Garrison (Str)','Outpost (Hvy)','Supremacy','Supremacy (Adv)','Shipyard','Shipyard (Dry)']:
         s=_pick(r['stations'], name)
         if not s: print(f"  {name!r}: NOT FOUND in Iron roster"); continue
         tr_armor = rnd(A['sta_armor']*s['maxArmor']/A['igc_sta_armor'],0)
         tr_shield= rnd(A['sta_armor']*s['maxShield']/A['igc_sta_armor'],0)
         tr_radius= rnd(A['sta_radius']*s['radius']/A['igc_sta_radius'],1)
-        tr_price = rnd(s['price']*A['price_mult'],0)
         print(f"  {s['name']} [id {s['stationID']} succ {s['succ']} model {s['model']!r} class {SCLASS.get(s['classID'],s['classID'])}]")
         print(f"    raw : price {s['price']}  maxArmor {s['maxArmor']:.0f}  maxShield {s['maxShield']:.0f}  "
               f"signature {s['signature']:.2f}  scannerRange {s['scannerRange']:.0f}  radius {s['radius']:.1f}")
-        print(f"    yaml: price {tr_price}  max-armor {tr_armor}  max-shield-station {tr_shield} (inert - bases have no shields)  "
+        print(f"    yaml: price {s['price']}  max-armor {tr_armor}  max-shield-station {tr_shield} (inert - bases have no shields)  "
               f"radius {tr_radius}")
 
     # ---------------- DEVELOPMENTS ----------------
-    print("\n================= DEVELOPMENTS (raw price/techOnly/req/eff; translated price x0.06) =================")
+    print("\n================= DEVELOPMENTS (price/techOnly/req/eff; prices unscaled) =================")
     for name in ['Bomber','Upgrade Garrison','Upgrade Supremacy','Upgrade Heavy Class',
                  'PW Gattling Gun 2','PW Gattling Gun 3','PW Mini-Gun 2','PW Mini-Gun 3',
                  'PW Auto-Cannon 2','PW Auto-Cannon 3','ER Nanite 2','ER Nanite 3']:
         d=_pick(r['devs'], name)
         if not d: print(f"  {name!r}: NOT FOUND in Iron roster"); continue
-        print(f"  {d['name']:22} price {d['price']:6d} -> yaml {rnd(d['price']*A['price_mult'],0):5}  "
+        print(f"  {d['name']:22} price {d['price']:6d}  "
               f"techOnly {d['techOnly']}  req {d['req']}  eff {d['eff']}")
 
     # ---------------- ORDNANCE (missiles/mines/chaff/probes + launcher magazines) ----------------

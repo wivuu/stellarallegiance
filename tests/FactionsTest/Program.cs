@@ -239,9 +239,9 @@ var ga = ironFaction.BaseAttributes;
 Check(
     ironFaction.Id == "iron-coalition"
         && ironFaction.Name == "Iron Coalition"
-        && ironFaction.BonusMoney == 875
-        && ironFaction.IncomeMoney == 88,
-    "live faction is Iron Coalition with ×0.875 economy (bonus 875, income 88)",
+        && ironFaction.BonusMoney == 14000
+        && ironFaction.IncomeMoney == 525,
+    "live faction is Iron Coalition with ×0.875 economy (bonus 14000, income 525)",
     $"faction identity/economy wrong (id {ironFaction.Id}, name {ironFaction.Name}, bonus {ironFaction.BonusMoney}, income {ironFaction.IncomeMoney})"
 );
 Check(
@@ -262,7 +262,7 @@ Check(
 // which CoreValidator accepts (proven above by the whole bundle validating green).
 var miner = stock.Hulls.Single(h => h.Id == "miner");
 Check(
-    miner.ClassId == 4 && miner.OreCapacity == 2000 && !miner.Hardpoints.Any(hp => hp.Kind == RuntimeHardpointKind.Weapon),
+    miner.ClassId == 4 && miner.OreCapacity == 90 && !miner.Hardpoints.Any(hp => hp.Kind == RuntimeHardpointKind.Weapon),
     "stock miner is class-id 4, carries ore-capacity, and is unarmed",
     $"stock miner wrong (class {miner.ClassId}, ore {miner.OreCapacity}, weapon-hps {miner.Hardpoints.Count(hp => hp.Kind == RuntimeHardpointKind.Weapon)})"
 );
@@ -571,10 +571,10 @@ Check(
         && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 857
         && devGuns.SequenceEqual(new uint?[] { 33 })
-        && devastator.Price == 1750
+        && devastator.Price == 2000
         && devastator.RequiredTechs.ToHashSet().SetEquals(new[] { "shipyard-1", "shipyard-dry", "heavy-class" })
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7, one Rail Gun, 1750 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
+    "stock Devastator is class-id 7, one Rail Gun, 2000 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
     $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, price {devastator.Price}, techs [{string.Join(",", devastator.RequiredTechs)}], launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(
