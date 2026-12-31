@@ -1198,8 +1198,8 @@ public sealed partial class Simulation
 
         // Shield recharge sweep (end-of-tick so every damage phase this tick has already stamped
         // ShieldDamageTick). A shielded ship refills at its equipped part's rate (× the team's
-        // ShieldRegenerationShip) once the part's quiet delay since the last shield hit has elapsed —
-        // a stock part authors none, so it regenerates continuously, even on the tick of a hit. The
+        // ShieldRegenerationShip) once the part's quiet delay since the last shield hit has elapsed
+        // (a part that authors none regenerates continuously, even on the tick of a hit). The
         // maximum is read live: a pool a smaller MaxShieldShip no longer covers clamps DOWN here.
         foreach (var s in _order)
         {

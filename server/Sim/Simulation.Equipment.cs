@@ -148,8 +148,8 @@ public sealed partial class Simulation
     private float ShieldRechargeFor(ShipSim s) =>
         s.ShieldPart is { } p ? p.RegenRate * TeamAttr(s.Team, GameAttribute.ShieldRegenerationShip) : 0f;
 
-    // Quiet ticks after a shield hit before regen resumes: the part's RechargeDelaySec. Stock parts
-    // author 0 = Allegiance's continuous regen (the sweep refills even on the tick of the hit).
+    // Quiet ticks after a shield hit before regen resumes: the part's RechargeDelaySec
+    // (equipment.yaml recharge-delay). 0 = Allegiance's continuous regen (the sweep refills even on the tick of the hit).
     private uint ShieldDelayTicksFor(ShipSim s) =>
         s.ShieldPart is { } p ? (uint)MathF.Round(p.RechargeDelaySec * TickHz) : 0u;
 
