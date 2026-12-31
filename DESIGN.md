@@ -68,7 +68,8 @@ The flight HUD lies over a live scene, so it has even less than the menus:
 
 - **No frames or plates.** Text has a dark edge (`HudDraw.Text`), and `HudShade` darkens the corners a
   little, and the top and bottom center only while there is text.
-- **A gauge has its own muted color;** everything else is pale, amber or red as in the menus.
+- **A gauge has its own muted color;** everything else is pale, amber or red as in the menus. Gauges have
+  no dark outline or backing; only HUD text has a dark edge.
 - **Units** are `u` and `u/s`. Armor and shield are percent.
 - **Blocks or smooth:** what is used up (armor, fuel, ammo, ore) is drawn in 10 blocks; what flows (shield, energy,
   thrust) is smooth.
