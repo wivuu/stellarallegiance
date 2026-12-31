@@ -951,7 +951,7 @@ and regen are the part's `max-strength` / `regen-rate` × the team's `MaxShieldS
 LIVE every tick — a research change or a dropped multiplier applies at once, clamping the pool down if
 the new maximum is smaller. Absorbs incoming damage before the hull; overflow from a shield-popping hit
 spills into the hull the same tick; regen resumes the part's `recharge-delay` seconds after the last
-hit (stock parts author 0 = Allegiance's CONTINUOUS regen — it recovers even under fire). No shield
+hit (3 on every stock part; 0 = Allegiance's CONTINUOUS regen, which recovers even under fire). No shield
 part equipped (an emptied slot, or a hull with no shield slot at all, like the Lt Interceptor) = no
 shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Table]]'s number for the shield's
 `defense-type`, times the weapon's own `shield-damage-multiplier` (default 1.0, unused in stock).
@@ -967,8 +967,7 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
 - **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
-  is the determinism guard (its fighter now authors a 3 s `recharge-delay` in a per-boot content tweak
-  so the delay-tick math can't underflow, plus a separate zero-delay continuous-regen check).
+  is the determinism guard (the stock `recharge-delay`, plus a separate zero-delay continuous-regen check).
 
 ### Damage Table
 What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,

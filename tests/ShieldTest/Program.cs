@@ -6,14 +6,12 @@
 // the test binary — same seam as MissileTest) with shields ENABLED (the default), and drives it
 // tick-by-tick. Covers: spawn capacity from the EQUIPPED shield part (equipment PR — a hull's shield
 // is its default shield part); the shield absorbs damage while it holds (hull untouched); overflow
-// spills into the hull when a hit pops the shield; the recharge delay + rate; stock continuous regen
+// spills into the hull when a hit pops the shield; the recharge delay + rate; continuous regen
 // (a part authoring no delay regenerates on the tick after a hit); and the weapon's multiplier against
 // shields (the AutoCan's 0.75). The damage table itself is tests/DamageTest.
 //
-// Stock shield parts author recharge-delay 0 (Allegiance's continuous regen), so the delay mechanic
-// needs a delay to measure: BootSim gives the FIGHTER's default shield part (shared with the scout) a
-// 3 s RechargeDelaySec in a per-boot content tweak. The bomber keeps its stock 0-delay part, so the
-// absorb checks against it account for the regen landing on the hit tick itself.
+// Stock shield parts author a recharge-delay (equipment.yaml), which these tests read from the loaded
+// content. §4b zeroes it on the fighter's part to cover continuous regen.
 //
 // Damage is driven through the real sim paths (a seeker missile for a clean single hit, the bomber
 // cannon for the shield-multiplier), so these exercise the same ApplyDamage seam production uses.
@@ -40,7 +38,6 @@ bool Near(float a, float b) => MathF.Abs(a - b) < 1e-3f;
 string stockPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "core.manifest.yaml");
 string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "world.yaml");
 const uint EmptySector = 999; // unregistered → boundless, asteroid-free (see MissileTest)
-const float FighterShieldDelaySec = 3f; // the per-boot content tweak (see the header)
 
 // The class's DEFAULT shield part — what a default-equipped ship of that class flies — or null when
 // the hull's shield slot starts empty (the pod has no slots at all).
@@ -50,13 +47,13 @@ EquipmentDef? DefaultShield(ContentSet content, byte cls)
     return id == EquipmentDef.NoEquipment ? null : content.Equipment[id];
 }
 
-// shieldDelay (default on): the fighter's default shield part gets FighterShieldDelaySec before the
-// sim boots, so §4's quiet window is real; off = the stock 0-delay part (continuous regen).
+// shieldDelay (default on): the stock recharge-delay; off = the fighter's default shield part gets a
+// 0 delay before the sim boots (continuous regen).
 Simulation BootSim(ulong seed, bool attributes = false, bool shieldDelay = true)
 {
     var content = ContentLoader.Load(stockPath, worldPath);
-    if (shieldDelay)
-        DefaultShield(content, FlightModel.ClassFighter)!.RechargeDelaySec = FighterShieldDelaySec;
+    if (!shieldDelay)
+        DefaultShield(content, FlightModel.ClassFighter)!.RechargeDelaySec = 0f;
     // Seed the hull-gating techs this suite's duels need so StartMatch unlocks those classes:
     // `bomber` (class 2) and `supremacy-1` (the Enh Fighter, class 1, gated behind a Supremacy base
     // since Phase 4). Without supremacy-1 a fighter join would silently no-op and the duel setup
@@ -139,10 +136,14 @@ float ShieldRegenPerTick(Simulation sim, byte cls, byte team = 0) =>
     * sim.World.TeamAttr(team, (int)Allegiance.Factions.Model.GameAttribute.ShieldRegenerationShip)
     / Simulation.TickHz;
 
-// A stock (0-delay) shield regenerates on EVERY end-of-tick sweep — including the one on the tick
-// the hit landed — so a measurement taken N ticks after a hit carries N+1 ticks of regen on top.
-float AfterHitRegen(Simulation sim, Simulation.ShipSim target, byte cls) =>
-    (sim.Tick - target.ShieldDamageTick + 1) * ShieldRegenPerTick(sim, cls, target.Team);
+// The regen a shield has had since its last hit: one tick's worth for every end-of-tick sweep after the
+// part's recharge delay ran out (with a 0 delay, that includes the sweep on the tick of the hit).
+float AfterHitRegen(Simulation sim, Simulation.ShipSim target, byte cls)
+{
+    int delay = (int)MathF.Round((DefaultShield(sim.Content, cls)?.RechargeDelaySec ?? 0f) * Simulation.TickHz);
+    int sweeps = (int)(sim.Tick - target.ShieldDamageTick) + 1 - delay;
+    return Math.Max(0, sweeps) * ShieldRegenPerTick(sim, cls, target.Team);
+}
 
 // ---- 1. Spawn capacity from the class def ------------------------------------------------------
 {
@@ -192,8 +193,8 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 
 // ---- 2. Shield absorbs; hull untouched while it holds ------------------------------------------
 // A seeker (Damage*DirectHitMult) into a BOMBER (Med Shield 1) that exceeds the hit — the shield
-// takes the whole hit (shieldMult 1) and the hull stays full. The bomber's stock part regenerates
-// continuously, so the pool reads cap − hit plus exactly the regen of the ticks since the hit.
+// takes the whole hit (shieldMult 1) and the hull stays full. The pool reads
+// cap − hit plus whatever regen the recharge delay has let through since.
 {
     var (sim, attacker, target) = SetupDuel(seed: 2, FlightModel.ClassScout, FlightModel.ClassBomber, dist: 300f);
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
@@ -204,7 +205,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float expect = cap - hit + AfterHitRegen(sim, target, FlightModel.ClassBomber);
     Check(
         hit < cap && target.ShieldDamageTick != 0 && Near(target.Shield, expect),
-        $"shield absorbed the hit ({cap} -> {target.Shield}, took {hit}, + the continuous regen since)",
+        $"shield absorbed the hit ({cap} -> {target.Shield}, took {hit}, + any regen since)",
         $"shield wrong after absorbed hit ({target.Shield}, expected {expect})"
     );
     Check(
@@ -215,7 +216,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // ---- 3. Overflow spills to hull when the shield pops -------------------------------------------
-// The same seeker into a FIGHTER (Sm Shield 1, delay-tweaked) where the hit exceeds the shield:
+// The same seeker into a FIGHTER (Sm Shield 1) where the hit exceeds the shield:
 // shield -> 0 and the remainder (hit - cap) lands on the hull the same tick.
 {
     var (sim, attacker, target) = SetupDuel(seed: 3, FlightModel.ClassScout, FlightModel.ClassFighter, dist: 300f);
@@ -238,7 +239,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 
 // ---- 4. Recharge delay + rate -----------------------------------------------------------------
 // An isolated fighter (no enemies): dent its shield and stamp "just hit", then step. It must NOT
-// regen inside the delay window (the per-boot 3 s tweak on its shield part), then regen at the
+// regen inside the delay window (its shield part's recharge-delay), then regen at the
 // part's rate (points/sec) and clamp to capacity.
 {
     var sim = BootSim(seed: 4);
@@ -253,7 +254,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float perTick = part.RegenRate / Simulation.TickHz;
     Check(
         ReferenceEquals(s.ShieldPart, part) && delayTicks > 4,
-        $"the fighter flies its default shield part ({part.Name}) carrying the {FighterShieldDelaySec} s test delay ({delayTicks} ticks)",
+        $"the fighter flies its default shield part ({part.Name}) carrying a {part.RechargeDelaySec} s recharge delay ({delayTicks} ticks)",
         $"fighter shield part / delay wrong (part {s.ShieldPart?.Name}, delay {delayTicks} ticks)"
     );
 
@@ -298,9 +299,9 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     );
 }
 
-// ---- 4b. Stock continuous regen: a 0-delay part regenerates on the tick after a hit ------------
-// Allegiance shields have no quiet window. The same dent + "just hit" stamp on a fighter flying the
-// UNTWEAKED stock part: the very next tick already adds one tick of regen, and every tick after
+// ---- 4b. Continuous regen: a 0-delay part regenerates on the tick after a hit ------------
+// Allegiance shields have no quiet window. The same dent + "just hit" stamp on a fighter whose part
+// has its delay zeroed: the very next tick already adds one tick of regen, and every tick after
 // adds exactly one more — there is no delay to wait out.
 {
     var sim = BootSim(seed: 44, shieldDelay: false);
@@ -316,15 +317,15 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     sim.Step();
     Check(
         part.RechargeDelaySec == 0f && Near(s.Shield, 20f + perTick),
-        $"a stock (0-delay) shield regenerates on the tick after a hit (+{perTick}/tick)",
-        $"stock shield did not regen the tick after a hit ({s.Shield}, expected {20f + perTick}, delay {part.RechargeDelaySec})"
+        $"a 0-delay shield regenerates on the tick after a hit (+{perTick}/tick)",
+        $"0-delay shield did not regen the tick after a hit ({s.Shield}, expected {20f + perTick}, delay {part.RechargeDelaySec})"
     );
     for (int i = 0; i < 5; i++)
         sim.Step();
     Check(
         Near(s.Shield, 20f + 6f * perTick),
         "…and keeps regenerating every tick at the part's rate (continuous, no quiet window)",
-        $"stock shield regen not continuous ({s.Shield}, expected {20f + 6f * perTick})"
+        $"0-delay shield regen not continuous ({s.Shield}, expected {20f + 6f * perTick})"
     );
 }
 
@@ -438,7 +439,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float cap = ShieldCap(sim, FlightModel.ClassBomber, target.Team);
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
-    // The bomber's stock part regenerates continuously (see §2): + the regen since the hit.
+    // + any regen since the hit (see §2).
     float expect = cap - ironHit + AfterHitRegen(sim, target, FlightModel.ClassBomber);
     Check(
         ironHit < cap && target.ShieldDamageTick != 0 && Near(target.Shield, expect) && Near(target.Health, hullBefore),

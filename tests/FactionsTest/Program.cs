@@ -324,7 +324,7 @@ Check(
 );
 
 // Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 9 afterburners,
-// 3 cloaks — with the kebab-case stat keys, recharge-delay left at its continuous-regen default.
+// 3 cloaks — with the kebab-case stat keys, recharge-delay included.
 var smShield1 = stock.Shields.FirstOrDefault(p => p.Id == "sm-shield-1");
 var booster1 = stock.Afterburners.FirstOrDefault(p => p.Id == "booster-1");
 var sigCloak1 = stock.Cloaks.FirstOrDefault(p => p.Id == "sig-cloak-1");
@@ -332,7 +332,7 @@ Check(
     stock.Shields.Count == 9
         && stock.Afterburners.Count == 9
         && stock.Cloaks.Count == 5
-        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
+        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 3, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
         && booster1 is { MaxThrust: 1080, FuelConsumption: 0.9999, OnRate: 0.5, OffRate: 2, ModelName: "booster" }

@@ -1408,13 +1408,13 @@ var lrg3 = eq[8];
 Check(
     Near(sm1.MaxStrength, 150 * 12.0 / 35)
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
-        && sm1.RechargeDelaySec == 0f
+        && eq.Take(9).All(e => e.RechargeDelaySec == 3f)
         && sm1.Mass == 2f
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
-    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s, continuous regen; Lrg Shield 3 1606.97 at 13.71/s), other blocks 0",
+    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all with a 3 s recharge delay, other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];

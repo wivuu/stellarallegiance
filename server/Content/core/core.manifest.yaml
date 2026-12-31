@@ -20,7 +20,7 @@
 #  loaded separately at boot (SIM_WORLD / --world overrides it).
 # =====================================================================
 
-version: "2026.12.29-iron-tactical"
+version: "2026.12.31-shield-delay"
 
 catalog:
   - damage.yaml
