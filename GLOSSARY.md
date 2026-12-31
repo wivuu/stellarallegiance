@@ -1208,6 +1208,7 @@ carries the motion of the ship that fired it, unless its projectile says `ignore
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/world/BoltField.cs` — moves and draws every bolt, one draw call per look
+  - `client/scripts/world/TargetGrid.cs` — which ships, probes, missiles and gates a bolt came near this frame, for `BoltRenderer.CheckBoltImpacts`
   - `server/Sim/Simulation.cs` — server-side ballistic hit detection (in-memory `ShotResolution`, no wire message)
   - `shared/Defs.cs` — projectile speed/lifetime constants
 - **Related:** [[ShotResolution]], [[Client-Side Hit Sparks]]
@@ -1905,6 +1906,7 @@ Screen-space and world-space visual feedback: explosions, engine glow, hit flash
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
   - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields, `--fx=damage` at bare hulls)
   - `client/scripts/EngineGlow.cs` — engine thrust glow (ships and missiles) and a ship's booster smoke trail; the smoke uses the explosions' flipbooks
+  - `client/scripts/TrailField.cs` — draws the team-coloured ribbons behind all ships (`TeamTrail`) at once
   - `client/scripts/MissileSmoke.cs` — the trails of all missiles: one ring of motes drawn at once, so a trail outlives its missile
   - `client/scripts/EngineFlame.cs` — the flames of all of a ship's nozzles as one mesh, with one material for every ship
   - `client/scripts/HitFlash.cs` — flash of a hit on a rock, station or probe, and of a healing shot

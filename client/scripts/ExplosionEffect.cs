@@ -10,8 +10,8 @@ public partial class ExplosionEffect : Node3D
     private static readonly StringName PiecesParam = "pieces";
     private static readonly StringName SeedParam = "seed";
     private static readonly StringName WarheadParam = "warhead";
-
-    private static readonly StringName AgeParam = "age";
+    private static readonly StringName BornParam = "born";
+    private static readonly StringName TempoParam = "tempo";
 
     // Blast radius on screen per unit of hull length, and per unit of warhead blast radius.
     private const float RadiusPerHullLength = 1.7f;
@@ -98,6 +98,7 @@ public partial class ExplosionEffect : Node3D
         _lightPhase = GD.Randf() * 100f;
 
         ExplosionLayers.LightSmoke(Sun.SkyDirection);
+        ExplosionLayers.Tick(GetProcessDeltaTime(), first: LiveCount == 1);
         // The layers share one origin, so their draw order has to be spelled out.
         AddLayer(ExplosionLayers.Smoke, 0f);
         if (_pieces > 0f)
@@ -154,6 +155,8 @@ public partial class ExplosionEffect : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(layer);
+        layer.SetInstanceShaderParameter(BornParam, ExplosionLayers.Now);
+        layer.SetInstanceShaderParameter(TempoParam, _tempo);
         layer.SetInstanceShaderParameter(SeedParam, _seed);
         layer.SetInstanceShaderParameter(WarheadParam, _warhead ? 1f : 0f);
         if (mesh == ExplosionLayers.Streamers || mesh == ExplosionLayers.Debris)
@@ -166,6 +169,7 @@ public partial class ExplosionEffect : Node3D
 
     public override void _Process(double delta)
     {
+        ExplosionLayers.Tick(delta, first: false);
         // The node follows the gas, and the wreckage flies on out of it at the ship's own speed.
         // Moving a node costs time even by nothing, so what stands still is left alone.
         if (_gasVelocity != Vector3.Zero)
@@ -190,8 +194,6 @@ public partial class ExplosionEffect : Node3D
                 _layers[i].Visible = false;
                 _layers.RemoveAt(i);
             }
-            else
-                _layers[i].SetInstanceShaderParameter(AgeParam, t);
 
         if (_light == null)
             return;

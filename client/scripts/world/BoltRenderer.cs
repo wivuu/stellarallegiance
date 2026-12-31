@@ -711,6 +711,22 @@ public sealed class BoltRenderer
                 _alephTargets.Add(node.GlobalPosition);
     }
 
+    // The gathered targets by place, numbered in this order: ships, probes, missiles, gates.
+    private readonly TargetGrid _targets = new();
+
+    private void PlaceBoltTargets(float delta)
+    {
+        _targets.Clear();
+        foreach (var (_, pose, bigHull) in _shipTargets)
+            _targets.Add(pose.Origin, Mathf.Max(VisualHitRadius, bigHull?.BoundingRadius ?? 0f));
+        foreach (var (_, at, radius) in _probeTargets)
+            _targets.Add(at, radius);
+        foreach (var m in _missileTargets)
+            _targets.Add(m.Pos, m.Radius + m.Vel.Length() * delta); // it moves while the bolt does
+        foreach (var at in _alephTargets)
+            _targets.Add(at, AlephView.BlockRadius);
+    }
+
     // Purely client-side hit sparks: flash where a rendered bolt visually meets a ship this frame, then
     // consume the bolt so it stops on impact. Cosmetic and team-agnostic (friendly fire sparks like anything
     // else); the server resolved the real damage analytically at fire time. The muzzle-clearance gate keeps
@@ -724,10 +740,7 @@ public sealed class BoltRenderer
         )
             return;
 
-        uint localSector = _sectors.LocalSector;
         bool gathered = false; // targets are gathered on the first visible bolt (none visible = no work)
-        // A bolt consumed by one target skips the rest: `continue bolts`.
-        bolts:
         for (int i = _bolts.Count - 1; i >= 0; i--)
         {
             var pv = _bolts[i];
@@ -736,71 +749,77 @@ public sealed class BoltRenderer
             if (!gathered)
             {
                 GatherBoltTargets();
+                PlaceBoltTargets((float)delta);
                 gathered = true;
             }
             Vector3 b = pv.Position;
             Vector3 a = b - pv.Velocity * (float)delta; // swept path across this frame
-            foreach (var (shipId, pose, bigHull) in _shipTargets)
-            {
-                Vector3 c = pose.Origin;
-                // Never spark on the firing ship. Skipping by owner id (rather than a static muzzle-distance
-                // gate) holds even when the ship flies forward with its own bolt — flying straight while
-                // shooting no longer sparks on your own hull.
-                if (shipId == pv.OwnerId)
-                    continue;
-                Vector3 hit = ClosestPointOnSegment(a, b, c);
-                if (
-                    (bigHull != null && EntersHull(bigHull, pose, a, b, ref hit))
-                    || c.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
-                )
+            foreach (int target in _targets.Near(a, b))
+                if (Meets(target, pv, a, b, (float)delta, out Vector3 hit))
                 {
-                    StrikeShip(shipId, pv.Weapon, hit, pv.Velocity);
-                    EndBolt(i, hit);
-                    continue bolts;
-                }
-            }
-
-            // A deployed probe is a solid, shootable object too: spark + consume the bolt where it meets a
-            // visible probe (the server resolved the real damage). Team-agnostic, like ships.
-            foreach (var (id, c, r) in _probeTargets)
-            {
-                Vector3 hit = ClosestPointOnSegment(a, b, c);
-                if (id != pv.OwnerId && c.DistanceSquaredTo(hit) <= r * r)
-                {
-                    Spark(hit, localSector);
-                    EndBolt(i, hit);
-                    continue bolts;
-                }
-            }
-
-            // Missiles in flight can be shot too, but only the enemy's: a pilot's own guns fire past the missile
-            // they just launched. Swept against the missile, which is about as fast as the bolt.
-            foreach (var m in _missileTargets)
-            {
-                if (m.Team == pv.Team || pv.Weapon is { IsHealing: true })
-                    continue;
-                Vector3 from = b - (pv.Velocity - m.Vel) * (float)delta;
-                if (m.Pos.DistanceSquaredTo(ClosestPointOnSegment(from, b, m.Pos)) <= m.Radius * m.Radius)
-                {
-                    Spark(m.Pos, localSector);
-                    EndBolt(i, m.Pos);
-                    continue bolts;
-                }
-            }
-
-            // An aleph is a solid barrier: the server already stopped the shot with no damage
-            // (Simulation.FireBolt), so mirror that visually by absorbing the tracer at the gate mouth — no
-            // spark, it just vanishes into the vortex. Team-agnostic like ships/probes.
-            foreach (var c in _alephTargets)
-            {
-                Vector3 hit = ClosestPointOnSegment(a, b, c);
-                if (c.DistanceSquaredTo(hit) <= AlephView.BlockRadius * AlephView.BlockRadius)
-                {
-                    EndBolt(i, hit);
+                    Strike(target, pv, hit);
+                    EndBolt(i, hit); // consumed by one target, it skips the rest
                     break;
                 }
-            }
         }
+    }
+
+    // Does a bolt that flew from `a` to `b` this frame meet this target?
+    private bool Meets(int target, Bolt bolt, Vector3 a, Vector3 b, float delta, out Vector3 hit)
+    {
+        if (target < _shipTargets.Count)
+        {
+            var (shipId, pose, bigHull) = _shipTargets[target];
+            hit = ClosestPointOnSegment(a, b, pose.Origin);
+            // Never spark on the firing ship. Skipping by owner id (rather than a static muzzle-distance
+            // gate) holds even when the ship flies forward with its own bolt — flying straight while
+            // shooting no longer sparks on your own hull.
+            return shipId != bolt.OwnerId
+                && (
+                    (bigHull != null && EntersHull(bigHull, pose, a, b, ref hit))
+                    || pose.Origin.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
+                );
+        }
+        target -= _shipTargets.Count;
+
+        // A deployed probe is a solid, shootable object too: spark + consume the bolt where it meets a
+        // visible probe (the server resolved the real damage). Team-agnostic, like ships.
+        if (target < _probeTargets.Count)
+        {
+            var (id, c, r) = _probeTargets[target];
+            hit = ClosestPointOnSegment(a, b, c);
+            return id != bolt.OwnerId && c.DistanceSquaredTo(hit) <= r * r;
+        }
+        target -= _probeTargets.Count;
+
+        // Missiles in flight can be shot too, but only the enemy's: a pilot's own guns fire past the missile
+        // they just launched. Swept against the missile, which is about as fast as the bolt.
+        if (target < _missileTargets.Count)
+        {
+            var m = _missileTargets[target];
+            hit = m.Pos;
+            if (m.Team == bolt.Team || bolt.Weapon is { IsHealing: true })
+                return false;
+            Vector3 from = b - (bolt.Velocity - m.Vel) * delta;
+            return m.Pos.DistanceSquaredTo(ClosestPointOnSegment(from, b, m.Pos)) <= m.Radius * m.Radius;
+        }
+        target -= _missileTargets.Count;
+
+        // An aleph is a solid barrier: the server already stopped the shot with no damage
+        // (Simulation.FireBolt), so mirror that visually by absorbing the tracer at the gate mouth. Team-agnostic
+        // like ships/probes.
+        Vector3 gate = _alephTargets[target];
+        hit = ClosestPointOnSegment(a, b, gate);
+        return gate.DistanceSquaredTo(hit) <= AlephView.BlockRadius * AlephView.BlockRadius;
+    }
+
+    // What a bolt does to the target it met. A gate shows no spark: the shot just vanishes into the vortex.
+    private void Strike(int target, Bolt bolt, Vector3 hit)
+    {
+        if (target < _shipTargets.Count)
+            StrikeShip(_shipTargets[target].Id, bolt.Weapon, hit, bolt.Velocity);
+        else if (target < _shipTargets.Count + _probeTargets.Count + _missileTargets.Count)
+            Spark(hit, _sectors.LocalSector);
     }
 
     // A bolt's flight is over: take it away, and if it is the kind that explodes, do that where it ended.
