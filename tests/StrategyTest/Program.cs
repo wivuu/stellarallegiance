@@ -27,16 +27,16 @@ string manifest = Path.Combine(AppContext.BaseDirectory, "content", "core", "cor
 string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "world.yaml");
 var content = ContentLoader.Load(manifest, worldPath);
 
-// The Iron Coalition economy (Phase 6): the base 1000/100 scaled by IGC's ×0.875 modifier → 875 start,
-// +88 per paycheck (every PaycheckTicks).
+// The Iron Coalition economy (Phase 6): IGC's 16000/600 times Iron's ×0.875 → 14000 start,
+// +525 per paycheck (every PaycheckTicks).
 Check(
-    content.Start.StartingCredits == 875,
-    "Iron faction seeds 875 starting credits (1000 × 0.875)",
+    content.Start.StartingCredits == 14000,
+    "Iron faction seeds 14000 starting credits (16000 × 0.875)",
     $"starting credits wrong ({content.Start.StartingCredits})"
 );
 Check(
-    content.Start.IncomePerPaycheck == 88,
-    "Iron faction income is 88 per paycheck (100 × 0.875)",
+    content.Start.IncomePerPaycheck == 525,
+    "Iron faction income is 525 per paycheck (600 × 0.875)",
     $"income wrong ({content.Start.IncomePerPaycheck})"
 );
 
@@ -54,8 +54,8 @@ Check(
 var t0 = world.TeamStates[0];
 var t1 = world.TeamStates[1];
 Check(
-    t0.Credits == 875 && t1.Credits == 875,
-    "both teams start at 875 credits",
+    t0.Credits == 14000 && t1.Credits == 14000,
+    "both teams start at 14000 credits",
     $"seed credits wrong ({t0.Credits}/{t1.Credits})"
 );
 Check(t0.Score == 0 && t1.Score == 0, "both teams start at 0 score", "seed score wrong");
@@ -90,7 +90,7 @@ Check(
 for (int i = 0; i < (int)sim.PaycheckTicks + 5; i++)
     sim.Step();
 Check(
-    world.TeamStates[0].Credits == 875 && world.TeamStates[1].Credits == 875,
+    world.TeamStates[0].Credits == 14000 && world.TeamStates[1].Credits == 14000,
     "no credits accrue while in the lobby (even across a paycheck boundary)",
     $"credits changed in lobby ({world.TeamStates[0].Credits})"
 );
@@ -99,7 +99,7 @@ Check(
 // StartMatch re-seeds the economy (fresh match) — including resetting the isolation mutations above.
 sim.StartMatch();
 Check(
-    world.TeamStates[0].Credits == 875 && !world.TeamStates[0].OwnedCapabilities.Contains(Capability.ShipyardAllowed),
+    world.TeamStates[0].Credits == 14000 && !world.TeamStates[0].OwnedCapabilities.Contains(Capability.ShipyardAllowed),
     "StartMatch re-seeds each team to starting credits + base unlocks",
     "StartMatch did not re-seed the economy"
 );
@@ -147,24 +147,36 @@ int scoutCost = content.Ships.First(s => s.ClassId == 0).Cost;
 int fighterCost = content.Ships.First(s => s.ClassId == 1).Cost;
 int bomberCost = content.Ships.First(s => s.ClassId == 2).Cost;
 Check(
-    scoutCost > 0 && fighterCost > scoutCost && bomberCost > fighterCost,
-    $"stock hull costs are sane (scout {scoutCost} < fighter {fighterCost} < bomber {bomberCost})",
-    "hull costs not authored as expected"
+    scoutCost == 0 && fighterCost == 0 && bomberCost > 0,
+    $"light ships are free, as in Allegiance, and a Bomber costs {bomberCost}",
+    $"hull costs not authored as expected (scout {scoutCost}, fighter {fighterCost}, bomber {bomberCost})"
 );
 
-// accept + deduct: an affordable, unlocked hull spawns and deducts exactly its cost.
+// a free hull spawns on an empty purse.
+world.TeamStates[0].Credits = 0;
+var free = sim.TryReserveSpawn(0, 0);
+Check(
+    free == Simulation.SpawnDecision.Allowed && world.TeamStates[0].Credits == 0,
+    "a side with no credits still gets a Scout",
+    $"free Scout not allowed ({free}, credits {world.TeamStates[0].Credits})"
+);
+
+// accept + deduct: an affordable, unlocked hull spawns and deducts exactly its cost. The Bomber is the
+// cheapest hull that costs anything; its lock is opened for this one check.
 world.TeamStates[0].Credits = 1000;
-var accept = sim.TryReserveSpawn(0, 0);
+world.TeamStates[0].UnlockedClasses.Add(2);
+var accept = sim.TryReserveSpawn(0, 2);
 Check(
     accept == Simulation.SpawnDecision.Allowed,
-    "affordable unlocked Scout buy is Allowed",
-    $"Scout buy not allowed ({accept})"
+    "affordable unlocked Bomber buy is Allowed",
+    $"Bomber buy not allowed ({accept})"
 );
 Check(
-    world.TeamStates[0].Credits == 1000 - scoutCost,
-    $"Scout buy deducts exactly its cost (1000 -> {1000 - scoutCost})",
-    $"Scout deduct wrong: {world.TeamStates[0].Credits}"
+    world.TeamStates[0].Credits == 1000 - bomberCost,
+    $"Bomber buy deducts exactly its cost (1000 -> {1000 - bomberCost})",
+    $"Bomber deduct wrong: {world.TeamStates[0].Credits}"
 );
+world.TeamStates[0].UnlockedClasses.Remove(2);
 
 // reject-locked (unknown class): a hull not in the unlocked set is refused, no charge.
 int beforeLocked = world.TeamStates[0].Credits;
@@ -195,20 +207,21 @@ Check(
     $"credits changed on tech-locked reject: {world.TeamStates[0].Credits}"
 );
 
-// reject-poor: an unlocked hull the team can't afford is refused, no charge. The Enh Fighter(1) is
-// now tech-locked at start, so use the always-unlocked Scout(0) as the affordable-but-unaffordable case.
-world.TeamStates[0].Credits = scoutCost - 1;
-var poor = sim.TryReserveSpawn(0, 0);
+// reject-poor: an unlocked hull the team can't afford is refused, no charge.
+world.TeamStates[0].Credits = bomberCost - 1;
+world.TeamStates[0].UnlockedClasses.Add(2);
+var poor = sim.TryReserveSpawn(0, 2);
 Check(
     poor == Simulation.SpawnDecision.TooPoor,
-    "unaffordable Scout buy is rejected (TooPoor)",
+    "unaffordable Bomber buy is rejected (TooPoor)",
     $"poor buy not rejected ({poor})"
 );
 Check(
-    world.TeamStates[0].Credits == scoutCost - 1,
+    world.TeamStates[0].Credits == bomberCost - 1,
     "a too-poor rejection deducts nothing",
     $"credits changed on poor reject: {world.TeamStates[0].Credits}"
 );
+world.TeamStates[0].UnlockedClasses.Remove(2);
 
 // ============================================================================
 //  RESEARCH ENGINE (Stage-4 tech paths) — Simulation.Research.cs
@@ -231,55 +244,53 @@ var research0 = world.ResearchByBase[base0Idx]; // live state (StartMatch clears
 // supremacy, 9 upgrade-heavy-class — authored last so the weapon dev indices above stay stable).
 // Of those only dev-bomber(0) is researchable at match start (requires only `base`); the
 // rest gate on forward-declared base techs (supremacy-1/adv, garrison-str, shipyard-1). The Phase-5
-// nanite devs (10/11) are appended after the station upgrades so indices 0-9 stay stable, and
-// dev-upgrade-outpost (12) is appended last so indices 0-11 stay stable.
+// nanite devs (10/11) are appended after the station upgrades so indices 0-9 stay stable.
 // Phase 6 (Iron Coalition ordnance import): 14 more developments append at the VERY tail (indices
-// 13-26 — dev-seeker-2/3, dev-quickfire-2/3, dev-dumbfire-2/3, dev-anti-base-2/3, dev-mine-2/3,
-// dev-chaff-2/3, dev-probe-2/3, in that order) so every index above (0-12) stays stable.
-// Equipment PR: the 12 EQUIPMENT research devs append after them (indices 27-38 — the Sm / Med / Lrg
-// Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-26 stable.
-// Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 40-49), and the 19 Supremacy
-// and Garrison ones (#141) after those (50-68), then the Expansion (#139, 69-94) and the capital ships and their weapons
-// (#142, 95-110).
+// 12-25 — dev-seeker-2/3, dev-quickfire-2/3, dev-dumbfire-2/3, dev-anti-base-2/3, dev-mine-2/3,
+// dev-chaff-2/3, dev-probe-2/3, in that order) so every index above (0-11) stays stable.
+// Equipment PR: the 12 EQUIPMENT research devs append after them (indices 26-37 — the Sm / Med / Lrg
+// Shield tiers 2-3, Booster 2-3, Lt Booster 1-2, Crs Booster, Hvy Booster), leaving 0-25 stable.
+// Stat boosts (#137): the 10 Supremacy enhancements append after the ripcord dev (indices 39-48), and the 19 Supremacy
+// and Garrison ones (#141) after those (49-67), then the Expansion (#139, 68-93) and the capital ships and their weapons
+// (#142, 94-109).
 Check(
-    content.Developments.Count == 137
+    content.Developments.Count == 136
         && content.Developments[0].Id == "dev-bomber"
         && content.Developments[1].Id == "dev-gat-2"
         && content.Developments[3].Id == "dev-minigun-2"
         && content.Developments[5].Id == "dev-autocan-2"
         && content.Developments[7].Id == "dev-upgrade-garrison"
         && content.Developments[10].Id == "dev-nanite-2"
-        && content.Developments[12].Id == "dev-upgrade-outpost"
-        && content.Developments[13].Id == "dev-seeker-2"
-        && content.Developments[14].Id == "dev-seeker-3"
-        && content.Developments[15].Id == "dev-quickfire-2"
-        && content.Developments[16].Id == "dev-quickfire-3"
-        && content.Developments[17].Id == "dev-dumbfire-2"
-        && content.Developments[18].Id == "dev-dumbfire-3"
-        && content.Developments[19].Id == "dev-anti-base-2"
-        && content.Developments[20].Id == "dev-anti-base-3"
-        && content.Developments[21].Id == "dev-mine-2"
-        && content.Developments[22].Id == "dev-mine-3"
-        && content.Developments[23].Id == "dev-chaff-2"
-        && content.Developments[24].Id == "dev-chaff-3"
-        && content.Developments[25].Id == "dev-probe-2"
-        && content.Developments[26].Id == "dev-probe-3"
-        && content.Developments[27].Id == "dev-sm-shield-2"
-        && content.Developments[28].Id == "dev-sm-shield-3"
-        && content.Developments[29].Id == "dev-med-shield-2"
-        && content.Developments[30].Id == "dev-med-shield-3"
-        && content.Developments[31].Id == "dev-lrg-shield-2"
-        && content.Developments[32].Id == "dev-lrg-shield-3"
-        && content.Developments[33].Id == "dev-booster-2"
-        && content.Developments[34].Id == "dev-booster-3"
-        && content.Developments[35].Id == "dev-lt-booster-1"
-        && content.Developments[36].Id == "dev-lt-booster-2"
-        && content.Developments[37].Id == "dev-crs-booster"
-        && content.Developments[38].Id == "dev-hvy-booster"
-        && content.Developments[39].Id == "dev-ripcord"
-        && content.Developments[40].Id == "dev-missile-damage-1"
-        && content.Developments[49].Id == "dev-ship-shield-2",
-    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12 upgrade-outpost, 13-26 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 27-38 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 39 ripcord, 40-49 Supremacy stat boosts, 50-68 Supremacy and Garrison, then Expansion, Tactical, then capital ships)",
+        && content.Developments[12].Id == "dev-seeker-2"
+        && content.Developments[13].Id == "dev-seeker-3"
+        && content.Developments[14].Id == "dev-quickfire-2"
+        && content.Developments[15].Id == "dev-quickfire-3"
+        && content.Developments[16].Id == "dev-dumbfire-2"
+        && content.Developments[17].Id == "dev-dumbfire-3"
+        && content.Developments[18].Id == "dev-anti-base-2"
+        && content.Developments[19].Id == "dev-anti-base-3"
+        && content.Developments[20].Id == "dev-mine-2"
+        && content.Developments[21].Id == "dev-mine-3"
+        && content.Developments[22].Id == "dev-chaff-2"
+        && content.Developments[23].Id == "dev-chaff-3"
+        && content.Developments[24].Id == "dev-probe-2"
+        && content.Developments[25].Id == "dev-probe-3"
+        && content.Developments[26].Id == "dev-sm-shield-2"
+        && content.Developments[27].Id == "dev-sm-shield-3"
+        && content.Developments[28].Id == "dev-med-shield-2"
+        && content.Developments[29].Id == "dev-med-shield-3"
+        && content.Developments[30].Id == "dev-lrg-shield-2"
+        && content.Developments[31].Id == "dev-lrg-shield-3"
+        && content.Developments[32].Id == "dev-booster-2"
+        && content.Developments[33].Id == "dev-booster-3"
+        && content.Developments[34].Id == "dev-lt-booster-1"
+        && content.Developments[35].Id == "dev-lt-booster-2"
+        && content.Developments[36].Id == "dev-crs-booster"
+        && content.Developments[37].Id == "dev-hvy-booster"
+        && content.Developments[38].Id == "dev-ripcord"
+        && content.Developments[39].Id == "dev-missile-damage-1"
+        && content.Developments[48].Id == "dev-ship-shield-2",
+    "development catalog is in authored order (0 bomber, 1 gat-2, 3 minigun-2, 5 autocan-2, 7 upgrade-garrison, 10 nanite-2, 12-25 Iron ordnance tiers seeker/quickfire/dumbfire/anti-base/mine/chaff/probe, 26-37 equipment tiers sm/med/lrg shield, booster, lt/crs/hvy booster, 38 ripcord, 39-48 Supremacy stat boosts, 49-67 Supremacy and Garrison, then Expansion, Tactical, then capital ships)",
     $"development order wrong: [{string.Join(",", content.Developments.Select(d => d.Id))}]"
 );
 
@@ -287,18 +298,18 @@ Check(
 int LastStepIncome() => (sim.Tick % sim.PaycheckTicks == 0) ? content.Start.IncomePerPaycheck : 0;
 
 // ---- b. Commander start deducts the price and opens one active order. ----
-var devBomber = content.Developments[0]; // dev-bomber 600 / 120s (researchable at start)
+var devBomber = content.Developments[0]; // dev-bomber 10000 / 120s (researchable at start)
 Check(
-    devBomber.Price == 600 && devBomber.BuildTimeSeconds == 120,
-    $"dev-bomber is 600cr / 120s",
+    devBomber.Price == 10000 && devBomber.BuildTimeSeconds == 120,
+    "dev-bomber is 10000cr / 120s",
     $"dev0 price/time wrong ({devBomber.Price}/{devBomber.BuildTimeSeconds})"
 );
 int bStartCredits = world.TeamStates[team0].Credits;
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0);
 sim.Step();
 Check(
-    world.TeamStates[team0].Credits == bStartCredits - 600 + LastStepIncome(),
-    "starting dev-bomber deducts exactly 600 credits",
+    world.TeamStates[team0].Credits == bStartCredits - 10000 + LastStepIncome(),
+    "starting dev-bomber deducts exactly 10000 credits",
     $"start deduct wrong (got {world.TeamStates[team0].Credits}, before {bStartCredits})"
 );
 Check(
@@ -344,7 +355,7 @@ ushort chaff2 = DevIndex("dev-chaff-2"),
     chaff3 = DevIndex("dev-chaff-3");
 sim.ReturnToLobby();
 sim.StartMatch(); // fresh: no techs owned, credits re-seeded
-world.TeamStates[team0].Credits = 5000;
+world.TeamStates[team0].Credits = 100_000;
 var devChaff3 = content.Developments[chaff3]; // requires garrison-str + chaff-2
 int dBefore = world.TeamStates[team0].Credits;
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff3); // prerequisites unowned
@@ -380,7 +391,7 @@ Check(
     "garrison authors exactly 1 research slot",
     $"garrison research slots wrong ({content.Bases[0].ResearchSlots})"
 );
-world.TeamStates[team0].Credits = 5000; // ample funds so OCCUPANCY (not price) is the binding constraint
+world.TeamStates[team0].Credits = 100_000; // ample funds so OCCUPANCY (not price) is the binding constraint
 var devChaff2 = content.Developments[chaff2]; // needs only base
 int eBefore = world.TeamStates[team0].Credits;
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, chaff2); // -> active (the one slot)
@@ -427,12 +438,12 @@ Check(
 //         cancel for a development that isn't present is a no-op. ----
 sim.ReturnToLobby();
 sim.StartMatch();
-world.TeamStates[team0].Credits = 5000;
+world.TeamStates[team0].Credits = 100_000;
 
 // cancel-active: start dev-bomber, then cancel it.
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0);
 sim.Step();
-int fAfterStart = world.TeamStates[team0].Credits; // already net of the 600 start + that step's income
+int fAfterStart = world.TeamStates[team0].Credits; // already net of the start + that step's income
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpCancelActive, base0Id, 0);
 sim.Step();
 Check(
@@ -474,7 +485,7 @@ Check(
 //         (and is NOT queued on deck). ----
 sim.ReturnToLobby();
 sim.StartMatch();
-world.TeamStates[team0].Credits = 5000;
+world.TeamStates[team0].Credits = 100_000;
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0); // active
 sim.Step();
 int gBefore = world.TeamStates[team0].Credits;
@@ -512,7 +523,7 @@ Check(
 );
 
 // ---- j. Match-restart slate: StartMatch wipes in-flight research and re-seeds credits. ----
-world.TeamStates[team0].Credits = 5000;
+world.TeamStates[team0].Credits = 100_000;
 sim.EnqueueResearchOp(0, team0, Simulation.ResearchOpStart, base0Id, 0);
 sim.Step();
 Check(
@@ -592,7 +603,7 @@ bool Offered(string devId) =>
 int UIncome() => (simU.Tick % simU.PaycheckTicks == 0) ? content.Start.IncomePerPaycheck : 0;
 
 // --- k. Garrison upgrade at the garrison: type 0 -> 4, health rescaled, headquarters flag intact. ---
-tsU.Credits = 5000;
+tsU.Credits = 100_000;
 tsU.OwnedTechs.Add("chaff-2"); // dev-chaff-3 needs garrison-str AND chaff-2 — pre-grant the latter
 worldU.BaseHealth[uBaseIdx] = 1000f; // a fraction of the type-0 team max (2300 w/ Iron) so the rescale is observable
 Check(
@@ -641,7 +652,7 @@ Check(
 ulong supBaseId = worldU.CreateBase(uTeam, 2, worldU.Bases[uBaseIdx].SectorId, worldU.Bases[uBaseIdx].Pos);
 int supBaseIdx = worldU.Bases.FindIndex(b => b.Id == supBaseId);
 tsU.OwnedTechs.Add("supremacy-1"); // makes dev-upgrade-supremacy OFFERED (isolates the from-type guard)
-tsU.Credits = 5000;
+tsU.Credits = 100_000;
 int kBefore = tsU.Credits;
 simU.Events.ResearchNotices.Clear();
 simU.EnqueueResearchOp(0, uTeam, Simulation.ResearchOpStart, uBaseId, 8); // dev-upgrade-supremacy AT the type-4 garrison (wrong)
@@ -658,7 +669,7 @@ Check(
 
 // --- k3. Supremacy upgrade AT the supremacy base: type 2 -> 5, and dev-gat-3 unlocks. ---
 tsU.OwnedTechs.Add("gat-2"); // dev-gat-3 needs supremacy-adv AND gat-2 — pre-grant the latter
-tsU.Credits = 5000;
+tsU.Credits = 100_000;
 RunToCompletion(8, supBaseId); // dev-upgrade-supremacy at the supremacy base (correct from-type)
 Check(
     worldU.Bases[supBaseIdx].BaseTypeId == 5,
@@ -680,7 +691,7 @@ Check(
 // dev-autocan-2 (5) is Supremacy-family (gated on supremacy-1, owned above) and not yet researched. It
 // must be REJECTED at the Garrison (type 4, family root 0) and ACCEPTED at the Supremacy (family root 2)
 // — the server mirror of the client's per-base RESEARCH canvas filter.
-tsU.Credits = 5000;
+tsU.Credits = 100_000;
 simU.Events.ResearchNotices.Clear();
 int famBefore = tsU.Credits;
 simU.EnqueueResearchOp(0, uTeam, Simulation.ResearchOpStart, uBaseId, 5); // dev-autocan-2 at the garrison (wrong family)
@@ -693,7 +704,7 @@ Check(
     "a Supremacy-family gun (dev-autocan-2) is rejected at the Garrison (wrong base family, notice, no charge)",
     $"family guard failed at the garrison (rejected {famRejected}, garrison-active {worldU.ResearchByBase[uBaseIdx].Active.Count}, credits {tsU.Credits} vs {famBefore})"
 );
-tsU.Credits = 5000;
+tsU.Credits = 100_000;
 int famBefore2 = tsU.Credits;
 simU.EnqueueResearchOp(0, uTeam, Simulation.ResearchOpStart, supBaseId, 5); // dev-autocan-2 at the supremacy (correct family)
 simU.Step();
@@ -756,17 +767,17 @@ Check(
     tsL.UnlockedClasses.Add(devCls); // bypass the tech chain — this section tests the BASE gate
 
     // 1. Devastator from the GARRISON: rejected BEFORE the charge — no ship, no credit movement.
-    tsL.Credits = 10000;
+    tsL.Credits = 100_000;
     simL.EnqueueJoin(41, 0, devCls, System.Array.Empty<(uint, byte)>(), garId);
     simL.Step();
     Check(
-        !simL.Ships.Any(s => s.OwnerClientId == 41) && tsL.Credits == 10000 + LInc(),
+        !simL.Ships.Any(s => s.OwnerClientId == 41) && tsL.Credits == 100_000 + LInc(),
         "Devastator spawn at the garrison is rejected pre-charge (no ship, no deduction)",
         $"garrison launch not rejected cleanly (ship {simL.Ships.Any(s => s.OwnerClientId == 41)}, credits {tsL.Credits})"
     );
 
     // 2. Devastator from the SHIPYARD: spawns and deducts exactly its cost.
-    tsL.Credits = 10000;
+    tsL.Credits = 100_000;
     int lBefore = tsL.Credits;
     simL.EnqueueJoin(42, 0, devCls, System.Array.Empty<(uint, byte)>(), yardId);
     simL.Step();
@@ -786,7 +797,7 @@ Check(
     // 3. launchBaseId 0 (default pick): the restricted hull lands on the SHIPYARD, never "first base".
     if (dev42 is not null)
         dev42.State.Pos = yardPos + new Vec3(0f, 2000f, 0f); // park clear so the next spawn can't collide
-    tsL.Credits = 10000;
+    tsL.Credits = 100_000;
     simL.EnqueueJoin(43, 0, devCls, System.Array.Empty<(uint, byte)>(), 0);
     simL.Step();
     var dev43 = simL.Ships.FirstOrDefault(s => s.OwnerClientId == 43);
@@ -858,7 +869,7 @@ Check(
 
     // 5. Legacy regression: unrestricted hulls keep today's behaviour — a Scout launches from the
     // garrison, and a Scout with a STALE base id silently falls back to a team base (no rejection).
-    tsL.Credits = 10000;
+    tsL.Credits = 100_000;
     simL.EnqueueJoin(44, 0, 0, System.Array.Empty<(uint, byte)>(), garId);
     simL.Step();
     Check(

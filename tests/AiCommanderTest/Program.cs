@@ -115,7 +115,7 @@ if (trace)
     ulong seed = args.SkipWhile(a => a != "--seed").Skip(1).Select(ulong.Parse).FirstOrDefault(12345UL);
     var (sim, _) = Boot(seed);
     JoinIdleHuman(sim);
-    for (int i = 0; i < Ticks(1500) && sim.Phase == Simulation.PhaseActive; i++)
+    for (int i = 0; i < Ticks(3000) && sim.Phase == Simulation.PhaseActive; i++)
     {
         sim.Step();
         if (i % Ticks(60) != 0)
@@ -251,7 +251,7 @@ if (trace)
 
 // ---- 3. A whole match, fog on ----
 {
-    const float attackAfter = 420;
+    const float attackAfter = 1200; // on Allegiance's income the Bomber takes this side some 18 minutes
     // Seed 2's map holds a Carbonaceous rock, which the Supremacy needs, and the match outlasts the research.
     var (sim, _) = Boot(2, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
     JoinIdleHuman(sim);
@@ -284,7 +284,7 @@ if (trace)
     float garrisonLow = float.MaxValue;
     var raised = new List<(byte Type, uint Sector, bool WasEmpty)>(); // its new bases, in order
     var known = sim.World.Bases.Select(b => b.Id).ToHashSet();
-    for (int i = 0; i < Ticks(1500) && sim.Phase == Simulation.PhaseActive; i++)
+    for (int i = 0; i < Ticks(3000) && sim.Phase == Simulation.PhaseActive; i++)
     {
         // The human side's own drones would fight back; this scenario is about the AI side.
         foreach (var s in sim.Ships)

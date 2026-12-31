@@ -1014,6 +1014,8 @@ public sealed partial class Simulation
             StressStep(tick); // performance runs only (Simulation.Stress.cs)
             AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
+            if (tick % OreRegrowthEvery == 0)
+                World.RegrowOre(OreRegrowthEvery * FlightModel.Dt);
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
             AccrueTeamCredits(tick); // Stage-2: flat per-team credit paycheck every PaycheckTicks

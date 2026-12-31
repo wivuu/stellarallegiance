@@ -722,6 +722,12 @@ public sealed class WorldMiningDef
     /// <summary>Team credits granted per ore unit offloaded at a base.</summary>
     public double? CreditsPerOreUnit { get; set; }
 
+    /// <summary>He3 on the map for every team it seats, shared out over the He3 rocks (0 = no total, the capacity band is the ore itself).</summary>
+    public double? OrePerTeam { get; set; }
+
+    /// <summary>Part of the ore missing from a rock that grows back each minute (0 = never).</summary>
+    public double? OreRegrowthPerMinute { get; set; }
+
     /// <summary>Dwell after an offload before the miner relaunches, seconds.</summary>
     public double? OffloadDelaySeconds { get; set; }
 
@@ -1085,6 +1091,8 @@ public static class WorldLoader
             t.MaxMinersPerTeam = mi.MaxMinersPerTeam ?? t.MaxMinersPerTeam;
             t.HarvestRatePerSecond = F(mi.HarvestRatePerSecond, t.HarvestRatePerSecond);
             t.CreditsPerOreUnit = F(mi.CreditsPerOreUnit, t.CreditsPerOreUnit);
+            t.OrePerTeam = F(mi.OrePerTeam, t.OrePerTeam);
+            t.OreRegrowthPerMinute = F(mi.OreRegrowthPerMinute, t.OreRegrowthPerMinute);
             t.OffloadDelaySeconds = F(mi.OffloadDelaySeconds, t.OffloadDelaySeconds);
             t.OreCapacityMin = F(mi.OreCapacityMin, t.OreCapacityMin);
             t.OreCapacityMax = F(mi.OreCapacityMax, t.OreCapacityMax);
