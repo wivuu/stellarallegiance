@@ -159,7 +159,7 @@ public sealed class LauncherFlow
             _log.Marker("UpdateFailed", $"target={pending.TargetVersion} version={current} attempts={pending.Attempts}");
             _applyAttempts = pending.Attempts;
             _failedTarget = pending.TargetVersion;
-            _failure = $"Version {pending.TargetVersion} could not be installed.";
+            _failure = $"Version {pending.TargetVersion} couldn't be installed";
             if (_applyAttempts < MaxApplyAttempts || _updatesBlocked)
             {
                 Enter(LauncherState.UpdateFailed);
@@ -444,7 +444,7 @@ public sealed class LauncherFlow
         }
         catch (Exception ex)
         {
-            _ui.Post(() => OnUpdateFailed(op, "The download failed.", ex));
+            _ui.Post(() => OnUpdateFailed(op, "The download failed", ex));
         }
     }
 
@@ -491,7 +491,7 @@ public sealed class LauncherFlow
             _applyAttempts = 0; // a different version gets its own attempts
         if (_applyAttempts >= MaxApplyAttempts)
         {
-            _failure = $"Version {targetVersion} could not be installed after {_applyAttempts} attempts.";
+            _failure = $"Version {targetVersion} couldn't be installed in {_applyAttempts} attempts";
             Enter(LauncherState.UpdateFailed);
             return;
         }
@@ -525,7 +525,7 @@ public sealed class LauncherFlow
         {
             _settings.State.Pending = null;
             _store.Save(_settings);
-            OnUpdateFailed(_operation, "The installer could not be started.", ex);
+            OnUpdateFailed(_operation, "The installer couldn't be started", ex);
             return;
         }
         _host.Exit(0); // the updater waits for this process to be gone (and gives up after 60 s); state stays Applying
@@ -735,10 +735,9 @@ public sealed class LauncherFlow
     private LauncherView Build()
     {
         string? current = _updates.IsInstalled ? _updates.CurrentVersion : null;
-        string channel = _settings.Prefs.BetaChannel ? "BETA" : "STABLE";
         string footer = current is null
-            ? $"DEV BUILD · NOT INSTALLED · {_options.Rid}"
-            : $"v{current} · {channel} · {_options.Rid}";
+            ? $"Development build · Not installed · {_options.Rid}"
+            : $"v{current} · {(_settings.Prefs.BetaChannel ? "Beta" : "Stable")} · {_options.Rid}";
         string notesTitle = _notesAreWhatsNew ? LauncherCopy.NotesTitleAfterUpdate : LauncherCopy.NotesTitle;
         var play = new ButtonView(LauncherCopy.Play, LauncherCommand.Play);
         var playCurrent = new ButtonView(LauncherCopy.PlayVersion(current), LauncherCommand.Play);
@@ -746,13 +745,12 @@ public sealed class LauncherFlow
         LauncherView Make(
             string title,
             Tone tone,
-            string pill,
-            string subline,
-            BarMode bar,
+            string pill = "",
+            string subline = "",
+            BarMode bar = BarMode.Hidden,
             ButtonView? primary = null,
             ButtonView? secondary = null,
             AlertView? alert = null,
-            bool pulse = false,
             int percent = 0
         ) =>
             new(
@@ -760,7 +758,6 @@ public sealed class LauncherFlow
                 title,
                 tone,
                 pill,
-                pulse,
                 subline,
                 bar,
                 percent,
@@ -773,124 +770,101 @@ public sealed class LauncherFlow
                 _countdown
             );
 
-        string CountdownOr(string text) => _countdown is { } s ? $"auto-launch in {s}s — any key cancels" : text;
+        string countdown = _countdown is { } s ? $"Starts in {s} s, any key stops it" : "";
 
         switch (_state)
         {
             case LauncherState.NotInstalled:
                 return Make(
-                    "DEV BUILD",
+                    "Development build",
                     Tone.Neutral,
-                    "UPDATES OFFLINE",
-                    "not installed — update link disabled",
-                    BarMode.Hidden,
-                    new ButtonView(LauncherCopy.Launch, LauncherCommand.Play, Enabled: Locate().Exists)
+                    subline: "Not installed, so it doesn't update",
+                    primary: play with
+                    {
+                        Enabled = Locate().Exists,
+                    }
                 );
 
             case LauncherState.Checking:
                 return Make(
-                    "CHECKING FOR UPDATES",
+                    "Checking for updates",
                     Tone.Accent,
-                    "SCANNING",
-                    "querying release feed",
-                    BarMode.Sweep,
-                    play,
-                    pulse: true
+                    subline: "You can already play",
+                    bar: BarMode.Sweep,
+                    primary: play
                 );
 
             case LauncherState.UpToDate when _updatesBlocked:
                 return Make(
-                    "READY FOR LAUNCH",
+                    "Ready to play",
                     Tone.Neutral,
-                    "UPDATES OFFLINE",
-                    CountdownOr($"v{current} · running from a read-only location"),
-                    BarMode.Hidden,
-                    play,
+                    "Updates are off",
+                    countdown,
+                    primary: play,
                     alert: new AlertView(
                         Tone.Warn,
-                        "MOVE STELLAR ALLEGIANCE TO APPLICATIONS TO ENABLE UPDATES",
-                        "macOS is running this copy from a temporary read-only location, so it cannot be updated. Quit, drag the app into Applications, and start it from there."
+                        "Move Stellar Allegiance to Applications",
+                        "macOS runs this copy from a temporary folder, where it can't be updated. Quit, drag the app into Applications, and start it from there."
                     )
                 );
 
             case LauncherState.UpToDate:
-                return Make(
-                    "READY FOR LAUNCH",
-                    Tone.Ok,
-                    "UP TO DATE",
-                    CountdownOr($"v{current} · {channel.ToLowerInvariant()} channel"),
-                    BarMode.Full,
-                    play
-                );
+                return Make("Ready to play", Tone.Ok, "Up to date", countdown, primary: play);
 
             case LauncherState.UpdateAvailable:
             {
                 var offer = _offer!;
                 string size = offer.IsDelta
-                    ? $"patch {LauncherCopy.Bytes(offer.DownloadBytes)} · full {LauncherCopy.Bytes(offer.FullBytes)}"
-                    : $"download {LauncherCopy.Bytes(offer.FullBytes)}";
+                    ? $"{LauncherCopy.Bytes(offer.DownloadBytes)} to download, {LauncherCopy.Bytes(offer.FullBytes)} in full"
+                    : $"{LauncherCopy.Bytes(offer.FullBytes)} to download";
                 return Make(
-                    offer.IsDowngrade ? "REVERT TO STABLE" : "UPDATE AVAILABLE",
+                    offer.IsDowngrade ? "Back to the stable version" : "Update available",
                     Tone.Warn,
-                    $"v{offer.Version}",
+                    $"Version {offer.Version}",
                     size,
-                    BarMode.Hidden,
-                    new ButtonView(LauncherCopy.UpdateNow, LauncherCommand.Update),
-                    playCurrent
+                    primary: new ButtonView(LauncherCopy.UpdateNow, LauncherCommand.Update),
+                    secondary: playCurrent
                 );
             }
 
             case LauncherState.Downloading:
             {
                 bool rebuilding = _phase.Kind == DownloadPhaseKind.Reconstructing;
-                string subline = _phase.Kind switch
-                {
-                    DownloadPhaseKind.ReceivingPatch => $"receiving patch · {_phase.Percent}%",
-                    DownloadPhaseKind.Reconstructing => "reconstructing package — this can take a minute",
-                    DownloadPhaseKind.FullFallback => $"patch rejected — pulling full package · {_phase.Percent}%",
-                    _ => $"receiving package · {_phase.Percent}%",
-                };
                 return Make(
-                    rebuilding ? "REBUILDING PACKAGE" : "DOWNLOADING UPDATE",
+                    rebuilding ? "Putting the update together" : "Downloading the update",
                     Tone.Accent,
-                    "LINK ACTIVE",
-                    subline,
-                    rebuilding ? BarMode.Sweep : BarMode.Fill,
+                    subline: _phase.Kind switch
+                    {
+                        DownloadPhaseKind.Reconstructing => "This can take a minute",
+                        DownloadPhaseKind.FullFallback =>
+                            $"The small update didn't fit, getting the full one: {_phase.Percent}%",
+                        _ => $"{_phase.Percent}%",
+                    },
+                    bar: rebuilding ? BarMode.Sweep : BarMode.Fill,
                     secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel, Enabled: _phase.Cancellable),
-                    pulse: true,
                     percent: _phase.Percent
                 );
             }
 
             case LauncherState.Applying:
                 return Make(
-                    "INSTALLING UPDATE",
+                    "Installing the update",
                     Tone.Accent,
-                    "RESTARTING",
-                    "handing off to installer — launcher will restart",
-                    BarMode.Sweep,
-                    pulse: true
+                    subline: "The launcher restarts by itself",
+                    bar: BarMode.Sweep
                 );
 
             case LauncherState.UpdatedJustNow:
-                return Make(
-                    "UPDATE COMPLETE",
-                    Tone.Ok,
-                    $"v{current} INSTALLED",
-                    CountdownOr("ready for launch"),
-                    BarMode.Full,
-                    play
-                );
+                return Make("Ready to play", Tone.Ok, $"Updated to version {current}", countdown, primary: play);
 
             case LauncherState.CheckFailed:
                 return Make(
-                    "READY FOR LAUNCH",
+                    "Ready to play",
                     Tone.Neutral,
-                    "UPDATE CHECK OFFLINE",
-                    CountdownOr("could not reach the release feed — playing current build"),
-                    BarMode.Hidden,
-                    play,
-                    new ButtonView(
+                    "Couldn't check for updates",
+                    countdown,
+                    primary: play,
+                    secondary: new ButtonView(
                         LauncherCopy.RetryCheck,
                         LauncherCommand.RetryCheck,
                         Enabled: _time.GetUtcNow() >= _retryAllowedAt
@@ -899,101 +873,76 @@ public sealed class LauncherFlow
 
             case LauncherState.UpdateFailed:
             {
+                const string untouched = "The version you have is untouched.";
                 bool exhausted = _applyAttempts >= MaxApplyAttempts;
-                var alert = new AlertView(
+                return Make(
+                    "The update failed",
                     Tone.Danger,
-                    "UPDATE FAILED",
-                    exhausted
-                        ? $"{_failure} Your installed build is untouched. Download the installer from the releases page to repair it."
-                        : $"{_failure} Your installed build is untouched."
-                );
-                return exhausted
-                    ? Make(
-                        "UPDATE FAILED",
+                    primary: exhausted ? playCurrent : new ButtonView(LauncherCopy.RetryUpdate, LauncherCommand.RetryUpdate),
+                    secondary: exhausted
+                        ? new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases)
+                        : playCurrent,
+                    alert: new AlertView(
                         Tone.Danger,
-                        "ERROR",
-                        "",
-                        BarMode.Full,
-                        playCurrent,
-                        new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases),
-                        alert,
-                        pulse: true
+                        _failure ?? "",
+                        exhausted ? $"{untouched} To repair it, download the installer from the releases page." : untouched
                     )
-                    : Make(
-                        "UPDATE FAILED",
-                        Tone.Danger,
-                        "ERROR",
-                        "",
-                        BarMode.Full,
-                        new ButtonView(LauncherCopy.RetryUpdate, LauncherCommand.RetryUpdate),
-                        playCurrent,
-                        alert,
-                        pulse: true
-                    );
+                );
             }
 
             case LauncherState.Launching:
-                return Make("LAUNCHING", Tone.Accent, "IGNITION", "starting the game", BarMode.Sweep, pulse: true);
+                return Make("Starting the game", Tone.Accent, bar: BarMode.Sweep);
 
             case LauncherState.GameRunning:
-                return Make("GAME RUNNING", Tone.Ok, "IN FLIGHT", "the launcher is standing by", BarMode.Hidden);
+                return Make("The game is running", Tone.Ok);
 
             case LauncherState.GameAdopted:
                 return Make(
-                    "GAME RUNNING",
+                    "The game is running",
                     Tone.Ok,
-                    "IN FLIGHT",
-                    "a match is already in progress — updates are paused",
-                    BarMode.Hidden,
-                    new ButtonView(LauncherCopy.SwitchToGame, LauncherCommand.SwitchToGame)
+                    subline: "Updates wait until you close it",
+                    primary: new ButtonView(LauncherCopy.SwitchToGame, LauncherCommand.SwitchToGame)
                 );
 
             case LauncherState.GameCrashed:
-            {
-                string body = _failure is not null
-                    ? $"The game could not be started: {_failure}"
-                    : $"Exit code {_lastExit.Code} after {LauncherCopy.Duration(_lastExit.RunTime)}. The game log may explain why.";
                 return Make(
-                    "SIGNAL LOST",
+                    _failure is null ? "The game crashed" : "The game didn't start",
                     Tone.Danger,
-                    "GAME CLOSED",
-                    "",
-                    BarMode.Full,
-                    new ButtonView(LauncherCopy.Relaunch, LauncherCommand.Relaunch),
-                    new ButtonView(LauncherCopy.OpenLogFolder, LauncherCommand.OpenLogFolder),
-                    new AlertView(Tone.Danger, "THE GAME CLOSED UNEXPECTEDLY", body)
+                    primary: new ButtonView(LauncherCopy.Relaunch, LauncherCommand.Relaunch),
+                    secondary: new ButtonView(LauncherCopy.OpenLogFolder, LauncherCommand.OpenLogFolder),
+                    alert: _failure is null
+                        ? new AlertView(
+                            Tone.Danger,
+                            $"Exit code {_lastExit.Code} after {LauncherCopy.Duration(_lastExit.RunTime)}",
+                            "Its log may say why."
+                        )
+                        : new AlertView(Tone.Danger, "The system refused to run it", _failure)
                 );
-            }
 
             case LauncherState.UpdateRequestedByGame:
                 return Make(
-                    "UPDATE REQUESTED",
+                    "Getting the update",
                     Tone.Accent,
-                    "FROM GAME",
-                    "checking the release feed",
-                    BarMode.Sweep,
-                    secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel),
-                    pulse: true
+                    subline: "Looking for the newest version",
+                    bar: BarMode.Sweep,
+                    secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel)
                 );
 
             case LauncherState.GameMissing:
                 return Make(
-                    "GAME FILES MISSING",
+                    "The game's files are missing",
                     Tone.Warn,
-                    "REPAIR NEEDED",
-                    "",
-                    BarMode.Hidden,
-                    new ButtonView(LauncherCopy.OpenInstallFolder, LauncherCommand.OpenInstallFolder),
-                    new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases),
-                    new AlertView(
+                    primary: new ButtonView(LauncherCopy.OpenInstallFolder, LauncherCommand.OpenInstallFolder),
+                    secondary: new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases),
+                    alert: new AlertView(
                         Tone.Warn,
-                        "THE GAME COULD NOT BE FOUND",
-                        $"Expected it at {_failure}. Reinstall from the releases page to repair this installation."
+                        "Install it again to repair this",
+                        $"The installer is on the releases page. The game should be at {_failure}."
                     )
                 );
 
             case LauncherState.Exiting:
-                return Make("STANDING DOWN", Tone.Neutral, "CLOSING", "", BarMode.Hidden);
+                return Make("Closing", Tone.Neutral);
 
             default:
                 return LauncherView.Empty;

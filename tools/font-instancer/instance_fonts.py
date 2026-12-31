@@ -29,7 +29,7 @@ GOTCHAS (verified with fontTools against the source files before writing this):
 
 NAMING SCHEME (set on every output, Windows platform 3/1/0x409):
   RIBBI weights (Regular, Bold):     ID1=family,             ID2=weight
-  Non-RIBBI weights (SemiBold, Medium): ID1="<family> <weight>", ID2="Regular"
+  Non-RIBBI weights (Light, Medium): ID1="<family> <weight>", ID2="Regular"
   Always:                            ID16=family, ID17=weight
   ID4 (full name) = ID1, plus " "+ID2 when ID2 != "Regular"
   ID6 (PostScript name, no spaces) = "<family-no-spaces>-<weight>"
@@ -38,7 +38,7 @@ NAMING SCHEME (set on every output, Windows platform 3/1/0x409):
 `OS/2.usWeightClass` is set to the true numeric weight; the `fsSelection`
 REGULAR (0x40) / BOLD (0x20) bits and `head.macStyle` BOLD bit (0x01) are set
 per the OpenType RIBBI convention (REGULAR only for the 400 instance, BOLD
-only for the 700 instance, neither for SemiBold/Medium).
+only for a 700 instance, neither for Light/Medium).
 
 DETERMINISM: fonts are opened with `recalcTimestamp=False` and `head.modified`
 is explicitly copied back from the source font after instancing, so
@@ -86,11 +86,10 @@ RIBBI_SUBFAMILIES = {"Regular", "Bold", "Italic", "Bold Italic"}
 
 # (src, out filename, family, subfamily/weight name, wght, wdth-or-None, usWeightClass)
 INSTANCES = [
+    (SAIRA_SRC, "Saira-Light.ttf", "Saira", "Light", 300, 100, 300),
     (SAIRA_SRC, "Saira-Regular.ttf", "Saira", "Regular", 400, 100, 400),
-    (SAIRA_SRC, "Saira-SemiBold.ttf", "Saira", "SemiBold", 600, 100, 600),
-    (SAIRA_SRC, "Saira-Bold.ttf", "Saira", "Bold", 700, 100, 700),
+    (SAIRA_SRC, "Saira-Medium.ttf", "Saira", "Medium", 500, 100, 500),
     (JBM_SRC, "JetBrainsMono-Regular.ttf", "JetBrains Mono", "Regular", 400, None, 400),
-    (JBM_SRC, "JetBrainsMono-Medium.ttf", "JetBrains Mono", "Medium", 500, None, 500),
 ]
 
 # UI symbol code points the launcher may want to draw from these fonts; when a

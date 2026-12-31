@@ -1,12 +1,8 @@
-# launcher-art — Game Launcher icons, logo, and nebula backdrop
+# launcher-art — Game Launcher icons, logo, and background
 
-Generates the static art assets for the Avalonia desktop Game Launcher
-(`launcher/App/`), which needs to look like the game's dark "retro-futurist"
-sci-fi UI (Void `#05070F` background, cyan `#37E0FF` accent) without
-depending on Godot or the game's shaders at runtime. Both scripts read
-game-side source art/shaders read-only and write committed PNG/ICO output
-into `launcher/App/Assets/`. Regenerate here rather than hand-editing an
-output file — re-run after the corresponding game-side source changes.
+The static art of the Avalonia desktop Game Launcher (`launcher/App/`), which has to look like the game without
+depending on Godot at runtime. Everything is made from the game's own art and ends up as committed PNG/ICO files in
+`launcher/App/Assets/`. Make them again here rather than editing them, whenever the game's side changes.
 
 ## `gen_icons.py` — app icon + wordmark
 
@@ -41,30 +37,18 @@ would blend that black into partially-transparent edge pixels regardless of
 alpha (a dark fringe/halo), so every downsample goes through a
 premultiply-resize-unpremultiply helper (`_resize_straight_alpha`) instead.
 
-## `gen_nebula.py` — static nebula backdrop
+## `menu-sky.png` — the background
+
+A picture of one of the nebulas behind the game's menus (`client/scripts/ui/MenuSky.cs`), taken in the game's gallery with
+nothing in front of it:
 
 ```sh
-uv run --with numpy==2.5.3 --with pillow==12.3.0 python3 tools/launcher-art/gen_nebula.py
+godot --path client --resolution 1840x1120 res://scenes/UiShowcase.tscn \
+  -- --ui-open=sky1 --ui-shot-delay=8 --ui-shot=$PWD/launcher/App/Assets/menu-sky.png
 ```
 
-Input: `client/scripts/ui/NebulaBackground.cs`, whose inline `canvas_item`
-shader (~lines 48-115) draws the animated nebula behind the server-browser
-menu (`ServerLobbyOverlay.cs`). This script ports the shader's STATIC maths
-— the Void base, the four screen-blended drifting gas-cloud blobs (colours,
-falloff exponent and blend mode kept exact), and the top→bottom vignette —
-to numpy, evaluated at one fixed instant (`TIME_T = 0.0`, the shader's own
-t=0 pose, already a balanced composition — see the script's docstring for
-why no other `t` was needed) and at the shader's default `Intensity` (0.60;
-`ServerLobbyOverlay` constructs `NebulaBackground` without overriding it).
+`sky1` is the second in `MenuSky`'s list, Shoalhaven: blue like the logo, and calm where the text is. The delay lets it
+fade in. 1840x1120 is twice the launcher's 920x560 window. The game darkens the left, top and bottom for the text; the
+launcher darkens the right too while it shows release notes (`Backdrop.TextAtRight`).
 
-Output: `launcher/App/Assets/nebula-clouds.png`, 1840x1120 (2x of the 920x560
-window it's shown in), opaque RGB. The star-dot lattice and scanlines are
-**deliberately not baked in** — the launcher draws those procedurally in
-device pixels at render time so they never alias/moiré when this PNG is
-scaled. A fixed-seed (`DITHER_SEED = 1337`) uniform dither of ±0.5/255 per
-channel is added immediately before 8-bit quantisation to break up banding
-in the dark gradients; because every input is a constant, the output is
-byte-identical across runs (verified via sha256 when this was authored).
-
-Both scripts' outputs are committed generated assets, not hand-authored —
-touch the Python, not the PNG/ICO.
+The outputs are committed generated assets: take or generate them again rather than editing them.

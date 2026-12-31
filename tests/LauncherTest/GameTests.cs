@@ -10,7 +10,7 @@ static class GameTests
         T.Eq(
             GameExitKind.UpdateRequested,
             GameExitCodes.Classify(LauncherContract.UpdateExitCode, HostOs.Linux),
-            "85 = UPDATE NOW"
+            "85 = Update now"
         );
         T.Eq(
             85,

@@ -1,9 +1,45 @@
 <Application
   xmlns="https://github.com/avaloniaui"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:theme="using:StellarAllegiance.Launcher.Theme"
   x:Class="StellarAllegiance.Launcher.App"
   RequestedThemeVariant="Dark"
 >
+  <Application.Resources>
+    <!-- A thin pale line like the game's (UiTheme.cs), in a wider strip that is easy to grab. Only ever upright. -->
+    <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Foreground" Value="{x:Static theme:Sa.ScrollThumb}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="Transparent">
+            <Border Width="4" HorizontalAlignment="Right" Background="{x:Static theme:Sa.ScrollGroove}" />
+            <Track
+              Orientation="Vertical"
+              IsDirectionReversed="True"
+              Minimum="{TemplateBinding Minimum}"
+              Maximum="{TemplateBinding Maximum}"
+              Value="{TemplateBinding Value, Mode=TwoWay}"
+              ViewportSize="{TemplateBinding ViewportSize}"
+            >
+              <Thumb MinHeight="30" Background="{TemplateBinding Foreground}">
+                <Thumb.Template>
+                  <ControlTemplate>
+                    <Panel Background="Transparent">
+                      <Border Width="4" HorizontalAlignment="Right" Background="{TemplateBinding Background}" />
+                    </Panel>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Foreground" Value="{x:Static theme:Sa.ScrollThumbHover}" />
+      </Style>
+    </ControlTheme>
+  </Application.Resources>
   <Application.Styles>
     <SimpleTheme />
   </Application.Styles>

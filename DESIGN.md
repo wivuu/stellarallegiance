@@ -279,18 +279,23 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 
 ## Game Launcher (Avalonia)
 
-The Game Launcher (`launcher/`, see `launcher/README.md`) is a separate Avalonia app. **It still has the game's look
-from before issue #180** (cyan, brackets, cut corners): its own colors and sizes in
-`launcher/Core/Theme/DesignTokens.cs`, text styles in `TextStyleTable.cs`, and ports of the old controls in
-`launcher/App/Controls/`. Whether it follows the new look is open (issue #180). For when it does:
+The Game Launcher (`launcher/`, see `launcher/README.md`) is a separate Avalonia app with the look of the game's menus.
+It compiles the game's own `DesignTokens.cs`, so a color or size changed there changes both.
 
-- Its `DesignTokens.cs` is written against a small `Godot.Color` shim (`GodotColorShim.cs`), so the game's file can be
-  taken over as it is, as long as that stays limited to `Color.FromHtml`, `new Color(…)` and consts.
+- **The window:** the logo and what is going on at the left, with the button that Enter presses; the release notes at the
+  right, only when there are some. No panels, no title bar of its own: it can be dragged by its empty top.
+- **One thing is said once.** The title names the state; the line under it adds what the title doesn't say; an alert says
+  what went wrong and what to do.
+- **Background:** a still picture of one of `MenuSky`'s nebulas, taken in the game (`tools/launcher-art`).
+- **Controls** (`launcher/App/Controls/`) are ports of the game's with the same names and numbers: `FlatButton`,
+  `SectionPanel`, `SoftPanel`, `StatusPill`, `AlertBox`, `ProgressSweepBar` (thinner). Change one, look at the other.
+- **`DesignTokens.cs` has to stay simple** for this: `Color.FromHtml`, `new Color(…)`, consts, and nothing else of Godot or
+  the game than what `launcher/Core/Theme/*Shim.cs` stand in for. Anything more fails the launcher's build.
 - Fonts have to be **static instances** (`tools/font-instancer`: Avalonia ignores variable-font axes, and Saira's default
-  `wght` is 100/Thin). Symbols are **vector icons** (`SaIcon`).
+  `wght` is 100/Thin). Symbols are **vector icons** (`SaIcon`). JetBrains Mono is only for code in release notes.
 - A lint in `tests/LauncherTest` rejects colour literals anywhere in `launcher/App`.
 - Screenshots without a display: `StellarLauncher --launcher-showcase --launcher-shot=out.png`, or
-  `--launcher-fake=<state>` for any window state (`launcher/App/Views/FakeViews.cs`).
+  `--launcher-fake=<state>` for any window state and for `settings` (`launcher/App/Views/FakeViews.cs`).
 
 ## Adding / changing a component
 

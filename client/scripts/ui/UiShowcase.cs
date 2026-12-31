@@ -59,7 +59,7 @@ public partial class UiShowcase : Control
 
     // `--ui-shot[=path]` renders one frame and saves a PNG, for screenshot verification.
     // `--ui-scroll=<px>` scrolls the gallery down first so below-the-fold sections land in shot.
-    // `--ui-open=settings|controls|escape|password|password-error|signin|account|browser|connect` opens that modal before the shot
+    // `--ui-open=settings|controls|escape|password|password-error|signin|account|browser|connect|sky0` opens that modal before the shot
     // (dialog verification). `--ui-shot-delay=<sec>` waits longer with it.
     private void MaybeCaptureAndQuit()
     {
@@ -118,6 +118,8 @@ public partial class UiShowcase : Control
                 OpenLobby(this, live: openModal == "lobby-live");
             else if (openModal == "connect")
                 DirectConnectDialog.Open(this, (_, _) => { });
+            else if (openModal?.StartsWith("sky") == true)
+                OpenSky(this, openModal[3..].ToInt());
             var shotTimer = GetTree().CreateTimer(delay);
             shotTimer.Timeout += () =>
             {
@@ -1175,6 +1177,11 @@ public partial class UiShowcase : Control
         screen.AddChild(margin);
         return margin;
     }
+
+    // One of the menu's nebulas with nothing in front of it: the Game Launcher's background is such a picture
+    // (tools/launcher-art).
+    private static void OpenSky(Node context, int nebula) =>
+        ModalHost.Ensure(context).AddChild(new MenuSky { First = nebula });
 
     private static void OpenBrowser(Node context)
     {

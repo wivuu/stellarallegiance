@@ -22,7 +22,7 @@ public enum LauncherState
     Exiting, // terminal: the launcher is shutting down (the game quit, or the window was closed) — offers nothing
 }
 
-// Visual tone of a state: drives the status pill, the bracket accent and the progress bar colour.
+// Visual tone of a state: the color of the status line's dot, of the progress bar and of an alert.
 // Mirrors the game's StatusPill kinds (client/scripts/ui/DataFeedback.cs).
 public enum Tone
 {
@@ -38,7 +38,6 @@ public enum BarMode
     Hidden,
     Sweep, // indeterminate: continuous fill + sweeping highlight
     Fill, // determinate: BarPercent
-    Full,
 }
 
 public enum LauncherCommand
@@ -67,8 +66,7 @@ public sealed record LauncherView(
     LauncherState State,
     string Title,
     Tone Tone,
-    string Pill,
-    bool PillPulse,
+    string Pill, // the state in a few words, after a dot in the tone's color; "" when the title says it all
     string Subline,
     BarMode Bar,
     int BarPercent,
@@ -86,7 +84,6 @@ public sealed record LauncherView(
         "",
         Tone.Accent,
         "",
-        false,
         "",
         BarMode.Hidden,
         0,

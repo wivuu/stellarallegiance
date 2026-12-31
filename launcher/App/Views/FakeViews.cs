@@ -1,11 +1,12 @@
 using StellarAllegiance.Launcher.Flow;
+using StellarAllegiance.Launcher.Lobby;
 using StellarAllegiance.Launcher.Update;
 
 namespace StellarAllegiance.Launcher.Views;
 
 // `--launcher-fake=<scenario>` — puts the window into any state WITHOUT an install, a feed or a game, by
 // handing it a ready-made LauncherView. With `--launcher-shot=<png>` that is how every state gets captured
-// for a side-by-side with the game's UiShowcase (the launcher's counterpart of `--ui-open` + `--ui-shot`).
+// to be looked at (the launcher's counterpart of the game's `--ui-open` + `--ui-shot`).
 public static class FakeViews
 {
     public static readonly string[] Names =
@@ -26,7 +27,12 @@ public static class FakeViews
         "missing",
         "dev",
         "translocated",
+        Settings,
     ];
+
+    public const string Settings = "settings"; // the settings over an ordinary window
+
+    public static readonly LobbySnapshot Lobby = new(ServersOnline: 3, PilotsOnline: 12);
 
     private const string SampleNotes = """
         ## What's Changed
@@ -37,29 +43,47 @@ public static class FakeViews
         **Full Changelog**: https://github.com/wivuu/stellarallegiance/compare/v0.0.12...v0.0.13
         """;
 
-    private static readonly IReadOnlyList<ReleaseNote> Notes = [new("0.0.13", SampleNotes)];
+    // More than fits, to see it scroll.
+    private const string LongNotes = """
+        ## Flying
+        * Crew-served **turret** stations: gunners aim freely inside a 105° cone by @onionhammer in https://github.com/wivuu/stellarallegiance/pull/84
+        * Autopilot and drones only fly through alephs your side knows
+        * Leaving the sector costs a tenth of the armor it used to
+
+        ## Menus
+        * The launcher looks like the game's menus
+        * Settings: how much detail the nebulas have, and contact shading
+        * Pilots: the ladder, with each pilot's last five matches
+
+        ## Fixes
+        * Salvage: per-item drop rolls and a `cargo-capacity` hold
+        * No more stall when a station comes into view
+        * The star of a warp gate stays in view from every angle
+        * Fix the macOS app name in the release workflow
+
+        **Full Changelog**: https://github.com/wivuu/stellarallegiance/compare/v0.0.12...v0.0.13
+        """;
 
     public static LauncherView? Get(string name)
     {
-        const string footer = "v0.0.12 · STABLE · osx-arm64";
+        const string footer = "v0.0.12 · Stable · osx-arm64";
         var play = new ButtonView(LauncherCopy.Play, LauncherCommand.Play);
-        var playCurrent = new ButtonView("PLAY v0.0.12", LauncherCommand.Play);
+        var playCurrent = new ButtonView(LauncherCopy.PlayVersion("0.0.12"), LauncherCommand.Play);
 
         LauncherView Make(
             LauncherState state,
             string title,
             Tone tone,
-            string pill,
-            string subline,
-            BarMode bar,
+            string pill = "",
+            string subline = "",
+            BarMode bar = BarMode.Hidden,
             ButtonView? primary = null,
             ButtonView? secondary = null,
             AlertView? alert = null,
-            bool pulse = false,
             int percent = 0,
-            bool whatsNew = false,
-            bool notes = true,
-            string? foot = null,
+            string? notes = null,
+            string notesTitle = LauncherCopy.NotesTitle,
+            string foot = footer,
             int? countdown = null
         ) =>
             new(
@@ -67,16 +91,15 @@ public static class FakeViews
                 title,
                 tone,
                 pill,
-                pulse,
                 subline,
                 bar,
                 percent,
                 primary,
                 secondary,
                 alert,
-                whatsNew ? LauncherCopy.NotesTitleAfterUpdate : LauncherCopy.NotesTitle,
-                notes ? Notes : [],
-                foot ?? footer,
+                notesTitle,
+                notes is null ? [] : [new("0.0.13", notes)],
+                foot,
                 countdown
             );
 
@@ -84,187 +107,137 @@ public static class FakeViews
         {
             "checking" => Make(
                 LauncherState.Checking,
-                "CHECKING FOR UPDATES",
+                "Checking for updates",
                 Tone.Accent,
-                "SCANNING",
-                "querying release feed",
-                BarMode.Sweep,
-                play,
-                pulse: true,
-                notes: false
+                subline: "You can already play",
+                bar: BarMode.Sweep,
+                primary: play
             ),
-            "uptodate" => Make(
-                LauncherState.UpToDate,
-                "READY FOR LAUNCH",
-                Tone.Ok,
-                "UP TO DATE",
-                "v0.0.12 · stable channel",
-                BarMode.Full,
-                play,
-                notes: false
-            ),
+            "uptodate" => Make(LauncherState.UpToDate, "Ready to play", Tone.Ok, "Up to date", primary: play),
             "available" => Make(
                 LauncherState.UpdateAvailable,
-                "UPDATE AVAILABLE",
+                "Update available",
                 Tone.Warn,
-                "v0.0.13",
-                "patch 9.6 MB · full 359.8 MB",
-                BarMode.Hidden,
-                new ButtonView(LauncherCopy.UpdateNow, LauncherCommand.Update),
-                playCurrent
+                "Version 0.0.13",
+                "9.6 MB to download, 359.8 MB in full",
+                primary: new ButtonView(LauncherCopy.UpdateNow, LauncherCommand.Update),
+                secondary: playCurrent,
+                notes: SampleNotes
             ),
             "downloading" => Make(
                 LauncherState.Downloading,
-                "DOWNLOADING UPDATE",
+                "Downloading the update",
                 Tone.Accent,
-                "LINK ACTIVE",
-                "receiving patch · 62%",
-                BarMode.Fill,
+                subline: "62%",
+                bar: BarMode.Fill,
                 secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel),
-                pulse: true,
-                percent: 62
+                percent: 62,
+                notes: SampleNotes
             ),
             "rebuilding" => Make(
                 LauncherState.Downloading,
-                "REBUILDING PACKAGE",
+                "Putting the update together",
                 Tone.Accent,
-                "LINK ACTIVE",
-                "reconstructing package — this can take a minute",
-                BarMode.Sweep,
+                subline: "This can take a minute",
+                bar: BarMode.Sweep,
                 secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel, Enabled: false),
-                pulse: true
+                notes: SampleNotes
             ),
             "applying" => Make(
                 LauncherState.Applying,
-                "INSTALLING UPDATE",
+                "Installing the update",
                 Tone.Accent,
-                "RESTARTING",
-                "handing off to installer — launcher will restart",
-                BarMode.Sweep,
-                pulse: true
+                subline: "The launcher restarts by itself",
+                bar: BarMode.Sweep,
+                notes: SampleNotes
             ),
             "updated" => Make(
                 LauncherState.UpdatedJustNow,
-                "UPDATE COMPLETE",
+                "Ready to play",
                 Tone.Ok,
-                "v0.0.13 INSTALLED",
-                "auto-launch in 3s — any key cancels",
-                BarMode.Full,
-                play,
-                whatsNew: true,
-                foot: "v0.0.13 · STABLE · osx-arm64",
+                "Updated to version 0.0.13",
+                "Starts in 3 s, any key stops it",
+                primary: play,
+                notes: LongNotes,
+                notesTitle: LauncherCopy.NotesTitleAfterUpdate,
+                foot: "v0.0.13 · Stable · osx-arm64",
                 countdown: 3
             ),
             "checkfailed" => Make(
                 LauncherState.CheckFailed,
-                "READY FOR LAUNCH",
+                "Ready to play",
                 Tone.Neutral,
-                "UPDATE CHECK OFFLINE",
-                "could not reach the release feed — playing current build",
-                BarMode.Hidden,
-                play,
-                new ButtonView(LauncherCopy.RetryCheck, LauncherCommand.RetryCheck, Enabled: false),
-                notes: false
+                "Couldn't check for updates",
+                primary: play,
+                secondary: new ButtonView(LauncherCopy.RetryCheck, LauncherCommand.RetryCheck, Enabled: false)
             ),
             "updatefailed" => Make(
                 LauncherState.UpdateFailed,
-                "UPDATE FAILED",
+                "The update failed",
                 Tone.Danger,
-                "ERROR",
-                "",
-                BarMode.Full,
-                new ButtonView(LauncherCopy.RetryUpdate, LauncherCommand.RetryUpdate),
-                playCurrent,
-                new AlertView(Tone.Danger, "UPDATE FAILED", "The download failed. Your installed build is untouched."),
-                pulse: true
+                primary: new ButtonView(LauncherCopy.RetryUpdate, LauncherCommand.RetryUpdate),
+                secondary: playCurrent,
+                alert: new AlertView(Tone.Danger, "The download failed", "The version you have is untouched."),
+                notes: SampleNotes
             ),
-            "launching" => Make(
-                LauncherState.Launching,
-                "LAUNCHING",
-                Tone.Accent,
-                "IGNITION",
-                "starting the game",
-                BarMode.Sweep,
-                pulse: true,
-                notes: false
-            ),
+            "launching" => Make(LauncherState.Launching, "Starting the game", Tone.Accent, bar: BarMode.Sweep),
             "adopted" => Make(
                 LauncherState.GameAdopted,
-                "GAME RUNNING",
+                "The game is running",
                 Tone.Ok,
-                "IN FLIGHT",
-                "a match is already in progress — updates are paused",
-                BarMode.Hidden,
-                new ButtonView(LauncherCopy.SwitchToGame, LauncherCommand.SwitchToGame),
-                notes: false
+                subline: "Updates wait until you close it",
+                primary: new ButtonView(LauncherCopy.SwitchToGame, LauncherCommand.SwitchToGame)
             ),
             "crashed" => Make(
                 LauncherState.GameCrashed,
-                "SIGNAL LOST",
+                "The game crashed",
                 Tone.Danger,
-                "GAME CLOSED",
-                "",
-                BarMode.Full,
-                new ButtonView(LauncherCopy.Relaunch, LauncherCommand.Relaunch),
-                new ButtonView(LauncherCopy.OpenLogFolder, LauncherCommand.OpenLogFolder),
-                new AlertView(
-                    Tone.Danger,
-                    "THE GAME CLOSED UNEXPECTEDLY",
-                    "Exit code 139 after 12m 04s. The game log may explain why."
-                ),
-                notes: false
+                primary: new ButtonView(LauncherCopy.Relaunch, LauncherCommand.Relaunch),
+                secondary: new ButtonView(LauncherCopy.OpenLogFolder, LauncherCommand.OpenLogFolder),
+                alert: new AlertView(Tone.Danger, "Exit code 139 after 12m 04s", "Its log may say why.")
             ),
             "requested" => Make(
                 LauncherState.UpdateRequestedByGame,
-                "UPDATE REQUESTED",
+                "Getting the update",
                 Tone.Accent,
-                "FROM GAME",
-                "checking the release feed",
-                BarMode.Sweep,
-                secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel),
-                pulse: true
+                subline: "Looking for the newest version",
+                bar: BarMode.Sweep,
+                secondary: new ButtonView(LauncherCopy.Cancel, LauncherCommand.Cancel)
             ),
             "missing" => Make(
                 LauncherState.GameMissing,
-                "GAME FILES MISSING",
+                "The game's files are missing",
                 Tone.Warn,
-                "REPAIR NEEDED",
-                "",
-                BarMode.Hidden,
-                new ButtonView(LauncherCopy.OpenInstallFolder, LauncherCommand.OpenInstallFolder),
-                new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases),
-                new AlertView(
+                primary: new ButtonView(LauncherCopy.OpenInstallFolder, LauncherCommand.OpenInstallFolder),
+                secondary: new ButtonView(LauncherCopy.OpenReleases, LauncherCommand.OpenReleases),
+                alert: new AlertView(
                     Tone.Warn,
-                    "THE GAME COULD NOT BE FOUND",
-                    "Expected it at …/game/stellarallegiance. Reinstall from the releases page to repair this installation."
-                ),
-                notes: false
+                    "Install it again to repair this",
+                    "The installer is on the releases page. The game should be at …/game/stellarallegiance."
+                )
             ),
             "dev" => Make(
                 LauncherState.NotInstalled,
-                "DEV BUILD",
+                "Development build",
                 Tone.Neutral,
-                "UPDATES OFFLINE",
-                "not installed — update link disabled",
-                BarMode.Hidden,
-                new ButtonView(LauncherCopy.Launch, LauncherCommand.Play, Enabled: false),
-                notes: false,
-                foot: "DEV BUILD · NOT INSTALLED · osx-arm64"
+                subline: "Not installed, so it doesn't update",
+                primary: play with
+                {
+                    Enabled = false,
+                },
+                foot: "Development build · Not installed · osx-arm64"
             ),
             "translocated" => Make(
                 LauncherState.UpToDate,
-                "READY FOR LAUNCH",
+                "Ready to play",
                 Tone.Neutral,
-                "UPDATES OFFLINE",
-                "v0.0.12 · running from a read-only location",
-                BarMode.Hidden,
-                play,
+                "Updates are off",
+                primary: play,
                 alert: new AlertView(
                     Tone.Warn,
-                    "MOVE STELLAR ALLEGIANCE TO APPLICATIONS TO ENABLE UPDATES",
-                    "macOS is running this copy from a temporary read-only location, so it cannot be updated. Quit, drag the app into Applications, and start it from there."
-                ),
-                notes: false
+                    "Move Stellar Allegiance to Applications",
+                    "macOS runs this copy from a temporary folder, where it can't be updated. Quit, drag the app into Applications, and start it from there."
+                )
             ),
             _ => null,
         };

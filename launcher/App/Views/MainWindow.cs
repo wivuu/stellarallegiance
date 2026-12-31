@@ -21,10 +21,15 @@ namespace StellarAllegiance.Launcher.Views;
 //
 // Built in code from Sa / the ported controls, the same way the game builds its UI from UiKit: no
 // bindings, no reflection, nothing for NativeAOT trimming to break.
+//
+// The logo and the state stand at the left, over the dark side of the sky. Release notes come at the right; without any,
+// the sky stays free there.
 public sealed class MainWindow : Window
 {
     public const int DesignWidth = 920;
     public const int DesignHeight = 560;
+    private const int Side = 40; // empty space at the left and right edge
+    private const int ButtonPad = 14; // FlatButton's own, taken back where its text has to line up with an edge
 
     private readonly LauncherFlow? _flow;
     private readonly AvaloniaHost? _host;
@@ -32,29 +37,19 @@ public sealed class MainWindow : Window
     private readonly ILobbyStatus? _lobby;
     private readonly LauncherServices _services;
 
-    private readonly BracketPanel _bracket = new();
-    private readonly Image _logo = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Backdrop _sky = new();
     private readonly TextBlock _title = Sa.Text("", TextStyle.Hero);
     private readonly StatusPill _pill = new();
-    private readonly TextBlock _subline = Sa.Text("", TextStyle.Data, DesignTokens.Text2, DesignTokens.LabelSize);
+    private readonly TextBlock _subline = Sa.Text("", TextStyle.Label);
     private readonly ProgressSweepBar _bar = new();
     private readonly AlertBox _alert = new() { IsVisible = false };
-    private readonly ChamferButton _primary = new()
-    {
-        Variant = ButtonVariant.Primary,
-        Icon = SaIconKind.Diamond,
-        MinHeight = 44,
-    };
-    private readonly ChamferButton _secondary = new()
-    {
-        Variant = ButtonVariant.Secondary,
-        MinHeight = 44,
-        MinWidth = 150,
-    };
-    private readonly HairlinePanel _notesPanel = new() { Title = LauncherCopy.NotesTitle };
+    private readonly FlatButton _primary = new(ButtonVariant.Primary) { Keys = "Enter" };
+    private readonly FlatButton _secondary = new() { MinHeight = 46 };
     private readonly NotesView _notes = new();
-    private readonly TextBlock _footer = Sa.Text("", TextStyle.Data, DesignTokens.TextDim, DesignTokens.CaptionSize);
-    private readonly TextBlock _live = Sa.Text("", TextStyle.Data, DesignTokens.Ok, DesignTokens.CaptionSize);
+    private readonly SectionPanel _notesPanel;
+    private readonly TextBlock _footer = Sa.Text("", TextStyle.Caption, DesignTokens.TextDim);
+    private readonly StatusPill _live = new() { IsVisible = false };
+    private readonly Control _chrome;
     private readonly Panel _overlay = new() { IsVisible = false };
     private LauncherView _view = LauncherView.Empty;
     private IReadOnlyList<Update.ReleaseNote>? _shownNotes;
@@ -78,9 +73,11 @@ public sealed class MainWindow : Window
         FontFamily = Sa.Saira;
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias); // light text on dark: grayscale AA reads cleaner than subpixel
         Icon = LoadIcon();
-        _logo.Source = LoadBitmap("logo-680.png");
+        _notesPanel = BuildNotesColumn();
 
-        Content = new Panel { Children = { new Backdrop(), BuildChrome(), _overlay } };
+        _chrome = BuildChrome();
+        KeyboardNavigation.SetTabNavigation(_overlay, KeyboardNavigationMode.Cycle);
+        Content = new Panel { Children = { _sky, _chrome, _overlay } };
 
         _primary.Click += (_, _) => Send(_view.Primary);
         _secondary.Click += (_, _) => Send(_view.Secondary);
@@ -112,83 +109,45 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
 
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("400,*"), Margin = new Thickness(22, 18, 22, 14) };
-        var left = BuildStatusColumn();
-        var right = BuildNotesColumn();
-        Grid.SetColumn(right, 1);
-        body.Children.Add(left);
-        body.Children.Add(right);
+        var body = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("370,*"),
+            ColumnSpacing = 60,
+            Margin = new Thickness(Side, 6, Side, 14),
+        };
+        Grid.SetColumn(_notesPanel, 1);
+        body.Children.Add(BuildStatusColumn());
+        body.Children.Add(_notesPanel);
         root.Children.Add(body);
         return root;
     }
 
     private Control BuildTitleStrip()
     {
-        var brand = Sa.Text("STELLAR ALLEGIANCE", TextStyle.Title, size: 16);
-        brand.LetterSpacing = 3;
-        brand.VerticalAlignment = VerticalAlignment.Center;
+        _live.VerticalAlignment = VerticalAlignment.Center;
+        _live.Margin = new Thickness(0, 0, 12, 0);
 
-        var chipText = Sa.Text("LAUNCHER", TextStyle.Label, DesignTokens.Void, DesignTokens.CaptionSize);
-        var chip = new Border
-        {
-            Background = Sa.Accent,
-            Padding = new Thickness(10, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = chipText,
-        };
-
-        var left = new StackPanel
+        var right = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
-            Margin = new Thickness(OperatingSystem.IsMacOS() ? 18 : 16, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 0, 8, 0),
             Children =
             {
-                new SaIcon
-                {
-                    Kind = SaIconKind.Diamond,
-                    Width = 12,
-                    Height = 12,
-                    Foreground = Sa.Accent,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-                brand,
-                chip,
+                _live,
+                IconButton(SaIconKind.Gear, () => ShowSettings(true)),
+                IconButton(SaIconKind.Minimize, () => WindowState = WindowState.Minimized),
+                IconButton(SaIconKind.Cross, Close),
             },
         };
 
-        _live.VerticalAlignment = VerticalAlignment.Center;
-        _live.Margin = new Thickness(0, 0, 14, 0);
-        _live.IsVisible = false;
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 4,
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        buttons.Children.Add(_live);
-        buttons.Children.Add(IconButton(SaIconKind.Gear, () => ShowSettings(true)));
-        buttons.Children.Add(IconButton(SaIconKind.Minimize, () => WindowState = WindowState.Minimized));
-        buttons.Children.Add(IconButton(SaIconKind.Cross, Close));
-
-        var row = new DockPanel { LastChildFill = false };
-        DockPanel.SetDock(left, Dock.Left);
-        DockPanel.SetDock(buttons, Dock.Right);
-        row.Children.Add(left);
-        row.Children.Add(buttons);
-
-        var strip = new Border
-        {
-            Height = 40,
-            Background = Sa.PanelSolid,
-            BorderBrush = Sa.BorderLo,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = row,
-        };
         // The strip IS the title bar: drag the window from anywhere on it that is not a button.
+        var strip = new Panel
+        {
+            Height = 48,
+            Background = Brushes.Transparent,
+            Children = { right },
+        };
         strip.PointerPressed += (_, e) =>
         {
             if (e.GetCurrentPoint(strip).Properties.IsLeftButtonPressed)
@@ -197,150 +156,107 @@ public sealed class MainWindow : Window
         return strip;
     }
 
-    private static ChamferButton IconButton(SaIconKind kind, Action onClick)
+    private static FlatButton IconButton(SaIconKind kind, Action onClick)
     {
-        var button = new ChamferButton
-        {
-            Variant = ButtonVariant.Icon,
-            Icon = kind,
-            IconSize = 12,
-            Width = 30,
-            Height = 28,
-            MinWidth = 30,
-            MinHeight = 28,
-        };
+        var button = new FlatButton(ButtonVariant.Icon) { Icon = kind, VerticalAlignment = VerticalAlignment.Center };
         button.Click += (_, _) => onClick();
         return button;
     }
 
     private Control BuildStatusColumn()
     {
-        var eyebrow = Sa.Text("FLEET UPDATE LINK", TextStyle.Data, DesignTokens.TextDim, DesignTokens.CaptionSize);
-        eyebrow.LetterSpacing = 3;
         _title.TextWrapping = TextWrapping.Wrap;
         _subline.TextWrapping = TextWrapping.Wrap;
+        _alert.Margin = new Thickness(0, 6, 0, 0);
+        _bar.Margin = new Thickness(0, 12, 0, 16);
+        // Smaller when the text below needs the room.
+        var logo = new Image
+        {
+            Source = LoadBitmap("logo-680.png"),
+            MaxHeight = 190,
+            Margin = new Thickness(0, 0, 0, 16),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
 
-        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
-        _secondary.Margin = new Thickness(10, 0, 0, 0);
-        Grid.SetColumn(_secondary, 1);
-        actions.Children.Add(_primary);
-        actions.Children.Add(_secondary);
-
-        var top = new StackPanel { Spacing = 8, Children = { _logo, eyebrow, _title, _pill, _subline, _bar, _alert } };
-
-        var column = new DockPanel();
-        DockPanel.SetDock(actions, Dock.Bottom);
-        column.Children.Add(actions);
-        column.Children.Add(top);
-
-        _bracket.Child = column;
-        _bracket.Margin = new Thickness(0, 0, 18, 0);
-        return _bracket;
+        // Always as high as a button, so that the text above stays where it is when there is none.
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Height = _primary.MinHeight,
+            Children = { _primary, _secondary },
+        };
+        var state = new StackPanel { Spacing = 4, Children = { _title, _pill, _subline, _alert, _bar, actions } };
+        DockPanel.SetDock(state, Dock.Bottom);
+        return new DockPanel { Children = { state, logo } };
     }
 
-    private Control BuildNotesColumn()
+    private SectionPanel BuildNotesColumn()
     {
         var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            Padding = new Thickness(0, 0, 10, 0),
             Content = _notes,
         };
-        var full = new ChamferButton
-        {
-            Variant = ButtonVariant.Ghost,
-            Label = "VIEW FULL RELEASE NOTES",
-            Icon = SaIconKind.External,
-            IconSize = 9,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            MinHeight = 28,
-        };
-        full.Click += (_, _) => _host?.OpenUrl(LauncherCopy.ReleasesUrl);
+        _notes.Margin = new Thickness(0, 0, 14, 0);
+        var full = Link("Read them all on GitHub", () => _host?.OpenUrl(LauncherCopy.ReleasesUrl));
+        full.Icon = SaIconKind.External;
+        full.HorizontalAlignment = HorizontalAlignment.Left;
+        full.Margin = new Thickness(-ButtonPad, 8, 0, 0);
 
         var inner = new DockPanel();
         DockPanel.SetDock(full, Dock.Bottom);
         inner.Children.Add(full);
         inner.Children.Add(scroll);
-        _notesPanel.Child = inner;
-        return _notesPanel;
+        return new SectionPanel(inner);
     }
 
     private Control BuildFooter()
     {
         _footer.VerticalAlignment = VerticalAlignment.Center;
-        _footer.Margin = new Thickness(18, 0, 0, 0);
-
         var links = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 2,
-            Margin = new Thickness(0, 0, 10, 0),
+            Margin = new Thickness(0, 0, -ButtonPad, 0),
+            Children =
+            {
+                Link("Game logs", () => _host?.OpenFolder(_services.FlowOptions.GameLogDir)),
+                Link("Launcher logs", () => _host?.OpenFolder(_services.Paths.LogDir)),
+                Link("Releases", () => _host?.OpenUrl(LauncherCopy.ReleasesUrl)),
+            },
         };
-        links.Children.Add(FooterLink("GAME LOGS", () => _host?.OpenFolder(_services.FlowOptions.GameLogDir)));
-        links.Children.Add(FooterLink("LAUNCHER LOGS", () => _host?.OpenFolder(_services.Paths.LogDir)));
-        links.Children.Add(FooterLink("RELEASES", () => _host?.OpenUrl(LauncherCopy.ReleasesUrl)));
 
-        var row = new DockPanel { LastChildFill = false };
+        var row = new DockPanel { LastChildFill = false, Margin = new Thickness(Side, 0, Side, 12) };
         DockPanel.SetDock(_footer, Dock.Left);
         DockPanel.SetDock(links, Dock.Right);
         row.Children.Add(_footer);
         row.Children.Add(links);
-        return new Border
-        {
-            Height = 28,
-            Background = Sa.PanelSolid,
-            BorderBrush = Sa.BorderLo,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = row,
-        };
+        return row;
     }
 
-    private static ChamferButton FooterLink(string label, Action onClick)
-    {
-        var link = new ChamferButton
-        {
-            Variant = ButtonVariant.Ghost,
-            Label = label,
-            MinWidth = 0,
-            MinHeight = 24,
-        };
-        link.Click += (_, _) => onClick();
-        return link;
-    }
+    private static FlatButton Link(string label, Action onClick) => Button(label, onClick, ButtonVariant.Ghost);
 
     // ---- painting a LauncherView ------------------------------------------------------------------------------
 
     public void Apply(LauncherView view)
     {
         _view = view;
-        var tone = Sa.ToneColor(view.Tone);
-
         _title.Text = view.Title;
-        _title.Foreground = view.Tone == Tone.Danger ? Sa.DangerText : Sa.TextHi;
-        _bracket.Accent = Sa.B(view.Tone == Tone.Neutral ? DesignTokens.TeamAccent : tone);
-
-        var mark = view.Tone switch
-        {
-            Tone.Ok => SaIconKind.Dot,
-            Tone.Neutral => SaIconKind.Ring,
-            Tone.Danger => SaIconKind.Warn,
-            _ => SaIconKind.Diamond,
-        };
-        _pill.Configure(view.Pill, tone, mark, view.PillPulse);
-
+        _pill.Configure(view.Pill, view.Tone);
         _subline.Text = view.Subline;
         _subline.IsVisible = view.Subline.Length > 0;
-        _bar.Configure(view.Bar, view.BarPercent, tone);
+        _bar.Configure(view.Bar, view.BarPercent);
 
         _alert.IsVisible = view.Alert is not null;
         if (view.Alert is { } alert)
-            _alert.Configure(alert.Title, alert.Body, Sa.ToneColor(alert.Tone), alert.Tone == Tone.Danger);
-        _logo.Height = view.Alert is null ? 150 : 84; // an alert needs the room more than the art does
+            _alert.Configure(alert);
 
         Paint(_primary, view.Primary);
         Paint(_secondary, view.Secondary);
+        _secondary.Margin = new Thickness(view.Primary is null ? -ButtonPad : 8, 0, 0, 0);
 
+        _notesPanel.IsVisible = _sky.TextAtRight = view.Notes.Count > 0;
         _notesPanel.Title = view.NotesTitle;
         if (!ReferenceEquals(_shownNotes, view.Notes))
         {
@@ -350,7 +266,7 @@ public sealed class MainWindow : Window
         _footer.Text = view.Footer;
     }
 
-    private static void Paint(ChamferButton button, ButtonView? model)
+    private static void Paint(FlatButton button, ButtonView? model)
     {
         button.IsVisible = model is not null;
         if (model is null)
@@ -382,131 +298,131 @@ public sealed class MainWindow : Window
         }
     }
 
-    private void ShowLive(LobbySnapshot? snapshot)
+    public void ShowLive(LobbySnapshot? snapshot)
     {
-        _live.IsVisible = snapshot is not null;
         if (snapshot is null)
+        {
+            _live.IsVisible = false;
             return;
-        string servers = snapshot.ServersOnline == 1 ? "SERVER" : "SERVERS";
-        string pilots = snapshot.PilotsOnline == 1 ? "PILOT" : "PILOTS";
-        _live.Text = $"{snapshot.ServersOnline} {servers} · {snapshot.PilotsOnline} {pilots} ONLINE";
+        }
+        string servers = snapshot.ServersOnline == 1 ? "server" : "servers";
+        string pilots = snapshot.PilotsOnline == 1 ? "pilot" : "pilots";
+        _live.Configure(
+            $"{snapshot.ServersOnline} {servers}, {snapshot.PilotsOnline} {pilots} online",
+            snapshot.ServersOnline > 0 ? Tone.Ok : Tone.Neutral
+        );
     }
 
     // ---- settings overlay ----------------------------------------------------------------------------------------------
 
-    private void ShowSettings(bool show)
+    public void ShowSettings(bool show)
     {
         _overlay.Children.Clear();
         _overlay.IsVisible = show;
+        // While the dialog is open, Tab must not reach the buttons it dims.
+        KeyboardNavigation.SetTabNavigation(_chrome, show ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
         if (!show)
             return;
 
+        var title = Sa.Text("Launcher settings", TextStyle.Hero);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var cross = IconButton(SaIconKind.Cross, () => ShowSettings(false));
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        DockPanel.SetDock(cross, Dock.Right);
+        head.Children.Add(cross);
+        head.Children.Add(title);
+
+        // Which build this is: the footer's line, which the dialog dims.
+        var build = Sa.Text(_view.Footer, TextStyle.Caption, DesignTokens.TextDim);
+        build.Margin = new Thickness(0, 12, 0, 0);
+
         var prefs = _flow?.Prefs;
-        var rows = new StackPanel { Spacing = 14, Width = 460 };
-        rows.Children.Add(Sa.Text("LAUNCHER SETTINGS", TextStyle.Title));
-        rows.Children.Add(new DiamondDivider());
-        rows.Children.Add(
-            SettingRow(
-                "UPDATE CHANNEL",
-                "Beta also offers pre-release builds (tags like v1.2.0-rc.1).",
-                ["STABLE", "BETA"],
-                prefs?.BetaChannel == true ? 1 : 0,
-                i => _flow?.SetBetaChannel(i == 1)
-            )
-        );
-        rows.Children.Add(
-            SettingRow(
-                "LAUNCH AUTOMATICALLY WHEN UP TO DATE",
-                "Starts the game after a short countdown. An available update always waits for you.",
-                ["OFF", "ON"],
-                prefs?.AutoLaunch == true ? 1 : 0,
-                i => _flow?.SetAutoLaunch(i == 1)
-            )
-        );
-
-        var folders = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        folders.Children.Add(
-            Button("OPEN GAME LOG FOLDER", ButtonVariant.Secondary, () =>
-                _host?.OpenFolder(_services.FlowOptions.GameLogDir)
-            )
-        );
-        folders.Children.Add(
-            Button("OPEN LAUNCHER LOG FOLDER", ButtonVariant.Secondary, () => _host?.OpenFolder(_services.Paths.LogDir))
-        );
-        rows.Children.Add(folders);
-
-        // Which build this is (the footer's line), beside CLOSE.
-        var build = Sa.Text(_view.Footer, TextStyle.Data, DesignTokens.TextDim, DesignTokens.CaptionSize);
-        build.VerticalAlignment = VerticalAlignment.Center;
-        var close = Button("CLOSE", ButtonVariant.Primary, () => ShowSettings(false));
-        var bottom = new DockPanel();
-        DockPanel.SetDock(close, Dock.Right);
-        bottom.Children.Add(close);
-        bottom.Children.Add(build);
-        rows.Children.Add(bottom);
-
-        var panel = new BracketPanel
+        var panel = new SoftPanel
         {
-            Fill = Sa.PanelDeep,
-            Child = rows,
+            Width = 560,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(26),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    head,
+                    SettingRow(
+                        "Updates",
+                        "Beta also has versions that are still being tested.",
+                        Segmented(["Stable", "Beta"], prefs?.BetaChannel == true ? 1 : 0, i => _flow?.SetBetaChannel(i == 1))
+                    ),
+                    new LineDivider(),
+                    SettingRow(
+                        "Start the game by itself",
+                        "After a short countdown, when there is no update. An update always waits for you.",
+                        Segmented(["Off", "On"], prefs?.AutoLaunch == true ? 1 : 0, i => _flow?.SetAutoLaunch(i == 1))
+                    ),
+                    new LineDivider(),
+                    SettingRow(
+                        "Log folders",
+                        "Worth a look when something went wrong.",
+                        Row(
+                            Button("Game", () => _host?.OpenFolder(_services.FlowOptions.GameLogDir)),
+                            Button("Launcher", () => _host?.OpenFolder(_services.Paths.LogDir))
+                        )
+                    ),
+                    build,
+                },
+            },
         };
         var scrim = new Border { Background = Sa.Scrim };
         scrim.PointerPressed += (_, _) => ShowSettings(false);
         _overlay.Children.Add(scrim);
         _overlay.Children.Add(panel);
+        cross.Focus();
     }
 
-    private static ChamferButton Button(string label, ButtonVariant variant, Action onClick)
+    private static FlatButton Button(string label, Action onClick, ButtonVariant variant = ButtonVariant.Secondary)
     {
-        var button = new ChamferButton { Variant = variant, Label = label };
+        var button = new FlatButton(variant) { Label = label };
         button.Click += (_, _) => onClick();
         return button;
     }
 
-    // The game's UiKit.MakeSegmented: one button per option, the active one rendered Primary.
-    private static Control SettingRow(string label, string caption, string[] options, int selected, Action<int> onSelect)
+    private static StackPanel Row(params FlatButton[] buttons)
     {
-        var buttons = new ChamferButton[options.Length];
-        var segment = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        row.Children.AddRange(buttons);
+        return row;
+    }
+
+    // The game's UiKit.MakeSegmented: one button per option, the chosen one lit.
+    private static StackPanel Segmented(string[] options, int selected, Action<int> onSelect)
+    {
+        var buttons = new FlatButton[options.Length];
         for (int i = 0; i < options.Length; i++)
         {
             int index = i;
-            var button = new ChamferButton
-            {
-                Variant = i == selected ? ButtonVariant.Primary : ButtonVariant.Secondary,
-                Label = options[i],
-                MinWidth = 78,
-                MinHeight = 32,
-            };
-            button.Click += (_, _) =>
-            {
-                for (int j = 0; j < buttons.Length; j++)
-                    buttons[j].Variant = j == index ? ButtonVariant.Primary : ButtonVariant.Secondary;
-                onSelect(index);
-            };
-            buttons[i] = button;
-            segment.Children.Add(button);
+            buttons[i] = Button(options[i], () => Select(index));
+            buttons[i].Selected = i == selected;
         }
+        return Row(buttons);
 
+        void Select(int index)
+        {
+            for (int i = 0; i < buttons.Length; i++)
+                buttons[i].Selected = i == index;
+            onSelect(index);
+        }
+    }
+
+    private static Control SettingRow(string label, string caption, Control control)
+    {
         var captionText = Sa.Text(caption, TextStyle.Caption);
         captionText.TextWrapping = TextWrapping.Wrap;
-        var text = new StackPanel
-        {
-            Spacing = 2,
-            Children = { Sa.Text(label, TextStyle.Label, DesignTokens.TextHi), captionText },
-        };
+        var text = new StackPanel { Children = { Sa.Text(label, TextStyle.Body), captionText } };
         var row = new DockPanel();
-        DockPanel.SetDock(segment, Dock.Right);
-        segment.Margin = new Thickness(16, 0, 0, 0);
-        row.Children.Add(segment);
+        control.Margin = new Thickness(24, 0, 0, 0);
+        control.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(control, Dock.Right);
+        row.Children.Add(control);
         row.Children.Add(text);
         return row;
     }

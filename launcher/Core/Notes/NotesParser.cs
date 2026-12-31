@@ -2,7 +2,7 @@ using System.Text;
 
 namespace StellarAllegiance.Launcher.Notes;
 
-// A tiny, safe subset-of-Markdown parser for "PATCH NOTES" / "WHAT'S NEW" text pulled from GitHub
+// A tiny, safe subset-of-Markdown parser for the release notes pulled from GitHub
 // release bodies embedded in the update feed. That text is UNTRUSTED (it comes from the network)
 // and is only ever rendered later, so this type has exactly one job: turn it into a bounded list of
 // NotesBlock without ever throwing. Two hard limits enforce "bounded": MaxInputChars caps the raw

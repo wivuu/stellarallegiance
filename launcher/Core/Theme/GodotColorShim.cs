@@ -1,11 +1,11 @@
-// DesignTokens.cs is written against Godot.Color, like the game's. launcher/Core deliberately has no
+// The game's client/scripts/ui/DesignTokens.cs is compiled into launcher/Core, which deliberately has no
 // reference to Godot itself (an engine dependency has no business in a console-testable,
 // AOT-compatible core library), so this struct stands in for just enough of Godot.Color, plus a
 // handful of members the ported draw code needs (Lerp, ToHtml, the ARGB8888 helpers).
 //
 // GOTCHA ported straight from real Godot: the (Color from, float alpha) constructor REPLACES the
 // alpha channel, it does not multiply it. `new Color(BorderLo, 0.4f)` is alpha 0.40 even though
-// BorderLo's own alpha is 0.16. Any future port of Godot draw code that assumes "multiply" will be
+// BorderLo's own alpha is 0.10. Any future port of Godot draw code that assumes "multiply" will be
 // wrong here in exactly the way it would be wrong in Godot itself — that is the point.
 //
 // This is a shim, not a port of Godot.Color: it has exactly what DesignTokens.cs and the

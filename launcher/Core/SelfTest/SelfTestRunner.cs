@@ -17,7 +17,7 @@ namespace StellarAllegiance.Launcher.SelfTest;
 // scripts/launcher-e2e.ps1 drives locally. Progress appears as LAUNCHER_E2E_STATE markers in the log;
 // the process exit code is 0 only when the scripted run reached its expected end.
 //
-//   update  UPDATE NOW whenever it is offered, PLAY otherwise
+//   update  "Update now" whenever it is offered, "Play" otherwise
 //   play    always PLAY (even when an update is offered — like a player choosing "PLAY v{current}"); the
 //           game may then ask for the update itself by exiting with LauncherContract.UpdateExitCode
 public static class SelfTestRunner

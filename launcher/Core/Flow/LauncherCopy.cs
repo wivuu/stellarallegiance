@@ -2,35 +2,32 @@ using System.Globalization;
 
 namespace StellarAllegiance.Launcher.Flow;
 
-// Every word the launcher says, in one place. Voice = the game's connect modal
-// (client/scripts/ui/ConnectLinkModal.cs): caps titles and pills, terse lower-case mono sub-lines,
-// sentence-case alert bodies. Symbols (◆ ● ⚠) are NOT part of these strings — Saira has none of those
-// glyphs, so the UI draws them as vector icons next to the text.
+// The words on the buttons, and how sizes and times are written; what a state says is in LauncherFlow.Build.
+// Voice = the game's menus (DESIGN.md): sentence case, whole and plain words. Symbols are NOT part of these
+// strings: Saira has none, so the UI draws them as vector icons next to the text.
 public static class LauncherCopy
 {
-    public const string NotesTitle = "PATCH NOTES";
-    public const string NotesTitleAfterUpdate = "WHAT'S NEW";
-    public const string NoNotes = "NO PATCH NOTES FILED FOR THIS BUILD.";
+    public const string NotesTitle = "Release notes";
+    public const string NotesTitleAfterUpdate = "What's new";
     public const string ReleasesUrl = "https://github.com/wivuu/stellarallegiance/releases";
 
-    public const string Play = "PLAY";
-    public const string Launch = "LAUNCH";
-    public const string UpdateNow = "UPDATE NOW";
-    public const string RetryUpdate = "RETRY UPDATE";
-    public const string RetryCheck = "RETRY CHECK";
-    public const string Cancel = "CANCEL";
-    public const string Relaunch = "RELAUNCH";
-    public const string OpenLogFolder = "OPEN LOG FOLDER";
-    public const string SwitchToGame = "SWITCH TO GAME";
-    public const string OpenReleases = "RELEASES PAGE";
-    public const string OpenInstallFolder = "OPEN INSTALL FOLDER";
+    public const string Play = "Play";
+    public const string UpdateNow = "Update now";
+    public const string RetryUpdate = "Try again";
+    public const string RetryCheck = "Check again";
+    public const string Cancel = "Cancel";
+    public const string Relaunch = "Start it again";
+    public const string OpenLogFolder = "Open the log folder";
+    public const string SwitchToGame = "Switch to the game";
+    public const string OpenReleases = "Releases page";
+    public const string OpenInstallFolder = "Open its folder";
 
-    public static string PlayVersion(string? version) => version is null ? Play : $"PLAY v{version}";
+    public static string PlayVersion(string? version) => version is null ? Play : $"Play v{version}";
 
     public static string ReleaseTagUrl(string version) => $"{ReleasesUrl}/tag/v{version}";
 
     // "48.2 MB" — decimal megabytes, like every download UI. Invariant culture: the launcher runs with
-    // InvariantGlobalization and the numbers sit in a monospaced readout.
+    // InvariantGlobalization.
     public static string Bytes(long bytes)
     {
         if (bytes < 0)

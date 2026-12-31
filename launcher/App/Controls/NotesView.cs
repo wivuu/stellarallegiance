@@ -1,8 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
 using Avalonia.Media;
-using StellarAllegiance.Launcher.Flow;
 using StellarAllegiance.Launcher.Notes;
 using StellarAllegiance.Launcher.Theme;
 using StellarAllegiance.Launcher.Update;
@@ -22,21 +23,15 @@ public sealed class NotesView : StackPanel
     public void Show(IReadOnlyList<ReleaseNote> notes)
     {
         Children.Clear();
-        if (notes.Count == 0)
-        {
-            Children.Add(Sa.Text(LauncherCopy.NoNotes, TextStyle.Label, DesignTokens.TextDim));
-            return;
-        }
-
         bool many = notes.Count > 1;
         foreach (var note in notes)
         {
             if (many)
-                Children.Add(Sa.Text($"v{note.Version}", TextStyle.Data, DesignTokens.TeamAccent));
+                Children.Add(Sa.Text($"Version {note.Version}", TextStyle.Title));
             foreach (var block in NotesParser.Parse(note.Markdown))
                 Children.Add(Render(block));
             if (many)
-                Children.Add(new DiamondDivider { Margin = new Thickness(0, 4) });
+                Children.Add(new LineDivider());
         }
     }
 
@@ -45,50 +40,40 @@ public sealed class NotesView : StackPanel
         switch (block.Kind)
         {
             case NotesBlockKind.Rule:
-                return new DiamondDivider();
+                return new LineDivider();
 
             case NotesBlockKind.Code:
             {
-                var code = Sa.Text(
-                    block.Inlines.Count > 0 ? block.Inlines[0].Text : "",
-                    TextStyle.Data,
-                    size: DesignTokens.CaptionSize + 1
-                );
+                var code = Sa.Text(block.Inlines.Count > 0 ? block.Inlines[0].Text : "", TextStyle.Caption);
+                code.FontFamily = Sa.Mono;
                 code.TextWrapping = TextWrapping.Wrap;
                 return new Border
                 {
-                    Background = Sa.Well,
-                    BorderBrush = Sa.BorderLo,
-                    BorderThickness = new Thickness(1),
-                    Padding = new Thickness(10),
+                    Background = Sa.B(DesignTokens.TextHi, 0.05f),
+                    Padding = new Thickness(12),
                     Child = code,
                 };
             }
 
             case NotesBlockKind.Heading:
             {
-                var heading = Sa.Text(
-                    "",
-                    block.Level <= 1 ? TextStyle.Title : TextStyle.Label,
-                    block.Level <= 1 ? null : DesignTokens.Data
-                );
+                var heading = Sa.Text("", block.Level <= 1 ? TextStyle.Title : TextStyle.Name);
                 heading.Margin = new Thickness(0, 6, 0, 0);
-                Fill(heading, block, upper: block.Level > 1);
+                Fill(heading, block);
                 return heading;
             }
 
             case NotesBlockKind.Bullet:
             {
-                var text = Sa.Text("", TextStyle.Body, DesignTokens.Text2, size: DesignTokens.DataSize);
-                Fill(text, block, upper: false);
-                var mark = new SaIcon
+                var text = Sa.Text("", TextStyle.Data, DesignTokens.Text2);
+                Fill(text, block);
+                var mark = new Ellipse
                 {
-                    Kind = SaIconKind.Diamond,
-                    Width = 6,
-                    Height = 6,
-                    Foreground = Sa.Accent,
-                    Margin = new Thickness(0, 7, 9, 0),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+                    Width = 4,
+                    Height = 4,
+                    Fill = Sa.Text2,
+                    Margin = new Thickness(0, 10, 10, 0),
+                    VerticalAlignment = VerticalAlignment.Top,
                 };
                 var row = new DockPanel { Margin = new Thickness(block.Level * 16, 0, 0, 0) };
                 DockPanel.SetDock(mark, Dock.Left);
@@ -99,25 +84,24 @@ public sealed class NotesView : StackPanel
 
             default:
             {
-                var paragraph = Sa.Text("", TextStyle.Body, DesignTokens.Text2, size: DesignTokens.DataSize);
-                Fill(paragraph, block, upper: false);
+                var paragraph = Sa.Text("", TextStyle.Data, DesignTokens.Text2);
+                Fill(paragraph, block);
                 return paragraph;
             }
         }
     }
 
-    private static void Fill(TextBlock target, NotesBlock block, bool upper)
+    private static void Fill(TextBlock target, NotesBlock block)
     {
         target.TextWrapping = TextWrapping.Wrap;
         target.Inlines ??= [];
         foreach (var inline in block.Inlines)
         {
-            string text = upper ? inline.Text.ToUpperInvariant() : inline.Text;
-            var run = new Run(text);
+            var run = new Run(inline.Text);
             switch (inline.Kind)
             {
                 case NotesInlineKind.Bold:
-                    run.FontWeight = FontWeight.SemiBold;
+                    run.FontWeight = FontWeight.Medium;
                     run.Foreground = Sa.TextHi;
                     break;
                 case NotesInlineKind.Italic:
@@ -125,10 +109,11 @@ public sealed class NotesView : StackPanel
                     break;
                 case NotesInlineKind.Code:
                     run.FontFamily = Sa.Mono;
-                    run.Foreground = Sa.Data;
+                    run.FontSize = DesignTokens.CaptionSize; // Mono looks larger than Saira
+                    run.Foreground = Sa.TextIdle;
                     break;
                 case NotesInlineKind.Link:
-                    run.Foreground = Sa.Data; // styled, deliberately NOT clickable (untrusted feed text)
+                    run.Foreground = Sa.TextIdle; // styled, deliberately NOT clickable (untrusted feed text)
                     break;
             }
             target.Inlines.Add(run);
