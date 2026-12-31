@@ -42,13 +42,13 @@ is why `Program.Main` runs in this order — do not reorder it:
 
 The launcher stays **resident but hidden** while the game runs (on Linux its process keeps the AppImage
 mount alive; on macOS it switches to the Accessory activation policy so only the game is in the Dock).
-Game exit `0` → the launcher exits · `85` (UPDATE NOW pressed in the server browser) → update, then
-straight back into the game · anything else → SIGNAL LOST notice with a log-folder link.
+Game exit `0` → the launcher exits · `85` ("Update now" pressed in the server browser) → update, then
+straight back into the game · anything else → a notice that the game crashed, with a button to its log folder.
 
 ## Run it
 
 ```sh
-dotnet run --project launcher/App                                   # DEV BUILD · not installed (no update calls)
+dotnet run --project launcher/App                                   # a development build (no update calls)
 dotnet run --project launcher/App -- --launcher-game=godot-mono --path client   # …and PLAY starts the client from source
 dotnet run --project launcher/App -- --launcher-showcase             # every ported component on one page
 dotnet run --project launcher/App -- --launcher-fake=available        # any state, no install/feed/game needed
@@ -79,13 +79,11 @@ Anything scripted should use `--launcher-selftest` or `--launcher-shot`: neither
 
 ## Look
 
-All colours and sizes are in `launcher/Core/Theme/DesignTokens.cs`, written against a ~100-line
-`Godot.Color` shim. This is the look the game's menus had before they were redrawn (issue #180); the
-launcher hasn't followed yet. Its controls are ports of the game's from then
-(`ChamferButton`, `BracketPanel`, `HairlinePanel`, `ProgressSweepBar`, `StatusPill`, `AlertBox`), same
-numbers, same rules. Two forced differences: fonts are **static instances** (Avalonia ignores
-variable-font axes; `tools/font-instancer`), and symbols are **vector icons** (Saira has no ◆ ● ✓ ⚠ …
-glyphs). See `DESIGN.md` → *Game Launcher port*.
+The look of the game's menus: see `DESIGN.md` → *Game Launcher*. Colours and sizes are the game's own
+`client/scripts/ui/DesignTokens.cs`, compiled into `launcher/Core` against small stand-ins for `Godot.Color` and
+`UserPrefs` (`Core/Theme/*Shim.cs`). The controls are ports of the game's of the same names, and the background is a
+picture taken in the game. Two forced differences: fonts are **static instances** (Avalonia ignores variable-font axes;
+`tools/font-instancer`), and symbols are **vector icons** (Saira has none).
 
 ## Test
 

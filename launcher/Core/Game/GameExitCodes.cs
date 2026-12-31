@@ -5,7 +5,7 @@ namespace StellarAllegiance.Launcher.Game;
 public enum GameExitKind
 {
     Quit, // the player left; the launcher exits too
-    UpdateRequested, // UPDATE NOW was pressed in-game (LauncherContract.UpdateExitCode)
+    UpdateRequested, // "Update now" was pressed in-game (LauncherContract.UpdateExitCode)
     Crashed, // anything else: re-show the launcher with a notice and a log link
 }
 

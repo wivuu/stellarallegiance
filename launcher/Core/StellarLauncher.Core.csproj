@@ -22,7 +22,9 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Single-source files compiled by BOTH the game and the launcher (same trick the client uses
-         for shared/Net/WebRtcSdp.cs): the exit-code/env-var handoff contract. -->
+         for shared/Net/WebRtcSdp.cs): the exit-code/env-var handoff contract, and the colors and sizes
+         (Theme/*Shim.cs stand in for what they need from the game). -->
     <Compile Include="../../shared/LauncherContract.cs" Link="Contract/LauncherContract.cs" />
+    <Compile Include="../../client/scripts/ui/DesignTokens.cs" Link="Theme/DesignTokens.cs" />
   </ItemGroup>
 </Project>

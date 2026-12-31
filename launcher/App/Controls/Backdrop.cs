@@ -8,29 +8,35 @@ using StellarAllegiance.Ui;
 
 namespace StellarAllegiance.Launcher.Controls;
 
-// The launcher's background, after the game's NebulaBackground (client/scripts/ui/NebulaBackground.cs):
-//   * the gas clouds + void vignette are a pre-rendered image (tools/launcher-art/gen_nebula.py evaluates
-//     the game's shader maths at a fixed time) — smooth, so it scales to any size without artefacts;
-//   * the star-dot lattice (60px pitch) and the scanlines (1 lit row in 3) are drawn HERE, snapped to
-//     device pixels. Baked into a scaled bitmap they would moiré at 125% / 150% display scaling.
+// The launcher's background: a still picture of one of the nebulas behind the game's menus (MenuSky), taken in the game
+// (tools/launcher-art). The picture is already darker at the left, top and bottom, where the text is.
 public sealed class Backdrop : Control
 {
-    private const double DotPitch = 60;
-    private const float DotAlpha = 0.08f;
-    private const float ScanlineAlpha = 0.0175f;
-    private readonly Bitmap? _clouds;
+    private readonly Bitmap? _sky;
+    private bool _textAtRight;
 
     public Backdrop()
     {
         IsHitTestVisible = false;
         try
         {
-            using var stream = AssetLoader.Open(new Uri("avares://StellarLauncher/Assets/nebula-clouds.png"));
-            _clouds = new Bitmap(stream);
+            using var stream = AssetLoader.Open(new Uri("avares://StellarLauncher/Assets/menu-sky.png"));
+            _sky = new Bitmap(stream);
         }
         catch (Exception)
         {
-            _clouds = null; // a missing backdrop must never stop the launcher: fall back to flat Void
+            _sky = null; // a missing backdrop must never stop the launcher: fall back to flat Void
+        }
+    }
+
+    // Darker at the right as well, like MenuSky.TextAtRight.
+    public bool TextAtRight
+    {
+        get => _textAtRight;
+        set
+        {
+            _textAtRight = value;
+            InvalidateVisual();
         }
     }
 
@@ -38,22 +44,18 @@ public sealed class Backdrop : Control
     {
         var r = new Rect(Bounds.Size);
         context.FillRectangle(Sa.Void, r);
-        if (_clouds is not null)
-            context.DrawImage(_clouds, new Rect(_clouds.Size), r);
-
-        double scale = UiGeometry.TopLevelScale(this);
-        double px = 1 / scale;
-
-        var dot = Sa.B(DesignTokens.Data, DotAlpha);
-        for (double y = DotPitch / 2; y < r.Height; y += DotPitch)
-        for (double x = DotPitch / 2; x < r.Width; x += DotPitch)
-            context.FillRectangle(dot, new Rect(Snap(x, scale), Snap(y, scale), px, px));
-
-        var line = Sa.B(DesignTokens.TextHi, ScanlineAlpha);
-        int rows = (int)Math.Ceiling(r.Height * scale);
-        for (int row = 0; row < rows; row += 3)
-            context.FillRectangle(line, new Rect(0, row * px, r.Width, px));
-
-        static double Snap(double v, double s) => Math.Round(v * s) / s;
+        if (_sky is not null)
+            context.DrawImage(_sky, new Rect(_sky.Size), r);
+        if (_textAtRight)
+            context.FillRectangle(RightShade, r);
     }
+
+    private static readonly LinearGradientBrush RightShade = new()
+    {
+        StartPoint = new RelativePoint(0.4, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0.7, 0, RelativeUnit.Relative),
+        GradientStops = [Stop(0, 0), Stop(0.5, 0.3f), Stop(1, 0.6f)],
+    };
+
+    private static GradientStop Stop(double at, float shade) => new(Sa.C(new Godot.Color(DesignTokens.Void, shade)), at);
 }

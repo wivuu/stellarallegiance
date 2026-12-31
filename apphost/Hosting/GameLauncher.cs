@@ -88,24 +88,25 @@ public static class GameLauncherExtensions
                         // when a state is added there.
                         Options =
                         [
-                            new("flow", "Flow - the real launcher (from-source: DEV BUILD, no update calls)"),
+                            new("flow", "Flow - the real launcher (from source: a development build, no update calls)"),
                             new("showcase", "Showcase - every ported component on one page"),
-                            new("checking", "Fake: checking - CHECKING FOR UPDATES"),
-                            new("uptodate", "Fake: uptodate - READY FOR LAUNCH"),
-                            new("available", "Fake: available - UPDATE AVAILABLE"),
-                            new("downloading", "Fake: downloading - DOWNLOADING UPDATE"),
-                            new("rebuilding", "Fake: rebuilding - REBUILDING PACKAGE"),
-                            new("applying", "Fake: applying - INSTALLING UPDATE"),
-                            new("updated", "Fake: updated - UPDATE COMPLETE"),
-                            new("checkfailed", "Fake: checkfailed - READY FOR LAUNCH (check offline)"),
-                            new("updatefailed", "Fake: updatefailed - UPDATE FAILED"),
-                            new("launching", "Fake: launching - LAUNCHING"),
-                            new("adopted", "Fake: adopted - GAME RUNNING"),
-                            new("crashed", "Fake: crashed - SIGNAL LOST"),
-                            new("requested", "Fake: requested - UPDATE REQUESTED (from game)"),
-                            new("missing", "Fake: missing - GAME FILES MISSING"),
-                            new("dev", "Fake: dev - DEV BUILD"),
-                            new("translocated", "Fake: translocated - READY FOR LAUNCH (updates offline)"),
+                            new("checking", "Fake: checking - Checking for updates"),
+                            new("uptodate", "Fake: uptodate - Ready to play"),
+                            new("available", "Fake: available - Update available"),
+                            new("downloading", "Fake: downloading - Downloading the update"),
+                            new("rebuilding", "Fake: rebuilding - Putting the update together"),
+                            new("applying", "Fake: applying - Installing the update"),
+                            new("updated", "Fake: updated - Ready to play, just updated"),
+                            new("checkfailed", "Fake: checkfailed - Ready to play, couldn't check for updates"),
+                            new("updatefailed", "Fake: updatefailed - The update failed"),
+                            new("launching", "Fake: launching - Starting the game"),
+                            new("adopted", "Fake: adopted - The game is running"),
+                            new("crashed", "Fake: crashed - The game crashed"),
+                            new("requested", "Fake: requested - Getting the update the game asked for"),
+                            new("missing", "Fake: missing - The game's files are missing"),
+                            new("dev", "Fake: dev - Development build"),
+                            new("translocated", "Fake: translocated - Ready to play, outside Applications (macOS)"),
+                            new("settings", "Fake: settings - the settings over an ordinary window"),
                         ],
                         AllowCustomChoice = true, // lets a state added to FakeViews.cs be typed before this list catches up
                     },
@@ -228,7 +229,7 @@ public static class GameLauncherArgs
     public static IReadOnlyList<string> ViewArgs(string? view) =>
         Normalize(view) switch
         {
-            "flow" => [], // real flow: from-source build shows "DEV BUILD · not installed", no update calls
+            "flow" => [], // real flow: from-source build shows "Development build", no update calls
             "showcase" => ["--launcher-showcase"],
             var fake => [$"--launcher-fake={fake}"],
         };

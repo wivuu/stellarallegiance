@@ -34,6 +34,8 @@ public partial class App : Application
                 // A ready-made LauncherView, no flow behind it: for screenshots and design review.
                 var main = new MainWindow(services, flow: null, host, lobby: null);
                 main.Apply(FakeViews.Get(scenario) ?? FakeViews.Get("uptodate")!);
+                main.ShowLive(FakeViews.Lobby);
+                main.ShowSettings(scenario == FakeViews.Settings);
                 main.Closed += (_, _) => desktop.Shutdown(0);
                 window = main;
             }

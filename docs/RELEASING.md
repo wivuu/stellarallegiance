@@ -16,12 +16,12 @@ prepare ──┬─► import ─► package (linux | macos | windows) ──�
 ## Cutting a release
 
 1. *(optional)* Create the GitHub release for the tag as a **draft** with a hand-written changelog. Its
-   body becomes the launcher's **PATCH NOTES**; without it, GitHub's generated notes are used.
+   body becomes the launcher's **Release notes**; without it, GitHub's generated notes are used.
 2. `git tag v0.0.13 && git push origin v0.0.13`
 3. Wait for `publish`. Nothing is visible before it: the release stays a draft while the OS jobs run.
 
 **Pre-releases:** a tag containing `-` (e.g. `v0.1.0-rc.1`) is published as a pre-release, does not move
-the `:latest` image tag, and is offered only to players who set the launcher to the **BETA** channel.
+the `:latest` image tag, and is offered only to players who set the launcher to the **Beta** channel.
 Use **dotted** labels (`-rc.1`, not `-rc1`): SemVer compares `rc10` < `rc2` as text.
 
 **Never reuse a version.** Velopack refuses to pack a version that is not greater than the newest one in
@@ -154,7 +154,7 @@ it points at, so this works from a branch — nothing has to be merged first.
 
 ```sh
 git tag v0.0.13-ci.1 && git push origin v0.0.13-ci.1   # export + package + upload + publish, no delta yet
-# install it, set the launcher to BETA (pre-releases are hidden on STABLE), play once, then:
+# install it, set the launcher to Beta (pre-releases are hidden on Stable), play once, then:
 git tag v0.0.13-ci.2 && git push origin v0.0.13-ci.2   # delta-base download, a real delta, a real update from GitHub
 ```
 
@@ -175,7 +175,7 @@ A fresh container downloads the **full** package (no cached base); mount a volum
 and the next hop is a delta. Every check in this mode is one unauthenticated GitHub API call (60/hour/IP) —
 keep `SIM_UPDATE_INTERVAL_SECONDS` at 120 or more when several test servers share an address.
 
-Stable players never see any of it: old zip clients read `/releases/latest`, the launcher's STABLE channel
+Stable players never see any of it: old zip clients read `/releases/latest`, the launcher's Stable channel
 filters pre-releases out, and the `:latest` image tag does not move. A machine left on a rehearsal build
 updates to the real `0.0.13` by itself (`0.0.13-ci.2` < `0.0.13`) — that exact sequence is what
 `scripts/launcher-e2e.ps1 -Versions 0.0.13-ci.1, 0.0.13-ci.2, 0.0.13` runs locally.

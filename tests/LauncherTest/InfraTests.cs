@@ -224,11 +224,10 @@ static class InfraTests
         foreach (
             var (file, weight) in new[]
             {
+                ("Saira-Light.ttf", 300),
                 ("Saira-Regular.ttf", 400),
-                ("Saira-SemiBold.ttf", 600),
-                ("Saira-Bold.ttf", 700),
+                ("Saira-Medium.ttf", 500),
                 ("JetBrainsMono-Regular.ttf", 400),
-                ("JetBrainsMono-Medium.ttf", 500),
             }
         )
         {

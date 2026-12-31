@@ -74,6 +74,12 @@ public sealed partial class MenuSky : ColorRect
     private static int _index = (int)(GD.Randi() % (uint)Nebulas.Length); // the one in _now
     private static double _turned; // seconds
 
+    // Starts with this one instead of a random one, for a picture of it.
+    public int First
+    {
+        init => _index = value % Nebulas.Length;
+    }
+
     // Darker at the right as well, for a screen with text on both sides.
     public bool TextAtRight
     {

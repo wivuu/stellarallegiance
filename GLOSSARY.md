@@ -2386,17 +2386,17 @@ The small themed **Avalonia** app (`launcher/`) that players actually start. It 
   - `launcher/README.md` (flags, layout), `docs/RELEASING.md`, `docs/adr/0004-game-launcher-fronts-velopack.md`
   - `tests/LauncherTest/` (flow + invariant fuzz + guards), `scripts/launcher-e2e.ps1` (real install → update → play), `tools/launcher-stubgame/`
 - **Related:** [[Launcher Handoff]], [[Update Feed / Channel]], [[UI Design System]]
-- **Notes:** THE invariant: **no update is downloaded or applied while a game is alive** (own child OR an adopted orphan) — a Velopack apply on Windows kills every process under the install root. The launcher stays resident-but-hidden while the game runs (required on Linux: the AppImage mount dies with it). Package layout: Windows `current\StellarLauncher.exe` + `current\game\…`; Linux the same inside the AppImage's `usr/bin`; macOS the pristine Godot `.app` nested at `Contents/Helpers/` of the launcher bundle. NativeAOT on Windows + macOS, self-contained JIT on Linux. Look = the game's own `DesignTokens.cs` compiled through a `Godot.Color` shim (see DESIGN.md → *Game Launcher port*).
+- **Notes:** THE invariant: **no update is downloaded or applied while a game is alive** (own child OR an adopted orphan) — a Velopack apply on Windows kills every process under the install root. The launcher stays resident-but-hidden while the game runs (required on Linux: the AppImage mount dies with it). Package layout: Windows `current\StellarLauncher.exe` + `current\game\…`; Linux the same inside the AppImage's `usr/bin`; macOS the pristine Godot `.app` nested at `Contents/Helpers/` of the launcher bundle. NativeAOT on Windows + macOS, self-contained JIT on Linux. Look = that of the game's menus, from its own `DesignTokens.cs` (see DESIGN.md → *Game Launcher*).
 
 ### Launcher Handoff
-The two-way contract between the [[Game Launcher]] and the game, in ONE file compiled by both: `shared/LauncherContract.cs`. Launcher → game: env `SA_LAUNCHER=1` ("you run under the launcher") and `SA_LAUNCHER_UPDATE` (`<semver>` = that release is available · `none` = checked, nothing newer · absent = the launcher does not know). Game → launcher: its **exit code** — `0` quit, **`85`** = the player pressed UPDATE NOW in the server browser, anything else = crash notice.
+The two-way contract between the [[Game Launcher]] and the game, in ONE file compiled by both: `shared/LauncherContract.cs`. Launcher → game: env `SA_LAUNCHER=1` ("you run under the launcher") and `SA_LAUNCHER_UPDATE` (`<semver>` = that release is available · `none` = checked, nothing newer · absent = the launcher does not know). Game → launcher: its **exit code** — `0` quit, **`85`** = the player pressed Update now in the server browser, anything else = crash notice.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/LauncherContract.cs` — the constants (linked into `launcher/Core`, referenced by the client through `Shared.csproj`)
-  - `client/scripts/LauncherHandoff.cs` — env detection + the "started without the launcher" redirect; `client/scripts/ServerLobbyOverlay.cs` (`CheckUpdateAsync` / `ShowUpdateBanner`) — UPDATE NOW row; `ConnectionManager.QuitGracefully(int exitCode)`
+  - `client/scripts/LauncherHandoff.cs` — env detection + the "started without the launcher" redirect; `client/scripts/ServerLobbyOverlay.cs` (`CheckUpdateAsync` / `ShowUpdateBanner`) — Update now row; `ConnectionManager.QuitGracefully(int exitCode)`
   - `launcher/Core/Game/GameExitCodes.cs` — classification (SIGINT/SIGTERM/`STATUS_CONTROL_C_EXIT` are "told to stop", not crashes); `launcher/Core/Game/GameProcess.cs` — sets the env
 - **Related:** [[Game Launcher]], [[Update Feed / Channel]]
-- **Notes:** Without the env (dev run, editor, plain zip) the game keeps its notify-only "download" banner (`UpdateChecker`). UPDATE NOW only exists in the server browser, so it can never fire mid-match. A Dock/taskbar pin on the packaged game binary would bypass the launcher forever — `LauncherHandoff.TryRedirectToLauncher` relaunches through it (`SA_NO_LAUNCHER_REDIRECT=1` opts out).
+- **Notes:** Without the env (dev run, editor, plain zip) the game keeps its notify-only "download" banner (`UpdateChecker`). Update now only exists in the server browser, so it can never fire mid-match. A Dock/taskbar pin on the packaged game binary would bypass the launcher forever — `LauncherHandoff.TryRedirectToLauncher` relaunches through it (`SA_NO_LAUNCHER_REDIRECT=1` opts out).
 
 ### Update Feed / Channel
 Where installed clients and game servers find updates: the repo's **GitHub Releases**. Each release carries,
@@ -2404,7 +2404,7 @@ per desktop OS, a `releases.<win|osx|linux>.json` feed plus `-full.nupkg` / `-de
 server arch, `releases.server-linux-<x64|arm64>.json` plus its own full/delta packages and the
 `.AppImage` itself (all Velopack). *Channel* has two meanings — Velopack's own channel (`win`/`osx`/`linux`
 for the desktop client, `server-linux-x64`/`server-linux-arm64` for the game server, each fixed by the
-package) and the launcher's **STABLE / BETA** preference (BETA = also GitHub pre-releases, i.e. tags
+package) and the launcher's **Stable / Beta** preference (Beta = also GitHub pre-releases, i.e. tags
 containing `-`); a game server's equivalent is `SIM_UPDATE_PRERELEASE` (see [[Server Auto-Update]]).
 - **Frequency:** Domain-specific
 - **Key Files:**

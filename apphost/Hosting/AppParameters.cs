@@ -83,7 +83,7 @@ public sealed class AppParameters
                 "launcher-view",
                 "flow",
                 "View the tracked `launcher` resource opens: flow (the real launcher, from-source so it shows "
-                    + "DEV BUILD / not installed and makes no update calls; default), showcase (component gallery), "
+                    + "a development build and makes no update calls; default), showcase (component gallery), "
                     + "or any state name from launcher/App/Views/FakeViews.cs (fake, no install/feed/game needed)."
             ),
             LauncherArgs = Param(b, "launcher-args", "", "Extra args appended verbatim to the tracked `launcher` resource."),

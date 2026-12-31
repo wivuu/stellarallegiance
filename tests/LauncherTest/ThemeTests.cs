@@ -1,7 +1,7 @@
 using Godot;
 using StellarAllegiance.Ui;
 
-// The stand-in for Godot.Color that the launcher's DesignTokens.cs is written against
+// The stand-in for Godot.Color that the game's DesignTokens.cs, which the launcher compiles too, is written against
 // (launcher/Core/Theme/GodotColorShim.cs).
 static class ThemeTests
 {
@@ -9,9 +9,9 @@ static class ThemeTests
     {
         T.Section("GodotColorShim");
 
-        T.Check(DesignTokens.Void is { R8: 5, G8: 7, B8: 15, A8: 255 }, "Void is 05070F, opaque, in 8-bit channels");
+        T.Check(DesignTokens.Void is { R8: 11, G8: 14, B8: 18, A8: 255 }, "Void is 0B0E12, opaque, in 8-bit channels");
         T.Check(Approx(DesignTokens.PanelFill.A, 0.60f), "PanelFill alpha ≈ 0.60");
-        T.Eq("37e0ff", DesignTokens.TeamAccent.ToHtml(false), "TeamAccent.ToHtml(false) is lowercase, no alpha");
+        T.Eq("e9edf0", DesignTokens.Accent.ToHtml(false), "Accent.ToHtml(false) is lowercase, no alpha");
 
         T.Check(Color.FromHtml("05070F") == Color.FromHtml("#05070F"), "FromHtml: RRGGBB with/without leading #");
         T.Check(
@@ -42,7 +42,7 @@ static class ThemeTests
         var replaced = new Color(DesignTokens.BorderLo, 0.4f);
         T.Check(
             Approx(replaced.A, 0.4f),
-            "Color(from, alpha) REPLACES alpha (0.4), it does not multiply BorderLo's own 0.16"
+            "Color(from, alpha) REPLACES alpha (0.4), it does not multiply BorderLo's own 0.10"
         );
         T.Check(
             Approx(replaced.R, DesignTokens.BorderLo.R)

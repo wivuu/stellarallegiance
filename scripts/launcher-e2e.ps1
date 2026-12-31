@@ -17,7 +17,7 @@
 #
 #
 #   pass 1  selftest=update   1.0.0 → 1.0.1   first update of a fresh install (full package on macOS/Linux)
-#   pass 2  selftest=play     1.0.1 → 1.0.2   the game exits 85 ("UPDATE NOW" pressed in-game) → the launcher
+#   pass 2  selftest=play     1.0.1 → 1.0.2   the game exits 85 ("Update now" pressed in-game) → the launcher
 #                                             updates (delta this time), restarts and goes straight back
 #                                             into the game
 #

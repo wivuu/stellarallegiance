@@ -35,14 +35,14 @@ static class FlowTests
             dev.Start();
             T.Eq(LauncherState.NotInstalled, dev.View.State, "a dev run (not installed) never talks to the feed");
             T.Eq(0, dev.Updates.Checks.Count, "…no check");
-            T.Check(dev.View.Primary is { Label: "LAUNCH", Enabled: true }, "…but LAUNCH works when the game is there");
-            T.Check(dev.View.Footer.StartsWith("DEV BUILD"), "…and the footer says DEV BUILD");
+            T.Check(dev.View.Primary is { Label: "Play", Enabled: true }, "…but Play works when the game is there");
+            T.Check(dev.View.Footer.StartsWith("Development build"), "…and the footer says so");
         }
         using (var devNoGame = new Rig(gameExists: false))
         {
             devNoGame.Updates.IsInstalled = false;
             devNoGame.Start();
-            T.Check(devNoGame.View.Primary is { Enabled: false }, "LAUNCH is disabled when there is no game to launch");
+            T.Check(devNoGame.View.Primary is { Enabled: false }, "Play is disabled when there is no game to start");
         }
 
         using var r = new Rig().Start();
@@ -55,7 +55,7 @@ static class FlowTests
         r.Updates.CompleteCheck(null);
         r.Pump();
         T.Eq(LauncherState.UpToDate, r.View.State, "no offer → up to date");
-        T.Eq("v1.0.0 · STABLE · test-rid", r.View.Footer, "footer = version · channel · rid");
+        T.Eq("v1.0.0 · Stable · test-rid", r.View.Footer, "footer = version · channel · rid");
         T.Check(
             r.Settings.Value.State is { LastCheckLatest: "1.0.0", LastCheckUtc: not null },
             "a successful check is remembered"
@@ -89,20 +89,20 @@ static class FlowTests
         r.Updates.CompleteCheck(offer);
         r.Pump();
         T.Eq(LauncherState.UpdateAvailable, r.View.State, "an offer → UPDATE AVAILABLE");
-        T.Eq("v1.1.0", r.View.Pill, "the pill names the new version");
-        T.Eq("patch 48.2 MB · full 343.0 MB", r.View.Subline, "a delta shows patch size AND full size");
-        T.Check(r.View.Primary is { Label: "UPDATE NOW", Command: LauncherCommand.Update }, "primary = UPDATE NOW");
+        T.Eq("Version 1.1.0", r.View.Pill, "the pill names the new version");
+        T.Eq("48.2 MB to download, 343.0 MB in full", r.View.Subline, "a delta shows patch size AND full size");
+        T.Check(r.View.Primary is { Label: "Update now", Command: LauncherCommand.Update }, "primary = Update now");
         T.Check(
-            r.View.Secondary is { Label: "PLAY v1.0.0", Command: LauncherCommand.Play },
+            r.View.Secondary is { Label: "Play v1.0.0", Command: LauncherCommand.Play },
             "secondary = PLAY v{current}: updates are offered, never forced"
         );
         T.Eq(1, r.View.Notes.Count, "the offer's release notes are shown");
-        T.Eq("PATCH NOTES", r.View.NotesTitle, "…under PATCH NOTES");
+        T.Eq("Release notes", r.View.NotesTitle, "…under that heading");
 
         r.Press(LauncherCommand.Update);
-        T.Eq(LauncherState.Downloading, r.View.State, "UPDATE NOW → downloading");
+        T.Eq(LauncherState.Downloading, r.View.State, "Update now → downloading");
         T.Check(
-            r.View.Primary is null && r.View.Secondary is { Label: "CANCEL", Enabled: true },
+            r.View.Primary is null && r.View.Secondary is { Label: "Cancel", Enabled: true },
             "only CANCEL is offered while downloading"
         );
 
@@ -127,7 +127,7 @@ static class FlowTests
             pending is { TargetVersion: "1.1.0", FromVersion: "1.0.0", Attempts: 1, ResumePlay: false },
             "a pending record is persisted BEFORE the hand-off"
         );
-        T.Eq("* notes for 1.1.0", pending?.Notes[0].Markdown, "…carrying the notes for the WHAT'S NEW screen");
+        T.Eq("* notes for 1.1.0", pending?.Notes[0].Markdown, "…carrying the notes for the What's new screen");
 
         using var gated = new Rig().Start();
         gated.Updates.CompleteCheck(null);
@@ -147,7 +147,7 @@ static class FlowTests
 
         r.Updates.Progress(35);
         r.Pump();
-        T.Eq("receiving patch · 50%", r.View.Subline, "Velopack's 0-70 patch download is shown as 0-100");
+        T.Eq("50%", r.View.Subline, "Velopack's 0-70 patch download is shown as 0-100");
         T.Check(r.View is { Bar: BarMode.Fill, BarPercent: 50 }, "…on a determinate bar");
         r.Updates.Progress(35);
         r.Pump();
@@ -155,7 +155,7 @@ static class FlowTests
 
         r.Updates.Progress(70);
         r.Pump();
-        T.Eq("REBUILDING PACKAGE", r.View.Title, "at 70 the full package is being rebuilt from the deltas");
+        T.Eq("Putting the update together", r.View.Title, "at 70 the full package is being rebuilt from the deltas");
         T.Check(
             r.View is { Bar: BarMode.Sweep, Secondary: { Enabled: false } },
             "…indeterminate, and CANCEL is disabled (the patch process cannot be cancelled)"
@@ -166,7 +166,7 @@ static class FlowTests
         r.Updates.Progress(12);
         r.Pump();
         T.Eq(
-            "patch rejected — pulling full package · 12%",
+            "The small update didn't fit, getting the full one: 12%",
             r.View.Subline,
             "progress going BACKWARDS = Velopack fell back to the full package"
         );
@@ -188,7 +188,7 @@ static class FlowTests
             r.View.Primary is { Command: LauncherCommand.Play, Enabled: true },
             "PLAY still works offline / rate-limited"
         );
-        T.Eq("READY FOR LAUNCH", r.View.Title, "…and the title says so");
+        T.Eq("Ready to play", r.View.Title, "…and the title says so");
         T.Check(
             r.View.Secondary is { Command: LauncherCommand.RetryCheck, Enabled: false },
             "RETRY CHECK starts on a cooldown (GitHub allows 60 unauthenticated calls/hour/IP)"
@@ -206,7 +206,7 @@ static class FlowTests
         d.Press(LauncherCommand.Update);
         d.Updates.FailDownload(new IOException("disk full"));
         d.Pump();
-        T.Eq(LauncherState.UpdateFailed, d.View.State, "a failed download → UPDATE FAILED");
+        T.Eq(LauncherState.UpdateFailed, d.View.State, "a failed download → the update failed");
         T.Check(
             d.View.Alert is { Tone: Tone.Danger } a && a.Body.Contains("untouched"),
             "…reassuring that the installed build is untouched"
@@ -296,12 +296,9 @@ static class FlowTests
         crash.Press(LauncherCommand.Play);
         crash.Games.Exit(139, seconds: 724);
         crash.Pump();
-        T.Eq(LauncherState.GameCrashed, crash.View.State, "exit 139 → SIGNAL LOST");
+        T.Eq(LauncherState.GameCrashed, crash.View.State, "exit 139 → the game crashed");
         T.Check(crash.Host.Calls.Contains("show"), "…the launcher comes back");
-        T.Check(
-            crash.View.Alert?.Body.Contains("Exit code 139 after 12m 04s") == true,
-            "…with the exit code and how long the game ran"
-        );
+        T.Check(crash.View.Alert?.Title == "Exit code 139 after 12m 04s", "…with the exit code and how long the game ran");
         crash.Press(LauncherCommand.OpenLogFolder);
         T.Check(
             crash.Host.Calls.Any(c => c.StartsWith("folder:") && c.EndsWith("godot-logs")),
@@ -317,7 +314,7 @@ static class FlowTests
 
     static void GameAsksForUpdate()
     {
-        T.Section("Flow · UPDATE NOW pressed in-game (exit code 85)");
+        T.Section("Flow · Update now pressed in-game (exit code 85)");
         using var r = new Rig(["--host", "h:1"]).Start();
         r.Updates.CompleteCheck(FakeUpdates.Offer("1.1.0"));
         r.Pump();
@@ -391,8 +388,8 @@ static class FlowTests
         };
         r.Start();
         T.Eq(LauncherState.UpdatedJustNow, r.View.State, "pending target == current version → UPDATE COMPLETE");
-        T.Eq("v1.1.0 INSTALLED", r.View.Pill, "…naming the version");
-        T.Eq("WHAT'S NEW", r.View.NotesTitle, "the notes panel becomes WHAT'S NEW");
+        T.Eq("Updated to version 1.1.0", r.View.Pill, "…naming the version");
+        T.Eq("What's new", r.View.NotesTitle, "the notes get another heading");
         T.Eq("* shiny", r.View.Notes[0].Markdown, "…showing the notes carried across the restart");
         T.Eq(null, r.Settings.Value.State.Pending, "the pending record is consumed");
         T.Eq(0, r.Updates.Checks.Count, "no feed check: we just installed the newest thing it had");
@@ -411,7 +408,7 @@ static class FlowTests
         };
         resume.Start();
         T.Eq(3, resume.View.CountdownSeconds, "the game asked for this update → a 3 s countdown back into it");
-        T.Check(resume.View.Subline.Contains("auto-launch in 3s"), "…announced on screen");
+        T.Check(resume.View.Subline.StartsWith("Starts in 3 s"), "…announced on screen");
         resume.Tick(2);
         T.Eq(1, resume.View.CountdownSeconds, "…ticking");
         resume.Tick(1);
@@ -494,7 +491,7 @@ static class FlowTests
         );
         twice.Updates.CompleteCheck(FakeUpdates.Offer("1.1.0"));
         twice.Pump();
-        T.Eq(LauncherState.UpdateFailed, twice.View.State, "still only the broken version on offer → UPDATE FAILED");
+        T.Eq(LauncherState.UpdateFailed, twice.View.State, "still only the broken version on offer → the update failed");
         T.Check(
             twice.View.Primary is { Command: LauncherCommand.Play }
                 && twice.View.Secondary is { Command: LauncherCommand.OpenReleases },
@@ -621,7 +618,7 @@ static class FlowTests
         T.Seq(
             [UpdateChannel.Stable, UpdateChannel.Beta],
             r.Updates.Checks,
-            "switching to BETA re-checks on the beta channel right away"
+            "switching to Beta re-checks on the beta channel right away"
         );
         T.Check(
             r.Settings.Value.Prefs.BetaChannel && r.Settings.Value.State.LastCheckUtc is null,
@@ -629,7 +626,7 @@ static class FlowTests
         );
         r.Updates.CompleteCheck(null);
         r.Pump();
-        T.Eq("v1.0.0 · BETA · test-rid", r.View.Footer, "the footer shows the channel");
+        T.Eq("v1.0.0 · Beta · test-rid", r.View.Footer, "the footer shows the channel");
 
         using var t = new Rig(
             os: HostOs.MacOs,
@@ -642,7 +639,7 @@ static class FlowTests
         );
         T.Eq(0, t.Updates.Checks.Count, "…without checking: Velopack cannot replace a bundle on that read-only mount");
         T.Check(
-            t.View.Alert is { Tone: Tone.Warn } alert && alert.Title.Contains("MOVE STELLAR ALLEGIANCE TO APPLICATIONS"),
+            t.View.Alert is { Tone: Tone.Warn } alert && alert.Title == "Move Stellar Allegiance to Applications",
             "…and tells the player how to fix it"
         );
         t.Press(LauncherCommand.Play);
@@ -652,7 +649,7 @@ static class FlowTests
         T.Eq(
             0,
             t.Updates.Checks.Count + t.Updates.Downloads.Count,
-            "even an in-game UPDATE NOW starts no update work there"
+            "even an in-game Update now starts no update work there"
         );
     }
 

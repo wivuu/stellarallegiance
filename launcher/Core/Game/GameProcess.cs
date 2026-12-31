@@ -46,7 +46,7 @@ public sealed class GameProcess(ILauncherLog log, string pidFile) : IGameProcess
             info.ArgumentList.Add(arg);
 
         // The environment is inherited; these tell the game it runs under the launcher and what the
-        // launcher already knows, so the game can offer UPDATE NOW without a second GitHub API call.
+        // launcher already knows, so the game can offer "Update now" without a second GitHub API call.
         info.Environment[LauncherContract.EnvFlag] = "1";
         if (request.KnownUpdate is not null)
             info.Environment[LauncherContract.EnvUpdate] = request.KnownUpdate;
