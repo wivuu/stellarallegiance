@@ -127,7 +127,10 @@ Host-OS only: macOS packages need `codesign`/`pkgbuild`, and the launcher is Nat
 (no cross-OS AOT). Before touching `launcher/`, the package script or the Velopack version, run the
 **Package dry-run** workflow by hand — it runs the e2e on all three OSes, publishes nothing, and is the only
 way Windows gets verified without a Windows machine. No pull request or release runs it for you.
-Tick its **game** box to also export and package the real game on all three OSes, exactly as a release does.
+
+The real game is packaged once, by the release itself. Nothing becomes public if that fails (see "If a release run
+fails"), so there is no need to package it beforehand. To try a change to its packaging from a branch, push a
+rehearsal tag.
 
 **The model import is shared.** Godot's import compresses every texture and takes far longer than the rest
 of packaging, so `package-clients.yml` runs it once on Linux and the three OS jobs unpack the result. A job
@@ -193,11 +196,15 @@ the GitHub UI if they bother you.)
 
 ## If a release run fails
 
-Fix forward and **re-run the failed jobs** — each `upload` job first deletes whatever assets a previous
+If a package cannot be built, nobody has seen anything yet: the release is still a draft, and the server image is only
+pushed once every package exists. When the fix needs a commit, drop the draft with its tag
+(`gh release delete v0.0.13 --cleanup-tag -y; git tag -d v0.0.13`), merge the fix and tag the same version again.
+
+If the runner or an upload failed, **re-run the failed jobs** — each `upload` job first deletes whatever assets a previous
 attempt uploaded for its channel, one of five (`win`, `osx`, `linux`, `server-linux-x64`, `server-linux-arm64`). If a
 bad release did get published: delete the release (players on it keep playing; the launcher just stops
 offering it, and a server holds its current build — see `docs/adr/0005`'s restart-loop guard) and tag the
-next patch version. Do not re-tag the same version.
+next patch version. Never re-tag a version that was published.
 
 ## Signing (optional — switched on by secrets, no workflow edits)
 

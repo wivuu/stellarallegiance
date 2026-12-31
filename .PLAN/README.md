@@ -128,10 +128,6 @@ signing.
 - ☐ **Signing** — Developer ID + notarization, Azure Trusted Signing. Both are already wired and
   switch on with secrets ([`docs/RELEASING.md`](../docs/RELEASING.md)).
 - ☐ **REPAIR INSTALL** in the launcher — today it links to the releases page.
-- ☐ **`:latest` can outrun the release** — `server-image` (and so GHCR `:latest`) depends on
-  `package-server` but **not** on the three client `package` jobs, so a client
-  packaging failure leaves `:latest` pointing at a version that has no published GitHub release.
-  One `needs:` line, or push `:latest` only from `publish`.
 - ☐ **The post-publish lobby redeploy is de facto optional** — verified live after v0.0.15: the
   deployed lobby reports `baked: 0.0.14` against `confirmed: 0.0.15`. `aspire do deploy-lobby` was
   never run and the `ReleaseWatcher` poll covered for it. Either wire the version into the release
