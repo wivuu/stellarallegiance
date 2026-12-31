@@ -7,6 +7,10 @@ using Godot;
 // what blew up while the smoke falls behind; then it all frees itself.
 public partial class ExplosionEffect : Node3D
 {
+    private static readonly StringName PiecesParam = "pieces";
+    private static readonly StringName SeedParam = "seed";
+    private static readonly StringName WarheadParam = "warhead";
+
     private static readonly StringName AgeParam = "age";
 
     // Blast radius on screen per unit of hull length, and per unit of warhead blast radius.
@@ -31,7 +35,13 @@ public partial class ExplosionEffect : Node3D
     private float _seed;
     private float _tempo = 1f;
     private float _lightPhase;
-    private OmniLight3D _light = null!;
+    private OmniLight3D? _light; // while it is one of the _lit
+
+    // Every light is matched against every mesh around it, and in a big fight the light of one more blast cannot be told
+    // apart. So only this many shine at a time: the ones that look biggest from the camera.
+    private const int MaxLit = 24;
+    private const float LightLife = 1.6f;
+    private static readonly System.Collections.Generic.List<ExplosionEffect> _lit = [];
     private readonly System.Collections.Generic.List<MeshInstance3D> _layers = [];
     private readonly System.Collections.Generic.List<GeometryInstance3D> _wreckage = []; // the layers that keep _velocity
 
@@ -72,7 +82,11 @@ public partial class ExplosionEffect : Node3D
 
     public override void _EnterTree() => LiveCount++;
 
-    public override void _ExitTree() => LiveCount--;
+    public override void _ExitTree()
+    {
+        LiveCount--;
+        _lit.Remove(this);
+    }
 
     public override void _Ready()
     {
@@ -93,6 +107,26 @@ public partial class ExplosionEffect : Node3D
         AddLayer(ExplosionLayers.Sparks, 2f);
         AddLayer(ExplosionLayers.Flash, 3f);
 
+        Light();
+        Advance(0);
+    }
+
+    private void Light()
+    {
+        if (_lit.Count >= MaxLit)
+        {
+            Vector3 eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
+            var least = this;
+            foreach (var other in _lit)
+                if (Size(other) < Size(least))
+                    least = other;
+            if (least == this)
+                return;
+            least.Darken();
+
+            float Size(ExplosionEffect blast) =>
+                blast.IsVisibleInTree() ? blast._radius / Mathf.Max(eye.DistanceTo(blast.GlobalPosition), 1f) : 0f;
+        }
         _light = new OmniLight3D
         {
             OmniRange = _radius * 7f,
@@ -100,7 +134,14 @@ public partial class ExplosionEffect : Node3D
             ShadowEnabled = false,
         };
         AddChild(_light);
-        Advance(0);
+        _lit.Add(this);
+    }
+
+    private void Darken()
+    {
+        _light?.QueueFree();
+        _light = null;
+        _lit.Remove(this);
     }
 
     private void AddLayer(Mesh mesh, float order)
@@ -113,11 +154,11 @@ public partial class ExplosionEffect : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(layer);
-        layer.SetInstanceShaderParameter("seed", _seed);
-        layer.SetInstanceShaderParameter("warhead", _warhead ? 1f : 0f);
+        layer.SetInstanceShaderParameter(SeedParam, _seed);
+        layer.SetInstanceShaderParameter(WarheadParam, _warhead ? 1f : 0f);
         if (mesh == ExplosionLayers.Streamers || mesh == ExplosionLayers.Debris)
         {
-            layer.SetInstanceShaderParameter("pieces", _pieces);
+            layer.SetInstanceShaderParameter(PiecesParam, _pieces);
             _wreckage.Add(layer);
         }
         _layers.Add(layer);
@@ -152,9 +193,13 @@ public partial class ExplosionEffect : Node3D
             else
                 _layers[i].SetInstanceShaderParameter(AgeParam, t);
 
-        _light.Visible = t < 1.6f;
-        if (!_light.Visible)
+        if (_light == null)
             return;
+        if (t >= LightLife)
+        {
+            Darken();
+            return;
+        }
         // A white slam, then firelight that gutters out over about a second.
         float flicker = 0.8f + 0.2f * Mathf.Sin(t * 41f + _lightPhase) * Mathf.Sin(t * 23f + _lightPhase);
         _light.LightEnergy = 20f * Mathf.Exp(-t * 16f) + 9f * flicker * Mathf.Exp(-t * 3.4f);

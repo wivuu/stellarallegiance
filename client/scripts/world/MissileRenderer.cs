@@ -16,15 +16,18 @@ public sealed class MissileRenderer : IMissileQuery
     private readonly IEffectSink _fx;
 
     private readonly Dictionary<ulong, MissileView> _missiles = new();
+    private readonly MissileSmoke _smoke = new();
 
     // The last launch heard: a salvo's missiles all appear in one frame, side by side, and share one sound.
     private const float SalvoSpread = 20f;
     private ulong _launchFrame;
     private Vector3 _launchPos;
 
-    public MissileRenderer(Node3D container, DefRegistry defs, SectorView sectors, IEffectSink fx)
+    // `parent` holds the smoke, which outlives the missiles.
+    public MissileRenderer(Node3D parent, Node3D container, DefRegistry defs, SectorView sectors, IEffectSink fx)
     {
         _container = container;
+        parent.AddChild(_smoke);
         _defs = defs;
         _sectors = sectors;
         _fx = fx;
@@ -50,7 +53,7 @@ public sealed class MissileRenderer : IMissileQuery
         // into the projectiles group so it inherits the sector-visibility gating and Reset sweep.
         var mv = new MissileView { Name = $"Missile_{row.MissileId}" };
         _container.AddChild(mv);
-        mv.Initialize(pos, vel, row.Team, _defs.GetWeapon(row.WeaponId));
+        mv.Initialize(pos, vel, row.Team, _defs.GetWeapon(row.WeaponId), _smoke);
         _sectors.SetNodeSector(mv, row.SectorId);
         _missiles[row.MissileId] = mv;
 
@@ -79,6 +82,13 @@ public sealed class MissileRenderer : IMissileQuery
         view.QueueFree();
     }
 
+    // The view has gone to another sector.
+    public void ClearSmoke() => _smoke.Clear();
+
     // Nodes are freed by the _projectiles QueueFree sweep in WorldRenderer.Reset; just drop the map.
-    public void Clear() => _missiles.Clear();
+    public void Clear()
+    {
+        _missiles.Clear();
+        _smoke.Clear();
+    }
 }

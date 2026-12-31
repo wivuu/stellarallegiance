@@ -17,12 +17,40 @@ public partial class EngineFlame : MeshInstance3D
     private static ShaderMaterial? _look;
     private static readonly Dictionary<string, ArrayMesh> _meshes = [];
 
+    // A cylinder and a quad of size 1, read once at startup: the engine reads them back from the GPU, which would hold
+    // up the frame in which the first ship of a kind appears.
+    private static Shape _cone;
+    private static Shape _quad;
+
+    private readonly record struct Shape(Vector3[] Points, Vector2[] Uvs, int[] Index)
+    {
+        public static Shape Of(PrimitiveMesh mesh)
+        {
+            var arrays = mesh.GetMeshArrays();
+            return new Shape(
+                arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(),
+                arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(),
+                arrays[(int)Mesh.ArrayType.Index].AsInt32Array()
+            );
+        }
+    }
+
     internal static ShaderMaterial WarmShaders()
     {
         if (_look != null)
             return _look;
         _look = new ShaderMaterial { Shader = new Shader { Code = Code } };
         _look.SetShaderParameter("dot", VfxTextures.RadialDot());
+        _cone = Shape.Of(
+            new CylinderMesh
+            {
+                TopRadius = 1f,
+                BottomRadius = 1f,
+                Height = 1f,
+                RadialSegments = 12,
+            }
+        );
+        _quad = Shape.Of(new QuadMesh { Size = Vector2.One });
         return _look;
     }
 
@@ -76,7 +104,7 @@ public partial class EngineFlame : MeshInstance3D
                 l = length * scales[i];
             Cone(nozzles[i], OuterCone, r * 0.22f, r, l);
             Cone(nozzles[i], InnerCone, r * 0.1f, r * 0.55f, l * 0.55f);
-            Add(new QuadMesh { Size = Vector2.One * r * 2.2f }, Transform3D.Identity, nozzles[i], Core);
+            Add(_quad, p => p * r * 2.2f, nozzles[i], Core);
             // The shader stretches the cones to 1.7 times their length at most.
             var here = new Aabb(
                 nozzles[i] - new Vector3(r, r, l * 1.7f) * 1.2f,
@@ -100,29 +128,29 @@ public partial class EngineFlame : MeshInstance3D
         mesh.CustomAabb = box;
         return _meshes[key] = mesh;
 
-        void Cone(Vector3 nozzle, float part, float tail, float mouth, float long_)
-        {
-            var cone = new CylinderMesh
-            {
-                TopRadius = tail, // cut off, not a point
-                BottomRadius = mouth,
-                Height = long_,
-                RadialSegments = 12,
-            };
-            Add(cone, new Transform3D(backward, new Vector3(0f, 0f, -long_ * 0.5f)), nozzle, part);
-        }
+        // Its tail is cut off, not a point.
+        void Cone(Vector3 nozzle, float part, float tail, float mouth, float long_) =>
+            Add(
+                _cone,
+                p =>
+                {
+                    float wide = Mathf.Lerp(mouth, tail, p.Y + 0.5f);
+                    return backward * new Vector3(p.X * wide, p.Y * long_, p.Z * wide) + new Vector3(0f, 0f, -long_ * 0.5f);
+                },
+                nozzle,
+                part
+            );
 
-        void Add(PrimitiveMesh shape, Transform3D place, Vector3 nozzle, float part)
+        void Add(in Shape shape, System.Func<Vector3, Vector3> place, Vector3 nozzle, float part)
         {
-            var from = shape.GetMeshArrays();
             int first = points.Count;
-            foreach (var p in from[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+            foreach (var p in shape.Points)
             {
-                points.Add(place * p);
+                points.Add(place(p));
                 custom.AddRange([nozzle.X, nozzle.Y, nozzle.Z, part]);
             }
-            uvs.AddRange(from[(int)Mesh.ArrayType.TexUV].AsVector2Array());
-            foreach (int i in from[(int)Mesh.ArrayType.Index].AsInt32Array())
+            uvs.AddRange(shape.Uvs);
+            foreach (int i in shape.Index)
                 index.Add(first + i);
         }
     }

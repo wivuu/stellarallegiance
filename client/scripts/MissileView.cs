@@ -43,10 +43,17 @@ public partial class MissileView : Node3D
 
     private EngineGlow? _glow;
 
+    private MissileSmoke _smoke = null!; // shared by every missile
+    private Vector3 _nozzle;
+    private float _smokeRadius;
+    private float _smokeLife;
+    private Color _smokeTint;
+    private float _smokeDue; // time since the last mote
+
     // Build the visual from the launching missile-kind WeaponDef (model + trail). A null def
     // (the weapon hasn't streamed yet — shouldn't happen, defs precede any ship) falls back to
     // the capsule + a neutral warm plume so a missile is never invisible.
-    public void Initialize(Vector3 pos, Vector3 vel, byte team, WeaponDef? def)
+    public void Initialize(Vector3 pos, Vector3 vel, byte team, WeaponDef? def, MissileSmoke smoke)
     {
         Team = team;
         // A gate bomb only fizzles where it lands; its blast is the gate's (AlephRenderer.NetBlast).
@@ -68,20 +75,24 @@ public partial class MissileView : Node3D
         float trailScale = def is { TrailScale: > 0f } ? def.TrailScale : 0.45f;
         float trailLife = def is { TrailLifetime: > 0f } ? def.TrailLifetime : 0.7f;
         Color trailColor = def != null && def.TrailColor != 0 ? ColorFromRgba(def.TrailColor) : new Color(1f, 0.78f, 0.56f);
-        float radius = 0.25f * trailScale;
+        _smoke = smoke;
+        _smokeRadius = 0.25f * trailScale;
+        _smokeLife = trailLife;
+        _smokeTint = trailColor.SrgbToLinear();
+        _nozzle = new Vector3(0f, 0f, -length * 0.45f); // rear face (−Z)
         _glow = new EngineGlow
         {
             Name = "EngineGlow",
-            Nozzles = new[] { new Vector3(0f, 0f, -length * 0.45f) }, // rear face (−Z)
-            NozzleRadius = radius,
+            Nozzles = [_nozzle],
+            NozzleRadius = _smokeRadius,
+            Smokes = false,
             PlumeLength = 2.0f * trailScale,
             LightRange = 6f * trailScale,
             CoreColor = trailColor,
-            SmokeLifetime = trailLife,
         };
         AddChild(_glow);
-        // Pinned drive: a modest boost keeps the smoke contrail emitting (it's a boost-only tell
-        // on ships) while barely washing the authored tint toward the afterburner blue-white.
+        // Pinned drive: full thrust and a modest boost, which barely washes the authored tint toward the
+        // afterburner blue-white.
         _glow.SetThrottle(1f, 0.15f);
     }
 
@@ -100,6 +111,7 @@ public partial class MissileView : Node3D
         // Dead-reckon the authoritative baseline forward, then ease the rendered node toward it
         // (starts coincident with it on the first frame, so there's no spawn pop).
         _targetPos += _vel * dt;
+        Vector3 was = Position;
         Position = Position.Lerp(_targetPos, 1f - Mathf.Exp(-EaseRate * dt));
 
         // Orient along velocity (local +Z = forward, matching the ship/hardpoint convention).
@@ -108,6 +120,10 @@ public partial class MissileView : Node3D
 
         // Keep the booster pinned so the plume/contrail never gutters out mid-flight.
         _glow?.SetThrottle(1f, 0.15f);
+
+        Vector3 moved = (Position - was) / Mathf.Max(dt, 1e-4f);
+        if (moved.LengthSquared() > 1f && IsVisibleInTree())
+            _smoke.Trail(Transform * _nozzle, moved, _smokeRadius, _smokeLife, _smokeTint, dt, ref _smokeDue);
     }
 
     // Load `assets/missiles/<name>.glb` normalized to the dart length, or null when it's absent

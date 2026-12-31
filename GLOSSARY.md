@@ -1250,7 +1250,7 @@ A gun whose shot arrives at once (`kind: beam` in `weapons.yaml`, `WeaponKind.Be
 - **Notes:** The lead marker for a beam only makes up for the target being drawn slightly in the past (`RemoteShip.DrawnMs`); there is no lag compensation on the server. Bots aim every gun as if it were a Gat.
 
 ### Muzzle Flash
-The burst at a gun for every shot (`client/scripts/MuzzleFlash.cs`), spawned next to the bolt in `BoltRenderer`. It has no settings: colors, brightness and size come from the [[Bolt Look]] of the shot. It is a child of the ship, so it stays on the gun at any speed.
+The burst at a gun for every shot (`client/scripts/MuzzleFlash.cs`), spawned next to the bolt in `BoltRenderer`. It has no settings: colors, brightness and size come from the [[Bolt Look]] of the shot. It is a child of the ship, so it stays on the gun at any speed, and the ship keeps it for its next shot.
 - **Frequency:** Common
 - **Related:** [[Bolt Look]], [[Projectile]]
 
@@ -1900,11 +1900,12 @@ None from a ship that stands still, flies away from the gate or is cloaked.
 Screen-space and world-space visual feedback: explosions, engine glow, hit flashes, lens flares.
 - **Frequency:** Common
 - **Key Files:**
-  - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light, drift
+  - `client/scripts/ExplosionEffect.cs` — one explosion: size, timing, seed, light (only the 24 that look biggest have one), drift
   - `client/scripts/ExplosionLayers.cs` — its shared meshes and shaders (flash, sparks, smoke, wreckage, streamers)
   - `client/scripts/BaseDestruction.cs` — a station's staged death and the charred wreck it leaves (`BaseWreck`)
   - `client/scripts/FxShowcase.cs` — explosion, booster trail and sun test bench (`scenes/FxShowcase.tscn`; `--fx=trail` flies `TrailFlight.cs`, `--fx=sun` looks at the sun, `--fx=shield` shoots at shields, `--fx=damage` at bare hulls)
-  - `client/scripts/EngineGlow.cs` — engine thrust glow and the booster smoke trail (ships and missiles); the smoke uses the explosions' flipbooks
+  - `client/scripts/EngineGlow.cs` — engine thrust glow (ships and missiles) and a ship's booster smoke trail; the smoke uses the explosions' flipbooks
+  - `client/scripts/MissileSmoke.cs` — the trails of all missiles: one ring of motes drawn at once, so a trail outlives its missile
   - `client/scripts/EngineFlame.cs` — the flames of all of a ship's nozzles as one mesh, with one material for every ship
   - `client/scripts/HitFlash.cs` — flash of a hit on a rock, station or probe, and of a healing shot
   - `client/scripts/HullHit.cs` / `HullDamage.cs` — hits on a bare hull and lasting damage (see [[Hull Damage]])
@@ -2364,6 +2365,14 @@ Opt-in recording of every client frame: where its time went (script / tweens and
   - `client/scripts/FrameProbe.cs` — flags, CSV columns, `Mark`
 - **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]]
 - **Notes:** Put the flags BEFORE `--` and set `SA_DISPLAY_PREFS=1`, or the run measures without the default anti-aliasing. A second run is always "warm"; a true first-session run needs an empty Metal/driver cache.
+
+### Garbage Pacing
+The client collects its garbage 1 MB at a time (`GcPacer.Tick`, once a frame) instead of waiting for the runtime, which lets about 8 MB pile up and then stops a big fight for 10 to 20 ms.
+- **Frequency:** Rare
+- **Key Files:**
+  - `client/scripts/GcPacer.cs` — called by `WorldRenderer._Process`
+- **Related:** [[Frame Probe (`--frame-probe`)]]
+- **Notes:** A pause lasts as long as what survives it, and everything that wraps an engine object survives once: a node looked up by name, a string turned into a `StringName`. Keep those out of code that runs per ship and per frame.
 
 ### Stress Run (`--stress`, `--tick-stats`, `--stress-cam`)
 A scripted load for performance runs: the server puts a crowd of ships and stations in the first sector and makes them fly, shoot and die on a schedule (`--stress "ships=100,fire=1,kill=10@4"`), and the client looks at the middle of it. The ships never run dry and only die when told to, so two runs compare. `[tick-stats]` lines give the server's tick times.

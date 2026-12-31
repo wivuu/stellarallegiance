@@ -127,16 +127,15 @@ public static class UiDraw
         return (center + dir * scale, dir);
     }
 
+    private static readonly Vector2[] _arrow = new Vector2[3];
+
     // A filled triangle at `at` pointing along `dir` (unit) — the off-screen edge-arrow glyph.
     public static void DrawEdgeArrow(CanvasItem ci, Vector2 at, Vector2 dir, float size, Color color)
     {
         Vector2 perp = new(-dir.Y, dir.X);
-        var pts = new[]
-        {
-            at + dir * size,
-            at - dir * size * 0.5f + perp * size * 0.6f,
-            at - dir * size * 0.5f - perp * size * 0.6f,
-        };
-        ci.DrawColoredPolygon(pts, color);
+        _arrow[0] = at + dir * size;
+        _arrow[1] = at - dir * size * 0.5f + perp * size * 0.6f;
+        _arrow[2] = at - dir * size * 0.5f - perp * size * 0.6f;
+        ci.DrawColoredPolygon(_arrow, color);
     }
 }

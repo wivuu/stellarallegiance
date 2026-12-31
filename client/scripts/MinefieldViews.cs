@@ -190,8 +190,8 @@ public partial class MinefieldViews : Node3D
 
         // Small blast (well under the field's damage radius) + a quiet pop.
         var boom = ExplosionEffect.CreateBlast(10f);
-        AddChild(boom);
         boom.Position = pos;
+        AddChild(boom);
         SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, pos, pitch: 1.5f, volumeDb: -8f);
     }
 

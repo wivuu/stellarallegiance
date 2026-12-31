@@ -45,7 +45,8 @@ static class HubLobbyTests
                 hub.AfterStep();
             }
         }
-        // The hub reads each pilot's frames on a task of its own.
+        // The hub reads each pilot's frames on a task of its own, and sends them theirs on another: what a pilot has been
+        // sent may be a moment behind the last Step.
         bool Until(Func<bool> condition, bool stepping = false)
         {
             for (int i = 0; i < 500 && !condition(); i++)
@@ -157,7 +158,7 @@ static class HubLobbyTests
         Until(() => Row("ace").Ready);
         Step();
         Check(
-            sim.Phase == Simulation.PhaseLobby && Roster(cy).StartsIn == 5,
+            Until(() => Roster(cy).StartsIn == 5) && sim.Phase == Simulation.PhaseLobby,
             "one ready pilot starts a countdown while others aren't ready",
             $"phase {sim.Phase}, starts in {Roster(cy).StartsIn}"
         );
@@ -165,7 +166,7 @@ static class HubLobbyTests
         Until(() => !Row("ace").Ready);
         Step();
         Check(
-            sim.Phase == Simulation.PhaseLobby && Roster(cy).StartsIn == LobbyStateMessage.NotStarting,
+            Until(() => Roster(cy).StartsIn == LobbyStateMessage.NotStarting) && sim.Phase == Simulation.PhaseLobby,
             "taking it back stops the countdown",
             $"phase {sim.Phase}, starts in {Roster(cy).StartsIn}"
         );
@@ -177,7 +178,7 @@ static class HubLobbyTests
         Check(
             !early
                 && sim.Phase == Simulation.PhaseActive
-                && Roster(cy) is { MatchSeconds: >= 0, StartsIn: LobbyStateMessage.NotStarting },
+                && Until(() => Roster(cy) is { MatchSeconds: >= 0, StartsIn: LobbyStateMessage.NotStarting }),
             "after five seconds the match is on",
             $"early: {early}, phase {sim.Phase}, {Roster(cy).MatchSeconds} s"
         );

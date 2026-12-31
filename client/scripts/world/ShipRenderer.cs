@@ -300,7 +300,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     private static RipcordCharge? ChargeOf(Node3D node, bool create)
     {
-        var existing = node.GetNodeOrNull<RipcordCharge>("RipcordCharge");
+        var existing = RipcordCharge.On(node);
         if (existing != null || !create || HullIn(node) is not var (model, hull, box))
             return existing;
         var charge = new RipcordCharge(model, hull, box);

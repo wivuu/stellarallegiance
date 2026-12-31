@@ -135,6 +135,15 @@ public partial class RipcordCharge : Node3D
     public float Urgency => Counting ? 1f - Mathf.Clamp(Left / WarningSeconds, 0f, 1f) : 0f;
 
     // `model` is the ship's visual container and `hull` the hull in it, both in the ship's frame like `box`.
+    // By the ship it rides on. Every ship is asked on every row, and looking a node up by name makes garbage.
+    private static readonly Dictionary<Node, RipcordCharge> _riding = [];
+
+    public static RipcordCharge? On(Node3D ship) => _riding.GetValueOrDefault(ship);
+
+    public override void _EnterTree() => _riding[GetParent()] = this;
+
+    public override void _ExitTree() => _riding.Remove(GetParent());
+
     public RipcordCharge(Node3D model, Node3D hull, Aabb box)
     {
         Name = "RipcordCharge";

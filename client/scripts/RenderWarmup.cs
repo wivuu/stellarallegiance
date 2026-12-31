@@ -409,7 +409,7 @@ public partial class RenderWarmup : Node
         visuals.AddChild(glow);
         glow.SetThrottle(1f, 1f);
         visuals.AddChild(new TeamTrail { TeamColor = Colors.White });
-        visuals.AddChild(new BaseBeacon());
+        visuals.AddChild(new BaseBeacon { Steady = true });
         var name = Nameplate.Create(0);
         name.Text = "Name";
         ship.AddChild(name);
@@ -451,6 +451,9 @@ public partial class RenderWarmup : Node
         var wake = new AlephWake(); // of a ship on its way in
         wake.Add(Vector3.Zero, Vector3.Forward, Vector3.Up);
         Show(wake);
+        var smoke = Show(new MissileSmoke());
+        float due = 1f;
+        smoke.Trail(Vector3.Zero, Vector3.Forward, 0.1f, 1f, Colors.White, 0f, ref due);
     }
 
     // In every text style, as each has its own font and size.

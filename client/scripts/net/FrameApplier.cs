@@ -681,21 +681,19 @@ public sealed class FrameApplier
     {
         foreach (var rec in m.Missiles)
         {
-            var row = new Missile
-            {
-                MissileId = rec.MissileId,
-                WeaponId = rec.WeaponId,
-                Team = rec.Team,
-                SectorId = rec.Sector,
-                PosX = rec.Pos.X,
-                PosY = rec.Pos.Y,
-                PosZ = rec.Pos.Z,
-                VelX = rec.Vel.X,
-                VelY = rec.Vel.Y,
-                VelZ = rec.Vel.Z,
-                TargetShipId = rec.TargetShipId,
-            };
-            _missileRows[rec.MissileId] = row;
+            // One row per missile, refilled: nothing compares it with the last one.
+            if (!_missileRows.TryGetValue(rec.MissileId, out var row))
+                _missileRows[rec.MissileId] = row = new Missile { MissileId = rec.MissileId };
+            row.WeaponId = rec.WeaponId;
+            row.Team = rec.Team;
+            row.SectorId = rec.Sector;
+            row.PosX = rec.Pos.X;
+            row.PosY = rec.Pos.Y;
+            row.PosZ = rec.Pos.Z;
+            row.VelX = rec.Vel.X;
+            row.VelY = rec.Vel.Y;
+            row.VelZ = rec.Vel.Z;
+            row.TargetShipId = rec.TargetShipId;
             _world.Missiles.NetUpsert(row);
         }
     }

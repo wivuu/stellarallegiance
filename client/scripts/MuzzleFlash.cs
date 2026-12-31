@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Shared;
 
 // The burst at a gun when it fires: a ragged flare and a short jet along the shot, both plain light. It has no
 // settings of its own: colors, brightness and size all come from the bolt that leaves the gun. It is a child of
-// the ship, so it stays on the gun however fast the ship flies, and frees itself.
+// the ship, so it stays on the gun however fast the ship flies. Burnt out it stays there, hidden, for the ship's next
+// shot: a big fight fires hundreds a second.
 public partial class MuzzleFlash : MeshInstance3D
 {
     private static readonly StringName TintParam = "tint";
@@ -19,6 +21,8 @@ public partial class MuzzleFlash : MeshInstance3D
     private static readonly ShaderMaterial Mat = new() { Shader = FlashShader };
     private static readonly ArrayMesh Quads = BuildQuads();
 
+    private static readonly Dictionary<Node, Stack<MuzzleFlash>> _spent = []; // by ship
+
     private float _age = -1f; // below 0 until it has been drawn once, so a slow frame can't swallow it
 
     internal static void WarmShaders() => _ = FlashShader;
@@ -29,30 +33,54 @@ public partial class MuzzleFlash : MeshInstance3D
         // Rings have their glow around the tube, everything else around the whole body.
         float bolt =
             look.Shape == BoltShape.Rings ? look.Radius * (1f + look.Thickness * look.Halo) : look.Radius * look.Halo;
-        var flash = new MuzzleFlash
-        {
-            Mesh = Quads,
-            MaterialOverride = Mat,
-            CastShadow = ShadowCastingSetting.Off,
-            Transform = new Transform3D(
-                ModelGeom.BasisFacingZ(dir.Normalized()).Scaled(Vector3.One * bolt * SizePerBolt),
-                at
-            ),
-        };
+        bool again = _spent.TryGetValue(ship, out var spent) && spent.Count > 0;
+        var flash = again
+            ? spent!.Pop()
+            : new MuzzleFlash
+            {
+                Mesh = Quads,
+                MaterialOverride = Mat,
+                CastShadow = ShadowCastingSetting.Off,
+            };
+        flash.Transform = new Transform3D(
+            ModelGeom.BasisFacingZ(dir.Normalized()).Scaled(Vector3.One * bolt * SizePerBolt),
+            at
+        );
         flash.SetInstanceShaderParameter(TintParam, BoltModels.ColorOf(look.Color));
         flash.SetInstanceShaderParameter(CoreTintParam, BoltModels.ColorOf(look.CoreColor));
         flash.SetInstanceShaderParameter(GlowParam, look.Glow);
         flash.SetInstanceShaderParameter(SeedParam, GD.Randf());
-        ship.AddChild(flash);
+        if (!again)
+        {
+            ship.AddChild(flash);
+            return;
+        }
+        flash._age = -1f;
+        flash.SetInstanceShaderParameter(AgeParam, 0f);
+        flash.Visible = true;
+        flash.SetProcess(true);
     }
+
+    // The ship is going, or leaving the tree.
+    public override void _ExitTree() => _spent.Remove(GetParent());
 
     public override void _Process(double delta)
     {
         _age = _age < 0f ? 0f : _age + (float)delta / LifeSec;
         if (_age >= 1f)
-            QueueFree();
+            Rest();
         else
             SetInstanceShaderParameter(AgeParam, _age);
+    }
+
+    private void Rest()
+    {
+        Visible = false;
+        SetProcess(false);
+        var ship = GetParent();
+        if (!_spent.TryGetValue(ship, out var spent))
+            _spent[ship] = spent = [];
+        spent.Push(this);
     }
 
     // Two quads the shader places: the flare (UV2.x = 0) faces the camera, the jet (1) turns around the shot.
