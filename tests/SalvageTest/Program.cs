@@ -169,8 +169,8 @@ Simulation.ShipSim Spawn(
     return s;
 }
 
-// A scout carrying NOTHING but its nose gun: the override tail empties the hold, and hp1 is already
-// empty, so its death drops exactly one item (Kind 0, PW Gat Gun 1).
+// A scout carrying NOTHING but its nose gun: the override empties hp1, and an override without cargo
+// empties the hold, so its death drops exactly one item (Kind 0, PW Gat Gun 1).
 Simulation.ShipSim SpawnBareScout(Simulation sim, int cid, byte team = 0) =>
     Spawn(sim, cid, team, ClassScout, mounts: [((byte)1, NoWeapon)]);
 
@@ -846,7 +846,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
 }
 {
     var sim = BootSim(techs: ["bomber"]);
-    var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor); // authored hold: 2 fuel pods
+    var inter = Spawn(sim, 1, team: 0, cls: ClassInterceptor); // authored hold: 3 fuel pods
     var tankless = Spawn(sim, 2, team: 0, cls: ClassBomber); // no fuel model at all
     Kill(sim, Spawn(sim, 3, team: 0, cls: ClassInterceptor, cargo: [(FuelCargo, 2)]));
     var fuel = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == FuelCargo);
@@ -884,8 +884,8 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     IsolateItem(sim, fuel);
     PressItemOnShip(sim, fuel, inter, 2);
     Check(
-        inter.FuelPodAmmo == 4 && !sim.Salvage.Contains(fuel),
-        "the interceptor collects the same pod pack (+2 charges on its authored 2)",
+        inter.FuelPodAmmo == 5 && !sim.Salvage.Contains(fuel),
+        "the interceptor collects the same pod pack (+2 charges on its authored 3)",
         $"fuel pickup wrong (ammo {inter.FuelPodAmmo}, alive {sim.Salvage.Contains(fuel)})"
     );
 }
@@ -962,9 +962,16 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    // A cap of 2 against a scout's 4-item authored drop (gun + chaff + mine + probe).
+    // A cap of 2 against a scout's 4-item drop (gun + chaff + mine + probe).
     var sim = BootSim(tune: t => t.MaxItemsPerSector = 2);
-    var scout = Spawn(sim, 1, team: 0, cls: ClassScout);
+    var scout = Spawn(
+        sim,
+        1,
+        team: 0,
+        cls: ClassScout,
+        cargo: [(MineCargo, 3), (ChaffCargo, 1), (ProbeCargo, 1)],
+        mounts: [((byte)1, NoWeapon)]
+    );
     Kill(sim, scout);
     Check(
         sim.Salvage.Count == 2,
@@ -1181,7 +1188,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         found
             && ids is [GatGun1, 12u, 12u, GatGun1, 5u]
             && stowed is [(2, QuickfireRack1, 2)]
-            && turrets is [GatGun1, GatGun1]
+            && turrets is [12u, 12u]
             && equipment.SequenceEqual(sim.Content.Ships.First(d => d.ClassId == 2).DefaultEquipment),
         "a hold-only ship rides MsgShipLoadout with its AUTHORED ids + turret stations + default equipment plus the hold entry (kind, id, count)",
         $"loadout row wrong (found {found}, ids [{string.Join(",", ids)}], hold [{string.Join(",", stowed.Select(s => $"k{s.kind}:{s.itemId}x{s.count}"))}], turrets [{string.Join(",", turrets)}], equipment [{string.Join(",", equipment)}])"
@@ -1630,13 +1637,14 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 
     // A scout (magazine 960) loads the salvaged packs into its pack reserve.
-    var scout = Spawn(sim, 2, team: 0, cls: ClassScout);
+    var scout = Spawn(sim, 2, team: 0, cls: ClassScout, mounts: [((byte)1, NoWeapon)]);
+    int before = scout.Pools.AmmoPacks;
     var pack = items[^1];
     IsolateItem(sim, pack);
     var notices = PressItemOnShip(sim, pack, scout, 2);
     Check(
         !sim.Salvage.Contains(pack)
-            && scout.Pools.AmmoPacks == 2
+            && scout.Pools.AmmoPacks == before + 2
             && scout.Hold is null
             && notices.Any(n => n.StartsWith("Salvaged: ")),
         "a hull with a magazine collects a dropped ammo pack into its pack reserve (Pools.AmmoPacks +2)",
@@ -1648,7 +1656,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     (Simulation sim, Simulation.SalvageSim pack, Simulation.ShipSim ammoless) Setup(int? hold)
     {
         var sim = BootSim(hold: hold);
-        var ammoless = Spawn(sim, 1, team: 0, cls: ClassScout);
+        var ammoless = SpawnBareScout(sim, 1);
         sim.Content.Ships.First(d => d.ClassId == ClassScout).MaxAmmo = 0; // AFTER the spawn: the pickup reads the def live
         Kill(sim, Spawn(sim, 2, team: 0, cls: ClassInterceptor, cargo: [(AmmoCargo, 1)]));
         var pack = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == AmmoCargo);
@@ -1684,7 +1692,8 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         1,
         team: 0,
         cls: ClassScout,
-        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1), (AmmoCargo, 4)]
+        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1), (AmmoCargo, 4)],
+        mounts: [((byte)1, NoWeapon)]
     );
     Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout));
     var mine = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == MineCargo);

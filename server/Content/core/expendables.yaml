@@ -1704,8 +1704,8 @@ ammo-packs:
   # (IGC packType 0, amount 1000, mass 1). Pure cargo (nothing is fired or deployed): when the
   # ship's ammo runs below what its guns need for a shot and a pack is aboard, one charge loads over
   # load-time and refills the magazine by ammo-per-charge, clamped to the hull's max-ammo (overshoot is
-  # wasted, as in Allegiance). Refused as cargo on a hull with no magazine (max-ammo 0). No stock hull
-  # carries one by default — pilots stock them in the hangar. Single tier, no launcher, no tech gate.
+  # wasted, as in Allegiance). Refused as cargo on a hull with no magazine (max-ammo 0). Every stock
+  # hull with ammo guns carries one or more by default, as in Allegiance. Single tier, no launcher, no tech gate.
   - id: ammo-pack-1
     name: Ammo Pack
     description: "Spare magazine for particle weapons. Auto-loads when the guns run dry."

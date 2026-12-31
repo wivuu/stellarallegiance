@@ -12,9 +12,10 @@
 //   Bomber (cls 2, tech `bomber`): FIVE weapon hardpoints + TWO crew-served turret stations,
 //     hardpoint indices 0 and 1, both authored PW Gat Gun 1 (weapon-id 0). Price 350.
 //   Scout (cls 0): no turret stations at all — the "not crewable" hull.
-//   PW Gat Gun 1:  weapon-id 0  (Bolt, no tech) — the bomber's authored station gun.
-//   PW Gat Gun 2:  weapon-id 1  (Bolt) — TECH-GATED behind gat-2; obsoletes gat-gun-1, so a team
-//                                that owns gat-2 has its stations tier-migrated to it at resolve.
+//   PW Gat Gun 1:  weapon-id 0  (Bolt, no tech) — the other gun the bomber's stations take.
+//   PW Gat Gun 2:  weapon-id 1  (Bolt) — TECH-GATED behind gat-2.
+//   PW AutoCan 1/2: weapon-ids 12/13 (Bolt) — the bomber's authored station gun; a team that owns
+//                                autocan-2 has its stations tier-migrated to tier 2 at resolve.
 //   PW Mini-Gun 1: weapon-id 9  (Bolt, no tech) — a legal station swap.
 //   Seeker rack 1: weapon-id 3  (Missile) — a RACK: never mountable on a gun station.
 //   Counter disp.: weapon-id 6  (Chaff) — a dispenser: never hardpoint-mountable at all.
@@ -93,7 +94,8 @@ const byte Scout = 0;
 const byte NoCrew = Simulation.NoCrewClass;
 const uint GatGun1 = 0;
 const uint GatGun2 = 1; // tech-gated behind gat-2
-const uint AutoCan1 = 12; // the other gun the bomber's stations take
+const uint AutoCan1 = 12; // the bomber's authored station gun
+const uint AutoCan2 = 13; // tech-gated behind autocan-2
 const uint SeekerRack1 = 3; // a rack: rejected on a gun station
 const uint CounterDispenser = 6; // a dispenser: never mountable
 
@@ -167,8 +169,8 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         $"bomber station count is {sim.TurretStationCount(Bomber)}, expected 2"
     );
     Check(
-        sim.AuthoredTurretIds(Bomber).SequenceEqual(new[] { GatGun1, GatGun1 }),
-        "premise: both bomber stations author PW Gat Gun 1",
+        sim.AuthoredTurretIds(Bomber).SequenceEqual(new[] { AutoCan1, AutoCan1 }),
+        "premise: both bomber stations author PW AutoCan 1",
         $"bomber authored station guns = [{string.Join(",", sim.AuthoredTurretIds(Bomber))}]"
     );
     Check(
@@ -395,9 +397,9 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
     // check here is the "different hull" edge: re-advertising the SAME hull keeps them seated.)
     Intent(sim, 1, 0, Bomber);
     Seat(sim, 2, 0, 1, 1, 0);
-    Intent(sim, 1, 0, Bomber, (0, AutoCan1));
+    Intent(sim, 1, 0, Bomber, (0, GatGun1));
     Check(
-        SeatsOf(sim, 2).SequenceEqual(new[] { (1, 0) }) && CrewOf(sim, 1)!.SeatWeaponIds[0] == AutoCan1,
+        SeatsOf(sim, 2).SequenceEqual(new[] { (1, 0) }) && CrewOf(sim, 1)!.SeatWeaponIds[0] == GatGun1,
         "re-advertising the SAME hull re-resolves the guns and keeps the gunners seated",
         "a gun swap threw the crew out of their seats"
     );
@@ -406,36 +408,36 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
 // ---- 6. Turret gun resolution ------------------------------------------------------------------
 {
     var sim = BootSim(6);
-    Intent(sim, 1, 0, Bomber, (0, GatGun2), (1, AutoCan1));
+    Intent(sim, 1, 0, Bomber, (0, GatGun2), (1, GatGun1));
     var crew = CrewOf(sim, 1)!;
     Check(
-        crew.SeatWeaponIds[0] == GatGun1,
+        crew.SeatWeaponIds[0] == AutoCan1,
         "a TECH-LOCKED station pick falls back to the authored gun",
         $"a tech-locked pick stuck (station 0 = {crew.SeatWeaponIds[0]})"
     );
     Check(
-        crew.SeatWeaponIds[1] == AutoCan1,
+        crew.SeatWeaponIds[1] == GatGun1,
         "...per seat: the legal swap on the OTHER station still applies",
         $"the legal swap was collateral damage (station 1 = {crew.SeatWeaponIds[1]})"
     );
 
     Intent(sim, 1, 0, Bomber, (0, SeekerRack1));
     Check(
-        CrewOf(sim, 1)!.SeatWeaponIds[0] == GatGun1,
+        CrewOf(sim, 1)!.SeatWeaponIds[0] == AutoCan1,
         "a MISSILE RACK on a gun station falls back to the authored gun",
         "a rack mounted on a crew-served gun station"
     );
 
     Intent(sim, 1, 0, Bomber, (0, CounterDispenser));
     Check(
-        CrewOf(sim, 1)!.SeatWeaponIds[0] == GatGun1,
+        CrewOf(sim, 1)!.SeatWeaponIds[0] == AutoCan1,
         "a DISPENSER pick falls back to the authored gun",
         "a dispenser mounted on a turret station"
     );
 
     Intent(sim, 1, 0, Bomber, (0, 4242));
     Check(
-        CrewOf(sim, 1)!.SeatWeaponIds[0] == GatGun1,
+        CrewOf(sim, 1)!.SeatWeaponIds[0] == AutoCan1,
         "an unknown weapon id falls back to the authored gun",
         "an unknown weapon id stuck on a station"
     );
@@ -451,13 +453,13 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         "a station-less hull produced a turret array"
     );
 
-    // Tier migration: a team that researched gat-2 flies the successor at every station, even with
+    // Tier migration: a team that researched autocan-2 flies the successor at every station, even with
     // no picks at all — the same rule mounted barrels follow.
-    var tiered = BootSim(66, "gat-2");
+    var tiered = BootSim(66, "autocan-2", "gat-2");
     Check(
-        tiered.ResolveTurretLoadout(0, Bomber, null) is { } ids && ids.SequenceEqual(new[] { GatGun2, GatGun2 }),
-        "owning gat-2 tier-migrates both authored stations to PW Gat Gun 2",
-        "the authored stations didn't tier-migrate under gat-2"
+        tiered.ResolveTurretLoadout(0, Bomber, null) is { } ids && ids.SequenceEqual(new[] { AutoCan2, AutoCan2 }),
+        "owning autocan-2 tier-migrates both authored stations to PW AutoCan 2",
+        "the authored stations didn't tier-migrate under autocan-2"
     );
     Intent(tiered, 1, 0, Bomber, (0, GatGun2));
     Check(
@@ -646,7 +648,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
 // ---- 12. Frame shapes ---------------------------------------------------------------------------
 {
     var sim = BootSim(12);
-    Intent(sim, 1, 0, Bomber, (1, AutoCan1));
+    Intent(sim, 1, 0, Bomber, (1, GatGun1));
     Seat(sim, 2, 0, 1, 1, 1);
 
     var docked = Frames.Crew(sim, 0);
@@ -660,8 +662,8 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         "the docked crew frame has the wrong shape"
     );
     Check(
-        docked.Ships[0].Seats[0] is { SeatIndex: 0, WeaponId: GatGun1, GunnerId: -1 }
-            && docked.Ships[0].Seats[1] is { SeatIndex: 1, WeaponId: AutoCan1, GunnerId: 2 },
+        docked.Ships[0].Seats[0] is { SeatIndex: 0, WeaponId: AutoCan1, GunnerId: -1 }
+            && docked.Ships[0].Seats[1] is { SeatIndex: 1, WeaponId: GatGun1, GunnerId: 2 },
         "...seats stream in station order with the resolved gun and the gunner (-1 = open)",
         "the crew frame's seat rows are wrong"
     );
@@ -682,7 +684,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
     var loadouts = Frames.ShipLoadouts(sim);
     var row = loadouts.Ships.FirstOrDefault(r => r.ShipId == ship.ShipId);
     Check(
-        row.ShipId == ship.ShipId && row.TurretWeaponIds.SequenceEqual(new[] { GatGun1, AutoCan1 }),
+        row.ShipId == ship.ShipId && row.TurretWeaponIds.SequenceEqual(new[] { AutoCan1, GatGun1 }),
         "the crewed ship gets a MsgShipLoadout row carrying its per-station guns",
         "the turret swap never reached the ship-loadout table"
     );
@@ -1105,7 +1107,7 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
 {
     // The whole fire path: cadence, credit, and the unmanned station that stays silent.
     var (sim, ship) = CrewedLaunch(17);
-    uint interval = sim.Content.Weapons.First(w => w.WeaponId == GatGun1).FireIntervalTicks;
+    uint interval = sim.Content.Weapons.First(w => w.WeaponId == AutoCan1).FireIntervalTicks;
     var aim = Vec3.Normalize(sim.TurretZenithOf(Bomber, 0));
     var muzzle = sim.TurretOffsetOf(Bomber, 0);
 
@@ -1954,15 +1956,15 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
 // ---- 22. Turrets draw on the SHARED pools ---------------------------------------------------------
 {
     var (sim, ship) = CrewedLaunch(22);
-    var gat = sim.Content.Weapons.First(w => w.WeaponId == GatGun1);
+    var gun = sim.Content.Weapons.First(w => w.WeaponId == AutoCan1);
     var zenith = sim.TurretZenithOf(Bomber, 0);
     ushort before = ship.Pools.Ammo;
     TurretIn(sim, 2, zenith, firing: true);
     Park(ship, new Vec3(0f, 0f, 0f));
     sim.Step();
     Check(
-        ship.TurretLastFire![0] == sim.Tick && ship.Pools.Ammo == before - gat.AmmoPerShot && ship.LastFireTick == 0,
-        $"a turret shot spends the SHIP's magazine ({before} -> {ship.Pools.Ammo}, AmmoPerShot {gat.AmmoPerShot}) — the pilot never fired",
+        ship.TurretLastFire![0] == sim.Tick && ship.Pools.Ammo == before - gun.AmmoPerShot && ship.LastFireTick == 0,
+        $"a turret shot spends the SHIP's magazine ({before} -> {ship.Pools.Ammo}, AmmoPerShot {gun.AmmoPerShot}) — the pilot never fired",
         $"turret shot did not draw on the shared pool (stamp {ship.TurretLastFire![0]}, ammo {ship.Pools.Ammo})"
     );
 

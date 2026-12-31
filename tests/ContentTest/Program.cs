@@ -62,25 +62,23 @@ Check(
     $"hull cost wrong (scout {scout.Cost}, bomber {bomber.Cost})"
 );
 
-// GLB-authoritative merge: the scout's YAML binds the cannon (HP_Weapon_0) + types the belly as an
-// empty missile mount (HP_Weapon_1, P2, no weapon-id) + cockpit; every unclaimed mesh node appends
+// GLB-authoritative merge: the scout's YAML binds the cannon (HP_Weapon_0) + the belly's Seeker rack
+// (HP_Weapon_1) + cockpit; every unclaimed mesh node appends
 // (by kind byte, then index) — Booster_0/1, Thruster_0, Light_0..2. YAML-declared entries keep their
-// order at the head, so hardpoint[1] is the belly weapon (empty) and hardpoint[2] is the cockpit.
-// Total = gun + belly-mount + cockpit + 2 boosters + thruster + 3 lights = 9.
+// order at the head, so hardpoint[1] is the belly rack and hardpoint[2] is the cockpit.
+// Total = gun + rack + cockpit + 2 boosters + thruster + 3 lights = 9.
 Check(
     scout.Hardpoints.Count == 9
         && scout.Hardpoints[0].Kind == HardpointKind.Weapon
         && scout.Hardpoints[0].WeaponId == GameContent.ScoutWeaponId
         && scout.Hardpoints[1].Kind == HardpointKind.Weapon
-        && scout.Hardpoints[1].WeaponId == HardpointDef.NoWeapon
+        && scout.Hardpoints[1].WeaponId == 3
         && scout.Hardpoints[2].Kind == HardpointKind.Cockpit
         && scout.Hardpoints.Count(h => h.Kind == HardpointKind.Booster) == 2
         && scout.Hardpoints.Count(h => h.Kind == HardpointKind.Thruster) == 1
         && scout.Hardpoints.Count(h => h.Kind == HardpointKind.Light) == 3
-        // One armed gun (Gat 1) + one authored empty belly missile mount.
-        && scout.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 1
         && scout.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 2,
-    "merged scout hardpoints (bound Gat 1 + authored empty belly mount + cockpit; appended boosters/thruster/lights)",
+    "merged scout hardpoints (bound Gat 1 + Seeker rack + cockpit; appended boosters/thruster/lights)",
     $"scout merged hardpoints wrong (count {scout.Hardpoints.Count}, kinds {string.Join(",", scout.Hardpoints.Select(h => h.Kind))})"
 );
 
@@ -137,18 +135,20 @@ Check(
 );
 
 // Mount types resolve at projection: a bound gun -> Gun mount, the bound SRM rack -> Missile mount,
-// an AUTHORED empty mount takes its `mount:` type (scout belly = Missile), and an UNAUTHORED
+// an AUTHORED empty mount takes its `mount:` type (Assault Ship belly = Missile), and an UNAUTHORED
 // mesh-appended mount -> NonMountable (the miner's unbound HP_Weapon_0: not a loadout slot, hidden).
 // The hangar filter + ResolveLoadout gate read exactly these streamed values.
-var scoutEmptyHp = scout.Hardpoints.First(h => h.Kind == HardpointKind.Weapon && h.WeaponId == HardpointDef.NoWeapon);
+var emptyHp = stock
+    .Ships.First(s => s.ClassId == 31)
+    .Hardpoints.First(h => h is { Kind: HardpointKind.Weapon, Index: 3, WeaponId: HardpointDef.NoWeapon });
 var bomberRackHp = bomber.Hardpoints.First(h => h.Kind == HardpointKind.Weapon && h.WeaponId == 5);
 Check(
     scout.Hardpoints[0].Mount == WeaponMountKind.Gun
-        && scoutEmptyHp.Mount == WeaponMountKind.Missile
+        && emptyHp.Mount == WeaponMountKind.Missile
         && bomberRackHp.Mount == WeaponMountKind.Missile
         && minerWeaponHps[0].Mount == WeaponMountKind.NonMountable,
     "mount types resolved at projection (bound gun -> Gun, authored empty belly -> Missile, SRM rack -> Missile, unauthored mesh mount -> NonMountable)",
-    $"mount types wrong (scout hp0 {scout.Hardpoints[0].Mount}, scout belly {scoutEmptyHp.Mount}, bomber rack {bomberRackHp.Mount}, miner mount {minerWeaponHps[0].Mount})"
+    $"mount types wrong (scout hp0 {scout.Hardpoints[0].Mount}, scout belly {emptyHp.Mount}, bomber rack {bomberRackHp.Mount}, miner mount {minerWeaponHps[0].Mount})"
 );
 
 // Fog-of-war vision (behavior-inert until a later WP): scout carries the longest cone + an
@@ -174,10 +174,10 @@ Check(
     $"fighter vision wrong (cone {fighterVis.VisionConeLength}/{fighterVis.VisionConeAngleDeg}, sphere {fighterVis.VisionSphereRadius}, sig {fighterVis.RadarSignature})"
 );
 
-// Enh Fighter binds the two cannons and center gun before the empty belly rack.
+// Enh Fighter binds the two cannons and center gun before the belly's Dumbfire rack.
 Check(
     fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon) == 4
-        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 3
+        && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Weapon && h.WeaponId != HardpointDef.NoWeapon) == 4
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Cockpit) == 1
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.MainEngine) == 2
         && fighterVis.Hardpoints.Count(h => h.Kind == HardpointKind.Thruster) == 1
@@ -354,17 +354,12 @@ Check(
     $"probe weapon wrong (kind {probeW.Kind}, sight {probeW.ProbeSightRadius}, lifespan {probeW.ProbeLifespanSec}, life-ticks {probeW.ProbeLifeTicks()}, cargo {probeW.CargoId}, model {probeW.ModelName})"
 );
 
-// Fighter default consumable hold, authored order: 2x sensor-decoy (cargo-id 3) then 1 fuel pod
-// (cargo-id 5). The fighter models an afterburner tank with a slow (0.5/s) regen, so it carries a
-// single reserve dash — the Lt Interceptor's 2-pod hold below stays the booster hull's identity.
+// Fighter default consumable hold, authored order: Allegiance's own default (ac_20.igc) of one counter
+// (cargo-id 3), two fuel pods (5) and two ammo packs (6).
 var fighterCargo = stock.Ships.First(s => s.ClassId == FlightModel.ClassFighter).DefaultCargo;
 Check(
-    fighterCargo.Count == 2
-        && fighterCargo[0].CargoId == 3
-        && fighterCargo[0].Count == 2
-        && fighterCargo[1].CargoId == 5
-        && fighterCargo[1].Count == 1,
-    "loader projected fighter default-cargo ([(3,2),(5,1)])",
+    fighterCargo.Select(l => (l.CargoId, (int)l.Count)).SequenceEqual([(3u, 1), (5u, 2), (6u, 2)]),
+    "loader projected fighter default-cargo ([(3,1),(5,2),(6,2)])",
     $"fighter default-cargo wrong ([{string.Join(",", fighterCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
@@ -518,10 +513,33 @@ Check(
     "ContentValidator refuses a second ammo-pack line (one pack kind loads the magazine)",
     $"second ammo line not refused exactly once: [{string.Join("; ", secondAmmoErrors)}]"
 );
+string[] AmmoPackMismatches() =>
+    stock
+        .Ships.Where(s =>
+            s.DefaultCargo.Any(l => l.CargoId == 6)
+            != s.Hardpoints.Any(h =>
+                h.Kind is HardpointKind.Weapon or HardpointKind.Turret
+                && stock.Weapons.Any(w => w.WeaponId == h.WeaponId && w.AmmoPerShot > 0)
+            )
+        )
+        .Select(s => s.Name)
+        .ToArray();
+
+// The missile a hull launches with: Seekers on the scouts, Dumbfires on the fighters (IGC preferredPartsTypes).
+uint DefaultRack(byte cls) =>
+    stock
+        .Ships.First(s => s.ClassId == cls)
+        .Hardpoints.First(h => h.Kind == HardpointKind.Weapon && h.Mount == WeaponMountKind.Missile)
+        .WeaponId;
 Check(
-    stock.Ships.All(s => !s.DefaultCargo.Any(l => l.CargoId == 6)),
-    "no stock hull carries ammo packs in its default cargo (pilots stock them in the hangar)",
-    $"a default cargo carries ammo packs: [{string.Join(",", stock.Ships.Where(s => s.DefaultCargo.Any(l => l.CargoId == 6)).Select(s => s.Name))}]"
+    DefaultRack(0) == 3 && DefaultRack(8) == 3 && DefaultRack(14) == 55 && DefaultRack(1) == 24 && DefaultRack(6) == 24,
+    "scouts launch with a Seeker rack and fighters with a Dumbfire rack",
+    $"default racks wrong (scouts {DefaultRack(0)}/{DefaultRack(8)}/{DefaultRack(14)}, fighters {DefaultRack(1)}/{DefaultRack(6)})"
+);
+Check(
+    AmmoPackMismatches().Length == 0,
+    "every stock hull whose default guns draw ammo carries ammo packs by default, and no other does (IGC)",
+    $"ammo packs don't match the guns on: [{string.Join(",", AmmoPackMismatches())}]"
 );
 
 // Booster fuel: the tank is a HULL stat (IGC maxFuel, dock-only everywhere), the drain belongs to the
@@ -550,7 +568,7 @@ Check(
 );
 
 // Lt Interceptor (cls 3): the dock-only booster hull — IGC tank 13, no in-flight regen, and its
-// authored default hold carries the 2-pod fuel reserve (cargo-id 5) alongside the decoys.
+// authored default hold carries the 3-pod fuel reserve (cargo-id 5) alongside the decoys.
 var interceptor = stock.Ships.First(s => s.ClassId == 3);
 Check(
     interceptor.MaxFuel == 13f && DefaultBoosterDrain(interceptor) == 0.9999f && interceptor.AbFuelRecharge == 0f,
@@ -558,8 +576,8 @@ Check(
     $"interceptor fuel wrong (max {interceptor.MaxFuel}, drain {DefaultBoosterDrain(interceptor)}, recharge {interceptor.AbFuelRecharge})"
 );
 Check(
-    interceptor.DefaultCargo.Any(l => l.CargoId == 5 && l.Count == 2),
-    "interceptor default-cargo carries 2 fuel pods",
+    interceptor.DefaultCargo.Any(l => l.CargoId == 5 && l.Count == 3),
+    "interceptor default-cargo carries 3 fuel pods",
     $"interceptor default-cargo wrong ([{string.Join(",", interceptor.DefaultCargo.Select(l => $"({l.CargoId},{l.Count})"))}])"
 );
 
@@ -662,8 +680,8 @@ Check(
 // The gun does NOT count against payload-capacity — a crew station is not hold cargo.
 var bomberTurrets = bomber.Hardpoints.Where(h => h.Kind == HardpointKind.Turret).ToList();
 Check(
-    bomberTurrets.Count == 2 && bomberTurrets.All(h => h.WeaponId == 0 && h.Mount == WeaponMountKind.Gun),
-    "bomber authors 2 crew turret stations (PW Gat Gun 1, Gun mount)",
+    bomberTurrets.Count == 2 && bomberTurrets.All(h => h.WeaponId == 12 && h.Mount == WeaponMountKind.Gun),
+    "bomber authors 2 crew turret stations (PW AutoCan 1, Gun mount)",
     $"bomber turret stations wrong ({string.Join(",", bomberTurrets.Select(h => $"{h.Index}:{h.WeaponId}/{h.Mount}"))})"
 );
 
@@ -672,8 +690,8 @@ var devastatorTurrets = devastatorDef
     .Hardpoints.Where(h => h.Kind == HardpointKind.Turret && h.Mount != WeaponMountKind.NonMountable)
     .ToList();
 Check(
-    devastatorTurrets.Count == 3 && devastatorTurrets.All(h => h.WeaponId == 12 && h.Mount == WeaponMountKind.Gun),
-    "Devastator authors 3 crew turret stations (PW AutoCan 1, Gun mount)",
+    devastatorTurrets.Count == 3 && devastatorTurrets.All(h => h.WeaponId == 80 && h.Mount == WeaponMountKind.Gun),
+    "Devastator authors 3 crew turret stations (SkyCap 1, Gun mount)",
     $"Devastator turret stations wrong ({string.Join(",", devastatorTurrets.Select(h => $"{h.Index}:{h.WeaponId}/{h.Mount}"))})"
 );
 
