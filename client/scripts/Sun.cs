@@ -29,14 +29,19 @@ public partial class Sun : MeshInstance3D
     private readonly QuadMesh _quad = new();
     private SunGlare _glare = null!;
     private float _discRadius; // angular, in radians
-    private (Vector3 Dir, float Cos)[] _planets = [];
+    private Starscape? _sky;
+    private SkyPlanet[] _skyPlanets = [];
+    private (Vector3 Dir, float Cos)[] _planets = []; // as the camera sees them now
+    private Vector3 _planetEye;
 
-    // Share of the disc that no planet covers. Both stand still in the sky, so it only changes with the sector.
+    // Share of the disc that no planet covers. It changes as the camera crosses the sector, because planets shift and the
+    // sun does not.
     public float PlanetsClear { get; private set; } = 1f;
 
     public override void _Ready()
     {
         _light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
+        _sky = GetNodeOrNull<Starscape>("../Starscape");
         Mesh = _quad;
         MaterialOverride = _mat;
         CastShadow = ShadowCastingSetting.Off;
@@ -60,7 +65,18 @@ public partial class Sun : MeshInstance3D
     // The planets of the sector's sky. Call before RefreshFromLight.
     public void SetPlanets(SkyPlanet[] planets)
     {
-        _planets = System.Array.ConvertAll(planets, p => (p.Dir, Mathf.Sqrt(1f - p.Closeness * p.Closeness)));
+        _skyPlanets = planets;
+        PlacePlanets();
+    }
+
+    private void PlacePlanets()
+    {
+        _planetEye = _sky?.PlanetEye ?? Vector3.Zero;
+        _planets = System.Array.ConvertAll(_skyPlanets, p =>
+        {
+            var seen = p.SeenFrom(_planetEye);
+            return (seen.Dir, Mathf.Sqrt(Mathf.Max(1f - seen.Closeness * seen.Closeness, 0f)));
+        });
         var discs = new Vector4[Planets.MaxPerSector];
         for (int i = 0; i < discs.Length; i++)
             discs[i] = i < _planets.Length ? With(_planets[i].Dir, _planets[i].Cos) : new Vector4(0f, 0f, 0f, 2f);
@@ -126,6 +142,11 @@ public partial class Sun : MeshInstance3D
         if (GetViewport().GetCamera3D() is not { } cam)
             return;
         GlobalPosition = cam.GlobalPosition + SkyDirection * Distance;
+        if (_skyPlanets.Length > 0 && _sky != null && _sky.PlanetEye != _planetEye)
+        {
+            PlacePlanets();
+            MeasurePlanetsClear();
+        }
         _glare.Track(cam, (float)delta);
         // A gate's wall lets a twentieth through, and a twentieth of the disc is still white.
         _mat.SetShaderParameter(EnergyParam, DiscEnergy * _glare.GatesClear);

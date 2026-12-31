@@ -29,7 +29,34 @@ public readonly record struct SkyPlanet(
 
     // How large such a planet is in world units: it sets how fast its rings go by a ship. They are 0.34 of it thick, which
     // is always more than a sector of this radius is wide.
-    public static float WorldRadius(float sectorRadius) => Mathf.Max(12_000f, sectorRadius * 7.5f);
+    private static float WorldRadius(float sectorRadius) => Mathf.Max(12_000f, sectorRadius * 7.5f);
+
+    // Planets shift as the camera crosses the sector, as if a unit of their Distance were about this many world units.
+    // Much nearer than any real planet, so that flying shows it: one at distance 6 moves by some 9 degrees from the
+    // middle of the sector to its edge.
+    public static float WorldUnit(SkyPlanet[] planets, float sectorRadius)
+    {
+        float sector = Mathf.Max(sectorRadius, SmallestSector),
+            unit = sector;
+        foreach (var p in planets)
+            unit = Mathf.Max(
+                unit,
+                p.RingsAround ? WorldRadius(sectorRadius) / p.Radius : 2f * sector / (p.Distance - p.Radius) // well clear of the sector
+            );
+        return unit;
+    }
+
+    // How far from the middle of the sector the camera still shifts them.
+    public static float Roam(float sectorRadius) => 1.25f * Mathf.Max(sectorRadius, SmallestSector);
+
+    private const float SmallestSector = 1000f;
+
+    // How it looks from `eye`, in units of Distance from the middle of the sector. Keep in step with PlanetShaders.
+    public SkyPlanet SeenFrom(Vector3 eye)
+    {
+        var to = Dir * Distance - eye;
+        return this with { Dir = to.Normalized(), Distance = to.Length() };
+    }
 }
 
 // Everything that shapes one planet's picture. Value-equal looks share one baked texture (PlanetBaker).

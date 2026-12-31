@@ -578,7 +578,9 @@ Planets in a sector's background, authored per sector as `environment.planets` (
 settles everything a map leaves out from the seed (`Planets.Settle`) and streams finished values, so all players
 see the same planet and the star chart knows its color. The client paints each planet ONCE, lit by its sector's
 sun, into a texture of its own, sized by how large it looks and by **Nebula detail**; the sky shader lays the
-pictures over stars and gas, so everything in the sector is in front of them. They don't rotate. A close gas
+pictures over stars and gas, so everything in the sector is in front of them. They don't rotate, but they shift as
+the camera crosses the sector (`SkyPlanet.WorldUnit`, `SeenFrom`; `planet_here` in the shader): the nearer, the more. The sun
+does not shift, so flying can take you into an eclipse (`Sun.PlanetsClear`). A close gas
 giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A planet drowns
 the gas and stars around it; its brightness times its apparent size decides how much and how far (`beside_planets`,
 `PlanetLayout.LightOf`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their brightness follows the sun's `energy`.

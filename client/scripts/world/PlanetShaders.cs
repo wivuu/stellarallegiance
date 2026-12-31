@@ -452,7 +452,8 @@ public static class PlanetShaders
         uniform vec4 planet_up[4];         // w distance to the planet's middle, in its radii
         uniform vec4 planet_fwd[4];        // w how much its storms move
         uniform vec4 planet_pole[4];
-        uniform vec2 planet_drowns[4];     // x how much of the sky around it its light drowns, y how far (1 = most of the view)
+        uniform vec3 planet_drowns[4];     // x how much of the sky around it its light drowns, y how far (1 = most of the view), z its radii in a world unit
+        uniform float planet_roam = 0.0;   // how far from the middle of the sector the camera shifts them; 0 = not at all
         uniform vec4 planet_storm[12];     // three per planet: direction from its middle, w angular radius (0 = none)
         uniform int ring_planet = -1;      // the one the viewer is so close to that its rings reach all around
         uniform vec4 ring_light;           // their color in full sunlight; w where they begin, in planet radii
@@ -466,6 +467,23 @@ public static class PlanetShaders
         RingOut
         + """
 
+            // From the camera to a planet's middle, in its radii: it shifts as the camera crosses the sector.
+            vec3 planet_here(int i) {
+            	vec3 to = planet_fwd[i].xyz * planet_up[i].w;
+            	if (planet_roam <= 0.0) return to;
+            	return to - sky_eye * (min(1.0, planet_roam / max(length(sky_eye), 1e-3)) * planet_drowns[i].z);
+            }
+            // Its picture was painted from the middle of the sector. Where in that view to look for what the camera sees at `dir`.
+            float half_size(float far) { return 1.0 / (far + sqrt(max(far * far - 1.0, 0.0))); }
+            vec3 as_painted(int i, vec3 dir) {
+            	if (planet_roam <= 0.0) return dir;
+            	vec3 to = planet_here(i);
+            	float far = length(to);
+            	vec3 f = to / far, r = normalize(cross(f, planet_up[i].xyz)), u = cross(r, f);
+            	vec2 s = vec2(dot(dir, r), dot(dir, u)) / max(1.0 + dot(dir, f), 1e-4) * half_size(planet_up[i].w) / half_size(far);
+            	float m = dot(s, s);
+            	return (2.0 * (s.x * planet_right[i].xyz + s.y * planet_up[i].xyz) + (1.0 - m) * planet_fwd[i].xyz) / (1.0 + m);
+            }
             vec2 planet_place(int i, vec3 dir) {
             	vec2 s = vec2(dot(dir, planet_right[i].xyz), dot(dir, planet_up[i].xyz)) / (1.0 + dot(dir, planet_fwd[i].xyz));
             	s /= planet_right[i].w;
@@ -510,8 +528,9 @@ public static class PlanetShaders
             float beside_planets(vec3 dir) {
             	float left = 1.0;
             	for (int i = 0; i < planet_n; i++) {
-            		float size = asin(1.0 / planet_up[i].w);
-            		float away = acos(clamp(dot(dir, planet_fwd[i].xyz), -1.0, 1.0)) - size;
+            		vec3 to = planet_here(i);
+            		float far = length(to);
+            		float away = acos(clamp(dot(dir, to) / far, -1.0, 1.0)) - asin(min(1.0 / far, 1.0));
             		left *= 1.0 - planet_drowns[i].x * planet_fade * (1.0 - smoothstep(0.4, 1.7, away / planet_drowns[i].y));
             	}
             	return left;
@@ -524,8 +543,9 @@ public static class PlanetShaders
             	vec3 pole = planet_pole[i].xyz, middle = planet_fwd[i].xyz * planet_up[i].w;
             	vec3 eye = (ring_eye.w > 0.0 ? sky_eye * ring_eye.w : ring_eye.xyz) - middle;
             	// Nothing where the planet's picture will cover it; what hangs in front of the planet is too thin to see.
-            	float along = dot(middle, dir);
-            	if (along > 0.0 && along * along - dot(middle, middle) + 1.0 > 0.04) return vec4(0.0);
+            	vec3 here = planet_here(i);
+            	float along = dot(here, dir);
+            	if (along > 0.0 && along * along - dot(here, here) + 1.0 > 0.04) return vec4(0.0);
             	// Up to where the line of sight leaves the cloud.
             	float up = dot(eye, pole), rise = dot(dir, pole);
             	float end = (RING_THICK * 1.5 - up * sign(rise)) / max(abs(rise), 1e-3);
@@ -563,9 +583,10 @@ public static class PlanetShaders
             vec3 with_planets(vec3 color, vec3 dir, vec3 sun, float gain, vec4 haze) {
             	for (int i = 0; i < planet_n; i++) {
             		if (i == ring_planet) color = color * (1.0 - haze.a) + haze.rgb * gain;
-            		vec2 at = planet_place(i, dir);
-            		if (dot(dir, planet_fwd[i].xyz) > 0.0 && all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)))) {
-            			vec4 p = (planet_fwd[i].w > 0.0 ? planet_stir(i, dir, at) : planet_read(i, at)) * planet_fade;
+            		vec3 seen = as_painted(i, dir);
+            		vec2 at = planet_place(i, seen);
+            		if (dot(seen, planet_fwd[i].xyz) > 0.0 && all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)))) {
+            			vec4 p = (planet_fwd[i].w > 0.0 ? planet_stir(i, seen, at) : planet_read(i, at)) * planet_fade;
             			color = color * (1.0 - p.a) + p.rgb * gain;
             		}
             	}
