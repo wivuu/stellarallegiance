@@ -59,7 +59,7 @@ public partial class UiShowcase : Control
 
     // `--ui-shot[=path]` renders one frame and saves a PNG, for screenshot verification.
     // `--ui-scroll=<px>` scrolls the gallery down first so below-the-fold sections land in shot.
-    // `--ui-open=settings|controls|escape|password|password-error|signin|account|browser|connect|sky0` opens that modal before the shot
+    // `--ui-open=settings|controls|escape|escape-settings|password|password-error|signin|account|browser|connect|sky0` opens that modal before the shot
     // (dialog verification). `--ui-shot-delay=<sec>` waits longer with it.
     private void MaybeCaptureAndQuit()
     {
@@ -100,6 +100,11 @@ public partial class UiShowcase : Control
                 SettingsDialog.Open(this, SettingsDialog.Page.Chat);
             else if (openModal == "escape")
                 EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+            else if (openModal == "escape-settings")
+            {
+                EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+                SettingsDialog.Open(this); // must cover the menu
+            }
             else if (openModal == "password")
                 PasswordDialog.Open(this, "Iron Veil Bastion", _ => { });
             else if (openModal == "password-error")

@@ -25,6 +25,9 @@ public static class ModalHost
         return layer;
     }
 
+    // Whether this one stands on the shared layer. What does must keep ZIndex 0, or it covers the dialogs opened over it.
+    public static bool Holds(Node modal) => modal.GetParent() is CanvasLayer { Name: var name } && name == "ModalLayer";
+
     // Whether some dialog has the screen, so the one behind it must leave the keys alone.
     public static bool AnyOpen(Node context) =>
         SidePanel.Shown
