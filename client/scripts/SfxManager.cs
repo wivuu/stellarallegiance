@@ -164,7 +164,8 @@ public partial class SfxManager : Node
     private readonly ConcurrentQueue<(SfxId Id, AudioStream Stream)> _decoded = new();
     private int _decoding;
 
-    private const int Pool3DSize = 24;
+    private const int Pool3DSize = 48;
+    private const int GunPlayers = 16; // the first of them, for guns and what they hit; the rest never plays those
     private const int PoolUiSize = 6;
     private const int PoolCockpitSize = 4;
     private const string AssetDir = "res://assets/audio/";
@@ -174,7 +175,21 @@ public partial class SfxManager : Node
     private readonly List<AudioStreamPlayer> _poolUi = new();
     private readonly List<AudioStreamPlayer> _poolCockpit = new();
     private AudioStreamPlayer _ambient = null!;
-    private int _next3D;
+
+    // For FrameProbe: positional sounds started, those that cut off one still playing, and how many of the cut ones
+    // were explosions or missile launches in their first second (the rest is a quiet tail). Only counted while it runs.
+    public static int Started { get; private set; }
+    public static int CutOff { get; private set; }
+    public static int CutOffBig { get; private set; }
+
+    // What each positional player is busy with. Loudness is in dB, as it was heard when it started.
+    private readonly (SfxId Id, ulong StartedMs, float Loudness)[] _playing3D = new (SfxId, ulong, float)[Pool3DSize];
+
+    // World sounds: full volume up to WorldUnit, then fading with the distance. Guns and what they hit fade twice as
+    // fast and are not played at all beyond GunRange: there are hundreds a second in a big fight.
+    private const float WorldUnit = 60f;
+    private const float WorldRange = 2200f;
+    private const float GunRange = 700f;
     private int _nextUi;
     private int _nextCockpit;
 
@@ -205,8 +220,8 @@ public partial class SfxManager : Node
                 Bus = "SFX",
                 // World units are large here (ships range over hundreds of units), so
                 // stretch the distance model accordingly. Placeholder values — tune later.
-                UnitSize = 60f,
-                MaxDistance = 2200f,
+                UnitSize = WorldUnit,
+                MaxDistance = WorldRange,
                 AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance,
             };
             AddChild(p);
@@ -314,13 +329,68 @@ public partial class SfxManager : Node
     {
         if (!_streams.TryGetValue(id, out var stream))
             return;
-        var p = _pool3D[_next3D];
-        _next3D = (_next3D + 1) % _pool3D.Count;
+        bool gun = IsGunfire(id);
+        float distance = GetViewport().GetCamera3D() is { } ear ? ear.GlobalPosition.DistanceTo(worldPos) : 0f;
+        if (gun && distance > GunRange)
+            return;
+        float loudness = volumeDb - (gun ? 40f : 20f) * Mathf.Log(Mathf.Max(distance / WorldUnit, 1f)) / Mathf.Log(10f);
+        int pick = PickPlayer(id, gun, loudness);
+        if (pick < 0)
+            return;
+        var p = _pool3D[pick];
+        if (FrameProbe.Enabled)
+            Count(p, _playing3D[pick]);
+        _playing3D[pick] = (id, Time.GetTicksMsec(), loudness);
         p.Stream = stream;
+        p.AttenuationModel = gun
+            ? AudioStreamPlayer3D.AttenuationModelEnum.InverseSquareDistance
+            : AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance;
+        p.MaxDistance = gun ? GunRange : WorldRange;
         p.GlobalPosition = worldPos;
         p.PitchScale = pitch;
         p.VolumeDb = volumeDb;
         p.Play();
+    }
+
+    private static bool IsGunfire(SfxId id) => id is SfxId.WeaponFire or SfxId.Impact or SfxId.ShieldImpact;
+
+    // A free player of its kind, else the one that is quietest by now. A second blast at practically the same moment
+    // is heard as one with the first, so the louder of the two plays. -1 = drowned out.
+    private int PickPlayer(SfxId id, bool gun, float loudness)
+    {
+        const ulong sameMomentMs = 80;
+        const float fadePerSecond = 12f; // dB
+        ulong now = Time.GetTicksMsec();
+        int free = -1,
+            quietest = -1;
+        float level = float.MaxValue;
+        for (int i = gun ? 0 : GunPlayers; i < (gun ? GunPlayers : Pool3DSize); i++)
+        {
+            if (!_pool3D[i].Playing)
+            {
+                free = i;
+                continue;
+            }
+            var (playing, startedMs, heard) = _playing3D[i];
+            if (!gun && playing == id && now - startedMs < sameMomentMs)
+                return loudness > heard ? i : -1;
+            heard -= (now - startedMs) / 1000f * fadePerSecond;
+            if (heard < level)
+                (quietest, level) = (i, heard);
+        }
+        if (free >= 0)
+            return free;
+        return loudness >= level ? quietest : -1;
+    }
+
+    private static void Count(AudioStreamPlayer3D player, (SfxId Id, ulong StartedMs, float Loudness) before)
+    {
+        Started++;
+        if (!player.Playing)
+            return;
+        CutOff++;
+        if (before.Id is SfxId.Explosion or SfxId.MissileLaunch && Time.GetTicksMsec() - before.StartedMs < 1000)
+            CutOffBig++;
     }
 
     // Non-positional interface sound.
