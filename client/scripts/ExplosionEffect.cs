@@ -19,6 +19,9 @@ public partial class ExplosionEffect : Node3D
     private const double Life = 3.6; // the last debris has shrunk away by then
     private const float GasDrag = 1.1f; // how fast smoke and sparks lose the inherited velocity, per second
 
+    // Explosions on screen or off, for FrameProbe.
+    public static int LiveCount { get; private set; }
+
     private float _radius;
     private float _pieces; // of wreckage; a warhead's only show as burning streamers
     private bool _warhead;
@@ -66,6 +69,10 @@ public partial class ExplosionEffect : Node3D
         };
 
     internal static void WarmShaders() => ExplosionLayers.Warm();
+
+    public override void _EnterTree() => LiveCount++;
+
+    public override void _ExitTree() => LiveCount--;
 
     public override void _Ready()
     {

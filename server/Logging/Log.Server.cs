@@ -90,4 +90,26 @@ internal static partial class Log
         int gen1Count,
         int gen2Count
     );
+
+    // TickStats: five seconds of ticks (--tick-stats, or a stress run).
+    [LoggerMessage(
+        EventId = 1012,
+        Level = LogLevel.Information,
+        Message = "[tick-stats] ticks={Ticks} step_p50={StepP50:F2} step_p99={StepP99:F2} send_p50={SendP50:F2} send_p99={SendP99:F2} "
+            + "p99={P99:F2} max={Max:F2} late={Late} gc_ms={GcMs:F1} ships={Ships} clients={Clients}"
+    )]
+    public static partial void TickStats(
+        ILogger logger,
+        int ticks,
+        double stepP50,
+        double stepP99,
+        double sendP50,
+        double sendP99,
+        double p99,
+        double max,
+        int late,
+        double gcMs,
+        int ships,
+        int clients
+    );
 }

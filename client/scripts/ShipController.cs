@@ -375,6 +375,7 @@ public partial class ShipController : Node
     private double _hangarDemoElapsed; // failsafe clock — quit if the demo never completes
     private double _hangarDemoLimit = 90; // --crew-demo waits on a SECOND client, so it gets longer
     private bool _selfTestDone; // autofly fires one divergence injection
+    private bool _stressCam; // --stress-cam: hang still and watch the crowd (StressCam)
     private bool _combatTest; // --combat-test: fly straight + fire (head-on damage check)
     private bool _warpTest; // --warp-test: mine-drop run, then manual-steer into the sector's aleph (warp smoke)
     private bool _ramTest; // --ram-test: autofly chases + rams the nearest remote ship (ram-prediction measurement harness)
@@ -465,6 +466,10 @@ public partial class ShipController : Node
                 _autoFly = true;
                 _combatTest = true;
             }
+            if (a == "--stress-cam")
+                _autoFly = _stressCam = true;
+            if (a == "--stress-map")
+                StressCam.OpenMap = true;
             if (a == "--warp-test")
             {
                 _autoFly = true;
@@ -601,6 +606,8 @@ public partial class ShipController : Node
             Engine.MaxFps = 60;
             _spawnRequest = autoClass; // autofly flies Scout, or Fighter with --fighter
         }
+        if (_stressCam)
+            StressCam.Enable();
         if (_hangarDemo)
             Engine.MaxFps = 60;
     }
@@ -1498,6 +1505,8 @@ public partial class ShipController : Node
         // Combat test: spawn facing the sector center (server-side), so flying
         // straight ahead + firing sends two opposing clients head-on for a
         // deterministic hit/damage/death check.
+        if (_stressCam)
+            return default;
         if (_combatTest)
             return new ShipInputState { Thrust = 1f, Firing = true };
         if (_throttleTest)

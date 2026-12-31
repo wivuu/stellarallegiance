@@ -423,6 +423,12 @@ public partial class CameraRig : Camera3D
             return;
         }
 
+        if (StressCam.Enabled && StressCam.Pose(_world, delta, out var stressPose))
+        {
+            GlobalTransform = stressPose;
+            return;
+        }
+
         // A fresh ship node (spawn / respawn / pod-eject): re-resolve its cockpit eye point and snap
         // straight to the preferred mode with no dolly — you spawn already framed, you don't watch a
         // transition play out on birth.

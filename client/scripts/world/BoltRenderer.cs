@@ -49,6 +49,7 @@ public sealed class BoltRenderer
     // Every live bolt, all client-synthesized. Culled on TTL expiry (CullTick) or on visually striking a
     // ship (CheckBoltImpacts).
     private readonly List<ProjectileView> _bolts = new();
+    public int LiveCount => _bolts.Count;
 
     // Beams other ships fired, waiting until their ship is drawn where it was when it fired: remote hulls are
     // drawn a little in the past, and a beam that stays in view would otherwise start beside its gun and miss

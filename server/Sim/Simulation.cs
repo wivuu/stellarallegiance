@@ -371,6 +371,9 @@ public sealed partial class Simulation
         // = role/form). A player pod carries IsPig=false; MakePod carries the dead ship's IsPig over.
         public bool IsPig;
 
+        // One of a performance run's scripted ships (Simulation.Stress.cs).
+        public bool IsStress;
+
         // The ship's mutually-exclusive ROLE (combat hull / ejected pod / ore miner / constructor).
         // Replaces the old IsPod/IsMiner bools — Kind == ShipKind.Pod is an ejected pod (slow, unarmed,
         // flown by its owner or auto-flown home by PodThink), Kind == ShipKind.Miner is an AI ore
@@ -1008,6 +1011,7 @@ public sealed partial class Simulation
             // Ships spawn only into a live match. The hub already refuses a MsgSpawn outside Active;
             // this also stops a join or respawn queued just before the latch landing in the Ended hold.
             ProcessRespawns(tick);
+            StressStep(tick); // performance runs only (Simulation.Stress.cs)
             AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
@@ -2390,6 +2394,8 @@ public sealed partial class Simulation
     // pods) replay their exact-tick / held stick state (auth == client prediction).
     private ShipInputState InputFor(ShipSim s, uint tick)
     {
+        if (s.IsStress)
+            return StressInput(s, tick);
         if (s.IsPig && s.IsPod)
             return PodThink(s, tick);
         if (s.IsPig)
@@ -3092,6 +3098,13 @@ public sealed partial class Simulation
     private void ResolveDeath(ShipSim s, uint tick)
     {
         s.ApEngaged = false; // autopilot never survives the ship it was flying
+        if (s.IsStress)
+        {
+            if (Stress!.Ordnance)
+                DropSalvage(s, tick);
+            _toRemove.Add(s); // no pod
+            return;
+        }
         ScoreDeath(s, tick); // one scoring seam for every death form (Simulation.Scoring.cs)
         // Wreck salvage: scatter what the hull still carried BEFORE the kind dispatch, so the escape
         // pod MakePod builds from this same wreck inherits nothing. Combat hulls only (a pod/miner/

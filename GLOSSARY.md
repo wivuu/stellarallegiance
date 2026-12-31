@@ -2364,6 +2364,15 @@ Opt-in recording of every client frame: where its time went (script / tweens and
 - **Related:** [[Warm-Up (`RenderWarmup` / `MethodWarmup`)]]
 - **Notes:** Put the flags BEFORE `--` and set `SA_DISPLAY_PREFS=1`, or the run measures without the default anti-aliasing. A second run is always "warm"; a true first-session run needs an empty Metal/driver cache.
 
+### Stress Run (`--stress`, `--tick-stats`, `--stress-cam`)
+A scripted load for performance runs: the server puts a crowd of ships and stations in the first sector and makes them fly, shoot and die on a schedule (`--stress "ships=100,fire=1,kill=10@4"`), and the client looks at the middle of it. The ships never run dry and only die when told to, so two runs compare. `[tick-stats]` lines give the server's tick times.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `.claude/skills/stress-test/` — the runner (`stress.py`), the scenarios and the catalog of performance problems
+  - `server/Sim/StressPlan.cs`, `server/Sim/Simulation.Stress.cs`, `server/TickStats.cs` — the load and the server's numbers
+  - `client/scripts/StressCam.cs` — the camera
+- **Related:** [[Frame Probe (`--frame-probe`)]]
+
 ### Content Validator
 Ensures YAML content compiles consistently: no missing references, type safety.
 - **Frequency:** Common

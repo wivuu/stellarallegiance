@@ -59,6 +59,7 @@ public sealed class BaseRenderer
     }
 
     private readonly Dictionary<ulong, Node3D> _nodes = new();
+    public IReadOnlyDictionary<ulong, Node3D> Nodes => _nodes;
 
     // Base id -> its authored hull and that hull's ray-caster, for the destruction. Absent for a base that
     // fell back to the procedural sphere.
