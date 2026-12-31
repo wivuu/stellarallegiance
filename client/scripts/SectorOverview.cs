@@ -1286,7 +1286,7 @@ public partial class SectorOverview : Node3D
     // teammate kind-4 sector order. Implemented as a cross-sector waypoint at the target
     // sector's centre: every sector is origin-centred, so the sector-local destination is
     // Vector3.Zero. The existing kind-3 waypoint autopilot multi-hops gate-by-gate to that sector
-    // (Simulation.AutopilotStep.CrossSector → World.NextGateTo) and TryWarp carries the transit,
+    // (Simulation.AutopilotStep.CrossSector → RoutesFor) and TryWarp carries the transit,
     // then it arrives at the centre and disengages — no new autopilot/protocol kind required.
     //
     // A sector with a ripcord receiver the ship can jump to is ripcorded to instead.

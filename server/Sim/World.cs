@@ -397,13 +397,8 @@ public sealed class World
     private readonly Dictionary<uint, Dictionary<(int, int, int), List<Rock>>> _rockGrid = new();
     private static readonly Dictionary<(int, int, int), List<Rock>> NoGrid = new();
 
-    // Precomputed all-pairs sector routing: (fromSector, toSector) -> the gate to leave fromSector by
-    // as the next hop of a shortest route toward toSector. Built once at construction from Alephs
-    // (BuildSectorRouting); NextGateTo is an O(1) read into it.
-    private readonly Dictionary<(uint from, uint to), Gate> _nextHop = new();
-
-    // Hop distances backing _nextHop (same BFS). Absent = unreachable; (S, S) is not stored (0 hops).
-    private readonly Dictionary<(uint from, uint to), int> _hops = new();
+    // All-pairs sector routing over all of Alephs, built once at construction.
+    public SectorRoutes Routes { get; }
 
     public static int CellOf(float v) => (int)MathF.Floor(v / GridCell);
 
@@ -458,7 +453,7 @@ public sealed class World
         // sectors, not just through a single direct gate). The graph is tiny (~2-10 nodes); deterministic
         // (lowest gate Id breaks equal-hop ties, no Random, no dictionary-order dependence) so it is safe
         // to consult from the 30Hz sim step.
-        BuildSectorRouting();
+        Routes = new SectorRoutes(Alephs);
     }
 
     // ---- Sectors: geometry is entirely data-driven. Radius = explicit override, else the single
@@ -1031,103 +1026,11 @@ public sealed class World
         return true;
     }
 
-    // Build the all-pairs next-hop table over the aleph gate graph. For every ordered sector pair (S, D)
-    // reachable through gates, record the one gate to leave S by on a shortest-hop route to D. BFS gives
-    // the hop distances; among S's outgoing gates that step one hop closer to D the LOWEST gate Id wins.
-    // Fully deterministic: node/gate lists are sorted by id, so the result never depends on Dictionary or
-    // Alephs iteration order, and there is no Random anywhere (routing runs inside the deterministic sim).
-    private void BuildSectorRouting()
-    {
-        // Adjacency: outgoing gates per sector, each list sorted by gate Id (the equal-hop tie-break).
-        var gatesFrom = new Dictionary<uint, List<Gate>>();
-        var nodes = new HashSet<uint>();
-        foreach (var s in Sectors)
-            nodes.Add(s.Id);
-        foreach (var g in Alephs)
-        {
-            nodes.Add(g.SectorId);
-            nodes.Add(g.DestSectorId);
-            if (!gatesFrom.TryGetValue(g.SectorId, out var list))
-                gatesFrom[g.SectorId] = list = new List<Gate>();
-            list.Add(g);
-        }
-        foreach (var list in gatesFrom.Values)
-            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+    // Shortest routes over EVERY gate of the map, whoever has found it. Anything that flies or ranks for a team
+    // asks Simulation.RoutesFor(team) instead: under fog, a team's ships only know the gates it has found.
+    public Gate? NextGateTo(uint fromSector, uint toSector) => Routes.NextGateTo(fromSector, toSector);
 
-        // Hop distance from every source to every reachable sector (unweighted BFS on the gate graph).
-        var sorted = new List<uint>(nodes);
-        sorted.Sort();
-        var dist = new Dictionary<uint, Dictionary<uint, int>>();
-        foreach (var src in sorted)
-        {
-            var d = new Dictionary<uint, int> { [src] = 0 };
-            var queue = new Queue<uint>();
-            queue.Enqueue(src);
-            while (queue.Count > 0)
-            {
-                uint cur = queue.Dequeue();
-                if (!gatesFrom.TryGetValue(cur, out var outs))
-                    continue;
-                foreach (var g in outs)
-                    if (!d.ContainsKey(g.DestSectorId))
-                    {
-                        d[g.DestSectorId] = d[cur] + 1;
-                        queue.Enqueue(g.DestSectorId);
-                    }
-            }
-            dist[src] = d;
-        }
-
-        // Keep the hop distances too (SectorHops) — consumers rank cross-sector candidates ("nearest
-        // rock/base by route") without re-walking the gate graph.
-        foreach (var src in sorted)
-        foreach (var (dst, hops) in dist[src])
-            if (dst != src)
-                _hops[(src, dst)] = hops;
-
-        // Next hop: for each (S, D), the lowest-Id outgoing gate of S whose destination sits one hop
-        // closer to D than S is. `outs` is Id-sorted, so the first match is the lowest-Id gate.
-        foreach (var src in sorted)
-        {
-            if (!gatesFrom.TryGetValue(src, out var outs))
-                continue;
-            var dSrc = dist[src];
-            foreach (var dst in sorted)
-            {
-                if (dst == src || !dSrc.TryGetValue(dst, out int need))
-                    continue; // self, or unreachable from src
-                foreach (var g in outs)
-                    if (
-                        dist.TryGetValue(g.DestSectorId, out var dMid)
-                        && dMid.TryGetValue(dst, out int viaHop)
-                        && viaHop == need - 1
-                    )
-                    {
-                        _nextHop[(src, dst)] = g;
-                        break;
-                    }
-            }
-        }
-    }
-
-    // The gate to take FROM `fromSector` as the next hop of a shortest route toward `toSector`, or null
-    // when they are the same sector or `toSector` is unreachable through gates. Precomputed all-pairs
-    // (BuildSectorRouting) → O(1), safe to call from the deterministic sim step.
-    public Gate? NextGateTo(uint fromSector, uint toSector)
-    {
-        if (fromSector == toSector)
-            return null;
-        return _nextHop.TryGetValue((fromSector, toSector), out var g) ? g : null;
-    }
-
-    // Shortest gate count from one sector to another: 0 = same sector, -1 = unreachable. Same BFS
-    // that feeds NextGateTo, precomputed → O(1) from the sim step.
-    public int SectorHops(uint fromSector, uint toSector)
-    {
-        if (fromSector == toSector)
-            return 0;
-        return _hops.TryGetValue((fromSector, toSector), out int h) ? h : -1;
-    }
+    public int SectorHops(uint fromSector, uint toSector) => Routes.Hops(fromSector, toSector);
 
     // (Re)seed every team's economy from the faction snapshot: reset Credits to the starting grant,
     // Score to 0, and re-clone the faction's base tech/capability sets into fresh per-team owned sets

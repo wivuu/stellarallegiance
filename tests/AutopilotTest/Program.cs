@@ -46,6 +46,8 @@
 //      7a. The edge of the biggest rock allowed is solid.
 //   8. Determinism: the same waypoint scenario twice → bit-identical final position.
 //   9. Target-loss: engaged on an enemy ship, then kill it → disengages.
+//   10. Multi-hop: a waypoint two sectors away → through both gates.
+//   11. Fog: only links the team knows are used; no known route → disengages and says so.
 
 using System.Linq;
 using SimServer.Content;
@@ -1072,6 +1074,125 @@ foreach (bool biggest in new[] { false, true })
         !ship.ApEngaged && ship.SectorId == 30,
         "multi-hop: after both transits the ship arrived at the cross-sector waypoint and disengaged",
         $"multi-hop: did not arrive/disengage in C (engaged {ship.ApEngaged}, sector {ship.SectorId})"
+    );
+}
+
+// ---- 11. Fog: autopilot only uses links the team knows (issue #185) --------------------------------
+// A triangle: A(10)-B(20)-C(30) plus a direct A-C link. Until the team finds the direct link, the way from A to C is
+// through B, and heading anywhere else would give the hidden gate away.
+{
+    var content = ContentLoader.Load(stockPath, worldPath);
+    var cfg = content.World;
+    cfg.Sectors = new List<WorldSectorConfig>
+    {
+        new()
+        {
+            Id = 10,
+            Asteroids = AsteroidKind.None,
+            Garrison = new SectorGarrison { Team = 0 },
+        },
+        new() { Id = 20, Asteroids = AsteroidKind.None },
+        new()
+        {
+            Id = 30,
+            Asteroids = AsteroidKind.None,
+            Garrison = new SectorGarrison { Team = 1 },
+        },
+    };
+    cfg.Links = new List<SectorLink> { new(10, 20), new(20, 30), new(10, 30) };
+    cfg.AlephRadarSignature = 0.2f; // or the garrison's own radar would find every gate in A
+    var sim = new Simulation(new World(seed: 11, cfg, content.Bases[0].MaxHealth, content.Start, content.Ships), content);
+    sim.PigsEnabled = false;
+    sim.MinersEnabled = false;
+    sim.ShieldsEnabled = false;
+    sim.FogEnabled = true;
+    sim.VisionSynchronous = true;
+    sim.StartMatch();
+
+    World.Gate GateOf(uint from, uint to) => sim.World.Alephs.First(g => g.SectorId == from && g.DestSectorId == to);
+    var direct = GateOf(10, 30);
+    var directBack = GateOf(30, 10);
+    var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout);
+    var vision = sim.VisionFor(0)!;
+
+    // Hold the ship 150 units in front of a gate until radar has found it.
+    void Find(World.Gate g)
+    {
+        for (int i = 0; i < 60; i++)
+        {
+            PlaceAt(ship, g.SectorId, g.Pos * ((g.Pos.Length() - 150f) / g.Pos.Length()));
+            sim.Step();
+        }
+    }
+
+    // Engage in A, well short of its gates; returns the sectors flown through.
+    List<uint> FlyToC()
+    {
+        PlaceAt(ship, 10, GateOf(10, 20).Pos * 0.5f);
+        sim.EnqueueSetAutopilot(1, mode: 1, kind: 3, id: 0, sector: 30, pos: new Vec3(0f, 0f, 0f));
+        sim.Step();
+        var sectors = new List<uint> { ship.SectorId };
+        for (int i = 0; i < 8000 && ship.ApEngaged; i++)
+        {
+            sim.Step();
+            if (sectors[^1] != ship.SectorId)
+                sectors.Add(ship.SectorId);
+        }
+        return sectors;
+    }
+
+    // Nothing known yet: no route, so it lets go at once and says why.
+    PlaceAt(ship, 10, GateOf(10, 20).Pos * 0.5f);
+    sim.EnqueueSetAutopilot(1, mode: 1, kind: 3, id: 0, sector: 30, pos: new Vec3(0f, 0f, 0f));
+    sim.Step();
+    Check(
+        vision.KnownGates.Count == 0
+            && !ship.ApEngaged
+            && ship.State.Vel.Length() < 0.01f
+            && sim.Events.PilotNotices.Any(n => n.ClientId == 1 && n.Text.Contains("no known route")),
+        "fog: with no known route autopilot disengages and tells the pilot",
+        $"fog: no known route — known {vision.KnownGates.Count}, engaged {ship.ApEngaged}, notices {sim.Events.PilotNotices.Count}"
+    );
+
+    Find(GateOf(10, 20));
+    Find(GateOf(20, 30));
+    bool hidden = !vision.KnownGates.Contains(direct.Id) && !vision.KnownGates.Contains(directBack.Id);
+    var way = FlyToC();
+    Check(
+        hidden && way.SequenceEqual(new uint[] { 10, 20, 30 }),
+        "fog: with the direct A-C link hidden, autopilot goes through B",
+        $"fog: hidden link — was hidden {hidden}, flew {string.Join("-", way)}"
+    );
+
+    Find(direct);
+    way = FlyToC();
+    Check(
+        vision.DiscoveredAlephs.Contains(direct.Id) && way.SequenceEqual(new uint[] { 10, 30 }),
+        "fog: once the direct link is found, autopilot takes it",
+        $"fog: found link — flew {string.Join("-", way)}"
+    );
+
+    // A new match forgets it all. Flying through a gate nobody had found makes both its ends known that same tick.
+    sim.ReturnToLobby();
+    sim.StartMatch();
+    Check(
+        sim.VisionFor(0)!.KnownGates.Count == 0 && sim.RoutesFor(0).NextGateTo(10, 30) is null,
+        "fog: a new match starts with no known links",
+        "fog: known links survived into the next match"
+    );
+    ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout);
+    direct = GateOf(10, 30);
+    PlaceAt(ship, 10, direct.Pos);
+    ship.State.Vel = NormalizeOr(direct.Pos, new Vec3(1f, 0f, 0f)) * 50f;
+    for (int i = 0; i < 10 && ship.SectorId == 10; i++)
+        sim.Step();
+    Check(
+        ship.SectorId == 30
+            && sim.RoutesFor(0).NextGateTo(30, 10) is World.Gate back
+            && back.Id == GateOf(30, 10).Id
+            && sim.RoutesFor(1).NextGateTo(30, 10) is null,
+        "fog: a ship that flew through an unknown gate can route back, and only its own team can",
+        $"fog: way back — sector {ship.SectorId}, gate {sim.RoutesFor(0).NextGateTo(30, 10)}, enemy {sim.RoutesFor(1).NextGateTo(30, 10)}"
     );
 }
 

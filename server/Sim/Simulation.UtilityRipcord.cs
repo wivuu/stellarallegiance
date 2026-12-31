@@ -47,7 +47,7 @@ public sealed partial class Simulation
         return true;
 
         // Gates between a sector and the destination. No route is further than any.
-        int GatesTo(uint sector) => World.SectorHops(sector, destSector) is >= 0 and int n ? n : int.MaxValue;
+        int GatesTo(uint sector) => RoutesFor(s.Team).Hops(sector, destSector) is >= 0 and int n ? n : int.MaxValue;
     }
 
     // After a miner's or constructor's brain has flown this tick: a countdown it didn't ask for again is one it has no

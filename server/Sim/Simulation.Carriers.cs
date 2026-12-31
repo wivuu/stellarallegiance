@@ -385,7 +385,7 @@ public sealed partial class Simulation
         {
             if (TryDroneRipcord(s, sector, tick))
                 return RipcordInput(s, tick);
-            return World.NextGateTo(s.SectorId, sector) is World.Gate gate
+            return RoutesFor(s.Team).NextGateTo(s.SectorId, sector) is World.Gate gate
                 ? AutoSteer.SteerToPoint(s.State.Pos, s.State.Rot, gate.Pos, PigTurnGain, 1f, Avoid)
                 : default;
         }

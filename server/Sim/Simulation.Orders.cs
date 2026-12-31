@@ -669,7 +669,7 @@ public sealed partial class Simulation
     // the caller completes the order.
     private PigPlan? OrderGatePlan(in PigContext ctx, uint destSector)
     {
-        if (World.NextGateTo(ctx.Me.SectorId, destSector) is not World.Gate gate)
+        if (RoutesFor(ctx.Me.Team).NextGateTo(ctx.Me.SectorId, destSector) is not World.Gate gate)
             return null;
         if (ctx.Slot is PigSlot sl)
         {

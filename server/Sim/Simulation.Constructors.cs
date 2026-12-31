@@ -859,7 +859,7 @@ public sealed partial class Simulation
                 return false;
             if (UtilityRipcord(s, destSector, tick, out input))
                 return true;
-            if (World.NextGateTo(s.SectorId, destSector) is World.Gate gate)
+            if (RoutesFor(s.Team).NextGateTo(s.SectorId, destSector) is World.Gate gate)
                 input = AlignGated(AutoSteer.SteerToPoint(myPos, myRot, gate.Pos, PigTurnGain, 1f, Avoid), gate.Pos);
             return true;
         }
