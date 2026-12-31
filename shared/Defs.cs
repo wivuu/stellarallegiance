@@ -1659,8 +1659,13 @@ namespace StellarAllegiance.Shared
     public sealed class WorldMiningTuning
     {
         public int MaxMinersPerTeam = 4; // cap on live AI miners a team may field at once
-        public float HarvestRatePerSecond = 40f; // ore units a miner pulls from a rock per second
-        public float CreditsPerOreUnit = 0.5f; // team credits granted per ore unit offloaded at base
+        public float HarvestRatePerSecond = 1f; // ore units a miner pulls from a rock per second
+        public float CreditsPerOreUnit = 80f; // team credits granted per ore unit offloaded at base
+
+        // He3 on the map for every team it seats, shared out over the He3 rocks in proportion to the band
+        // below. 0 = no total: the band is then each rock's ore as it stands.
+        public float OrePerTeam = 1400f;
+        public float OreRegrowthPerMinute = 0.01f; // part of a rock's MISSING ore that grows back each minute
         public float OffloadDelaySeconds = 5f; // dwell after an offload before the miner relaunches
 
         // Per-He3-rock ore capacity BAND. A rock's capacity scales with its size: the volume fraction
@@ -1669,8 +1674,9 @@ namespace StellarAllegiance.Shared
         // CLAMPED hard back into [min, max] — so a tiny rock can never fall below the floor nor a giant
         // exceed the ceiling. A map or sector may override either bound (map-level ore-capacity-min/max
         // replace these defaults; a sector's own values win over the map).
-        public float OreCapacityMin = 8000f;
-        public float OreCapacityMax = 22000f;
+        // With OrePerTeam set, these are shares of that total, not ore.
+        public float OreCapacityMin = 80f;
+        public float OreCapacityMax = 220f;
 
         // As a rock is mined its radius shrinks toward this fraction of its spawn radius (never below,
         // never vanishing); the CurrentRadius shrink is volume-proportional (see World.SetOreRemaining).

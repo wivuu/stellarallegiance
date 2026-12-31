@@ -251,19 +251,23 @@ seeding:
   special-edge-margin: 200    # keep a special rock's (oversized) surface ≥ this far inside the sector edge (0 = off)
 
 # Mining + ore economy: how the AI miner economy is tuned and how much ore a He3 rock holds (which
-# rocks BECOME He3/special is decided by the rock-class knobs under `seeding:`). Per-rock He3
-# capacity scales with the rock's SIZE and is CLAMPED into [ore-capacity-min, ore-capacity-max]:
-# a min-size rock sits at the floor, a max-size one at the ceiling, ore-richness-mult scales within
-# the band, and the clamp guarantees the bounds (so a tiny rock never drops below the floor). A map
-# may raise/lower the band map-wide or per-sector (map/sector ore-capacity-min/max). All server-side
-# only (never streamed) — the client only sees the results.
+# rocks BECOME He3/special is decided by the rock-class knobs under `seeding:`). The harvest rate, the
+# credits, the ore per team and the regrowth are ac_20.igc's constants, in its units; the hold is on the
+# miner hulls (hulls.yaml ore-capacity).
+# A map holds ore-per-team × its number of teams, shared out over its He3 rocks, so a map with many rocks
+# has leaner ones. The shares follow the rock's SIZE: a min-size rock counts for ore-capacity-min, a max-size
+# one for ore-capacity-max, ore-richness-mult scales within that band, and a map or sector may set its own
+# band. With ore-per-team 0 the band is the ore itself. All server-side only (never streamed) — the client
+# only sees the results.
 mining:
   max-miners-per-team: 4        # cap on live AI miners a team may field at once
-  harvest-rate-per-second: 40   # ore units a miner pulls from a rock per second
-  credits-per-ore-unit: 1     # team credits granted per ore unit offloaded at base
+  harvest-rate-per-second: 1    # ore units a miner pulls from a rock per second
+  credits-per-ore-unit: 80      # team credits granted per ore unit offloaded at base (IGC ValueHe3)
+  ore-per-team: 1400            # He3 on the map for every team it seats (IGC AmountHe3); 0 = no total
+  ore-regrowth-per-minute: 0.01 # part of what is missing from a rock that grows back each minute (IGC He3Regeneration)
   offload-delay-seconds: 5      # dwell after an offload before the miner relaunches
-  ore-capacity-min: 8000        # per-He3-rock capacity FLOOR (a min-size rock; the hard clamp lower bound)
-  ore-capacity-max: 22000       # per-He3-rock capacity CEILING (a max-size rock); the average is ~11500 vs the 2000-unit miner hold
+  ore-capacity-min: 80          # a min-size rock's share of the total
+  ore-capacity-max: 220         # a max-size rock's share
   shrink-floor-frac: 0.4        # a fully-mined rock shrinks toward this fraction of its spawn radius
   miner-standoff: 50            # harvest range from a target rock's surface, world units
   retreat-health-frac: 0.8      # hull fraction below which a miner abandons mining and returns to base

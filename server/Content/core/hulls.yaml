@@ -128,7 +128,7 @@ hulls:
     vision-cone-angle-deg: 30
     vision-sphere-radius: 1080  # 900 x1.2 — scout's omnidirectional radar bubble
     radar-signature: 0.5   # small + quiet — must be approached closer before being seen
-    price: 100
+    price: 0
     payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
@@ -180,7 +180,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 450
     radar-signature: 1.0
-    price: 150
+    price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
@@ -232,7 +232,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 450
     radar-signature: 1.0   # baseline detectability
-    price: 200
+    price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
@@ -291,7 +291,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 450
     radar-signature: 1.0
-    price: 300
+    price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
@@ -346,7 +346,7 @@ hulls:
     vision-cone-angle-deg: 18
     vision-sphere-radius: 400
     radar-signature: 1.75  # big and loud — seen from much further away than a scout
-    price: 350
+    price: 400
     payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
@@ -417,7 +417,7 @@ hulls:
     vision-cone-angle-deg: 16
     vision-sphere-radius: 500
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
-    price: 1750          # IGC 2000 x0.875 (bomber anchor: IGC 400 -> our 350)
+    price: 2000
     payload-capacity: 14 # rail gun 4 + counter 1 + ammo 5 = 10 -> 4 free
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
@@ -482,9 +482,9 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.5   # big and loud — spotted well before it can react
-    price: 400
-    order-time-seconds: 30 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
-    ore-capacity: 2000     # helium-3 units the miner fills at a rock and offloads at base
+    price: 3500
+    order-time-seconds: 120 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
+    ore-capacity: 90       # helium-3 units the miner fills at a rock and offloads at base (IGC CapacityHe3)
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     successor-hull-id: enh-miner
     required-capabilities: [base]
@@ -525,7 +525,7 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.5
-    price: 500
+    price: 0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     successor-hull-id: enh-constructor
     abilities: [is-builder]   # marks this hull a constructor chassis (ShipClassDef.IsConstructor)
@@ -591,7 +591,7 @@ hulls:
     vision-cone-angle-deg: 30
     vision-sphere-radius: 1157
     radar-signature: 0.33
-    price: 150
+    price: 0
     payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
     cargo-capacity: 2
     ripcord-multiplier: 1.0
@@ -647,7 +647,7 @@ hulls:
     vision-cone-angle-deg: 18
     vision-sphere-radius: 400
     radar-signature: 1.75
-    price: 220
+    price: 250
     payload-capacity: 20 # mini-ac 1 + seeker rack 4 + counter 1 + ammo 2 = 8 -> 12 free
     cargo-capacity: 4
     magazine-capacity: 40       # IGC: four Hunters or Killers; the Seeker's six still fit
@@ -699,7 +699,7 @@ hulls:
     vision-cone-angle-deg: 18
     vision-sphere-radius: 457
     radar-signature: 1.75
-    price: 350
+    price: 400
     payload-capacity: 24 # the Bomber's 9 -> 15 free
     cargo-capacity: 4
     ripcord-multiplier: 1.0
@@ -751,7 +751,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 560
     radar-signature: 1.5
-    price: 220
+    price: 250
     payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + counter 1 + ammo 2 = 10 -> 10 free
     cargo-capacity: 3
     magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
@@ -805,7 +805,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 450
     radar-signature: 1.0
-    price: 175
+    price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
     cargo-capacity: 2
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
@@ -851,7 +851,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 563
     radar-signature: 1.0
-    price: 225
+    price: 0
     payload-capacity: 14 # 3x mini-gun 3 + counter 1 + fuel 3 + ammo 2 = 9 -> 5 free
     cargo-capacity: 2
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
@@ -900,7 +900,7 @@ hulls:
     vision-cone-angle-deg: 30
     vision-sphere-radius: 1311
     radar-signature: 0.33
-    price: 200
+    price: 0
     payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 4 + counter 1 + ammo 1 = 11 -> 7 free
     cargo-capacity: 2
     ripcord-multiplier: 1.0
@@ -947,7 +947,7 @@ hulls:
     vision-cone-angle-deg: 18
     vision-sphere-radius: 343
     radar-signature: 0.875      # the Bomber's × IGC 1.0/2.0
-    price: 700           # IGC 800 x0.875
+    price: 800
     payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
     cargo-capacity: 4
     ripcord-multiplier: 2.0
@@ -993,9 +993,9 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.25
-    price: 400
-    order-time-seconds: 30
-    ore-capacity: 2000
+    price: 3500
+    order-time-seconds: 120
+    ore-capacity: 90
     ripcord-multiplier: 3.0
     successor-hull-id: adv-miner
     required-capabilities: [base]
@@ -1025,9 +1025,9 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.0
-    price: 400
-    order-time-seconds: 30
-    ore-capacity: 2000
+    price: 3500
+    order-time-seconds: 120
+    ore-capacity: 90
     ripcord-multiplier: 3.0
     required-capabilities: [base]
     required-techs: [adv-miner]
@@ -1056,7 +1056,7 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.25
-    price: 500
+    price: 0
     ripcord-multiplier: 3.0
     successor-hull-id: adv-constructor
     abilities: [is-builder]
@@ -1087,7 +1087,7 @@ hulls:
     vision-cone-angle-deg: 28
     vision-sphere-radius: 1000
     radar-signature: 1.0
-    price: 500
+    price: 0
     ripcord-multiplier: 3.0
     abilities: [is-builder]
     required-capabilities: [base]
@@ -1126,7 +1126,7 @@ hulls:
     vision-cone-angle-deg: 24
     vision-sphere-radius: 600
     radar-signature: 0.5
-    price: 200
+    price: 0
     payload-capacity: 16 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
     magazine-capacity: 20       # IGC: two Hunters or Killers
@@ -1176,7 +1176,7 @@ hulls:
     vision-cone-angle-deg: 24
     vision-sphere-radius: 675
     radar-signature: 0.5
-    price: 300
+    price: 0
     payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
     cargo-capacity: 3
     magazine-capacity: 30
@@ -1225,7 +1225,7 @@ hulls:
     vision-cone-angle-deg: 18
     vision-sphere-radius: 571
     radar-signature: 0.75
-    price: 175
+    price: 200
     payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
     magazine-capacity: 30       # five anti-base torpedoes (mass 6), where a Bomber's rack holds eight; three Hunters
@@ -1336,7 +1336,7 @@ hulls:
     vision-cone-angle-deg: 16
     vision-sphere-radius: 750
     radar-signature: 3.0
-    price: 875          # IGC 1000 × 0.875
+    price: 1000
     payload-capacity: 16
     cargo-capacity: 5
     magazine-capacity: 96      # 6 nukes, 8 Hunter Killers, 40 swarm missiles. More than IGC's 80 (4 nukes here): there it reloads from its hold
@@ -1387,7 +1387,7 @@ hulls:
     vision-cone-angle-deg: 16
     vision-sphere-radius: 1125
     radar-signature: 1.0
-    price: 2625          # IGC 3000 × 0.875
+    price: 3000
     payload-capacity: 20
     cargo-capacity: 5
     abilities: [is-ripcord-target, no-ripcord]
@@ -1435,7 +1435,7 @@ hulls:
     vision-cone-angle-deg: 16
     vision-sphere-radius: 1125
     radar-signature: 4.0
-    price: 1750          # IGC 2000 × 0.875
+    price: 2000
     payload-capacity: 20
     cargo-capacity: 6
     magazine-capacity: 128      # IGC 160: 8 nukes, 10 Hunter Killers, 53 swarm missiles
@@ -1567,7 +1567,7 @@ hulls:
     vision-cone-angle-deg: 20
     vision-sphere-radius: 1500
     radar-signature: 2.5
-    price: 656          # IGC 750 x0.875
+    price: 750
     payload-capacity: 14 # skycap 1 + counter 1 + mine 4 + ammo 1 = 7 -> 7 free
     cargo-capacity: 5
     ripcord-multiplier: 2.0

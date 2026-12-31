@@ -60,13 +60,8 @@ techs:
     name: Heavy Class Certification
     description: "Certifies the team for the heaviest hulls: the Cruiser and the Devastator."
 
-  # Outpost upgrade tier (granted by dev-upgrade-outpost, swaps the hosting Outpost to Outpost (Hvy)).
-  - id: outpost-hvy
-    name: Outpost (Hvy)
-    description: "Granted by upgrading an Outpost — reinforces this forward base to its heavy tier."
-
   # ---- Iron Coalition ordnance research (ac_20.igc; granted by developments.yaml) ----
-  # Appended at the tail (indices 16-29) — wire indices are list order, so nothing above this line
+  # Appended at the tail (indices 15-28) — wire indices are list order, so nothing above this line
   # may ever be reordered.
   - id: seeker-2
     name: MRM Seeker 2

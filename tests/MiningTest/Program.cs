@@ -433,7 +433,12 @@ WorldConfig FieldConfig(
 
 // ---- 6. Capacity: size-scaled, clamped into [ore-capacity-min, ore-capacity-max], richness within band. ----
 {
-    var mining = new WorldMiningTuning { OreCapacityMin = 800f, OreCapacityMax = 3000f };
+    var mining = new WorldMiningTuning
+    {
+        OrePerTeam = 0f,
+        OreCapacityMin = 800f,
+        OreCapacityMax = 3000f,
+    };
     var seeding = new WorldSeedingTuning { He3PerSector = 12 };
     var w1 = MakeWorld(56789, FieldConfig(mining, seeding: seeding, richness: 1f));
     var w2 = MakeWorld(56789, FieldConfig(mining, seeding: seeding, richness: 2f));
@@ -503,7 +508,12 @@ WorldConfig FieldConfig(
 
     // Exact linear richness scaling WITHIN the band: floor 0 + a huge ceiling means neither clamp
     // bites, so richness 0.5 must halve every rock's capacity precisely.
-    var wide = new WorldMiningTuning { OreCapacityMin = 0f, OreCapacityMax = 9_000_000f };
+    var wide = new WorldMiningTuning
+    {
+        OrePerTeam = 0f,
+        OreCapacityMin = 0f,
+        OreCapacityMax = 9_000_000f,
+    };
     var wFull = MakeWorld(56789, FieldConfig(wide, seeding: seeding, richness: 1f));
     var wHalf = MakeWorld(56789, FieldConfig(wide, seeding: seeding, richness: 0.5f));
     bool halfOk = true;
@@ -897,6 +907,35 @@ WorldConfig HomeMapConfig(MapDef map, WorldSeedingTuning? seeding = null)
     );
 }
 
+// ---- 7z. Allegiance's helium: so much for every team, however many rocks it lies in, and it grows back. ----
+{
+    float Total(int rocks, float richness = 1f)
+    {
+        var w = MakeWorld(11111, FieldConfig(new WorldMiningTuning(), he3Count: rocks, richness: richness));
+        return w.RockOre.Values.Sum(o => o.OreCapacity) / w.TeamStates.Count;
+    }
+    float few = Total(3),
+        many = Total(12),
+        rich = Total(12, 2f);
+    Check(
+        MathF.Abs(few - 1400f) < 0.1f && MathF.Abs(many - 1400f) < 0.1f && MathF.Abs(rich - 1400f) < 0.1f,
+        "a map holds 1400 helium for each team, over 3 rocks or 12",
+        $"helium per team: {few} over 3 rocks, {many} over 12, {rich} over 12 rich ones"
+    );
+
+    var grown = MakeWorld(11111, FieldConfig(new WorldMiningTuning(), he3Count: 4));
+    var (id, rock) = grown.RockOre.First(o => o.Value.Class == RockClass.Helium3);
+    grown.SetOreRemaining(id, 0f);
+    var sim = new Simulation(grown, content) { MinersEnabled = false };
+    sim.StartMatch();
+    for (int i = 0; i < 60 * (int)Simulation.TickHz; i++)
+        sim.Step();
+    float part = rock.OreRemaining / rock.OreCapacity;
+    Check(MathF.Abs(part - 0.01f) < 2e-4f, "an emptied rock is back to 1% after a minute", $"{part:P2} after a minute");
+    grown.RegrowOre(1e6f);
+    Check(rock.OreRemaining == rock.OreCapacity, "it never grows past full", $"{rock.OreRemaining} of {rock.OreCapacity}");
+}
+
 // ---- 8. SetOreRemaining shrink helper: volume-proportional radius toward the floor. ----
 {
     var mining = new WorldMiningTuning { ShrinkFloorFrac = 0.4f };
@@ -951,6 +990,7 @@ WorldConfig HarvestConfig(float rate = 40f, float floorFrac = 0.4f, float stando
             HarvestRatePerSecond = rate,
             ShrinkFloorFrac = floorFrac,
             MinerStandoff = standoff,
+            OrePerTeam = 0f,
             OreCapacityMin = 800f,
             OreCapacityMax = 3000f,
         },
@@ -1274,7 +1314,8 @@ int LoopTicks = (int)(content.World.Mechanics.PaycheckSeconds * Simulation.TickH
 WorldMiningTuning LoopMining() =>
     new()
     {
-        HarvestRatePerSecond = 400f,
+        HarvestRatePerSecond = 18f, // a full hold in 5 seconds
+        OrePerTeam = 0f,
         OreCapacityMin = 5000f,
         OreCapacityMax = 6000f,
         OffloadDelaySeconds = 1f,
@@ -1462,6 +1503,30 @@ Check(
     );
 }
 
+// ---- 17c. A rock that has only begun to grow back isn't worth a trip. ----
+{
+    var w = MakeWorld(90210, FieldConfig(LoopMining(), seeding: LoopSeeding(), radius: 500f, density: 3f));
+    var sim = new Simulation(w, content);
+    sim.StartMatch();
+    void Fill(float ore)
+    {
+        foreach (var (id, o) in w.RockOre)
+            if (o.Class == RockClass.Helium3)
+                w.SetOreRemaining(id, ore);
+    }
+    bool Launches()
+    {
+        for (int i = 0; i < 60; i++)
+            sim.Step();
+        return sim.MinerSlotsView()[0].Ship is not null;
+    }
+    w.RockOre.Values.ToList().ForEach(o => o.OreCapacity = MathF.Min(o.OreCapacity, 1000f)); // slow regrowth
+    Fill(MinerHold() * 0.05f);
+    bool forCrumbs = Launches();
+    Fill(MinerHold() * 0.5f);
+    Check(!forCrumbs && Launches(), "a miner waits for a quarter load", $"launched for crumbs: {forCrumbs}");
+}
+
 // ---- 18. Claims: two miners split rocks (rule a); miners > eligible rocks ⇒ they double up. ----
 {
     var cfg = FieldConfig(LoopMining(), seeding: LoopSeeding(4), radius: 500f);
@@ -1613,7 +1678,7 @@ Check(
     var w = MakeWorld(3333, cfg);
     var sim = new Simulation(w, content);
     sim.StartMatch();
-    w.TeamStates[0].Credits = 10_000;
+    w.TeamStates[0].Credits = 100_000;
     int minerCost = content.Ships.First(s => s.ClassId == 4).Cost;
     noticesSeen.Clear();
     for (int i = 0; i < 5; i++)
@@ -1621,7 +1686,7 @@ Check(
     StepAndCollect(sim); // one drain applies all five sequentially
     Check(sim.MinerCount(0) == 4, $"buys clamp at max-miners-per-team (4)", $"cap wrong (count={sim.MinerCount(0)})");
     Check(
-        w.TeamStates[0].Credits == 10_000 - 3 * minerCost,
+        w.TeamStates[0].Credits == 100_000 - 3 * minerCost,
         $"exactly three buys charged ({minerCost} each; slot 1 was the free seed)",
         $"charge wrong (credits={w.TeamStates[0].Credits})"
     );
@@ -1634,12 +1699,12 @@ Check(
     var w = MakeWorld(4444, cfg);
     var sim = new Simulation(w, content);
     sim.StartMatch();
-    w.TeamStates[0].Credits = 10_000;
+    w.TeamStates[0].Credits = 100_000;
     sim.EnqueueJoin(7, 0, 4); // a (mis)crafted spawn request for the ore hull
     for (int i = 0; i < 5; i++)
         sim.Step();
     Check(
-        sim.ShipIdOf(7) == 0 && w.TeamStates[0].Credits == 10_000,
+        sim.ShipIdOf(7) == 0 && w.TeamStates[0].Credits == 100_000,
         "a player MsgSpawn for the miner class is dropped (no ship, no charge)",
         $"miner-class player spawn not rejected (ship={sim.ShipIdOf(7)})"
     );
@@ -1878,7 +1943,7 @@ content.World.FogOfWar = false;
         "a killed miner removes its slot and leaves NO pod",
         $"kill handling wrong (count {sim.MinerCount(0)})"
     );
-    w.TeamStates[0].Credits = 10_000;
+    w.TeamStates[0].Credits = 100_000;
     sim.EnqueueMinerBuy(0);
     sim.Step();
     Check(sim.MinerCount(0) == 1, "a repurchase restores the miner slot", "a repurchased miner did not restore the count");

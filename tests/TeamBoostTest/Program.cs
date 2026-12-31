@@ -80,7 +80,7 @@ ushort Dev(Simulation sim, string id) => (ushort)sim.Content.Developments.ToList
 bool Research(Simulation sim, string id, ulong baseId)
 {
     ushort dev = Dev(sim, id);
-    sim.World.TeamStates[0].Credits = 5000;
+    sim.World.TeamStates[0].Credits = 100_000;
     sim.EnqueueResearchOp(Commander, 0, Simulation.ResearchOpStart, baseId, dev);
     sim.Step();
     if (!sim.World.ResearchByBase.Any(r => r.Active.Exists(a => a.DevIndex == dev)))
@@ -131,7 +131,7 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
         $"station hull {sim.World.BaseHealth[home]} (was {station / 4f})"
     );
 
-    int credits = ts.Credits = 5000;
+    int credits = ts.Credits = 100_000;
     sim.EnqueueResearchOp(Commander, 0, Simulation.ResearchOpStart, lab, Dev(sim, "dev-ship-hull-1"));
     sim.Step();
     Check(
