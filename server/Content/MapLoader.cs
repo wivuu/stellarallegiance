@@ -143,6 +143,9 @@ public sealed class SunDef
     /// <summary>Ambient/fill light energy for the sector; omitted uses the client default.</summary>
     public double? Ambient { get; set; }
 
+    /// <summary>How much the sector's planets add to the ambient light, in their own color, 0 to 4: 1 is natural; omitted defaults to 0 (nothing). A large, bright, fully lit planet adds the most.</summary>
+    public double? PlanetLight { get; set; }
+
     /// <summary>Multiplier on the client's bloom (glow) strength in this sector; omitted defaults to 1.</summary>
     public double? Bloom { get; set; }
 
@@ -437,6 +440,7 @@ public static class MapLoader
                     Color = ToVec3(e.Sun.Color),
                     Energy = F(e.Sun.Energy),
                     Ambient = F(e.Sun.Ambient),
+                    PlanetLight = InRange(e.Sun.PlanetLight, 0, 4, "sun", "planet-light", sectorId) ?? 0f,
                     Bloom = MathF.Max(0f, F(e.Sun.Bloom) ?? 1f),
                     Specular = InRange(e.Sun.Specular, 0, 1, "sun", "specular", sectorId),
                     Size = F(e.Sun.Size),

@@ -684,6 +684,7 @@ public sealed partial class SunEnvWire
     public float DiscSize = -1f; // visible disc world-space width
     public float Bloom = 1f; // multiplier on the client's glow strength
     public float Specular = -1f; // strength of the sun's highlights; -1 = client default
+    public float PlanetLight; // how much the sector's planets add to the ambient light; 0 = nothing, 1 = natural
 }
 
 [WireRecord]

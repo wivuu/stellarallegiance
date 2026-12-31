@@ -44,6 +44,7 @@ using StellarAllegiance.Shared;
 //   --fx=sun             no blast: look at the sun, with the sky options above and a map's `sun:` keys as options:
 //                        --fx-sun-energy=1.3 --fx-sun-size=900 --fx-rays=0 --fx-ambient=0.25 --fx-bloom=1
 //                        --fx-specular=0.3 --fx-aim=x,y (degrees the view points away from the sun)
+//                        --fx-planet-light=0 (how much its planets add to the ambient light; 1 = natural)
 //                        --fx-eclipse=x,y (put a rock in front, that many degrees off the sun)
 //   --fx=dust            no blast: a stock dusty sector with its rocks, --fx-map=verge|aerie
 //                        --fx-view=sun|side|away|over|rim --fx-speed=0 (camera speed, forward)
@@ -648,6 +649,7 @@ public partial class FxShowcase : Node3D
         env.SunEnergy = Number("--fx-sun-energy", -1f);
         env.SunSize = Number("--fx-sun-size", -1f);
         env.SunAmbient = Number("--fx-ambient", -1f);
+        env.PlanetLight = Number("--fx-planet-light", 0f);
         env.SunSpecular = Number("--fx-specular", -1f);
         env.Bloom = Number("--fx-bloom", 1f);
         env.GodRays = Number("--fx-rays", 0f);

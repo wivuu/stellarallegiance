@@ -580,16 +580,19 @@ see the same planet and the star chart knows its color. The client paints each p
 sun, into a texture of its own, sized by how large it looks and by **Nebula detail**; the sky shader lays the
 pictures over stars and gas, so everything in the sector is in front of them. They don't rotate, but they shift as
 the camera crosses the sector (`SkyPlanet.WorldUnit`, `SeenFrom`; `planet_here` in the shader): the nearer, the more. The sun
-does not shift, so flying can take you into an eclipse (`Sun.PlanetsClear`). A close gas
+does not shift, so flying can take you into an eclipse (`Sun.PlanetsClear`), and the planet's shadow lies across ships, rocks and
+bases (`PlanetShade`, looks only). A close gas
 giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A planet drowns
 the gas and stars around it; its brightness times its apparent size decides how much and how far (`beside_planets`,
-`PlanetLayout.LightOf`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their brightness follows the sun's `energy`.
+`PlanetLook.Light`). A map's `sun.planet-light` adds that light, in the planets' color, to the sector's ambient light
+(`PlanetLook.Shine`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their brightness follows the sun's `energy`.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/Planets.cs` — types, limits, palettes, `Settle`; `server/Content/MapLoader.cs` — YAML and validation
   - `client/scripts/world/PlanetLook.cs` — the look (cache key) and layout; `PlanetBaker.cs` — queue and memory limit
   - `client/scripts/world/PlanetShaders.cs` — the painting (GLSL compute) and the sky shader's part
   - `client/scripts/Sun.cs` — a planet in front of the sun hides its disc, glare and god rays (`PlanetsClear`)
+  - `client/scripts/world/PlanetShade.cs` — its shadow: objects by place on render layers that the sun or parts of it light
   - `client/scripts/ui/StarChart.cs` — `DrawPlanet`, the mark on the chart
 - **Notes:** Planets are not in the depth buffer; anything that asks "is the sun hidden" needs `PlanetsClear` too.
   The order of the random draws in `Settle` and `PlanetLayout` is part of every authored planet.

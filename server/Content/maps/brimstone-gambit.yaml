@@ -32,7 +32,9 @@
 #                 AND special-count or special-weights is refused.
 #   sun / nebula  the sector's lighting + backdrop. sun.ambient (optional) sets the sector's ambient/
 #                 fill light energy — the flat base illumination independent of the directional sun, so
-#                 a sector can read brighter or murkier overall; omit → the client default. sun.bloom
+#                 a sector can read brighter or murkier overall; omit → the client default. sun.planet-light
+#                 (optional, 0..4) adds the light of the sector's planets to it, in their color: 1 is natural,
+#                 omit → 0, nothing. sun.bloom
 #                 (optional) multiplies the sector's glow strength; omit → 1 (the client default). sun.specular
 #                 (optional, 0..1) is how hard the sun glints off metal hulls; omit → 0.3.
 #                 nebula.style picks the kind of sky: emission (glowing cloud with dust lanes, the
@@ -142,6 +144,20 @@ sectors:
     # This is the test map, so all three are always here: carbonaceous for the Supremacy, uranium for the
     # Expansion, silicon for the Tactical.
     special-spawn-chance: { carbonaceous: 1, silicon: 1, uranium: 1 }
-    environment:
+    environment:                 # half the sector lies in the shadow of a giant that stands before the sun
+      sun:
+        azimuth: 30
+        elevation: 14
+        color: [1.0, 0.93, 0.84]
+        energy: 3.2
+        ambient: 0.35             # low, so that the dark half is dark, yet still shows its rocks
+        size: 1400
+        god-rays: 0.8
       planets:
-        - type: rocky             # nothing else is written, so its seed decides the rest
+        - type: gas-giant
+          style: calm
+          seed: 5
+          azimuth: 52.2           # its angular radius (21.5 degrees) beside the sun: the shadow's edge cuts the sector in half
+          elevation: 14
+          distance: 6
+          radius: 2.2

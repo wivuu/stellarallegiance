@@ -283,6 +283,13 @@
                     ],
                     "description": "Ambient/fill light energy for the sector; omitted uses the client default."
                   },
+                  "planet-light": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How much the sector\u0027s planets add to the ambient light, in their own color, 0 to 4: 1 is natural; omitted defaults to 0 (nothing). A large, bright, fully lit planet adds the most."
+                  },
                   "bloom": {
                     "type": [
                       "number",

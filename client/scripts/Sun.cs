@@ -59,8 +59,11 @@ public partial class Sun : MeshInstance3D
             return;
         float disc = size * DiscFraction;
         _quad.Size = new Vector2(disc, disc);
-        _glare.DiscRadius = _discRadius = disc * 0.5f / Distance;
+        _glare.DiscRadius = _discRadius = RadiusOf(size);
     }
+
+    // Angular radius of the disc of a sun of this `sun.size`, in radians.
+    public static float RadiusOf(float size) => size * DiscFraction * 0.5f / Distance;
 
     // The planets of the sector's sky. Call before RefreshFromLight.
     public void SetPlanets(SkyPlanet[] planets)

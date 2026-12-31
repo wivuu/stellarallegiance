@@ -161,7 +161,7 @@ Simulation.TeamVision Vision(Simulation sim, byte team) => sim.VisionFor(team)!;
             br.ReadBytes(8); // map-pos: presence byte then x,y (2 floats)
         // Per-sector environment (mirror Protocol.WriteSectorEnv): 3 presence bytes + the aleph style always present.
         if (br.ReadByte() != 0)
-            br.ReadBytes(48); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom + specular
+            br.ReadBytes(52); // sun: godRays + dir(3) + color(3) + energy + ambient + size + bloom + specular + planetLight
         if (br.ReadByte() != 0)
         {
             br.ReadBytes(28);
@@ -2469,6 +2469,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             + "        ambient: 0.7\n"
             + "        bloom: 0.8\n"
             + "        specular: 0.6\n"
+            + "        planet-light: 1.5\n"
             + "        god-rays: 0.5\n"
             + "      nebula:\n"
             + "        color-a: [0.4, 0.2, 0.6]\n"
@@ -2514,6 +2515,11 @@ Vec3 AtAngle(float dist, float angleDeg)
         s0.Env?.Sun is { Ambient: 0.7f },
         "map env: sun ambient round-trips through ApplyTo",
         "sun ambient did not round-trip"
+    );
+    Check(
+        s0.Env?.Sun is { PlanetLight: 1.5f },
+        "map env: sun planet-light round-trips through ApplyTo",
+        "sun planet-light did not round-trip"
     );
     Check(s0.Env?.Sun is { Bloom: 0.8f }, "map env: sun bloom round-trips through ApplyTo", "sun bloom did not round-trip");
     Check(

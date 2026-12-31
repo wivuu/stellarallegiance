@@ -285,12 +285,13 @@ public partial class SectorEnvironment : Node3D
     }
 
     // Set the sector's ambient (fill) light energy on the WorldEnvironment — the flat base illumination
-    // every surface gets regardless of the directional sun, so a sector can read brighter/darker overall.
+    // every surface gets regardless of the directional sun, so a sector can read brighter/darker overall. The
+    // sector's planets add to it where the map wants that.
     private void ApplyAmbient(float energy)
     {
         var e = _worldEnv.Environment;
         if (e != null)
-            e.AmbientLightEnergy = energy;
+            e.AmbientLightEnergy = energy + (_starscape?.PlanetAmbient ?? 0f);
     }
 
     // Scale the sector's bloom relative to the authored Main.tscn glow intensity (1 = unchanged).

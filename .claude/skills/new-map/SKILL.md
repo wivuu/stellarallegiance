@@ -100,7 +100,8 @@ Everything below is optional; an omitted key falls back to ONE shared default (s
 brimstone header for exact fallbacks). `environment:` carries the look:
 
 - **`sun`**: `azimuth`/`elevation` (deg), `color` `[r,g,b]`, `energy`, `ambient` (flat fill —
-  raise for open/lit sectors, drop for murky ones), `size` (disc width, default 900),
+  raise for open/lit sectors, drop for murky ones), `planet-light` (0..4, default 0: how much the sector's
+  planets add to `ambient`, in their own color; 1 is natural), `size` (disc width, default 900),
   `god-rays`, `bloom` (multiplier on the client's glow strength, default 1),
   `specular` (0..1, how hard the sun glints off metal hulls, default 0.3; near 1 it whites them out).
 - **`nebula`**: the procedural sky. `style` is `emission` (default: a glowing cloud with dark dust lanes),
@@ -127,7 +128,10 @@ brimstone header for exact fallbacks). `environment:` carries the look:
   is wide and clear around the ships: give the sector an asteroid belt and `dust` for what is close by.
   Give them a pale color under a dim sun.
   90 to 140 degrees from the sun shows a good day side; near the sun you only see a crescent, and in front of
-  it the planet hides the sun. The star chart marks the one that looks
+  it the planet hides the sun. It then also casts its shadow on the sector: ships, rocks and bases in it
+  get only `ambient` light (looks only, radar ignores it). For the shadow, a unit of `distance` is as long as the sector's
+  radius. So a planet of `radius` 1 or more can shade a whole sector, and one that stands beside the sun by its own
+  angular radius, asin(radius / distance), shades half of it (Defaultio on Brimstone Gambit). The star chart marks the one that looks
   largest. A large, well lit planet drowns the gas and stars around it: keep it away from a nebula you want seen.
   Planets shade each other: distances and radii in one sector share their units, so a moon that stands between a
   planet and the sun drops its shadow on it. `--fx-moon=2.2,0.45,0.15` (toward the sun, aside, size, in the

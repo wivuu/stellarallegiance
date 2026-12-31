@@ -27,6 +27,8 @@ public partial class Starscape : Node3D
     // The same for planets that were not painted in time.
     private const float PlanetSeconds = 0.8f;
 
+    private const float DefaultAmbient = 0.25f; // energy of the ambient light where a map says nothing
+
     // One cycle of a planet's storms. The shader reads where they are from a project-wide value and not a uniform of
     // the sky's, because changing one of those rebuilds the sky's reflection map.
     private const float ChurnSeconds = 90f;
@@ -56,6 +58,7 @@ public partial class Starscape : Node3D
     private readonly Shader _ringSky = new() { Code = NebulaShaders.SkyAmongRings };
     private float _sectorRadius;
     private float _planetUnit = 1f; // world units in one of the planets' Distance
+    private float _sunRadius = Sun.RadiusOf(Sun.DefaultSize);
     private double _churn;
     private readonly List<Backdrop> _backdrops = [];
     private double _bakeSeconds; // since the current run of baking began; 0 while idle
@@ -70,6 +73,38 @@ public partial class Starscape : Node3D
 
     // Where the camera is, for SkyPlanet.SeenFrom.
     public Vector3 PlanetEye { get; private set; }
+
+    // Goes up whenever the sector on screen gets other planets or another sun.
+    public int PlanetsVersion { get; private set; }
+
+    // Whether a planet's shadow falls on some part of the sector.
+    public bool PlanetShadesSector { get; private set; }
+
+    // How much of the sun a point of the sector sees past the planets, 0 to 1.
+    public float SunShareAt(Vector3 at)
+    {
+        float share = 1f;
+        var eye = at.LimitLength(SkyPlanet.Roam(_sectorRadius)) / _planetUnit;
+        foreach (var look in _planetLooks)
+        {
+            var seen = look.Planet.SeenFrom(eye);
+            float size = Mathf.Asin(Mathf.Min(seen.Closeness, 1f));
+            // The planet's edge is as good as straight across the small disc of the sun: the area to one side of it.
+            float past = Mathf.Clamp((seen.Dir.AngleTo(look.SunDir) - size) / _sunRadius, -1f, 1f);
+            float clear = 0.5f + (Mathf.Asin(past) + past * Mathf.Sqrt(1f - past * past)) / Mathf.Pi;
+            float most = Mathf.Min(size * size / (_sunRadius * _sunRadius), 1f); // a small moon hides only part of it
+            share *= 1f - (1f - clear) * most;
+        }
+        return share;
+    }
+
+    private bool ReachesSector(PlanetLook look)
+    {
+        var at = look.Planet.Dir * look.Planet.Distance * _planetUnit;
+        float along = at.Dot(look.SunDir);
+        float aside = (at - look.SunDir * along).Length(); // from the middle of the sector to the middle of the shadow
+        return along > 0f && aside < look.Planet.Radius * _planetUnit + along * _sunRadius + SkyPlanet.Roam(_sectorRadius);
+    }
 
     // To the planet that looks largest.
     public Vector3 PlanetDir => _planetLooks.Length > 0 ? LargestOf(_planetLooks).Dir : Vector3.Forward;
@@ -110,7 +145,7 @@ public partial class Starscape : Node3D
         // SetSector must never write it — a same-sector repaint would stomp the authored ambient, and
         // SectorEnvironment's own same-sector no-op would never put it back. Well above the scene's old
         // 0.2 so the world no longer reads as dim.
-        _env.AmbientLightEnergy = 0.25f;
+        _env.AmbientLightEnergy = DefaultAmbient;
 
         // Paint first, then create the baker: the menus only need stars, so no gas is baked for a sector
         // nobody may visit. Creating it here still compiles the bake shader before the first match.
@@ -224,13 +259,18 @@ public partial class Starscape : Node3D
     public void SetSector(uint sectorId, SectorEnv? env = null, float radius = 0f)
     {
         var planets = PlanetLooksOf(env);
-        if (!planets.AsSpan().SequenceEqual(_planetLooks) || radius != _sectorRadius)
+        float sunRadius = Sun.RadiusOf(env is { HasSun: true, SunSize: > 0f } ? env.SunSize : Sun.DefaultSize);
+        if (!planets.AsSpan().SequenceEqual(_planetLooks) || radius != _sectorRadius || sunRadius != _sunRadius)
         {
+            _sunRadius = sunRadius;
             _sectorRadius = radius;
             _planetUnit = SkyPlanet.WorldUnit(Array.ConvertAll(planets, p => p.Planet), radius);
             ShowPlanets(planets);
+            PlanetShadesSector = Array.Exists(planets, ReachesSector);
+            PlanetsVersion++;
         }
         var paint = Resolve(sectorId, env);
+        ShineOnSector(paint.Look, env, planets);
         if (_painted == paint)
             return;
         bool newGas = _painted?.Look != paint.Look;
@@ -252,7 +292,18 @@ public partial class Starscape : Node3D
         // Lifted well toward white so a SATURATED nebula (e.g. a red brimstone sector) doesn't flood
         // every surface with its own hue — that flattens ships/asteroids into monochrome silhouettes
         // with no fill/key contrast. A mostly-neutral fill lets the directional sun's warm/cool key read.
-        _env.AmbientLightColor = AmbientOf(paint.Look);
+    }
+
+    // What the planets add to the sector's ambient light, by the map's `sun.planet-light`. SectorEnvironment adds it to
+    // the sector's own, whose energy it owns; the color of the two together is set here.
+    public float PlanetAmbient { get; private set; }
+
+    private void ShineOnSector(in NebulaLook look, SectorEnv? env, PlanetLook[] planets)
+    {
+        var (color, energy) = PlanetLook.Shine(planets);
+        PlanetAmbient = energy * (env?.PlanetLight ?? 0f);
+        float own = env is { HasSun: true, SunAmbient: >= 0f } ? env.SunAmbient : DefaultAmbient;
+        _env.AmbientLightColor = AmbientOf(look).Lerp(color, PlanetAmbient / Mathf.Max(own + PlanetAmbient, 1e-4f));
     }
 
     private static Color AmbientOf(in NebulaLook look) => look.ColorA.Lerp(look.ColorB, 0.5f).Lerp(Colors.White, 0.65f);
