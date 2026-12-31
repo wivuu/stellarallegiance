@@ -23,13 +23,14 @@ bit-identical across arches). Treat the Docker image as the canonical producer.
 | `carbonaceous` | rubble | dark blue-grey, dusty |
 | `regolith` | rubble | dull grey-brown dust, muted hue variation per seed |
 | `stony` (Silicon) | fractured | green-white silicate with patches of rock layers |
-| `uranium` | fractured | orange-red ore, brighter on fresh faces and edges |
+| `uranium` | fractured | rust-orange crust with molten rock glowing in the gaps between its plates |
 | `metallic` | fractured | steely fresh metal under dull dust (not used by the game) |
-| `helium3` | crystal | cyan crystals growing out of blue-grey rock |
+| `helium3` | crystal | blue-grey rock with small cyan crystals just breaking the surface |
 
 - **Rubble** is uneven and heavily cratered, sometimes with two lobes.
 - **Fractured** is cut by break planes and concave bites.
-- **Crystal** is a rounded host rock with pairs of short hexagonal crystals.
+- **Crystal** is a rounded host rock with pairs of small hexagonal crystals. They stand only a few percent of
+  the radius above the rock and are only slightly paler than it, so the rock carries the look.
 
 ## How it works
 
@@ -42,6 +43,9 @@ rock layers, dust, loose boulders.
   hides them and every rock turns into the same noise pattern.
 - **Colour follows shape.** Dust settles on gentle slopes, in hollows and on crater floors. Mineral shows on
   worn edges, fresh craters, veins and crystals. `_MATERIAL` holds the tones, in linear colour.
+- **Lava glows by itself.** `_lava` opens the crust in some regions and leaves others cold. `_glow` in `bake.py`
+  turns the heat into an emissive map, which only kinds with lava get. The client's own rock shaders
+  (`RockWaves`, `RockSpray`) read that map too.
 - **No poles.** `cubesphere.py` maps six faces into a 3x2 atlas with a padded edge around each face.
 - **Normal maps are encoded against the mesh's own normals and tangents,** so use both from the GLB.
 - **Collision is a convex hull** of the mesh. Deep necks, big bites and long crystals leave empty space
@@ -86,7 +90,7 @@ The GLB is self-contained, so the default set is lean:
 | `<name>_height.png` | default (off with `--no-height`/`--glb-only`) | 16-bit height; NOT in the GLB (sidecar) |
 | `<name>.json`       | always | per-asteroid manifest (seed, type, params, file hashes) |
 | `manifest.json`     | `all`  | aggregate of all catalog entries |
-| `<name>_normal/_albedo/_orm.png` | `--maps` | standalone PNGs — **byte-identical to what's embedded in the GLB** |
+| `<name>_normal/_albedo/_orm.png` (and `_glow.png` with lava) | `--maps` | standalone PNGs — **byte-identical to what's embedded in the GLB** |
 
 ### Tuning output size
 

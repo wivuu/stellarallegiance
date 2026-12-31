@@ -5,8 +5,8 @@
   { "name": "asteroid-silicon-slab",    "seed": 2004, "kind": "stony", "radius": 30, "facets": 12, "gouges": 4 },
   { "name": "asteroid-silicon-gravel",  "seed": 2005, "kind": "stony", "radius": 20, "rocks": 560, "rock_amp": 0.08 },
 
-  { "name": "asteroid-uranium-gem",     "seed": 3002, "kind": "uranium", "radius": 26, "facets": 16, "tint": [-0.02, 0.03, -0.02] },
-  { "name": "asteroid-uranium-spire",   "seed": 3004, "kind": "uranium", "radius": 30, "facets": 20, "tint": [0.0, 0.04, -0.02] },
+  { "name": "asteroid-uranium-gem",     "seed": 3002, "kind": "uranium", "radius": 26, "facets": 16 },
+  { "name": "asteroid-uranium-spire",   "seed": 3004, "kind": "uranium", "radius": 30, "facets": 20 },
 
   { "name": "asteroid-he3-shard",       "seed": 4003, "kind": "helium3", "radius": 14, "facets": 9, "value": 1.2, "tint": [-0.02, 0.02, 0.04] },
   { "name": "asteroid-he3-prism",       "seed": 4004, "kind": "helium3", "radius": 28, "facets": 18 },
