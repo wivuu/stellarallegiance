@@ -281,9 +281,14 @@ def client_numbers(path):
     for r in rows:
         for key in names[:-1]:
             r[key] = float(r[key])
-    # The crowd appears in the frame with the most new ships (or it is the plain clock, in a run without ships).
-    arrival = max(rows[len(rows) // 5:], key=lambda r: r["marks"].count("remoteShip="))
-    arrived = arrival["marks"].count("remoteShip=")
+    # The crowd arrives when as many ships are built within a second as ever (or by the plain clock, in a run without
+    # ships). Later waves of the same size don't count.
+    def built(first):
+        return sum(r["marks"].count("remoteShip=") for r in rows if first["t"] <= r["t"] < first["t"] + 1)
+
+    builders = [(built(r), r) for r in rows[len(rows) // 5:] if "remoteShip=" in r["marks"]]
+    most = max((n for n, _ in builders), default=0)
+    arrived, arrival = next(((n, r) for n, r in builders if n > most * 0.7), (0, None))
     start = arrival["t"] if arrived > 4 else CROWD_AT + 6
     steady = [r for r in rows if r["t"] > start + SETTLE][:-2]
     if not steady:

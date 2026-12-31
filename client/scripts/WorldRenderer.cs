@@ -262,6 +262,14 @@ public partial class WorldRenderer
         return _starscape?.BackdropOf(sector, row?.Env, toSun, toCloud, toPlanet);
     }
 
+    public Vector3 ViewerPosition => ShadowRefPos();
+
+    // How long building what comes into view may take per frame (rocks and ships have one of these each).
+    public float InsertBudgetMs =>
+        _shipRenderer.LocalShip == null ? 8f
+        : _warp.Covering || _warp.Settling ? 6f
+        : 2.5f;
+
     // The point the occluder distance-cut measures from: the active camera if there is one, else the local
     // ship, else the origin — enough for the first build at spawn before a camera exists; the per-frame
     // re-gather refines it once the camera is live.
@@ -511,7 +519,10 @@ public partial class WorldRenderer
 
         // Enemy-shot masking lead: -1 = auto (measured one-way latency); >= 0 pins a fixed ms override.
         float shotMaskMs = float.TryParse(OS.GetEnvironment("SHOT_MASK_MS"), out var ms) && ms >= 0f ? ms : -1f;
+        var boltField = new BoltField();
+        AddChild(boltField);
         _bolts = new BoltRenderer(
+            boltField,
             _projectiles,
             _defs,
             TeamState, // range research → how fast and far each team's shots go
@@ -729,6 +740,7 @@ public partial class WorldRenderer
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta))
                 // Keep a build-embedded constructor hidden (see SetNodeSector) across this sector re-eval.
                 n.Visible = InSector(n, ViewSector) && n is not RemoteShip { HideForBuild: true };
+        _bolts.ShowSector(ViewSector);
     }
 
     // Phase A of a warp (cover): hide every sector-tagged node NOT in the destination sector, HARD, so
@@ -749,6 +761,7 @@ public partial class WorldRenderer
         foreach (var child in group.GetChildren())
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta) && !InSector(n, destSector))
                 n.Visible = false;
+        _bolts.HideOutside(destSector);
     }
 
     private void ShowNodeInstant(Node3D n, bool show) => _sectorView.ShowNodeInstant(n, show);
@@ -954,11 +967,7 @@ public partial class WorldRenderer
         // (only lobby UI to jank) and under the warp flash (covered, and the settle window holds until
         // the drain quiesces); conservative in open flight. When a drain completes, nudge the shadow-
         // occluder re-gather — its movement throttle would otherwise ignore the newly-present field.
-        float insertBudgetMs =
-            _shipRenderer.LocalShip == null ? 8f
-            : _warp.Covering || _warp.Settling ? 6f
-            : 2.5f;
-        if (_rocks.DrainInserts(insertBudgetMs))
+        if (_rocks.DrainInserts(InsertBudgetMs))
             _environment.MarkOccludersDirty();
 
         // Rock tumble (absolute pose off the sim clock) + mining-shrink easing.
@@ -988,6 +997,7 @@ public partial class WorldRenderer
         // Cull bolts whose (obstruction-clipped) flight life has elapsed (a bolt clipped against a base's
         // visible surface sparks + sounds at its stored impact point before it frees).
         _bolts.CullTick();
+        _shipRenderer.FreeWrecks();
         PerfBuckets.Add(PerfBuckets.World, worldT0);
     }
 }

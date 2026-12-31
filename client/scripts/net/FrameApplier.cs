@@ -156,6 +156,10 @@ public sealed class FrameApplier
     private readonly List<ulong> _radarScratch = [];
     private readonly HashSet<ulong> _seenThisSnapshot = [];
 
+    // Ships that came into view and are not built yet (InsertWaiting), with the tick of their newest record.
+    private readonly Dictionary<ulong, (Ship Row, uint Tick)> _waiting = [];
+    private readonly List<(float Distance, ulong ShipId)> _waitingOrder = []; // scratch
+
     // Ghost-ship heal deadline (0 = disarmed). Armed when a lobby roster claims we have NO ship
     // while a local ship row still exists — the normal explanation is a ShipGone still in flight
     // (roster broadcasts can race ahead of the per-tick gone drain), so wait a grace beat before
@@ -230,6 +234,7 @@ public sealed class FrameApplier
     {
         _rows.Clear();
         _spareRows.Clear();
+        _waiting.Clear();
         _missileRows.Clear();
         _minefields.Clear();
         _probes.Clear();
@@ -544,6 +549,7 @@ public sealed class FrameApplier
         // as the predicted local ship rather than leaving it an un-predicted remote.
         _rows.Remove(LocalShipId);
         _spareRows.Remove(LocalShipId);
+        _waiting.Remove(LocalShipId);
         // Our own hull ends any ride-along: the server vacates a spawning gunner's seat, so the crew
         // frame will confirm it — but a YouAre is the earliest, most authoritative "you're flying now".
         // Run this BEFORE NetPromoteLocal for the CAPTAIN-PROMOTION case (the captain left and the
@@ -880,6 +886,7 @@ public sealed class FrameApplier
             // NOTE: _rows (ships) is deliberately NOT cleared here, unlike the full-reset
             // ClearEntityCaches() used by BeginConnect/Abort/Disconnect/GiveUpShip — ship rows
             // are reconciled by the spawn/update frames that follow this Welcome.
+            _waiting.Clear();
             _missileRows.Clear(); // stale missiles from the pre-drop world must not linger
             _minefields.Clear();
             _probes.Clear();
@@ -1164,6 +1171,7 @@ public sealed class FrameApplier
                     LocalShipId = p.ShipId;
                     _rows.Remove(LocalShipId);
                     _spareRows.Remove(LocalShipId);
+                    _waiting.Remove(LocalShipId);
                     _world.Ships.NetPromoteLocal(LocalShipId);
                     Log.Print($"[GameNet] adopted ship {LocalShipId} from lobby roster (YouAre missed?)");
                 }
@@ -1313,13 +1321,46 @@ public sealed class FrameApplier
             row.Mass = rec.Mass; // hull plus load, as the server flies it
 
             _seenThisSnapshot.Add(rec.ShipId);
+            if (prev is null && rec.ShipId != LocalShipId)
+            {
+                _waiting[rec.ShipId] = (row, tick);
+                continue;
+            }
             if (prev is null)
-                _world.Ships.NetInsertShip(row, rec.ShipId == LocalShipId);
+                _world.Ships.NetInsertShip(row, local: true);
             else
                 _world.Ships.NetUpdateShip(prev, row);
             _rows[rec.ShipId] = row;
             if (prev is not null)
                 _spareRows[rec.ShipId] = prev;
+        }
+    }
+
+    // Building a ship takes about a millisecond, so a crowd that comes into view at once is built over several frames,
+    // the nearest first. Run by GameNetClient after each frame's messages.
+    public void InsertWaiting()
+    {
+        if (_waiting.Count == 0)
+            return;
+        var viewer = _world.ViewerPosition;
+        _waitingOrder.Clear();
+        foreach (var (id, (row, _)) in _waiting)
+            _waitingOrder.Add((viewer.DistanceSquaredTo(new Vector3(row.PosX, row.PosY, row.PosZ)), id));
+        _waitingOrder.Sort();
+        uint now = _world.ServerTick;
+        foreach (var (_, id) in _waitingOrder)
+        {
+            if (!_world.Ships.HasTimeToInsert(_world.InsertBudgetMs))
+                break;
+            _waiting.Remove(id, out var ship);
+            var row = ship.Row;
+            // The server updates distant ships seldom, so this may be a while old, and it is taken as current.
+            float flown = now > ship.Tick ? (now - ship.Tick) * FlightModel.Dt : 0f;
+            row.PosX += row.VelX * flown;
+            row.PosY += row.VelY * flown;
+            row.PosZ += row.VelZ * flown;
+            _world.Ships.NetInsertShip(row, local: false);
+            _rows[id] = row;
         }
     }
 
@@ -1333,6 +1374,7 @@ public sealed class FrameApplier
                 Order = null;
         }
         _spareRows.Remove(shipId);
+        _waiting.Remove(shipId);
         if (_rows.Remove(shipId, out var row))
             _world.Ships.NetDeleteShip(row, reason);
     }

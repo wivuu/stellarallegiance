@@ -35,6 +35,13 @@ public static class ExplosionLayers
     public static ArrayMesh Streamers { get; private set; } = null!;
     public static ArrayMesh Debris { get; private set; } = null!;
 
+    // Seconds after ignition when nothing of a layer is left; the shaders below decide.
+    public static float LifeOf(Mesh layer) =>
+        layer == Flash ? 0.13f
+        : layer == Streamers ? 1.9f
+        : layer == Sparks ? 2.6f
+        : float.MaxValue;
+
     internal static void Warm()
     {
         if (Sparks != null)

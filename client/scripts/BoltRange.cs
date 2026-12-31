@@ -39,6 +39,7 @@ public partial class BoltRange : Node3D
     private readonly Dictionary<string, float> _intervals = new(); // seconds between shots, by projectile
     private ShieldSkin? _shield;
     private float _nextShot;
+    private readonly BoltField _field = new();
 
     public void Setup(Camera3D cam)
     {
@@ -49,6 +50,7 @@ public partial class BoltRange : Node3D
         GD.Print($"FX_BOLTS:{string.Join(", ", _shots.Select(s => s.Id))}");
         cam.Fov = 75f;
         _cam = cam;
+        AddChild(_field);
         if (View == "fire")
         {
             ReadIntervals(path.GetBaseDir().PathJoin("weapons.yaml"));
@@ -109,12 +111,7 @@ public partial class BoltRange : Node3D
 
     private void Duel(float delta)
     {
-        foreach (Node child in GetChildren())
-            if (child is ProjectileView { Expired: true } spent)
-            {
-                Land(spent);
-                spent.QueueFree();
-            }
+        TakeSpent(Land);
 
         _age += delta;
         float turn = _age % GunSeconds;
@@ -170,26 +167,24 @@ public partial class BoltRange : Node3D
             }
             foreach (Vector3 muzzle in _muzzles)
             {
-                var bolt = new ProjectileView
-                {
-                    Weapon = new WeaponDef { Look = look, IsHealing = id.StartsWith("nanite", StringComparison.Ordinal) },
-                };
-                AddChild(bolt);
-                bolt.AddChild(BoltModels.New(look));
                 Vector3 dir = (TargetAt - muzzle).Normalized();
-                bolt.Initialize(
-                    muzzle + dir * look.Length * 0.5f,
-                    dir * speed,
-                    dir,
-                    (TargetAt.DistanceTo(muzzle) - 2.5f) / speed,
-                    0
+                float flight = (TargetAt.DistanceTo(muzzle) - 2.5f) / speed;
+                _field.Add(
+                    new Bolt(muzzle + dir * look.Length * 0.5f, dir * speed, dir, flight, 0, look)
+                    {
+                        Weapon = new WeaponDef
+                        {
+                            Look = look,
+                            IsHealing = id.StartsWith("nanite", StringComparison.Ordinal),
+                        },
+                    }
                 );
                 MuzzleFlash.Spawn(this, muzzle, dir, look);
             }
         }
 
         // As BoltRenderer.CheckBoltImpacts does it: a heal sparks in its own color, the rest ripple the shield.
-        void Land(ProjectileView bolt)
+        void Land(Bolt bolt)
         {
             if (bolt.Weapon is { IsHealing: true } heal)
             {
@@ -204,7 +199,7 @@ public partial class BoltRange : Node3D
                 );
             }
             else
-                _shield?.Hit(bolt.GlobalPosition, bolt.Velocity, 0.8f);
+                _shield?.Hit(bolt.Position, bolt.Velocity, 0.8f);
         }
     }
 
@@ -223,17 +218,22 @@ public partial class BoltRange : Node3D
             var (_, speed, look) = _shots[(int)(_fired * FireInterval) % _shots.Count];
             foreach (int side in new[] { -1, 1 })
             {
-                var bolt = new ProjectileView();
-                AddChild(bolt);
-                bolt.AddChild(BoltModels.New(look));
                 var muzzle = new Vector3(side * 1.6f, -0.9f, 1.5f);
-                bolt.Initialize(muzzle, Vector3.Back * speed, Vector3.Back, Flight, 0);
+                _field.Add(new Bolt(muzzle, Vector3.Back * speed, Vector3.Back, Flight, 0, look));
                 MuzzleFlash.Spawn(this, muzzle, Vector3.Back, look);
             }
         }
-        foreach (Node child in GetChildren())
-            if (child is ProjectileView { Expired: true })
-                child.QueueFree();
+        TakeSpent(null);
+    }
+
+    private void TakeSpent(Action<Bolt>? land)
+    {
+        for (int i = _field.Bolts.Count - 1; i >= 0; i--)
+            if (_field.Bolts[i] is { Expired: true } spent)
+            {
+                land?.Invoke(spent);
+                _field.RemoveAt(i);
+            }
     }
 
     // How fast each projectile's gun fires (weapons.yaml).

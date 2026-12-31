@@ -630,13 +630,44 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     // ---- Network entry points -------------------------------------------------------------------
 
+    // Whether this frame can take another ship, when building them may take `budgetMs`. It always can take one.
+    public bool HasTimeToInsert(float budgetMs) => _insertFrame != Engine.GetProcessFrames() || _insertMs < budgetMs;
+
+    private ulong _insertFrame = ulong.MaxValue;
+    private double _insertMs;
+
     public void NetInsertShip(Ship row, bool local)
     {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame != _insertFrame)
+            (_insertFrame, _insertMs) = (frame, 0);
+        ulong began = Time.GetTicksUsec();
         _lastRow[row.ShipId] = row;
         InsertShip(row, local);
         ObserveShield(row);
         ObserveHull(row, firstSight: true);
         RebuildTurretBarrels(); // the crew frame may have landed before this hull's first snapshot
+        _insertMs += (Time.GetTicksUsec() - began) / 1000.0;
+    }
+
+    // Hulls that are gone. Freeing one takes close to a millisecond, so when a crowd goes at once they are only hidden,
+    // and freed a few per frame.
+    private const int WrecksPerFrame = 3;
+    private readonly Queue<Node3D> _wrecks = new();
+
+    private void Discard(Node3D node)
+    {
+        node.RemoveMeta(SectorView.SectorMeta); // or the next look at the sector would show it again
+        node.Visible = false;
+        node.ProcessMode = Node.ProcessModeEnum.Disabled;
+        _wrecks.Enqueue(node);
+    }
+
+    public void FreeWrecks()
+    {
+        for (int i = 0; i < WrecksPerFrame && _wrecks.TryDequeue(out var node); i++)
+            if (GodotObject.IsInstanceValid(node)) // a world rebuild may have been quicker
+                node.QueueFree();
     }
 
     public void NetUpdateShip(Ship oldRow, Ship newRow)
@@ -1377,14 +1408,14 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             if (row.RipcordLeft is 1 or 2 && node is RemoteShip)
             {
                 PlayRipcordExit(node, row.ShipId, row.SectorId);
-                node.QueueFree();
+                Discard(node);
                 return;
             }
             // An enemy that went through a gate is usually lost by leaving the sector: into the throat, not a fade.
             if (node is RemoteShip { EnteringAleph: true } leaving && leaving.SwallowedBy() is { } swallowed)
             {
                 _effects.SpawnEffect(swallowed, swallowed.Position, row.SectorId);
-                node.QueueFree();
+                Discard(node);
                 return;
             }
             (node as RemoteShip)?.BeginFadeOut(); // its cloak shimmer must not fight the fade's transparency
@@ -1403,7 +1434,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             if (_ridingShipId == row.ShipId)
                 SetRiding(0);
             WorldRenderer.LatchMatchOver();
-            node.QueueFree();
+            Discard(node);
             return;
         }
 
@@ -1464,7 +1495,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         // the (still local) ridden sector.
         if (_ridingShipId == row.ShipId)
             SetRiding(0);
-        node.QueueFree();
+        Discard(node);
     }
 
     // World rebuild (reconnect / leave): blank the ship state. Mirrors the coordinator's old Reset — mounts

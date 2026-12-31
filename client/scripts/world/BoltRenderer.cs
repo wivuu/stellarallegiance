@@ -11,7 +11,7 @@ using StellarAllegiance.Shared.Net;
 // Bolts are cosmetic; the server resolved the real damage analytically at fire time. Each bolt's flight
 // time is clipped at spawn against the static ClipCache geometry (rocks + base hulls), and per-frame the
 // swept path is tested against ships/probes/missiles/alephs for a hit spark (CheckBoltImpacts); expired bolts
-// are culled (CullTick). Owns its bolt nodes under the injected `_projectiles` container.
+// are culled (CullTick). BoltField moves and draws them; beams are nodes under the injected `_projectiles` container.
 public sealed class BoltRenderer
 {
     private readonly Node3D _projectiles;
@@ -27,7 +27,7 @@ public sealed class BoltRenderer
     private readonly IAlephQuery _aleph;
     private readonly Func<float> _pingMs;
 
-    // Enemy-shot masking lead (see ProjectileView). -1 = auto (derive from measured one-way latency);
+    // Enemy-shot masking lead (see Bolt). -1 = auto (derive from measured one-way latency);
     // >= 0 = a fixed override in ms, pinned via SHOT_MASK_MS for playtest tuning. Parsed once at boot.
     private readonly float _shotMaskMs;
 
@@ -48,8 +48,23 @@ public sealed class BoltRenderer
 
     // Every live bolt, all client-synthesized. Culled on TTL expiry (CullTick) or on visually striking a
     // ship (CheckBoltImpacts).
-    private readonly List<ProjectileView> _bolts = new();
+    private readonly BoltField _field;
+    private IReadOnlyList<Bolt> _bolts => _field.Bolts;
     public int LiveCount => _bolts.Count;
+
+    // Bolts are no nodes, so the coordinator's sector sweeps pass them by: only those in this sector are drawn.
+    public void ShowSector(uint sector)
+    {
+        foreach (var bolt in _bolts)
+            bolt.Visible = bolt.Sector == sector;
+    }
+
+    // The first half of a warp hides and shows nothing yet.
+    public void HideOutside(uint sector)
+    {
+        foreach (var bolt in _bolts)
+            bolt.Visible &= bolt.Sector == sector;
+    }
 
     // Beams other ships fired, waiting until their ship is drawn where it was when it fired: remote hulls are
     // drawn a little in the past, and a beam that stays in view would otherwise start beside its gun and miss
@@ -70,6 +85,7 @@ public sealed class BoltRenderer
     private readonly List<byte> _firedScratch = new();
 
     public BoltRenderer(
+        BoltField field,
         Node3D projectiles,
         DefRegistry defs,
         TeamStateStore teams,
@@ -85,6 +101,7 @@ public sealed class BoltRenderer
         float shotMaskMs
     )
     {
+        _field = field;
         _projectiles = projectiles;
         _defs = defs;
         _teams = teams;
@@ -446,28 +463,28 @@ public sealed class BoltRenderer
         WeaponDef weapon
     )
     {
-        var pv = new ProjectileView { Name = "Bolt", Weapon = weapon };
-        _projectiles.AddChild(pv);
-        pv.AddChild(BoltModels.New(weapon.Look));
         float lifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt;
         float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry);
         // The mesh is centred on its position, so start it half a length down the shot: its tail leaves from the
         // muzzle and nothing trails back through the gun.
-        pv.Initialize(pos + aimDir * weapon.Look.Length * 0.5f, vel, aimDir, ttl, ownerId, leadSec);
-        pv.Team = team;
-        // Carry the static-surface impact (if any) so the TTL-expiry cull sparks it (see CullTick).
-        pv.ImpactPoint = impact;
-        pv.ImpactAtExpiry = impactAtExpiry;
-        pv.Sector = sector;
-        _sectors.SetNodeSector(pv, sector);
-        _bolts.Add(pv);
+        _field.Add(
+            new Bolt(pos + aimDir * weapon.Look.Length * 0.5f, vel, aimDir, ttl, ownerId, weapon.Look, leadSec)
+            {
+                Weapon = weapon,
+                Team = team,
+                ImpactPoint = impact,
+                ImpactAtExpiry = impactAtExpiry,
+                Sector = sector,
+                Visible = sector == _sectors.ViewSector,
+            }
+        );
         // Single chokepoint for every shot (local + remote), so the muzzle report fires once per bolt at
         // the muzzle position.
         SfxManager.Instance?.PlayAt(SfxManager.SfxId.WeaponFire, pos, pitch: 0.95f + GD.Randf() * 0.1f);
     }
 
     // How far ahead to render an enemy/remote shot to mask its ~1 RTT-late pop-in (see
-    // ProjectileView._renderLeadSec). Auto mode uses the measured one-way latency (≈ half RTT);
+    // Bolt._leadSec). Auto mode uses the measured one-way latency (≈ half RTT);
     // SHOT_MASK_MS pins a fixed value. Clamped so a bad reading can't fling shots downrange. Returns 0 on
     // localhost (PingMs unmeasured) — no masking needed.
     private float ShotMaskLeadSec()
@@ -721,7 +738,7 @@ public sealed class BoltRenderer
                 GatherBoltTargets();
                 gathered = true;
             }
-            Vector3 b = pv.GlobalPosition;
+            Vector3 b = pv.Position;
             Vector3 a = b - pv.Velocity * (float)delta; // swept path across this frame
             foreach (var (shipId, pose, bigHull) in _shipTargets)
             {
@@ -795,8 +812,7 @@ public sealed class BoltRenderer
             _effects.SpawnEffect(ExplosionEffect.CreateBlast(weapon.BlastRadius), at, pv.Sector);
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, at, pitch: 1.6f, volumeDb: -8f);
         }
-        pv.QueueFree();
-        _bolts.RemoveAt(i);
+        _field.RemoveAt(i);
     }
 
     // What a shot does where it meets a ship in the local sector. Cosmetic/predicted.
@@ -876,10 +892,10 @@ public sealed class BoltRenderer
         return a + ab * Mathf.Clamp((p - a).Dot(ab) / len2, 0f, 1f);
     }
 
-    // World rebuild: the bolt nodes are freed by the _projectiles QueueFree sweep; drop our tracking lists.
+    // World rebuild.
     public void Clear()
     {
-        _bolts.Clear();
+        _field.Clear();
         _pendingBeams.Clear();
     }
 }

@@ -31,7 +31,7 @@ Roughly grouped by responsibility:
   `NetTypes`, `DefRegistry` (content defs downloaded from the server).
 - **Prediction & flight** — `PredictionController` (predict + reconcile against snapshots),
   `ShipController`, `ShipMath` (uses the shared deterministic `FlightModel`).
-- **Rendering** — `WorldRenderer`, `RemoteShip`, `ProjectileView`, `Starscape`, `Sun`,
+- **Rendering** — `WorldRenderer`, `RemoteShip`, `BoltField`, `Starscape`, `Sun`,
   `DustField`, `EngineGlow`, `TeamTrail`, `ExplosionEffect`, `HitFlash`, `AlephView`.
 - **Models** — `GlbLoader`, `ShipModelLoader`, `BaseModelLoader` (load the GLBs from `assets/`).
 - **UI / HUD** — `Hud`, `Lobby`, `Chat`, `Minimap`, `SectorOverview`, `TargetMarkers`,
