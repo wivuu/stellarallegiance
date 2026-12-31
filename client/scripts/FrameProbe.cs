@@ -220,7 +220,8 @@ public partial class FrameProbe : Node
             Close(now);
         else
             _marks.Clear();
-        _begin = now;
+        // Not `now`: naming the materials of a station that just arrived takes this probe itself 30-40 ms.
+        _begin = Stopwatch.GetTimestamp();
         if (_playFx)
             PlayFx(delta);
     }

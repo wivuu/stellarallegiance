@@ -592,7 +592,8 @@ brightness follows the sun's `energy`.
 - **Notes:** Planets are not in the depth buffer; anything that asks "is the sun hidden" needs `PlanetsClear` too.
   The order of the random draws in `Settle` and `PlanetLayout` is part of every authored planet.
   A ringed planet close enough to put the viewer among its rings (`Planets.RingsAroundFrom`) has only its body painted;
-  the sky shader draws those rings as a plane through the sector (`rings_around`) that follows the camera (`sky_eye`).
+  the sky shader draws those rings (`rings_around`) as layered haze around the sector, thicker than it is wide and moving
+  with the camera (`sky_eye`).
   The Shipyard view paints its own picture of them (`Starscape.BackdropOf`): lit by the yard's light, with the largest
   one at `ShipyardView.ToPlanet`, in the open sky beside the ship.
 - **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]

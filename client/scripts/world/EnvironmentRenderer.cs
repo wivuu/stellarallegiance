@@ -180,7 +180,9 @@ public sealed class EnvironmentRenderer
 
     private static void CollectMeshVerts(Node node, Transform3D rootInv, List<Vector3> outVerts)
     {
-        if (node is MeshInstance3D mi && mi.Mesh is Mesh mesh)
+        // Not what casts no shadow, like a station's blinking lights: reading back their dozens of quads took over
+        // 20 ms in the frame that a station came into view.
+        if (node is MeshInstance3D { CastShadow: not GeometryInstance3D.ShadowCastingSetting.Off, Mesh: { } mesh } mi)
         {
             // The mesh's cached extremes into the occluder-root's local frame: undo the root, apply the
             // sub-mesh's own world placement. For a lone-mesh rock (mi is the root) this collapses to the

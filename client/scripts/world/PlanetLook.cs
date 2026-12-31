@@ -27,8 +27,9 @@ public readonly record struct SkyPlanet(
     // Where its rings begin, in its radii. Seen from among them there are faint inner ones too.
     public float RingStart => RingsAround ? 1.08f : 1.32f;
 
-    // How large such a planet is in world units: it sets how fast its rings go by under a ship.
-    public const float WorldRadius = 12_000f;
+    // How large such a planet is in world units: it sets how fast its rings go by a ship. They are 0.34 of it thick, which
+    // is always more than a sector of this radius is wide.
+    public static float WorldRadius(float sectorRadius) => Mathf.Max(12_000f, sectorRadius * 7.5f);
 }
 
 // Everything that shapes one planet's picture. Value-equal looks share one baked texture (PlanetBaker).

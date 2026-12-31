@@ -243,7 +243,7 @@ public partial class WorldRenderer
     {
         _sectorView.TryGetSector(sector, out var row);
         ulong t0 = Time.GetTicksUsec();
-        _starscape?.SetSector(sector, row?.Env);
+        _starscape?.SetSector(sector, row?.Env, row?.Radius ?? 0f);
         ulong t1 = Time.GetTicksUsec();
         // Repaint the backdrop above, then hand the sun/dust/shadow driver its per-sector state — the
         // EnvironmentRenderer seeds the camera-near occluder set and anchors its move-throttle.

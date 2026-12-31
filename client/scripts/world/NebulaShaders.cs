@@ -274,46 +274,59 @@ public static class NebulaShaders
 
             void sky() {
             	vec3 dir = normalize(EYEDIR);
-            	float px = max(length(dFdy(dir)), 0.0002); // radians per pixel, keeps stars at least a pixel wide
-            	vec4 gas = vec4(0.0, 0.0, 0.0, 1.0);
-            	if (gas_fade > 0.0)
-            		gas = mix(gas, mix(textureLod(gas_low, dir, 0.0), textureLod(gas_full, dir, 0.0), full_mix), gas_fade);
-            	vec3 color = vec3(0.0004, 0.0004, 0.0009);
-            	if (AT_CUBEMAP_PASS) {
-            		// What ships and rocks reflect: no stars (they would only sparkle), and dimmer gas so a
-            		// strong nebula does not tint every hull.
-            		color += gas.rgb * nebula_intensity * 0.4;
-            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT * 0.4);
-            		float facing = dot(dir, sun_dir);
-            		color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0));
-            		color += sun_glow_color * pow(max(facing, 0.0), 14.0) * 0.1;
+            	if (AT_HALF_RES_PASS) {
+            		// Rings around the viewer are soft, and the dearest thing in the sky: a quarter of the pixels will do.
+            		vec4 haze = rings_around(ring_planet, dir, sun_dir) * planet_fade;
+            		COLOR = haze.rgb;
+            		ALPHA = haze.a;
             	} else {
-            		vec3 through = pow(vec3(clamp(gas.a, 0.0, 1.0)), vec3(0.72, 1.0, 1.4)); // dust reddens what it hides
-            		vec3 st = star_layer(dir, 70.0, 0.05, 0, 5.0, px) * 3.0
-            				+ star_layer(dir, 130.0, 0.09, 111, 5.0, px) * 0.8
-            				+ star_layer(dir, 200.0, 0.14, 222, 4.0, px) * 0.30;
-            		if (faint_stars > 0.0) {
-            			float b = dot(dir, band_n);
-            			float near = 0.25 + 0.75 * exp(-b * b * 7.0);
-            			st += (star_layer(dir, 260.0, 0.55 * near, 333, 4.0, px) * 0.22
-            				 + star_layer(dir, 300.0, 0.75 * near, 444, 3.0, px) * 0.10) * faint_stars;
+            		float px = max(length(dFdy(dir)), 0.0002); // radians per pixel, keeps stars at least a pixel wide
+            		vec4 gas = vec4(0.0, 0.0, 0.0, 1.0);
+            		if (gas_fade > 0.0)
+            			gas = mix(gas, mix(textureLod(gas_low, dir, 0.0), textureLod(gas_full, dir, 0.0), full_mix), gas_fade);
+            		vec3 color = vec3(0.0004, 0.0004, 0.0009);
+            		if (AT_CUBEMAP_PASS) {
+            			// What ships and rocks reflect: no stars (they would only sparkle), and dimmer gas so a
+            			// strong nebula does not tint every hull.
+            			color += gas.rgb * nebula_intensity * 0.4;
+            			color = with_planets(color, dir, sun_dir, PLANET_LIGHT * 0.4, HALF_RES_COLOR);
+            			float facing = dot(dir, sun_dir);
+            			color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0));
+            			color += sun_glow_color * pow(max(facing, 0.0), 14.0) * 0.1;
+            		} else {
+            			vec3 through = pow(vec3(clamp(gas.a, 0.0, 1.0)), vec3(0.72, 1.0, 1.4)); // dust reddens what it hides
+            			vec3 st = star_layer(dir, 70.0, 0.05, 0, 5.0, px) * 3.0
+            					+ star_layer(dir, 130.0, 0.09, 111, 5.0, px) * 0.8
+            					+ star_layer(dir, 200.0, 0.14, 222, 4.0, px) * 0.30;
+            			if (faint_stars > 0.0) {
+            				float b = dot(dir, band_n);
+            				float near = 0.25 + 0.75 * exp(-b * b * 7.0);
+            				st += (star_layer(dir, 260.0, 0.55 * near, 333, 4.0, px) * 0.22
+            					 + star_layer(dir, 300.0, 0.75 * near, 444, 3.0, px) * 0.10) * faint_stars;
+            			}
+            			color += gas.rgb * nebula_intensity + st * through * star_gain;
+            			for (int i = 0; i < hero_n; i++) {
+            				float a = acos(clamp(dot(dir, hero[i].xyz), -1.0, 1.0));
+            				float r = 1.1 * px * (0.7 + 0.6 * hero[i].w);
+            				color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
+            			}
+            			color *= beside_planets(dir, sun_dir);
+            			color = with_planets(color, dir, sun_dir, PLANET_LIGHT, HALF_RES_COLOR);
+            			// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
+            			// picture, and most of all close to it.
+            			float close = smoothstep(0.55, 1.0, dot(dir, sun_dir));
+            			color *= 1.0 - sun_dazzle * mix(0.72, 0.97, close);
             		}
-            		color += gas.rgb * nebula_intensity + st * through * star_gain;
-            		for (int i = 0; i < hero_n; i++) {
-            			float a = acos(clamp(dot(dir, hero[i].xyz), -1.0, 1.0));
-            			float r = 1.1 * px * (0.7 + 0.6 * hero[i].w);
-            			color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
-            		}
-            		color *= beside_planets(dir, sun_dir);
-            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT);
-            		// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
-            		// picture, and most of all close to it.
-            		float close = smoothstep(0.55, 1.0, dot(dir, sun_dir));
-            		color *= 1.0 - sun_dazzle * mix(0.72, 0.97, close);
+            		COLOR = color;
             	}
-            	COLOR = color;
             }
             """;
+
+    // The same sky with rings around the viewer: a pass of their own at half the resolution, which costs time even when empty.
+    public static readonly string SkyAmongRings = Sky.Replace(
+        "shader_type sky;",
+        "shader_type sky;\nrender_mode use_half_res_pass;"
+    );
 
     // Behind the main menu (MenuSky): the same gas and stars on a flat screen, with two skies to fade between.
     public const string Menu =
