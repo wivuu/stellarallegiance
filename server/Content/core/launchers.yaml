@@ -230,10 +230,9 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [seismic]
-  # ---- LRM Aleph Resonators (weapon-ids 49/50/51) — IGC mask 0x200: only the Hvy Bomber takes one, one at a time.
+  # ---- LRM Aleph Resonators (weapon-ids 49/50) — IGC mask 0x200: only the Hvy Bomber takes one, one at a time.
   # The heavy rack is the price: Allegiance also charges 1000 credits a missile. The 2-Side and the 1-Side are two
-  # weapons, not two tiers: a team with both picks one in the hangar. The third, which ac_20 leaves Iron without, is
-  # the 2-Side with a wider blast and so replaces it. ----
+  # weapons, not two tiers: a team with both picks one in the hangar. ----
   - id: resonator-rack-1
     name: LRM 2-Side Resonator
     slot: magazine
@@ -245,8 +244,6 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [resonator-1]
-    obsoleted-by-techs: [resonator-3]
-    successor-part-id: resonator-rack-3
   - id: resonator-rack-2
     name: LRM 1-Side Resonator
     slot: magazine
@@ -258,17 +255,6 @@ launchers:
     fire-interval-ticks: 90
     required-capabilities: [base]
     required-techs: [resonator-2]
-  - id: resonator-rack-3
-    name: LRM 2-Side Resonator 2
-    slot: magazine
-    mass: 10
-    mount-family: resonator-rack
-    amount: 1
-    expendable-id: lrm-resonator-3
-    weapon-id: 51
-    fire-interval-ticks: 90
-    required-capabilities: [base]
-    required-techs: [resonator-3]
 
   # ---- Chaff / mine / probe dispensers. Unlike the racks above these are NOT mounted on a hull
   # hardpoint — they project to Chaff/Mine/Probe-kind WeaponDefs the sim resolves from a ship's spawn

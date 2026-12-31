@@ -269,9 +269,9 @@ Check(
 // Guided missiles: guns (3) + missile launchers (3 racks) project into one weapon set. A launcher
 // with a weapon-id becomes a WeaponKind.Missile WeaponDef sourced from its referenced missile.
 Check(
-    stock.Weapons.Count == 98,
-    "loader projected guns + missile launchers + dispensers (32 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon + 3 SkyCap + LongTom + SkyRip + 2 EMP Cannon] + 66 launchers [3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop + EMP + 6 quick-load + 2 pulse probe + 3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 3 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 2 swarm + 3 hunter killer + 2 cruise + 2 torpedo + MRM seismic + 2 nuke + 3 hvy counter])",
-    $"weapon count wrong ({stock.Weapons.Count}, expected 98)"
+    stock.Weapons.Count == 97,
+    "loader projected guns + missile launchers + dispensers (32 guns [3 Gat + 3 Mini-Gun + 3 AutoCan + 3 Nanite + Rail Gun + 3 Disruptor + Galvonic + 3 Mini-AC + 2 Sniper + 3 Utl Cannon + 3 SkyCap + LongTom + SkyRip + 2 EMP Cannon] + 65 launchers [3 hunter + 2 killer + 2 EMP mine + 2 tower + caltrop + EMP + 6 quick-load + 2 pulse probe + 3 seeker + 3 quickfire + 3 anti-base + 3 dumbfire + 2 XRM anti-base + seismic + 2 resonator + 3 counter + 3 prox-mine + 2 mine pack + 3 ews-probe + 2 ripcord probe + rescue probe + 2 swarm + 3 hunter killer + 2 cruise + 2 torpedo + MRM seismic + 2 nuke + 3 hvy counter])",
+    $"weapon count wrong ({stock.Weapons.Count}, expected 97)"
 );
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
@@ -987,14 +987,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 127
-        && stock.TechIndexById.Count == 127
+    stock.Techs.Count == 126
+        && stock.TechIndexById.Count == 126
         && stock.TechIndexById["seeker-2"] == 16
         && stock.TechIndexById["sm-shield-2"] == 30
         && stock.TechIndexById["hvy-booster"] == 41
         && stock.TechIndexById["ripcord-1"] == 42
         && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 127 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
+    "loader projected 126 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-65, research-base 66, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -1026,8 +1026,8 @@ Check(
     );
 }
 Check(
-    stock.Developments.Count == 137 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 137 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
+    stock.Developments.Count == 135 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 135 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-66, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );

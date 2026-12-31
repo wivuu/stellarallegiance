@@ -557,36 +557,6 @@ missiles:
     trail-lifetime: 1.2
     trail-scale: 0.7
     trail-color: "99ccffff"
-  - id: lrm-resonator-3
-    name: LRM 2-Side Resonator 2
-    description: Gate bomb. 10 seconds after it enters a gate, both ends blow up.
-    mass: 12
-    load-time: 6
-    lifespan: 14
-    initial-speed: 40
-    acceleration: 20
-    max-speed: 230
-    turn-rate: 15
-    lock-time: 1.0
-    lock-angle: 0.35
-    max-lock: 2300
-    chaff-resistance: 99
-    power: 1715
-    damage-type: resonator
-    hit-points: 20
-    defense-type: probe
-    hit-radius: 2
-    width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 1715
-    blast-radius: 2400
-    abilities: [warp-bomb-dual]
-    fuse-delay: 10
-    model-name: lrm-aleph-resonator
-    model-size: 3.0
-    trail-lifetime: 1.2
-    trail-scale: 0.7
-    trail-color: "99ccffff"
 
   # ---- Expansion (#139, ac_20.igc) ----
   # SRM EMP (weapon-id 54 rack): all of it goes to the shield, none to the hull. Quick lock, barely steers.

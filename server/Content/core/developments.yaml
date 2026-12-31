@@ -622,16 +622,6 @@ developments:
     tech-only: true
     required-techs: [garrison-str, bomber, gunship]
     granted-techs: [hvy-bomber]
-  # Iron starts with this one (factions/iron-coalition.yaml), so it shows as done.
-  - id: dev-hvy-cloak-1
-    name: Hvy Cloak 1
-    description: "Certify the heavy cloak: it hides far better than the Sig Cloak and drains far faster."
-    group: Equipment
-    price: 300
-    build-time-seconds: 60
-    tech-only: true
-    required-capabilities: [base]
-    granted-techs: [hvy-cloak-1]
   - id: dev-hvy-cloak-2
     name: Hvy Cloak 2
     description: "Uprate the heavy cloak to tier 2."
@@ -669,15 +659,6 @@ developments:
     required-capabilities: [base]
     required-techs: [resonator-1]
     granted-techs: [resonator-2]
-  - id: dev-resonator-3
-    name: LRM 2-Side Resonator 2
-    description: "Widen the blast of the 2-Side Resonator."
-    group: Weapons
-    price: 150
-    build-time-seconds: 30
-    tech-only: true
-    required-techs: [garrison-str, resonator-2]
-    granted-techs: [resonator-3]
   - id: dev-retro-booster
     name: Retro Booster
     description: "Certify the forward-pointing booster for scouts."

@@ -44,7 +44,7 @@ table blindly after edits):
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo, on hulls that accept `counter` / `prox-mine` / `probe`) | launchers | 0 |
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
-| 42/43 · 44 · 49/50/51 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side / 2-Side 2 Resonator | launchers | see file |
+| 42/43 · 44 · 49/50 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side Resonator | launchers | see file |
 | 66/67 · 68/69/70 | EW Sniper 1/2 · EW Utl Cannon 1/2/3 — the stealth hulls' energy guns (`stealth-gun`; shots ignore the ship's speed) | weapons | 2 |
 | 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (locks in any direction at once) — stealth hulls, bombers, Gunship | launchers | 4 |
 | 76/77 | EMP Mine dispensers 1/2 (cargo-id 15; only hulls that accept `emp-mine`: scouts and stealth fighters) | launchers | 0 |
