@@ -35,6 +35,8 @@ public static class ExplosionLayers
     public static ArrayMesh Streamers { get; private set; } = null!;
     public static ArrayMesh Debris { get; private set; } = null!;
 
+    private static ArrayMesh[] _all = [];
+
     // Seconds after ignition when nothing of a layer is left; the shaders below decide.
     public static float LifeOf(Mesh layer) =>
         layer == Flash ? 0.13f
@@ -51,6 +53,8 @@ public static class ExplosionLayers
         Smoke = Build(SmokeShader, b => Repeat(PuffCount, i => b.Strip(i, 1)));
         Streamers = Build(StreamerShader, b => Repeat(StreamerCount, i => b.Strip(i, StreamerSteps)));
         Debris = BuildDebris();
+
+        _all = [Flash, Smoke, Sparks, Streamers, Debris];
 
         var noise = new NoiseTexture2D
         {
@@ -107,6 +111,24 @@ public static class ExplosionLayers
             mesh.CustomAabb = new Aabb(Vector3.One * -Reach, Vector3.One * 2f * Reach);
             return mesh;
         }
+    }
+
+    // The time all blasts are drawn at. Telling every layer of every blast its age each frame cost more than drawing them.
+    public static float Now { get; private set; }
+    private static readonly StringName NowParam = "now";
+    private static ulong _ticked; // the frame Now is for
+
+    // Moves the clock to this frame, once however many blasts ask. `first` = nothing is burning: start over, to stay
+    // precise.
+    public static void Tick(double delta, bool first)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame == _ticked && !first)
+            return;
+        _ticked = frame;
+        Now = first ? 0f : Now + (float)delta;
+        foreach (var layer in _all)
+            MaterialOf(layer).SetShaderParameter(NowParam, Now);
     }
 
     // The sun is one per sector and moves only on a sector change, so every blast can share it.
@@ -186,7 +208,10 @@ public static class ExplosionLayers
 
     // Shared by every explosion shader, the fireball's included.
     internal const string CommonCode = """
-        instance uniform float age = 0.0;  // seconds since ignition
+        uniform float now = 0.0; // one clock for every blast, see ExplosionLayers.Tick
+        instance uniform float born = 0.0;
+        instance uniform float tempo = 1.0; // how fast this blast burns
+        #define age ((now - born) * tempo) // seconds since ignition
         instance uniform float seed = 0.0; // 0..1, different for every blast
 
         instance uniform float warhead = 0.0; // 1 = a warhead: a fireball rather than sparks

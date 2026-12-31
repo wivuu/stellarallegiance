@@ -11,27 +11,29 @@ a fix can bring. Those are single runs; the baseline below is the median of thre
 
 | # | What | Most it can win | Chance | Idea |
 | --- | --- | --- | --- | --- |
-| 1 | **Explosions**, five nodes each, about 290 at a time | up to 2.3 of 24.0 ms (S13:100), without their lights | medium | one MultiMesh per layer for all blasts, as `BoltField` does; smoke then needs sorting |
-| 2 | **HUD** | 0.9 ms (S1:200) to 2.9 ms (S10:100), measured before the work below | medium | not split yet |
-| 3 | **Trails** rebuilt every frame (`TeamTrail.Rebuild`) | 1.9 ms (S1:200), measured before the work below | medium | rebuild far ones less often, or turn the ribbon in the shader |
-| 4 | **Garbage that is left**: missiles being built, `MeshRaycaster` (a Dictionary per hit), `HullDamage.Upload` | pauses are 2 ms now | low | reuse missile views |
-| 5 | **Snapshot traffic** grows with the crowd: 130 KB/s per player at 100 ships, 285 at 200, 400 at 300 | bandwidth | medium | only matters above 200 ships in one place |
+| 1 | **Explosions**, five nodes each, about 230 at a time | up to 0.9 of 11.5 ms and 1.5 ms of GPU time (S13:100), without their lights | medium | one MultiMesh per layer for all blasts, as `BoltField` does; smoke then needs sorting |
+| 2 | **HUD** | 0.9 of 11.5 ms (S13:100) | low | spread over about eight parts that redraw every frame, none of which stood out when hidden in turn; redraw them only when what they show changes |
+| 3 | **Garbage that is left**: missiles being built, `MeshRaycaster` (a Dictionary per hit), `HullDamage.Upload` | pauses are 2 ms now | low | reuse missile views |
+| 4 | **Snapshot traffic** grows with the crowd: 130 KB/s per player at 100 ships, 285 at 200, 400 at 300 | bandwidth | medium | only matters above 200 ships in one place |
+
+In S13:100 the GPU now needs nearly as long as the main thread, so from here a win in the scripts alone shows less.
 
 ## Baseline
 
-Median of three runs on 2026-12-31: at the start, after round 1, and after round 2 on a quiet machine. The screen shows 120
+Median of three runs on 2026-12-31: at the start, after round 1, after round 2 and after round 3 on a quiet machine. The
+milliseconds are from the last round a step was run in; round 3 repeated only the five heaviest. The screen shows 120
 frames a second, so no step can be faster. Compare with `stress.py run <step> --repeat 3 --seconds 32`.
 
-| Step | fps at the start | round 1 | round 2 | Frame p50 / p95 / worst, ms | Script / mid / draw / GPU, ms | Arrival freeze, ms: start | round 1 | round 2 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1:100 ships flying | 62 | 110 | 120 | 8.4 / 9.3 / 10 | 1.3 / 1.0 / 6.2 / 5.7 | 115 | 36 | 17 |
-| S1:200 | 42 | 86 | 115 | 8.7 / 9.8 / 12 | 2.0 / 1.3 / 4.8 / 5.8 | 212 | 32 | 22 |
-| S2:100 gunfire | 62 | 81 | 113 | 8.8 / 9.9 / 16 | 2.7 / 1.9 / 3.9 / 5.1 | 121 | 33 | 14 |
-| S3:50 exploding together | 116 | 119 | 120 | 8.4 / 9.3 / 17 (was 93, then 35) | 0.2 / 0.9 / 7.2 / 5.4 | 72 | 24 | 12 |
-| S7:100 missiles and mines | 72 | 95 | 120 | 8.3 / 9.5 / 11 | 1.0 / 1.2 / 5.8 / 5.6 | 122 | 34 | 16 |
-| S10:100 gunfire, dust and rocks | 38 | 74 | 106 | 9.4 / 10.8 / 15 | 3.4 / 1.3 / 4.4 / 6.9 | 119 | 36 | 20 |
-| S13:50 everything | 52 | 82 | 118 | 8.4 / 9.4 / 20 | 2.0 / 1.6 / 4.6 / 7.8 | 89 | 44 | 26 |
-| S13:100 | 19 | 39 | 71 | 14.0 / 16.6 / 27 | 5.5 / 3.9 / 4.1 / 9.4 | 140 | 51 | 28 |
+| Step | fps at the start | round 1 | round 2 | round 3 | Frame p50 / p95 / worst, ms | Script / mid / draw / GPU, ms | Arrival freeze, ms: start | round 1 | now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1:100 ships flying | 62 | 110 | 120 | – | 8.4 / 9.3 / 10 | 1.3 / 1.0 / 6.2 / 5.7 | 115 | 36 | 17 |
+| S1:200 | 42 | 86 | 115 | 120 | 8.2 / 9.4 / 10 | 1.3 / 1.2 / 5.5 / 5.7 | 212 | 32 | 18 |
+| S2:100 gunfire | 62 | 81 | 113 | 118 | 8.4 / 9.6 / 13 | 1.5 / 1.7 / 4.8 / 5.1 | 121 | 33 | 14 |
+| S3:50 exploding together | 116 | 119 | 120 | – | 8.4 / 9.3 / 17 (was 93, then 35) | 0.2 / 0.9 / 7.2 / 5.4 | 72 | 24 | 12 |
+| S7:100 missiles and mines | 72 | 95 | 120 | – | 8.3 / 9.5 / 11 | 1.0 / 1.2 / 5.8 / 5.6 | 122 | 34 | 16 |
+| S10:100 gunfire, dust and rocks | 38 | 74 | 106 | 119 | 8.3 / 9.5 / 13 | 1.4 / 1.3 / 5.3 / 6.9 | 119 | 36 | 14 |
+| S13:50 everything | 52 | 82 | 118 | 119 | 8.3 / 9.3 / 20 | 1.1 / 1.7 / 5.3 / 7.7 | 89 | 44 | 25 |
+| S13:100 | 19 | 39 | 71 | 96 | 10.3 / 12.5 / 23 | 2.3 / 3.6 / 4.0 / 9.3 | 140 | 51 | 27 |
 
 Not repeated since: S5:6 stations dying 88 fps, S13:200 7 fps, S2:100x3 (guns three times as fast) 23 fps, and the
 10-minute soak (S14): no errors, memory 568 to 571 MB, video memory 2118 to 2150 MB, server 100 MB, the typical frame from
@@ -60,6 +62,12 @@ All on 2026-12-31. The numbers are one run each, one change after the other.
 - **Garbage** (`GcPacer`): collected 1 MB at a time, pauses 13.6 to 2.6 ms in S13:100, 0.6% of the time in all. And there
   is less of it: objects waiting for a finalizer 80,000 to 26,000 in 8 s. The worst were a node looked up by name for every
   ship row, a new node per muzzle flash and walks through a model's nodes. That halved how often the runtime stopped.
+- **What a bolt hits** (`TargetGrid`). Every bolt was compared with every ship, missile, probe and gate; now only with those
+  near it. 2.2 to 0.25 ms in S13:100, and the same hits on 800,000 bolts. It was not on this list: `--render-stats` prints
+  the script time by part (`[perf-buckets]`), look there first.
+- **Ships' trails** (`TrailField`) are drawn in one go, and the shader turns them to the camera: 0.6 to 0.05 ms of script,
+  about 1 ms of the frame in S13:100.
+- **Explosions' age** comes from one clock (`ExplosionLayers.Tick`) instead of a call per layer and frame: about 0.1 ms.
 - **Explosions and launches cut off by other sounds** (2026-12-31, `SfxManager.PlayAt`). Guns and what they hit fade twice
   as fast, are not played beyond 700 units and have their own 16 players; everything else has 32. Two sounds of a kind
   within 80 ms play as one, the louder. Cut off within their first second, per second: S13:100 99 to 22, S13:50 45 to 12,
