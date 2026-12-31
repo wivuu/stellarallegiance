@@ -35,7 +35,7 @@ weapons via `projectileTypeID` → projectile `projID@72`): `power/blastPower/bl
 radius/damageType/absolute` (`absolute` = the shot ignores its ship's speed). `parse_station` adds `signature/maxArmor/maxShield/armorRegen/shieldRegen/scannerRange/radius`.
 The `--iron-slice` mode resolves the Iron Coalition roster and prints the Phase-2 hull/gun/station/dev/ordnance
 picks with RAW IGC values plus anchor-translated core-bundle YAML fields (Enh Fighter↔`fighter`, PW Gat Gun 1↔
-`fighter-cannon`, Garrison armor 20000↔2000, price ×0.06). Two gotchas surfaced: sustained fire cadence is
+`fighter-cannon`, Garrison armor 20000↔2000). Prices and income are used as they are, with no scale. Two gotchas surfaced: sustained fire cadence is
 `dtimeBurst` (weaponIGC.cpp:310), not the uniform-0.25 `dtimeReady`; and ER Nanite projectiles carry **negative
 power** (the heal, later modeled as an explicit `is-healing` flag).
 

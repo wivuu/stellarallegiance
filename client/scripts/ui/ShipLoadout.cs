@@ -12,10 +12,10 @@ namespace StellarAllegiance.Ui;
 //
 //  The screen of a docked pilot, and the one that opens by itself (OpenedForSpawn) while a match runs and they have no
 //  ship. Launch is then the only way out. F4 in flight opens it to look around. Its pages:
-//    Hangar    where to launch from (CommandSidebar), which ship, and Launch   — ShipLoadout.Hangar.cs
-//    Loadout   what that ship carries                                          — ShipLoadout.Parts.cs
+//    Hangar    where to launch from (CommandSidebar), which ship (ShipCarousel), and Launch — ShipLoadout.Hangar.cs
+//              and what that ship carries                                                  — ShipLoadout.Parts.cs
 //    Build, Research   the InvestmentView, as in the panel over the flight view
-//  On the first two, the ship stands in the 3D hangar behind the controls. A pilot who took a turret on a teammate's ship
+//  On the first, the ship stands in the 3D hangar behind the controls. A pilot who took a turret on a teammate's ship
 //  sees that ship and its crew instead (ShipLoadout.Crew.cs). This file has the frame: pages, bars, the picked ship and
 //  whether it may launch.
 //
@@ -42,7 +42,6 @@ public partial class ShipLoadout : Control
     private enum Page
     {
         Hangar,
-        Loadout,
         Build,
         Research,
     }
@@ -171,8 +170,7 @@ public partial class ShipLoadout : Control
         _sidebar.SeatLeaveRequested += OnLeaveCrew;
         _net.LobbyChanged += OnLobbyChanged; // a callsign resolving must repaint the crew names
 
-        // Somebody in flight can't launch; they come to look at what they carry.
-        _tabs.Select((int)(OpenedForSpawn ? Page.Hangar : Page.Loadout));
+        _tabs.Select((int)Page.Hangar);
     }
 
     // ---- top bar -------------------------------------------------------------
@@ -248,10 +246,8 @@ public partial class ShipLoadout : Control
     // The next or the previous page, around the end.
     private void TurnPage(int step)
     {
-        int page = (int)_page;
-        do page = (page + step + _tabs.Buttons.Count) % _tabs.Buttons.Count;
-        while (!_tabs.Buttons[page].Visible);
-        _tabs.Select(page);
+        int count = _tabs.Buttons.Count;
+        _tabs.Select(((int)_page + step + count) % count);
     }
 
     // The key of the Investment panel, which has its own page here. Again: back to the ships.
@@ -260,10 +256,8 @@ public partial class ShipLoadout : Control
     // What of the screen belongs to the page, and to a captain or a gunner.
     private void ApplyPage()
     {
-        bool room = _page is Page.Hangar or Page.Loadout;
-        bool loadout = _page == Page.Loadout;
-        _tabs.Buttons[(int)Page.Loadout].Visible = !_crewMode; // the ship is somebody else's
-        _sidebar.Visible = !loadout;
+        bool room = _page == Page.Hangar;
+        bool loadout = room && !_crewMode; // a gunner's ship is somebody else's
         _launchBar.Visible = room;
         _launchRow.Visible = !_crewMode;
         _crewLaunchRow.Visible = _crewMode;
@@ -272,20 +266,9 @@ public partial class ShipLoadout : Control
             return;
 
         _hangarContent.Visible = _preview.Visible = _previewShade.Visible = room;
-        _shipHeader.Visible =
-            _weaponsColumn.Visible =
-            _equipColumn.Visible =
-            _partStrip.Visible =
-            _factoryNote.Visible =
-                loadout;
-        _shipInfo.Visible = !loadout;
-        _shipColumn.Visible = !loadout && !_crewMode;
-        _crewColumn.Visible = !loadout && _crewMode;
-        _statsBox.Visible = !_crewMode;
-        _markers.DisplayMode =
-            _crewMode ? HardpointMarkerOverlay.Mode.Crewing
-            : loadout ? HardpointMarkerOverlay.Mode.Loadout
-            : HardpointMarkerOverlay.Mode.Hangar;
+        _carousel.Visible = _weaponsColumn.Visible = _equipColumn.Visible = _partStrip.Visible = _statsBox.Visible = loadout;
+        _crewColumn.Visible = _roleLabel.Visible = _nameLabel.Visible = _crewMode; // the carousel names our own ship
+        _markers.DisplayMode = _crewMode ? HardpointMarkerOverlay.Mode.Crewing : HardpointMarkerOverlay.Mode.Loadout;
         if (!loadout)
             _preview.SelectedKey = null;
         RefreshCloakPreview();
@@ -411,11 +394,18 @@ public partial class ShipLoadout : Control
             return;
         }
 
+        if (key.Keycode is Key.Left or Key.Right && _page == Page.Hangar && !_crewMode)
+        {
+            StepShip(key.Keycode == Key.Right ? 1 : -1);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // 1 to 9 pick a ship, by its place among the ones shown. A gunner has no ship to pick.
         int slot = (int)(key.Keycode - Key.Key1);
-        if (_crewMode || slot is < 0 or > 8 || _shipRows.Where(s => s.Row.Visible).ElementAtOrDefault(slot).Row is null)
+        if (_crewMode || slot is < 0 or > 8 || _shipTiles.Where(s => s.Tile.Visible).ElementAtOrDefault(slot).Tile is null)
             return;
-        SelectShip(_shipRows.Where(s => s.Row.Visible).ElementAt(slot).ClassId);
+        SelectShip(_shipTiles.Where(s => s.Tile.Visible).ElementAt(slot).ClassId);
         GetViewport().SetInputAsHandled();
     }
 
@@ -452,7 +442,7 @@ public partial class ShipLoadout : Control
         if (ships.Count != _builtShipCount && ships.Count > 0)
         {
             _builtShipCount = ships.Count;
-            BuildShipRows(ships);
+            BuildShipTiles(ships);
             // Prefer an in-session pick, then the last-flown hull, else the first buildable. Loadouts
             // themselves aren't restored — SelectShip → SeedDefaults opens each hull on its authored
             // default (loadouts are per-match; see LoadoutState).
@@ -468,7 +458,7 @@ public partial class ShipLoadout : Control
         _credits.Text = Investments.Credits(_world.TeamState.Credits(team));
         _ping.Text = $"{_ship.PingMs:0} ms";
         RefreshLaunchGate(team);
-        RefreshShipRows(team);
+        RefreshShipTiles(team);
         RefreshTeamBoosts(team);
 
         // Re-pull the CommandSidebar only when the friendly-base set actually changed.
@@ -592,16 +582,14 @@ public partial class ShipLoadout : Control
         _classId = classId;
         _picked = null;
         _state.SeedDefaults(classId, def); // the hull's own hold, the first time it is shown
-        foreach ((byte id, ShipRow row) in _shipRows)
-            row.Selected = id == classId;
+        foreach ((byte id, ShipTile tile) in _shipTiles)
+            tile.Selected = id == classId;
+        _carousel.ShowSelected();
 
         // A gunner looks at their captain's ship, whatever happens to their own choice below.
         if (!_crewMode)
         {
-            (string role, string description) = FlavorOf(classId);
-            _nameLabel.Text = _headerName.Text = def.Name;
-            _roleLabel.Text = role;
-            _descLabel.Text = description;
+            _descLabel.Text = FlavorOf(classId).Description;
             _preview.SelectedKey = null;
             _preview.ShowShip(_defs, classId);
         }
@@ -610,10 +598,10 @@ public partial class ShipLoadout : Control
         SendHangarIntent(); // advertise (or clear) this hull's crew stations to the team
     }
 
-    // The ship before or after the picked one in the list.
+    // The ship before or after the picked one in the carousel, around the end.
     private void StepShip(int step)
     {
-        List<byte> shown = _shipRows.Where(s => s.Row.Visible).Select(s => s.ClassId).ToList();
+        List<byte> shown = _shipTiles.Where(s => s.Tile.Visible).Select(s => s.ClassId).ToList();
         int at = shown.FindIndex(id => id == _classId);
         if (at >= 0)
             SelectShip(shown[(at + step + shown.Count) % shown.Count]);

@@ -59,7 +59,7 @@ public partial class UiShowcase : Control
 
     // `--ui-shot[=path]` renders one frame and saves a PNG, for screenshot verification.
     // `--ui-scroll=<px>` scrolls the gallery down first so below-the-fold sections land in shot.
-    // `--ui-open=settings|controls|escape|password|password-error|signin|account|browser|connect|sky0` opens that modal before the shot
+    // `--ui-open=settings|controls|escape|escape-settings|password|password-error|signin|account|browser|connect|sky0` opens that modal before the shot
     // (dialog verification). `--ui-shot-delay=<sec>` waits longer with it.
     private void MaybeCaptureAndQuit()
     {
@@ -100,6 +100,11 @@ public partial class UiShowcase : Control
                 SettingsDialog.Open(this, SettingsDialog.Page.Chat);
             else if (openModal == "escape")
                 EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+            else if (openModal == "escape-settings")
+            {
+                EscapeMenu.Open(this, EscapeMenu.Context.Browser);
+                SettingsDialog.Open(this); // must cover the menu
+            }
             else if (openModal == "password")
                 PasswordDialog.Open(this, "Iron Veil Bastion", _ => { });
             else if (openModal == "password-error")
@@ -515,8 +520,13 @@ public partial class UiShowcase : Control
         mapRow.AddChild(small);
         s.AddChild(mapRow);
 
-        // The hangar's rows: ships to fly, slots with what is in them, supplies, and the statistics under the ship.
+        // The hangar: the ships to fly, slots with what is in them, supplies, and the statistics under the ship.
         s.AddChild(UiKit.MakeLabel("Hangar, ships and loadout", UiKit.TextStyle.Data, DesignTokens.TextDim));
+        var ships = new ShipCarousel { CustomMinimumSize = new Vector2(620, 0) };
+        ships.Add(new ShipTile("Scout", "Light recon", 0, PartPicture.OfShip("ic_miner")) { Number = 1 });
+        ships.Add(new ShipTile("Fighter", "Line", 180, PartPicture.OfShip("ic_miner")) { Number = 2, Selected = true });
+        ships.Add(new ShipTile("Bomber", "Heavy", 1300, PartPicture.OfShip("ic_miner")) { Number = 3, TooDear = true });
+        s.AddChild(ships);
         var loadout = new HBoxContainer();
         loadout.AddThemeConstantOverride("separation", 30);
         s.AddChild(loadout);
@@ -529,11 +539,6 @@ public partial class UiShowcase : Control
             loadout.AddChild(list);
             return list;
         }
-        Rows(
-            new ShipRow("Scout", "Light recon", 0) { Number = 1 },
-            new ShipRow("Fighter", "Line", 180) { Number = 2, Selected = true },
-            new ShipRow("Bomber", "Heavy", 1300) { Number = 3, TooDear = true }
-        );
         Rows(
             new PartRow("PW Gat Gun 1", "G1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
             new PartRow("Empty", "M1, missile rack", pictured: true, dim: true),

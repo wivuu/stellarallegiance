@@ -10,7 +10,7 @@ namespace StellarAllegiance.Ui;
 // =====================================================================
 //  ShipLoadout.Crew.cs — TURRET CREWS
 //
-//  The captain picks the guns of the turret stations on the loadout page. Those picks don't wait for the launch: they go out
+//  The captain picks the guns of the turret stations in the hangar. Those picks don't wait for the launch: they go out
 //  with MsgHangarIntent as they change, because teammates take the stations before the ship exists. Turret guns never count
 //  as payload (LoadoutState.TurretGunsCountTowardPayload).
 //
@@ -86,8 +86,6 @@ public partial class ShipLoadout
         _picked = null;
         _preview.SelectedKey = null;
         _crewPreviewClass = null;
-        if (on && _page == Page.Loadout)
-            _tabs.Select((int)Page.Hangar);
         ApplyPage();
         if (on)
             SendHangarIntent(); // a gunner is not a captain: drop any hull we were advertising
@@ -124,7 +122,7 @@ public partial class ShipLoadout
         return open;
     }
 
-    // A click on a mark. On our own ship it picks the mount, on the loadout page; while crewing the hull is someone else's, so
+    // A click on a mark. On our own ship it picks the mount; while crewing the hull is someone else's, so
     // clicking your own station LEAVES and clicking an open one MOVES.
     private void OnMountClicked(LoadoutPreview.MountKey key)
     {
@@ -138,8 +136,6 @@ public partial class ShipLoadout
                 OnSeatJoin(seat.CaptainId, key.Index);
             return;
         }
-        if (_page != Page.Loadout)
-            _tabs.Select((int)Page.Loadout);
         PickSlot(new Slot(key.Kind == HardpointKind.Turret ? SlotKind.Turret : SlotKind.Weapon, key.Index));
     }
 
@@ -448,7 +444,7 @@ public partial class ShipLoadout
                 ClickTab("Hangar");
                 break;
             case 5:
-                ClickShipRowOfClass(DemoBomberClass);
+                ClickShipTileOfClass(DemoBomberClass);
                 break;
             case 6:
                 CrewWaitFor(MannedSeatCount() > 0, 300, "gunner-never-joined");
@@ -575,8 +571,7 @@ public partial class ShipLoadout
                 ClickTab("Hangar");
                 break;
             case 5:
-                ClickShipRowOfClass(DemoBomberClass);
-                GetTree().CreateTimer(0.4).Timeout += () => ClickTab("Loadout");
+                ClickShipTileOfClass(DemoBomberClass);
                 break;
             // Its turret stations are in the left column, with a diamond for each on the ship.
             case 6:
@@ -624,9 +619,9 @@ public partial class ShipLoadout
     private int MannedSeatCount() =>
         _world.Crew.ShipOf(_net.LocalClientId) is CrewStore.CrewShip s ? CrewStore.MannedCount(s) : 0;
 
-    private void ClickShipRowOfClass(byte classId)
+    private void ClickShipTileOfClass(byte classId)
     {
-        foreach ((byte id, ShipRow row) in _shipRows)
+        foreach ((byte id, ShipTile row) in _shipTiles)
             if (id == classId && row.Visible)
             {
                 ScrollAndClick(row);

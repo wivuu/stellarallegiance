@@ -239,9 +239,9 @@ var ga = ironFaction.BaseAttributes;
 Check(
     ironFaction.Id == "iron-coalition"
         && ironFaction.Name == "Iron Coalition"
-        && ironFaction.BonusMoney == 875
-        && ironFaction.IncomeMoney == 88,
-    "live faction is Iron Coalition with ×0.875 economy (bonus 875, income 88)",
+        && ironFaction.BonusMoney == 14000
+        && ironFaction.IncomeMoney == 525,
+    "live faction is Iron Coalition with ×0.875 economy (bonus 14000, income 525)",
     $"faction identity/economy wrong (id {ironFaction.Id}, name {ironFaction.Name}, bonus {ironFaction.BonusMoney}, income {ironFaction.IncomeMoney})"
 );
 Check(
@@ -262,7 +262,7 @@ Check(
 // which CoreValidator accepts (proven above by the whole bundle validating green).
 var miner = stock.Hulls.Single(h => h.Id == "miner");
 Check(
-    miner.ClassId == 4 && miner.OreCapacity == 2000 && !miner.Hardpoints.Any(hp => hp.Kind == RuntimeHardpointKind.Weapon),
+    miner.ClassId == 4 && miner.OreCapacity == 90 && !miner.Hardpoints.Any(hp => hp.Kind == RuntimeHardpointKind.Weapon),
     "stock miner is class-id 4, carries ore-capacity, and is unarmed",
     $"stock miner wrong (class {miner.ClassId}, ore {miner.OreCapacity}, weapon-hps {miner.Hardpoints.Count(hp => hp.Kind == RuntimeHardpointKind.Weapon)})"
 );
@@ -324,7 +324,7 @@ Check(
 );
 
 // Equipment (equipment PR): the raw catalogs bind from equipment.yaml — 9 shields, 9 afterburners,
-// 3 cloaks — with the kebab-case stat keys, recharge-delay left at its continuous-regen default.
+// 3 cloaks — with the kebab-case stat keys, recharge-delay included.
 var smShield1 = stock.Shields.FirstOrDefault(p => p.Id == "sm-shield-1");
 var booster1 = stock.Afterburners.FirstOrDefault(p => p.Id == "booster-1");
 var sigCloak1 = stock.Cloaks.FirstOrDefault(p => p.Id == "sig-cloak-1");
@@ -332,7 +332,7 @@ Check(
     stock.Shields.Count == 9
         && stock.Afterburners.Count == 9
         && stock.Cloaks.Count == 5
-        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 0, Mass: 2, ModelName: "sm-shield" }
+        && smShield1 is { MaxStrength: 51.4286, RegenRate: 0.6857, RechargeDelay: 3, Mass: 2, ModelName: "sm-shield" }
         && smShield1.SuccessorPartId == "sm-shield-2"
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
         && booster1 is { MaxThrust: 1080, FuelConsumption: 0.9999, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
@@ -571,10 +571,10 @@ Check(
         && devastator.ModelName == "ic_devastator"
         && devastator.ArmorHitPoints == 857
         && devGuns.SequenceEqual(new uint?[] { 33 })
-        && devastator.Price == 1750
+        && devastator.Price == 2000
         && devastator.RequiredTechs.ToHashSet().SetEquals(new[] { "shipyard-1", "shipyard-dry", "heavy-class" })
         && devastator.LaunchStationClasses.SequenceEqual(new[] { StationClass.Shipyard }),
-    "stock Devastator is class-id 7, one Rail Gun, 1750 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
+    "stock Devastator is class-id 7, one Rail Gun, 2000 credits, gated on shipyard-1 + shipyard-dry + heavy-class + launch-station-classes [shipyard]",
     $"Devastator wrong (class {devastator.ClassId}, model {devastator.ModelName}, guns [{string.Join(",", devGuns)}], hp {devastator.ArmorHitPoints}, price {devastator.Price}, techs [{string.Join(",", devastator.RequiredTechs)}], launch [{string.Join(",", devastator.LaunchStationClasses)}])"
 );
 Check(

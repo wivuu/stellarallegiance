@@ -411,6 +411,12 @@ public partial class AlephView : Node3D
     {
         var wall = AlephShape.WallPoints;
         float past = 1f;
+        // The closed end behind the star.
+        var (endRadius, endHeight) = wall[0];
+        endRadius *= Neck(0);
+        float toEnd = (endHeight - from.Y) / ray.Y;
+        if (toEnd > 0f && new Vector2(from.X + ray.X * toEnd, from.Z + ray.Z * toEnd).Length() < endRadius)
+            past *= 0.05f;
         for (int i = 1; i < wall.Length; i++)
         {
             // "wall" in the funnel shader, halfway along this piece.
@@ -420,6 +426,8 @@ public partial class AlephView : Node3D
                 break;
             var (ar, ah) = wall[i - 1];
             var (br, bh) = wall[i];
+            ar *= Neck(i - 1);
+            br *= Neck(i);
             // A cone: radius = k + m * height. Put the ray in and solve for the distance along it.
             float m = (br - ar) / (bh - ah);
             float k0 = ar + (from.Y - ah) * m;
@@ -439,6 +447,9 @@ public partial class AlephView : Node3D
             }
         }
         return past;
+
+        // "neck" in the funnel shader.
+        static float Neck(int step) => 1f - 0.7f * Mathf.Exp(-5f * step / AlephShape.WallSteps);
     }
 
     // One dust stream: where it sits around the spiral, and how wide, bright and long it is.
@@ -702,12 +713,16 @@ public partial class AlephView : Node3D
         // radius_at, wall_radius and funnel_point are repeated in AlephShape, where a ship touches the wall.
         float radius_at(float s) { return 0.022 + 0.978 * pow(s, 1.85); }
 
+        // Tapers the throat to a thin neck that ends inside the star, so that the streams run into it. Not in AlephShape:
+        // it moves the wall by less than 3 u, and keeping it out of there leaves the flight rules alone.
+        float neck(float s) { return 1.0 - 0.7 * exp(-5.0 * s); }
+
         // The radius actually drawn. r alone runs to a point, which seen from the front is just a flat
         // spiral; holding the throat open makes it a tube whose far end is small because it is far.
         float wall_radius(float s) {
             float r = radius_at(s);
             float bore = mix(0.05, 0.21, smoothstep(0.0, 0.5, s));
-            return sqrt(r * r + bore * bore);
+            return sqrt(r * r + bore * bore) * neck(s);
         }
 
         // 0 at the star .. 1 at the rim, in equal steps of falling time.
@@ -852,6 +867,8 @@ public partial class AlephView : Node3D
                 vec3 p = funnel_point(angle, s);
                 vec3 along = funnel_point(angle, min(s + 0.01, 1.0)) - funnel_point(angle, max(s - 0.01, 0.0));
                 vec3 around = funnel_point(angle + 0.02, s) - funnel_point(angle - 0.02, s);
+                if (s <= 0.0)
+                    p.xz = vec2(0.0); // close the end of the tube, or the sky shows as a disc behind the star
                 p.y += veil * outer_radius * 0.11 * smoothstep(0.0, 0.5, s);
                 p = growing(p);
                 VERTEX = p;
@@ -860,7 +877,9 @@ public partial class AlephView : Node3D
             }
 
             void fragment() {
-                float s = UV.y;
+                // Under MSAA a pixel only partly on the sheet gets a UV from just beyond its edge. Below 0, pow() in
+                // radius_at gives NaN, which the glow blows up into a big white flash.
+                float s = clamp(UV.y, 0.0, 1.0);
                 float r = radius_at(s);
                 float q = log(r + 0.012);
 
@@ -964,9 +983,12 @@ public partial class AlephView : Node3D
             uniform vec3 halo_color;
             instance uniform float glow = 1.0;
             varying flat float v_clear;
+            varying flat float v_rest; // 0 while a blast swells the star, which is bright enough then
 
             void vertex() {
-                VERTEX *= length(MODEL_MATRIX[0].xyz);
+                float size = length(MODEL_MATRIX[0].xyz);
+                VERTEX *= size;
+                v_rest = 1.0 - smoothstep(1.0, 3.0, size);
                 // Face the camera.
                 MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
                     INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -974,12 +996,20 @@ public partial class AlephView : Node3D
             }
 
             void fragment() {
-                float d = length(UV * 2.0 - 1.0);
+                vec2 at = UV * 2.0 - 1.0;
+                float d = length(at);
                 float edge = clamp(1.0 - d, 0.0, 1.0);
-                float core = exp(-pow(d / 0.075, 2.0));
+                float core = exp(-pow(d / mix(0.075, 0.13, v_rest), 2.0));
                 float halo = exp(-d / 0.16) * edge * edge;
+                // The star is bigger than the neck that runs into it (0.1 of this quad), but it has to fade all the way
+                // out, with a few faint rays: a wider core with an edge looks like a ball.
+                float angle = d > 0.0 ? atan(at.y, at.x) : 0.0;
+                float rays = pow(abs(cos(angle * 2.0 + 0.5)), 24.0) + 0.5 * pow(abs(cos(angle * 3.0 + 1.9)), 40.0);
+                float soft = 1.8 * exp(-d / (0.2 + 0.12 * rays * smoothstep(0.0, 0.15, d)));
+                vec3 hue = halo_color / max(halo_color.r, max(halo_color.g, halo_color.b));
+                vec3 shine = mix(hue, core_color, exp(-d / 0.2)) * soft * edge * edge * v_rest;
                 float breathe = 1.0 + 0.06 * sin(TIME * TAU * 720.0 / 3600.0);
-                ALBEDO = (core_color * core + halo_color * halo) * breathe * glow * v_clear;
+                ALBEDO = (core_color * core + halo_color * halo + shine) * breathe * glow * v_clear;
             }
             """;
 
@@ -1021,7 +1051,7 @@ public partial class AlephView : Node3D
                 float shown = distance_at(SCREEN_UV, INV_PROJECTION_MATRIX);
                 if (shown < keep_before(normalize(VERTEX), v_gate, reach) || shown < min(length(VERTEX), far - hole))
                     discard;
-                float s = UV.y;
+                float s = clamp(UV.y, 0.0, 1.0); // as in the funnel
                 float round_yet = smoothstep(0.0, 0.16, age);
                 float plane = cos(PI * (1.0 - s)); // -1 behind the gate, 0 in the mouth's plane, 1 in front
 

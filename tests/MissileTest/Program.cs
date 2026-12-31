@@ -1227,6 +1227,7 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
     var sim = BootSim(seed: 15);
     const byte team = 0;
     int creditsStart = sim.World.TeamStates[team].Credits;
+    sim.Content.Ships.First(s => s.ClassId == FlightModel.ClassFighter).Cost = 250; // fighters are free: give this one a price
 
     // (a) Spawn a fighter — the spawn deducts the hull cost — then dock it and confirm the exact refund.
     sim.EnqueueJoin(1, team: team, cls: FlightModel.ClassFighter);

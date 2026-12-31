@@ -83,7 +83,8 @@ public abstract partial class SidePanel : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); // with offsets: built by code
         MouseFilter = MouseFilterEnum.Ignore;
-        ZIndex = 2; // over the marks in flight, see TargetMarkers
+        // Over the marks in flight, see TargetMarkers. Not among the modals: there the one opened last is on top.
+        ZIndex = ModalHost.Holds(this) ? 0 : 2;
         UiTheme.Apply(this);
         UiFonts.EnsureLoaded();
         _slide.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

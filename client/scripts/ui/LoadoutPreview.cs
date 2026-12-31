@@ -84,7 +84,7 @@ public partial class LoadoutPreview : SubViewportContainer
     private SubViewport _viewport = null!;
     private Camera3D _cam = null!;
     private float _halfHeight; // of the picture, one unit in front of the camera
-    private float _lift; // of the picture, as a part of its height
+    private Vector2 _shift; // of the picture, right and up, as parts of its height
     private Node3D? _model;
     private (byte Class, bool TurretsOnly)? _shown;
 
@@ -725,22 +725,21 @@ public partial class LoadoutPreview : SubViewportContainer
             var gap = Gap is { } free ? new Rect2(free.GlobalPosition - GlobalPosition, free.Size) : all;
             float fov;
             (fov, _cam.Transform) = _yard.Look(_zoom, focus, all, gap);
-            SetLens(fov, 0f);
+            SetLens(fov, Vector2.Zero);
             return;
         }
         if (_place == Place.Hangar)
         {
             if (_ring == null)
                 return;
-            float narrow = Mathf.Min(1f, RoomWidest / Aspect);
-            SetLens(
-                Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(RoomFov) / 2f) * narrow)),
-                LiftToGap(RoomShipLine)
-            );
+            Vector2 shift = ShiftToGap(RoomShipLine);
+            float seen = Aspect + 2f * Mathf.Abs(shift.X) / Mathf.Max(1f, Size.Y); // moved aside, it shows more of one side
+            float narrow = Mathf.Min(1f, RoomWidest / seen);
+            SetLens(Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(RoomFov) / 2f) * narrow)), shift);
             _cam.Transform = _ring.Eye(_zoom);
             return;
         }
-        SetLens(Fov, LiftToGap(0.5f));
+        SetLens(Fov, ShiftToGap(0.5f));
         // Orbit-sphere placement around the origin (the model), same math as SectorOverview.
         float yaw = Mathf.DegToRad(_yawDeg);
         float pitch = Mathf.DegToRad(_pitchDeg);
@@ -749,24 +748,30 @@ public partial class LoadoutPreview : SubViewportContainer
         _cam.LookAt(Vector3.Zero, Vector3.Up);
     }
 
-    // How far to raise the picture so that the ship, which stands at `line` of its height, comes to the middle of the gap.
-    private float LiftToGap(float line) =>
-        Gap is { } gap && Size.Y > 0f ? Size.Y * line - (gap.GlobalPosition.Y - GlobalPosition.Y + gap.Size.Y * 0.5f) : 0f;
+    // How far to move the picture right and up (px) so that the ship, which stands in the middle of its width and at `line`
+    // of its height, comes to the middle of the gap.
+    private Vector2 ShiftToGap(float line)
+    {
+        if (Gap is not { } gap || Size.Y <= 0f)
+            return Vector2.Zero;
+        Vector2 middle = gap.GlobalPosition - GlobalPosition + gap.Size * 0.5f;
+        return new Vector2(middle.X - Size.X * 0.5f, Size.Y * line - middle.Y);
+    }
 
-    // A camera whose lens is moved down raises the picture without tilting the room.
-    private void SetLens(float fovDeg, float liftPx)
+    // A camera whose lens is moved the other way moves the picture without turning the room.
+    private void SetLens(float fovDeg, Vector2 shiftPx)
     {
         _halfHeight = Mathf.Tan(Mathf.DegToRad(fovDeg) / 2f);
-        _lift = Size.Y > 0f ? liftPx / Size.Y : 0f;
+        _shift = Size.Y > 0f ? shiftPx / Size.Y : Vector2.Zero;
         float height = 2f * _cam.Near * _halfHeight;
-        _cam.SetFrustum(height, new Vector2(0f, -_lift * height), _cam.Near, _cam.Far);
+        _cam.SetFrustum(height, -_shift * height, _cam.Near, _cam.Far);
     }
 
     // The way into the picture at a point of it. (Godot's own ProjectRayNormal leaves out where the lens is.)
     private Vector3 RayThrough(Vector2 at)
     {
-        float x = (at.X / Size.X * 2f - 1f) * _halfHeight * Aspect;
-        float y = (1f - (at.Y / Size.Y + _lift) * 2f) * _halfHeight;
+        float x = ((at.X / Size.X * 2f - 1f) * Aspect - 2f * _shift.X) * _halfHeight;
+        float y = (1f - (at.Y / Size.Y + _shift.Y) * 2f) * _halfHeight;
         return (_cam.GlobalBasis * new Vector3(x, y, -1f)).Normalized();
     }
 }

@@ -189,6 +189,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
 {
     var sim = BootSim(2);
     var sm1 = Part(sim, "Sm Shield 1");
+    sm1.RechargeDelaySec = 0f; // continuous regen: this block measures the rate, not the delay
     sim.World.SetTeamAttributes(0, ShieldAttrs(maxShield: 1.5f, regen: 2f));
     var s = Spawn(sim, 1, 0, ClassScout);
     float cap = sm1.MaxStrength * 1.5f;
@@ -198,7 +199,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
         $"spawn shield × attribute wrong ({s.Shield}, expected {cap})"
     );
 
-    s.Shield = 20f; // stock parts author no delay: the regen lands on the very next sweep
+    s.Shield = 20f; // no delay: the regen lands on the very next sweep
     sim.Step();
     float regenTick = sm1.RegenRate * 2f * FlightModel.Dt;
     Check(

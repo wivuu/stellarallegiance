@@ -57,7 +57,7 @@ Check(
 // Stage-2 economy: the buildable's authored price projects onto ShipClassDef.Cost (wire field).
 var bomber = stock.Ships.First(s => s.ClassId == FlightModel.ClassBomber);
 Check(
-    scout.Cost == 100 && bomber.Cost == 350,
+    scout.Cost == 0 && bomber.Cost == 400,
     "loader projected hull build cost (Buildable.Price -> ShipClassDef.Cost)",
     $"hull cost wrong (scout {scout.Cost}, bomber {bomber.Cost})"
 );
@@ -126,7 +126,7 @@ Check(
 var miner = stock.Ships.First(s => s.ClassId == 4);
 var minerWeaponHps = miner.Hardpoints.Where(h => h.Kind == HardpointKind.Weapon).ToList();
 Check(
-    miner.OreCapacity == 2000f
+    miner.OreCapacity == 90f
         && scout.OreCapacity == 0f
         && minerWeaponHps.Count == 1
         && minerWeaponHps[0].WeaponId == HardpointDef.NoWeapon,
@@ -606,7 +606,7 @@ Check(
     $"wrong LaunchClassMask: [{string.Join(",", stock.Ships.Where(s => s.LaunchClassMask != 0).Select(s => $"{s.Name} {s.LaunchClassMask}"))}]"
 );
 
-// ---- Capital ships (#142), ac_20.igc on our scales: hull x0.342857, mass x1.2, speed x0.8333, price x0.875 ----
+// ---- Capital ships (#142), ac_20.igc on our scales: hull x0.342857, mass x1.2, speed x0.8333, prices as they are ----
 {
     string Row(byte id)
     {
@@ -621,15 +621,15 @@ Check(
     {
         (
             30,
-            "Frigate: 875 cr, hull 857, mass 3000, speed 75, turn 8, energy 3000, ammo 1800, length 66.7, mounts 2, turrets 2, roles 2"
+            "Frigate: 1000 cr, hull 857, mass 3000, speed 75, turn 8, energy 3000, ammo 1800, length 66.7, mounts 2, turrets 2, roles 2"
         ),
         (
             31,
-            "Assault Ship: 2625 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 16"
+            "Assault Ship: 3000 cr, hull 686, mass 3000, speed 100, turn 12, energy 4000, ammo 1600, length 50, mounts 2, turrets 2, roles 16"
         ),
         (
             32,
-            "Cruiser: 1750 cr, hull 1200, mass 6000, speed 58.3, turn 7.4, energy 3000, ammo 2688, length 100, mounts 2, turrets 3, roles 2"
+            "Cruiser: 2000 cr, hull 1200, mass 6000, speed 58.3, turn 7.4, energy 3000, ammo 2688, length 100, mounts 2, turrets 3, roles 2"
         ),
     };
     foreach (var (id, row) in expected)
@@ -991,14 +991,14 @@ Check(
 // and stream in MsgDefs. Tech references ride the wire as u16 INDICES into the tech list, so resolve
 // them via TechIndexById rather than hardcoding an index.
 Check(
-    stock.Techs.Count == 127
-        && stock.TechIndexById.Count == 127
-        && stock.TechIndexById["seeker-2"] == 16
-        && stock.TechIndexById["sm-shield-2"] == 30
-        && stock.TechIndexById["hvy-booster"] == 41
-        && stock.TechIndexById["ripcord-1"] == 42
-        && stock.TechIndexById["ship-shield-1"] == 47,
-    "loader projected 127 Iron Coalition techs (+14 ordnance at 16-29, +12 equipment at 30-41: sm-shield-2 30 … hvy-booster 41, ripcord-1 42, stat boosts 43-47, Supremacy + Garrison 48-66, research-base 67, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
+    stock.Techs.Count == 126
+        && stock.TechIndexById.Count == 126
+        && stock.TechIndexById["seeker-2"] == 15
+        && stock.TechIndexById["sm-shield-2"] == 29
+        && stock.TechIndexById["hvy-booster"] == 40
+        && stock.TechIndexById["ripcord-1"] == 41
+        && stock.TechIndexById["ship-shield-1"] == 46,
+    "loader projected 126 Iron Coalition techs (+14 ordnance at 15-28, +12 equipment at 29-40: sm-shield-2 29 … hvy-booster 40, ripcord-1 41, stat boosts 42-46, Supremacy + Garrison 47-65, research-base 66, then Expansion 20, Tactical 21, then capital ships and heavy weapons, carriers)",
     $"tech count wrong (techs {stock.Techs.Count}, index {stock.TechIndexById.Count})"
 );
 
@@ -1030,8 +1030,8 @@ Check(
     );
 }
 Check(
-    stock.Developments.Count == 137 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
-    "loader projected 137 developments, all with positive price + build-time (+14 ordnance devs at 13-26, +12 equipment devs at 27-38, ripcord 39, stat boosts 40-49, Supremacy + Garrison 50-68, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
+    stock.Developments.Count == 136 && stock.Developments.All(d => d.Price > 0 && d.BuildTimeSeconds > 0),
+    "loader projected 136 developments, all with positive price + build-time (+14 ordnance devs at 12-25, +12 equipment devs at 26-37, ripcord 38, stat boosts 39-48, Supremacy + Garrison 49-67, then Expansion 26, Tactical 25, then capital ships and heavy weapons, carriers)",
     $"development projection wrong (count {stock.Developments.Count}, "
         + $"nonpositive {stock.Developments.Count(d => d.Price <= 0 || d.BuildTimeSeconds <= 0)})"
 );
@@ -1061,27 +1061,27 @@ foreach (var (id, attrs, home) in boosts)
     string one = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-1"));
     string two = BoostRow(stock.Developments.First(d => d.Id == $"dev-{id}-2"));
     Check(
-        one == $"120/24s needs {home}-1 grants [{id}-1] {attrs}"
-            && two == $"150/30s needs {home}-adv+{id}-1 grants [] {attrs}",
+        one == $"2000/120s needs {home}-1 grants [{id}-1] {attrs}"
+            && two == $"2500/120s needs {home}-adv+{id}-1 grants [] {attrs}",
         $"stat boost {id}: two tiers of {attrs}",
         $"stat boost {id} wrong: 1 = {one}; 2 = {two}"
     );
 }
 
-// Station catalog (Phase 4): 13 entries, ALL runtime bases — garrison type 0, outpost type 1,
+// Station catalog (Phase 4): 12 entries, ALL runtime bases — garrison type 0, outpost type 1,
 // supremacy type 2, shipyard type 3, plus the upgrade tiers garrison-str (4), supremacy-adv (5),
-// shipyard-dry (6), outpost-hvy (7), the teleport receiver (8), both Expansions (9/10) and the Tactical tiers (11/12). The outpost carries build-on-rock-class Regolith and is NOT a
+// shipyard-dry (6), the teleport receiver (8), both Expansions (9/10) and the Tactical tiers (11/12). The outpost carries build-on-rock-class Regolith and is NOT a
 // headquarters.
 var runtimeStations = stock.StationCatalog.Where(s => s.BaseTypeId >= 0).ToList();
 var garrisonCat = stock.StationCatalog.First(s => s.Id == "garrison");
 var outpostCat = stock.StationCatalog.First(s => s.Id == "outpost");
 Check(
-    stock.StationCatalog.Count == 13
-        && runtimeStations.Count == 13
+    stock.StationCatalog.Count == 12
+        && runtimeStations.Count == 12
         && garrisonCat.ResearchSlots == 1
         && outpostCat.BaseTypeId == 1
         && outpostCat.BuildRockClass == (byte)RockClass.Regolith,
-    "station catalog has 13 runtime stations (garrison slots 1 + outpost type 1 on Regolith)",
+    "station catalog has 12 runtime stations (garrison slots 1 + outpost type 1 on Regolith)",
     $"station catalog wrong (count {stock.StationCatalog.Count}, runtime {runtimeStations.Count}, "
         + $"outpost type {outpostCat.BaseTypeId} rockClass {outpostCat.BuildRockClass})"
 );
@@ -1408,13 +1408,13 @@ var lrg3 = eq[8];
 Check(
     Near(sm1.MaxStrength, 150 * 12.0 / 35)
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
-        && sm1.RechargeDelaySec == 0f
+        && eq.Take(9).All(e => e.RechargeDelaySec == 3f)
         && sm1.Mass == 2f
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
-    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s, continuous regen; Lrg Shield 3 1606.97 at 13.71/s), other blocks 0",
+    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all with a 3 s recharge delay, other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];
@@ -1583,7 +1583,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
     StationCatalogDef Station(string id) => stock.StationCatalog.Single(x => x.Id == id);
     var tac = Station("tactical");
     Check(
-        tac is { Price: 600, BuildRockClass: (byte)RockClass.Silicon }
+        tac is { Price: 10000, BuildRockClass: (byte)RockClass.Silicon }
             && Needs(tac.GrantedTechIdx) == "research-base+tactical-1+attack-carrier"
             && tac.SuccessorBaseTypeId == Station("tactical-adv").BaseTypeId
             && stock.Bases.Single(b => b.BaseTypeId == tac.BaseTypeId)
@@ -1635,10 +1635,10 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
     string Lays(string id) => stock.Weapons.Single(w => w.WeaponId == layers[id].WeaponId).Name;
     Check(
         layers.Count == 3
-            && layers["tower-ac-layer"] is { Price: 114, RequiredTechIdx.Length: 0 }
-            && layers["tower-sc-layer"].Price == 171
+            && layers["tower-ac-layer"] is { Price: 1000, RequiredTechIdx.Length: 0 }
+            && layers["tower-sc-layer"].Price == 1500
             && Needs(layers["tower-sc-layer"].RequiredTechIdx) == "tower-sc"
-            && layers["caltrop-layer-drone"] is { Price: 171, RequiredTechIdx.Length: 0 }
+            && layers["caltrop-layer-drone"] is { Price: 1500, RequiredTechIdx.Length: 0 }
             && Lays("tower-ac-layer") == "Tower AC"
             && Lays("tower-sc-layer") == "Tower SC"
             && Lays("caltrop-layer-drone") == "Caltrop Mine",
@@ -1662,9 +1662,9 @@ Check(
     $"per-shot costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.WeaponId}:{w.AmmoPerShot}a/{w.EnergyPerShot}e"))}])"
 );
 
-// Equipment research: 12 tech-only EQUIPMENT devs appended at 27-38, each granting its same-named
-// tech (Lrg Shields cost 225, the rest 150; build-time = price ÷ 5).
-var equipDevs = stock.Developments.Skip(27).Take(12).ToList();
+// Equipment research: 12 tech-only EQUIPMENT devs appended at 26-37, each granting its same-named
+// tech (Lrg Shields cost 3750, the rest 2500).
+var equipDevs = stock.Developments.Skip(26).Take(12).ToList();
 string[] equipDevIds =
 {
     "dev-sm-shield-2",
@@ -1685,12 +1685,12 @@ Check(
         && equipDevs.All(d =>
             d.Group == "Equipment"
             && d.TechOnly
-            && d.BuildTimeSeconds * 5 == d.Price
-            && d.Price == (d.Id.StartsWith("dev-lrg-") ? 225 : 150)
+            && d.BuildTimeSeconds == 120
+            && d.Price == (d.Id.StartsWith("dev-lrg-") ? 3750 : 2500)
             && d.GrantedTechIdx.Length == 1
             && stock.Techs[d.GrantedTechIdx[0]].Id == d.Id["dev-".Length..]
         ),
-    "equipment research appended at dev 27-38 (group EQUIPMENT, tech-only, 150/30s — Large Shields 225/45s — each granting its same-named tech)",
+    "equipment research appended at dev 26-37 (group EQUIPMENT, tech-only, 2500/120s — Large Shields 3750/120s — each granting its same-named tech)",
     $"equipment developments wrong ([{string.Join(",", equipDevs.Select(d => $"{d.Id}:{d.Price}/{d.BuildTimeSeconds}"))}])"
 );
 

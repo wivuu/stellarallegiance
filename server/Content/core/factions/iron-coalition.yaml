@@ -2,16 +2,16 @@
 # team's owned tech/capability state, names the lifepod + start base, and carries the faction-level
 # stat multipliers (base-attributes) imported from Allegiance's ac_20.igc GAS block.
 #
-# Economy (Stage-2, tunable): each team starts a match with bonus-money credits and earns income-money
-# credits per paycheck (every Simulation.PaycheckTicks = 1800 ticks = 1 min at 30 Hz). Iron's IGC
-# income/bonus modifier is -0.125 (×0.875): 1000 → 875, 100 → 87.5 ≈ 88.
+# Economy: each team starts a match with bonus-money credits and earns income-money credits per paycheck
+# (world.yaml mechanics.paycheck-seconds). Both are ac_20.igc's constants, StartingMoney 16000 and Income 600,
+# times Iron's own modifier, -0.125 on each.
 id: iron-coalition
 name: Iron Coalition
 base-capabilities: [base]
 # Starting items that need no tech of their own (Gat Gun 1, Booster 1, ...) aren't listed.
 base-techs: [hvy-cloak-1]
-bonus-money: 875     # 1000 × 0.875 (IGC -0.125 income/bonus modifier)
-income-money: 88     # 100 × 0.875 = 87.5, rounded
+bonus-money: 14000   # 16000 × 0.875
+income-money: 525    # 600 × 0.875
 lifepod-hull-id: pod
 initial-station-id: garrison
 

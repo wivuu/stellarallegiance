@@ -26,7 +26,7 @@ uv run bake.py --kind base --glb ../../client/assets/bases/ic_garrison.glb --che
 uv run bake.py --kind base --glb ../../client/assets/bases/ic_garrison.glb          # bake COL_ parts in place (SHIPPING home base — Garrison V2)
 uv run bake.py --kind base --glb ../../client/assets/bases/ic_supremacy.glb             # runtime Supremacy / Adv Supremacy
 uv run bake.py --kind base --glb ../../client/assets/bases/ic_shipyard.glb             # runtime Shipyard / Shipyard (Dry)
-uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb           # runtime Outpost / Outpost (Hvy)
+uv run bake.py --kind base --glb ../../client/assets/bases/ic_outpost.glb           # runtime Outpost
 tools/godot-import.ps1 -Force                    # ALWAYS after a rebake (client res:// import)
 ```
 

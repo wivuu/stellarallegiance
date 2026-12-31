@@ -47,12 +47,23 @@ public sealed partial class Simulation
         return move;
     }
 
+    private const uint OreRegrowthEvery = (uint)(10 * FlightModel.TickRate); // ticks; slow, since every change goes to the clients
+
+    // Ore grows back, so an emptied rock is soon a crumb above zero. A miner only sets out for a rock with this
+    // part of a full load in it; one already at work digs it out.
+    private const float WorthATripFrac = 0.25f;
+
+    private bool WorthATrip(byte team, World.OreState ore) =>
+        ore.OreRemaining >= MathF.Min(ore.OreCapacity, HoldOf(team, (byte)MinerClassId)) * WorthATripFrac;
+
     // The ore-hold size for a ship, read from its class def and scaled by the team's MiningCapacity
     // faction multiplier (v41; Iron ×0.75 = smaller holds). 0 = not a miner hull (a non-miner harvests
     // nothing). Mirrors HullFor's def lookup; an unknown class holds nothing.
-    private float MinerOreCapacity(ShipSim s) =>
-        ShipDefs.TryGetValue(s.Class, out var d)
-            ? d.OreCapacity * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.MiningCapacity)
+    private float MinerOreCapacity(ShipSim s) => HoldOf(s.Team, s.Class);
+
+    private float HoldOf(byte team, byte cls) =>
+        ShipDefs.TryGetValue(cls, out var d)
+            ? d.OreCapacity * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MiningCapacity)
             : 0f;
 
     // ================================================================================================
@@ -705,6 +716,8 @@ public sealed partial class Simulation
         foreach (var rockId in World.RockOre.Keys)
         {
             if (!RockEligible(slot.Team, rockId))
+                continue;
+            if (rockId != slot.TargetRockId && !WorthATrip(slot.Team, World.RockOre[rockId]))
                 continue;
             var rock = World.RockById(rockId)!.Value;
             if (onlySector != 0 && rock.SectorId != onlySector)

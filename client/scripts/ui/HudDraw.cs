@@ -2,7 +2,7 @@ using Godot;
 
 namespace StellarAllegiance.Ui;
 
-// What the flight HUD is drawn with: text and gauges that stay readable over any sky without a panel behind them.
+// What the flight HUD is drawn with, without a panel behind it: text with a dark edge, gauges without one.
 // What runs down is drawn in blocks, what recovers or moves freely as a smooth arc or bar.
 public static class HudDraw
 {
@@ -74,7 +74,6 @@ public static class HudDraw
     {
         float a = Mathf.DegToRad(from),
             b = Mathf.DegToRad(to);
-        Under(ci, c, radius, a, b, width);
         ci.DrawArc(c, radius, a, b, 40, DesignTokens.GaugeTrack, 2f, true);
         value = Mathf.Clamp(value, 0f, 1f);
         if (value > 0f)
@@ -97,7 +96,6 @@ public static class HudDraw
     {
         float a = Mathf.DegToRad(from),
             b = Mathf.DegToRad(to);
-        Under(ci, c, radius, a, b, width);
         float space = gap / radius * Mathf.Sign(b - a);
         float cell = (b - a + space) / blocks;
         int filled = LitBlocks(value, blocks);
@@ -119,7 +117,6 @@ public static class HudDraw
 
     public static void Bar(CanvasItem ci, Rect2 r, float value, Color lit)
     {
-        ci.DrawRect(r.Grow(1f), new Color(DesignTokens.Void, 0.35f));
         ci.DrawRect(r, DesignTokens.GaugeTrack);
         r.Size = new Vector2(r.Size.X * Mathf.Clamp(value, 0f, 1f), r.Size.Y);
         ci.DrawRect(r, lit);
@@ -127,7 +124,6 @@ public static class HudDraw
 
     public static void BarBlocks(CanvasItem ci, Rect2 r, float value, Color lit, float gap = 1f, int blocks = 10)
     {
-        ci.DrawRect(r.Grow(1f), new Color(DesignTokens.Void, 0.35f));
         float cell = (r.Size.X + gap) / blocks;
         int filled = LitBlocks(value, blocks);
         for (int i = 0; i < blocks; i++)
@@ -151,7 +147,4 @@ public static class HudDraw
 
     private static int LitBlocks(float value, int blocks) =>
         value <= 0f ? 0 : Mathf.Clamp(Mathf.RoundToInt(value * blocks), 1, blocks);
-
-    private static void Under(CanvasItem ci, Vector2 c, float radius, float a, float b, float width) =>
-        ci.DrawArc(c, radius, a, b, 40, new Color(DesignTokens.Void, 0.28f), width + 4f, true);
 }

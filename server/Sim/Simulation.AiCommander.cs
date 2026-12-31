@@ -244,7 +244,7 @@ public sealed partial class Simulation
     private bool AiUsableOreRock(byte team, in World.Rock rock) =>
         World.RockOre.TryGetValue(rock.Id, out var ore)
         && ore.Class == RockClass.Helium3
-        && ore.OreRemaining > 0f
+        && WorthATrip(team, ore)
         && AiKnowsRock(team, rock.Id);
 
     // With more miners than rocks they may work, open the nearest safe sector where the team has found

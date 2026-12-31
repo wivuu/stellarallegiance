@@ -678,6 +678,7 @@ public sealed class World
     private void AssignOreAndVariants(List<WorldSectorConfig> secCfg)
     {
         AssignOre(secCfg);
+        ShareOutOre();
         AssignVariants();
     }
 
@@ -950,6 +951,28 @@ public sealed class World
                 }
             }
         }
+    }
+
+    // Scale the rocks' ore so the map holds OrePerTeam for every team it seats, whatever its number of rocks.
+    private void ShareOutOre()
+    {
+        float sum = RockOre.Values.Sum(o => o.OreCapacity);
+        if (Mining.OrePerTeam <= 0f || sum <= 0f)
+            return;
+        float scale = Mining.OrePerTeam * TeamStates.Count / sum;
+        foreach (var ore in RockOre.Values)
+            ore.OreRemaining = ore.OreCapacity *= scale;
+    }
+
+    // Mined rocks grow back: a part of what is missing, so an empty rock recovers fastest.
+    public void RegrowOre(float seconds)
+    {
+        float part = Mining.OreRegrowthPerMinute * seconds / 60f;
+        if (part <= 0f)
+            return;
+        foreach (var (id, ore) in RockOre)
+            if (ore.OreRemaining < ore.OreCapacity)
+                SetOreRemaining(id, ore.OreRemaining + (ore.OreCapacity - ore.OreRemaining) * part);
     }
 
     // The resource class assigned to a rock at world-gen (default Carbonaceous for an unknown id, e.g.

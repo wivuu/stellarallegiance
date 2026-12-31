@@ -1017,6 +1017,8 @@ public sealed partial class Simulation
             StressStep(tick); // performance runs only (Simulation.Stress.cs)
             AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
             PigBrainStep(tick); // 5 Hz AI decisions + squad lifecycle (Simulation.Pig.cs)
+            if (tick % OreRegrowthEvery == 0)
+                World.RegrowOre(OreRegrowthEvery * FlightModel.Dt);
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
             AccrueTeamCredits(tick); // Stage-2: flat per-team credit paycheck every PaycheckTicks
@@ -1201,8 +1203,8 @@ public sealed partial class Simulation
 
         // Shield recharge sweep (end-of-tick so every damage phase this tick has already stamped
         // ShieldDamageTick). A shielded ship refills at its equipped part's rate (× the team's
-        // ShieldRegenerationShip) once the part's quiet delay since the last shield hit has elapsed —
-        // a stock part authors none, so it regenerates continuously, even on the tick of a hit. The
+        // ShieldRegenerationShip) once the part's quiet delay since the last shield hit has elapsed
+        // (a part that authors none regenerates continuously, even on the tick of a hit). The
         // maximum is read live: a pool a smaller MaxShieldShip no longer covers clamps DOWN here.
         foreach (var s in _order)
         {

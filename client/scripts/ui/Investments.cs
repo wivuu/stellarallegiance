@@ -139,7 +139,7 @@ public sealed class Investments(DefRegistry defs, WorldRenderer world, GameNetCl
                     ? NotYours ?? TooDear(s.Price) ?? (yard is { } y ? QueueFull(y) : "No base of yours can launch it.")
                     : $"Nobody on your side has found a {rock} asteroid yet.";
                 if (!found)
-                    status = $"Needs a {rock} asteroid";
+                    (state, status) = (InvestmentState.Locked, $"Needs a {rock} asteroid");
                 if (why == null)
                 {
                     order = ("Build a constructor", () => net.SendBuildConstructor((byte)s.BaseTypeId, yard!.Value.Id));
@@ -286,14 +286,17 @@ public sealed class Investments(DefRegistry defs, WorldRenderer world, GameNetCl
 
     // ---- Research ----------------------------------------------------------------------------------------------------
 
+    // Only the kinds of base the side has: without one, nothing in its tab could be ordered.
     private IEnumerable<InvestmentTab> ResearchTabs(List<OwnBase> ours)
     {
+        var have = ours.Select(b => FamilyOf(b.Type)).ToHashSet();
         var devs = defs.AllDevelopments();
         foreach (
             var family in Enumerable
                 .Range(0, devs.Count)
                 .Select(i => (Index: (ushort)i, Dev: devs[i]))
                 .GroupBy(d => HomeFamily(d.Dev))
+                .Where(g => have.Contains(g.Key))
                 .OrderBy(g => g.Key)
         )
             yield return new(
