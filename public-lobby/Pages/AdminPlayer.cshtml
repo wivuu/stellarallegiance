@@ -3,126 +3,129 @@
 @model PublicLobby.Pages.AdminPlayerModel
 @{
     var p = Model.Player;
-    ViewData["Title"] = $"{p.DisplayName} — Admin";
+    ViewData["Sky"] = "sky-violet";
+    ViewData["Title"] = $"{p.DisplayName} · Admin";
 }
 
-<div class="mx-auto max-w-3xl space-y-6">
-    <a href="/admin?tab=players" class="block text-[13px] text-text-2 hover:text-text-hi">&larr; Admin &middot; Players</a>
-
-    <section class="space-y-1.5">
-        <h1 class="flex flex-wrap items-center gap-2.5 font-ui text-2xl font-bold text-text-hi">
-            @p.DisplayName
+@section Hero {
+    <div class="wrap relative pb-14 pt-8">
+        <a href="/admin?tab=players" class="text-[15px]">&larr; Players</a>
+        <h1 class="h-page mt-3">@p.DisplayName</h1>
+        <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1">
             @if (p.IsAdmin)
             {
-                <span class="rounded border border-accent/40 bg-accent/10 px-2 py-px text-xs font-medium text-accent">Admin</span>
+                <span class="mark text-sm"><span class="dot bg-ok"></span>Admin</span>
             }
             @if (Model.Banned)
             {
-                <span class="rounded border border-danger/40 bg-danger/10 px-2 py-px text-xs font-medium text-danger">Banned</span>
+                <span class="mark text-sm"><span class="dot bg-danger"></span>Banned</span>
             }
             else
             {
-                <span class="rounded border border-ok/35 px-2 py-px text-xs font-medium text-ok">Active</span>
+                <span class="mark text-sm"><span class="dot bg-ok"></span>Active</span>
             }
-        </h1>
-        <p class="text-xs text-text-dim">
-            <span class="font-mono">@p.Id</span>
+        </div>
+        <p class="mt-3 text-[15px] wrap-anywhere">
+            <span>@p.Id</span>
             &middot; registered @p.CreatedAt.ToString("yyyy-MM-dd")
             &middot; last seen @p.LastSeenAt.ToString("yyyy-MM-dd HH:mm") UTC
-            &middot; <a class="text-text-2 hover:text-accent" href="/players/@Uri.EscapeDataString(p.DisplayName)">public profile</a>
+            &middot; <a class="link" href="/players/@Uri.EscapeDataString(p.DisplayName)">public profile</a>
         </p>
-    </section>
+    </div>
+}
+
+<div class="wrap space-y-14 pb-24">
 
     @if (Model.Banned)
     {
-        <section class="flex items-start justify-between gap-4 rounded border border-danger/40 bg-danger/10 px-3.5 py-3">
+        <section class="flex flex-wrap items-start justify-between gap-4 border-y border-line-mid py-4">
             <div class="space-y-0.5">
-                <span class="block text-sm font-semibold text-danger">Banned @Model.BanBannerWindow</span>
-                <span class="block text-[13px] leading-relaxed text-text-2">
+                <span class="block text-[17px] text-danger">Banned @Model.BanBannerWindow</span>
+                <span class="block text-[15px]">
                     @Model.BanReasonShown &mdash; by @Model.Ban!.ByDisplayName, @Model.Ban!.At.ToString("yyyy-MM-dd HH:mm") UTC
                 </span>
             </div>
             <form method="post" asp-page-handler="Unban" class="shrink-0">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@p.Id" />
-                <button type="submit" class="rounded border border-panel-hi bg-panel px-3 py-1.5 text-[13px] text-text-2 hover:border-accent hover:text-text-hi">Lift ban</button>
+                <button type="submit" class="btn-small">Lift ban</button>
             </form>
         </section>
     }
 
-    <section class="grid grid-cols-3 gap-3 font-mono text-data sm:grid-cols-6">
+    <section class="grid grid-cols-3 gap-x-8 gap-y-5 sm:grid-cols-6">
         @foreach (var stat in Model.Stats)
         {
-            <div class="rounded border border-panel-hi bg-panel px-3 py-2">
-                <div class="font-ui text-[10px] uppercase tracking-wide text-text-dim">@stat.Label</div>
-                <div class="text-lg">@stat.Value</div>
+            <div class="flex flex-col-reverse">
+                <span class="text-sm">@stat.Label</span>
+                <span class="text-[24px] sm:text-[34px] font-light leading-[1.2] text-text-hi">@stat.Value</span>
             </div>
         }
     </section>
 
-    <section class="space-y-2">
-        <h2 class="text-sm font-semibold text-text-2">Identity</h2>
+    <section class="space-y-4">
+        <h2 class="h-sub">Identity</h2>
         @if (Model.Logins.Count == 0 && Model.Passkeys.Count == 0)
         {
-            <p class="text-sm text-text-dim">No external login or passkey is linked &mdash; this account exists only through the dev grant.</p>
+            <p class="text-text-2">No external login or passkey is linked &mdash; this account exists only through the dev grant.</p>
         }
         else
         {
-            <div class="overflow-hidden rounded border border-panel-hi">
+            <div class="rows">
                 @foreach (var login in Model.Logins)
                 {
-                    <div class="flex items-center justify-between gap-3 border-t border-panel-hi/60 px-3.5 py-2 text-sm first:border-t-0">
+                    <div class="flex items-center justify-between gap-3 py-3">
                         <span class="flex min-w-0 items-center gap-2">
                             <span class="text-text-hi">@login.LoginProvider</span>
-                            <span class="truncate font-mono text-xs text-text-dim">@PublicLobby.Pages.AdminPlayerModel.LoginDetail(login)</span>
+                            <span class="truncate text-sm">@PublicLobby.Pages.AdminPlayerModel.LoginDetail(login)</span>
                         </span>
                     </div>
                 }
                 @foreach (var key in Model.Passkeys)
                 {
-                    <div class="flex items-center justify-between gap-3 border-t border-panel-hi/60 px-3.5 py-2 text-sm first:border-t-0">
+                    <div class="flex items-center justify-between gap-3 py-3">
                         <span class="flex min-w-0 items-center gap-2">
                             <span class="text-text-hi">Passkey</span>
-                            <span class="truncate text-xs text-text-dim">@(string.IsNullOrWhiteSpace(key.Name) ? "unnamed" : key.Name)</span>
+                            <span class="truncate text-sm">@(string.IsNullOrWhiteSpace(key.Name) ? "unnamed" : key.Name)</span>
                         </span>
-                        <span class="shrink-0 font-mono text-xs text-text-dim">linked @key.CreatedAt.ToString("yyyy-MM-dd")</span>
+                        <span class="shrink-0 text-sm">linked @key.CreatedAt.ToString("yyyy-MM-dd")</span>
                     </div>
                 }
             </div>
         }
-        <p class="text-xs text-text-dim">@Model.IdentityLine</p>
+        <p class="text-sm">@Model.IdentityLine</p>
     </section>
 
-    <section class="space-y-2">
-        <h2 class="text-sm font-semibold text-text-2">Game servers operated</h2>
+    <section class="space-y-4">
+        <h2 class="h-sub">Game servers operated</h2>
         @if (Model.View.Servers.Length == 0)
         {
-            <p class="text-sm text-text-dim">They operate no game servers.</p>
+            <p class="text-text-2">They operate no game servers.</p>
         }
         else
         {
-            <div class="overflow-hidden rounded border border-panel-hi">
+            <div class="rows">
                 @foreach (var server in Model.View.Servers)
                 {
-                    <div class="flex items-center justify-between gap-4 border-t border-panel-hi/60 px-3.5 py-2.5 first:border-t-0">
+                    <div class="flex items-center justify-between gap-4 py-3.5">
                         <div class="flex min-w-0 flex-col gap-1.5">
                             <div class="flex items-center gap-2">
-                                <a class="text-[15px] font-semibold text-text-hi hover:text-accent" href="/admin/servers/@server.Id">@server.Name</a>
+                                <a class="text-[17px] font-medium text-text-hi" href="/admin/servers/@server.Id">@server.Name</a>
                                 @if (server.Ranked)
                                 {
-                                    <span class="rounded border border-accent/40 bg-accent/10 px-1.5 py-px text-xs text-accent">Ranked</span>
+                                    <span class="mark text-sm"><span class="dot bg-ok"></span>Ranked</span>
                                 }
                                 else
                                 {
-                                    <span class="rounded border border-panel-hi bg-panel px-1.5 py-px text-xs text-text-dim">Unranked</span>
+                                    <span class="mark text-sm"><span class="dot bg-line-hi"></span>Unranked</span>
                                 }
                                 @if (server.Ban.IsBanned(Model.Now))
                                 {
-                                    <span class="rounded border border-danger/40 bg-danger/10 px-1.5 py-px text-xs text-danger">Banned</span>
+                                    <span class="mark text-sm"><span class="dot bg-danger"></span>Banned</span>
                                 }
                             </div>
-                            <span class="text-[13px] text-text-dim">
-                                @Model.ListedLine(server) &middot; <span class="font-mono text-data">@server.Matches.ToString("N0")</span> @(server.Matches == 1 ? "match" : "matches")
+                            <span class="text-sm">
+                                @Model.ListedLine(server) &middot; <span class="text-text-idle">@server.Matches.ToString("N0")</span> @(server.Matches == 1 ? "match" : "matches")
                             </span>
                         </div>
                     </div>
@@ -131,41 +134,41 @@
         }
     </section>
 
-    <section class="space-y-2">
-        <h2 class="text-sm font-semibold text-text-2">Recent matches</h2>
+    <section class="space-y-4">
+        <h2 class="h-sub">Recent matches</h2>
         @if (Model.View.Recent.Length == 0)
         {
-            <p class="text-sm text-text-dim">No matches recorded yet.</p>
+            <p class="text-text-2">No matches recorded yet.</p>
         }
         else
         {
-            <div class="overflow-x-auto rounded border border-panel-hi">
-                <table class="w-full text-sm">
-                    <thead class="bg-panel text-left text-xs uppercase tracking-wide text-text-dim">
+            <div class="overflow-x-auto">
+                <table class="tbl">
+                    <thead>
                         <tr>
-                            <th class="px-3 py-2">When</th>
-                            <th class="px-3 py-2">Map</th>
-                            <th class="px-3 py-2">Server</th>
-                            <th class="px-3 py-2">Result</th>
-                            <th class="w-[40px] px-3 py-2 text-right">K</th>
-                            <th class="w-[40px] px-3 py-2 text-right">D</th>
-                            <th class="w-[44px] px-3 py-2 text-right">EJ</th>
-                            <th class="w-[52px] px-3 py-2 text-right">Pts</th>
+                            <th scope="col">When</th>
+                            <th scope="col">Map</th>
+                            <th scope="col">Server</th>
+                            <th scope="col">Result</th>
+                            <th scope="col" class="num">Kills</th>
+                            <th scope="col" class="num">Deaths</th>
+                            <th scope="col" class="num">Ejects</th>
+                            <th scope="col" class="num">Points</th>
                         </tr>
                     </thead>
-                    <tbody class="font-mono text-data">
+                    <tbody>
                         @foreach (var m in Model.View.Recent)
                         {
                             var result = Model.Result(m);
-                            <tr class="border-t border-panel-hi/60 hover:bg-panel">
-                                <td class="px-3 py-2 text-xs text-text-dim">@m.StartedAt.ToString("yyyy-MM-dd HH:mm")</td>
-                                <td class="px-3 py-2 font-ui"><a class="text-text-hi hover:text-accent" href="/admin/matches/@m.MatchId">@m.Map</a></td>
-                                <td class="px-3 py-2 font-ui text-text-2">@m.GameServerName</td>
-                                <td class="px-3 py-2 font-ui text-[13px] @result.Css">@result.Label</td>
-                                <td class="px-3 py-2 text-right">@m.Kills</td>
-                                <td class="px-3 py-2 text-right">@m.Deaths</td>
-                                <td class="px-3 py-2 text-right">@m.Ejects</td>
-                                <td class="px-3 py-2 text-right">@m.Points</td>
+                            <tr>
+                                <td class="whitespace-nowrap text-text-2">@m.StartedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td><a class="link" href="/admin/matches/@m.MatchId">@m.Map</a></td>
+                                <td>@m.GameServerName</td>
+                                <td class="@result.Css">@result.Label</td>
+                                <td class="num">@m.Kills</td>
+                                <td class="num">@m.Deaths</td>
+                                <td class="num">@m.Ejects</td>
+                                <td class="num">@m.Points</td>
                             </tr>
                         }
                     </tbody>
@@ -174,12 +177,12 @@
         }
     </section>
 
-    <section class="space-y-3 rounded border border-danger/30 p-4">
-        <h2 class="text-sm font-semibold uppercase tracking-[1px] text-danger">Danger zone</h2>
+    <section class="space-y-5 border-t border-line pt-10">
+        <h2 class="h-sub">Danger zone</h2>
         <div class="flex items-center justify-between gap-5">
             <div class="space-y-0.5">
-                <span class="block text-sm font-semibold text-text-hi">@Model.BanPanel.Title</span>
-                <span class="block text-[13px] leading-relaxed text-text-2">@Model.BanPanel.Blurb</span>
+                <span class="block text-[17px] text-text-hi">@Model.BanPanel.Title</span>
+                <span class="block text-[15px]">@Model.BanPanel.Blurb</span>
             </div>
             @if (Model.IsSelf)
             {
@@ -190,26 +193,26 @@
                 <form method="post" asp-page-handler="Unban" class="shrink-0">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@p.Id" />
-                    <button type="submit" class="rounded border border-danger/40 bg-danger/10 px-3.5 py-1.5 text-[13px] font-medium text-danger hover:bg-danger/20">@Model.BanPanel.Button</button>
+                    <button type="submit" class="btn-small text-danger">@Model.BanPanel.Button</button>
                 </form>
             }
             else
             {
-                <a href="/admin/players/@p.Id?ban=true" class="shrink-0 rounded border border-danger/40 bg-danger/10 px-3.5 py-1.5 text-[13px] font-medium text-danger hover:bg-danger/20">@Model.BanPanel.Button</a>
+                <a href="/admin/players/@p.Id?ban=true" class="shrink-0 btn-small text-danger">@Model.BanPanel.Button</a>
             }
         </div>
 
         @if (!Model.IsSelf)
         {
-            <div class="h-px bg-danger/20"></div>
+            <div class="h-px bg-line"></div>
             <div class="flex items-center justify-between gap-5">
                 <div class="space-y-0.5">
-                    <span class="block text-sm font-semibold text-text-hi">Delete this player completely</span>
-                    <span class="block text-[13px] leading-relaxed text-text-2">
+                    <span class="block text-[17px] text-text-hi">Delete this player completely</span>
+                    <span class="block text-[15px]">
                         Erases the account and everything that identifies it. Irreversible, and the display name goes back into circulation.
                     </span>
                 </div>
-                <a href="/admin/players/@p.Id?confirm=delete" class="shrink-0 rounded border border-danger/40 bg-danger/10 px-3.5 py-1.5 text-[13px] font-medium text-danger hover:bg-danger/20">Delete&hellip;</a>
+                <a href="/admin/players/@p.Id?confirm=delete" class="shrink-0 btn-small text-danger">Delete&hellip;</a>
             </div>
         }
     </section>
@@ -217,38 +220,38 @@
 
 @if (Model.ShowBanDialog && !Model.Banned && !Model.IsSelf)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-void/[0.78] p-6">
-        <form method="post" asp-page-handler="Ban" class="flex w-[470px] flex-col gap-3.5 rounded border border-panel-hi bg-panel p-5">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-void/85 p-6">
+        <form method="post" asp-page-handler="Ban" class="flex max-h-full w-full max-w-[520px] flex-col gap-5 overflow-y-auto border border-line-mid bg-well p-7">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@p.Id" />
             <div class="space-y-1.5">
-                <h3 class="text-[17px] font-bold text-text-hi">Ban @p.DisplayName</h3>
-                <p class="text-[13px] leading-relaxed text-text-2">
+                <h3 class="h-sub">Ban @p.DisplayName</h3>
+                <p class="text-[15px]">
                     The player cannot sign in, receive join tokens or pair a new game server while the ban is in force.
                     Their ladder standing and match history stay as they are.
                 </p>
             </div>
             <div class="space-y-1.5">
-                <label for="ban-reason" class="block text-xs font-semibold uppercase tracking-[1px] text-text-dim">Reason (recorded, shown to the player at sign-in)</label>
+                <label for="ban-reason" class="field-label block pb-1">Reason (recorded, shown to the player at sign-in)</label>
                 <input id="ban-reason" name="reason" autocomplete="off" maxlength="200" placeholder="e.g. repeated team-killing after warnings"
-                       class="w-full rounded border border-panel-hi bg-panel-deep px-3 py-2 text-sm text-text-hi placeholder:text-text-dim focus:border-accent focus:outline-none" />
+                       class="field" />
             </div>
             <fieldset class="space-y-1.5">
-                <legend class="text-xs font-semibold uppercase tracking-[1px] text-text-dim">Duration</legend>
+                <legend class="field-label block pb-1">Duration</legend>
                 <div class="flex gap-1.5">
                     @foreach (var d in AdminModeration.Durations)
                     {
-                        <label class="flex-1 cursor-pointer rounded border border-panel-hi bg-panel-deep py-1.5 text-center text-[13px] font-medium text-text-2 has-checked:border-danger/40 has-checked:bg-danger/10 has-checked:text-danger">
+                        <label class="choice flex-1 text-center text-[15px]">
                             <input type="radio" name="duration" value="@d.Id" class="sr-only" checked="@(d.Id == AdminModeration.DefaultDuration)" />
                             @d.Label
                         </label>
                     }
                 </div>
             </fieldset>
-            <p class="border-l-2 border-warn/50 pl-2.5 text-xs leading-relaxed text-text-dim">@Model.BanDialogEffect</p>
+            <p class="text-sm">@Model.BanDialogEffect</p>
             <div class="flex items-center justify-end gap-2.5 pt-0.5">
-                <a href="/admin/players/@p.Id" class="px-3 py-2 text-sm text-text-2 hover:text-text-hi">Cancel</a>
-                <button type="submit" class="rounded bg-danger px-4 py-2 text-sm font-semibold text-void hover:bg-danger/85">Ban player</button>
+                <a href="/admin/players/@p.Id" class="btn-plain">Cancel</a>
+                <button type="submit" class="btn text-danger">Ban player</button>
             </div>
         </form>
     </div>
@@ -256,39 +259,39 @@
 
 @if (Model.ShowDeleteDialog && !Model.IsSelf)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-void/[0.82] p-6">
-        <div class="bracket-frame w-[520px] p-1">
-            <form method="post" asp-page-handler="Delete" class="flex flex-col gap-3.5 border border-danger/30 bg-panel p-5">
+    <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-void/85 p-6">
+        <div class="m-auto w-full max-w-[560px]">
+            <form method="post" asp-page-handler="Delete" class="flex flex-col gap-5 border border-line-mid bg-well p-7">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@p.Id" />
 
                 <div class="space-y-1.5">
-                    <h3 class="text-[17px] font-bold text-text-hi">Delete @p.DisplayName completely</h3>
-                    <p class="text-[13px] leading-relaxed text-text-2">
+                    <h3 class="h-sub">Delete @p.DisplayName completely</h3>
+                    <p class="text-[15px]">
                         Everything that identifies this player is erased. There is no undo and no grace period &mdash;
                         if you only want them off the servers for a while, ban them instead.
                     </p>
                 </div>
 
                 <div class="space-y-1.5">
-                    <span class="block text-xs font-semibold uppercase tracking-[1px] text-text-dim">Erased immediately</span>
+                    <span class="field-label block pb-1">Erased immediately</span>
                     @foreach (var line in Model.Erased)
                     {
-                        <span class="flex items-start gap-2 text-[13px] leading-relaxed text-text-hi">
+                        <span class="flex items-start gap-2 text-[15px]">
                             <span class="text-danger">&minus;</span>@line
                         </span>
                     }
                 </div>
 
                 <fieldset class="space-y-1.5">
-                    <legend class="text-xs font-semibold uppercase tracking-[1px] text-text-dim">@Model.LedgerHeading</legend>
+                    <legend class="field-label block pb-1">@Model.LedgerHeading</legend>
                     @foreach (var option in Model.LedgerOptions)
                     {
-                        <label class="flex cursor-pointer items-start gap-2.5 rounded border border-panel-hi bg-panel-deep px-3 py-2.5 has-checked:border-danger/40 has-checked:bg-danger/[0.08]">
-                            <input type="radio" name="mode" value="@option.Id" class="mt-1 size-3 accent-danger" checked="@(option.Id == Model.LedgerChoice)" />
+                        <label class="choice flex items-start gap-3">
+                            <input type="radio" name="mode" value="@option.Id" class="mt-1 size-3 accent-text-hi" checked="@(option.Id == Model.LedgerChoice)" />
                             <span class="flex flex-col gap-0.5">
-                                <span class="text-[13px] font-semibold text-text-hi">@option.Title</span>
-                                <span class="text-xs leading-relaxed text-text-2">@option.Blurb</span>
+                                <span class="text-[17px] text-text-hi">@option.Title</span>
+                                <span class="text-sm">@option.Blurb</span>
                             </span>
                         </label>
                     }
@@ -296,15 +299,15 @@
 
                 @if (Model.DeleteServersNote is { } note)
                 {
-                    <p class="border-l-2 border-warn/50 pl-2.5 text-xs leading-relaxed text-text-dim">@note</p>
+                    <p class="text-sm">@note</p>
                 }
 
                 <div class="space-y-1.5">
-                    <label for="confirm-name" class="block text-xs font-semibold text-text-dim">
-                        Type <span class="font-mono text-danger">@p.DisplayName</span> to confirm
+                    <label for="confirm-name" class="field-label block pb-1">
+                        Type <span class="text-text-hi">@p.DisplayName</span> to confirm
                     </label>
                     <input id="confirm-name" name="confirmName" autocomplete="off" spellcheck="false" placeholder="Display name"
-                           class="w-full rounded border border-panel-hi bg-panel-deep px-3 py-2 font-mono text-sm text-text-hi placeholder:text-text-dim focus:border-accent focus:outline-none" />
+                           class="field" />
                     @if (Model.DeleteError is { } error)
                     {
                         <p class="text-[13px] text-danger">@error</p>
@@ -312,8 +315,8 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2.5 pt-0.5">
-                    <a href="/admin/players/@p.Id" class="px-3 py-2 text-sm text-text-2 hover:text-text-hi">Cancel</a>
-                    <button type="submit" class="rounded bg-danger px-4 py-2 text-sm font-semibold text-void hover:bg-danger/85">Delete permanently</button>
+                    <a href="/admin/players/@p.Id" class="btn-plain">Cancel</a>
+                    <button type="submit" class="btn text-danger">Delete permanently</button>
                 </div>
             </form>
         </div>

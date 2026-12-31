@@ -8,26 +8,26 @@
     every POST handler. The literal action keeps the no-JS form post working (it then receives the
     bare fragment, unchanged from before).
 *@
-<div id="passkeys-list" class="space-y-2">
+<div id="passkeys-list" class="rows">
     @if (Model.Passkeys.Count == 0)
     {
-        <p class="text-sm text-text-dim">No passkeys yet.</p>
+        <p class="py-3">No passkeys yet.</p>
     }
     else
     {
         foreach (var passkey in Model.Passkeys)
         {
+            var name = string.IsNullOrWhiteSpace(passkey.Name) ? "Passkey" : passkey.Name;
             <form method="post"
                   action="/me?handler=RemovePasskey"
                   hx-post="/me?handler=RemovePasskey"
                   hx-target="#passkeys-list"
                   hx-swap="outerHTML"
-                  class="flex items-center justify-between rounded border border-panel-hi bg-panel px-3 py-2">
+                  class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="credentialIdBase64" value="@Convert.ToBase64String(passkey.CredentialId)" />
-                <span class="text-sm text-text-hi">@(string.IsNullOrWhiteSpace(passkey.Name) ? "Passkey" : passkey.Name)
-                    <span class="text-text-dim">&middot; added @passkey.CreatedAt.ToString("yyyy-MM-dd")</span></span>
-                <button type="submit" class="text-sm text-danger hover:underline">Remove</button>
+                <span><span class="text-text-hi">@name</span>, added @passkey.CreatedAt.ToString("MMMM d, yyyy")</span>
+                <button type="submit" aria-label="Remove @name" class="btn-plain -mx-[18px] text-danger">Remove</button>
             </form>
         }
     }

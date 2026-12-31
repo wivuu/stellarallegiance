@@ -1,0 +1,10 @@
+@model PublicLobby.Pages.Shot
+@* The same as _Shot, filling a page's head behind the words. *@
+@if (WebArt.Picture(Env, Model) is { } picture)
+{
+    <img src="@picture" asp-append-version="true" alt="" class="absolute inset-0 size-full object-cover" />
+}
+else
+{
+    <div class="absolute inset-0 px-8 pt-[140px] text-right text-[15px] lg:px-[max(32px,calc(50%-528px))]">@Model.Label</div>
+}

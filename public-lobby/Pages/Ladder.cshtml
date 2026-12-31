@@ -1,82 +1,111 @@
 @page "/ladder"
 @model PublicLobby.Pages.LadderModel
 @{
-    ViewData["Title"] = "Ladder — Public Lobby";
+    ViewData["Title"] = "Ladder · Stellar Allegiance";
+    ViewData["Sky"] = "sky-warm";
+    // The first page sets its top three apart; every other row is in the table.
+    var top = Model.Ladder.Rows.Where(r => r.Rank <= 3).ToArray();
+    var rest = Model.Ladder.Rows.Where(r => r.Rank > 3).ToArray();
 }
 
-<div class="mx-auto max-w-3xl space-y-6">
-    <section>
-        <h1 class="font-ui text-2xl font-bold text-text-hi">Ladder</h1>
-        <p class="text-sm text-text-dim">Cumulative standings from ranked matches. Every pilot on the ledger gets the match with their team's outcome.</p>
-    </section>
+@section Backdrop {
+    <partial name="_ShotBehind" model='new Shot("ladder", "Header picture: a flight of fighters in formation")' />
+}
 
+@section Hero {
+    <div class="wrap relative pb-24 pt-[88px]">
+        <h1 class="h-page">The ladder</h1>
+        <p class="lead mt-3.5 max-w-[640px]">Win a ranked match and everyone who flew on your side gets the win.</p>
+    </div>
+}
+
+<div class="wrap flex flex-col gap-14 pb-24">
     @if (Model.Ladder.Total == 0)
     {
-        <p class="rounded border border-panel-hi bg-panel px-4 py-3 text-sm text-text-2">No ranked matches recorded yet.</p>
+        <p class="lead">No ranked matches yet. The first one takes the top spot.</p>
     }
-    else
+    @if (top.Length > 0)
     {
-        <div class="overflow-x-auto rounded border border-panel-hi">
-            <table class="w-full text-sm">
-                <thead class="bg-panel text-left text-xs uppercase tracking-wide text-text-dim">
+        <ol aria-label="Top three" class="flex flex-wrap items-end gap-x-14 gap-y-10">
+            @foreach (var row in top)
+            {
+                var first = row.Rank == 1;
+                <li class="flex min-w-0 max-w-full flex-col gap-3.5 @(first ? "flex-[1.35_1_320px]" : "flex-[1_1_240px]")">
+                    <div class="flex items-baseline gap-4 font-light text-text-hi">
+                        <span class="leading-none @(first ? "text-[96px]" : "text-[64px]")">@row.Rank</span>
+                        <a class="wrap-anywhere leading-[1.2] text-text-hi @(first ? "text-[34px]" : "text-[27px]")" href="/players/@Uri.EscapeDataString(row.DisplayName)">@row.DisplayName</a>
+                    </div>
+                    <partial name="_WonLost" model="(row.Wins, row.Losses)" />
+                    <div class="flex justify-between gap-4 text-[15px]">
+                        <span class="text-text-hi">@row.Points.ToString("N0") points</span>
+                        <span>@row.Wins won, @row.Losses lost</span>
+                    </div>
+                </li>
+            }
+        </ol>
+    }
+    @if (rest.Length > 0)
+    {
+        <div class="overflow-x-auto">
+            <table class="tbl min-w-[820px]" aria-label="Pilots from rank @rest[0].Rank">
+                <thead>
                     <tr>
-                        <th class="px-3 py-2">#</th>
-                        <th class="px-3 py-2">Player</th>
-                        <th class="px-3 py-2 text-right">Pts</th>
-                        <th class="px-3 py-2 text-right">W</th>
-                        <th class="px-3 py-2 text-right">L</th>
-                        <th class="px-3 py-2 text-right">K</th>
-                        <th class="px-3 py-2 text-right">D</th>
-                        <th class="px-3 py-2 text-right">EJ</th>
-                        <th class="px-3 py-2 text-right">Matches</th>
+                        <th scope="col" class="w-[7%]">Rank</th>
+                        <th scope="col">Pilot</th>
+                        @foreach (var name in new[] { "Points", "Won", "Lost", "Kills", "Deaths", "Ejects", "Matches" })
+                        {
+                            <th scope="col" class="num w-[10%]">@name</th>
+                        }
                     </tr>
                 </thead>
-                <tbody class="font-mono text-data">
-                    @foreach (var row in Model.Ladder.Rows)
+                <tbody>
+                    @foreach (var row in rest)
                     {
-                        <tr class="border-t border-panel-hi/60 hover:bg-panel">
-                            <td class="px-3 py-2 text-text-dim">@row.Rank</td>
-                            <td class="px-3 py-2 font-ui text-text-hi"><a class="hover:text-accent" href="/players/@Uri.EscapeDataString(row.DisplayName)">@row.DisplayName</a></td>
-                            <td class="px-3 py-2 text-right">@row.Points</td>
-                            <td class="px-3 py-2 text-right text-ok">@row.Wins</td>
-                            <td class="px-3 py-2 text-right text-danger">@row.Losses</td>
-                            <td class="px-3 py-2 text-right">@row.Kills</td>
-                            <td class="px-3 py-2 text-right">@row.Deaths</td>
-                            <td class="px-3 py-2 text-right">@row.Ejects</td>
-                            <td class="px-3 py-2 text-right">@row.MatchesPlayed</td>
+                        <tr>
+                            <td class="text-text-2">@row.Rank</td>
+                            <th scope="row"><a href="/players/@Uri.EscapeDataString(row.DisplayName)">@row.DisplayName</a></th>
+                            <td class="num text-text-hi">@row.Points.ToString("N0")</td>
+                            <td class="num">@row.Wins</td>
+                            <td class="num">@row.Losses</td>
+                            <td class="num">@row.Kills</td>
+                            <td class="num">@row.Deaths</td>
+                            <td class="num">@row.Ejects</td>
+                            <td class="num">@row.MatchesPlayed</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
-        @if (Model.LastPage > 1)
-        {
-            <nav class="flex items-center justify-between text-sm text-text-2">
-                @if (Model.PageNumber > 1)
-                {
-                    <a class="hover:text-text-hi" href="/ladder?page=@(Model.PageNumber - 1)">&larr; Previous</a>
-                }
-                else
-                {
-                    <span></span>
-                }
-                <span class="text-text-dim">Page @Model.PageNumber of @Model.LastPage</span>
-                @if (Model.PageNumber < Model.LastPage)
-                {
-                    <a class="hover:text-text-hi" href="/ladder?page=@(Model.PageNumber + 1)">Next &rarr;</a>
-                }
-                else
-                {
-                    <span></span>
-                }
-            </nav>
-        }
+    }
+    @if (Model.LastPage > 1)
+    {
+        <nav aria-label="Pages" class="-mt-10 flex items-center justify-between gap-4">
+            @if (Model.PageNumber > 1)
+            {
+                <a class="-ml-3.5 px-3.5 py-2.5 hover:bg-hover" href="/ladder?page=@(Model.PageNumber - 1)">Previous</a>
+            }
+            else
+            {
+                <span class="text-text-dim">Previous</span>
+            }
+            <span>Page @Model.PageNumber of @Model.LastPage</span>
+            @if (Model.PageNumber < Model.LastPage)
+            {
+                <a class="-mr-3.5 px-3.5 py-2.5 hover:bg-hover" href="/ladder?page=@(Model.PageNumber + 1)">Next</a>
+            }
+            else
+            {
+                <span class="text-text-dim">Next</span>
+            }
+        </nav>
     }
 
     @* ---- Servers online (live: htmx re-GETs the section on every /servers/live announcement) --- *@
-    <partial name="_ServerStrip" model="Model.Strip" />
+    <div class="@@container border-t border-line pt-14">
+        <partial name="_ServerStrip" model="Model.Strip" />
+    </div>
 </div>
 
 @section Scripts {
-    <script src="/lobby-live.js" defer></script>
+    <script src="/lobby-live.js" defer asp-append-version="true"></script>
 }

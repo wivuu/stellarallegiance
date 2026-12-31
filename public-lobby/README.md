@@ -152,7 +152,7 @@ present:
 
 #### The live server strip
 
-"/" and "/ladder" both render the same "Servers online" section, and both keep it current without a
+"/" and "/ladder" both render the same live server section ("13 pilots on 2 servers"), and both keep it current without a
 page reload. The moving parts:
 
 | Piece | Where |
@@ -182,6 +182,24 @@ match aggregates) becomes WP1.2's `PlayerGrain`'s job.
 both are gitignored) plus [htmx](https://htmx.org) 2.0.9, vendored verbatim at
 `wwwroot/htmx.min.js` (committed, not downloaded at build time). Both work unmodified inside
 [`Dockerfile`](Dockerfile) — `dotnet publish` runs the same MSBuild target.
+
+#### Pictures, star charts and caching
+
+- **Pictures from the game** are optional files, `wwwroot/shots/<name>.jpg`. Until one exists the page shows a
+  plain panel saying what belongs there. Add the file and rebuild; no markup changes. The names: `home-hero`,
+  `ladder` (both fill a page's head, so make them about 2400 px wide), `home-fly`, `home-mine`, `home-build`,
+  `home-command` (16:10) and `sign-in` (upright).
+- **Star charts** (`wwwroot/maps/`) are drawn from `server/Content/maps/*.yaml` by
+  [`tools/star-charts`](../tools/star-charts/charts.py). Run it again after changing a map. A map without a
+  chart is listed by name only.
+- **Caching** (`Hosting/StaticAssets.cs`): pages link their files with `asp-append-version`, and a file asked for
+  under the hash of its own content may be kept for a year. Any other request for it gets five minutes. That
+  includes a request with the hash of another version, which happens while a deploy swaps containers. Pages
+  carry no lifetime, because they differ per visitor, so a CDN never keeps them.
+- **CDN**: production sits behind Railway's CDN, which follows those headers. `railway cdn status -s
+  wivuu-public-lobby -e production` shows its settings, `railway cdn purge` empties it, and the `x-cache`
+  response header says whether an answer came from it. Leave HTML caching on `auto`: `force` would serve one
+  visitor's page to another.
 
 ### The reachability probe
 

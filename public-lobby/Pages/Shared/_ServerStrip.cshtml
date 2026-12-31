@@ -1,6 +1,6 @@
 @model PublicLobby.PublicServerStrip
 @*
-    The live "Servers online" section, shared by "/" and "/ladder" (both page models expose it as
+    The live server section, shared by "/" and "/ladder" (both page models expose it as
     `Strip` and re-render it from an `OnGetStrip` handler).
 
     LIVE UPDATES: htmx re-GETs this whole section — heading counts and all — whenever the lobby
@@ -11,42 +11,46 @@
 
     `?handler=Strip` keeps the current path (so /ladder re-renders through LadderModel) and drops
     the rest of the query, which this section doesn't read.
+
+    The page puts it in an `@@container`: the words sit beside the list where there is room for both.
 *@
-<section hx-get="?handler=Strip"
+<section id="servers"
+         aria-labelledby="servers-title"
+         hx-get="?handler=Strip"
          hx-trigger="lobby-servers from:body"
          hx-swap="outerHTML"
-         class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 class="text-[22px] font-bold text-text-hi">Servers online</h2>
-        <span class="font-mono text-[13px] text-text-dim">
-            @Model.ServersOnline listed &middot; @Model.PilotsOnline @(Model.PilotsOnline == 1 ? "pilot" : "pilots")
-        </span>
-    </div>
-    <p class="text-sm leading-relaxed text-text-dim">
-        Anyone can host. A listing goes <span class="text-ok">Verified</span> once its game server
-        authenticates with the lobby &mdash; only Verified servers issue join tokens and report
-        results to the ladder.
-    </p>
-
-    @if (Model.ServersOnline == 0)
-    {
-        <p class="mt-1 rounded border border-panel-hi bg-panel px-4 py-3 text-sm text-text-2">
-            No servers listed right now. Start one and it appears here automatically.
-        </p>
-    }
-    else
-    {
-        <div class="mt-1 overflow-hidden rounded border border-panel-hi">
-            @foreach (var server in Model.Servers)
+         class="flex scroll-mt-6 flex-col gap-x-14 gap-y-4.5 @@4xl:flex-row">
+    <div class="@@4xl:w-[280px] @@4xl:shrink-0">
+        <h2 id="servers-title" class="h-sec">
+            @if (Model.ServersOnline == 0)
             {
-                <partial name="_ServerRow" model="server" />
+                @:Nobody is hosting right now
             }
-        </div>
-        @if (Model.More > 0)
+            else
+            {
+                @:@WebArt.Count(Model.PilotsOnline, "pilot", "pilots") on @WebArt.Count(Model.ServersOnline, "server", "servers")
+            }
+        </h2>
+        <p class="mt-2">Anyone can host one. Only verified servers count for the ladder.</p>
+    </div>
+
+    <div class="min-w-0 flex-1">
+        @if (Model.ServersOnline == 0)
         {
-            <p class="text-[13px] text-text-dim">
-                @Model.More more listed &mdash; sign in and open the server browser in the client to see them all.
-            </p>
+            <p>Start a server and it shows up here by itself.</p>
         }
-    }
+        else
+        {
+            <ul class="rows">
+                @foreach (var server in Model.Servers)
+                {
+                    <partial name="_ServerRow" model="server" />
+                }
+            </ul>
+            @if (Model.More > 0)
+            {
+                <p class="pt-3 text-sm">@Model.More more. The game’s server browser lists them all.</p>
+            }
+        }
+    </div>
 </section>

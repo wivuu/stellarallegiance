@@ -172,18 +172,22 @@ public sealed class AdminServerModel(
             ? []
             :
             [
-                ("State", State.Label, State.Css),
+                ("State", State.Label, "text-text-hi"),
                 ("Map", ActiveMatch?.Map ?? "—", ActiveMatch is null ? "text-text-dim" : "text-text-hi"),
-                ("Pilots", $"{Listing.Players} / {Listing.MaxPlayers}", "text-data"),
+                ("Pilots", $"{Listing.Players} / {Listing.MaxPlayers}", "text-text-idle"),
                 (
                     "Started",
                     ActiveMatch is { } m ? m.StartedAt.ToString("HH:mm") + " UTC" : "—",
-                    ActiveMatch is null ? "text-text-dim" : "text-data"
+                    ActiveMatch is null ? "text-text-dim" : "text-text-idle"
                 ),
-                ("Listing id", Listing.SessionId, "text-data"),
-                ("Address", Listing.PublicEndpoint ?? "—", Listing.PublicEndpoint is null ? "text-text-dim" : "text-data"),
+                ("Listing id", Listing.SessionId, "text-text-idle"),
+                (
+                    "Address",
+                    Listing.PublicEndpoint ?? "—",
+                    Listing.PublicEndpoint is null ? "text-text-dim" : "text-text-idle"
+                ),
                 ("Password", Listing.Protected ? "set" : "none", Listing.Protected ? "text-warn" : "text-text-dim"),
-                ("Protocol", Listing.ProtocolVersion.ToString(), "text-data"),
+                ("Protocol", Listing.ProtocolVersion.ToString(), "text-text-idle"),
             ];
 
     public string BanBannerWindow => Ban?.Until is { } until ? $"until {until:yyyy-MM-dd HH:mm} UTC" : "permanently";
@@ -278,7 +282,7 @@ public sealed class AdminServerModel(
         };
 
     public (string Label, string Css) Standing(MatchSummaryRow m) =>
-        m.Ranked ? ("ranked", "text-accent")
+        m.Ranked ? ("ranked", "text-ok")
         : m.Counted ? ("counted", "text-text-2")
         : ("not counted", "text-text-dim");
 }

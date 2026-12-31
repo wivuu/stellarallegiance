@@ -26,6 +26,11 @@ pins the game's two variable TTFs into the static instances the launcher embeds
 a second `wdth` axis — and JetBrains Mono 400). Deterministic; outputs are committed. See
 [`font-instancer/README.md`](font-instancer/README.md).
 
+### `star-charts/` — star charts for the website
+`charts.py` draws every map in `server/Content/maps/` as SVG in the look of the game's star chart: with names, without
+names, and as a small thumbnail (`public-lobby/wwwroot/maps/`; outputs are committed). Run it after changing a map:
+`uv run --with pyyaml --with fonttools --with numpy --with contourpy python tools/star-charts/charts.py`.
+
 ### `launcher-art/` — Game Launcher icons + background
 `gen_icons.py` rasterises `client/assets/ui/app_icon.svg` into `app.ico` / `icon-256.png` and downsizes the
 logo; `menu-sky.png` is a picture of one of the menus' nebulas, taken in the game. The outputs are committed

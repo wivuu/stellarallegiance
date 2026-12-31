@@ -284,9 +284,10 @@ static partial class Suite
         var html = await page.Content.ReadAsStringAsync();
         Check(html.Contains("Arena One") && html.Contains("Arena Ops"), "history page names the server and operator");
         Check(
-            html.Contains("Brimstone Gambit") && html.Contains("abandoned") && html.Contains("team 0 won"),
+            html.Contains("Brimstone Gambit") && html.Contains("Called off") && html.Contains("Blue won"),
             "history page lists matches with outcomes"
         );
+        Check(html.Contains("/maps/brimstone-gambit-small.svg"), "history page draws the map it knows");
         Check(html.Contains("/players/Ada"), "history page has the per-server ladder");
         Eq(
             HttpStatusCode.NotFound,

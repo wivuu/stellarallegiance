@@ -1,7 +1,7 @@
 @page "/"
 @model PublicLobby.Pages.IndexModel
 @{
-    ViewData["Title"] = "Stellar Allegiance — Public Lobby";
+    ViewData["Title"] = "Stellar Allegiance";
     const string Repo = "https://github.com/wivuu/stellarallegiance";
 
     // Release asset names are stable (docs/RELEASING.md), so /releases/latest/download/<name> always serves
@@ -14,202 +14,201 @@
     const string MacPkg = Latest + "StellarAllegiance-osx-Setup.pkg";
     const string LinuxAppImage = Latest + "StellarAllegiance.AppImage";
 
-    // Head of the ladder gets a little hierarchy the paginated /ladder table doesn't need.
-    string RankClass(int rank) => rank == 1 ? "text-accent" : rank <= 3 ? "text-text-2" : "text-text-dim";
+    const string Wide = "aspect-[16/10] w-full";
+    // Two columns, the right one set lower: fly and build, then mine and command.
+    (string Title, string Text, Shot Shot)[][] jobs =
+    [
+        [
+            ("Fly", "Start in a scout or a fighter and work up to stealth fighters, bombers and capital ships. The big ones have turrets, so bring a friend to man the guns.",
+                new("home-fly", "Picture: a dogfight from the cockpit", Wide)),
+            ("Build", "Send a constructor to the right asteroid and it turns into a base. Outposts bring you closer to the fight, and tech bases open up new research.",
+                new("home-build", "Picture: a base rising out of an asteroid", Wide)),
+        ],
+        [
+            ("Mine", "Miners cut helium-3 out of the asteroids and haul it home, and that pays for everything else. They carry no guns. Somebody has to look after them.",
+                new("home-mine", "Picture: a miner cutting into a helium asteroid", Wide)),
+            ("Command", "One pilot on each side sees the whole war on the map. They spend the money, pick the research and give the orders. Drones obey. Friends mostly do.",
+                new("home-command", "Picture: the command map in a busy sector", Wide)),
+        ],
+    ];
 }
 
-<div class="space-y-0">
+@section Backdrop {
+    <partial name="_ShotBehind" model='new Shot("home-hero", "Hero picture: fighters leaving a garrison, a planet behind them")' />
+    @* On a phone the words stand over the garrison, so the picture darkens behind them. *@
+    <div class="absolute inset-0 bg-linear-to-b from-transparent from-20% to-void/85 to-42% sm:hidden"></div>
+}
 
-    @* ---- Hero ------------------------------------------------------------------------------ *@
-    <section class="flex flex-col items-center gap-7 pt-4 pb-9 text-center sm:flex-row sm:gap-10 sm:pt-8 sm:pb-11 sm:text-left">
-        <img src="/logo.png" alt="Stellar Allegiance" width="240" class="w-44 shrink-0 sm:w-60" />
-        <div class="flex flex-col items-center gap-[18px] sm:items-start">
-            <div class="flex items-center gap-2.5">
-                <span class="size-2.5 rotate-45 bg-accent"></span>
-                <span class="text-[13px] font-medium uppercase tracking-[2px] text-text-2">Public Lobby</span>
-            </div>
-            <h1 class="text-[28px] font-bold leading-[1.15] text-text-hi text-balance sm:text-[34px]">An ancient game,<br />reimagined</h1>
-            <p class="text-[15px] leading-[1.65] text-text-2 text-pretty">
-                Team-based 3D space combat. Fly, mine asteroids, research new tech and build stations
-                on your way to the enemy's home base &mdash; while one player commands the whole front
-                from the map.
+@section Hero {
+    <section class="wrap relative flex min-h-[700px] flex-col justify-end pb-24 pt-12">
+        <div class="flex max-w-[940px] flex-col gap-[22px]">
+            <h1 class="text-[max(min(10.5vw,41px),min(6.5vw,58px))] font-light leading-[1.1] text-text-hi">You fly.<br />Your commander<br />runs the war.</h1>
+            <p class="max-w-[580px] text-[19px] leading-[1.55] text-text-idle text-pretty">
+                Stellar Allegiance rebuilds the 2000 classic Allegiance for today’s machines. Two teams mine,
+                research and build their way across the stars, and only one of them keeps its bases.
             </p>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 sm:justify-start">
-                <a href="#download" class="chamfer flex items-center gap-2 bg-accent px-3.5 py-[11px] text-sm font-semibold tracking-[0.02em] text-void hover:bg-accent/85">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 19h16"></path></svg>
-                    Download the game
-                </a>
-                <a href="/ladder" class="chamfer flex items-center gap-2 border border-hairline-hi/40 bg-accent/10 px-3.5 py-2.5 text-sm font-medium text-text-hi hover:bg-accent/20">Browse the ladder</a>
+            <div class="flex flex-wrap gap-3 pt-1.5">
+                <a class="btn" href="#download">Download the game</a>
+                <a class="btn-plain" href="#servers">See who’s flying</a>
             </div>
         </div>
     </section>
+}
 
-    @* ---- Honest-prototype note (README's CAUTION) -------------------------------------------- *@
-    <div class="flex gap-3 rounded border border-warn/30 bg-warn/6 px-3.5 py-3">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffb347" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-px shrink-0" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>
-        <p class="text-sm leading-relaxed text-text-2">
-            <strong class="font-semibold text-warn">Functional prototype.</strong>
-            Written by Claude under supervision &mdash; expect bugs and rough edges. It exists to show
-            that Allegiance can be re-platformed as a modern cross-platform game.
-        </p>
-    </div>
+<div class="wrap">
+    @* ---- Honest-prototype note (README's CAUTION) ---- *@
+    <p class="flex max-w-[800px] items-baseline gap-3.5 pb-24">
+        <span class="dot -translate-y-0.5 bg-warn"></span>
+        <span>
+            <span class="text-text-hi">Fair warning: this is a prototype.</span> Claude writes the code and a
+            person supervises. It works, it has bugs, and some corners are rough. It’s here to show that a game
+            like Allegiance can live again on Windows, macOS and Linux.
+        </span>
+    </p>
 
-    <div class="flex items-center gap-3 py-8 sm:py-10">
-        <span class="h-px flex-1 bg-hairline"></span>
-        <span class="size-2.5 shrink-0 rotate-45 bg-accent"></span>
-        <span class="h-px flex-1 bg-hairline"></span>
-    </div>
-
-    @* ---- Servers online (live: htmx re-GETs the section on every /servers/live announcement) --- *@
-    <partial name="_ServerStrip" model="Model.Strip" />
-
-    <div class="flex items-center gap-3 py-8 sm:py-10">
-        <span class="h-px flex-1 bg-hairline"></span>
-        <span class="size-2.5 shrink-0 rotate-45 bg-accent"></span>
-        <span class="h-px flex-1 bg-hairline"></span>
-    </div>
-
-    @* ---- Top of the ladder ------------------------------------------------------------------ *@
-    <section class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 class="text-[22px] font-bold text-text-hi">Top pilots</h2>
-            <a href="/ladder" class="text-sm text-data hover:text-text-hi">Full ladder &rarr;</a>
+    <section aria-label="What you can do" class="pb-28">
+        <div class="grid items-start gap-x-12 gap-y-14 lg:grid-cols-2">
+            @for (var column = 0; column < jobs.Length; column++)
+            {
+                <div class="flex flex-col gap-14 @(column == 1 ? "lg:pt-[88px]" : "")">
+                    @foreach (var job in jobs[column])
+                    {
+                        <div class="flex flex-col gap-[18px]">
+                            <partial name="_Shot" model="job.Shot" />
+                            <div class="max-w-[460px]">
+                                <h2 class="h-sub mb-1.5">@job.Title</h2>
+                                <p class="text-pretty">@job.Text</p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
         </div>
-        <p class="text-sm leading-relaxed text-text-dim">
-            Cumulative standings from ranked matches. Every pilot on the ledger gets the match with
-            their team's outcome.
-        </p>
+    </section>
+</div>
 
+@* ---- How a side wins, beside the star chart ---- *@
+<section aria-labelledby="win" class="relative overflow-hidden border-y border-line bg-well">
+    <div class="wrap flex flex-wrap items-center gap-x-16 gap-y-12 py-[72px]">
+        <div class="flex min-w-0 max-w-[440px] flex-[1_1_320px] flex-col gap-4">
+            <h2 id="win" class="text-[44px] font-light leading-[1.15] text-text-hi text-balance">Lose your last base and it’s over</h2>
+            <p class="lead">A match spreads across several sectors, joined by gates. You start at one end and the enemy starts at the other.</p>
+            <p class="text-pretty">Take the middle, find their garrison and tech bases, and bring bombers. The asteroids and gates are somewhere new every time, so send a scout first.</p>
+        </div>
+        <div aria-hidden="true" class="chart-bleed min-w-0 flex-[1.4_1_min(480px,100%)]">
+            <div class="relative aspect-square w-full">
+                <img src="/maps/orrery.svg" asp-append-version="true" alt="" loading="lazy" class="absolute inset-0 size-full" />
+                <svg viewBox="0 0 636 636" class="absolute inset-0 size-full">
+                    <g transform="translate(318 318)">
+                        @for (var i = 0; i < 8; i++)
+                        {
+                            <circle class="ship ship-@i" r="3" fill="@(i % 2 == 0 ? "#a9c6ec" : "#f0b0a1")"></circle>
+                        }
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="wrap flex flex-wrap gap-x-16 gap-y-[72px] pb-28 pt-24">
+    @* ---- Servers online (live: htmx re-GETs the section on every /servers/live announcement) --- *@
+    <div class="@@container min-w-0 flex-[1_1_min(480px,100%)]">
+        <partial name="_ServerStrip" model="Model.Strip" />
+    </div>
+
+    <section aria-labelledby="pilots" class="flex min-w-0 flex-[1_1_min(380px,100%)] flex-col gap-4.5">
+        <div>
+            <h2 id="pilots" class="h-sec">The ones to beat</h2>
+            <p class="mt-2">Points from every ranked match so far. <a href="/ladder">See the full ladder</a></p>
+        </div>
         @if (Model.Ladder.Total == 0)
         {
-            <p class="mt-1 rounded border border-panel-hi bg-panel px-4 py-3 text-sm text-text-2">
-                No ranked matches recorded yet.
-            </p>
+            <p>No ranked matches yet. The first one takes the top spot.</p>
         }
         else
         {
-            <div class="bracket-frame mt-1">
-                <div class="overflow-x-auto rounded border border-panel-hi">
-                    <table class="w-full text-sm">
-                        <thead class="bg-panel text-left text-xs uppercase tracking-wide text-text-dim">
+            <div class="overflow-x-auto">
+                <table class="tbl" aria-label="Top pilots">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="w-[12%]">Rank</th>
+                            <th scope="col">Pilot</th>
+                            <th scope="col" class="num w-[18%]">Points</th>
+                            <th scope="col" class="num w-[15%]">Won</th>
+                            <th scope="col" class="num w-[15%]">Lost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Ladder.Rows)
+                        {
                             <tr>
-                                <th class="w-11 px-3 py-2">#</th>
-                                <th class="px-3 py-2">Player</th>
-                                <th class="w-[58px] px-3 py-2 text-right">Pts</th>
-                                <th class="w-11 px-3 py-2 text-right">W</th>
-                                <th class="w-11 px-3 py-2 text-right">L</th>
-                                <th class="w-12 px-3 py-2 text-right">K</th>
-                                <th class="w-12 px-3 py-2 text-right">D</th>
-                                <th class="w-12 px-3 py-2 text-right">EJ</th>
-                                <th class="w-[76px] px-3 py-2 text-right">Matches</th>
+                                <td class="text-text-2">@row.Rank</td>
+                                <th scope="row"><a href="/players/@Uri.EscapeDataString(row.DisplayName)">@row.DisplayName</a></th>
+                                <td class="num text-text-hi">@row.Points.ToString("N0")</td>
+                                <td class="num">@row.Wins</td>
+                                <td class="num">@row.Losses</td>
                             </tr>
-                        </thead>
-                        <tbody class="font-mono text-data">
-                            @foreach (var row in Model.Ladder.Rows)
-                            {
-                                <tr class="border-t border-panel-hi/60 first:border-t-0 hover:bg-panel">
-                                    <td class="px-3 py-2 @RankClass(row.Rank)">@row.Rank</td>
-                                    <td class="px-3 py-2 font-ui text-text-hi"><a class="hover:text-accent" href="/players/@Uri.EscapeDataString(row.DisplayName)">@row.DisplayName</a></td>
-                                    <td class="px-3 py-2 text-right">@row.Points</td>
-                                    <td class="px-3 py-2 text-right text-ok">@row.Wins</td>
-                                    <td class="px-3 py-2 text-right text-danger">@row.Losses</td>
-                                    <td class="px-3 py-2 text-right">@row.Kills</td>
-                                    <td class="px-3 py-2 text-right">@row.Deaths</td>
-                                    <td class="px-3 py-2 text-right">@row.Ejects</td>
-                                    <td class="px-3 py-2 text-right">@row.MatchesPlayed</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                        }
+                    </tbody>
+                </table>
             </div>
         }
     </section>
-
-    <div class="flex items-center gap-3 py-8 sm:py-10">
-        <span class="h-px flex-1 bg-hairline"></span>
-        <span class="size-2.5 shrink-0 rotate-45 bg-accent"></span>
-        <span class="h-px flex-1 bg-hairline"></span>
-    </div>
-
-    @* ---- Get in the cockpit ----------------------------------------------------------------- *@
-    <section id="download" class="flex scroll-mt-6 flex-col gap-3 pb-6">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 class="text-[22px] font-bold text-text-hi">Get in the cockpit</h2>
-            <a href="@Repo/releases" class="text-sm text-data hover:text-text-hi">All releases &rarr;</a>
-        </div>
-        <p class="text-sm leading-relaxed text-text-dim">
-            Pick your platform, install, and play &mdash; there is nothing to compile. Every download
-            includes the Game Launcher, which updates the game by itself from then on, so you only
-            come back here once.
-        </p>
-
-        <div class="mt-2 grid gap-3 sm:grid-cols-3 sm:gap-4">
-            <div class="flex flex-col gap-2 rounded border border-hairline bg-panel-fill p-3.5">
-                <span class="font-mono text-xs text-accent">WINDOWS</span>
-                <h3 class="text-[15px] font-semibold text-text-hi">Installer</h3>
-                <p class="text-[13px] leading-relaxed text-text-2">Installs just for you &mdash; no admin prompt &mdash; with shortcuts and an uninstall entry. Not code-signed yet: if SmartScreen steps in, choose <span class="text-text-hi">More info &rarr; Run anyway</span>.</p>
-                <span class="mt-auto pt-1 font-mono text-[11px] wrap-anywhere text-text-dim">StellarAllegiance-win-Setup.exe</span>
-                <a href="@WinSetup" class="chamfer inline-flex items-center justify-center gap-2 bg-accent px-3.5 py-2.5 text-sm font-semibold tracking-[0.02em] text-void hover:bg-accent/85">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 19h16"></path></svg>
-                    Download<span class="sr-only"> for Windows</span>
-                </a>
-            </div>
-            <div class="flex flex-col gap-2 rounded border border-hairline bg-panel-fill p-3.5">
-                <span class="font-mono text-xs text-accent">MACOS</span>
-                <h3 class="text-[15px] font-semibold text-text-hi">App bundle</h3>
-                <p class="text-[13px] leading-relaxed text-text-2">Open the download and drag <span class="text-text-hi">Stellar Allegiance</span> into Applications. Ad-hoc signed, not notarized &mdash; clear quarantine once with the command below, then open it.</p>
-                <span class="mt-auto pt-1 font-mono text-[11px] wrap-anywhere text-text-dim">StellarAllegiance-osx-Portable.zip</span>
-                <a href="@MacApp" class="chamfer inline-flex items-center justify-center gap-2 bg-accent px-3.5 py-2.5 text-sm font-semibold tracking-[0.02em] text-void hover:bg-accent/85">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 19h16"></path></svg>
-                    Download<span class="sr-only"> for macOS</span>
-                </a>
-            </div>
-            <div class="flex flex-col gap-2 rounded border border-hairline bg-panel-fill p-3.5">
-                <span class="font-mono text-xs text-accent">LINUX</span>
-                <h3 class="text-[15px] font-semibold text-text-hi">AppImage</h3>
-                <p class="text-[13px] leading-relaxed text-text-2">Mark it executable and run it &mdash; nothing to install. It replaces itself when it updates, so keep it somewhere you can write to.</p>
-                <span class="mt-auto pt-1 font-mono text-[11px] wrap-anywhere text-text-dim">StellarAllegiance.<wbr />AppImage</span>
-                <a href="@LinuxAppImage" class="chamfer inline-flex items-center justify-center gap-2 bg-accent px-3.5 py-2.5 text-sm font-semibold tracking-[0.02em] text-void hover:bg-accent/85">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 19h16"></path></svg>
-                    Download<span class="sr-only"> for Linux</span>
-                </a>
-            </div>
-        </div>
-
-        <code class="mt-1 block overflow-x-auto whitespace-pre rounded-sm border border-hairline bg-void px-3 py-2.5 font-mono text-[12px] leading-[1.7] text-data sm:text-[12.5px]">macOS only: xattr -dr com.apple.quarantine "/Applications/Stellar Allegiance.app"
-Linux only: chmod +x StellarAllegiance.AppImage &amp;&amp; ./StellarAllegiance.AppImage</code>
-
-        <p class="text-[13px] leading-relaxed text-text-dim">
-            Prefer a guided install on macOS? There is also an
-            <a href="@MacPkg" class="text-data hover:text-text-hi">installer package (.pkg)</a>
-            &mdash; choose <span class="text-text-2">Install for me only</span>, or every update will ask
-            for an admin password.
-        </p>
-
-        <p class="mt-1 text-sm leading-relaxed text-text-dim">
-            Press <span class="text-text-2">PLAY</span> in the launcher. On first launch, the game shows
-            a device code and opens this site to approve it &mdash; after that, pick a
-            <span class="text-ok">Verified</span> server and ready up. You can also
-            join any address directly, or
-            <a href="@Repo/blob/master/QUICKSTART.md" class="text-data hover:text-text-hi">build from source</a>
-            if you would rather.
-        </p>
-
-        <div class="mt-3 flex flex-col gap-2.5 rounded border border-panel-hi bg-panel-deep p-3.5">
-            <div class="flex items-center gap-2">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7fa6c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"></rect><rect width="20" height="8" x="2" y="14" rx="2"></rect><path d="M6 6h.01"></path><path d="M6 18h.01"></path></svg>
-                <span class="text-[13px] font-medium uppercase tracking-[2px] text-text-2">Host a server</span>
-            </div>
-            <p class="text-[13px] leading-relaxed text-text-dim">Prebuilt images are on GHCR &mdash; forward the port and your server lists itself here automatically.</p>
-            <code class="block overflow-x-auto whitespace-pre rounded-sm border border-hairline bg-void px-3 py-2.5 font-mono text-[12px] leading-[1.7] text-data sm:text-[12.5px]">docker run --rm -p 8090:8090 \
-  -e SIM_PUBLIC_NAME="My Server" \
-  ghcr.io/wivuu/stellarallegiance-sim:latest</code>
-        </div>
-    </section>
-
 </div>
 
+@* ---- Get in the cockpit ---- *@
+<section id="download" aria-labelledby="get" class="relative overflow-hidden">
+    <div class="sky" aria-hidden="true"></div>
+    <div class="shade-band" aria-hidden="true"></div>
+    <div class="wrap relative flex flex-col gap-[52px] py-[104px]">
+        <div class="flex flex-wrap items-center gap-x-14 gap-y-8">
+            <img src="/logo.png" asp-append-version="true" alt="Stellar Allegiance" width="220" loading="lazy" />
+            <div class="flex max-w-[560px] flex-[1_1_min(380px,100%)] flex-col gap-2.5">
+                <h2 id="get" class="text-[44px] font-light leading-[1.15] text-text-hi">Get in the cockpit</h2>
+                <p class="lead">Download it once. The launcher keeps the game up to date after that.</p>
+            </div>
+        </div>
+
+        <div class="grid gap-x-12 gap-y-11 md:grid-cols-3 *:flex *:min-w-0 *:flex-col *:items-start *:gap-3 *:text-[15px]">
+            <div>
+                <h3 class="text-[21px] text-text-hi">Windows</h3>
+                <a href="@WinSetup" class="btn text-base">Download installer</a>
+                <p>Installs just for you, with no admin prompt. We haven’t signed it yet, so SmartScreen may stop you: choose <span class="text-text-hi">More info</span>, then <span class="text-text-hi">Run anyway</span>.</p>
+            </div>
+            <div>
+                <h3 class="text-[21px] text-text-hi">macOS</h3>
+                <a href="@MacApp" class="btn text-base">Download app</a>
+                <p>Drag it into Applications. Apple hasn’t notarized it, so run this once before you open it:</p>
+                <code class="code">xattr -dr com.apple.quarantine "/Applications/Stellar Allegiance.app"</code>
+                <p>Prefer an installer? <a href="@MacPkg">Get the package</a> and choose <span class="text-text-hi">Install for me only</span>. Otherwise every update asks for an admin password.</p>
+            </div>
+            <div>
+                <h3 class="text-[21px] text-text-hi">Linux</h3>
+                <a href="@LinuxAppImage" class="btn text-base">Download AppImage</a>
+                <p>Nothing to install. It updates itself in place, so keep it in a folder you can write to.</p>
+                <code class="code">chmod +x StellarAllegiance.AppImage &amp;&amp; ./StellarAllegiance.AppImage</code>
+            </div>
+        </div>
+
+        <p class="max-w-[680px] text-text-idle">
+            Then press <span class="text-text-hi">Play</span>. The first time, the game shows you a short code and
+            opens this site so you can approve it. Pick a verified server, choose a side and ready up.
+            Older versions are under <a href="@Repo/releases">all releases</a>.
+        </p>
+    </div>
+</section>
+
+<section aria-labelledby="host" class="wrap flex flex-wrap items-center gap-x-14 gap-y-7 pb-[104px] pt-8">
+    <div class="flex flex-[1_1_300px] flex-col gap-2.5">
+        <h2 id="host" class="h-sec">Run your own server</h2>
+        <p>Forward the port, start it, and it turns up in the list above. You can also <a href="@Repo/blob/master/QUICKSTART.md">build everything from source</a>.</p>
+    </div>
+    <pre class="min-w-0 flex-[2_1_min(520px,100%)] overflow-x-auto bg-well px-[22px] py-5 font-mono text-sm leading-[1.7] text-text-idle">docker run --rm -p 8090:8090 \
+  -e SIM_PUBLIC_NAME="My Server" \
+  ghcr.io/wivuu/stellarallegiance-sim:latest</pre>
+</section>
+
 @section Scripts {
-    <script src="/lobby-live.js" defer></script>
+    <script src="/lobby-live.js" defer asp-append-version="true"></script>
 }

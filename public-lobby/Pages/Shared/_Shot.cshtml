@@ -1,0 +1,10 @@
+@model PublicLobby.Pages.Shot
+@* A picture from the game engine, or a plain panel naming it until wwwroot/shots/<File>.jpg exists. *@
+@if (WebArt.Picture(Env, Model) is { } picture)
+{
+    <img src="@picture" asp-append-version="true" alt="" loading="lazy" class="object-cover @Model.Css" />
+}
+else
+{
+    <div class="shot @Model.Css">@Model.Label</div>
+}

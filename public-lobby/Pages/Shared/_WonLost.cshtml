@@ -1,0 +1,16 @@
+@model (int Won, int Lost)
+@* Won against lost as one thin line. *@
+<div aria-hidden="true" class="flex h-[3px] gap-1">
+    @if (Model.Won + Model.Lost == 0)
+    {
+        <div class="flex-1 bg-line-mid"></div>
+    }
+    @if (Model.Won > 0)
+    {
+        <div class="bg-text-hi" style="flex: @Model.Won 1 0"></div>
+    }
+    @if (Model.Lost > 0)
+    {
+        <div class="bg-line-mid" style="flex: @Model.Lost 1 0"></div>
+    }
+</div>
