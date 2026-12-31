@@ -123,7 +123,7 @@ sectors:
           style: stormy
           seed: 1
           azimuth: -172
-          elevation: 0            # with a tilt of 0 the ring is level with the sector, and the rocks lie in it
+          elevation: 0            # with a tilt of 0 the ring is level with the sector, as its belt is
           distance: 1
           radius: 0.7             # as close as a planet may come: it fills the view
           color-a: [0.96, 0.90, 0.78]   # pale: this sun colors and dims everything

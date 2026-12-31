@@ -50,7 +50,12 @@ public partial class Starscape : Node3D
     private PlanetBaker.Picture[] _planets = [];
     private float _planetFade = 1f;
     private bool _churning;
+
+    // Both compiled before the first match, so that no warp waits for one.
+    private readonly Shader _plainSky = new() { Code = NebulaShaders.Sky };
+    private readonly Shader _ringSky = new() { Code = NebulaShaders.SkyAmongRings };
     private bool _amongRings;
+    private float _planetWorldRadius = SkyPlanet.WorldRadius(0f);
     private double _churn;
     private readonly List<Backdrop> _backdrops = [];
     private double _bakeSeconds; // since the current run of baking began; 0 while idle
@@ -72,7 +77,7 @@ public partial class Starscape : Node3D
 
     public override void _Ready()
     {
-        _mat = new ShaderMaterial { Shader = new Shader { Code = NebulaShaders.Sky } };
+        _mat = new ShaderMaterial { Shader = _plainSky };
         var light = GetNode<DirectionalLight3D>("../DirectionalLight3D");
         (_bootSunDir, _bootSunColor, _bootSunEnergy) = (
             light.GlobalTransform.Basis.Z.Normalized(),
@@ -212,11 +217,16 @@ public partial class Starscape : Node3D
     // `env` wins, the rest is drawn from the sector id. Safe to call again for the same sector: an
     // unchanged look is a no-op (see _painted), while an env that arrived late — or went away on a world
     // rebuild — repaints.
-    public void SetSector(uint sectorId, SectorEnv? env = null)
+    // `radius`: the sector's, for rings around the viewer, which are thicker than any sector is wide.
+    public void SetSector(uint sectorId, SectorEnv? env = null, float radius = 0f)
     {
         var planets = PlanetLooksOf(env);
-        if (!planets.AsSpan().SequenceEqual(_planetLooks))
+        float world = SkyPlanet.WorldRadius(radius);
+        if (!planets.AsSpan().SequenceEqual(_planetLooks) || world != _planetWorldRadius)
+        {
+            _planetWorldRadius = world;
             ShowPlanets(planets);
+        }
         var paint = Resolve(sectorId, env);
         if (_painted == paint)
             return;
@@ -297,7 +307,7 @@ public partial class Starscape : Node3D
             if (!_hasPlanets && _planets.Length > 0 && Array.TrueForAll(_planets, p => p.Ready))
             {
                 _hasPlanets = true;
-                PaintPlanets(_mat, _planets, false);
+                _owner.PaintPlanets(_mat, _planets, 0f);
                 _mat.SetShaderParameter("planet_fade", 1f);
             }
             if (_hasGas || _gas is not { LowReady: true })
@@ -311,7 +321,7 @@ public partial class Starscape : Node3D
         internal void TakeOffPlanets()
         {
             _hasPlanets = false;
-            WipePlanets(_mat);
+            _owner.WipePlanets(_mat);
         }
 
         public void Dispose()
@@ -466,14 +476,15 @@ public partial class Starscape : Node3D
 
     private void PutUpPlanets(float fade)
     {
-        PaintPlanets(_mat, _planets, true);
+        PaintPlanets(_mat, _planets, 1f / _planetWorldRadius);
         _amongRings = Array.Exists(_planets, p => p.Look.Planet.RingsAround);
         _mat.SetShaderParameter("planet_fade", Mathf.SmoothStep(0f, 1f, _planetFade = fade));
         _churning = Array.Exists(_planets, p => p.Layout.Churn > 0f);
     }
 
-    // `follow`: the rings around the viewer move with the camera, which other viewports have no use for.
-    private static void PaintPlanets(ShaderMaterial mat, PlanetBaker.Picture[] planets, bool follow)
+    // `scale`: planet radii in a world unit, by which rings around the viewer move with the camera; 0 where they stay put,
+    // as other viewports want.
+    private void PaintPlanets(ShaderMaterial mat, PlanetBaker.Picture[] planets, float scale)
     {
         const int Storms = PlanetLayout.MovingStorms;
         var right = new Vector4[Planets.MaxPerSector];
@@ -492,7 +503,7 @@ public partial class Starscape : Node3D
                 mat.SetShaderParameter("ring_light", With(light, look.Planet.RingStart));
                 mat.SetShaderParameter(
                     "ring_eye",
-                    follow ? new Vector4(0f, 0f, 0f, 1f / SkyPlanet.WorldRadius) : With(layout.Pole * 0.02f, 0f)
+                    scale > 0f ? new Vector4(0f, 0f, 0f, scale) : With(layout.Pole * 0.02f, 0f)
                 );
             }
             right[i] = With(layout.Right, layout.Extent);
@@ -508,6 +519,7 @@ public partial class Starscape : Node3D
         mat.SetShaderParameter("planet_pole", pole);
         mat.SetShaderParameter("planet_storm", storm);
         mat.SetShaderParameter("ring_planet", around);
+        mat.Shader = around < 0 ? _plainSky : _ringSky;
         mat.SetShaderParameter("planet_n", planets.Length);
 
         static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
@@ -521,8 +533,9 @@ public partial class Starscape : Node3D
         _churning = _amongRings = false;
     }
 
-    private static void WipePlanets(ShaderMaterial mat)
+    private void WipePlanets(ShaderMaterial mat)
     {
+        mat.Shader = _plainSky;
         mat.SetShaderParameter("planet_n", 0);
         foreach (var name in PlanetTexture)
             mat.SetShaderParameter(name, default(Variant));
