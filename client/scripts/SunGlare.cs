@@ -12,6 +12,8 @@ using Godot;
 public partial class SunGlare : MeshInstance3D
 {
     private static readonly StringName GatesClearParam = "gates_clear";
+    private static readonly StringName PlanetsClearParam = "planets_clear";
+    private static readonly StringName GlowAtParam = "glow_at";
     private static readonly StringName SunAtParam = "sun_at";
     private static readonly StringName ToSunParam = "to_sun";
     private static readonly StringName HalfViewParam = "half_view";
@@ -42,6 +44,9 @@ public partial class SunGlare : MeshInstance3D
 
     // The same past the planets of the sky (Sun.PlanetsClear). They are not in the depth buffer either.
     public float PlanetsClear { get; set; } = 1f;
+
+    // To the middle of the part of the disc that no planet covers.
+    public Vector3 ClearDirection { get; set; } = Vector3.Up;
 
     private readonly ShaderMaterial _mat = new()
     {
@@ -97,7 +102,10 @@ public partial class SunGlare : MeshInstance3D
             if (inView > 0f && _world != null)
                 clear = _world.Bolts.SunVisibility(cam.GlobalPosition, Sun.SkyDirection);
             GatesClear = inView > 0f ? AlephView.LightPast(cam.GlobalPosition, Sun.SkyDirection, DiscRadius) : 1f;
-            _mat.SetShaderParameter(GatesClearParam, GatesClear * PlanetsClear);
+            _mat.SetShaderParameter(GatesClearParam, GatesClear);
+            _mat.SetShaderParameter(PlanetsClearParam, PlanetsClear);
+            var glow = cam.GlobalBasis.Orthonormalized().Transposed() * ClearDirection;
+            _mat.SetShaderParameter(GlowAtParam, new Vector2(glow.X, glow.Y) / -glow.Z);
             _mat.SetShaderParameter(SunAtParam, at);
             _mat.SetShaderParameter(ToSunParam, Sun.SkyDirection);
             _mat.SetShaderParameter(HalfViewParam, half);
@@ -132,10 +140,12 @@ public partial class SunGlare : MeshInstance3D
             uniform vec3 tint : source_color = vec3(1.0, 0.8, 0.5);
             // The picture as a plane one unit in front of the camera: positions on it are tangents of angles.
             uniform vec2 sun_at;
+            uniform vec2 glow_at;                 // the middle of the part of it that no planet covers
             uniform vec2 half_view = vec2(1.0);
             uniform float disc = 0.01;            // angular radius of the sun
             uniform float strength = 1.0;
-            uniform float gates_clear = 1.0;      // share of it that gets past the warp gates and planets
+            uniform float gates_clear = 1.0;      // share of it that gets past the warp gates
+            uniform float planets_clear = 1.0;    // and past the planets
             uniform float offscreen_clear = 1.0;  // used when no part of the disc is in the picture
 
             varying flat float v_clear;
@@ -153,7 +163,7 @@ public partial class SunGlare : MeshInstance3D
             		seen += step(textureLod(depth_tex, uv, 0.0).r, 0.0); // reversed depth: 0 = nothing drawn
             	}
             	v_clear = total > 0.0 ? seen / total : offscreen_clear;
-            	v_clear *= gates_clear * through_dust(CAMERA_POSITION_WORLD, to_sun);
+            	v_clear *= gates_clear * planets_clear * through_dust(CAMERA_POSITION_WORLD, to_sun);
             }
 
             // Light spread along one line through the sun: thin, brightest near the disc.
@@ -177,14 +187,16 @@ public partial class SunGlare : MeshInstance3D
 
             void fragment() {
             	vec2 p = (SCREEN_UV * 2.0 - 1.0) * vec2(half_view.x, -half_view.y);
-            	vec2 v = p - sun_at;
+            	vec2 v = p - glow_at;
             	float t = length(v);
             	float s2 = disc * disc;
 
-            	// Glare: falls with the square of the distance, white-hot near the disc and its own colour beyond.
-            	float near = 1.6 * s2 / (t * t + s2 * 0.8);
+            	// Glare: falls with the square of the distance, white-hot near the disc and its own colour beyond. What a planet
+            	// leaves of the disc is as hot as the whole, only smaller.
+            	float left = max(planets_clear, 0.01);
+            	float near = 1.6 * s2 / (t * t + s2 * 0.8 * left);
             	float wide = 0.020 * exp(-t * 2.2);
-            	vec3 c = mix(tint, vec3(1.0), clamp(near * 0.9 - 0.1, 0.0, 0.85)) * near + tint * wide;
+            	vec3 c = mix(tint, vec3(1.0), clamp(near * left * 0.9 - 0.1, 0.0, 0.85)) * near + tint * wide;
 
             	// Aperture rays: six long ones, and a crown of fine ones that ends close to the disc.
             	float rays = 0.0;

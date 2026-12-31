@@ -69,20 +69,26 @@ public partial class Sun : MeshInstance3D
         static Vector4 With(Vector3 v, float w) => new(v.X, v.Y, v.Z, w);
     }
 
-    private float MeasurePlanetsClear()
+    // Also finds the middle of what they leave of the disc, where its glare comes from.
+    private void MeasurePlanetsClear()
     {
         const int Points = 64;
         var side = SkyDirection.Cross(Mathf.Abs(SkyDirection.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
         var up = side.Cross(SkyDirection);
-        int clear = 0;
+        var sum = Vector3.Zero;
+        float clear = 0f;
         for (int i = 0; i < Points; i++) // on a spiral, evenly spread over the disc
         {
             float reach = _discRadius * Mathf.Sqrt((i + 0.5f) / Points);
             var at = (SkyDirection + (side * Mathf.Cos(i * 2.39996f) + up * Mathf.Sin(i * 2.39996f)) * reach).Normalized();
-            if (!System.Array.Exists(_planets, p => at.Dot(p.Dir) > p.Cos))
-                clear++;
+            float left = 1f;
+            foreach (var (dir, cos) in _planets) // a soft edge, so that the share does not change in steps
+                left *= Mathf.Clamp(0.5f + (at.AngleTo(dir) - Mathf.Acos(cos)) / (0.25f * _discRadius), 0f, 1f);
+            clear += left;
+            sum += at * left;
         }
-        return clear / (float)Points;
+        _glare.PlanetsClear = PlanetsClear = clear / Points;
+        _glare.ClearDirection = clear > 0f ? sum.Normalized() : SkyDirection;
     }
 
     // The dust between the camera and the sky, null for none.
@@ -102,7 +108,7 @@ public partial class Sun : MeshInstance3D
         var tint = TintFor(_light.LightColor);
         _mat.SetShaderParameter("tint", tint);
         _glare.SetLight(tint, _light.LightEnergy);
-        _glare.PlanetsClear = PlanetsClear = MeasurePlanetsClear();
+        MeasurePlanetsClear();
     }
 
     // The light's hue at full brightness, deepened so that it survives being blown out by the glare.
