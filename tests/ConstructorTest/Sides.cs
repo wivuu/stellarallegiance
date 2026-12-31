@@ -25,6 +25,36 @@ static class SidesTests
             check(Refuses(0, 1, 2, 3, 4, 5, 6), "nor does one of seven sides", "it did");
         }
 
+        // ---- Nobody starts better placed: every home is as far from the others, over as many gates
+        {
+            var maps = MapLoader.LoadAvailable(MapsDir(), null);
+            foreach (string name in maps.Keys.Order())
+            {
+                var c = Content(name);
+                var world = new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases);
+                string[] places =
+                [
+                    .. world.Bases.Select(home =>
+                        $"{maps[name].Links!.Count(l => l.Contains(home.SectorId))} gates, others at "
+                        + string.Join(
+                            ",",
+                            world
+                                .Bases.Where(b => b != home)
+                                .Select(b => Hops(maps[name], home.SectorId, b.SectorId))
+                                .Order()
+                        )
+                    ),
+                ];
+                check(
+                    places.Distinct().Count() == 1,
+                    $"{name}: {world.TeamCount} sides, each with {places[0]} jumps",
+                    $"{name} is uneven: {string.Join(" | ", places)}"
+                );
+            }
+            var counts = maps.Values.Select(m => m.Sectors.Count(s => s.Garrison is not null)).ToHashSet();
+            check(counts.SetEquals([2, 3, 4, 5, 6]), "there is a map for every number of sides", string.Join(",", counts));
+        }
+
         // ---- One side out, two play on
         {
             var sim = Boot("Tricorne", miners: true);
@@ -146,11 +176,12 @@ static class SidesTests
             return sim;
         }
 
+        string MapsDir() => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(manifest))!, "maps");
+
         ContentSet Content(string map)
         {
             var c = ContentLoader.Load(manifest, worldPath);
-            string dir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(manifest))!, "maps");
-            MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(dir, null), map), c.World);
+            MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(MapsDir(), null), map), c.World);
             c.Ships.First(s => s.ClassId == Scout).Roles |= HullRoles.Capture;
             return c;
         }
@@ -170,6 +201,20 @@ static class SidesTests
             {
                 return e.Message.Contains("team");
             }
+        }
+    }
+
+    private static int Hops(MapDef map, uint from, uint to)
+    {
+        HashSet<uint> reached = [from];
+        for (int hops = 0; ; hops++)
+        {
+            if (reached.Contains(to))
+                return hops;
+            int before = reached.Count;
+            reached.UnionWith(map.Links!.Where(l => l.Any(reached.Contains)).SelectMany(l => l).ToArray());
+            if (reached.Count == before)
+                return -1;
         }
     }
 

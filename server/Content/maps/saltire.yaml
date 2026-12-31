@@ -1,0 +1,286 @@
+# Saltire: four sides, a home on each corner of a square with a cross through it. Every other home is two
+# gates away: the neighbors over a clear sector on the edge, all three through Fess Point in the middle, which
+# opens into every home at once. Its dust hides who comes through. The homes are named for the jewels, and the
+# rest for the places, of a coat of arms. See brimstone-gambit.yaml for the full field reference on every key.
+name: Saltire
+mode: Conquest
+
+sector-radius: 1600   # × the world sector-scale (2.25) = 3600 for the neutral sectors
+
+links:
+  - [0, 4]   # Sapphire ↔ Chief
+  - [1, 4]   # Ruby ↔ Chief
+  - [1, 5]   # Ruby ↔ Sinister
+  - [2, 5]   # Topaz ↔ Sinister
+  - [2, 6]   # Topaz ↔ Nombril
+  - [3, 6]   # Amethyst ↔ Nombril
+  - [3, 7]   # Amethyst ↔ Dexter
+  - [0, 7]   # Sapphire ↔ Dexter
+  - [0, 8]   # Sapphire ↔ Fess Point
+  - [1, 8]   # Ruby ↔ Fess Point
+  - [2, 8]   # Topaz ↔ Fess Point
+  - [3, 8]   # Amethyst ↔ Fess Point
+
+sectors:
+  - id: 0      # Sapphire: team 0's home; clear blue light over deep ice
+    name: Sapphire
+    radius: 4200
+    map-pos: [-0.90, -0.90]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 45
+        elevation: 16
+        color: [0.82, 0.90, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 203
+        color-a: [0.22, 0.44, 0.78]
+        color-b: [0.44, 0.58, 0.80]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: ice
+          style: dark
+          seed: 31
+          azimuth: 170
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 1      # Ruby: team 1's home; red light on a cratered world
+    name: Ruby
+    radius: 4200
+    map-pos: [0.90, -0.90]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 135
+        elevation: 16
+        color: [1.00, 0.80, 0.72]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 211
+        color-a: [0.60, 0.24, 0.20]
+        color-b: [0.36, 0.22, 0.40]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: rocky
+          style: cratered
+          seed: 33
+          azimuth: -100
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 2      # Topaz: team 2's home; gold light on a banded giant
+    name: Topaz
+    radius: 4200
+    map-pos: [0.90, 0.90]
+    garrison: { team: 2 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -135
+        elevation: 16
+        color: [1.00, 0.92, 0.68]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 217
+        color-a: [0.60, 0.46, 0.20]
+        color-b: [0.34, 0.30, 0.42]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 35
+          azimuth: -10
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 3      # Amethyst: team 3's home; violet gas behind a living world
+    name: Amethyst
+    radius: 4200
+    map-pos: [-0.90, 0.90]
+    garrison: { team: 3 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -45
+        elevation: 16
+        color: [0.94, 0.88, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 223
+        color-a: [0.44, 0.30, 0.68]
+        color-b: [0.30, 0.34, 0.60]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: terran
+          style: violet
+          seed: 37
+          azimuth: 80
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 4      # Chief: between Sapphire and Ruby; clear, with the better odds of carbonaceous rock
+    name: Chief
+    map-pos: [0.00, -0.90]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: 0
+        elevation: 34
+        color: [0.94, 0.90, 1.00]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 231
+        color-a: [0.42, 0.36, 0.62]
+        color-b: [0.60, 0.40, 0.46]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 5      # Sinister: between Ruby and Topaz; clear, with the better odds of carbonaceous rock
+    name: Sinister
+    map-pos: [0.90, 0.00]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: 90
+        elevation: 34
+        color: [0.92, 0.98, 1.00]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 237
+        color-a: [0.28, 0.54, 0.56]
+        color-b: [0.36, 0.42, 0.66]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 6      # Nombril: between Topaz and Amethyst; clear, with the better odds of carbonaceous rock
+    name: Nombril
+    map-pos: [0.00, 0.90]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: 180
+        elevation: 34
+        color: [1.00, 0.98, 0.86]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 243
+        color-a: [0.50, 0.54, 0.32]
+        color-b: [0.34, 0.48, 0.46]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 7      # Dexter: between Amethyst and Sapphire; clear, with the better odds of carbonaceous rock
+    name: Dexter
+    map-pos: [-0.90, 0.00]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.7, silicon: 0.5, uranium: 0.1 }
+    environment:
+      sun:
+        azimuth: -90
+        elevation: 34
+        color: [1.00, 0.90, 0.80]
+        energy: 3.3
+        ambient: 0.5
+        specular: 0.15
+        size: 1000
+        god-rays: 0.4
+      nebula:
+        style: reflection
+        seed: 249
+        color-a: [0.62, 0.42, 0.32]
+        color-b: [0.44, 0.36, 0.52]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.3
+
+  - id: 8      # Fess Point: the middle, one gate from every home; dust, close rocks and the best odds of uranium
+    name: Fess Point
+    map-pos: [0.00, 0.00]
+    asteroids: field
+    asteroid-density: 1.2
+    special-spawn-chance: { carbonaceous: 0.3, silicon: 0.3, uranium: 0.8 }
+    environment:
+      sun:
+        azimuth: 20
+        elevation: 12
+        color: [1.00, 0.76, 0.52]
+        energy: 2.8
+        ambient: 0.36
+        specular: 0.15
+        size: 2000
+        god-rays: 0.8
+      nebula:
+        style: dark-cloud
+        seed: 261
+        color-a: [0.40, 0.28, 0.20]
+        color-b: [0.22, 0.20, 0.32]
+        intensity: 0.07
+      planets:
+        - type: gas-giant
+          style: stormy
+          seed: 39
+          azimuth: 145
+          elevation: 6
+          distance: 7
+          radius: 1.3
+      dust:
+        amount: 0.5
+        opacity: 0.65
+        brightness: 0.8
+        color: [0.29, 0.22, 0.17]
+      aleph: brown

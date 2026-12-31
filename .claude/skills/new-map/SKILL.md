@@ -86,6 +86,8 @@ homes at opposing extremes. The other maps in this folder are worked examples:
 | `fathomless.yaml`     | diamond (◇)   | homes on the side corners, `[0,1]` the short road, `[±0.5,-0.5]→[0,-1]` the long one |
 | `orrery.yaml`         | hexagon + axis | hub `[0,0]` between the homes, two outer roads `[±0.45,±0.8]` |
 | `tricorne.yaml`       | triangle, 3 sides | homes on the corners, a sector halfway along each edge, all three open into `[0,0]` |
+| `saltire.yaml`        | square + X, 4 sides | homes on the corners, a sector on each edge, and `[0,0]` open to every home |
+| `cinquefoil.yaml`     | five-pointed star, 5 sides | homes on a pentagon, a ring of five at 0.55 between them |
 | `six-thrones.yaml`    | six-pointed star, 6 sides | homes on a hexagon, a ring of six at 0.58 between them |
 
 **Make the `links` topology match the drawn shape** — a cross should link only through its hub,

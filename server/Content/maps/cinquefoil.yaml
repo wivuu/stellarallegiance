@@ -1,0 +1,334 @@
+# Cinquefoil: five sides on the points of a five-pointed star. Between every two neighbors lies a neutral
+# sector that both homes open into, and those five form a ring, so the way to the two sides across runs past
+# the neighbors. An odd ring cannot take turns, so all five neutral sectors have the same light haze and the
+# same odds of every research rock. See brimstone-gambit.yaml for the full field reference on every key.
+name: Cinquefoil
+mode: Conquest
+
+sector-radius: 1450   # × the world sector-scale (2.25) = 3260 for the ring
+
+links:
+  - [0, 5]   # Hellebore ↔ Thornway
+  - [1, 5]   # Foxglove ↔ Thornway
+  - [1, 6]   # Foxglove ↔ Bramble Gap
+  - [2, 6]   # Marigold ↔ Bramble Gap
+  - [2, 7]   # Marigold ↔ Tangle
+  - [3, 7]   # Larkspur ↔ Tangle
+  - [3, 8]   # Larkspur ↔ Reed Gap
+  - [4, 8]   # Samphire ↔ Reed Gap
+  - [4, 9]   # Samphire ↔ Mosshollow
+  - [0, 9]   # Hellebore ↔ Mosshollow
+  - [5, 6]   # the inner ring
+  - [6, 7]   # Bramble Gap ↔ Tangle
+  - [7, 8]   # Tangle ↔ Reed Gap
+  - [8, 9]   # Reed Gap ↔ Mosshollow
+  - [9, 5]   # Mosshollow ↔ Thornway
+
+sectors:
+  - id: 0      # Hellebore: team 0's home; cold white light, winter-green gas
+    name: Hellebore
+    radius: 4000
+    map-pos: [0.00, -1.00]
+    garrison: { team: 0 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 40
+        elevation: 16
+        color: [0.90, 0.96, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 301
+        color-a: [0.34, 0.54, 0.52]
+        color-b: [0.42, 0.46, 0.66]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: ice
+          style: pale
+          seed: 41
+          azimuth: 165
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 1      # Foxglove: team 1's home; a warm rose sun over a living world
+    name: Foxglove
+    radius: 4000
+    map-pos: [0.95, -0.31]
+    garrison: { team: 1 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: 112
+        elevation: 16
+        color: [1.00, 0.86, 0.88]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 310
+        color-a: [0.62, 0.32, 0.54]
+        color-b: [0.34, 0.26, 0.54]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: terran
+          style: violet
+          seed: 43
+          azimuth: -123
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 2      # Marigold: team 2's home; deep yellow light on a banded giant
+    name: Marigold
+    radius: 4000
+    map-pos: [0.59, 0.81]
+    garrison: { team: 2 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -176
+        elevation: 16
+        color: [1.00, 0.88, 0.58]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 319
+        color-a: [0.64, 0.46, 0.16]
+        color-b: [0.44, 0.26, 0.24]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 45
+          azimuth: -51
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 3      # Larkspur: team 3's home; blue light, blue gas and bare rock
+    name: Larkspur
+    radius: 4000
+    map-pos: [-0.59, 0.81]
+    garrison: { team: 3 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -104
+        elevation: 16
+        color: [0.84, 0.88, 1.00]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: emission
+        seed: 328
+        color-a: [0.26, 0.34, 0.74]
+        color-b: [0.40, 0.36, 0.62]
+        intensity: 0.09
+        size: 1.4
+      planets:
+        - type: rocky
+          style: basin
+          seed: 47
+          azimuth: 21
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 4      # Samphire: team 4's home; mild sea light on a living world
+    name: Samphire
+    radius: 4000
+    map-pos: [-0.95, -0.31]
+    garrison: { team: 4 }
+    asteroids: field
+    environment:
+      sun:
+        azimuth: -32
+        elevation: 16
+        color: [0.94, 1.00, 0.92]
+        energy: 3.7
+        ambient: 0.52
+        specular: 0.15
+        size: 1800
+        god-rays: 0.7
+      nebula:
+        style: reflection
+        seed: 337
+        color-a: [0.18, 0.50, 0.46]
+        color-b: [0.28, 0.36, 0.50]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      planets:
+        - type: terran
+          style: temperate
+          seed: 49
+          azimuth: 93
+          elevation: 5
+          distance: 6
+          radius: 1.2
+
+  - id: 5      # Thornway: between Hellebore and Foxglove; a light haze
+    name: Thornway
+    map-pos: [0.32, -0.44]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.5, silicon: 0.4, uranium: 0.35 }
+    environment:
+      sun:
+        azimuth: 20
+        elevation: 24
+        color: [0.98, 0.92, 0.96]
+        energy: 3.1
+        ambient: 0.45
+        specular: 0.15
+        size: 1200
+        god-rays: 0.6
+      nebula:
+        style: reflection
+        seed: 351
+        color-a: [0.50, 0.42, 0.56]
+        color-b: [0.36, 0.46, 0.58]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      dust:
+        amount: 0.25
+        opacity: 0.5
+        brightness: 0.7
+        color: [0.26, 0.24, 0.27]
+
+  - id: 6      # Bramble Gap: between Foxglove and Marigold; a light haze
+    name: Bramble Gap
+    map-pos: [0.52, 0.17]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.5, silicon: 0.4, uranium: 0.35 }
+    environment:
+      sun:
+        azimuth: 92
+        elevation: 24
+        color: [1.00, 0.88, 0.74]
+        energy: 3.1
+        ambient: 0.45
+        specular: 0.15
+        size: 1200
+        god-rays: 0.6
+      nebula:
+        style: reflection
+        seed: 358
+        color-a: [0.60, 0.40, 0.34]
+        color-b: [0.48, 0.34, 0.44]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      dust:
+        amount: 0.25
+        opacity: 0.5
+        brightness: 0.7
+        color: [0.28, 0.22, 0.17]
+
+  - id: 7      # Tangle: between Marigold and Larkspur; a light haze
+    name: Tangle
+    map-pos: [0.00, 0.55]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.5, silicon: 0.4, uranium: 0.35 }
+    environment:
+      sun:
+        azimuth: 164
+        elevation: 24
+        color: [0.96, 0.92, 0.90]
+        energy: 3.1
+        ambient: 0.45
+        specular: 0.15
+        size: 1200
+        god-rays: 0.6
+      nebula:
+        style: reflection
+        seed: 365
+        color-a: [0.44, 0.40, 0.50]
+        color-b: [0.52, 0.42, 0.30]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      dust:
+        amount: 0.25
+        opacity: 0.5
+        brightness: 0.7
+        color: [0.26, 0.23, 0.21]
+
+  - id: 8      # Reed Gap: between Larkspur and Samphire; a light haze
+    name: Reed Gap
+    map-pos: [-0.52, 0.17]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.5, silicon: 0.4, uranium: 0.35 }
+    environment:
+      sun:
+        azimuth: -124
+        elevation: 24
+        color: [0.88, 0.95, 1.00]
+        energy: 3.1
+        ambient: 0.45
+        specular: 0.15
+        size: 1200
+        god-rays: 0.6
+      nebula:
+        style: reflection
+        seed: 372
+        color-a: [0.28, 0.46, 0.62]
+        color-b: [0.30, 0.52, 0.48]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      dust:
+        amount: 0.25
+        opacity: 0.5
+        brightness: 0.7
+        color: [0.21, 0.25, 0.29]
+
+  - id: 9      # Mosshollow: between Samphire and Hellebore; a light haze
+    name: Mosshollow
+    map-pos: [-0.32, -0.44]
+    asteroids: field
+    special-spawn-chance: { carbonaceous: 0.5, silicon: 0.4, uranium: 0.35 }
+    environment:
+      sun:
+        azimuth: -52
+        elevation: 24
+        color: [0.94, 1.00, 0.94]
+        energy: 3.1
+        ambient: 0.45
+        specular: 0.15
+        size: 1200
+        god-rays: 0.6
+      nebula:
+        style: reflection
+        seed: 379
+        color-a: [0.34, 0.52, 0.46]
+        color-b: [0.40, 0.48, 0.58]
+        intensity: 0.09
+        size: 1.4
+        stars: 1.2
+      dust:
+        amount: 0.25
+        opacity: 0.5
+        brightness: 0.7
+        color: [0.21, 0.26, 0.23]

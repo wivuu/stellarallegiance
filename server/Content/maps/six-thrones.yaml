@@ -126,7 +126,7 @@ sectors:
           distance: 6
           radius: 1.2
 
-  - id: 3      # Nightshade: team 3's home; violet haze over a violet world
+  - id: 3      # Nightshade: team 3's home; violet haze over a living world
     name: Nightshade
     radius: 4000
     map-pos: [0.00, 1.00]

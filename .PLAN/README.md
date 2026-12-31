@@ -326,7 +326,7 @@ YAML pipeline.
   [`GLOSSARY.md` → *Team Attribute Vector*](../GLOSSARY.md). Left: Expansion's 16 and Tactical's 10, which are
   only content now (append them to `developments.yaml`) and wait for those two stations. Station Shield also
   needs *Station shields + repair*, as does the repair half of Station Hull.
-- ✅ **[L] More than two sides** (#145) — 2 to 6, decided by the map (`Tricorne` has three, `Six Thrones` six); a
+- ✅ **[L] More than two sides** (#145) — 2 to 6, decided by the map (`Tricorne` 3, `Saltire` 4, `Cinquefoil` 5, `Six Thrones` 6); a
   side without a main base is out and the last one left wins. See [`GLOSSARY.md` → *Team*](../GLOSSARY.md). The rest of
   #145 (limits on imbalance, win modes, match options) is open.
 - ☐ **[L] Factions** — distinct factions with unique ship classes, tech trees, and visual styles for
