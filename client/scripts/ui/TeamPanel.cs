@@ -52,11 +52,7 @@ public sealed partial class TeamPanel : SidePanel
     private readonly GameNetClient _net;
     private readonly DefRegistry _defs;
     private readonly Control _table = new() { MouseFilter = MouseFilterEnum.Pass };
-    private readonly List<Pilot>[] _sides =
-    [
-        [],
-        [],
-    ];
+    private readonly List<List<Pilot>> _sides = [];
     private readonly Label _time = UiKit.MakeLabel("", UiKit.TextStyle.Title);
     private FlatButton _size = null!;
     private float _wait;
@@ -111,7 +107,10 @@ public sealed partial class TeamPanel : SidePanel
     {
         _wait = RefreshEvery;
         _time.Text = GameStatePanel.MatchTime(_net.MatchSeconds);
-        for (byte team = 0; team < 2; team++)
+        while (_sides.Count < _net.TeamCount)
+            _sides.Add([]);
+        _sides.RemoveRange(_net.TeamCount, _sides.Count - _net.TeamCount);
+        for (byte team = 0; team < _sides.Count; team++)
         {
             var stats = _world.MatchStats.Pilots.Where(p => p.Team == team).ToDictionary(p => p.ClientId);
             var side = _sides[team];
@@ -165,7 +164,7 @@ public sealed partial class TeamPanel : SidePanel
         var columns = _small ? SmallColumns : WideColumns;
         float free = _table.Size.X - columns.Sum(c => c.Width) - 24f;
         float y = 0f;
-        for (byte team = 0; team < 2; team++)
+        for (byte team = 0; team < _sides.Count; team++)
         {
             float middle = y + RowHeight * 0.5f;
             var side = _sides[team];
@@ -180,7 +179,7 @@ public sealed partial class TeamPanel : SidePanel
             HudDraw.Text(
                 _table,
                 new Vector2(right, middle + 6f),
-                $"{_world.TeamState.Score(team)} points",
+                $"{(_world.IsSideOut(team) ? "Out,  " : "")}{_world.TeamState.Score(team)} points",
                 DesignTokens.TextHi,
                 DesignTokens.NameSize,
                 HorizontalAlignment.Right

@@ -511,7 +511,7 @@ public sealed partial class Simulation
                 else if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
                     ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
-                    ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId); // blast never touches the base
+                    ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.Team, mis.OwnerClientId); // blast never touches the base
                 else if (hitRock != 0)
                     DamageRock(hitRock, w.Damage * w.DirectHitMult * md * w.AgainstRock(_rockDefense));
                 Detonate(mis, w, hitPos, hitShip, tick);

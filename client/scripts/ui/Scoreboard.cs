@@ -45,7 +45,8 @@ public sealed partial class Scoreboard : Control
 
     private readonly HBoxContainer _title = new();
     private readonly Label _how = UiKit.MakeLabel("", UiKit.TextStyle.Label);
-    private readonly FlatButton[] _sides = new FlatButton[3];
+    private readonly HFlowContainer _filters = new(); // all pilots, or those of one side
+    private string[] _teams = []; // of the result: the next map may have others
     private readonly SortHeader[] _heads = new SortHeader[Columns.Length];
     private readonly VBoxContainer _rows = new();
     private readonly Label _names = UiKit.MakeLabel("");
@@ -56,6 +57,8 @@ public sealed partial class Scoreboard : Control
     private readonly TeamBar _garrisons = new("Garrisons destroyed");
     private readonly TeamBar _outposts = new("Other bases destroyed");
     private readonly TeamBar _captures = new("Bases taken");
+    private readonly VBoxContainer _two = new(); // two sides against each other
+    private readonly SidesTable _more = new("Score", "Kills", "Lost", "Razed", "Taken"); // or a line for each of more
     private readonly Label _best = UiKit.MakeLabel("", UiKit.TextStyle.Label);
 
     // While it is up it has the mouse and Esc.
@@ -151,6 +154,8 @@ public sealed partial class Scoreboard : Control
         _resultVersion = _world.MatchStats.Version;
         _result.CopyFrom(_world.MatchStats);
         _winner = _world.Winner;
+        _teams = [.. Enumerable.Range(0, _net.TeamCount).Select(t => _net.TeamNameOf((byte)t))];
+        _side = MatchStatsStore.AllTeams;
         _conquest = _world.WonByConquest;
         _length = _seconds; // a server that plays on counts the next match's time soon
         _dirty = true;
@@ -201,20 +206,7 @@ public sealed partial class Scoreboard : Control
     {
         var table = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         table.AddThemeConstantOverride("separation", 0);
-        var sides = new HBoxContainer();
-        table.AddChild(sides);
-        foreach (byte side in new byte[] { MatchStatsStore.AllTeams, 0, 1 })
-        {
-            byte picked = side;
-            var b = UiKit.MakeButton("All pilots", () =>
-            {
-                _side = picked;
-                _dirty = true;
-            });
-            b.FocusMode = FocusModeEnum.None;
-            _sides[side] = b;
-            sides.AddChild(b);
-        }
+        table.AddChild(_filters);
 
         var heads = new HBoxContainer();
         var pad = new MarginContainer();
@@ -249,9 +241,12 @@ public sealed partial class Scoreboard : Control
         _names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         names.AddChild(_names);
         names.AddChild(_namesRight);
-        figures.AddChild(names);
+        _two.AddThemeConstantOverride("separation", 10);
+        _two.AddChild(names);
         foreach (var bar in new[] { _score, _kills, _lost, _garrisons, _outposts, _captures })
-            figures.AddChild(bar);
+            _two.AddChild(bar);
+        figures.AddChild(_two);
+        figures.AddChild(_more);
         _best.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         figures.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         figures.AddChild(_best);
@@ -272,14 +267,10 @@ public sealed partial class Scoreboard : Control
     {
         foreach (Node child in _title.GetChildren())
             child.QueueFree();
-        bool won = _winner is 0 or 1;
+        bool won = _winner < _teams.Length;
         if (won)
             _title.AddChild(
-                UiKit.MakeLabel(
-                    _net.TeamNameOf(_winner!.Value),
-                    UiKit.TextStyle.Display,
-                    DesignTokens.FactionText(_winner.Value)
-                )
+                UiKit.MakeLabel(_teams[_winner!.Value], UiKit.TextStyle.Display, DesignTokens.FactionText(_winner.Value))
             );
         _title.AddChild(UiKit.MakeLabel(won ? "wins" : "No winner", UiKit.TextStyle.Display));
 
@@ -287,15 +278,15 @@ public sealed partial class Scoreboard : Control
         string how =
             !won ? ""
             : _conquest ? "It holds enough of the main bases. "
-            : $"{_net.TeamNameOf((byte)(1 - _winner!.Value))} has no main base left. ";
+            : _teams.Length == 2 ? $"{_teams[1 - _winner!.Value]} has no main base left. "
+            : "No other side has a main base left. ";
         _how.Text = $"{how}{map}, {GameStatePanel.MatchTime(_length)}";
 
-        for (byte side = 0; side < 3; side++)
-        {
-            string name = side < 2 ? _net.TeamNameOf(side) : "All pilots";
-            _sides[side].Text = $"{name}  {_result.PilotCount(side)}";
-            _sides[side].Selected = side == _side;
-        }
+        foreach (Node child in _filters.GetChildren())
+            child.QueueFree();
+        Filter(MatchStatsStore.AllTeams, "All pilots");
+        for (byte team = 0; team < _teams.Length; team++)
+            Filter(team, _teams[team]);
         for (int i = 0; i < Columns.Length; i++)
             _heads[i].Set(Columns[i].Key == _sort, _descending);
 
@@ -307,9 +298,37 @@ public sealed partial class Scoreboard : Control
         foreach (var p in pilots)
             _rows.AddChild(Row(p));
 
-        _names.Text = _net.TeamNameOf(0);
+        _best.Text =
+            _result.TopGun() is { } best && best.Kills > 0 && best.Team < _teams.Length
+                ? $"Most kills: {best.Name} of {_teams[best.Team]}, with {best.Kills}"
+                : "";
+        _two.Visible = _teams.Length == 2;
+        _more.Visible = _teams.Length > 2;
+        _more.Set([
+            .. _teams.Select(
+                (name, i) =>
+                {
+                    byte t = (byte)i;
+                    return new SidesTable.Side(
+                        t,
+                        name,
+                        false,
+                        [
+                            _result.TeamPoints(t),
+                            _result.TeamKills(t),
+                            _result.TeamEjects(t),
+                            _result.Garrisons(t) + _result.Outposts(t),
+                            _result.Captures(t),
+                        ]
+                    );
+                }
+            ),
+        ]);
+        if (!_two.Visible)
+            return;
+        _names.Text = _teams[0];
         _names.AddThemeColorOverride("font_color", DesignTokens.FactionText0);
-        _namesRight.Text = _net.TeamNameOf(1);
+        _namesRight.Text = _teams[1];
         _namesRight.AddThemeColorOverride("font_color", DesignTokens.FactionText1);
         _score.Set(_result.TeamPoints(0), _result.TeamPoints(1));
         _kills.Set(_result.TeamKills(0), _result.TeamKills(1));
@@ -317,12 +336,20 @@ public sealed partial class Scoreboard : Control
         _garrisons.Set(_result.Garrisons(0), _result.Garrisons(1));
         _outposts.Set(_result.Outposts(0), _result.Outposts(1));
         _captures.Set(_result.Captures(0), _result.Captures(1));
-        _best.Text =
-            _result.TopGun() is { } best && best.Kills > 0
-                ? $"Most kills: {best.Name} of {_net.TeamNameOf(best.Team)}, with {best.Kills}"
-                : "";
         foreach (var bar in new[] { _score, _kills, _lost, _garrisons, _outposts, _captures })
             bar.QueueRedraw(); // the colors may have changed
+
+        void Filter(byte side, string name)
+        {
+            var b = UiKit.MakeButton($"{name}  {_result.PilotCount(side)}", () =>
+            {
+                _side = side;
+                _dirty = true;
+            });
+            b.FocusMode = FocusModeEnum.None;
+            b.Selected = side == _side;
+            _filters.AddChild(b);
+        }
     }
 
     private ListRow Row(MatchStatsStore.PilotStat p)
@@ -346,7 +373,7 @@ public sealed partial class Scoreboard : Control
         name.AddChild(UiKit.MakeLabel(p.Name, UiKit.TextStyle.Name, p.Connected ? null : DesignTokens.Text2));
         if (!p.Connected)
             name.AddChild(UiKit.MakeLabel("Left", UiKit.TextStyle.Label));
-        else if (p.Team is 0 or 1 && p.ClientId == _net.CommanderIdOf(p.Team))
+        else if (p.ClientId == _net.CommanderIdOf(p.Team))
             name.AddChild(UiKit.MakeLabel("Commander", UiKit.TextStyle.Label, DesignTokens.Warn));
         cells.AddChild(name);
 

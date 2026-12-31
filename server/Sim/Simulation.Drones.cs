@@ -49,7 +49,7 @@ public sealed partial class Simulation
             Notice("Construction is disabled on this server.");
             return;
         }
-        if (Phase != PhaseActive)
+        if (!InPlay(team))
         {
             Notice("Drones can only be bought during a match.");
             return;

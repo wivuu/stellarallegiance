@@ -255,10 +255,10 @@ static class CaptureTests
 
     private static byte TeamOf(Simulation sim, int station) => sim.World.Bases[station].Team;
 
-    private static bool Flying(Simulation sim, int client) => sim.Ships.Any(s => s.OwnerClientId == client && s.Alive);
+    internal static bool Flying(Simulation sim, int client) => sim.Ships.Any(s => s.OwnerClientId == client && s.Alive);
 
     // Another station for a side, clear of its garrison.
-    private static int Add(Simulation sim, byte team, byte type)
+    internal static int Add(Simulation sim, byte team, byte type)
     {
         var home = sim.World.Bases.First(b => b.Team == team);
         sim.World.CreateBase(team, type, home.SectorId, home.Pos + new Vec3(0f, 3000f * sim.World.Bases.Count, 0f));
@@ -268,7 +268,7 @@ static class CaptureTests
     // A major station, so the side is still in the match without its garrison.
     private static void KeepAlive(Simulation sim, byte team) => Add(sim, team, Supremacy);
 
-    private static Simulation.ShipSim Fly(Simulation sim, int client, byte team, ulong from = 0)
+    internal static Simulation.ShipSim Fly(Simulation sim, int client, byte team, ulong from = 0)
     {
         sim.EnqueueJoin(client, team, Scout, [], from);
         sim.Step();
@@ -294,7 +294,7 @@ static class CaptureTests
         sim.Step();
     }
 
-    private static void Take(Simulation sim, int client, byte team, int station)
+    internal static void Take(Simulation sim, int client, byte team, int station)
     {
         var s = Fly(sim, client, team);
         sim.World.BaseShield[station] = 0f;

@@ -74,7 +74,7 @@ public static class LobbyStatus
             teams
         );
 
-        // One side's garrisons make a sector its home; a sector both sides start in is nobody's.
+        // One side's garrisons make a sector its home; a sector several start in is nobody's.
         static int? HomeOf(MapCatalogSector sector) =>
             sector.Bases.Select(b => (int)b.Team).Distinct().ToArray() is [var team] ? team : null;
     }

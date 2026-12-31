@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
 // Always-on minimap in the bottom-left: a 2D node-link diagram of the sector graph.
@@ -20,9 +21,7 @@ public partial class Minimap : Control
 
     private static readonly Color EdgeColor = new(DesignTokens.TextHi, 0.35f); // quiet aleph link
     private static readonly Color FrontEdge = DesignTokens.Warn; // link touching a contested sector
-    private static Color Team0 => DesignTokens.Faction0;
-    private static Color Team1 => DesignTokens.Faction1;
-    private static readonly Color Disputed = DesignTokens.Warn; // held by both teams (contested)
+    private static readonly Color Disputed = DesignTokens.Warn; // several sides have bases here (contested)
     private static readonly Color Neutral = DesignTokens.Text2;
     private static readonly Color HaloColor = DesignTokens.TextHi; // current-sector ring
     private static readonly Color HoverColor = new(DesignTokens.TextHi, 0.55f); // hovered-sector ring
@@ -38,7 +37,8 @@ public partial class Minimap : Control
     // Reused across draws to avoid per-frame allocation.
     private readonly List<Sector> _sectorsBuf = new();
     private readonly HashSet<long> _drawnEdges = new();
-    private readonly Dictionary<uint, (bool t0, bool t1)> _teams = new();
+    private const byte Contested = Wire.NoTeam; // in place of the side that holds a sector
+    private readonly Dictionary<uint, byte> _holders = new();
     private readonly Vector2[] _diamond = new Vector2[4]; // rotated-square node marker
     private readonly Vector2[] _diamondClosed = new Vector2[5]; // _diamond + first point, for the outline
 
@@ -116,19 +116,12 @@ public partial class Minimap : Control
 
         // Which team(s) hold a base in each sector — computed first so contested sectors can
         // tint the aleph links that touch them (the design's front-line cue).
-        _teams.Clear();
+        _holders.Clear();
         foreach (var (sector, team) in _world.Bases.Teams)
-        {
-            _teams.TryGetValue(sector, out var cur);
-            if (team == 0)
-                cur.t0 = true;
-            else if (team == 1)
-                cur.t1 = true;
-            _teams[sector] = cur;
-        }
+            _holders[sector] = _holders.TryGetValue(sector, out byte other) && other != team ? Contested : team;
 
         // Edges: one line per aleph PAIR (dedupe by unordered sector pair). A link touching a
-        // contested (both-team) sector is tinted as a front line.
+        // contested sector is tinted as a front line.
         _drawnEdges.Clear();
         foreach (var (sector, dest) in _world.Alephs.Links)
         {
@@ -149,22 +142,16 @@ public partial class Minimap : Control
         foreach (var s in sectors)
         {
             Vector2 p = pos[s.SectorId];
-            bool neutral = true;
-            Color fill = Neutral;
-            if (_teams.TryGetValue(s.SectorId, out var tp) && (tp.t0 || tp.t1))
-            {
-                neutral = false;
-                fill =
-                    tp.t0 && tp.t1 ? Disputed
-                    : tp.t0 ? Team0
-                    : Team1;
-            }
+            bool neutral = !_holders.TryGetValue(s.SectorId, out byte holder);
+            Color fill =
+                neutral ? Neutral
+                : holder == Contested ? Disputed
+                : DesignTokens.Faction(holder);
 
             // Fog stale memory: a single team's base(s) here are all destroyed but still remembered.
             // Dim the tint to a hollow outline so the map reads it as lost ground, not a live hold.
             // (Disputed sectors keep the live tint — a mixed presence isn't cleanly "stale".)
-            bool stale =
-                !neutral && !(tp.t0 && tp.t1) && _world.Bases.SectorTeamStale(s.SectorId, tp.t0 ? (byte)0 : (byte)1);
+            bool stale = !neutral && holder != Contested && _world.Bases.SectorTeamStale(s.SectorId, holder);
 
             bool current = s.SectorId == viewSector;
             bool hover = hovered == s.SectorId;
@@ -214,8 +201,8 @@ public partial class Minimap : Control
             );
     }
 
-    // A sector held by BOTH teams — drawn/treated as contested (front line).
-    private bool IsContested(uint sectorId) => _teams.TryGetValue(sectorId, out var tp) && tp.t0 && tp.t1;
+    // Several sides have a base there: drawn as a front line.
+    private bool IsContested(uint sectorId) => _holders.TryGetValue(sectorId, out byte holder) && holder == Contested;
 
     // Fill `arr` with the four points of a 45°-rotated square (diamond) of "radius" r at p.
     private static void DiamondPoints(Vector2 p, float r, Vector2[] arr)

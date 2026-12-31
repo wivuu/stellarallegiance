@@ -691,10 +691,12 @@ public sealed partial class Simulation
 
     // ShipGone reason codes (mirrored on the client in ShipRenderer). Default 0 = a real death.
     // 2 is the hub's fog lost-contact fade (ClientHub, per team). GoneMatchEnd is the match teardown
-    // (DespawnMatchEntities): a silent removal the client treats as neither a dock nor a death.
+    // (DespawnMatchEntities): a silent removal the client treats as neither a dock nor a death. GoneSideOut is a
+    // death without a pod: the ship's side is out of the match (SweepSidesOut).
     public const byte GoneDestroyed = 0;
     public const byte GoneClean = 1;
     public const byte GoneMatchEnd = 3;
+    public const byte GoneSideOut = 4;
 
     // Match lifecycle. The server is now the lobby host: it starts in Lobby, the matchmaker
     // (ShouldStartMatch hook, polled each step) flips it to Active, a destroyed base flips it
@@ -1010,6 +1012,7 @@ public sealed partial class Simulation
         {
             // Ships spawn only into a live match. The hub already refuses a MsgSpawn outside Active;
             // this also stops a join or respawn queued just before the latch landing in the Ended hold.
+            SweepSidesOut();
             ProcessRespawns(tick);
             StressStep(tick); // performance runs only (Simulation.Stress.cs)
             AiCommanderStep(tick); // runs a side with no pilots while PIGs are on (Simulation.AiCommander.cs)
@@ -1531,6 +1534,7 @@ public sealed partial class Simulation
         MatchStartedAt = DateTimeOffset.UtcNow;
         JustStarted = true;
         Winner = NoWinner; // the ONLY reset — the last result stays readable through the lobby wait
+        ResetSidesOut();
         _matchDirty = false;
         foreach (var ring in _shotRing)
             ring.Clear();
@@ -2310,6 +2314,8 @@ public sealed partial class Simulation
     private bool TryResolveLaunchSite(byte team, byte cls, ulong requestedBaseId, out World.BaseSite? site)
     {
         site = null;
+        if (IsOut(team))
+            return false;
         ushort mask = LaunchClassMaskFor(cls);
         bool CanLaunchFrom(int i)
         {

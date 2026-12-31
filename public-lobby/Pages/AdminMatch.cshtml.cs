@@ -186,7 +186,7 @@ public sealed class AdminMatchModel(IGrainFactory grains, IServerRegistry regist
             )
         : (
             "This result did not count",
-            "Only a win-condition ending counts, and only if pilots flew on both sides. A win over an empty or AI-run side, a reset or a shutdown is recorded and readable, but never reaches the ladder."
+            "Only a win-condition ending counts, and only if pilots flew on at least two sides. A win over an empty or AI-run side, a reset or a shutdown is recorded and readable, but never reaches the ladder."
         );
 
     public sealed record PilotLine(

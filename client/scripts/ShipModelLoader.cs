@@ -158,7 +158,13 @@ public static class ShipModelLoader
             ? def.ModelLength
             : DefaultModelLength;
 
-    private static Color EngineTint(byte team) => team == 0 ? new Color(0.5f, 0.78f, 1f) : new Color(1f, 0.62f, 0.4f);
+    private static Color EngineTint(byte team) =>
+        team switch
+        {
+            0 => new Color(0.5f, 0.78f, 1f),
+            1 => new Color(1f, 0.62f, 0.4f),
+            _ => StellarAllegiance.Ui.DesignTokens.Faction(team).Lightened(0.25f),
+        };
 
     private static bool IsEngine(HardpointDef hp) =>
         hp.Kind is HardpointKind.MainEngine or HardpointKind.Booster or HardpointKind.Thruster;

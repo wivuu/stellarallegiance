@@ -21,6 +21,10 @@
     --color-danger: #f39a85;
     --color-side-blue: #4d8cff;
     --color-side-red: #ff6657;
+    --color-side-gold: #ffe140;
+    --color-side-violet: #d68cff;
+    --color-side-green: #9be88a;
+    --color-side-pink: #e03bae;
 
     --font-ui: "Saira", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;

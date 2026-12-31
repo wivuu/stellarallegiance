@@ -20,10 +20,16 @@ namespace SimServer.Net;
 // the plan wants, approximated over TCP).
 public sealed partial class ClientHub
 {
-    // How many real sides this server runs. Every team loop/gate in the net layer reads this (never a
-    // literal 0/1), so the wire and the hub follow the sim when it grows past two; NoTeam stays the
-    // spectator sentinel above every real index.
+    // The most sides a map may have: what per-team storage is sized for, and what tells a real side from the
+    // NoTeam spectator above them. How many sides there are right now is SideCount.
     private const int TeamCount = World.MaxSupportedTeams;
+
+    // The sides of the match being played, or in the lobby those of the map that is up next.
+    private int SideCount =>
+        _sim.Phase == Simulation.PhaseLobby
+        && _mapCatalog.FirstOrDefault(m => m.Name == _selectedMap) is { TeamCount: > 0 } map
+            ? map.TeamCount
+            : _sim.World.TeamCount;
 
     // AOI is a distance LOD, not a fixed count: a same-sector ship streams at a cadence
     // chosen by its distance from the viewer — full rate (every tick) inside FullRateRadius,
@@ -271,23 +277,16 @@ public sealed partial class ClientHub
     // Session-global lobby state, distinct from the per-player _lobby roster and streamed on the
     // tail of MsgLobbyState. Touched by socket receive threads; reference/int field reads & writes
     // are atomic in .NET, and races here are benign (last rename wins; host recomputed from a lobby
-    // snapshot), so no dedicated lock. Team-name defaults come from the design ("Iron Coil"/"Ash
-    // Syndicate"), overwritten as pilots rename their side.
-    private readonly string[] _teamNames = DefaultTeamNames();
-
-    // The design's two side names, then a plain label for any further side.
-    private static string[] DefaultTeamNames()
-    {
-        var names = new string[TeamCount];
-        for (int i = 0; i < names.Length; i++)
-            names[i] = i switch
-            {
-                0 => "Iron Coil",
-                1 => "Ash Syndicate",
-                _ => $"Team {i + 1}",
-            };
-        return names;
-    }
+    // snapshot), so no dedicated lock. Defaults, overwritten as pilots rename their side.
+    private readonly string[] _teamNames =
+    [
+        "Iron Coil",
+        "Ash Syndicate",
+        "Gilded Meridian",
+        "Violet Choir",
+        "Verdant League",
+        "Rose Concord",
+    ];
 
     private int _hostId = -1; // first pilot on the server; -1 when empty.
     private string _selectedMap; // the current/"next" map name (advertised only — see MsgSetMap)
@@ -330,12 +329,12 @@ public sealed partial class ClientHub
     {
         bool playing = _sim.Phase != Simulation.PhaseLobby;
         string map = playing && _sim.MatchMapName.Length > 0 ? _sim.MatchMapName : _selectedMap;
+        string[] teams = _teamNames[..SideCount];
         var key = (
             map,
             playing ? _sim.MatchStartedAt : (DateTimeOffset?)null,
             _sim.PigsEnabled,
-            _teamNames[0],
-            _teamNames[1]
+            string.Join('\u001f', teams)
         );
         if (_listingGame is { } known && _listingGameKey == key)
             return known;
@@ -352,12 +351,12 @@ public sealed partial class ClientHub
                 _sim.Content.World.FogOfWar,
                 Drones: _sim.PigsEnabled
             ),
-            [_teamNames[0], _teamNames[1]]
+            teams
         );
     }
 
     private ListingGame? _listingGame;
-    private (string Map, DateTimeOffset? StartedAt, bool Drones, string Team0, string Team1) _listingGameKey;
+    private (string Map, DateTimeOffset? StartedAt, bool Drones, string Teams) _listingGameKey;
 
     // This server's relationship to the public lobby (WP2.1: device-code auth, Verified listing,
     // join-token verifier) — NoLobbyIdentity.Instance when unlisted. LobbyRegistrar.FromEnv builds
@@ -478,7 +477,22 @@ public sealed partial class ClientHub
     public void OnReturnToLobby()
     {
         _lobby.ClearReady();
+        ClearMissingSides();
         BroadcastLobby();
+    }
+
+    // The next map may have fewer sides than the last one: pilots of a side that is gone pick again.
+    private void ClearMissingSides()
+    {
+        int sides = SideCount;
+        foreach (var client in _clients.Values)
+        {
+            byte team = _lobby.TeamOf(client.Id);
+            if (team == Protocol.NoTeam || team < sides)
+                continue;
+            ChangeTeam(client, Protocol.NoTeam);
+            SystemTo(client, $"{_selectedMap} has no place for {_teamNames[team]}. Pick another side.");
+        }
     }
 
     // Wired to Simulation.OnMatchResultCleared — the emptied-out server just wiped the last match's
@@ -527,8 +541,8 @@ public sealed partial class ClientHub
             pilot.ShownPingMs = pilot.PingMs;
             roster[i] = e with { PingMs = pilot.PingMs, Away = pilot.Away, LadderPoints = pilot.LadderPoints };
         }
-        var teams = new (string Name, int Commander)[TeamCount];
-        for (byte t = 0; t < TeamCount; t++)
+        var teams = new (string Name, int Commander)[SideCount];
+        for (byte t = 0; t < teams.Length; t++)
             teams[t] = (_teamNames[t], CommanderOf(t));
         bool playing = _sim.Phase != Simulation.PhaseLobby;
         var match = new Protocol.LobbyMatch(
@@ -591,8 +605,8 @@ public sealed partial class ClientHub
                 rows.Add(Row(kv.Key, null));
         rows.Sort((a, b) => a.Id.CompareTo(b.Id));
 
-        var teams = new (byte Team, int Garrisons, int Outposts, int Captures)[TeamCount];
-        for (byte t = 0; t < TeamCount; t++)
+        var teams = new (byte Team, int Garrisons, int Outposts, int Captures)[_sim.World.TeamCount];
+        for (byte t = 0; t < teams.Length; t++)
             teams[t] = (t, _sim.GarrisonsDestroyed(t), _sim.OutpostsDestroyed(t), _sim.BasesCaptured(t));
         var frame = Protocol.BuildMatchStats(rows, teams);
         _matchStatsFrame = frame;
@@ -904,10 +918,15 @@ public sealed partial class ClientHub
                     if (_sim.IsActive)
                     {
                         byte team = _lobby.TeamOf(client.Id);
-                        // Can't deploy without a side — a NOAT pilot must pick BLUE/RED first.
+                        // Can't deploy without a side — a NOAT pilot must pick one first.
                         if (team >= TeamCount)
                         {
                             SystemTo(client, "Pick a team before launching.");
+                            break;
+                        }
+                        if (_sim.IsOut(team))
+                        {
+                            SystemTo(client, $"{_teamNames[team]} is out of the match.");
                             break;
                         }
                         client.Team = team;
@@ -947,7 +966,7 @@ public sealed partial class ClientHub
                 }
                 case Protocol.MsgSetTeamName:
                 {
-                    // Rename a team. Server-authoritative gate: a real side (0/1), renamed only by
+                    // Rename a team. Server-authoritative gate: a real side, renamed only by
                     // that side's LEADER — the earliest-joined pilot on it (the roster's top row).
                     // Capped to Wire.TeamNameMaxLength, like the client's field.
                     if (!SetTeamNameMessage.TryParse(buffer.AsSpan(0, count), out var rename))
@@ -983,6 +1002,9 @@ public sealed partial class ClientHub
                         if (match != null)
                         {
                             _selectedMap = match.Name;
+                            // Mid-match the sides are still those of the map being played.
+                            if (_sim.Phase == Simulation.PhaseLobby)
+                                ClearMissingSides();
                             BroadcastLobby();
                         }
                     }
@@ -1408,6 +1430,13 @@ public sealed partial class ClientHub
 
     private void ChangeTeam(Client client, byte team)
     {
+        if (team != Protocol.NoTeam && team >= SideCount)
+            return;
+        if (_sim.IsActive && _sim.IsOut(team))
+        {
+            SystemTo(client, $"{_teamNames[team]} is out of the match.");
+            return;
+        }
         _lobby.SetTeam(client.Id, team);
         // Keep the connection's team in sync with the lobby so chat scope (and any
         // later spawn) reflect the pick immediately, not just at deploy time.
@@ -1889,7 +1918,12 @@ public sealed partial class ClientHub
                 c.Out.SendReliable(decided);
         }
 
-        // The AI commander taking or handing back a side: both sides hear it (the other side now has a
+        // The last one ends the match, and the result says so.
+        if (_sim.IsActive)
+            foreach (byte team in _sim.Events.SidesOut)
+                SystemAll(team, $"{_teamNames[team]} is out: it has no main base left.");
+
+        // The AI commander taking or handing back a side: everyone hears it (the other side now has a
         // real opponent, or a human one).
         foreach (var (team, inCommand) in _sim.Events.AiCommandChanges)
             SystemAll(team, $"AI commander {(inCommand ? "is now running" : "has handed over")} {_teamNames[team]}.");
@@ -2019,7 +2053,7 @@ public sealed partial class ClientHub
         {
             var cs = _sim.Events.ChaffSpawned;
             chaffVisByTeam = new();
-            for (byte t = 0; t < TeamCount; t++)
+            for (byte t = 0; t < _sim.World.TeamCount; t++)
             {
                 HashSet<int>? vis = null;
                 for (int i = 0; i < cs.Count; i++)
@@ -2037,7 +2071,7 @@ public sealed partial class ClientHub
         {
             var rs = _sim.Events.RipcordFx;
             ripcordFxVisByTeam = new();
-            for (byte t = 0; t < TeamCount; t++)
+            for (byte t = 0; t < _sim.World.TeamCount; t++)
             {
                 HashSet<int>? vis = null;
                 for (int i = 0; i < rs.Count; i++)

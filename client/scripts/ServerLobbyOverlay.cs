@@ -793,7 +793,14 @@ public partial class ServerLobbyOverlay : Control
             s.Protected,
             s.Verified,
             s.OperatorName,
-            s.Roster?.Select(r => new BrowserPilot(r.Name, r.Team is 0 or 1 ? r.Team : -1, r.Ready, r.Flying)).ToList() ?? []
+            s.Roster?.Select(r => new BrowserPilot(
+                    r.Name,
+                    r.Team is >= 0 and < Wire.MaxTeams ? r.Team : -1,
+                    r.Ready,
+                    r.Flying
+                ))
+                .ToList()
+                ?? []
         );
     }
 

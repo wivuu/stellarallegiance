@@ -1,5 +1,6 @@
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
@@ -16,7 +17,7 @@ public static class ChatFormat
         if (system || FromServer(line))
             return $"{stamp}  {Colored(DesignTokens.Text2, Escape(line.Text))}";
 
-        bool sided = line.FromTeam is 0 or 1;
+        bool sided = line.FromTeam < Wire.MaxTeams;
         string name = Colored(sided ? DesignTokens.FactionText(line.FromTeam) : DesignTokens.Text2, Escape(line.Name));
         if (line.Scope == 2)
             return $"{stamp}  {Colored(DesignTokens.Warn, "Order")}  {name}  {Colored(DesignTokens.Warn, Escape(line.Text))}";

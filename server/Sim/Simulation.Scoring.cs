@@ -207,17 +207,14 @@ public sealed partial class Simulation
     // Score a base that just dropped to 0. Called from ApplyBaseDamage on the alive->dead edge and
     // BEFORE the Winner/PhaseEnded latch, so the garrison that ENDS the match still scores (this
     // method's own phase guard would reject it a line later).
-    private void ScoreBaseKill(int baseIndex, uint tick)
+    private void ScoreBaseKill(int baseIndex, byte taker, uint tick)
     {
         if (Phase != PhaseActive)
             return;
         var site = World.Bases[baseIndex];
         bool garrison = IsHeadquarters(site.BaseTypeId);
-        byte taker = (byte)(site.Team == 0 ? 1 : 0);
-        if (garrison)
-            _teamGarrisonsDestroyed[taker]++;
-        else
-            _teamOutpostsDestroyed[taker]++;
+        if (taker != site.Team && taker < World.TeamCount)
+            (garrison ? _teamGarrisonsDestroyed : _teamOutpostsDestroyed)[taker]++;
         Events.StatsChanged = true;
 
         // Points, unlike the tally, need a live stamp. Bases are only ever damaged by the enemy

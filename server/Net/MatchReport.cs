@@ -33,6 +33,7 @@ public static class MatchReportBuilder
         byte winner,
         string endReason,
         IReadOnlyDictionary<int, Sim.Simulation.PilotStats> ledger,
+        int teamCount,
         Func<byte, int> garrisonsDestroyed,
         Func<byte, int> outpostsDestroyed,
         IReadOnlyList<ClientHub.PilotRecord> pilots,
@@ -41,7 +42,7 @@ public static class MatchReportBuilder
     {
         int? winnerTeam = winner == Sim.Simulation.NoWinner ? null : winner;
         var pilotRows = new MatchPilotResult[pilots.Count];
-        var teamScore = new long[2];
+        var teamScore = new long[teamCount];
         for (int i = 0; i < pilots.Count; i++)
         {
             var p = pilots[i];
@@ -56,14 +57,12 @@ public static class MatchReportBuilder
                 st?.Points ?? 0,
                 p.Connected
             );
-            if (p.Team < 2)
+            if (p.Team < teamCount)
                 teamScore[p.Team] += st?.Points ?? 0;
         }
-        var teams = new[]
-        {
-            new MatchTeamResult(0, garrisonsDestroyed(0), outpostsDestroyed(0), teamScore[0]),
-            new MatchTeamResult(1, garrisonsDestroyed(1), outpostsDestroyed(1), teamScore[1]),
-        };
+        var teams = new MatchTeamResult[teamCount];
+        for (byte t = 0; t < teamCount; t++)
+            teams[t] = new MatchTeamResult(t, garrisonsDestroyed(t), outpostsDestroyed(t), teamScore[t]);
         return new MatchResultInfo(matchId, map, startedAt, endedAt, winnerTeam, endReason, teams, pilotRows, listingId);
     }
 }

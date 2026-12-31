@@ -24,7 +24,7 @@ public sealed partial class MatchFeed : Control
     private DefRegistry _defs = null!;
     private readonly List<(Part[] Parts, double Until)> _kills = [];
     private double _fellAt;
-    private (int A, int B)? _score;
+    private int[]? _score;
     private double _scoreUntil;
 
     // How our last flight ended, for the lobby we land in; "" once we fly again.
@@ -76,7 +76,7 @@ public sealed partial class MatchFeed : Control
     private Part Who(int client, byte team, byte type)
     {
         string name = client >= 0 ? NameOf(client) : HullName(type);
-        return new Part(name, team is 0 or 1 ? DesignTokens.FactionText(team) : DesignTokens.TextHi);
+        return new Part(name, team < Wire.MaxTeams ? DesignTokens.FactionText(team) : DesignTokens.TextHi);
     }
 
     // Somebody who left since is still in the scores.
@@ -93,10 +93,11 @@ public sealed partial class MatchFeed : Control
 
     public override void _Process(double delta)
     {
-        if (_world.Phase == MatchPhase.Active && _world.TeamState.HasState(0) && _world.TeamState.HasState(1))
+        byte[] teams = [.. Enumerable.Range(0, _net.TeamCount).Select(t => (byte)t)];
+        if (_world.Phase == MatchPhase.Active && teams.All(_world.TeamState.HasState))
         {
-            var score = (_world.TeamState.Score(0), _world.TeamState.Score(1));
-            if (_score is { } before && before != score)
+            int[] score = [.. teams.Select(_world.TeamState.Score)];
+            if (_score is { } before && !before.SequenceEqual(score))
                 _scoreUntil = Now + ScoreSec;
             _score = score;
         }
@@ -123,12 +124,19 @@ public sealed partial class MatchFeed : Control
         );
         if (_score is { } score && _scoreUntil > Now)
         {
+            // Two sides fit: with more it is ours and the best of the others.
+            int[] shown = [.. Enumerable.Range(0, score.Length)];
+            if (shown.Length > 2)
+                shown = [.. shown.OrderByDescending(t => t == _net.MyTeam).ThenByDescending(t => score[t]).Take(2)];
             Line(
                 [
-                    new(_net.TeamNameOf(0), DesignTokens.FactionText0),
-                    new($"  {score.A}      ", DesignTokens.TextHi),
-                    new(_net.TeamNameOf(1), DesignTokens.FactionText1),
-                    new($"  {score.B}      ", DesignTokens.TextHi),
+                    .. shown.SelectMany(t =>
+                        new Part[]
+                        {
+                            new(_net.TeamNameOf((byte)t), DesignTokens.FactionText(t)),
+                            new($"  {score[t]}      ", DesignTokens.TextHi),
+                        }
+                    ),
                     new(GameStatePanel.MatchTime(_net.MatchSeconds), DesignTokens.Text2),
                 ],
                 _scoreUntil,

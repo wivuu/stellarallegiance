@@ -90,10 +90,10 @@ public sealed partial class Simulation
         // The same "drones are live" gate PigBrainStep uses, plus the hub's roster.
         bool available = TeamHasPilot is not null && DronesLive();
         bool everySide = AiCommandersForAll;
-        for (byte team = 0; team < NumTeams; team++)
+        for (byte team = 0; team < World.TeamCount; team++)
         {
             var cmd = _aiCommanders[team];
-            if (!available || (!everySide && TeamHasPilot!(team)))
+            if (!available || IsOut(team) || (!everySide && TeamHasPilot!(team)))
             {
                 StandDownAiCommander(team, cmd);
                 continue;
@@ -739,7 +739,7 @@ public sealed partial class Simulation
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
-            if (b.Team == team || World.BaseHealth[i] <= 0f || !AiKnowsBase(team, b.Id))
+            if (b.Team == team || IsOut(b.Team) || World.BaseHealth[i] <= 0f || !AiKnowsBase(team, b.Id))
                 continue;
             int hops = RoutesFor(team).Hops(garrison.SectorId, b.SectorId);
             if (hops < 0)

@@ -116,9 +116,10 @@ public sealed partial class MapDialog : Dialog
         var info = _maps.First(m => m.Name == name);
         _chart.SetMap(info.Layout);
         int sectors = info.Layout.Sectors.Count,
+            sides = info.Layout.Sectors.Select(s => s.HomeTeam).OfType<int>().Distinct().Count(),
             garrisons = info.GarrisonCount;
         _line.Text =
-            $"{info.Mode}, {sectors} {(sectors == 1 ? "sector" : "sectors")}, {garrisons} {(garrisons == 1 ? "garrison" : "garrisons")}";
+            $"{info.Mode}, {(sides > 2 ? $"{sides} sides, " : "")}{sectors} {(sectors == 1 ? "sector" : "sectors")}, {garrisons} {(garrisons == 1 ? "garrison" : "garrisons")}";
     }
 
     private void Pick()

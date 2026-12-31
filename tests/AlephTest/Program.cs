@@ -226,7 +226,7 @@ const int BurstTicks = 30;
 // ================================================================================================
 
 // Build a World over a custom sector chain: `sectors` = (id, team?) where a non-null team plants a
-// garrison base (the sim needs ≥1 and at most 2 teams), and `links` = bidirectional gate edges. All
+// garrison base (the sim needs ≥1 and at most six teams), and `links` = bidirectional gate edges. All
 // sectors are asteroid-free so nothing but the gate topology matters. Seed only jitters gate positions,
 // never the topology/gate-ids the routing table is built from.
 World BuildChainWorld(ulong seed, (uint id, byte? team)[] sectors, (uint a, uint b)[] links)

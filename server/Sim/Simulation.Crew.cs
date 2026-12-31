@@ -270,7 +270,7 @@ public sealed partial class Simulation
         while (_intentQueue.Count > 0)
         {
             var (cid, team, cls, picks) = _intentQueue.Dequeue();
-            if (Phase != PhaseActive)
+            if (!InPlay(team))
                 continue;
             // Retraction, an unspawnable hull, or a hull with no stations: the client has nothing to
             // advertise, so the crew it CAPTAINS is dissolved. A seat this client MANS is untouched —
@@ -344,7 +344,7 @@ public sealed partial class Simulation
                 VacateSeat(cid, null); // leaving is always allowed, and always silent
                 continue;
             }
-            if (Phase != PhaseActive)
+            if (!InPlay(team))
                 continue;
             if (captainId == cid)
                 continue; // you can't crew your own ship

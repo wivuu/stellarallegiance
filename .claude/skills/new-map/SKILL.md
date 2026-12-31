@@ -62,8 +62,8 @@ nameless map **throws** rather than loading silently.
 1. **`name` is required.** It is also the case-insensitive selection key. Two maps in one dir
    with the same name → the later (deterministic order) wins.
 2. **At least one garrison.** A `garrison: { team: N }` on a sector = team N's home base. The
-   SET of garrison team-ids across the map = the teams the map supports. A 2-team map needs
-   exactly two sectors with garrisons (teams `0` and `1`). Team ids are 0-based, `0..255`.
+   SET of garrison team-ids across the map = the sides of the match: 2 to 6, numbered from 0
+   without a gap. Each side should reach its neighbors over the same distance and the same kinds of sector.
 3. **Every `links` entry is a pair `[a, b]`** and both ids must exist in `sectors`. Links are
    bidirectional gate (aleph) edges. Omit `links` entirely → the sim rings the sectors by id.
 4. **`asteroids` is `field` | `belt` | `none`** (omit → `field`).
@@ -85,6 +85,10 @@ homes at opposing extremes. The other maps in this folder are worked examples:
 | `perennial.yaml`      | hexagon + rungs | homes `[±1,0]`, four seasons `[±0.4,±0.75]`; a rung joins each side's two |
 | `fathomless.yaml`     | diamond (◇)   | homes on the side corners, `[0,1]` the short road, `[±0.5,-0.5]→[0,-1]` the long one |
 | `orrery.yaml`         | hexagon + axis | hub `[0,0]` between the homes, two outer roads `[±0.45,±0.8]` |
+| `tricorne.yaml`       | triangle, 3 sides | homes on the corners, a sector halfway along each edge, all three open into `[0,0]` |
+| `saltire.yaml`        | square + X, 4 sides | homes on the corners, a sector on each edge, and `[0,0]` open to every home |
+| `cinquefoil.yaml`     | five-pointed star, 5 sides | homes on a pentagon, a ring of five at 0.55 between them |
+| `six-thrones.yaml`    | six-pointed star, 6 sides | homes on a hexagon, a ring of six at 0.58 between them |
 
 **Make the `links` topology match the drawn shape** — a cross should link only through its hub,
 a chain should link only end-to-end, a ring should close the loop. The picture and the pathing

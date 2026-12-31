@@ -133,9 +133,7 @@ public sealed class ReadyUpMatchmaker : IMatchmaker
         // un-readied teammates don't hold it back (they auto-enter the hangar on match start).
         foreach (var e in lobby)
         {
-            if (e.Team != 0 && e.Team != 1)
-                continue;
-            if (e.Ready)
+            if (e.Team != Protocol.NoTeam && e.Ready)
                 return true;
         }
         return false;

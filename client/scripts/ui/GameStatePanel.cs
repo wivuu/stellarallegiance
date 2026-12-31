@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 
@@ -16,6 +17,8 @@ public sealed partial class GameStatePanel : SidePanel
     private readonly TeamBar _kills = new("Kills");
     private readonly TeamBar _lost = new("Ships lost");
     private readonly TeamBar _taken = new("Bases destroyed or taken");
+    private readonly VBoxContainer _two = new(); // two sides against each other
+    private readonly SidesTable _more = new("Bases", "Score", "Kills", "Lost", "Taken"); // or a line for each of more
     private readonly Label _time = UiKit.MakeLabel("", UiKit.TextStyle.Title);
 
     public GameStatePanel(WorldRenderer world, GameNetClient net) => (_world, _net) = (world, net);
@@ -34,13 +37,15 @@ public sealed partial class GameStatePanel : SidePanel
         _namesRight.AddThemeColorOverride("font_color", DesignTokens.FactionText1);
         sides.AddChild(_names);
         sides.AddChild(_namesRight);
-        Body.AddChild(sides);
-        Body.AddChild(_bases);
+        _two.AddThemeConstantOverride("separation", Body.GetThemeConstant("separation"));
+        _two.AddChild(sides);
+        _two.AddChild(_bases);
+        foreach (var bar in new[] { _score, _kills, _lost, _taken })
+            _two.AddChild(bar);
+        Body.AddChild(_two);
+        Body.AddChild(_more);
         _goal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Body.AddChild(_goal);
-        Body.AddChild(new LineDivider());
-        foreach (var bar in new[] { _score, _kills, _lost, _taken })
-            Body.AddChild(bar);
         Body.AddChild(new LineDivider());
         var time = new HBoxContainer();
         var caption = UiKit.MakeLabel(
@@ -62,10 +67,31 @@ public sealed partial class GameStatePanel : SidePanel
 
     private void Refresh()
     {
-        _names.Text = _net.TeamNameOf(0);
-        _namesRight.Text = _net.TeamNameOf(1);
         var state = _world.TeamState;
         var stats = _world.MatchStats;
+        _time.Text = MatchTime(_net.MatchSeconds);
+        _two.Visible = _net.TeamCount <= 2;
+        _more.Visible = !_two.Visible;
+        if (_more.Visible)
+        {
+            _goal.Text =
+                (_net.Rules.ConquestPercent is > 0 and var share ? $"A side wins with {share}% of the main bases. " : "")
+                + "A side without a main base is out, and the last one left wins.";
+            _more.Set([
+                .. Enumerable
+                    .Range(0, _net.TeamCount)
+                    .Select(t => (byte)t)
+                    .Select(t => new SidesTable.Side(
+                        t,
+                        _net.TeamNameOf(t),
+                        _world.IsSideOut(t),
+                        [state.MajorStations(t), state.Score(t), stats.TeamKills(t), stats.TeamEjects(t), Taken(t)]
+                    )),
+            ]);
+            return;
+        }
+        _names.Text = _net.TeamNameOf(0);
+        _namesRight.Text = _net.TeamNameOf(1);
         var (a, b) = (state.MajorStations(0), state.MajorStations(1));
         int percent = _net.Rules.ConquestPercent;
         _bases.Set((Held(a, a + b, percent), a), (Held(b, a + b, percent), b), percent / 100f);
@@ -77,7 +103,6 @@ public sealed partial class GameStatePanel : SidePanel
         _kills.Set(stats.TeamKills(0), stats.TeamKills(1));
         _lost.Set(stats.TeamEjects(0), stats.TeamEjects(1));
         _taken.Set(Taken(0), Taken(1));
-        _time.Text = MatchTime(_net.MatchSeconds);
 
         int Taken(byte team) => stats.Garrisons(team) + stats.Outposts(team) + stats.Captures(team);
 

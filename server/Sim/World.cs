@@ -208,7 +208,7 @@ public sealed class World
         public byte DiscoveredRockClasses;
     }
 
-    // One TeamState per team byte present in Bases (0 and 1 today). Seeded from the faction snapshot
+    // One TeamState per team byte present in Bases (World.TeamCount of them). Seeded from the faction snapshot
     // at construction and re-seeded on each match start (SeedEconomy).
     public readonly Dictionary<byte, TeamState> TeamStates = new();
 
@@ -522,21 +522,19 @@ public sealed class World
         }
         if (Bases.Count == 0)
             throw new InvalidOperationException("map declares no garrisons — at least one team home base is required.");
-        // Fail fast: the map can DECLARE any number of garrisons, but the sim is currently 2-team
-        // (Simulation.Pig.NumTeams, the win condition, lobby team validation). A map that asks for more
-        // teams than the sim supports must error at boot rather than misbehave mid-match.
-        var teams = new HashSet<byte>();
-        byte maxTeam = 0;
-        foreach (var b in Bases)
-        {
-            teams.Add(b.Team);
-            if (b.Team > maxTeam)
-                maxTeam = b.Team;
-        }
-        if (teams.Count > MaxSupportedTeams || maxTeam >= MaxSupportedTeams)
+        // Fail fast at boot rather than misbehave mid-match: at most MaxSupportedTeams, numbered without a gap
+        // (the lobby lists sides by index).
+        var teams = Bases.Select(b => b.Team).ToHashSet();
+        TeamCount = teams.Max() + 1;
+        if (TeamCount > MaxSupportedTeams)
             throw new InvalidOperationException(
-                $"map declares {teams.Count} garrison team(s) (max id {maxTeam}) — the sim currently "
-                    + $"supports {MaxSupportedTeams} teams (ids 0..{MaxSupportedTeams - 1})."
+                $"map declares a garrison for team {TeamCount - 1} — at most {MaxSupportedTeams} teams are "
+                    + $"supported (ids 0..{MaxSupportedTeams - 1})."
+            );
+        if (teams.Count != TeamCount)
+            throw new InvalidOperationException(
+                $"map declares garrisons for {teams.Count} team(s), but the highest id is {TeamCount - 1} — number the "
+                    + "teams from 0 without a gap."
             );
     }
 
@@ -1561,9 +1559,11 @@ public sealed class World
     // Teams seeded by the default-arena fallback (below) when a config authors sectors but no garrison.
     private const int DefaultTeamCount = 2;
 
-    // The number of teams the sim currently supports (Simulation.Pig.NumTeams / win condition / lobby).
-    // A map that declares more garrison teams than this fails fast at World construction.
-    public const int MaxSupportedTeams = 2;
+    // The most teams a map may have. How many a match has is its map's business: TeamCount.
+    public const int MaxSupportedTeams = StellarAllegiance.Shared.Wire.MaxTeams;
+
+    // How many sides this map has: 0..TeamCount-1, each with at least one garrison at the start.
+    public int TeamCount { get; private set; }
 
     // The legacy fallback arena, used ONLY when a config declares no sectors at all (a bare test/boot
     // world). It reproduces the historical two-sector layout so bare-config callers behave exactly as

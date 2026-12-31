@@ -189,6 +189,27 @@ static partial class Suite
             Eq(0, rough?.Rules?.Credits, "credits are never below zero");
             var huge = ListingGames.Clean(new ListingGame("Big", new ListingSector[500], [0, 1]));
             Eq((true, true), (huge?.Sectors is null, huge?.Links is null), "too large a map keeps only its name");
+            string Sides(int count) =>
+                string.Join(
+                    ',',
+                    ListingGames
+                        .Clean(new ListingGame("Sides", Teams: [.. Enumerable.Range(0, count).Select(i => $"S{i}")]))
+                        ?.Teams
+                        ?? ["none"]
+                );
+            Eq(
+                ("none", "S0,S1", "S0,S1,S2,S3,S4,S5", "none"),
+                (Sides(1), Sides(2), Sides(6), Sides(7)),
+                "a game names two to six sides"
+            );
+            Eq(
+                (5, null),
+                (
+                    ListingGames.Clean(new ListingGame("Homes", [new ListingSector("A", 1f, Home: 5)]))?.Sectors?[0].Home,
+                    ListingGames.Clean(new ListingGame("Homes", [new ListingSector("A", 1f, Home: 6)]))?.Sectors?[0].Home
+                ),
+                "a sector is home to one of six sides"
+            );
 
             var bus = new LobbyEventBus();
             using var subscription = bus.Subscribe(out var events);

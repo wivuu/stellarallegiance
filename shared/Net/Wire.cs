@@ -11,12 +11,15 @@ public static class Wire
     // The layouts themselves are the attributed types in Messages.cs / Records.cs (+ the content
     // defs in ../Defs.cs); tools/wire-gen generates the codecs and tests/WireTest pins the goldens.
     // The per-version change log that used to live here is in git history (`git log -p -- shared/Net/Wire.cs`).
-    // One bump per release, never per commit or PR: v0.0.22 shipped 46, so 51 covers every layout change since.
-    public const byte ProtocolVersion = 51;
+    // One bump per release, never per commit or PR: v0.0.23 shipped 51, so 52 covers every change since (a 51 client knows two sides).
+    public const byte ProtocolVersion = 52;
 
     // Sentinel team byte for a pilot who hasn't picked a side ("NOAT" — not on a team). It
     // travels on the wire anywhere a team byte does and never indexes a real team array.
     public const byte NoTeam = 0xFF;
+
+    // The most sides a map may have, as in Allegiance. Teams are numbered 0..MaxTeams-1.
+    public const int MaxTeams = 6;
 
     // Max length of a team name (MsgSetTeamName). Enforced on the client's editor + send path and
     // re-clamped server-side; kept here so both agree on where a rename gets truncated.

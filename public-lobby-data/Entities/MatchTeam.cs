@@ -1,7 +1,7 @@
 namespace PublicLobby.Data.Entities;
 
 // One team's tally within a Match (plan §3.3 MatchTeamResult, persisted verbatim). Composite key
-// (MatchId, Team) — a match has at most two rows here (team 0 / team 1).
+// (MatchId, Team) — one row for each side the map had, two to six.
 public class MatchTeam
 {
     public Guid MatchId { get; init; }
