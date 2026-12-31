@@ -127,11 +127,11 @@ int ticksPerTank, // held-boost ticks one full tank lasts (the tick that empties
         $"duplicate lines wrong (ammo {dup.FuelPodAmmo})"
     );
 
-    // The authored default hold seeds its 2 pods when no cargo is requested.
+    // The authored default hold seeds its 3 pods when no cargo is requested.
     var authored = Spawn(sim, 3, team: 0, cls: ClassInterceptor);
     Check(
-        authored.FuelPodAmmo == 2 && authored.ChaffAmmo > 0,
-        "authored default hold seeds 2 fuel pods alongside the decoys",
+        authored.FuelPodAmmo == 3 && authored.ChaffAmmo > 0,
+        "authored default hold seeds 3 fuel pods alongside the decoys",
         $"authored hold wrong (pods {authored.FuelPodAmmo}, chaff {authored.ChaffAmmo})"
     );
 

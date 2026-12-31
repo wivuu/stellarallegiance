@@ -212,17 +212,16 @@ Check(
 // RAW (pre-merge) YAML shape: the GLB-authoritative merge runs server-side (SimServer's
 // ContentLoader), NOT in CoreSerializer.Load, so here the scout carries only its three AUTHORED
 // entries — the bound cannon (weapon-id 0, geometry inherited from the mesh at merge time), the
-// empty missile-typed belly mount (no weapon-id, `mount: missile`), and the fully-authored cockpit.
+// belly's Seeker rack (weapon-id 3), and the fully-authored cockpit.
 // Boosters/thruster/lights are appended later by the merge.
 Check(
     scout.Hardpoints.Count == 3
         && scout.Hardpoints[0].Kind == RuntimeHardpointKind.Weapon
         && scout.Hardpoints[0].WeaponId == 0
         && scout.Hardpoints[1].Kind == RuntimeHardpointKind.Weapon
-        && scout.Hardpoints[1].WeaponId is null
-        && scout.Hardpoints[1].Mount == RuntimeMountKind.Missile
+        && scout.Hardpoints[1].WeaponId == 3
         && scout.Hardpoints[2].Kind == RuntimeHardpointKind.Cockpit,
-    "stock scout carries authored hardpoints (bound cannon + empty missile belly + cockpit)",
+    "stock scout carries authored hardpoints (bound cannon + Seeker rack + cockpit)",
     $"stock scout hardpoints wrong (count {scout.Hardpoints.Count})"
 );
 var pod = stock.Hulls.Single(h => h.Id == "pod");
@@ -541,15 +540,12 @@ Check(
     $"dispensers wrong (chaff wid {decoyDispenser.WeaponId} exp {decoyDispenser.ExpendableId}, mine wid {mineDispenser.WeaponId} exp {mineDispenser.ExpendableId})"
 );
 
-// Fighter/bomber default-cargo (raw YAML): fighter 2x counter-1 (was sensor-decoy) + 1 fuel pod —
-// the hull models an afterburner tank with a slow regen, so it carries one reserve dash.
+// Fighter default-cargo (raw YAML): Allegiance's own default, one counter + 2 fuel pods + 2 ammo packs.
 Check(
-    fighter.DefaultCargo.Count == 2
-        && fighter.DefaultCargo[0].Item == "counter-1"
-        && fighter.DefaultCargo[0].Count == 2
-        && fighter.DefaultCargo[1].Item == "fuel-pod-1"
-        && fighter.DefaultCargo[1].Count == 1,
-    "stock fighter default-cargo = 2x counter-1 + 1x fuel-pod-1",
+    fighter
+        .DefaultCargo.Select(c => (c.Item, (int)c.Count))
+        .SequenceEqual([("counter-1", 1), ("fuel-pod-1", 2), ("ammo-pack-1", 2)]),
+    "stock fighter default-cargo = 1x counter-1 + 2x fuel-pod-1 + 2x ammo-pack-1",
     $"fighter default-cargo wrong ({string.Join(",", fighter.DefaultCargo.Select(c => $"{c.Item}x{c.Count}"))})"
 );
 

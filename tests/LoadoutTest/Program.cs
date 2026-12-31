@@ -139,8 +139,8 @@ Simulation.ShipSim Spawn(
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout, mounts: [(0, NoWeapon)]);
 
     Check(
-        ship.MountWeaponIds is [NoWeapon, NoWeapon],
-        "scout with hp0 emptied stores effective mounts [empty, empty] (hp1 is empty by default)",
+        ship.MountWeaponIds is [NoWeapon, 3u],
+        "scout with hp0 emptied stores effective mounts [empty, seeker-rack-1]",
         $"unexpected MountWeaponIds [{string.Join(",", ship.MountWeaponIds ?? [])}]"
     );
 
@@ -166,7 +166,7 @@ Simulation.ShipSim Spawn(
     );
 }
 
-// ---- 2. Rack mount (no tech): scout's empty hp1 -> quickfire rack -------------------------------
+// ---- 2. Rack mount (no tech): scout's hp1 -> quickfire rack -------------------------------
 {
     var sim = BootSim(seed: 2);
     var quickfire = sim.Content.Weapons.First(w => w.WeaponId == 4);
@@ -237,7 +237,7 @@ Simulation.ShipSim Spawn(
 }
 
 // ---- 8c. The one probe bay: ripcord probes need their tech, and never share a hold with EWS probes. A
-// refused hold reverts to the scout's authored one (3 mines, 1 counter pack, 1 EWS pack). -------------
+// refused hold reverts to the scout's authored one (2 mines, 1 counter pack, 1 EWS pack, 1 ammo pack). -------------
 {
     const uint ews = 4,
         rip = 7;
@@ -252,13 +252,13 @@ Simulation.ShipSim Spawn(
     );
     var locked = Load([], (rip, 2));
     Check(
-        locked is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 3 },
+        locked is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 2 },
         "without ripcord-1 the hold reverts to the authored one",
         $"tech-locked cargo accepted (weapon {locked.ProbeWeaponId}, mines {locked.MineAmmo})"
     );
     var both = Load(["ripcord-1"], (ews, 1), (rip, 1));
     Check(
-        both is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 3 },
+        both is { ProbeWeaponId: 8, ProbeCargoId: ews, MineAmmo: 2 },
         "a hold with both kinds of probe reverts to the authored one",
         $"two probe lines accepted (weapon {both.ProbeWeaponId}, mines {both.MineAmmo})"
     );
@@ -335,8 +335,8 @@ Simulation.ShipSim Spawn(
     var sim = BootSim(seed: 31);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassScout, mounts: [(0, Nanite1)]);
     Check(
-        ship.MountWeaponIds is [Nanite1, NoWeapon],
-        "scout hp0 swapped to ER Nanite 1 (effective [nanite-1, empty])",
+        ship.MountWeaponIds is [Nanite1, 3u],
+        "scout hp0 swapped to ER Nanite 1 (effective [nanite-1, seeker-rack-1])",
         $"nanite swap wrong ([{string.Join(",", ship.MountWeaponIds ?? [])}])"
     );
     for (int i = 0; i < 15; i++)
@@ -363,7 +363,7 @@ Simulation.ShipSim Spawn(
 {
     var sim = BootSim(seed: 4);
 
-    // Control for the authored dispenser seed (default hold: 3 mine packs, 1 decoy, 1 probe).
+    // Control for the authored dispenser seed (default hold: 2 mine packs, 1 counter, 1 probe, 1 ammo pack).
     var control = Spawn(sim, 9, team: 1, cls: FlightModel.ClassScout);
 
     // (a) unknown hardpoint index.
@@ -419,7 +419,7 @@ Simulation.ShipSim Spawn(
     var locked = Load([], (pack, 2));
     var both = Load(["mine-pack-1"], (prox, 1), (pack, 1));
     Check(
-        locked is { MineAmmo: 3, MineCargoId: prox } && both is { MineAmmo: 3, MineCargoId: prox },
+        locked is { MineAmmo: 2, MineCargoId: prox } && both is { MineAmmo: 2, MineCargoId: prox },
         "unresearched Mine Packs, or both kinds of mine at once, revert the hold to the authored one",
         $"mine hold accepted (locked {locked.MineAmmo}/{locked.MineCargoId}, both {both.MineAmmo}/{both.MineCargoId})"
     );
@@ -457,7 +457,7 @@ Simulation.ShipSim Spawn(
 
 // ---- 4b. Mount-type gate: a mount only takes its own weapon category ----------------------------
 // Mount types resolve at projection from the authored weapon (gun -> gun mount, rack -> missile
-// mount) or hulls.yaml `mount:`; the scout's belly hp1 is authored MISSILE-typed (accepts racks,
+// mount) or hulls.yaml `mount:`; the scout's belly hp1 binds a rack, so it is MISSILE-typed (accepts racks,
 // proven by scenarios 2/8/9 above). HardpointDef.Takes is the shared rule the hangar asks too.
 {
     var sim = BootSim(seed: 41, "bomber"); // bomber hull is tech-gated; seed its unlock
@@ -685,8 +685,8 @@ Simulation.ShipSim Spawn(
     var sim = YardSim();
     var stock = Load(sim, frigate);
     Check(
-        stock is { ChaffAmmo: 16, ChaffWeaponId: 97, ChaffCargoId: hvyCounter } && sim.HasLoadoutRow(stock),
-        "a Frigate launches with 16 Hvy Counters, and its loadout row says which chaff it is",
+        stock is { ChaffAmmo: 8, ChaffWeaponId: 97, ChaffCargoId: hvyCounter } && sim.HasLoadoutRow(stock),
+        "a Frigate launches with 8 Hvy Counters, and its loadout row says which chaff it is",
         $"Frigate chaff wrong (ammo {stock.ChaffAmmo}, weapon {stock.ChaffWeaponId}, cargo {stock.ChaffCargoId}, row {sim.HasLoadoutRow(stock)})"
     );
     var better = Load(YardSim("hvy-counter-2"), frigate);
@@ -699,7 +699,7 @@ Simulation.ShipSim Spawn(
     var both = Load(YardSim(), frigate, (counter, 1), (hvyCounter, 1));
     var scout = Load(YardSim(), FlightModel.ClassScout, (hvyCounter, 1));
     Check(
-        both is { ChaffAmmo: 16, ChaffCargoId: hvyCounter } && scout is { ChaffAmmo: 8, ChaffCargoId: counter },
+        both is { ChaffAmmo: 8, ChaffCargoId: hvyCounter } && scout is { ChaffAmmo: 8, ChaffCargoId: counter },
         "both kinds of chaff at once, or Hvy Counters on a Scout, revert the hold to the authored one",
         $"chaff hold accepted (both {both.ChaffAmmo}/{both.ChaffCargoId}, scout {scout.ChaffAmmo}/{scout.ChaffCargoId})"
     );
@@ -846,8 +846,8 @@ Simulation.ShipSim Spawn(
     const uint FuelPod = 5;
     var sim = BootSim(seed: 10, "bomber");
 
-    // (a) accepted on the interceptor: the requested hold replaces the authored one (2 decoy +
-    // 2 pod), so the reserve is exactly the request and the decoys are gone.
+    // (a) accepted on the interceptor: the requested hold replaces the authored one (1 counter +
+    // 3 pods + 2 ammo packs), so the reserve is exactly the request and the decoys are gone.
     var a = Spawn(sim, 1, team: 0, cls: ClassInterceptor, cargo: [(FuelPod, 4)]);
     Check(
         a.FuelPodAmmo == 4 && a.ChaffAmmo == 0,
@@ -859,17 +859,20 @@ Simulation.ShipSim Spawn(
     var control = Spawn(sim, 9, team: 1, cls: FlightModel.ClassBomber);
     var b = Spawn(sim, 2, team: 0, cls: FlightModel.ClassBomber, cargo: [(FuelPod, 1)]);
     Check(
-        b.FuelPodAmmo == 0 && b.MineAmmo == control.MineAmmo && b.ChaffAmmo == control.ChaffAmmo && b.MineAmmo > 0,
+        b.FuelPodAmmo == 0
+            && b.Pools.AmmoPacks == control.Pools.AmmoPacks
+            && b.ChaffAmmo == control.ChaffAmmo
+            && b.Pools.AmmoPacks > 0,
         "fuel cargo on the fuel-less bomber rejects the whole request (authored hold back, no pods)",
-        $"bomber fuel reject wrong (pods {b.FuelPodAmmo}, mine {b.MineAmmo}/{control.MineAmmo}, chaff {b.ChaffAmmo}/{control.ChaffAmmo})"
+        $"bomber fuel reject wrong (pods {b.FuelPodAmmo}, ammo packs {b.Pools.AmmoPacks}/{control.Pools.AmmoPacks}, chaff {b.ChaffAmmo}/{control.ChaffAmmo})"
     );
 
-    // (c) payload boundary: guns 2 + 11 pods = 13 > 12 rejects (authored hold back: 2 decoys +
-    // 2 pods); guns 2 + 10 pods = 12 fits exactly and is accepted.
+    // (c) payload boundary: guns 2 + 11 pods = 13 > 12 rejects (authored hold back: 1 counter +
+    // 3 pods + 2 ammo packs); guns 2 + 10 pods = 12 fits exactly and is accepted.
     var c = Spawn(sim, 3, team: 1, cls: ClassInterceptor, cargo: [(FuelPod, 11)]);
     Check(
-        c.FuelPodAmmo == 2 && c.ChaffAmmo > 0,
-        "over-payload pod hold rejects to the authored interceptor hold (2 decoy + 2 pod)",
+        c.FuelPodAmmo == 3 && c.ChaffAmmo > 0,
+        "over-payload pod hold rejects to the authored interceptor hold (1 counter + 3 pods)",
         $"pod overflow reject wrong (pods {c.FuelPodAmmo}, chaff {c.ChaffAmmo})"
     );
     var d = Spawn(sim, 4, team: 0, cls: ClassInterceptor, cargo: [(FuelPod, 10)]);

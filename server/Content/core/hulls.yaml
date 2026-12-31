@@ -68,6 +68,12 @@
 #   boost is released; it is 0 on every hull ("dock-only", Allegiance's rule: the tank refills only on
 #   relaunch and from fuel pods — any in-flight recharge at or above the Lt Booster's 0.195/s drain
 #   would be free boost, and CoreValidator refuses one at or above an allowed booster's drain).
+#   Default loadouts are Allegiance's own (ac_20.igc preferredPartsTypes, then BuyDefaultLoadout's fill of the five hold
+#   slots). A mount binds the hull's preferred gun or missile. Our hold has no spare missiles or guns: a rack's six rounds
+#   stand for IGC's loaded rounds plus its spare magazines (a Scout: 2 + 2 x 2), and the spare ER Nanite is left out.
+#   Counters are one pack, mines and probes the same number of charges, ammo and fuel the same number of packs. Ours on
+#   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
+#   Booster, XRM Anti-Base) is picked in the hangar.
 #   Signature (optional): radar-signature scales every viewer's fog detection range against this
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). An
 #   equipped part's own signature would add per ship; stock parts author none.
@@ -122,26 +128,25 @@ hulls:
     vision-sphere-radius: 1080  # 900 x1.2 — scout's omnidirectional radar bubble
     radar-signature: 0.5   # small + quiet — must be approached closer before being seen
     price: 100
-    payload-capacity: 12 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 5 free
+    payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
     successor-hull-id: adv-scout
     required-capabilities: [base]
-    # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly). Bind the nose to PW Gat Gun 1; type the
-    # belly as an EMPTY missile-only mount (no weapon-id -> unarmed by default, but a pilot may fit a
-    # rack there). Geometry inherits mesh HP_Weapon_1. Unclaimed nodes append: Booster_0/1,
-    # Thruster_0, Light_0..2.
+    # The mesh carries HP_Weapon_0 (nose) + HP_Weapon_1 (belly): the PW Gat Gun 1 and the MRM Seeker 1 rack.
+    # Unclaimed nodes append: Booster_0/1, Thruster_0, Light_0..2.
     accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]   # IGC gun mask 0x3, rack mask 0x81
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }   # binds mesh HP_Weapon_0 (PW Gat Gun 1)
-      - { kind: weapon, index: 1, mount: missile } # belly missile hardpoint (empty; inherits mesh HP_Weapon_1)
+      - { kind: weapon, index: 1, weapon-id: 3 }   # belly rack (MRM Seeker 1; binds mesh HP_Weapon_1)
       - { kind: cockpit }
     default-cargo:
-      - { item: prox-mine-1, count: 3 }
+      - { item: prox-mine-1, count: 2 }
       - { item: counter-1, count: 1 }
       - { item: ews-probe-1, count: 1 }
+      - { item: ammo-pack-1, count: 1 }
 
   # Lt Interceptor (class-id 3): agile dock-only booster hull, twin PW Mini-Gun. IGC 2×0x18.
   - id: lt-interceptor
@@ -175,7 +180,7 @@ hulls:
     vision-sphere-radius: 450
     radar-signature: 1.0
     price: 150
-    payload-capacity: 12 # 2x mini-gun 2 + 2x decoy 2 + 2x fuel pod 2 = 6 -> 6 free
+    payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
     cargo-capacity: 2     # hold slots for loose salvage (see header)
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
     successor-hull-id: interceptor
@@ -188,8 +193,9 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 9 }   # starboard PW Mini-Gun 1
       - { kind: weapon, index: 2, weapon-id: 9 }   # port PW Mini-Gun 1
     default-cargo:
-      - { item: counter-1, count: 2 }
-      - { item: fuel-pod-1, count: 2 } # two auto-load refills out of the box (dock-only recharge hull)
+      - { item: counter-1, count: 1 }
+      - { item: fuel-pod-1, count: 3 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Enh Fighter (class-id 1): the all-rounder — three PW Gat Guns. IGC 3×0x1. The anchor
   # hull for the whole stat translation. Gated behind supremacy-1 (Phase 4): buildable once the team
@@ -226,7 +232,7 @@ hulls:
     vision-sphere-radius: 450
     radar-signature: 1.0   # baseline detectability
     price: 200
-    payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
+    payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
@@ -240,11 +246,12 @@ hulls:
       - { kind: weapon, index: 0, weapon-id: 0 }
       - { kind: weapon, index: 1, weapon-id: 0 }
       - { kind: weapon, index: 3, weapon-id: 0 }
-      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: weapon, index: 2, weapon-id: 24 }   # belly rack (SRM Dumbfire 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 2 }
-      - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
+      - { item: counter-1, count: 1 }
+      - { item: fuel-pod-1, count: 2 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Adv Fighter (class-id 6): the Enh Fighter's successor — three PW Gat Guns, more armor. Same mesh as
   # the Enh Fighter under its own paint.
@@ -284,7 +291,7 @@ hulls:
     vision-sphere-radius: 450
     radar-signature: 1.0
     price: 300
-    payload-capacity: 20 # 3x gat 3 + 2x decoy 2 = 5 -> 15 free
+    payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots for loose salvage (see header)
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
@@ -298,11 +305,12 @@ hulls:
       - { kind: weapon, index: 0, weapon-id: 0, accepts: [standard-gun, galvonic] }   # IGC 0x5: one gun mount takes the Galvonic Blaster
       - { kind: weapon, index: 1, weapon-id: 0 }
       - { kind: weapon, index: 3, weapon-id: 0 }
-      - { kind: weapon, index: 2, mount: missile } # empty belly rack
+      - { kind: weapon, index: 2, weapon-id: 24 }   # belly rack (SRM Dumbfire 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 2 }
-      - { item: fuel-pod-1, count: 1 } # one reserve dash; the Interceptor's 2-pod tank stays its identity
+      - { item: counter-1, count: 1 }
+      - { item: fuel-pod-1, count: 2 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Bomber (class-id 2): the heavy assault hull — 2x PW Gat Gun + 2x PW AutoCan + the
   # SRM Anti-Base rack (can-damage-base, so the bomber can end a match; so can the Devastator's Rail Gun). IGC
@@ -338,7 +346,7 @@ hulls:
     vision-sphere-radius: 400
     radar-signature: 1.75  # big and loud — seen from much further away than a scout
     price: 350
-    payload-capacity: 20 # 2x gat + 2x autocan (4) + anti-base rack (4) = 8; + 8 mine + 1 decoy = 17 -> 3 free
+    payload-capacity: 20 # 2x gat 2 + 2x autocan 2 + anti-base rack 4 + counter 1 + ammo 2 = 11 -> 9 free
     cargo-capacity: 4     # hold slots for loose salvage (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
@@ -355,17 +363,17 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }   # starboard chin PW AutoCan 1 (IGC 0x4000)
       - { kind: weapon, index: 3, weapon-id: 0 }   # port cheek PW Gat Gun 1
       - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, emp-rack, hunter-rack, killer-rack] }   # SRM Anti-Base rack (port missile rack; IGC 0x126)
-      # IGC's bomber turrets take the AutoCan (0x4000); ours start with a Gat Gun and take either.
+      # IGC's bomber turrets take the AutoCan (0x4000); ours start with it and take a Gat Gun too.
       # T1's position is the mesh node's, raised 0.1 so the turret's base ring shows above the roof.
-      - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW Gat Gun 1)
-      - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box (PW Gat Gun 1)
+      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal hatch (PW AutoCan 1)
+      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan], turret-size: 1.0 }   # crew station T2, tail box (PW AutoCan 1)
     default-cargo:
-      - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
-  # Devastator (class-id 7): the Iron capital hull — one Rail Gun on the centre line and four AutoCan
-  # turrets. IGC gives it one hull mount (0xc400, for the SkyRip) and three turrets (0xc000); ours keeps the four
-  # turrets its mesh has. Three of the four HP_Weapon mounts of ic_devastator.glb start empty.
+  # Devastator (class-id 7): the Iron capital hull — one Rail Gun on the centre line and three SkyCap
+  # turrets. IGC gives it one hull mount (0xc400, for the SkyRip) and three turrets (0xc000), and so do we; the
+  # mesh's fourth turret stays unbound. Three of the four HP_Weapon mounts of ic_devastator.glb start empty.
   # Gated behind BOTH heavy-class AND shipyard-dry (granted together by
   # dev-upgrade-heavy-class at the Shipyard). Flight stats are the --iron-slice translation (mass 3000,
   # speed 62.5, armor 857, turn 10°/s, side/back-mult 0.5) — EXCEPT thrust: the blanket ×0.03333
@@ -411,7 +419,7 @@ hulls:
     vision-sphere-radius: 500
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
     price: 1750          # IGC 2000 x0.875 (bomber anchor: IGC 400 -> our 350)
-    payload-capacity: 14 # rail gun (4) + 8 mine + 2 Hvy Counter = 14
+    payload-capacity: 14 # rail gun 4 + counter 1 + ammo 5 = 10 -> 4 free
     cargo-capacity: 5     # hold slots for loose salvage (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
     ripcord-cost: 100         # a full ripcord probe
@@ -428,17 +436,17 @@ hulls:
     accepts: [autocan, skycap, hvy-counter]   # IGC gun mask 0xc000; no missile racks
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 33, accepts: [rail-gun, skyrip, autocan, skycap] }   # on the centre line at the bow (Rail Gun; IGC 0xc400)
-      - { kind: turret, index: 1, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # crew station T1, belly (PW AutoCan 1)
-      - { kind: turret, index: 2, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # crew station T2, port stern shoulder
-      - { kind: turret, index: 3, weapon-id: 12, slew-deg: 110, turret-size: 0.47 }   # crew station T3, starboard stern shoulder
+      - { kind: turret, index: 1, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T1, belly (SkyCap 1)
+      - { kind: turret, index: 2, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T2, port stern shoulder
+      - { kind: turret, index: 3, weapon-id: 80, slew-deg: 110, turret-size: 0.47 }   # crew station T3, starboard stern shoulder
       - { kind: thruster, index: 0, off-x: 4, off-y: 4.4, off-z: -35.6, dir-z: -1 }     # big port engine
       - { kind: thruster, index: 1, off-x: -4, off-y: 4.4, off-z: -35.6, dir-z: -1 }    # big starboard engine
       - { kind: booster, index: 0, off-x: 2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 }  # small port engine
       - { kind: booster, index: 1, off-x: -2.69, off-y: 0.05, off-z: -34.2, dir-z: -1 } # small starboard engine
       - { kind: cockpit, off-y: 8.6, off-z: -10, dir-z: 1 }
     default-cargo:
-      - { item: prox-mine-1, count: 8 }
-      - { item: hvy-counter-1, count: 2 }
+      - { item: hvy-counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 5 }
 
   # Miner (class-id 4): the AI mining hull — slow, heavy, unarmed. Harvests helium-3 from asteroids
   # into its ore hold (ore-capacity) and offloads it at friendly bases for team credits. No weapon
@@ -586,7 +594,7 @@ hulls:
     vision-sphere-radius: 1157
     radar-signature: 0.33
     price: 150
-    payload-capacity: 14 # gat 1 + mine 3 + decoy 1 + probe 2 = 7 -> 7 free
+    payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
     cargo-capacity: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 20
@@ -597,12 +605,13 @@ hulls:
     accepts: [standard-gun, nanite, mrm-rack, dumbfire-rack, emp-mine]
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 0 }
-      - { kind: weapon, index: 1, mount: missile }
+      - { kind: weapon, index: 1, weapon-id: 3 }   # belly rack (MRM Seeker 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: prox-mine-1, count: 3 }
+      - { item: prox-mine-1, count: 2 }
       - { item: counter-1, count: 1 }
       - { item: ews-probe-1, count: 1 }
+      - { item: ammo-pack-1, count: 1 }
 
   # Gunship (class-id 9): a bomber frame turned escort. Quick for its size, two AutoCan turrets and a fixed
   # Mini-AC, and no answer to a station. The Bomber's mesh under its own paint, its rack pods folded onto the back.
@@ -641,7 +650,7 @@ hulls:
     vision-sphere-radius: 400
     radar-signature: 1.75
     price: 220
-    payload-capacity: 20
+    payload-capacity: 20 # mini-ac 1 + seeker rack 4 + counter 1 + ammo 2 = 8 -> 12 free
     cargo-capacity: 4
     magazine-capacity: 40       # IGC: four Hunters or Killers; the Seeker's six still fit
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
@@ -654,12 +663,13 @@ hulls:
     hardpoints:
       - { kind: weapon, index: 2, weapon-id: 39 }   # starboard chin PW Mini-AC 1
       - { kind: weapon, index: 4, weapon-id: 3, accepts: [mrm-rack, hunter-rack, killer-rack], off-x: 0.448, off-y: 0.603, off-z: 1.245 }   # folded port rack (MRM Seeker 1)
-      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
-      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }   # crew station T2, tail box
+      - { kind: turret, index: 0, weapon-id: 80, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.103, off-z: -0.823 }   # crew station T1, dorsal
+      - { kind: turret, index: 1, weapon-id: 80, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }   # crew station T2, tail box
       - { kind: light, index: 0, off-x: 0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
       - { kind: light, index: 1, off-x: -0.034, off-y: 1.01, off-z: 0.72, dir-z: 1 }
     default-cargo:
-      - { item: counter-1, count: 3 }
+      - { item: counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Hvy Bomber (class-id 10): the Bomber's successor, and the only hull for the Aleph Resonator.
   - id: hvy-bomber
@@ -692,7 +702,7 @@ hulls:
     vision-sphere-radius: 457
     radar-signature: 1.75
     price: 350
-    payload-capacity: 24
+    payload-capacity: 24 # the Bomber's 11 -> 13 free
     cargo-capacity: 4
     ripcord-multiplier: 1.0
     ripcord-cost: 60
@@ -706,11 +716,11 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 12, accepts: [autocan] }
       - { kind: weapon, index: 3, weapon-id: 0 }
       - { kind: weapon, index: 4, weapon-id: 5, accepts: [anti-base-rack, xrm-anti-base-rack, resonator-rack, emp-rack, hunter-rack, killer-rack] }   # IGC 0x726
-      - { kind: turret, index: 0, weapon-id: 0, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
-      - { kind: turret, index: 1, weapon-id: 0, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }
+      - { kind: turret, index: 0, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0, off-x: 0, off-y: 1.237, off-z: -0.823 }
+      - { kind: turret, index: 1, weapon-id: 12, accepts: [standard-gun, autocan, skycap], turret-size: 1.0 }
     default-cargo:
-      - { item: prox-mine-1, count: 8 }
       - { item: counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Fighter/Bomber (class-id 11): an Enh Fighter that gives up speed for two siege torpedoes. IGC speed 70.
   - id: fighter-bomber
@@ -746,7 +756,7 @@ hulls:
     vision-sphere-radius: 560
     radar-signature: 1.5
     price: 220
-    payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + 2x decoy 2 = 9 -> 11 free
+    payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + counter 1 + ammo 2 = 10 -> 10 free
     cargo-capacity: 3
     magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
     ripcord-multiplier: 1.0
@@ -762,7 +772,8 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 5, accepts: [mrm-rack, dumbfire-rack, anti-base-rack, xrm-anti-base-rack] }   # belly rack (SRM Anti-Base 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 2 }
+      - { item: counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # ---- Expansion (#139, ac_20.igc) ----
   # Interceptor (class-id 12) and Hvy Interceptor (13): the Lt Interceptor's mesh under heavier paint. No shield, no
@@ -799,7 +810,7 @@ hulls:
     vision-sphere-radius: 450
     radar-signature: 1.0
     price: 175
-    payload-capacity: 12
+    payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
     cargo-capacity: 2
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
     successor-hull-id: hvy-interceptor
@@ -810,8 +821,9 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 9 }
       - { kind: weapon, index: 2, weapon-id: 9 }
     default-cargo:
-      - { item: counter-1, count: 2 }
-      - { item: fuel-pod-1, count: 2 }
+      - { item: counter-1, count: 1 }
+      - { item: fuel-pod-1, count: 3 }
+      - { item: ammo-pack-1, count: 2 }
   - id: hvy-interceptor
     name: Hvy Interceptor
     glyph: "◇"
@@ -844,7 +856,7 @@ hulls:
     vision-sphere-radius: 563
     radar-signature: 1.0
     price: 225
-    payload-capacity: 14
+    payload-capacity: 14 # 3x mini-gun 3 + counter 1 + fuel 3 + ammo 2 = 9 -> 5 free
     cargo-capacity: 2
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]
     required-capabilities: [base]
@@ -855,8 +867,9 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 9 }
       - { kind: weapon, index: 0, weapon-id: 9 }
     default-cargo:
-      - { item: counter-1, count: 2 }
-      - { item: fuel-pod-1, count: 2 }
+      - { item: counter-1, count: 1 }
+      - { item: fuel-pod-1, count: 3 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Hvy Scout (class-id 14): the Adv Scout's successor. IGC scanner 3400 against 3000, armor 250, thrust 1440.
   - id: hvy-scout
@@ -893,7 +906,7 @@ hulls:
     vision-sphere-radius: 1311
     radar-signature: 0.33
     price: 200
-    payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 3 + decoy 1 + probe 2 = 11 -> 7 free
+    payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 4 + counter 1 + ammo 1 = 11 -> 7 free
     cargo-capacity: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 15
@@ -906,9 +919,9 @@ hulls:
       - { kind: weapon, index: 1, weapon-id: 55 }   # MRM Seeker 1 QL
       - { kind: cockpit }
     default-cargo:
-      - { item: prox-mine-1, count: 3 }
+      - { item: prox-mine-1, count: 4 }
       - { item: counter-1, count: 1 }
-      - { item: ews-probe-1, count: 1 }
+      - { item: ammo-pack-1, count: 1 }
 
   # Hvy Troop Transport (class-id 15): takes an enemy station by docking at it once the shield is down. Everything it
   # shoots is for shields, and all of it is researched: a mount whose default the team lacks launches empty.
@@ -940,7 +953,7 @@ hulls:
     vision-sphere-radius: 343
     radar-signature: 0.875      # the Bomber's × IGC 1.0/2.0
     price: 700           # IGC 800 x0.875
-    payload-capacity: 16 # 4x emp cannon + emp rack 4 + decoy 1 = 9 -> 7 free (a resonator's rack is 10)
+    payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
     cargo-capacity: 4
     ripcord-multiplier: 2.0
     ripcord-cost: 75
@@ -956,6 +969,7 @@ hulls:
       - { kind: weapon, index: 4, weapon-id: 54, accepts: [emp-rack, resonator-rack] }   # IGC 0x220
     default-cargo:
       - { item: counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Better miners (class-ids 16/17) and constructors (18/19): the same ships, faster, tougher and quieter. Speed, armor and
   # signature are ours × the IGC ratio to the first model. Each takes the one before's place (successor-hull-id).
@@ -1118,7 +1132,7 @@ hulls:
     vision-sphere-radius: 600
     radar-signature: 0.5
     price: 200
-    payload-capacity: 16 # 2x gun 2 + hunter rack 4 + 3x counter 3 = 9 -> 7 free
+    payload-capacity: 16 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
     magazine-capacity: 20       # IGC: two Hunters or Killers
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
@@ -1134,7 +1148,7 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 71 }   # belly rack (LRM Hunter 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 3 }
+      - { item: counter-1, count: 1 }
 
   # Adv Stl Fighter (class-id 21): the same ship, faster, tougher and with room for a third missile. IGC hull 486.
   - id: adv-stl-fighter
@@ -1168,7 +1182,7 @@ hulls:
     vision-sphere-radius: 675
     radar-signature: 0.5
     price: 300
-    payload-capacity: 18 # 2x gun 2 + hunter rack 4 + 3x counter 3 = 9 -> 9 free
+    payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
     cargo-capacity: 3
     magazine-capacity: 30
     ripcord-multiplier: 1.5
@@ -1183,7 +1197,7 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 71 }
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 3 }
+      - { item: counter-1, count: 1 }
 
   # Stealth Bomber (class-id 22): the stealth frame with a siege rack. Half a Fighter's speed, no ammunition guns, no
   # mines (IGC gives it no dispenser). The threat-to-station ability puts it under the bomber target key. IGC hull 420.
@@ -1217,7 +1231,7 @@ hulls:
     vision-sphere-radius: 571
     radar-signature: 0.75
     price: 175
-    payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + 4x counter 4 = 10 -> 6 free
+    payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
     magazine-capacity: 30       # five anti-base torpedoes (mass 6), where a Bomber's rack holds eight; three Hunters
     ripcord-multiplier: 1.5
@@ -1232,7 +1246,7 @@ hulls:
       - { kind: weapon, index: 2, weapon-id: 5 }    # belly rack (SRM Anti-Base 1)
       - { kind: cockpit }
     default-cargo:
-      - { item: counter-1, count: 4 }
+      - { item: counter-1, count: 1 }
 
   # Layer drones (class-ids 23/24): carry one tower or one minefield to where the commander orders it, set it down and are
   # gone. Bought in the Build tab (drones.yaml), never flown by a pilot. IGC hulls 418 and 223. Unlike the miner and the
@@ -1342,7 +1356,8 @@ hulls:
       - { kind: turret, index: 1, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.53 }   # crew station T1, port flank
       - { kind: turret, index: 2, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.53 }   # crew station T2, starboard flank
     default-cargo:
-      - { item: hvy-counter-1, count: 2 }
+      - { item: hvy-counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Assault Ship (class-id 31): the Corvette's mesh at 50 u under its own paint, as in IGC. The mesh's two wing-tip guns
   # (HP_Weapon_0/1) are the Corvette's and stay unbound.
@@ -1391,8 +1406,9 @@ hulls:
       - { kind: turret, index: 0, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.7 }   # crew station T1, roof
       - { kind: turret, index: 1, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.7 }   # crew station T2, belly
     default-cargo:
-      - { item: hvy-counter-1, count: 2 }
-      - { item: ews-probe-1, count: 1 }
+      - { item: hvy-counter-1, count: 1 }
+      - { item: ews-probe-1, count: 2 }
+      - { item: ammo-pack-1, count: 2 }
 
   # Cruiser (class-id 32).
   - id: cruiser
@@ -1442,7 +1458,8 @@ hulls:
       - { kind: turret, index: 1, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.35 }   # crew station T2, port bow
       - { kind: turret, index: 2, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.35 }   # crew station T3, starboard bow
     default-cargo:
-      - { item: hvy-counter-1, count: 2 }
+      - { item: hvy-counter-1, count: 1 }
+      - { item: ammo-pack-1, count: 2 }
 
   # ---- Carriers (#142, ac_20.igc) ----
   # Light ships land in the bay for a refit, scouts and fighters can ripcord to one (see the header). Turn rates and
@@ -1556,7 +1573,7 @@ hulls:
     vision-sphere-radius: 1500
     radar-signature: 2.5
     price: 656          # IGC 750 x0.875
-    payload-capacity: 14 # two SkyCaps + counters
+    payload-capacity: 14 # skycap 1 + counter 1 + mine 4 + ammo 1 = 7 -> 7 free
     cargo-capacity: 5
     ripcord-multiplier: 2.0
     ripcord-cost: 100   # IGC 4000
@@ -1574,4 +1591,6 @@ hulls:
       - { kind: thruster, index: 1, off-x: -11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
       - { kind: cockpit, off-y: 14, off-z: 6.2, dir-z: 1 }   # the mesh has none: just ahead of the tower
     default-cargo:
-      - { item: hvy-counter-1, count: 2 }
+      - { item: hvy-counter-1, count: 1 }
+      - { item: prox-mine-1, count: 4 }
+      - { item: ammo-pack-1, count: 1 }
