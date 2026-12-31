@@ -8,19 +8,15 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // ── THE HANGAR PAGE ──────────────────────────────────────────────────────────
-// The ships to fly on the right, the picked one in the 3D hangar with its name and statistics under it. The middle is the
-// loadout page's too. Below: the --hangar-demo harness, the shade over the 3D view, and the marks on the ship.
+// The ships to fly in a carousel along the top, the picked one in the 3D hangar with its statistics under it, and what it
+// carries to both sides (ShipLoadout.Parts.cs). Below: the --hangar-demo harness, the shade over the 3D view, and the marks on the ship.
 public partial class ShipLoadout
 {
-    private readonly List<(byte ClassId, ShipRow Row)> _shipRows = [];
-    private readonly VBoxContainer _shipList = Rows();
+    private readonly List<(byte ClassId, ShipTile Tile)> _shipTiles = [];
+    private readonly ShipCarousel _carousel = new();
     private int _builtShipCount = -1;
-    private long _shipRowsSig = long.MinValue;
+    private long _shipTilesSig = long.MinValue;
 
-    private Control _shipColumn = null!;
-    private Control _shipHeader = null!; // its name between two arrows, on the loadout page
-    private Control _shipInfo = null!; // its name, role and description, on the hangar page
-    private readonly Label _headerName = UiKit.MakeLabel("", UiKit.TextStyle.Hero);
     private readonly Label _nameLabel = UiKit.MakeLabel("", UiKit.TextStyle.Display);
     private readonly Label _roleLabel = UiKit.MakeLabel("", UiKit.TextStyle.Label);
     private readonly Label _descLabel = UiKit.MakeLabel("");
@@ -28,8 +24,8 @@ public partial class ShipLoadout
     private HangarShade _previewShade = null!;
     private HardpointMarkerOverlay _markers = null!;
 
-    // Everything of the two pages with the ship in the room: [ middle | the page's right column ]. The loadout page's left
-    // column and its strip along the bottom go beside and below that, into the frame.
+    // Everything beside the bases: the carousel, and under it [ weapons | the ship | equipment ], or for a gunner
+    // [ the ship | the crew ]. The strip of the picked part goes below all that, into the frame.
     private Control BuildHangarContent()
     {
         // The hangar fills the screen, behind the bars and columns.
@@ -43,18 +39,22 @@ public partial class ShipLoadout
         MoveChild(_preview, 1); // over the plain background
         MoveChild(_previewShade, 2);
 
-        _body.AddChild(BuildWeaponsColumn());
-        _body.MoveChild(_weaponsColumn, 0);
         _rows.AddChild(BuildPartStrip());
         _rows.MoveChild(_partStrip, _launchBar.GetIndex());
 
-        var content = new HBoxContainer();
+        var columns = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        columns.AddThemeConstantOverride("separation", 0);
+        columns.AddChild(BuildWeaponsColumn());
+        columns.AddChild(BuildMiddle());
+        columns.AddChild(BuildEquipColumn());
+        columns.AddChild(_crewColumn = BuildCrewColumn());
+
+        _carousel.Stepped += StepShip;
+        var content = Rows();
         content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        content.AddThemeConstantOverride("separation", 0);
-        content.AddChild(BuildMiddle());
-        content.AddChild(BuildShipColumn());
-        content.AddChild(BuildEquipColumn());
-        content.AddChild(_crewColumn = BuildCrewColumn());
+        content.AddThemeConstantOverride("separation", 8);
+        content.AddChild(_carousel);
+        content.AddChild(columns);
         return content;
     }
 
@@ -67,14 +67,6 @@ public partial class ShipLoadout
         var col = Rows();
         col.AddThemeConstantOverride("separation", 12);
         pad.AddChild(col);
-
-        var header = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        _headerName.CustomMinimumSize = new Vector2(340, 0);
-        _headerName.HorizontalAlignment = HorizontalAlignment.Center;
-        header.AddChild(Arrow(UiIcons.Left, -1));
-        header.AddChild(_headerName);
-        header.AddChild(Arrow(UiIcons.Right, 1));
-        col.AddChild(_shipHeader = header);
 
         // The gap where the ship shows through from behind. It takes the preview's input and draws the marks.
         _markers = new HardpointMarkerOverlay
@@ -97,66 +89,58 @@ public partial class ShipLoadout
         }
         _descLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _descLabel.CustomMinimumSize = new Vector2(0, 48); // two lines, so that nothing jumps from ship to ship
-        col.AddChild(_shipInfo = info);
+        col.AddChild(info);
         col.AddChild(BuildStatistics());
         return pad;
-
-        FlatButton Arrow(Texture2D icon, int step)
-        {
-            var b = UiKit.MakeButton("", () => StepShip(step), ButtonVariant.Icon);
-            b.Symbol = icon;
-            b.FocusMode = FocusModeEnum.None;
-            return b;
-        }
     }
 
-    private Control BuildShipColumn()
+    private void BuildShipTiles(List<ShipClassDef> ships)
     {
-        _shipList.AddChild(new PartRow("Waiting for the ships…", "", dim: true) { Pickable = false });
-        return _shipColumn = SideColumn(Section("Ships", _shipList, UiKit.MakeLabel("Cost", UiKit.TextStyle.Label)));
-    }
-
-    private void BuildShipRows(List<ShipClassDef> ships)
-    {
-        Empty(_shipList);
-        _shipRows.Clear();
+        _carousel.Clear();
+        _shipTiles.Clear();
         foreach (ShipClassDef def in ships)
         {
             byte classId = def.ClassId;
-            var row = new ShipRow(def.Name, FlavorOf(classId).Role, def.Cost);
-            row.Picked += () => SelectShip(classId);
-            _shipList.AddChild(row);
-            _shipRows.Add((classId, row));
+            var tile = new ShipTile(
+                def.Name,
+                FlavorOf(classId).Role,
+                def.Cost,
+                PartPicture.OfShip(def.ModelName),
+                def.Paint
+            );
+            tile.Picked += () => SelectShip(classId);
+            _carousel.Add(tile);
+            _shipTiles.Add((classId, tile));
         }
-        _shipRowsSig = long.MinValue;
+        _shipTilesSig = long.MinValue;
     }
 
-    // The list has only what can fly from here: hulls the team has unlocked (a better model takes the place of the one it
+    // The carousel has only what can fly from here: hulls the team has unlocked (a better model takes the place of the one it
     // replaces) and the picked base can launch. One the team can't afford now stays: credits come and go.
     private bool Listed(byte classId) =>
         _defs.Offered(Team, classId, _world.TeamState)
         && (_sidebar.SelectedBaseId == 0 || _defs.HullMayLaunchFrom(classId, _sidebar.SelectedBaseType));
 
-    private void RefreshShipRows(byte team)
+    private void RefreshShipTiles(byte team)
     {
         byte selBaseType = _sidebar.SelectedBaseType;
         bool haveBase = _sidebar.SelectedBaseId != 0;
         long sig = team + 1L + (long)_world.TeamState.Credits(team) * 131L + (haveBase ? (selBaseType + 2L) * 65537L : 0L);
-        foreach (var (classId, _) in _shipRows)
+        foreach (var (classId, _) in _shipTiles)
             if (_world.TeamState.CheckSpawnGate(team, classId) == TeamStateStore.SpawnGate.Locked)
                 sig ^= (long)(classId + 1) * 1000003L;
-        if (sig == _shipRowsSig)
+        if (sig == _shipTilesSig)
             return;
-        _shipRowsSig = sig;
+        _shipTilesSig = sig;
 
         int number = 0;
-        foreach (var (classId, row) in _shipRows)
+        foreach (var (classId, tile) in _shipTiles)
         {
-            row.Visible = Listed(classId);
-            if (!row.Visible)
+            tile.Visible = Listed(classId);
+            if (!tile.Visible)
                 continue;
-            row.Number = ++number <= 9 ? number : 0;
-            row.TooDear = _world.TeamState.CheckSpawnGate(team, classId) == TeamStateStore.SpawnGate.TooPoor;
+            tile.Number = ++number <= 9 ? number : 0;
+            tile.TooDear = _world.TeamState.CheckSpawnGate(team, classId) == TeamStateStore.SpawnGate.TooPoor;
         }
 
         // The picked hull can go under us: another base was picked, a better model was researched, or the last ship of an
@@ -192,7 +176,7 @@ public partial class ShipLoadout
                 Snap("01-open");
                 break;
             case 1:
-                ClickShipRow(1);
+                ClickShipTile(1);
                 break;
             case 2:
                 ClickSidebarBase(0);
@@ -206,7 +190,7 @@ public partial class ShipLoadout
             case 5:
                 Snap("03-rotated");
                 break;
-            // A mount on the ship leads to the loadout page, where the unresearched heavy cannon is not offered at all.
+            // A mount on the ship: the unresearched heavy cannon is not offered for it at all.
             case 6:
                 ClickFirstMarker();
                 break;
@@ -281,7 +265,7 @@ public partial class ShipLoadout
                 break;
             // Back to a weapon slot, at the end of the list of what fits: still no heavy cannon.
             case 28:
-                ClickTab("Loadout");
+                ClickTab("Hangar");
                 break;
             case 29:
                 ClickFirstMarker();
@@ -297,11 +281,10 @@ public partial class ShipLoadout
             case 32:
                 ClickTab("Hangar");
                 _demoWait = 0.4;
-                GetTree().CreateTimer(0.2).Timeout += ClickShipRowWithCloak;
+                GetTree().CreateTimer(0.2).Timeout += ClickShipTileWithCloak;
                 break;
             case 33:
-                ClickTab("Loadout");
-                GetTree().CreateTimer(0.4).Timeout += () => ClickEquipRow(EquipmentDef.SlotCloak);
+                ClickEquipRow(EquipmentDef.SlotCloak);
                 break;
             case 34:
                 Snap("16-cloak-selected");
@@ -322,7 +305,7 @@ public partial class ShipLoadout
             // doesn't, which gets the plain view.
             case 39:
                 ClickTab("Hangar");
-                GetTree().CreateTimer(0.4).Timeout += () => ClickShipRowAtLimit(fits: true);
+                GetTree().CreateTimer(0.4).Timeout += () => ClickShipTileAtLimit(fits: true);
                 _demoWait = 0.85;
                 break;
             case 40:
@@ -337,12 +320,12 @@ public partial class ShipLoadout
             case 42:
                 Snap("21-long-hull-mount");
                 ClickTab("Hangar");
-                GetTree().CreateTimer(0.4).Timeout += () => ClickShipRowAtLimit(fits: false);
+                GetTree().CreateTimer(0.4).Timeout += () => ClickShipTileAtLimit(fits: false);
                 _demoWait = 1.6;
                 break;
             case 43:
                 Snap("22-plain-view");
-                ClickShipRow(0);
+                ClickShipTile(0);
                 _demoWait = 1.5;
                 break;
             case 44:
@@ -359,9 +342,9 @@ public partial class ShipLoadout
         }
     }
 
-    private void ClickShipRowWithCloak()
+    private void ClickShipTileWithCloak()
     {
-        foreach ((byte classId, ShipRow row) in _shipRows)
+        foreach ((byte classId, ShipTile row) in _shipTiles)
             if (row.Visible && _defs.HasEquipmentSlot(classId, EquipmentDef.SlotCloak))
             {
                 ScrollAndClick(row);
@@ -371,11 +354,11 @@ public partial class ShipLoadout
     }
 
     // The longest hull that fits in the hangar, or the shortest that doesn't.
-    private void ClickShipRowAtLimit(bool fits)
+    private void ClickShipTileAtLimit(bool fits)
     {
-        ShipRow? found = null;
+        ShipTile? found = null;
         float length = 0f;
-        foreach ((byte classId, ShipRow row) in _shipRows)
+        foreach ((byte classId, ShipTile row) in _shipTiles)
             if (
                 row.Visible
                 && _defs.TryGetShipDef(classId, out ShipClassDef def)
@@ -552,11 +535,11 @@ public partial class ShipLoadout
         );
     }
 
-    // Click the Nth ship shown in the list.
-    private void ClickShipRow(int idx)
+    // Click the Nth ship shown in the carousel.
+    private void ClickShipTile(int idx)
     {
-        if (_shipRows.Where(s => s.Row.Visible).ElementAtOrDefault(idx).Row is { } row)
-            ScrollAndClick(row);
+        if (_shipTiles.Where(s => s.Tile.Visible).ElementAtOrDefault(idx).Tile is { } tile)
+            ScrollAndClick(tile);
     }
 
     // Click the Nth friendly base row in the CommandSidebar (guarded — none pre-world).
@@ -731,13 +714,12 @@ public partial class HoloBackdrop : Control
 // The marks on the ship in the hangar: a dot with a tag for each gun mount and a triangle for each missile mount (filled = a
 // weapon is in it, a pulsing ring = picked), a diamond with the seat and its gunner for each turret station, and faint dots
 // for engines and the like. It lies
-// over the 3D view and follows its camera every frame. The loadout page explains them; a gunner sees only the stations of
+// over the 3D view and follows its camera every frame. A legend explains them; a gunner sees only the stations of
 // their captain's ship, and clicks one to change seats or leave.
 public partial class HardpointMarkerOverlay : Control
 {
     public enum Mode
     {
-        Hangar,
         Loadout,
         Crewing,
     }
@@ -760,7 +742,7 @@ public partial class HardpointMarkerOverlay : Control
     private const float LineStep = 18f;
     private const float Overhang = 24f; // px above and below the gap where mounts are still marked
 
-    public Mode DisplayMode = Mode.Hangar;
+    public Mode DisplayMode = Mode.Loadout;
 
     private LoadoutPreview _preview = null!;
     private Func<byte, bool> _isFilled = _ => false;
@@ -827,16 +809,13 @@ public partial class HardpointMarkerOverlay : Control
             Hint("Click your station to leave, an open one to change to it");
             return;
         }
-        if (DisplayMode == Mode.Loadout)
-        {
-            if (Has(HardpointKind.Weapon, missiles: false))
-                Line("● Gun mount", DesignTokens.TextHi);
-            if (Has(HardpointKind.Weapon, missiles: true))
-                Line("▲ Missile mount", DesignTokens.TextHi);
-            if (Has(HardpointKind.Turret, missiles: false))
-                Line("◆ Turret station", DesignTokens.TextHi);
-            Line("· Engines and the rest", DesignTokens.Text2);
-        }
+        if (Has(HardpointKind.Weapon, missiles: false))
+            Line("● Gun mount", DesignTokens.TextHi);
+        if (Has(HardpointKind.Weapon, missiles: true))
+            Line("▲ Missile mount", DesignTokens.TextHi);
+        if (Has(HardpointKind.Turret, missiles: false))
+            Line("◆ Turret station", DesignTokens.TextHi);
+        Line("· Engines and the rest", DesignTokens.Text2);
         Hint($"{(_preview is { InYard: true } ? "Drag to look around" : "Drag to turn")}, scroll to zoom, click a mount");
 
         bool Has(HardpointKind kind, bool missiles)
@@ -938,7 +917,7 @@ public partial class HardpointMarkerOverlay : Control
             : hovered ? 8f
             : 7f;
 
-        // Your own seat always pulses (it's the "you are here" marker); on the loadout page the captain's
+        // Your own seat always pulses (it's the "you are here" marker); in our own hangar the captain's
         // SELECTED station pulses too, matching the weapon mounts' selection halo.
         if (mine || (selected && DisplayMode != Mode.Crewing))
         {

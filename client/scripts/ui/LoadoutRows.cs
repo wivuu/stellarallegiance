@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace StellarAllegiance.Ui;
@@ -60,35 +61,52 @@ public sealed partial class PartRow : ListRow
     }
 }
 
-// A ship to fly: the number key that picks it, its name and role, and what it costs.
-public sealed partial class ShipRow : ListRow
+// A ship to fly, in the carousel: its picture over its name, role and price, and the number key that picks it.
+public sealed partial class ShipTile : ListRow
 {
+    private const float Width = 158f;
+    private const float PictureHeight = 44f;
+
     private readonly Label _number = UiKit.MakeLabel("", UiKit.TextStyle.Label);
     private readonly Label _cost;
 
-    public ShipRow(string name, string role, int cost)
+    public ShipTile(string name, string role, int cost, string? picture = null, string paint = "")
     {
         TakesFocus = false;
-        CustomMinimumSize = new Vector2(0, 52);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        AddChild(row);
-        _number.CustomMinimumSize = new Vector2(16, 0);
-        row.AddChild(_number);
-        var words = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        words.AddThemeConstantOverride("separation", -1);
-        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name)));
-        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(role, UiKit.TextStyle.Caption)));
-        row.AddChild(words);
-        _cost = UiKit.MakeLabel(cost == 0 ? "Free" : Investments.Credits(cost), UiKit.TextStyle.Data);
-        row.AddChild(_cost);
+        Line = false;
+        CustomMinimumSize = new Vector2(Width, 0);
+        AddThemeConstantOverride("margin_top", 6);
+        AddThemeConstantOverride("margin_bottom", 6);
+
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", -1);
+        AddChild(col);
+        Control face = picture is null
+            ? new Control { MouseFilter = MouseFilterEnum.Ignore }
+            : new PartPicture(picture, paint);
+        face.CustomMinimumSize = new Vector2(0, PictureHeight);
+        col.AddChild(face);
+        Label title = PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name));
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        col.AddChild(title);
+        var line = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        line.AddThemeConstantOverride("separation", 8);
+        line.AddChild(UiKit.MakeLabel(role, UiKit.TextStyle.Caption));
+        _cost = UiKit.MakeLabel(
+            cost == 0 ? "Free" : Investments.Credits(cost),
+            UiKit.TextStyle.Caption,
+            DesignTokens.TextHi
+        );
+        line.AddChild(_cost);
+        col.AddChild(line);
+
+        // Over the picture's corner.
+        _number.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _number.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        AddChild(_number);
     }
 
-    public ShipRow()
+    public ShipTile()
         : this("", "", 0) { }
 
     // 1 to 9, or 0 for none.
@@ -101,6 +119,102 @@ public sealed partial class ShipRow : ListRow
     public bool TooDear
     {
         set => _cost.AddThemeColorOverride("font_color", value ? DesignTokens.Warn : DesignTokens.TextHi);
+    }
+}
+
+// The ships to fly in a row between two arrows, which pick the one before and the one after. The row stands in the middle
+// while it fits; a longer one glides so that the picked ship is in the middle, and the mouse wheel looks further along.
+public sealed partial class ShipCarousel : HBoxContainer
+{
+    private const float GlideEase = 12f; // per second
+
+    private readonly HBoxContainer _tiles = new()
+    {
+        Alignment = AlignmentMode.Center,
+        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    };
+    private readonly ScrollContainer _strip = new()
+    {
+        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+    };
+    private float _at;
+    private float? _goal; // where the row glides to
+
+    // -1 or 1: an arrow was pressed.
+    public event Action<int>? Stepped;
+
+    public ShipCarousel()
+    {
+        AddThemeConstantOverride("separation", 4);
+        _tiles.AddThemeConstantOverride("separation", 4);
+        _strip.AddChild(_tiles);
+        AddChild(Arrow(UiIcons.Left, -1));
+        AddChild(_strip);
+        AddChild(Arrow(UiIcons.Right, 1));
+        _strip.GuiInput += OnStripInput;
+        _tiles.SortChildren += ShowSelected; // ships came or went, or the window has another size
+    }
+
+    public void Add(ShipTile tile) => _tiles.AddChild(tile);
+
+    public void Clear()
+    {
+        foreach (Node tile in _tiles.GetChildren())
+        {
+            _tiles.RemoveChild(tile);
+            tile.QueueFree();
+        }
+    }
+
+    // Bring the picked ship to the middle.
+    public void ShowSelected()
+    {
+        foreach (Node child in _tiles.GetChildren())
+            if (child is ShipTile { Selected: true, Visible: true } tile)
+                GlideTo(tile.Position.X + (tile.Size.X - _strip.Size.X) * 0.5f);
+    }
+
+    private void GlideTo(float x)
+    {
+        _at = _strip.ScrollHorizontal;
+        _goal = Mathf.Clamp(x, 0f, Mathf.Max(0f, _tiles.Size.X - _strip.Size.X));
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_goal is not { } goal)
+            return;
+        _at = Mathf.Lerp(_at, goal, 1f - Mathf.Exp(-GlideEase * (float)delta));
+        if (Mathf.Abs(goal - _at) < 0.5f)
+            (_at, _goal) = (goal, null);
+        _strip.ScrollHorizontal = Mathf.RoundToInt(_at);
+    }
+
+    private void OnStripInput(InputEvent @event)
+    {
+        if (@event is not InputEventMouseButton { Pressed: true } wheel)
+            return;
+        int step = wheel.ButtonIndex switch
+        {
+            MouseButton.WheelUp or MouseButton.WheelLeft => -1,
+            MouseButton.WheelDown or MouseButton.WheelRight => 1,
+            _ => 0,
+        };
+        if (step == 0)
+            return;
+        GlideTo((_goal ?? _strip.ScrollHorizontal) + step * _strip.Size.X * 0.25f);
+        _strip.AcceptEvent();
+    }
+
+    private FlatButton Arrow(Texture2D icon, int step)
+    {
+        FlatButton b = UiKit.MakeButton("", () => Stepped?.Invoke(step), ButtonVariant.Icon);
+        b.Symbol = icon;
+        b.CustomMinimumSize = new Vector2(44, 0);
+        b.FocusMode = FocusModeEnum.None;
+        return b;
     }
 }
 
