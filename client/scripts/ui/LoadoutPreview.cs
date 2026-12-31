@@ -446,7 +446,9 @@ public partial class LoadoutPreview : SubViewportContainer
         if (place == Place.Yard)
         {
             if (_yardSky != _base.Sector)
-                _yard!.SetSky(_world!.BackdropOf(_base.Sector, ShipyardView.ToSun, ShipyardView.ToCloud));
+                _yard!.SetSky(
+                    _world!.BackdropOf(_base.Sector, ShipyardView.ToSun, ShipyardView.ToCloud, ShipyardView.ToPlanet)
+                );
             _yardSky = _base.Sector;
             _yard!.Show(_model, len, order);
         }

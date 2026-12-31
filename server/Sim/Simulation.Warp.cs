@@ -29,6 +29,7 @@ public sealed partial class Simulation
             if (!EntersGate(s, g))
                 continue;
 
+            LearnLink(s.Team, g);
             float speed = s.State.Vel.Length();
             Vec3 mouth = g.PartnerPos * -1f; // toward the dest sector center (origin)
             float mlen = mouth.Length();

@@ -183,7 +183,7 @@ public static class Frames
     // rgb triple; a null color is the (-1,-1,-1) sentinel the client reads as "use my default".
     private static Vec3 ColorOf(Vec3? c) => c ?? SectorEnvWire.NoColor;
 
-    // Unit sky direction (origin → sun or main nebula cloud) from authored azimuth/elevation degrees.
+    // Unit sky direction (origin → sun, main nebula cloud or planet) from authored azimuth/elevation degrees.
     // Zero vector when neither is set → the client keeps its own default. Azimuth 0 points +Z,
     // increasing toward +X; elevation lifts toward +Y.
     private static Vec3 SkyDir(float? azimuth, float? elevation)
@@ -228,6 +228,20 @@ public static class Frames
                 Size = neb.Size,
                 Stars = neb.Stars,
             };
+        if (env is { Planets.Length: > 0 })
+            e.Planets = Array.ConvertAll(env.Planets, p => new PlanetEnvWire
+            {
+                Type = (byte)p.Type,
+                Style = p.Style,
+                Seed = p.Seed,
+                Dir = SkyDir(p.Azimuth, p.Elevation),
+                Distance = p.Distance,
+                Radius = p.Radius,
+                ColorA = p.ColorA,
+                ColorB = p.ColorB,
+                Atmosphere = p.Atmosphere,
+                Rings = p.Rings is { } rings ? new PlanetRingsWire { Tilt = rings.Tilt, Color = rings.Color } : null,
+            });
         var dust = env?.Dust;
         if (dust != null)
         {
@@ -1010,6 +1024,8 @@ public static class Frames
                     SunColor = sec.SunColor,
                     SkyColor = sec.SkyColor,
                     DustColor = sec.DustColor,
+                    Planet = sec.Planet,
+                    PlanetColor = sec.PlanetColor,
                 };
             }
             var links = new MapLinkRecord[Math.Min(m.Links.Count, 255)];

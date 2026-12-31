@@ -394,6 +394,125 @@
                 "description": "Background nebula backdrop settings for this sector.",
                 "additionalProperties": false
               },
+              "planets": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Kind of planet: \u0022gas-giant\u0022, \u0022rocky\u0022, \u0022terran\u0022, \u0022ice\u0022 or \u0022lava\u0022."
+                    },
+                    "style": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Which look of its type: gas-giant \u0022calm\u0022 or \u0022stormy\u0022, rocky \u0022cratered\u0022 or \u0022basin\u0022, terran \u0022temperate\u0022 or \u0022violet\u0022, ice \u0022pale\u0022 or \u0022dark\u0022, lava \u0022molten\u0022 or \u0022embers\u0022; omitted lets the seed decide."
+                    },
+                    "seed": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Optional random seed for the surface and for everything left out here; omitted derives it from the sector id."
+                    },
+                    "azimuth": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Direction azimuth, degrees, same convention as the sun\u0027s; omitted puts it well away from the sun."
+                    },
+                    "elevation": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Elevation above the sector plane, degrees (-90 to 90)."
+                    },
+                    "distance": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7. With rings, more than 0.45 puts the viewer among them."
+                    },
+                    "radius": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Its size, in the same units as distance; omitted uses about 2.6 for a gas giant and 1.1 for the others."
+                    },
+                    "color-a": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Main color as [r, g, b]: most of the surface (land on \u0022terran\u0022, the crust on \u0022lava\u0022)."
+                    },
+                    "color-b": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Second color as [r, g, b]: the other bands, the plains, the sea on \u0022terran\u0022, the cracks on \u0022ice\u0022, the glow on \u0022lava\u0022."
+                    },
+                    "atmosphere": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Thickness of the air, 0 to 1: the haze over the surface and the glow along its edge."
+                    },
+                    "rings": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "tilt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "How far the rings are tipped toward the viewer, degrees (-90 to 90): 0 = edge-on, 90 = face-on."
+                        },
+                        "color": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "number"
+                          },
+                          "description": "Ring color as [r, g, b]."
+                        }
+                      },
+                      "description": "Rings around it; omitted means none. Write \u0022rings: {}\u0022 to let the seed decide their look.",
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Planets in this sector\u0027s background, up to 4. Scenery only: nobody can reach one, and radar ignores them."
+              },
               "dust": {
                 "type": [
                   "object",
@@ -457,7 +576,7 @@
                 "description": "Colour of the warp gates (alephs) standing in this sector: \u0022blue\u0022 or \u0022brown\u0022; omitted defaults to \u0022blue\u0022. Visual only."
               }
             },
-            "description": "Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector\u0027s legacy default look.",
+            "description": "Optional per-sector environment (sun, nebula, planets, dust, aleph); omitted keeps the sector\u0027s legacy default look.",
             "additionalProperties": false
           }
         },

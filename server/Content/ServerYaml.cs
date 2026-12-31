@@ -36,6 +36,8 @@ namespace SimServer.Content;
 [YamlSerializable(typeof(SectorEnvDef))]
 [YamlSerializable(typeof(SunDef))]
 [YamlSerializable(typeof(NebulaDef))]
+[YamlSerializable(typeof(PlanetDef))]
+[YamlSerializable(typeof(PlanetRingsDef))]
 [YamlSerializable(typeof(DustDef))]
 public partial class ServerYamlContext : StaticContext;
 

@@ -256,10 +256,10 @@ public partial class WorldRenderer
     }
 
     // Any sector's sky, for a viewport of its own (ShipyardView).
-    public Starscape.Backdrop? BackdropOf(uint sector, Vector3 toSun, Vector3 toCloud)
+    public Starscape.Backdrop? BackdropOf(uint sector, Vector3 toSun, Vector3 toCloud, Vector3 toPlanet)
     {
         _sectorView.TryGetSector(sector, out var row);
-        return _starscape?.BackdropOf(sector, row?.Env, toSun, toCloud);
+        return _starscape?.BackdropOf(sector, row?.Env, toSun, toCloud, toPlanet);
     }
 
     // The point the occluder distance-cut measures from: the active camera if there is one, else the local

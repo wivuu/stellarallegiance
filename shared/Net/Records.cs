@@ -502,9 +502,11 @@ public partial struct MapSectorRecord
     public int Rocks; // how many there are
 
     public float Dust; // 0..1, SectorDust.Amount; 0 = clear
-    public uint SunColor; // 0xRRGGBB, as are the two below
+    public uint SunColor; // 0xRRGGBB, as are the colors below
     public uint SkyColor;
     public uint DustColor;
+    public byte Planet; // the planet that fills the most sky, as PlanetType + 1; 0 = none
+    public uint PlanetColor;
 }
 
 [WireRecord]
@@ -655,7 +657,7 @@ public partial struct SectorStatic
 }
 
 // The streamed slice of a sector's environment: three optional blocks, each behind a presence byte, then
-// the gate style.
+// the gate style and the planets.
 // Colors use the (-1,-1,-1) sentinel for "client default"; a zero sun direction = "keep the static sun".
 [WireRecord]
 public partial struct SectorEnvWire
@@ -664,8 +666,9 @@ public partial struct SectorEnvWire
     public NebulaEnvWire? Nebula;
     public DustEnvWire? Dust;
     public byte Aleph; // AlephStyle of the gates standing in this sector
+    public PlanetEnvWire[] Planets; // null writes as none
 
-    public bool Any => Sun is not null || Nebula is not null || Dust is not null || Aleph != 0;
+    public bool Any => Sun is not null || Nebula is not null || Dust is not null || Aleph != 0 || Planets is { Length: > 0 };
 
     public static readonly Vec3 NoColor = new(-1f, -1f, -1f);
 }
@@ -694,6 +697,29 @@ public sealed partial class NebulaEnvWire
     public Vec3 Dir; // unit direction of the main cloud; zero = the seed decides
     public float Size = 1f;
     public float Stars = 1f;
+}
+
+// One planet in the sky. The server settles whatever the map left out, so nothing here means "your default".
+[WireRecord]
+public sealed partial class PlanetEnvWire
+{
+    public byte Type; // PlanetType
+    public byte Style; // index into Planets.StylesOf
+    public uint Seed;
+    public Vec3 Dir; // unit direction
+    public float Distance;
+    public float Radius;
+    public Vec3 ColorA;
+    public Vec3 ColorB;
+    public float Atmosphere;
+    public PlanetRingsWire? Rings;
+}
+
+[WireRecord]
+public sealed partial class PlanetRingsWire
+{
+    public float Tilt; // degrees: 0 = edge-on, 90 = face-on
+    public Vec3 Color;
 }
 
 [WireRecord]

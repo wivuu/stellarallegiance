@@ -42,6 +42,10 @@
 #                 (degrees, like the sun's) place the main cloud, omit → the seed keeps it away from
 #                 the sun; size (0.5..1.5) scales the clouds, not used by dark-cloud; stars (0..3)
 #                 scales star brightness. Omit the block → an emission sky drawn from the sector id.
+#   planets       inside `environment`: up to 4 planets in the background, scenery only. `type` (gas-giant | rocky |
+#                 terran | ice | lava) is all one needs; its seed settles whatever is left out. azimuth / elevation
+#                 place it like the sun, and radius over distance (at most 0.7) is how large it looks. With `rings`
+#                 and more than 0.45 the sector lies inside the ring, as Verge does.
 #   aleph         inside `environment`: the colour of the warp gates standing in this sector, blue (the
 #                 default) | brown. Visual only; the gate at the other end follows its own sector.
 #
@@ -80,6 +84,14 @@ sectors:
         color-a: [0.42, 0.20, 0.55]
         color-b: [0.20, 0.34, 0.68]
         intensity: 0.08
+      planets:
+        - type: terran
+          style: temperate
+          seed: 11
+          azimuth: 155
+          elevation: 5
+          distance: 6
+          radius: 1.3
       # dust:
       #   amount: 0.15              # light, dusky haze in the big home arena
       #   opacity: 0.2             # radar cut at full strength for this amount (sightlines badly reduced)
@@ -106,6 +118,17 @@ sectors:
         color-a: [0.5, 0.22, 0.2]
         color-b: [0.26, 0.14, 0.32]
         intensity: 0.07
+      planets:                    # the belt is this giant's ring, and the sector lies inside it
+        - type: gas-giant
+          style: stormy
+          seed: 1
+          azimuth: -172
+          elevation: 0            # with a tilt of 0 the ring is level with the sector, and the rocks lie in it
+          distance: 1
+          radius: 0.7             # as close as a planet may come: it fills the view
+          color-a: [0.96, 0.90, 0.78]   # pale: this sun colors and dims everything
+          color-b: [0.70, 0.52, 0.42]
+          rings: { tilt: 0, color: [0.92, 0.88, 0.82] }
       dust:
         amount: 0.85             # thick — visually dense rusty murk
         opacity: 1.0             # radar cut at full strength for this amount (sightlines badly reduced)
@@ -119,3 +142,6 @@ sectors:
     # This is the test map, so all three are always here: carbonaceous for the Supremacy, uranium for the
     # Expansion, silicon for the Tactical.
     special-spawn-chance: { carbonaceous: 1, silicon: 1, uranium: 1 }
+    environment:
+      planets:
+        - type: rocky             # nothing else is written, so its seed decides the rest

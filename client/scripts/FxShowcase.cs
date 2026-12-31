@@ -31,6 +31,15 @@ using StellarAllegiance.Shared;
 //                        --fx-detail=low|medium|high
 //                        --fx-sun=azimuth,elevation --fx-sun-color=r,g,b --fx-view=main|left|right|back|up|down
 //                        With --fx-out it saves one still when the sky is finished and prints the bake time.
+//   --fx-planet=gas-giant|rocky|terran|ice|lava
+//                        with --fx=sky or sun: a planet, with a map's `planets:` keys as options. A list such as
+//                        rocky/basin:7,gas-giant:6:18 (type/style:seed:ring tilt) saves one still of each in a single run.
+//                        --fx-planet-seed=N --fx-planet-at=azimuth,elevation --fx-planet-distance=9
+//                        --fx-planet-radius=1 --fx-planet-a=r,g,b --fx-planet-b=r,g,b --fx-planet-air=0..1
+//                        --fx-planet-rings=tilt --fx-planet-ring-color=r,g,b; --fx-view=planet looks at it
+//                        --fx-height=0 (units above the sector's plane, for rings around the camera)
+//                        --fx-moon=toward,aside,radius adds a moon, in the planet's radii: how far toward the sun it
+//                        stands (its shadow falls on the planet), how far to the side, its size. Prints it as map keys.
 //   --fx=sun             no blast: look at the sun, with the sky options above and a map's `sun:` keys as options:
 //                        --fx-sun-energy=1.3 --fx-sun-size=900 --fx-rays=0 --fx-ambient=0.25 --fx-bloom=1
 //                        --fx-specular=0.3 --fx-aim=x,y (degrees the view points away from the sun)
@@ -107,6 +116,10 @@ public partial class FxShowcase : Node3D
     private double _skySeconds;
     private double _skyWorstFrame;
     private int _skyFrames;
+    private readonly Queue<SkyPlanet> _planets = new(); // still to be photographed
+    private Vector3 _planetSun;
+    private SectorEnv? _skyEnv;
+    private int _skyShots;
 
     public override void _Ready()
     {
@@ -595,7 +608,7 @@ public partial class FxShowcase : Node3D
         }
         main.Free();
         _sky = GetNode<Starscape>("Starscape");
-        var env = _kind is "sky" or "sun" or "gate" ? SkyEnv() : null;
+        var env = _kind is "sky" or "sun" or "gate" ? _skyEnv = SkyEnv() : null;
         _sky.SetSector((uint)Number("--fx-sector", 0), env);
         if (_kind == "sun")
             GetNode<SectorEnvironment>("SectorEnvironment").Apply(0, env);
@@ -648,6 +661,14 @@ public partial class FxShowcase : Node3D
             light.LookAtFromPosition(Vector3.Zero, -dir);
             GetNode<Sun>("Sun").RefreshFromLight();
         }
+        if (_args.TryGetValue("--fx-planet", out string? planets))
+        {
+            var (azimuth, elevation) = Numbers("--fx-sun") is [var a, var e] ? (a, e) : (0f, 0f);
+            _planetSun = SkyDir(azimuth, elevation);
+            foreach (string entry in planets.Split(','))
+                _planets.Enqueue(PlanetOf(entry.Split(':'), azimuth));
+            env.Planets = WithMoon(_planets.Dequeue(), _planetSun);
+        }
         _sky.RefreshSun();
         if (_args.TryGetValue("--fx-detail", out string? detail))
             _sky.SetFullSize(
@@ -659,6 +680,83 @@ public partial class FxShowcase : Node3D
                 }
             );
         return env;
+    }
+
+    // Settled by the same code as on the server.
+    private SkyPlanet PlanetOf(string[] entry, float? sunAzimuth)
+    {
+        float? One(string name) => _args.ContainsKey(name) ? Number(name, 0f) : null;
+        Vec3? ColorOf(string name) => Numbers(name) is [var r, var g, var b] ? new Vec3(r, g, b) : null;
+        (float?, float?) at = Numbers("--fx-planet-at") is [var az, var el] ? (az, el) : (null, null);
+        string[] kind = entry[0].Split('/');
+        var type = Enum.Parse<PlanetType>(kind[0].Replace("-", ""), ignoreCase: true);
+        var p = Planets.Settle(
+            new PlanetSpec
+            {
+                Type = type,
+                Style = kind.Length > 1 ? (byte)Array.IndexOf(Planets.StylesOf(type), kind[1]) : null,
+                Seed = entry.Length > 1 ? uint.Parse(entry[1]) : (uint?)One("--fx-planet-seed"),
+                Azimuth = at.Item1,
+                Elevation = at.Item2,
+                Distance = One("--fx-planet-distance"),
+                Radius = One("--fx-planet-radius"),
+                ColorA = ColorOf("--fx-planet-a"),
+                ColorB = ColorOf("--fx-planet-b"),
+                Atmosphere = One("--fx-planet-air"),
+                HasRings = entry.Length > 2 || _args.ContainsKey("--fx-planet-rings"),
+                RingTilt = entry.Length > 2 ? float.Parse(entry[2], CultureInfo.InvariantCulture) : One("--fx-planet-rings"),
+                RingColor = ColorOf("--fx-planet-ring-color"),
+            },
+            (uint)Number("--fx-sector", 0),
+            0,
+            sunAzimuth
+        );
+        static Color Of(Vec3 c) => new(c.X, c.Y, c.Z);
+        return new SkyPlanet(
+            p.Type,
+            p.Style,
+            p.Seed,
+            SkyDir(p.Azimuth, p.Elevation),
+            p.Distance,
+            p.Radius,
+            Of(p.ColorA),
+            Of(p.ColorB),
+            p.Atmosphere,
+            p.Rings is not null,
+            p.Rings?.Tilt ?? 0f,
+            Of(p.Rings?.Color ?? default)
+        );
+    }
+
+    private SkyPlanet[] WithMoon(SkyPlanet planet, Vector3 sun)
+    {
+        if (Numbers("--fx-moon") is not [var toward, var aside, var radius])
+            return [planet];
+        var side = sun.Cross(planet.Dir).Cross(sun).Normalized();
+        var at = planet.Dir * planet.Distance + (sun * toward - side * aside) * planet.Radius;
+        var dir = at.Normalized();
+        FormattableString keys =
+            $"azimuth: {Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z)):0.#}, elevation: {Mathf.RadToDeg(Mathf.Asin(dir.Y)):0.#}, distance: {at.Length():0.##}, radius: {planet.Radius * radius:0.###}";
+        GD.Print("FX_MOON: " + FormattableString.Invariant(keys));
+        var grey = new Color(0.54f, 0.52f, 0.49f);
+        return
+        [
+            planet,
+            new(
+                PlanetType.Rocky,
+                0,
+                14,
+                dir,
+                at.Length(),
+                planet.Radius * radius,
+                grey,
+                grey * 0.62f,
+                0f,
+                false,
+                0f,
+                default
+            ),
+        ];
     }
 
     private static Vector3 SkyDir(float azimuth, float elevation)
@@ -680,10 +778,12 @@ public partial class FxShowcase : Node3D
             "back" => main.Rotated(Vector3.Up, Mathf.Pi),
             "up" => Vector3.Up,
             "down" => Vector3.Down,
+            "planet" => _sky.PlanetDir,
             _ => main,
         };
         cam.Fov = 75f;
-        cam.LookAtFromPosition(Vector3.Zero, dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        var at = Vector3.Up * Number("--fx-height", 0f);
+        cam.LookAtFromPosition(at, at + dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
     }
 
     // Look at the sun past a ship, optionally with a rock across it.
@@ -764,17 +864,41 @@ public partial class FxShowcase : Node3D
     {
         if (_outDir == null || _nextShot > 0)
             return;
+        if (_skyFrames < 0)
+            return;
         _skyFrames++;
         _skySeconds += delta;
         if (_skyFrames > 5)
             _skyWorstFrame = Math.Max(_skyWorstFrame, delta);
         if (!_sky.Settled || _skyFrames < 30)
             return;
+        if (_bench && _benchFrames < 240) // the finished sky, before the still
+        {
+            _benchGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+            if (++_benchFrames == 240)
+                GD.Print($"FX_BENCH: {_benchGpu / _benchFrames:0.00} ms GPU, over {_benchFrames} frames");
+            return;
+        }
         GD.Print(
             $"FX_SKY: ready after {_skySeconds:0.0} s, {_skyFrames} frames, slowest frame {_skyWorstFrame * 1000:0.0} ms"
         );
-        _nextShot = _times.Length;
-        Capture(0);
+        if (!_planets.TryDequeue(out var next))
+            _nextShot = _times.Length;
+        Capture(_skyShots++);
+        if (_nextShot > 0)
+            return;
+        // The still is taken as this frame ends, so the next planet has to wait for it.
+        _skyFrames = int.MinValue;
+        RenderingServer.Singleton.Connect(
+            RenderingServer.SignalName.FramePostDraw,
+            Callable.From(() =>
+            {
+                _skyEnv!.Planets = WithMoon(next, _planetSun);
+                _sky.SetSector((uint)Number("--fx-sector", 0), _skyEnv);
+                (_skyFrames, _skySeconds, _skyWorstFrame) = (4, 0, 0); // saving the still counts against nobody
+            }),
+            (uint)ConnectFlags.OneShot
+        );
     }
 
     private Node3D AddShip(string model, float length, Vector3 pos, float yawDeg)

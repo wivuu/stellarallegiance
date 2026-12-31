@@ -266,7 +266,7 @@ public sealed partial class Simulation
                 usable++;
                 continue;
             }
-            int hops = World.SectorHops(garrison.SectorId, rock.SectorId);
+            int hops = RoutesFor(team).Hops(garrison.SectorId, rock.SectorId);
             if (hops < 0 || AiKnowsEnemyBaseIn(team, rock.SectorId))
                 continue;
             if (best is null || (hops, rock.SectorId).CompareTo(best.Value) < 0)
@@ -627,7 +627,7 @@ public sealed partial class Simulation
                 continue;
             if (_rocksWithBase.Contains(rock.Id) || alsoClaimed.Contains(rock.Id))
                 continue;
-            int hops = World.SectorHops(garrison.SectorId, rock.SectorId);
+            int hops = RoutesFor(team).Hops(garrison.SectorId, rock.SectorId);
             if (hops < 0)
                 continue;
             // Positions are sector-local, so only a same-sector rock has a distance to the garrison.
@@ -741,7 +741,7 @@ public sealed partial class Simulation
             var b = World.Bases[i];
             if (b.Team == team || World.BaseHealth[i] <= 0f || !AiKnowsBase(team, b.Id))
                 continue;
-            int hops = World.SectorHops(garrison.SectorId, b.SectorId);
+            int hops = RoutesFor(team).Hops(garrison.SectorId, b.SectorId);
             if (hops < 0)
                 continue;
             if (b.Id == current)
@@ -768,7 +768,7 @@ public sealed partial class Simulation
     )
     {
         uint at = bomber?.Ship?.SectorId ?? garrison.SectorId;
-        if (World.NextGateTo(at, target.SectorId) is World.Gate gate)
+        if (RoutesFor(garrison.Team).NextGateTo(at, target.SectorId) is World.Gate gate)
             return (at, Post(gate.Pos, PigPatrolArrive * 2f)); // clear of the gate mouth
         return (target.SectorId, Post(target.Pos, World.BaseRadiusOf(target.BaseTypeId) * 1.5f + PigStandoff));
 
@@ -822,7 +822,7 @@ public sealed partial class Simulation
                 {
                     if (p.Class == FlightModel.ClassScout && !atGarrison)
                         continue;
-                    int hops = World.SectorHops(p.Ship!.SectorId, threat.SectorId);
+                    int hops = RoutesFor(team).Hops(p.Ship!.SectorId, threat.SectorId);
                     if (hops < 0)
                         continue;
                     if (hops > 1 && RipcordHullMult(p.Ship) > 0f && PickRipcordTarget(p.Ship, threat.SectorId, out _, out _))
@@ -870,7 +870,7 @@ public sealed partial class Simulation
             (uint at, int hops, uint sector)? best = null;
             foreach (var s in World.Sectors)
             {
-                int hops = World.SectorHops(ship.SectorId, s.Id);
+                int hops = RoutesFor(team).Hops(ship.SectorId, s.Id);
                 if (hops < 0 || !AiKnowsSector(team, s.Id) || cmd.Sweeps.Values.Any(other => other.Sector == s.Id))
                     continue;
                 var key = (cmd.ScoutedAt.GetValueOrDefault(s.Id), hops, s.Id);

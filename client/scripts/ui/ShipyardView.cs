@@ -44,6 +44,9 @@ public partial class ShipyardView : Node3D
     // Where the sector's nebula is: behind the yard, as most of the cameras see it.
     public static readonly Vector3 ToCloud = new Vector3(1f, -0.12f, 0.05f).Normalized();
 
+    // Where its largest planet is: in the open sky beside the ship.
+    public static readonly Vector3 ToPlanet = new Vector3(0.94f, -0.2f, 0.25f).Normalized();
+
     private Layout _layout = null!;
     private string _model = "";
     private float _scale; // of the station model
@@ -163,8 +166,9 @@ public partial class ShipyardView : Node3D
     {
         _time += seconds;
         _sky?.Tick();
+        _nextSky?.Tick();
         if (
-            !_feed.Advance(seconds, aspect, hold: !StationTextures.Ready(_model))
+            !_feed.Advance(seconds, aspect, hold: !StationTextures.Ready(_model) || _nextSky is { Ready: false })
             || _waiting is not var (ship, length, order)
         )
             return false;

@@ -136,8 +136,8 @@ public sealed partial class Simulation
         // To the next gate, then about a sector's radius for every gate after it.
         float FlightSeconds()
         {
-            int hops = World.SectorHops(s.SectorId, sector);
-            if (hops <= 0 || World.NextGateTo(s.SectorId, sector) is not World.Gate gate)
+            int hops = RoutesFor(s.Team).Hops(s.SectorId, sector);
+            if (hops <= 0 || RoutesFor(s.Team).NextGateTo(s.SectorId, sector) is not World.Gate gate)
                 return hops == 0 ? 0f : float.PositiveInfinity;
             float way = (gate.Pos - s.State.Pos).Length() + (hops - 1) * World.SectorRadius(s.SectorId);
             return way / s.Stats.MaxSpeed;
@@ -229,7 +229,7 @@ public sealed partial class Simulation
             float score = t.Mult;
             if (sector is null)
             {
-                hops = World.SectorHops(s.SectorId, t.Sector);
+                hops = RoutesFor(s.Team).Hops(s.SectorId, t.Sector);
                 if (hops < 0)
                     hops = int.MaxValue;
                 if (here)

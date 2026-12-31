@@ -110,6 +110,25 @@ brimstone header for exact fallbacks). `environment:` carries the look:
   `godot-mono --path client res://scenes/FxShowcase.tscn -- --fx=sky --fx-style=emission --fx-nebula-seed=4 --fx-intensity=0.08 --fx-color-a=0.42,0.2,0.55 --fx-color-b=0.2,0.34,0.68 --fx-sun=40,22`
   (add `--fx-out=<dir>` to save a still and quit, `--fx-view=back` to look the other way).
   Strong red gas lowers the contrast of red target markers, so keep red `emission` skies a little dimmer.
+- **`planets`**: up to 4 planets in the background. Scenery only: nobody can reach one and radar ignores them.
+  Only `type` is required. Each comes in two `style`s: `gas-giant` calm|stormy, `rocky` cratered|basin,
+  `terran` temperate|violet, `ice` pale|dark, `lava` molten|embers (its cracks glow at night). The `seed` draws the surface and
+  settles whatever is left out, and an unplaced planet keeps 50 degrees or more from the sun.
+  `azimuth`/`elevation` place it like the sun. `distance` and `radius` share made-up units: only their ratio
+  shows (radius / distance at most 0.7; more refuses to load). A gas giant's storms
+  move once it is close enough (ratio above about 0.15). `color-a`/`color-b`, `atmosphere` (0..1) and
+  `rings: { tilt, color }` (tilt 0 = edge-on, 90 = face-on; `rings: {}` lets the seed decide) are optional.
+  With rings and a ratio above 0.45 the sector lies among them (Verge on Brimstone Gambit): they are level with the
+  sector plane at `elevation: 0` and `tilt: 0`, so its asteroids are part of them, and ships fly over and through.
+  Give them a pale color under a dim sun.
+  90 to 140 degrees from the sun shows a good day side; near the sun you only see a crescent, and in front of
+  it the planet hides the sun. The star chart marks the one that looks
+  largest. A large, well lit planet drowns the gas and stars around it: keep it away from a nebula you want seen.
+  Planets shade each other: distances and radii in one sector share their units, so a moon that stands between a
+  planet and the sun drops its shadow on it. `--fx-moon=2.2,0.45,0.15` (toward the sun, aside, size, in the
+  planet's radii) previews one and prints its map keys. Planets are as bright as the sun's `energy` makes them.
+  Preview: `--fx=sky --fx-view=planet --fx-planet=gas-giant --fx-planet-seed=6 --fx-planet-at=100,5 --fx-sun=205,20`
+  (`--fx-planet=rocky/basin:7,ice/dark:4` with `--fx-out` saves a still of each).
 - **`dust`**: `amount` (0..1 how dusty: cloud count, size and thickness) and `opacity` (0..1, default 1)
   change both the look and how hard the dust cuts radar/vision. `density` (0.1 to 3, default 1) and
   `brightness` (0 to 3, default 1) are **visual only**: how thick the dust is drawn and how brightly it is

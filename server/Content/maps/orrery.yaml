@@ -1,7 +1,7 @@
 # The Orrery — a seven-sector map where every sector orbits a DIFFERENT STAR. Three roads join the homes:
 # straight through the red giant in the middle (two gates, rarely a research rock), or around it by the
 # upper or the lower pair (three gates). Each team's own side has one clear sector and one dusty one, so
-# neither gets the better radar. Research rocks roll each match with mirrored odds; any of them can be
+# neither gets the better radar. Planets are scenery. Research rocks roll each match with mirrored odds; any of them can be
 # missing. See brimstone-gambit.yaml for the full field reference on every key.
 name: The Orrery
 mode: Conquest
@@ -44,6 +44,21 @@ sectors:
         color-b: [0.34, 0.50, 0.74]
         intensity: 0.11
         size: 1.4
+      planets:                       # each home has one large world, as far from its sun as the other's
+        - type: terran
+          style: temperate
+          seed: 3
+          azimuth: 172
+          elevation: 4
+          distance: 6
+          radius: 1.3
+        - type: rocky                # its moon, between it and the sun: the shadow falls on the planet
+          style: cratered
+          seed: 14
+          azimuth: 145.1
+          elevation: 16.3
+          distance: 5.21
+          radius: 0.20
 
   - id: 1        # Lastlight — team 1's home; an old orange star
     name: Lastlight
@@ -70,6 +85,15 @@ sectors:
         color-b: [0.56, 0.32, 0.30]
         intensity: 0.11
         size: 1.4
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 6
+          azimuth: -172
+          elevation: 4
+          distance: 6
+          radius: 1.3
+          rings: { tilt: 16 }
 
   - id: 2        # Colossus — a RED GIANT; a vast sun low over a ring of rock
     name: Colossus
@@ -94,6 +118,14 @@ sectors:
         color-a: [0.34, 0.18, 0.16]
         color-b: [0.20, 0.14, 0.24]
         intensity: 0.06
+      planets:                       # what the giant has already burned
+        - type: lava
+          style: embers
+          seed: 5
+          azimuth: -20
+          elevation: 8
+          distance: 7
+          radius: 1.2
       aleph: brown
 
   - id: 3        # Needle — a WHITE DWARF; a pinprick of hard light, black shadows, perfect sightlines
@@ -118,6 +150,14 @@ sectors:
         intensity: 0.04
         size: 0.6
         stars: 1.8
+      planets:
+        - type: ice
+          style: dark
+          seed: 9
+          azimuth: -145
+          elevation: -6
+          distance: 8
+          radius: 1.0
 
   - id: 4        # The Cradle — a STAR NURSERY; newborn stars inside rose and blue gas
     name: The Cradle
@@ -172,6 +212,14 @@ sectors:
         color-b: [0.70, 0.20, 0.24]  # shocked hydrogen
         intensity: 0.12
         size: 1.5
+      planets:                       # scorched when the star died
+        - type: rocky
+          style: basin
+          seed: 21
+          azimuth: 155
+          elevation: -4
+          distance: 8
+          radius: 1.0
       dust:                          # same amount and opacity as The Cradle: one dusty sector per side
         amount: 0.45
         opacity: 0.6
@@ -197,3 +245,13 @@ sectors:
         color-b: [0.36, 0.28, 0.30]
         intensity: 0.11
         stars: 0.9                   # turned up, these dense stars show a grid
+      planets:                       # a giant almost without light: a dark disc against the gas
+        - type: gas-giant
+          style: stormy
+          seed: 1
+          azimuth: 70
+          elevation: -8
+          distance: 5
+          radius: 2.8
+          color-a: [0.46, 0.44, 0.52]
+          color-b: [0.20, 0.20, 0.32]

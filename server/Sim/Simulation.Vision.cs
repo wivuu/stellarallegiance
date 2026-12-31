@@ -132,6 +132,13 @@ public sealed partial class Simulation
         // sim-thread apply/TryWarp do), so sim-thread writes need no worker-join deferral.
         public readonly HashSet<uint> DiscoveredSectors = new();
 
+        // The gates this team's ships may route through (RoutesFor), by id: BOTH ends of every link it has found an
+        // end of or flown through. Finding one end shows where the other leads, and a ship fresh out of a gate must
+        // know the way back before radar has picked that end up. Wider than DiscoveredAlephs, which alone decides
+        // what the map shows. Sim thread only (the vision worker never reads it).
+        public readonly HashSet<ulong> KnownGates = new();
+        public SectorRoutes? Routes; // over KnownGates; null = rebuild on the next RoutesFor
+
         // Guards the persistent discovered sets + LastKnownBaseHealth against the one off-sim-thread
         // reader: Protocol.BuildWelcome, built on a join's receive task (WP3). The sim-thread apply
         // takes it while mutating those collections; AfterStep's per-team builders run on the sim
@@ -412,6 +419,8 @@ public sealed partial class Simulation
                 tv.RevealLogAlephs.Clear();
                 tv.RevealLogSectors.Clear();
             }
+            tv.KnownGates.Clear();
+            tv.Routes = null;
             tv.RadarEpisode.Clear();
             tv.StreamInfo = new Dictionary<ulong, GhostContact>();
             tv.ContactsDirty = false;
@@ -1193,6 +1202,7 @@ public sealed partial class Simulation
                     foreach (var g in World.Alephs)
                         if (g.Id == id)
                         {
+                            LearnLink(team, g);
                             if (tv.DiscoveredSectors.Add(g.SectorId))
                                 tv.RevealLogSectors.Add(g.SectorId);
                             if (tv.DiscoveredSectors.Add(g.DestSectorId))
@@ -1208,6 +1218,30 @@ public sealed partial class Simulation
                 tv.LastKnownBaseShield[id] = shield;
             }
         }
+    }
+
+    // The sector routes `team`'s ships fly by: only links it knows under fog, else the whole map. Going by a gate
+    // nobody has found would give its place away.
+    public SectorRoutes RoutesFor(byte team)
+    {
+        if (!FogEnabled || VisionFor(team) is not { } tv)
+            return World.Routes;
+        return tv.Routes ??= new SectorRoutes(World.Alephs.Where(g => tv.KnownGates.Contains(g.Id)));
+    }
+
+    // `team` found gate `g` or flew through it: it can now route through the link both ways.
+    private void LearnLink(byte team, World.Gate g)
+    {
+        if (!FogEnabled || VisionFor(team) is not { } tv || !tv.KnownGates.Add(g.Id))
+            return;
+        foreach (var other in World.Alephs)
+            if (
+                other.SectorId == g.DestSectorId
+                && other.DestSectorId == g.SectorId
+                && (other.Pos - g.PartnerPos).LengthSquared() == 0f
+            )
+                tv.KnownGates.Add(other.Id);
+        tv.Routes = null;
     }
 
     private readonly List<GhostContact> _ghostScratch = new();

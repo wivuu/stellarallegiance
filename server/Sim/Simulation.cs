@@ -2535,7 +2535,7 @@ public sealed partial class Simulation
             );
 
         // Fly to a point that lives in `destSector`: if it's another sector, steer to the next-hop aleph
-        // on a shortest route there (World.NextGateTo — multi-hop capable, so a destination several
+        // on the shortest route its team knows (RoutesFor — multi-hop capable, so a destination several
         // sectors away is reached one gate at a time; full-thrust steer to the gate mouth, TryWarp handles
         // transit). No route → give up. Returns true and fills `input` when it handled a cross-sector leg;
         // false = point is in-sector.
@@ -2544,12 +2544,13 @@ public sealed partial class Simulation
             input = default;
             if (destSector == s.SectorId)
                 return false;
-            if (World.NextGateTo(s.SectorId, destSector) is World.Gate gate)
+            if (RoutesFor(s.Team).NextGateTo(s.SectorId, destSector) is World.Gate gate)
             {
                 input = AutoSteer.SteerToPoint(myPos, myRot, gate.Pos, PigTurnGain, 1f, Avoid);
                 return true;
             }
-            s.ApEngaged = false; // unreachable (no route to the destination sector) — disengage
+            s.ApEngaged = false; // no route the team knows to the destination sector — disengage
+            Events.PilotNotices.Add((s.OwnerClientId, "Autopilot off: no known route to that sector."));
             return true;
         }
 

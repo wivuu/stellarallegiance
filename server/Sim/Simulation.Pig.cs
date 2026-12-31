@@ -803,7 +803,7 @@ public sealed partial class Simulation
                 continue;
             if (!DockRules.ClassAllowed(mask, StationClassOfBaseType(b.BaseTypeId)))
                 continue;
-            int hops = World.SectorHops(s.SectorId, b.SectorId);
+            int hops = RoutesFor(s.Team).Hops(s.SectorId, b.SectorId);
             if (hops < 0)
                 continue; // unreachable through gates
             float d2 = hops == 0 ? (b.Pos - s.State.Pos).LengthSquared() : 0f;
@@ -1074,7 +1074,7 @@ public sealed partial class Simulation
     }
 
     // Fly a dry drone home to dock — the machinery pods, miners and the player autopilot use: the
-    // next-hop gate across sectors (World.NextGateTo), then the 3-phase DockApproach at a base with
+    // next-hop gate across sectors (RoutesFor), then the 3-phase DockApproach at a base with
     // door geometry, else a straight steer into a doorless base's legacy dock sphere. Never fires.
     private ShipInputState PigRearmInput(ShipSim me, uint tick, ulong homeBaseId)
     {
@@ -1083,7 +1083,7 @@ public sealed partial class Simulation
         Vec3 myPos = me.State.Pos;
         Quat myRot = me.State.Rot;
         if (b.SectorId != me.SectorId)
-            return World.NextGateTo(me.SectorId, b.SectorId) is World.Gate gate
+            return RoutesFor(me.Team).NextGateTo(me.SectorId, b.SectorId) is World.Gate gate
                 ? PigSteerTo(me, myPos, myRot, gate.Pos, 1f)
                 : default;
         if (World.BaseDockFacesOf(b.BaseTypeId).Length > 0 && World.BaseHullOf(b.BaseTypeId) is not null)
@@ -1196,7 +1196,11 @@ public sealed partial class Simulation
         {
             if (home != me.SectorId)
             {
-                if (World.NextGateTo(me.SectorId, home) is World.Gate gate)
+                // Any gate at all if it knows no way: stuck out here it would hold its drone's slot.
+                if (
+                    (RoutesFor(me.Team).NextGateTo(me.SectorId, home) ?? World.NextGateTo(me.SectorId, home))
+                    is World.Gate gate
+                )
                     return PigSteerTo(me, myPos, myRot, gate.Pos, 1f);
             }
             else

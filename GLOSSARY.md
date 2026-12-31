@@ -134,7 +134,7 @@ Per-part convex collision for a station: `COL_`-prefixed mesh nodes baked into t
 - **Notes:** Merged-hull metrics stay bit-exact (LongestAxis 32.243610 / BoundingRadius 16.543488 / 172 planes) because every part is clamped strictly inside the visual convex hull. Deterministic bake (same GLB + same resolved args = same SHA). Runtime consumes compound hulls only for bases today. See the `base-collision` and `collision-hull-generator` skills.
 
 ### Autopilot / AutoSteer
-Server-side hands-off navigation for player ships (protocol v30), reusing the PIG steering. The player picks a target — Tab cycles ships → bases → asteroids in view, or the F3 map left-click selects an entity / drops a grid-plane **waypoint** — and presses **T** (`engage_autopilot`) to fly there. `AutoSteer` is a shared, pure static extraction of the PIG steer/attack bodies (float-identical, so it's determinism-guarded by the PIG suites); the server synthesizes input at the `InputFor()` seam exactly like a PIG. Arrival rules: brake-to-standoff on waypoints/rocks/enemy bases, keep-station (never auto-fires) on enemy ships, fly-to-door auto-dock on a friendly base, single-hop `AlephTo` transit cross-sector. Disengage on arrival/dock/death/target-loss or any real manual stick input (cruise-control handback). The client runs **follow-authority prediction** while engaged: it suspends own-ship `Step()` and eases the render onto authoritative snapshots via the reconcile spring (chase cam stays smooth, `ReconcileCount` doesn't climb), and keeps sampling+sending real sticks so the server can detect override.
+Server-side hands-off navigation for player ships (protocol v30), reusing the PIG steering. The player picks a target — Tab cycles ships → bases → asteroids in view, or the F3 map left-click selects an entity / drops a grid-plane **waypoint** — and presses **T** (`engage_autopilot`) to fly there. `AutoSteer` is a shared, pure static extraction of the PIG steer/attack bodies (float-identical, so it's determinism-guarded by the PIG suites); the server synthesizes input at the `InputFor()` seam exactly like a PIG. Arrival rules: brake-to-standoff on waypoints/rocks/enemy bases, keep-station (never auto-fires) on enemy ships, fly-to-door auto-dock on a friendly base, gate by gate across sectors along links the team knows ([[Known Links / Team Routes]]); with no known route it disengages and tells the pilot. Disengage on arrival/dock/death/target-loss or any real manual stick input (cruise-control handback). The client runs **follow-authority prediction** while engaged: it suspends own-ship `Step()` and eases the render onto authoritative snapshots via the reconcile spring (chase cam stays smooth, `ReconcileCount` doesn't climb), and keeps sampling+sending real sticks so the server can detect override.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/AutoSteer.cs` — pure `SteerToPoint` / `AttackPoint` (verbatim PIG steering; avoidance injected as a delegate so `shared/` never depends on server `World`)
@@ -144,7 +144,7 @@ Server-side hands-off navigation for player ships (protocol v30), reusing the PI
   - `tests/AutopilotTest` — approach / standoff / stop+disengage / aleph / avoidance / manual-override / friendly-dock / target-loss
   - `server/Content/core/world.yaml` — every maneuver knob is authored under `ai:` (`brake-margin`, `arrival-band-mult`, `dock-*`); `WorldLoader.ValidateAi` refuses boot on `dock-capture <= brake-margin`, `dock-outer-standoff <= dock-standoff`, an out-of-(0,1] throttle/facing-dot, or a non-positive roll-tol
 - **Related:** [[Flight Model]], [[PigBrain]], [[Client Prediction]], [[SimTick]]
-- **Notes:** Follow-authority (not client-replicated steering) because bit-identical target/fog/rock state client-side is impossible; input latency is irrelevant hands-off, only smoothness matters. The engaged flag broadcasts to all viewers (shared record scratch — accepted v1 leak). ~~Cross-sector routing is single-hop only~~ (multi-hop since Stage-4 mining: the `CrossSector` leg routes via `World.NextGateTo`). *Deferred: enemy-ghost tracking through fog; reuse for constructors.*
+- **Notes:** Follow-authority (not client-replicated steering) because bit-identical target/fog/rock state client-side is impossible; input latency is irrelevant hands-off, only smoothness matters. The engaged flag broadcasts to all viewers (shared record scratch — accepted v1 leak). *Deferred: enemy-ghost tracking through fog; reuse for constructors.*
 
 ### Ripcord
 The jump (default **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
@@ -202,7 +202,7 @@ Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` 
 - **Notes:** Non-He3 classes are cosmetic v1 (future refinery/shipyard hooks). Vision occlusion + PIG avoidance stay at spawn radius (conservative, deferred). Grid membership stays spawn-size — rocks only shrink.
 
 ### Miner (AI ore drone)
-A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought under **Construction** (see [[Investments]]; `MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 30 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `World.NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
+A team-owned, unarmed AI ship (`ShipSim.IsMiner`, `ShipFlagMiner = 32`, hull class-id 4 with `ore-capacity`) that harvests He3 rocks and offloads ore at friendly bases for team credits — alongside, not replacing, the flat paycheck. Each team seeds **one free miner slot** per match; more are bought under **Construction** (see [[Investments]]; `MsgBuyMiner=16`, commander-gated, same `TryReserveSpawn` charge seam as player hulls) up to `mining.max-miners-per-team`. `MinerSlot` is a separate pool from `PigSlot`: purchased lifecycle, no wave respawn, no pod — a killed miner's slot is gone until repurchased. Brain at the PIG 5 Hz cadence (`MinerBrainStep`): picks **team-discovered** He3 rocks in **authorized sectors** (`TeamState.AuthorizedMiningSectors`, seeded to the garrison, extended by a commander's `MsgOrder=12` sector task from F3; transit is free, only *selection* is gated), preferring its previous rock, avoiding friendly claims unless miners outnumber rocks, else nearest by gate hops. Steering at 30 Hz (`MinerExecute` via the `InputFor` seam) reuses `AutoSteer` + the 3-phase `DockApproach`; cross-sector legs route `RoutesFor(team).NextGateTo`. The dock-trigger collision pass routes miners to `OffloadMiner` (credits + `GoneClean` despawn + delayed relaunch) — never `DockShip` (which refunds `PaidCost` and rebinds a client). `MinersEnabled` mirrors `PigsEnabled` as the test kill-switch; results/errors reach the team as `MinerNoticesThisStep` system chat. Miners collide like any ship (the ship-ship pass runs between ALL ships, friend or foe): any physical bump — ship, asteroid, or base, damaging or not — stamps `ShipSim.LastCollisionTick` and the `DisruptCollidedMiners` sweep knocks a Harvesting miner back to ToRock (beam reset, cargo + claim kept). A miner whose hull drops below `mining.retreat-health-frac` (stock 0.8) of max abandons the field (`GoHome`), offloads whatever it carries, and relaunches at full health.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Mining.cs` — `HarvestStep`, `MinerSlot`/`MinerState`, brain + steering + offload + buy/order/status queues
@@ -429,6 +429,20 @@ by the same rules as the probe bay ([[Recon Probe]]).
   probe-style — arming window is radar-silent) OR its center is in direct LOS; a freshly-laid field's cloud
   expands from center (~0.35 s) and a team-colored hazard-burst HUD glyph marks any visible field while on-screen
 
+### Known Links / Team Routes
+The aleph links a team's ships may fly by under fog. Finding either end of a link, or flying through it, makes BOTH ends
+usable (`TeamVision.KnownGates`); `Simulation.RoutesFor(team)` gives the shortest routes over them, for player autopilot,
+every drone, the ripcord comparisons and the AI commander. Fog off: the whole map.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/SectorRoutes.cs` — the all-pairs next-gate and hop table over a set of gates
+  - `server/Sim/Simulation.Vision.cs` — `RoutesFor`, `LearnLink`, `TeamVision.KnownGates`
+  - `tests/AutopilotTest` — section 11
+- **Related:** [[Fog of War (Team Vision)]], [[Autopilot / AutoSteer]]
+- **Notes:** `KnownGates` is for routing only; `DiscoveredAlephs` alone decides what the map shows. `World.NextGateTo` and
+  `World.SectorHops` cover every gate, found or not: don't fly or rank by them for a team. The exceptions are a drone's
+  escape pod with no known way home, and drones wandering or chasing through a gate next door (`AlephTo`).
+
 ### Fog of War (Team Vision)
 Server-authoritative per-team vision: undiscovered map data never reaches the client. Ships/bases/
 probes contribute a directional cone (occluded by asteroids) and/or an omnidirectional proximity
@@ -557,6 +571,31 @@ such nebulas to the next.
 - **Notes:** Noise uses an integer hash so every GPU draws the same clouds. The order of the seed's random
   draws in `NebulaLayout` is part of every authored sky: changing it changes them all.
 - **Related:** [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
+
+### Sector Planets
+Planets in a sector's background, authored per sector as `environment.planets` (up to 4; types **gas giant**,
+**rocky**, **terran**, **ice**, **lava**, each in two styles, `Planets.StylesOf`). Scenery only: the sim, radar and collision never see them. The server
+settles everything a map leaves out from the seed (`Planets.Settle`) and streams finished values, so all players
+see the same planet and the star chart knows its color. The client paints each planet ONCE, lit by its sector's
+sun, into a texture of its own, sized by how large it looks and by **Nebula detail**; the sky shader lays the
+pictures over stars and gas, so everything in the sector is in front of them. They don't rotate. A close gas
+giant's storms turn: the sky shader stirs the finished picture, driven by the global `planet_churn`. A bright planet
+drowns the gas and stars beside it (`beside_planets`, strength `PlanetLayout.Glare`). Moons and planets shade each other (`PlanetLook.ShadedBy`), and their
+brightness follows the sun's `energy`.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Planets.cs` — types, limits, palettes, `Settle`; `server/Content/MapLoader.cs` — YAML and validation
+  - `client/scripts/world/PlanetLook.cs` — the look (cache key) and layout; `PlanetBaker.cs` — queue and memory limit
+  - `client/scripts/world/PlanetShaders.cs` — the painting (GLSL compute) and the sky shader's part
+  - `client/scripts/Sun.cs` — a planet in front of the sun hides its disc, glare and god rays (`PlanetsClear`)
+  - `client/scripts/ui/StarChart.cs` — `DrawPlanet`, the mark on the chart
+- **Notes:** Planets are not in the depth buffer; anything that asks "is the sun hidden" needs `PlanetsClear` too.
+  The order of the random draws in `Settle` and `PlanetLayout` is part of every authored planet.
+  A ringed planet close enough to put the viewer among its rings (`Planets.RingsAroundFrom`) has only its body painted;
+  the sky shader draws those rings as a plane through the sector (`rings_around`) that follows the camera (`sky_eye`).
+  The Shipyard view paints its own picture of them (`Starscape.BackdropOf`): lit by the yard's light, with the largest
+  one at `ShipyardView.ToPlanet`, in the open sky beside the ship.
+- **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
 Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
@@ -2108,7 +2147,7 @@ dry (`PigNeedsRearm` — every BOLT gun it flies costs ammo, the shared magazine
 them with no pack aboard or loading, AND it carries no missile rack or has emptied it; an energy-only
 or gunless drone is never "dry"; a SIEGE hull, whose rack damages bases, is dry as soon as that rack is
 empty, because it never fires guns at a base) flies home and docks instead of fighting (`PigKindRearm` / `TryRearm`),
-via the SAME nearest-dockable-base search, gate routing (`World.NextGateTo`) and 3-phase `DockApproach`
+via the SAME nearest-dockable-base search, gate routing (`RoutesFor(team).NextGateTo`) and 3-phase `DockApproach`
 that pods, miners and player autopilot use. `TryRearm` sits in `PigDecide` right after `TryRescue` —
 a downed teammate still outranks going home, but a dry drone outranks every offensive goal (an order, a
 chase, an attack run): it can't shoot, so nothing else it could be told to do is useful. `DockShip`

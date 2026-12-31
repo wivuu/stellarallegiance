@@ -687,8 +687,14 @@ public partial class ShipController : Node
         ReleaseControls();
         _net?.SetAutopilot(1, kind, id, sector, pos);
         ApEngagedLocal = true;
+        _apConfirmLeft = ApConfirmSec;
         return true;
     }
+
+    // How long the optimistic flag waits for the server's. A request the server refuses at once (no known route, a
+    // target it can't see) never raises ShipFlagAutopilot, so there is no falling edge to clear ours.
+    private const double ApConfirmSec = 1.5;
+    private double _apConfirmLeft;
 
     // Disengage autopilot (send mode=0) and clear the optimistic local flag. Called by the T toggle
     // and the manual-input handback below.
@@ -786,6 +792,8 @@ public partial class ShipController : Node
         if (_throttleTest)
             TickThrottleTest(pc, delta);
         TickThrottle(pc);
+        if (ApEngagedLocal && !pc.ServerAutopilot && (_apConfirmLeft -= delta) <= 0)
+            ApEngagedLocal = false;
         TickAutopilotAndBoost(pc);
         TickRipcord(pc);
         if (_ripcordTest)

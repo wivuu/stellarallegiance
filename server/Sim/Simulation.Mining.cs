@@ -710,7 +710,7 @@ public sealed partial class Simulation
             if (onlySector != 0 && rock.SectorId != onlySector)
                 continue;
             eligible++;
-            int hops = World.SectorHops(fromSector, rock.SectorId);
+            int hops = RoutesFor(slot.Team).Hops(fromSector, rock.SectorId);
             if (hops < 0)
                 continue; // unreachable
             bool claimed = claims.Contains(rockId);
@@ -836,7 +836,7 @@ public sealed partial class Simulation
                 return false;
             if (UtilityRipcord(s, destSector, tick, out input))
                 return true;
-            if (World.NextGateTo(s.SectorId, destSector) is World.Gate gate)
+            if (RoutesFor(s.Team).NextGateTo(s.SectorId, destSector) is World.Gate gate)
                 input = AlignGated(AutoSteer.SteerToPoint(myPos, myRot, gate.Pos, PigTurnGain, 1f, Avoid), gate.Pos);
             return true;
         }

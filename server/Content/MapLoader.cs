@@ -82,7 +82,7 @@ public sealed class MapSectorDef
     /// <summary>2D map-diagram position [x, y], normalized roughly -1..1, where this sector's node draws on the minimap/lobby preview; omitted auto-lays out in a ring.</summary>
     public double[]? MapPos { get; set; }
 
-    /// <summary>Optional per-sector environment (sun, nebula, dust, aleph); omitted keeps the sector's legacy default look.</summary>
+    /// <summary>Optional per-sector environment (sun, nebula, planets, dust, aleph); omitted keeps the sector's legacy default look.</summary>
     public SectorEnvDef? Environment { get; set; }
 }
 
@@ -115,6 +115,9 @@ public sealed class SectorEnvDef
 
     /// <summary>Background nebula backdrop settings for this sector.</summary>
     public NebulaDef? Nebula { get; set; }
+
+    /// <summary>Planets in this sector's background, up to 4. Scenery only: nobody can reach one, and radar ignores them.</summary>
+    public List<PlanetDef>? Planets { get; set; }
 
     /// <summary>Dust-cloud "feel" settings for this sector.</summary>
     public DustDef? Dust { get; set; }
@@ -181,6 +184,52 @@ public sealed class NebulaDef
 
     /// <summary>Star brightness multiplier, 0 to 3; omitted defaults to 1.</summary>
     public double? Stars { get; set; }
+}
+
+// One planet in the sky. Only `type` is required; the seed decides the rest (Planets.Settle).
+public sealed class PlanetDef
+{
+    /// <summary>Kind of planet: "gas-giant", "rocky", "terran", "ice" or "lava".</summary>
+    public string? Type { get; set; }
+
+    /// <summary>Which look of its type: gas-giant "calm" or "stormy", rocky "cratered" or "basin", terran "temperate" or "violet", ice "pale" or "dark", lava "molten" or "embers"; omitted lets the seed decide.</summary>
+    public string? Style { get; set; }
+
+    /// <summary>Optional random seed for the surface and for everything left out here; omitted derives it from the sector id.</summary>
+    public uint? Seed { get; set; }
+
+    /// <summary>Direction azimuth, degrees, same convention as the sun's; omitted puts it well away from the sun.</summary>
+    public double? Azimuth { get; set; }
+
+    /// <summary>Elevation above the sector plane, degrees (-90 to 90).</summary>
+    public double? Elevation { get; set; }
+
+    /// <summary>How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7. With rings, more than 0.45 puts the viewer among them.</summary>
+    public double? Distance { get; set; }
+
+    /// <summary>Its size, in the same units as distance; omitted uses about 2.6 for a gas giant and 1.1 for the others.</summary>
+    public double? Radius { get; set; }
+
+    /// <summary>Main color as [r, g, b]: most of the surface (land on "terran", the crust on "lava").</summary>
+    public double[]? ColorA { get; set; }
+
+    /// <summary>Second color as [r, g, b]: the other bands, the plains, the sea on "terran", the cracks on "ice", the glow on "lava".</summary>
+    public double[]? ColorB { get; set; }
+
+    /// <summary>Thickness of the air, 0 to 1: the haze over the surface and the glow along its edge.</summary>
+    public double? Atmosphere { get; set; }
+
+    /// <summary>Rings around it; omitted means none. Write "rings: {}" to let the seed decide their look.</summary>
+    public PlanetRingsDef? Rings { get; set; }
+}
+
+public sealed class PlanetRingsDef
+{
+    /// <summary>How far the rings are tipped toward the viewer, degrees (-90 to 90): 0 = edge-on, 90 = face-on.</summary>
+    public double? Tilt { get; set; }
+
+    /// <summary>Ring color as [r, g, b].</summary>
+    public double[]? Color { get; set; }
 }
 
 // Dust "feel" block: how dusty + what color (+ optional seed). Coverage/count/thickness/vision are
@@ -407,6 +456,7 @@ public static class MapLoader
                     Size = InRange(e.Nebula.Size, 0.5, 1.5, "nebula", "size", sectorId) ?? 1f,
                     Stars = InRange(e.Nebula.Stars, 0, 3, "nebula", "stars", sectorId) ?? 1f,
                 },
+            Planets = ProjectPlanets(e, sectorId),
             Dust = e.Dust is null
                 ? null
                 : new SectorDust
@@ -420,6 +470,75 @@ public static class MapLoader
                 },
             Aleph = ParseAlephStyle(e.Aleph, sectorId),
         };
+    }
+
+    private static SectorPlanet[] ProjectPlanets(SectorEnvDef e, byte sectorId)
+    {
+        if (e.Planets is not { Count: > 0 } defs)
+            return [];
+        if (defs.Count > Planets.MaxPerSector)
+            throw new InvalidDataException(
+                $"sector {sectorId}: at most {Planets.MaxPerSector} `planets`, got {defs.Count}."
+            );
+        return [.. defs.Select(ProjectPlanet)];
+
+        SectorPlanet ProjectPlanet(PlanetDef p, int index)
+        {
+            var type = ParsePlanetType(p.Type, sectorId);
+            var planet = Planets.Settle(
+                new PlanetSpec
+                {
+                    Type = type,
+                    Style = ParsePlanetStyle(p.Style, type, sectorId),
+                    Seed = p.Seed,
+                    Azimuth = F(p.Azimuth),
+                    Elevation = InRange(p.Elevation, -90, 90, "planet", "elevation", sectorId),
+                    Distance = InRange(p.Distance, 0.01, 100000, "planet", "distance", sectorId),
+                    Radius = InRange(p.Radius, 0.001, 100000, "planet", "radius", sectorId),
+                    ColorA = ToVec3(p.ColorA),
+                    ColorB = ToVec3(p.ColorB),
+                    Atmosphere = InRange(p.Atmosphere, 0, 1, "planet", "atmosphere", sectorId),
+                    HasRings = p.Rings is not null,
+                    RingTilt = InRange(p.Rings?.Tilt, -90, 90, "planet rings", "tilt", sectorId),
+                    RingColor = ToVec3(p.Rings?.Color),
+                },
+                sectorId,
+                index,
+                F(e.Sun?.Azimuth)
+            );
+            if (planet.Radius > planet.Distance * Planets.MaxCloseness)
+                throw new InvalidDataException(
+                    $"sector {sectorId}: planet {index + 1} is too close: radius {planet.Radius} over distance {planet.Distance} "
+                        + $"must be at most {Planets.MaxCloseness}."
+                );
+            return planet;
+        }
+    }
+
+    private static PlanetType ParsePlanetType(string? s, byte sectorId) =>
+        (s?.Trim().ToLowerInvariant()) switch
+        {
+            "gas-giant" => PlanetType.GasGiant,
+            "rocky" => PlanetType.Rocky,
+            "terran" => PlanetType.Terran,
+            "ice" => PlanetType.Ice,
+            "lava" => PlanetType.Lava,
+            _ => throw new InvalidDataException(
+                $"sector {sectorId}: planet `type` must be gas-giant|rocky|terran|ice|lava, got '{s}'."
+            ),
+        };
+
+    private static byte? ParsePlanetStyle(string? s, PlanetType type, byte sectorId)
+    {
+        if (string.IsNullOrWhiteSpace(s))
+            return null;
+        var styles = Planets.StylesOf(type);
+        int index = Array.IndexOf(styles, s.Trim().ToLowerInvariant());
+        return index >= 0
+            ? (byte)index
+            : throw new InvalidDataException(
+                $"sector {sectorId}: planet `style` must be {string.Join('|', styles)}, got '{s}'."
+            );
     }
 
     private static AlephStyle ParseAlephStyle(string? s, byte sectorId) =>

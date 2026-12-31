@@ -39,6 +39,17 @@ sectors:
         color-a: [0.28, 0.40, 0.66]
         color-b: [0.40, 0.30, 0.62]
         intensity: 0.09
+      planets:                       # each home has a ringed world: the crown
+        - type: gas-giant
+          style: calm
+          seed: 12
+          azimuth: 145
+          elevation: 4
+          distance: 6
+          radius: 1.3
+          color-a: [0.56, 0.68, 0.74]
+          color-b: [0.42, 0.55, 0.65]
+          rings: { tilt: 18 }
 
   - id: 1        # Halcyon Reach — upper-right point; open belt
     name: Halcyon Reach
@@ -60,6 +71,14 @@ sectors:
         color-a: [0.30, 0.42, 0.50]
         color-b: [0.24, 0.34, 0.48]
         intensity: 0.07
+      planets:
+        - type: terran
+          style: temperate
+          seed: 5
+          azimuth: 105
+          elevation: -4
+          distance: 8
+          radius: 1.0
 
   - id: 2        # Duskmere — lower-right point; a dusty field flank
     name: Duskmere
@@ -107,6 +126,17 @@ sectors:
         color-a: [0.60, 0.30, 0.28]
         color-b: [0.44, 0.22, 0.34]
         intensity: 0.09
+      planets:
+        - type: gas-giant
+          style: calm
+          seed: 4
+          azimuth: -35
+          elevation: 4
+          distance: 6
+          radius: 1.3
+          color-a: [0.80, 0.71, 0.55]
+          color-b: [0.62, 0.51, 0.38]
+          rings: { tilt: 18 }
 
   - id: 4        # Cinderlow — lower-left point; a rusty belt
     name: Cinderlow
@@ -152,3 +182,18 @@ sectors:
         color-a: [0.32, 0.44, 0.60]
         color-b: [0.26, 0.36, 0.56]
         intensity: 0.07
+      planets:
+        - type: ice
+          style: pale
+          seed: 4
+          azimuth: -145
+          elevation: 2
+          distance: 7
+          radius: 1.2
+        - type: ice
+          style: dark
+          seed: 9
+          azimuth: -160.4
+          elevation: 21.3
+          distance: 6.74
+          radius: 0.22

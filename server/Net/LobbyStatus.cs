@@ -59,7 +59,9 @@ public static class LobbyStatus
                     MathF.Round(s.Dust, 2),
                     s.SunColor,
                     s.SkyColor,
-                    s.DustColor
+                    s.DustColor,
+                    s.Planet,
+                    s.PlanetColor
                 )),
             ],
             [

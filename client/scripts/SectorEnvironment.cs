@@ -237,7 +237,10 @@ public partial class SectorEnvironment : Node3D
         // axes, so a raw UV distance is stretched); the mask restricts the ray SOURCE to the sun disc/halo
         // so bright engine glow elsewhere on screen doesn't seed its own shafts.
         _godRayMat.SetShaderParameter(AspectParam, size.Y > 0f ? size.X / size.Y : 1.777f);
-        _godRayMat.SetShaderParameter(PresentParam, Mathf.Clamp(facing, 0f, 1f) * _godRaysStrength);
+        _godRayMat.SetShaderParameter(
+            PresentParam,
+            Mathf.Clamp(facing, 0f, 1f) * _godRaysStrength * (_sun?.PlanetsClear ?? 1f)
+        );
     }
 
     private void ApplySun(SectorEnv? env)
@@ -273,6 +276,7 @@ public partial class SectorEnvironment : Node3D
             _sun?.SetDiscSize(Sun.DefaultSize);
         }
 
+        _sun?.SetPlanets(env?.Planets ?? []);
         // Keep the visible disc and its glare aligned with the light, and re-aim the sky shader, which fades
         // the stars most near the sun and leaves its haze in reflections, at the same spot.
         _sun?.RefreshFromLight();

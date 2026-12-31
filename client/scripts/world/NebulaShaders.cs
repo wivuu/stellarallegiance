@@ -4,7 +4,7 @@
 // hash gives a different sky on different graphics cards.
 public static class NebulaShaders
 {
-    private const string Noise = """
+    internal const string Noise = """
         // Integer-hash gradient noise. Integer maths is exact, so every GPU gets the same lattice.
 
         uvec3 pcg3d(uvec3 v) {
@@ -242,7 +242,8 @@ public static class NebulaShaders
         }
         """;
 
-    // Per frame: one or two cubemap reads, three star lookups (five for the dark cloud), a few hero stars.
+    // Per frame: one or two cubemap reads, three star lookups (five for the dark cloud), a few hero stars, and
+    // where a planet stands one read of its picture.
     public const string Sky =
         """
             shader_type sky;
@@ -262,10 +263,13 @@ public static class NebulaShaders
             uniform vec3 sun_dir = vec3(0.0, 0.0, 1.0);
             uniform vec3 sun_glow_color : source_color = vec3(0.5, 0.4, 0.28);
             global uniform float sun_dazzle;   // SunGlare: how far the sun in view has closed the exposure
+            const float PLANET_LIGHT = 0.32;   // keeps a sunlit planet below hulls, markers and HUD text
 
             """
+        + PlanetShaders.SkyUniforms
         + Noise
         + Star
+        + PlanetShaders.SkyFunctions
         + """
 
             void sky() {
@@ -279,6 +283,7 @@ public static class NebulaShaders
             		// What ships and rocks reflect: no stars (they would only sparkle), and dimmer gas so a
             		// strong nebula does not tint every hull.
             		color += gas.rgb * nebula_intensity * 0.4;
+            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT * 0.4);
             		float facing = dot(dir, sun_dir);
             		color = mix(color, sun_glow_color * 0.12, pow(smoothstep(-0.15, 1.0, facing), 2.0));
             		color += sun_glow_color * pow(max(facing, 0.0), 14.0) * 0.1;
@@ -299,6 +304,8 @@ public static class NebulaShaders
             			float r = 1.1 * px * (0.7 + 0.6 * hero[i].w);
             			color += hero_col[i] * star_gain * (5.0 * exp(-a * a / (r * r)) + 0.10 * hero[i].w / pow(1.0 + a * a / (r * r * 9.0), 1.5));
             		}
+            		color *= beside_planets(dir, sun_dir);
+            		color = with_planets(color, dir, sun_dir, px, PLANET_LIGHT);
             		// With the sun in view the exposure is set for the sun: the sky fades everywhere in the
             		// picture, and most of all close to it.
             		float close = smoothstep(0.55, 1.0, dot(dir, sun_dir));

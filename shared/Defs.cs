@@ -1155,7 +1155,7 @@ namespace StellarAllegiance.Shared
         public float? MapPosY;
 
         // Optional per-sector environment authored in map YAML (`sectors[].environment`). Null → legacy
-        // behavior. The Sun/Nebula/Dust-VISUAL parts are streamed to the client per-sector static; the
+        // behavior. The Sun/Nebula/Planets/Dust-VISUAL parts are streamed to the client per-sector static; the
         // dust ATTENUATION is server-only (the vision sim). Consumed by the World ctor (which resolves
         // these into World.Sector.Env + World.DustClouds); the config object is never written as-is.
         public SectorEnvironment? Env;
@@ -1168,6 +1168,7 @@ namespace StellarAllegiance.Shared
         public SectorSun? Sun;
         public SectorNebula? Nebula;
         public SectorDust? Dust;
+        public SectorPlanet[] Planets = System.Array.Empty<SectorPlanet>(); // background only, see Planets
         public AlephStyle Aleph; // colour of the warp gates standing in this sector; visual only
     }
 

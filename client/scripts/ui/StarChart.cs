@@ -21,7 +21,9 @@ public sealed record ChartSector(
     float Dust, // 0..1
     Color Sun,
     Color Sky,
-    Color DustColor
+    Color DustColor,
+    PlanetType? Planet = null, // the largest one in its sky
+    Color PlanetColor = default
 );
 
 // A whole map: its sectors and the gates between them, as pairs of sector ids.
@@ -53,7 +55,9 @@ public sealed record ChartMap(List<ChartSector> Sectors, List<(uint A, uint B)> 
                             s.Dust,
                             Rgb(s.Sun),
                             Rgb(s.Sky),
-                            Rgb(s.DustColor)
+                            Rgb(s.DustColor),
+                            PlanetOf(s.Planet),
+                            Rgb(s.PlanetColor)
                         )
                 ),
             ],
@@ -63,6 +67,9 @@ public sealed record ChartMap(List<ChartSector> Sectors, List<(uint A, uint B)> 
 
     // 0xRRGGBB, as maps are sent.
     public static Color Rgb(uint color) => Color.Color8((byte)(color >> 16), (byte)(color >> 8), (byte)color);
+
+    // PlanetType + 1, as maps are sent; 0 = no planet.
+    public static PlanetType? PlanetOf(int sent) => sent > 0 ? (PlanetType)(sent - 1) : null;
 
     // A map's garrisons as one home team: null when nobody or more than one team stands there.
     public static int? HomeOf(IEnumerable<int> teams)
@@ -698,6 +705,67 @@ public sealed partial class StarChart : Control
         float sun = Mathf.Clamp(radius * 0.075f, 2.2f, 6f);
         DrawCircle(middle, sun + 2.5f, Ground, true, -1f, true);
         DrawCircle(middle, sun, sector.Sun.Lerp(Colors.White, 0.35f), true, -1f, true);
+        if (sector.Planet is { } planet)
+            DrawPlanet(
+                this,
+                middle + new Vector2(1f, -1f).Normalized() * radius * 0.56f,
+                Mathf.Clamp(radius * 0.13f, 3f, 9f) * (planet == PlanetType.GasGiant ? 1.25f : 1f),
+                planet,
+                sector.PlanetColor
+            );
+    }
+
+    // A small globe lit from the sun in the middle of the sector, with one plain mark for its kind.
+    internal static void DrawPlanet(CanvasItem item, Vector2 at, float radius, PlanetType kind, Color color)
+    {
+        Color day = Pastel(color),
+            night = day.Lerp(Ground, 0.68f),
+            mark = day.Lerp(Ground, 0.45f);
+        Vector2 toSun = new Vector2(-1f, 1f).Normalized();
+        item.DrawCircle(at, radius + 2f, Ground, true, -1f, true);
+        item.DrawCircle(at, radius, night, true, -1f, true);
+        item.DrawCircle(at + toSun * radius * 0.2f, radius * 0.8f, day, true, -1f, true);
+        if (radius < 4f)
+            return;
+        switch (kind)
+        {
+            case PlanetType.GasGiant: // bands
+                foreach (float down in new[] { -0.4f, 0.05f, 0.45f })
+                {
+                    float half = radius * Mathf.Sqrt(1f - down * down) * 0.92f;
+                    item.DrawLine(
+                        at + new Vector2(-half, down * radius),
+                        at + new Vector2(half, down * radius),
+                        mark,
+                        1f,
+                        true
+                    );
+                }
+                break;
+            case PlanetType.Rocky: // craters
+                item.DrawCircle(at + new Vector2(-0.35f, 0.05f) * radius, radius * 0.24f, mark, true, -1f, true);
+                item.DrawCircle(at + new Vector2(0.2f, 0.4f) * radius, radius * 0.16f, mark, true, -1f, true);
+                break;
+            case PlanetType.Terran: // its air
+                item.DrawArc(at, radius + 1.2f, 0f, Mathf.Tau, 32, day with { A = 0.55f }, 1f, true);
+                break;
+            case PlanetType.Ice: // a crack
+                item.DrawPolyline(
+                    [
+                        at + new Vector2(-0.7f, 0.1f) * radius,
+                        at + new Vector2(-0.1f, -0.15f) * radius,
+                        at + new Vector2(0.1f, 0.3f) * radius,
+                        at + new Vector2(0.65f, 0.1f) * radius,
+                    ],
+                    mark,
+                    1f,
+                    true
+                );
+                break;
+            case PlanetType.Lava: // glowing all round, the night side too
+                item.DrawArc(at, radius * 0.92f, 0f, Mathf.Tau, 32, day, 1f, true);
+                break;
+        }
     }
 
     private void DrawDust(ChartSector sector, Vector2 middle, float radius)
@@ -989,6 +1057,7 @@ public static class ChartLegend
     {
         into.MouseFilter = Control.MouseFilterEnum.Ignore;
         Add("Dust", DrawDust);
+        Add("Planet", DrawPlanet);
         Add("Gate", (icon, middle) => StarChart.DrawGate(icon, middle, 5f));
         Add("Asteroids", DrawAsteroids);
         Add("Home sector", DrawHome);
@@ -1016,6 +1085,9 @@ public static class ChartLegend
         icon.DrawArc(middle, 5f, 0f, Mathf.Tau, 32, DesignTokens.TextHi, 1.5f, true);
         icon.DrawArc(middle, 8f, 0f, Mathf.Tau, 32, DesignTokens.TextHi with { A = 0.5f }, 1f, true);
     }
+
+    private static void DrawPlanet(Control icon, Vector2 middle) =>
+        StarChart.DrawPlanet(icon, middle, 5.5f, PlanetType.GasGiant, DesignTokens.TextIdle);
 
     private static void DrawAsteroids(Control icon, Vector2 middle)
     {
