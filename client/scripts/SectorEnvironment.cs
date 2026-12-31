@@ -92,6 +92,7 @@ public partial class SectorEnvironment : Node3D
             e.VolumetricFogEnabled = false;
             _defaultAmbientEnergy = e.AmbientLightEnergy; // restore point for a sector with no ambient override
             _defaultGlowIntensity = e.GlowIntensity;
+            ContactShading.Follow(this, e);
         }
 
         if (_dust.Available && _worldEnv.Compositor is null)

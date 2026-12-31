@@ -194,6 +194,7 @@ public partial class LoadoutPreview : SubViewportContainer
         _plainAir = Ambient();
 
         _roomAir = RoomAir();
+        ContactShading.Follow(this, _roomAir);
 
         Resized += FitDetail;
         HangarModel.Load(); // Hud has mostly asked for it before

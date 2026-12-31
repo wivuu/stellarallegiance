@@ -30,6 +30,7 @@ public static class UserPrefs
     private const string RenderScaleKey = "render_scale";
     private const string AntiAliasingKey = "anti_aliasing";
     private const string NebulaDetailKey = "nebula_detail";
+    private const string ContactShadingKey = "contact_shading";
     private const string UiScaleKey = "ui_scale";
     private const string GaugeRingKey = "gauge_ring";
     private const string JumpDistortionKey = "jump_distortion";
@@ -406,6 +407,14 @@ public static class UserPrefs
         High,
     }
 
+    // The settings that cost graphics time or memory, all set in one go.
+    public enum GraphicsQuality
+    {
+        Low,
+        Medium, // what each of them is out of the box
+        High,
+    }
+
     // The ring of gauges around the crosshair. Large is the designed size; a larger one would reach the target display.
     public enum GaugeRingSize
     {
@@ -421,6 +430,8 @@ public static class UserPrefs
     public const float MinRenderScale = 0.5f;
     public const AntiAliasingMode DefaultAntiAliasing = AntiAliasingMode.Msaa2x;
     public const NebulaDetailLevel DefaultNebulaDetail = NebulaDetailLevel.Medium;
+    public const bool DefaultContactShading = true;
+    public const GraphicsQuality DefaultGraphics = GraphicsQuality.Medium;
     public const GaugeRingSize DefaultGaugeRing = GaugeRingSize.Large;
     public const float UiScaleAuto = 0f;
     public const float DefaultUiScale = UiScaleAuto;
@@ -588,6 +599,49 @@ public static class UserPrefs
         SetEnum(NebulaDetailKey, d);
         Save();
         Changed?.Invoke();
+    }
+
+    // Soft darkening where surfaces meet; the views apply it (ContactShading).
+    public static bool ContactShading => (bool)Cfg.GetValue(DisplaySection, ContactShadingKey, DefaultContactShading);
+
+    public static void SetContactShading(bool on)
+    {
+        Cfg.SetValue(DisplaySection, ContactShadingKey, on);
+        Save();
+        Changed?.Invoke();
+    }
+
+    private static (float Scale, AntiAliasingMode Edges, NebulaDetailLevel Nebula, bool Contact) Of(GraphicsQuality q) =>
+        q switch
+        {
+            GraphicsQuality.Low => (0.75f, AntiAliasingMode.Off, NebulaDetailLevel.Low, false),
+            GraphicsQuality.High => (1f, AntiAliasingMode.Msaa4x, NebulaDetailLevel.High, true),
+            _ => (DefaultRenderScale, DefaultAntiAliasing, DefaultNebulaDetail, DefaultContactShading),
+        };
+
+    // Not saved: it is whatever the settings it stands for add up to, null for a mix of the player's own.
+    public static GraphicsQuality? Graphics
+    {
+        get
+        {
+            foreach (var q in System.Enum.GetValues<GraphicsQuality>())
+                if (
+                    Of(q) is var want
+                    && Mathf.IsEqualApprox(RenderScale, want.Scale)
+                    && (AntiAliasing, NebulaDetail, ContactShading) == (want.Edges, want.Nebula, want.Contact)
+                )
+                    return q;
+            return null;
+        }
+    }
+
+    public static void SetGraphics(GraphicsQuality q)
+    {
+        var want = Of(q);
+        SetRenderScale(want.Scale);
+        SetAntiAliasing(want.Edges);
+        SetNebulaDetail(want.Nebula);
+        SetContactShading(want.Contact);
     }
 
     public static GaugeRingSize GaugeRing => GetEnum(GaugeRingKey, DefaultGaugeRing);
