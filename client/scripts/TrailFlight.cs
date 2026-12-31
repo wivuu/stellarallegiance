@@ -23,6 +23,7 @@ public partial class TrailFlight : Node3D
 
     private readonly List<(Node3D Ship, EngineGlow Glow, Vector3 Slot)> _ships = [];
     private readonly List<MissileView> _missiles = [];
+    private readonly MissileSmoke _smoke = new();
     private Vector3 _leader;
     private float _heading;
     private float _age;
@@ -64,6 +65,8 @@ public partial class TrailFlight : Node3D
 
     private void AddMissile(Vector3 slot)
     {
+        if (_smoke.GetParent() == null)
+            AddChild(_smoke);
         var missile = new MissileView();
         AddChild(missile);
         missile.Initialize(
@@ -76,7 +79,8 @@ public partial class TrailFlight : Node3D
                 TrailLifetime = 0.7f,
                 TrailScale = 0.45f,
                 TrailColor = 0xffc890ff,
-            }
+            },
+            _smoke
         );
         _missiles.Add(missile);
     }

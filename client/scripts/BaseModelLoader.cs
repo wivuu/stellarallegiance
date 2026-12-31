@@ -84,10 +84,13 @@ public static class BaseModelLoader
         root.AddChild(hull);
 
         if (def?.Hardpoints != null)
+        {
+            var inMesh = GlbLoader.NamesIn(hull);
             foreach (HardpointDef hp in def.Hardpoints)
                 // A GLB-authored HP_ node overrides the procedural marker; otherwise it stands.
-                if (!GlbLoader.HasNode(hull, $"HP_{hp.Kind}_{hp.Index}"))
+                if (!inMesh.Contains($"HP_{hp.Kind}_{hp.Index}"))
                     root.AddChild(MakeMarker(hp));
+        }
 
         // A blinking beacon at every Light hardpoint. Prefer the hull's own HP_Light_* nodes (an
         // authored mesh places far more lights, at meaningful hull positions, than the def's
@@ -262,11 +265,20 @@ public partial class BaseBeacon : Node3D
     // brightness knob for callers that want a dimmer/brighter blink than the base default.
     public float Intensity = 1f;
 
+    // Lit all the time: RenderWarmup wants to see it.
+    public bool Steady;
+
     private const float Period = 1.6f; // full blink cycle (s)
     private const float OnFraction = 0.25f; // share of the cycle the light is lit
 
+    // How far away the light still shows on the hull, in Range. Every light that moves is matched against every mesh
+    // around it, seen or not.
+    private const float LightSeen = 150f;
+
     private OmniLight3D _light = null!;
+    private MeshInstance3D _mote = null!;
     private StandardMaterial3D _moteMat = null!;
+    private bool _on;
     private float _phase; // per-instance offset so beacons don't blink in lockstep
 
     public override void _Ready()
@@ -287,14 +299,14 @@ public partial class BaseBeacon : Node3D
             BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
             BillboardKeepScale = true,
         };
-        AddChild(
-            new MeshInstance3D
-            {
-                Mesh = new QuadMesh { Size = new Vector2(MoteSize, MoteSize) },
-                MaterialOverride = _moteMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            }
-        );
+        _mote = new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(MoteSize, MoteSize) },
+            MaterialOverride = _moteMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false, // it starts dark; _Process lights it
+        };
+        AddChild(_mote);
 
         _light = new OmniLight3D
         {
@@ -302,10 +314,9 @@ public partial class BaseBeacon : Node3D
             LightColor = Color,
             LightEnergy = 0f,
             ShadowEnabled = false,
+            Visible = false,
         };
         AddChild(_light);
-
-        ApplyBlink(0f); // start dark; _Process lights it
     }
 
     public override void _Process(double delta)
@@ -315,15 +326,30 @@ public partial class BaseBeacon : Node3D
         // A soft on pulse: a half-sine bump during the lit window, dark the rest of the
         // cycle, so it reads as a pulsing nav light rather than a hard strobe.
         float t = Mathf.PosMod(_phase, Period) / Period;
-        float lit = t < OnFraction ? Mathf.Sin(t / OnFraction * Mathf.Pi) : 0f;
+        float lit =
+            Steady ? 1f
+            : t < OnFraction ? Mathf.Sin(t / OnFraction * Mathf.Pi)
+            : 0f;
         ApplyBlink(lit);
         PerfBuckets.Add(PerfBuckets.Beacon, t0);
     }
 
     private void ApplyBlink(float lit)
     {
+        bool on = lit > 0f;
+        if (_on != on)
+        {
+            _mote.Visible = _on = on;
+            _light.Visible = on && Near();
+        }
+        if (!on)
+            return;
         _moteMat.EmissionEnergyMultiplier = (1f + 6f * lit) * Intensity;
         _moteMat.AlbedoColor = new Color(Color.R, Color.G, Color.B, lit);
         _light.LightEnergy = 3f * lit * Intensity;
+
+        bool Near() =>
+            GetViewport().GetCamera3D() is not { } camera
+            || camera.GlobalPosition.DistanceTo(GlobalPosition) < Range * LightSeen;
     }
 }

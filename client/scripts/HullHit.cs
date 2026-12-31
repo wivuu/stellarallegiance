@@ -4,6 +4,9 @@ using Godot;
 // belongs to HullDamage. It is a child of the ship, so it stays on a moving hull, and frees itself.
 public partial class HullHit : MeshInstance3D
 {
+    private static readonly StringName SeedParam = "seed";
+    private static readonly StringName FlashParam = "flash";
+
     private static readonly StringName AgeParam = "age";
 
     private const float LifeSec = 0.35f;
@@ -28,8 +31,8 @@ public partial class HullHit : MeshInstance3D
             CastShadow = ShadowCastingSetting.Off,
             Transform = new Transform3D(ModelGeom.BasisFacingZ(outward.Normalized()).Scaled(Vector3.One * size), at),
         };
-        hit.SetInstanceShaderParameter("seed", GD.Randf());
-        hit.SetInstanceShaderParameter("flash", flash);
+        hit.SetInstanceShaderParameter(SeedParam, GD.Randf());
+        hit.SetInstanceShaderParameter(FlashParam, flash);
         ship.AddChild(hit);
     }
 

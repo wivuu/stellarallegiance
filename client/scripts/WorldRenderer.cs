@@ -503,7 +503,7 @@ public partial class WorldRenderer
             id => _collision.ForgetShip(id)
         );
         _alephWake = new AlephWakeRenderer(this, _aleph, _shipRenderer, _collisionWorld, _defs);
-        _missileRenderer = new MissileRenderer(_projectiles, _defs, _sectorView, this);
+        _missileRenderer = new MissileRenderer(this, _projectiles, _defs, _sectorView, this);
         _probeRenderer = new ProbeRenderer(_projectiles, _defs, _sectorView, _collisionWorld, this);
         _salvageRenderer = new SalvageRenderer(
             _projectiles,
@@ -728,6 +728,7 @@ public partial class WorldRenderer
     private void RefreshSectorVisibility()
     {
         _alephWake.Clear();
+        _missileRenderer.ClearSmoke();
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta))
@@ -752,6 +753,7 @@ public partial class WorldRenderer
     private void HideForWarp(uint destSector)
     {
         _alephWake.Clear();
+        _missileRenderer.ClearSmoke();
         foreach (var group in _staticGroups)
         foreach (var child in group.GetChildren())
             if (child is Node3D n && n.HasMeta(SectorView.SectorMeta) && !InSector(n, destSector))
@@ -866,8 +868,8 @@ public partial class WorldRenderer
     public void SpawnEffect(Node3D fx, Vector3 pos, uint sector)
     {
         long probe = FrameProbe.Now();
+        fx.Position = pos; // first: an explosion looks at where it is as it is added
         _effects.AddChild(fx);
-        fx.Position = pos;
         SetNodeSector(fx, sector);
         FrameProbe.Mark("effect", probe);
     }
@@ -908,6 +910,7 @@ public partial class WorldRenderer
     // Per-frame upkeep: bolt impacts/expiry, deferred camera resets, cosmetic spins.
     public override void _Process(double delta)
     {
+        GcPacer.Tick();
         var worldT0 = PerfBuckets.Now();
         // The render timeline every remote entity is evaluated on. WorldRenderer processes before its
         // ship children (tree order), so this is the frame's first reader; Advance is idempotent per

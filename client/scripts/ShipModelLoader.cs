@@ -111,9 +111,12 @@ public static class ShipModelLoader
         // it in-mesh); otherwise the def marker stands. Either way the contract is identical.
         List<HardpointDef>? hardpoints = defs.GetHardpoints(DefId(cls, isPod));
         if (hardpoints != null)
+        {
+            var inMesh = GlbLoader.NamesIn(hull);
             foreach (HardpointDef hp in hardpoints)
-                if (!GlbLoader.HasNode(hull, $"HP_{hp.Kind}_{hp.Index}"))
+                if (!inMesh.Contains($"HP_{hp.Kind}_{hp.Index}"))
                     root.AddChild(MakeMarker(hp));
+        }
 
         return root;
     }

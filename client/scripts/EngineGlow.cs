@@ -58,11 +58,12 @@ public partial class EngineGlow : Node3D
     // smooth, glowing streak as long as the gap to the next one, so the fresh exhaust is one unbroken
     // jet even where the chase camera looks straight down it. As it ages it widens into a billow of the
     // explosions' own smoke, lit by the sector's sun, and tears open until nothing is left.
-    // The amount and lifetime can be set before AddChild: a missile asks for its own (MissileView).
-    public int SmokeAmount = 84; // motes per nozzle
-    public float SmokeLifetime = 0.9f; // seconds; also how long smoke lingers after the boost ends
-    private const float SmokeSpeed = 4f; // how fast the exhaust itself moves back, units per second
-    private const float SmokeSpread = 5f; // how fast motes leave the nozzle's axis, in NozzleRadius per second
+    // A missile leaves the same smoke, but all of them share one pool of motes (MissileSmoke).
+    internal const int MotesPerNozzle = 84;
+    public bool Smokes = true;
+    private const float SmokeLifetime = 0.9f; // seconds; also how long smoke lingers after the boost ends
+    internal const float SmokeSpeed = 4f; // how fast the exhaust itself moves back, units per second
+    internal const float SmokeSpread = 5f; // how fast motes leave the nozzle's axis, in NozzleRadius per second
     private const float SmokeSwirl = 48f; // how hard the smoke is stirred, in NozzleRadius per second squared
     private const float SmokeBorn = 1.2f; // half width at birth, in NozzleRadius
     private const float SmokeGrown = 12f; // half width at death, in NozzleRadius
@@ -70,7 +71,7 @@ public partial class EngineGlow : Node3D
     private const float SmokeOpacity = 0.6f; // of one mote
 
     private EngineFlame _flame = null!;
-    private GpuParticles3D _smoke = null!;
+    private GpuParticles3D? _smoke; // unless Smokes is off
     private float _smokeShown = 1f; // what the smoke shader last got
 
     // Compiled once: how the smoke moves (each ship has its own material for the uniforms) and how it
@@ -156,6 +157,9 @@ public partial class EngineGlow : Node3D
             return;
         _smokeMotion = new Shader { Code = SmokeMotionCode };
         _smokeLook = NewSmokeLook(new Shader { Code = SmokeLookCode }, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f, 0f);
+        var pooled = new Shader { Code = SmokeLookCode.Replace("render_mode", "#define POOLED\nrender_mode") };
+        MissileSmokeLook = NewSmokeLook(pooled, SmokeBorn, SmokeGrown, SmokeOpacity, 0.55f, 0f);
+        MissileSmokeLook.SetShaderParameter("swirl", SmokeSwirl);
         DamageSmokeLook = NewSmokeLook(_smokeLook.Shader, 0.6f, 5.5f, 0.85f, 0.24f, 1f);
         RockDustLook = NewSmokeLook(_smokeLook.Shader, 0.8f, 6f, 1f, 0.2f, 0.35f);
 
@@ -176,6 +180,9 @@ public partial class EngineGlow : Node3D
     // The same smoke rising from a damaged hull (HullDamage).
     internal static ShaderMaterial DamageSmokeLook { get; private set; } = null!;
 
+    // The smoke of a ship's booster, for motes that are not particles (MissileSmoke).
+    internal static ShaderMaterial MissileSmokeLook { get; private set; } = null!;
+
     // And the dust of rock being cut or ground (RockSpray).
     internal static ShaderMaterial RockDustLook { get; private set; } = null!;
 
@@ -186,6 +193,7 @@ public partial class EngineGlow : Node3D
             return;
         _smokeSun = Sun.SkyDirection;
         _smokeLook!.SetShaderParameter("sun_dir", _smokeSun);
+        MissileSmokeLook.SetShaderParameter("sun_dir", _smokeSun);
         DamageSmokeLook.SetShaderParameter("sun_dir", _smokeSun);
         RockDustLook.SetShaderParameter("sun_dir", _smokeSun);
     }
@@ -205,8 +213,11 @@ public partial class EngineGlow : Node3D
         _flame = EngineFlame.Create(Nozzles, scales, NozzleRadius, PlumeLength, CoreColor);
         AddChild(_flame);
         avg /= Nozzles.Length;
-        _smoke = BuildSmoke();
-        AddChild(_smoke);
+        if (Smokes)
+        {
+            _smoke = BuildSmoke();
+            AddChild(_smoke);
+        }
 
         // One engine-wash light for the whole ship, parked just behind the nozzles.
         _light = new OmniLight3D
@@ -305,7 +316,7 @@ public partial class EngineGlow : Node3D
             nozzles[i] = new Vector4(Nozzles[i].X, Nozzles[i].Y, Nozzles[i].Z, NozzleRadius * NozzleScale(i));
         // Trails side by side merge as they widen, so a ship with more nozzles needs fewer billows from each.
         float billowing = 1f / Mathf.Sqrt(count);
-        var flow = new SmokeFlow(SmokeAmount * count, SmokeLifetime, SmokeSpeed, SmokeSpread, SmokeSwirl, billowing);
+        var flow = new SmokeFlow(MotesPerNozzle * count, SmokeLifetime, SmokeSpeed, SmokeSpread, SmokeSwirl, billowing);
         return NewSmoke(nozzles, count, flow, CoreColor, _smokeLook!);
     }
 
@@ -362,7 +373,7 @@ public partial class EngineGlow : Node3D
         _flicker += dt * 12f; // slow enough that turbulence reads as flow, not a strobe
         _smokeFade = Mathf.Max(0f, _smokeFade - dt); // count down the lingering-smoke window
         ApplyVisual(_shown, _shownBoost);
-        if (_smokeShown != 1f - _smoke.Transparency)
+        if (_smoke != null && _smokeShown != 1f - _smoke.Transparency)
         {
             // Godot does not apply Transparency (a cloak, or a ship fading in or out) to this shader.
             _smokeShown = 1f - _smoke.Transparency;
@@ -495,7 +506,8 @@ public partial class EngineGlow : Node3D
         if (!Visible)
         {
             _light.LightEnergy = 0f;
-            _smoke.Emitting = _smoke.Visible = false;
+            if (_smoke != null)
+                _smoke.Emitting = _smoke.Visible = false;
             return;
         }
 
@@ -509,152 +521,182 @@ public partial class EngineGlow : Node3D
         // already in the air keep aging out and fading after boost ends (see _smokeFade).
         // Hidden once they are gone: an emitter costs as much as a hull even when it has nothing to show, because
         // its big box is matched against every light around.
-        _smoke.Emitting = burning;
-        _smoke.Visible = _smokeFade > 0f;
+        if (_smoke != null)
+        {
+            _smoke.Emitting = burning;
+            _smoke.Visible = _smokeFade > 0f;
+        }
 
         _light.LightColor = plumeColor;
         _light.LightEnergy = (0.4f + 2.6f * throttle + 1.5f * boost) * flick * glow * _cloakDim;
         _light.OmniRange = LightRange * (0.7f + 0.3f * throttle);
     }
 
-    // Where the motes go. CUSTOM.xyz is half a mote's length along the trail, CUSTOM.w its life so far
-    // (0..1); the basis carries the nozzle radius, COLOR the engine's tint, and COLOR.a
-    // whether it becomes a billow; those are fixed at birth.
-    private const string SmokeMotionCode = """
-        shader_type particles;
-
-        uniform float billowing; // the share of motes that live on as smoke; the rest only feed the fresh jet
-        uniform float life_s;
-        uniform float gap_s; // time between one mote and the next
-        uniform vec4 nozzles[8]; // where on the ship, and its radius
-        uniform int count;
-        uniform float speed;
-        uniform float spread;
-        uniform float swirl;
-        uniform vec4 tint : source_color;
-
-        float hash11(float p) {
-            p = fract(p * 0.1031);
-            p *= p + 33.33;
-            p *= p + p;
-            return fract(p);
-        }
-
-        // Neighbouring motes are pushed almost the same way, so the trail bends instead of scattering.
+    // Neighbouring motes are pushed almost the same way, so the trail bends instead of scattering.
+    private const string StirCode = """
         vec3 stir(vec3 p) {
             return sin(p.yzx * vec3(0.31, 0.27, 0.35) + p.zxy * vec3(0.23, 0.33, 0.29) + vec3(0.0, 2.0, 4.0))
                 + 0.6 * sin(p.zxy * vec3(0.83, 0.71, 0.93) - p.yzx * vec3(0.67, 0.89, 0.61) + vec3(1.0, 5.0, 3.0));
         }
-
-        void start() {
-            vec4 nozzle = nozzles[int(NUMBER) % count];
-            float radius = nozzle.w;
-            float n = float(NUMBER);
-            vec3 backward = normalize(mat3(EMISSION_TRANSFORM) * vec3(0.0, 0.0, -1.0));
-            vec3 side = normalize(cross(backward, abs(backward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-            float angle = hash11(n * 1.7) * 6.2831853;
-            vec3 outward = side * cos(angle) + cross(backward, side) * sin(angle);
-
-            TRANSFORM[0].xyz = vec3(radius, 0.0, 0.0);
-            TRANSFORM[1].xyz = vec3(0.0, radius, 0.0);
-            TRANSFORM[2].xyz = vec3(0.0, 0.0, radius);
-            TRANSFORM[3].xyz = (EMISSION_TRANSFORM * vec4(nozzle.xyz, 1.0)).xyz + outward * radius * 0.3 * hash11(n * 7.3);
-            // DELTA is how long before this frame the mote was due: put it where the ship was then, so motes
-            // are evenly spaced at any frame rate. Ignore jumps from respawns or corrections.
-            bool flying = length(EMITTER_VELOCITY) < 1000.0;
-            if (flying)
-                TRANSFORM[3].xyz -= EMITTER_VELOCITY * DELTA;
-            VELOCITY = backward * speed + outward * spread * radius * hash11(n * 5.1);
-            vec3 left_behind = VELOCITY - (flying ? EMITTER_VELOCITY : vec3(0.0));
-            CUSTOM = vec4(left_behind * gap_s, 0.0);
-            TRANSFORM[3].xyz += CUSTOM.xyz * 0.7; // most of the streak starts behind the nozzle, not in the hull
-            COLOR = vec4(tint.rgb, fract(n * 0.618034) < billowing ? 1.0 : 0.0);
-        }
-
-        void process() {
-            CUSTOM.w = min(CUSTOM.w + DELTA / life_s, 1.0);
-            VELOCITY += stir(TRANSFORM[3].xyz) * swirl * length(TRANSFORM[0].xyz) * DELTA;
-        }
         """;
+
+    // Where the motes go. CUSTOM.xyz is half a mote's length along the trail, CUSTOM.w its life so far
+    // (0..1); the basis carries the nozzle radius, COLOR the engine's tint, and COLOR.a
+    // whether it becomes a billow; those are fixed at birth.
+    private const string SmokeMotionCode =
+        """
+            shader_type particles;
+
+            """
+        + StirCode
+        + """
+
+            uniform float billowing; // the share of motes that live on as smoke; the rest only feed the fresh jet
+            uniform float life_s;
+            uniform float gap_s; // time between one mote and the next
+            uniform vec4 nozzles[8]; // where on the ship, and its radius
+            uniform int count;
+            uniform float speed;
+            uniform float spread;
+            uniform float swirl;
+            uniform vec4 tint : source_color;
+
+            float hash11(float p) {
+                p = fract(p * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return fract(p);
+            }
+
+            void start() {
+                vec4 nozzle = nozzles[int(NUMBER) % count];
+                float radius = nozzle.w;
+                float n = float(NUMBER);
+                vec3 backward = normalize(mat3(EMISSION_TRANSFORM) * vec3(0.0, 0.0, -1.0));
+                vec3 side = normalize(cross(backward, abs(backward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+                float angle = hash11(n * 1.7) * 6.2831853;
+                vec3 outward = side * cos(angle) + cross(backward, side) * sin(angle);
+
+                TRANSFORM[0].xyz = vec3(radius, 0.0, 0.0);
+                TRANSFORM[1].xyz = vec3(0.0, radius, 0.0);
+                TRANSFORM[2].xyz = vec3(0.0, 0.0, radius);
+                TRANSFORM[3].xyz = (EMISSION_TRANSFORM * vec4(nozzle.xyz, 1.0)).xyz + outward * radius * 0.3 * hash11(n * 7.3);
+                // DELTA is how long before this frame the mote was due: put it where the ship was then, so motes
+                // are evenly spaced at any frame rate. Ignore jumps from respawns or corrections.
+                bool flying = length(EMITTER_VELOCITY) < 1000.0;
+                if (flying)
+                    TRANSFORM[3].xyz -= EMITTER_VELOCITY * DELTA;
+                VELOCITY = backward * speed + outward * spread * radius * hash11(n * 5.1);
+                vec3 left_behind = VELOCITY - (flying ? EMITTER_VELOCITY : vec3(0.0));
+                CUSTOM = vec4(left_behind * gap_s, 0.0);
+                TRANSFORM[3].xyz += CUSTOM.xyz * 0.7; // most of the streak starts behind the nozzle, not in the hull
+                COLOR = vec4(tint.rgb, fract(n * 0.618034) < billowing ? 1.0 : 0.0);
+            }
+
+            void process() {
+                CUSTOM.w = min(CUSTOM.w + DELTA / life_s, 1.0);
+                VELOCITY += stir(TRANSFORM[3].xyz) * swirl * length(TRANSFORM[0].xyz) * DELTA;
+            }
+            """;
 
     // How a mote looks. The billows come from the explosions' flipbooks (see ExplosionLayers): how the
     // smoke is lit from each of six sides, and its opacity. A mote keeps one cell for life.
-    private const string SmokeLookCode = """
-        shader_type spatial;
-        render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
+    private const string SmokeLookCode =
+        """
+            shader_type spatial;
+            render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 
-        uniform sampler2DArray six_a : filter_linear_mipmap; // lit from right, top, back; opacity
-        uniform sampler2DArray six_b : filter_linear_mipmap; // lit from left, bottom, front
-        uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
-        uniform float born;
-        uniform float grown;
-        uniform float opacity;
-        uniform float grey; // of the smoke itself, before the engine's tint
-        uniform float wispy; // 0 = a full trail, 1 = torn into wisps with gaps between them
-        instance uniform float shown = 1.0;
+            """
+        + StirCode
+        + """
 
-        varying flat vec4 mote;   // life so far, half width, opacity, where its billow tears first
-        varying flat vec3 sun_in; // sun direction in the picture's own right/up/toward-camera frame
-        varying flat vec3 cell;   // the billow: column, row, burst
+            uniform sampler2DArray six_a : filter_linear_mipmap; // lit from right, top, back; opacity
+            uniform sampler2DArray six_b : filter_linear_mipmap; // lit from left, bottom, front
+            uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+            uniform float born;
+            uniform float grown;
+            uniform float opacity;
+            uniform float grey; // of the smoke itself, before the engine's tint
+            uniform float wispy; // 0 = a full trail, 1 = torn into wisps with gaps between them
+            instance uniform float shown = 1.0;
 
-        void vertex() {
-            float t = INSTANCE_CUSTOM.w;
-            uvec3 h = uvec3(uint(INSTANCE_ID)) * uvec3(1597334677u, 3812015801u, 2798796415u);
-            h = (h ^ (h >> 15u)) * 2246822519u;
-            h ^= h >> 13u;
-            vec3 r = vec3(h >> 8u) / 16777215.0;
+            // MissileSmoke's motes: where they are follows from when they were made.
+            uniform float now;
+            uniform float swirl;
 
-            float size = length(MODEL_MATRIX[0].xyz) * mix(born, grown * (0.7 + 0.6 * r.x), sqrt(t));
-            vec3 centre = MODELVIEW_MATRIX[3].xyz;
-            // The streak's direction in the picture, and how much of its length faces the camera.
-            vec3 half_length = mat3(VIEW_MATRIX) * INSTANCE_CUSTOM.xyz * mix(1.0, 0.25, smoothstep(0.0, 0.4, t));
-            vec2 across_view = half_length.xy - centre.xy * half_length.z / min(centre.z, -0.01);
-            float seen = length(across_view);
-            vec2 along = seen > 1e-4 ? across_view / seen : vec2(1.0, 0.0);
-            vec2 side = vec2(-along.y, along.x);
-            VERTEX = centre + half_length * VERTEX.x + vec3(along * VERTEX.x + side * VERTEX.y, 0.0) * size;
+            varying flat vec4 mote;   // life so far, half width, opacity, where its billow tears first
+            varying flat vec3 sun_in; // sun direction in the picture's own right/up/toward-camera frame
+            varying flat vec3 cell;   // the billow: column, row, burst
 
-            // End on, many motes line up behind each other: thin them, or they would wall off the view.
-            float end_on = 1.0 - clamp(seen / max(length(half_length), 1e-4), 0.0, 1.0);
-            float fade = smoothstep(0.0, 0.015, t) * max(pow(1.0 - t, 1.6) - 0.05, 0.0) * mix(1.0, 0.3, smoothstep(0.2, 0.75, end_on));
-            if (COLOR.a < 0.5)
-                fade *= 1.0 - smoothstep(0.12, 0.3, t); // only feeds the jet
-            mote = vec4(t, size, opacity * shown * fade, r.y);
-            // Some stretches of the trail are thicker than others: motes near each other agree on it.
-            vec3 w = MODEL_MATRIX[3].xyz;
-            float clump = sin(dot(w, vec3(0.41, 0.53, 0.47))) + sin(dot(w, vec3(-0.83, 0.67, 0.92)) + 1.7);
-            mote.z *= mix(1.0, 0.45 + 0.55 * smoothstep(-1.6, 1.1, clump), smoothstep(0.05, 0.4, t));
-            if (fade <= 0.0 || -centre.z < 0.4 * size)
-                VERTEX = vec3(0.0, 0.0, 1e6); // nothing left to see: behind the camera
-            float page = 20.0 + floor(r.z * 18.0);
-            cell = vec3(mod(page, 8.0), floor(page / 8.0), float(INSTANCE_ID % 3));
+            void vertex() {
+            #ifdef POOLED
+                float flown = now - MODEL_MATRIX[2].x;
+                float t = min(flown / MODEL_MATRIX[2].y, 1.0);
+                float radius = MODEL_MATRIX[2].z;
+                vec3 streak = MODEL_MATRIX[1].xyz;
+                vec3 w = MODEL_MATRIX[3].xyz + MODEL_MATRIX[0].xyz * flown;
+                w += stir(w) * swirl * radius * 0.5 * flown * flown;
+            #else
+                float t = INSTANCE_CUSTOM.w;
+                float radius = length(MODEL_MATRIX[0].xyz);
+                vec3 streak = INSTANCE_CUSTOM.xyz;
+                vec3 w = MODEL_MATRIX[3].xyz;
+            #endif
+                uvec3 h = uvec3(uint(INSTANCE_ID)) * uvec3(1597334677u, 3812015801u, 2798796415u);
+                h = (h ^ (h >> 15u)) * 2246822519u;
+                h ^= h >> 13u;
+                vec3 r = vec3(h >> 8u) / 16777215.0;
 
-            vec3 sun = mat3(VIEW_MATRIX) * sun_dir;
-            sun_in = vec3(dot(sun.xy, along), dot(sun.xy, side), sun.z);
-        }
+                float size = radius * mix(born, grown * (0.7 + 0.6 * r.x), sqrt(t));
+                vec3 centre = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
+                // The streak's direction in the picture, and how much of its length faces the camera.
+                vec3 half_length = mat3(VIEW_MATRIX) * streak * mix(1.0, 0.25, smoothstep(0.0, 0.4, t));
+                vec2 across_view = half_length.xy - centre.xy * half_length.z / min(centre.z, -0.01);
+                float seen = length(across_view);
+                vec2 along = seen > 1e-4 ? across_view / seen : vec2(1.0, 0.0);
+                vec2 side = vec2(-along.y, along.x);
+                VERTEX = centre + half_length * VERTEX.x + vec3(along * VERTEX.x + side * VERTEX.y, 0.0) * size;
 
-        void fragment() {
-            vec2 p = UV * 2.0 - 1.0;
-            float t = mote.x;
-            float streak = (1.0 - p.y * p.y) * (1.0 - p.y * p.y) * (1.0 - p.x * p.x);
+                // End on, many motes line up behind each other: thin them, or they would wall off the view.
+                float end_on = 1.0 - clamp(seen / max(length(half_length), 1e-4), 0.0, 1.0);
+                float fade = smoothstep(0.0, 0.015, t) * max(pow(1.0 - t, 1.6) - 0.05, 0.0) * mix(1.0, 0.3, smoothstep(0.2, 0.75, end_on));
+                if (COLOR.a < 0.5)
+                    fade *= 1.0 - smoothstep(0.12, 0.3, t); // only feeds the jet
+                mote = vec4(t, size, opacity * shown * fade, r.y);
+                // Some stretches of the trail are thicker than others: motes near each other agree on it.
+                float clump = sin(dot(w, vec3(0.41, 0.53, 0.47))) + sin(dot(w, vec3(-0.83, 0.67, 0.92)) + 1.7);
+                mote.z *= mix(1.0, 0.45 + 0.55 * smoothstep(-1.6, 1.1, clump), smoothstep(0.05, 0.4, t));
+                if (fade <= 0.0 || -centre.z < 0.4 * size)
+                    VERTEX = vec3(0.0, 0.0, 1e6); // nothing left to see: behind the camera
+                float page = 20.0 + floor(r.z * 18.0);
+                cell = vec3(mod(page, 8.0), floor(page / 8.0), float(INSTANCE_ID % 3));
 
-            // The smoke fills only the middle of its cell.
-            vec3 at = vec3((cell.xy + 0.5 + p * 0.27) / 8.0, cell.z);
-            vec4 a = texture(six_a, at, 1.0);
-            vec3 b = texture(six_b, at, 1.0).rgb;
-            float cut = 0.03 + 0.4 * t * t + 0.1 * mote.w * t + wispy * (0.02 + 0.2 * mote.w);
-            float billow = smoothstep(cut, cut + 0.7, a.a) * 1.7 * smoothstep(1.0, 0.7, max(abs(p.x), abs(p.y)));
-            // A little haze between the billows holds the trail together.
-            streak *= 1.0 - 0.6 * wispy;
-            float density = mix(streak * 0.23, billow + streak * 0.14, smoothstep(0.02, 0.25, t)) * mote.z;
-            density *= smoothstep(0.4, 2.5, -VERTEX.z / mote.y); // gone before it can fill the camera
-            density *= mix(0.4, 1.0, smoothstep(5.0, 18.0, -VERTEX.z)); // thin under the pilot's own chase camera
+                vec3 sun = mat3(VIEW_MATRIX) * sun_dir;
+                sun_in = vec3(dot(sun.xy, along), dot(sun.xy, side), sun.z);
+            }
 
-            float lit = dot(mix(b, a.rgb, step(0.0, sun_in)), sun_in * sun_in);
-            vec3 smoke = mix(vec3(grey), COLOR.rgb, 0.6) * (0.2 + 1.6 * lit * lit);
-            vec3 jet = COLOR.rgb * 1.7;
-            ALBEDO = mix(smoke, jet, exp(-t * 14.0));
-            ALPHA = min(density, 1.0);
-        }
-        """;
+            void fragment() {
+                vec2 p = UV * 2.0 - 1.0;
+                float t = mote.x;
+                float streak = (1.0 - p.y * p.y) * (1.0 - p.y * p.y) * (1.0 - p.x * p.x);
+
+                // The smoke fills only the middle of its cell.
+                vec3 at = vec3((cell.xy + 0.5 + p * 0.27) / 8.0, cell.z);
+                vec4 a = texture(six_a, at, 1.0);
+                vec3 b = texture(six_b, at, 1.0).rgb;
+                float cut = 0.03 + 0.4 * t * t + 0.1 * mote.w * t + wispy * (0.02 + 0.2 * mote.w);
+                float billow = smoothstep(cut, cut + 0.7, a.a) * 1.7 * smoothstep(1.0, 0.7, max(abs(p.x), abs(p.y)));
+                // A little haze between the billows holds the trail together.
+                streak *= 1.0 - 0.6 * wispy;
+                float density = mix(streak * 0.23, billow + streak * 0.14, smoothstep(0.02, 0.25, t)) * mote.z;
+                density *= smoothstep(0.4, 2.5, -VERTEX.z / mote.y); // gone before it can fill the camera
+                density *= mix(0.4, 1.0, smoothstep(5.0, 18.0, -VERTEX.z)); // thin under the pilot's own chase camera
+
+                float lit = dot(mix(b, a.rgb, step(0.0, sun_in)), sun_in * sun_in);
+                vec3 smoke = mix(vec3(grey), COLOR.rgb, 0.6) * (0.2 + 1.6 * lit * lit);
+                vec3 jet = COLOR.rgb * 1.7;
+                ALBEDO = mix(smoke, jet, exp(-t * 14.0));
+                ALPHA = min(density, 1.0);
+            }
+            """;
 }

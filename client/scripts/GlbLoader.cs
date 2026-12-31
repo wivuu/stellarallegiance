@@ -48,7 +48,7 @@ public static class GlbLoader
             return null;
         if (ResourceLoader.Exists(resPath) && LoadScene(resPath) is { } scene && scene.Instantiate() is Node3D root)
         {
-            HideCollisionProxies(root);
+            HideCollisionProxies(root, resPath);
             return root;
         }
 
@@ -66,13 +66,30 @@ public static class GlbLoader
     // PREFIX is a safe, render-only marker. MeshAabb still walks these (visibility-agnostic), so
     // NormalizeLongestAxis is unaffected — the baked parts are validated to stay inside the visual
     // AABB, keeping the scale contract intact.
-    private static void HideCollisionProxies(Node node)
+    // Where they are is looked up once per GLB: walking a model's nodes makes a lot of garbage.
+    private static void HideCollisionProxies(Node root, string resPath)
     {
-        if (node is MeshInstance3D mi && mi.Name.ToString().StartsWith("COL_", System.StringComparison.Ordinal))
-            mi.Visible = false;
-        foreach (Node child in node.GetChildren())
-            HideCollisionProxies(child);
+        if (!_proxies.TryGetValue(resPath, out var paths))
+        {
+            var found = new List<NodePath>();
+            Find(root);
+            _proxies[resPath] = paths = [.. found];
+
+            void Find(Node node)
+            {
+                if (node is MeshInstance3D mi && mi.Name.ToString().StartsWith("COL_", System.StringComparison.Ordinal))
+                    found.Add(root.GetPathTo(mi));
+                foreach (Node child in node.GetChildren())
+                    Find(child);
+            }
+        }
+        foreach (var path in paths)
+            root.GetNode<MeshInstance3D>(path).Visible = false;
     }
+
+    private static readonly Dictionary<string, NodePath[]> _proxies = [];
+    private static readonly Dictionary<string, HashSet<string>> _names = [];
+    private static readonly Dictionary<string, float> _longest = [];
 
     // Uniform-scale `root` so its longest local axis equals `target` world units. Re-used
     // Allegiance hulls aren't authored at game scale, so this maps each to the placeholder
@@ -80,28 +97,43 @@ public static class GlbLoader
     // authored-to-scale mesh measures ≈ target and barely moves.
     public static void NormalizeLongestAxis(Node3D root, float target)
     {
-        Aabb box = MeshAabb(root);
-        float longest = Mathf.Max(box.Size.X, Mathf.Max(box.Size.Y, box.Size.Z));
+        string resPath = root.SceneFilePath; // empty for a procedural placeholder
+        if (!_longest.TryGetValue(resPath, out float longest))
+        {
+            Aabb box = MeshAabb(root);
+            longest = Mathf.Max(box.Size.X, Mathf.Max(box.Size.Y, box.Size.Z));
+            if (resPath.Length > 0)
+                _longest[resPath] = longest;
+        }
         if (longest > 1e-4f && target > 0f)
             root.Scale = Vector3.One * (target / longest);
     }
 
-    // Does the subtree contain a node named exactly `name` (an HP_<Kind>_<Index>)? When a GLB
-    // author placed the hardpoint in-mesh, its node overrides the def-seeded marker, so the
-    // caller skips adding a duplicate. (Today's re-used hulls carry none, so the markers stand.)
-    public static bool HasNode(Node node, string name)
+    // The names of all nodes in a hull, walked once per GLB. When a GLB author placed a hardpoint
+    // (HP_<Kind>_<Index>) in-mesh, its node overrides the def-seeded marker, so the caller skips
+    // adding a duplicate.
+    public static HashSet<string> NamesIn(Node hull)
     {
-        if (node.Name == name)
-            return true;
-        foreach (Node child in node.GetChildren())
-            if (HasNode(child, name))
-                return true;
-        return false;
+        string resPath = hull.SceneFilePath; // empty for a procedural placeholder
+        if (_names.TryGetValue(resPath, out var names))
+            return names;
+        names = [];
+        Add(hull);
+        if (resPath.Length > 0)
+            _names[resPath] = names;
+        return names;
+
+        void Add(Node node)
+        {
+            names.Add(node.Name);
+            foreach (Node child in node.GetChildren())
+                Add(child);
+        }
     }
 
     // Find every node whose name starts with `prefix` (e.g. "HP_Light_"), returning each node's
     // transform relative to `hull` (hull's own transform excluded — same subtree semantics as
-    // HasNode). Lets the loaders place beacons/markers at GLB-authored hardpoints instead of
+    // NamesIn). Lets the loaders place beacons/markers at GLB-authored hardpoints instead of
     // def-seeded offsets. Walks the tree accumulating each node's transform, mirroring MeshAabb.
     public static List<(string Name, Transform3D Local)> FindHardpoints(Node hull, string prefix)
     {

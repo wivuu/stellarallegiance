@@ -160,7 +160,7 @@ public partial class TargetMarkers : Control
     private readonly List<(int Rank, float AimDist2, ulong Id)> _visible = new();
 
     // The target keys, one per family (InputBindings' TARGETING group).
-    private static readonly (string Action, TargetFamily Family)[] FamilyKeys =
+    private static readonly (StringName Action, TargetFamily Family)[] FamilyKeys =
     {
         ("target_enemy", TargetFamily.Enemy),
         ("target_enemy_fighter", TargetFamily.EnemyFighter),
