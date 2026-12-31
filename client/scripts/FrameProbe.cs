@@ -22,6 +22,8 @@ using StellarAllegiance.Net;
 //  Slow frames are logged as they happen; the CSV has them all. --frame-probe-fx also plays each effect
 //  twice in front of the ship: the first shows the cost of first use, the second the cost of the effect.
 //
+//  --frame-probe-seconds=<n> ends the run by itself and saves a picture next to the CSV.
+//
 //  Set SA_DISPLAY_PREFS=1: without it such a run ignores the display settings, so it measures without the
 //  anti-aliasing that players have by default.
 // =====================================================================
@@ -43,7 +45,7 @@ public partial class FrameProbe : Node
     private static readonly List<string> _marks = [];
 
     private readonly StringBuilder _csv = new(
-        "frame,t,ms,script,mid,draw,rest,canvas,mesh,surface,drawp,spec,gc0,gc1,gc2,gcms,allockb,gpu,marks\n"
+        "frame,t,ms,script,mid,draw,rest,canvas,mesh,surface,drawp,spec,gc0,gc1,gc2,gcms,allockb,gpu,draws,prims,nodes,ships,bolts,blasts,sfx,sfxcut,sfxcutbig,memmb,vrammb,marks\n"
     );
     private readonly double[] _pipelines = new double[PipelineMonitors.Length];
     private List<GeometryInstance3D> _arrived = [];
@@ -52,6 +54,7 @@ public partial class FrameProbe : Node
     private readonly Dictionary<ulong, string> _materialLooks = [];
     private string _csvPath = "";
     private bool _playFx;
+    private double _seconds = double.PositiveInfinity;
     private long _start;
     private long _begin;
     private long _scriptEnd;
@@ -72,6 +75,7 @@ public partial class FrameProbe : Node
         string csv = "";
         bool on = false;
         bool fx = false;
+        double seconds = double.PositiveInfinity;
         foreach (string a in OS.GetCmdlineArgs())
         {
             if (a == "--frame-probe")
@@ -81,6 +85,8 @@ public partial class FrameProbe : Node
                 on = true;
                 csv = a["--frame-probe=".Length..];
             }
+            else if (a.StartsWith("--frame-probe-seconds="))
+                seconds = a["--frame-probe-seconds=".Length..].ToFloat();
             else if (a == "--frame-probe-fx")
                 on = fx = true;
         }
@@ -94,6 +100,7 @@ public partial class FrameProbe : Node
                 Name = "FrameProbe",
                 _csvPath = csv,
                 _playFx = fx,
+                _seconds = seconds,
                 _world = world,
                 ProcessPriority = int.MinValue,
             }
@@ -224,12 +231,26 @@ public partial class FrameProbe : Node
         _begin = Stopwatch.GetTimestamp();
         if (_playFx)
             PlayFx(delta);
+        if (Ms(_start, now) > _seconds * 1000)
+            Finish();
+    }
+
+    // --frame-probe-seconds: the end of a timed run. The picture next to the CSV shows what was measured.
+    private void Finish()
+    {
+        _seconds = double.PositiveInfinity;
+        if (_csvPath.Length > 0)
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.ChangeExtension(_csvPath, ".png"));
+        GetTree().Quit();
     }
 
     private void Close(long now)
     {
         double ms = Ms(_begin, now);
-        MarkNewLooks();
+        if (double.IsInfinity(_seconds))
+            MarkNewLooks(); // about 3 ms a frame in a big fight, so not in a timed run
+        else
+            _arrived.Clear();
         var compiled = new double[_pipelines.Length];
         double total = 0;
         for (int i = 0; i < _pipelines.Length; i++)
@@ -271,7 +292,7 @@ public partial class FrameProbe : Node
 
         string line = string.Create(
             CultureInfo.InvariantCulture,
-            $"{Engine.GetProcessFrames()},{Ms(_start, now) / 1000:0.000},{ms:0.0},{Ms(_begin, _scriptEnd):0.0},{Ms(_scriptEnd, _drawBegin):0.0},{Ms(_drawBegin, _drawEnd):0.0},{Ms(_drawEnd, now):0.0},{compiled[0]},{compiled[1]},{compiled[2]},{compiled[3]},{compiled[4]},{gc0 - _gc0},{gc1 - _gc1},{gc2 - _gc2},{(pause - _gcPause).TotalMilliseconds:0.0},{(allocated - _allocated) / 1024},{gpu:0.0},{string.Join(' ', _marks)}"
+            $"{Engine.GetProcessFrames()},{Ms(_start, now) / 1000:0.000},{ms:0.0},{Ms(_begin, _scriptEnd):0.0},{Ms(_scriptEnd, _drawBegin):0.0},{Ms(_drawBegin, _drawEnd):0.0},{Ms(_drawEnd, now):0.0},{compiled[0]},{compiled[1]},{compiled[2]},{compiled[3]},{compiled[4]},{gc0 - _gc0},{gc1 - _gc1},{gc2 - _gc2},{(pause - _gcPause).TotalMilliseconds:0.0},{(allocated - _allocated) / 1024},{gpu:0.0},{Counters()},{string.Join(' ', _marks)}"
         );
         _csv.Append(line).Append('\n');
         if (ms > SlowMs)
@@ -288,6 +309,12 @@ public partial class FrameProbe : Node
         _allocated = allocated;
         _marks.Clear();
     }
+
+    private string Counters() =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)},{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)},{Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)},{_world.Ships.Nodes.Count},{_world.Bolts.LiveCount},{ExplosionEffect.LiveCount},{SfxManager.Started},{SfxManager.CutOff},{SfxManager.CutOffBig},{Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576:0},{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1048576}"
+        );
 
     // Keeps the autopilot client in the hangar, so that the launch is measured like a player's: with everything
     // preloaded and the hangar on screen.

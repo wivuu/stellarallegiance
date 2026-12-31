@@ -96,7 +96,7 @@ static int GenSchemas(string[] args)
 // accumulator and fans out AOI snapshots after each step. The server is the SINGLE authority
 // and also hosts the lobby (team/ready) — clients connect directly by ip:port, download all
 // content from the server, and never talk to any database.
-//   Usage: dotnet run [--port 8090] [--seed N] [--secret PW] [--autostart] [--ai-commanders] [--content manifest.yaml] [--world world.yaml]
+//   Usage: dotnet run [--port 8090] [--seed N] [--secret PW] [--autostart] [--ai-commanders] [--tick-stats] [--content manifest.yaml] [--world world.yaml]
 // Listen port: PORT (PaaS like Railway inject it and route their HTTPS edge to it) wins, then
 // SIM_PORT (compose/self-host), else the 8090 default. A --port flag below overrides all of these.
 int port =
@@ -127,6 +127,10 @@ string secret = Environment.GetEnvironmentVariable("SIM_SECRET") ?? "";
 // Skip the lobby ready-up gate and run a perpetual match (for bots / benchmarking / dev
 // iteration). Off by default: a real game readies up in the lobby.
 bool autoStart = (Environment.GetEnvironmentVariable("SIM_AUTOSTART") ?? "") is "1" or "true";
+
+// Performance runs only (Sim/StressPlan.cs): fill the match with a scripted crowd, and time every tick.
+string? stressSpec = Environment.GetEnvironmentVariable("SIM_STRESS");
+bool tickStats = false;
 
 // Let the AI command every team, also those with players on them (while PIGs are on). Off by default:
 // it only runs teams without players. The host can switch it live with /aicommanders on|off.
@@ -164,6 +168,8 @@ for (int i = 0; i < args.Length; i++)
         autoStart = true;
     if (args[i] == "--ai-commanders")
         aiCommanders = true;
+    if (args[i] == "--tick-stats")
+        tickStats = true;
     if (i >= args.Length - 1)
         continue;
     if (args[i] == "--port")
@@ -180,6 +186,8 @@ for (int i = 0; i < args.Length; i++)
         selectedMap = args[i + 1];
     if (args[i] == "--maps-dir")
         extraMapsDir = args[i + 1];
+    if (args[i] == "--stress")
+        stressSpec = args[i + 1];
 }
 
 // Resolve the boot seed now that flag + env are both known: pinned value if the operator supplied
@@ -341,7 +349,11 @@ var world = new World(
     content.Bases,
     loggerFactory.CreateLogger<World>()
 );
-var sim = new Simulation(world, content, loggerFactory.CreateLogger<Simulation>()) { AiCommandersForAll = aiCommanders };
+var sim = new Simulation(world, content, loggerFactory.CreateLogger<Simulation>())
+{
+    AiCommandersForAll = aiCommanders,
+    Stress = StressPlan.Parse(stressSpec),
+};
 if (aiCommanders)
     Log.AiCommandersOn(log, sim.PigsEnabled ? "" : " PIGs are off: it starts once they are on (SIM_PIGS=1 or /pigs on).");
 var hub = new ClientHub(sim, auth, players, matchmaker, mapName, mapCatalog, loggerFactory.CreateLogger<ClientHub>());
@@ -500,6 +512,7 @@ var simThread = new Thread(() =>
     double dtMs = 1000.0 / Simulation.TickHz;
     var clock = Stopwatch.StartNew();
     double next = clock.Elapsed.TotalMilliseconds;
+    var ticks = tickStats || sim.Stress is not null ? new TickStats(log) : null;
 
     while (!cts.IsCancellationRequested)
     {
@@ -515,7 +528,9 @@ var simThread = new Thread(() =>
 
         double t0 = clock.Elapsed.TotalMilliseconds;
         sim.Step();
+        double stepped = clock.Elapsed.TotalMilliseconds;
         hub.AfterStep();
+        ticks?.Add(t0, stepped, clock.Elapsed.TotalMilliseconds, dtMs, sim.Ships.Count, hub.ConnectionCount);
         // Recycle the match once the server has been empty for the grace window: end whatever
         // was running and reset to a clean idle lobby. IsIdle makes this fire once per empty
         // spell (not every tick); reconnecting before the window elapses cancels the reset.
