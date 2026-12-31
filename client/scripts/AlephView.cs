@@ -860,7 +860,9 @@ public partial class AlephView : Node3D
             }
 
             void fragment() {
-                float s = UV.y;
+                // Under MSAA a pixel only partly on the sheet gets a UV from just beyond its edge. Below 0, pow() in
+                // radius_at gives NaN, which the glow blows up into a big white flash.
+                float s = clamp(UV.y, 0.0, 1.0);
                 float r = radius_at(s);
                 float q = log(r + 0.012);
 
@@ -1021,7 +1023,7 @@ public partial class AlephView : Node3D
                 float shown = distance_at(SCREEN_UV, INV_PROJECTION_MATRIX);
                 if (shown < keep_before(normalize(VERTEX), v_gate, reach) || shown < min(length(VERTEX), far - hole))
                     discard;
-                float s = UV.y;
+                float s = clamp(UV.y, 0.0, 1.0); // as in the funnel
                 float round_yet = smoothstep(0.0, 0.16, age);
                 float plane = cos(PI * (1.0 - s)); // -1 behind the gate, 0 in the mouth's plane, 1 in front
 
