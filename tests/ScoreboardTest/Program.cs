@@ -259,7 +259,7 @@ Simulation.ShipSim duelAttacker,
     victim.SectorId = 0u;
     victim.State.Pos = new Vec3(0f, 0f, sim.World.SectorRadius(0u) + 50f);
     victim.State.Vel = new Vec3(0f, 0f, 0f);
-    victim.Health = 1f;
+    victim.Health = 0.1f; // the hazard is slow (about 1 dps here)
     for (int i = 0; i < 20 && sim.Ships.Contains(victim); i++)
         sim.Step();
 
