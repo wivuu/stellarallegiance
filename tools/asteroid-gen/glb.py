@@ -3,11 +3,12 @@
 The mesh carries POSITION, NORMAL (its own smooth normals), TEXCOORD_0 (cube-sphere atlas, see
 cubesphere.py) and TANGENT. bake.py encodes the normal map against exactly these normals and tangents.
 
-Three textures are embedded as PNGs and bound to a standard glTF metallic-roughness material, so
+These textures are embedded as PNGs and bound to a standard glTF metallic-roughness material, so
 importing the .glb into Godot "just works":
   * normalTexture          <- normal map (high res)
   * baseColorTexture       <- albedo (sRGB)
   * metallicRoughnessTexture / occlusionTexture <- the ORM map (R=AO, G=roughness, B=metal)
+  * emissiveTexture        <- glow (sRGB), only on rocks with lava
 
 The height map is NOT embedded (glTF has no standard displacement slot); it is an optional sidecar PNG.
 """
@@ -26,7 +27,7 @@ ELEMENT_ARRAY_BUFFER = pygltflib.ELEMENT_ARRAY_BUFFER
 
 
 def build_glb(params: dict, mesh: dict, normal_png: Image.Image, albedo_png: Image.Image,
-              orm_png: Image.Image) -> bytes:
+              orm_png: Image.Image, glow_png: Image.Image | None = None) -> bytes:
     """Return GLB bytes for the asteroid described by ``params``."""
     pos, nrm, uv, tan = (mesh[k] for k in ("position", "normal", "uv", "tangent"))
     indices = mesh["faces"].reshape(-1)
@@ -56,6 +57,7 @@ def build_glb(params: dict, mesh: dict, normal_png: Image.Image, albedo_png: Ima
     v_normal = add_png(normal_png)
     v_albedo = add_png(albedo_png)
     v_orm = add_png(orm_png)
+    v_glow = None if glow_png is None else add_png(glow_png)
 
     # --- accessors ---
     accessors = [
@@ -93,6 +95,12 @@ def build_glb(params: dict, mesh: dict, normal_png: Image.Image, albedo_png: Ima
         occlusionTexture=pygltflib.OcclusionTextureInfo(index=T_ORM),
     )
 
+    images = [v_normal, v_albedo, v_orm]
+    if v_glow is not None:
+        images.append(v_glow)
+        material.emissiveTexture = pygltflib.TextureInfo(index=len(images) - 1)
+        material.emissiveFactor = [1.0, 1.0, 1.0]
+
     gltf = pygltflib.GLTF2(
         scene=0,
         scenes=[pygltflib.Scene(nodes=[0])],
@@ -104,17 +112,9 @@ def build_glb(params: dict, mesh: dict, normal_png: Image.Image, albedo_png: Ima
             material=0,
         )])],
         materials=[material],
-        textures=[
-            pygltflib.Texture(source=0, sampler=0),
-            pygltflib.Texture(source=1, sampler=0),
-            pygltflib.Texture(source=2, sampler=0),
-        ],
+        textures=[pygltflib.Texture(source=i, sampler=0) for i in range(len(images))],
         samplers=[pygltflib.Sampler(wrapS=pygltflib.CLAMP_TO_EDGE, wrapT=pygltflib.CLAMP_TO_EDGE)],
-        images=[
-            pygltflib.Image(bufferView=v_normal, mimeType="image/png"),
-            pygltflib.Image(bufferView=v_albedo, mimeType="image/png"),
-            pygltflib.Image(bufferView=v_orm, mimeType="image/png"),
-        ],
+        images=[pygltflib.Image(bufferView=v, mimeType="image/png") for v in images],
         accessors=accessors,
         bufferViews=buffer_views,
         buffers=[pygltflib.Buffer(byteLength=len(blob))],

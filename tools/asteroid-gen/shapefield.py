@@ -11,6 +11,7 @@ The field is built in the order a real rock is:
       - crystal   : rounded host rock with hexagonal crystals growing out of it
   * CRATERS : many small, few large; bowl + raised rim + ejecta, softened by age
   * ROCK    : chipped faces at three scales, cracks, rock layers and a little fine grain
+  * LAVA    : (uranium) the crust is split into plates with molten rock glowing in the gaps
   * DUST    : settles in patches and crater floors, and mutes the rock relief underneath
   * BOULDERS: loose blocks resting on top
 
@@ -49,8 +50,8 @@ _MATERIAL = {
                          rough=(0.78, 0.93, 0.45), metal=0.0, exposed=0.45),
     "metallic":     dict(rock=(0.240, 0.235, 0.230), dust=(0.170, 0.155, 0.140), mineral=(0.560, 0.560, 0.590),
                          rough=(0.55, 0.88, 0.30), metal=0.9, exposed=0.80),
-    "uranium":      dict(rock=(0.105, 0.033, 0.017), dust=(0.200, 0.060, 0.026), mineral=(0.420, 0.085, 0.014),
-                         rough=(0.75, 0.95, 0.50), metal=0.1, exposed=0.55),
+    "uranium":      dict(rock=(0.140, 0.044, 0.010), dust=(0.250, 0.086, 0.018), mineral=(0.460, 0.135, 0.018),
+                         rough=(0.70, 0.95, 0.45), metal=0.0, exposed=0.40),
     "helium3":      dict(rock=(0.075, 0.140, 0.170), dust=(0.170, 0.300, 0.345), mineral=(0.300, 0.620, 0.700),
                          rough=(0.70, 0.88, 0.16), metal=0.0, exposed=0.40),
     "regolith":     dict(rock=(0.060, 0.049, 0.039), dust=(0.098, 0.080, 0.062), mineral=(0.135, 0.115, 0.092),
@@ -87,6 +88,7 @@ def params_from_seed(
         raise ValueError(f"unknown kind {kind!r}; expected one of {KINDS}")
     rng = np.random.default_rng(int(seed) & 0xFFFFFFFF)
     body = _BODY[kind]
+    noise = _noise_params(rng)
     if craters is None:
         craters = 150 if body == "rubble" else 26
     return _to_f32({
@@ -94,8 +96,8 @@ def params_from_seed(
         "kind": kind,
         "shape": body,
         "radius": float(radius),
-        "noise": _noise_params(rng),
-        "body": _body_params(rng, body, lobes, lumpiness, facets, gouges),
+        "noise": noise,
+        "body": _body_params(rng, noise, body, lobes, lumpiness, facets, gouges),
         "craters": _crater_params(rng, craters, 0.40 if body == "rubble" else 0.24),
         "rock": _rock_params(rng, kind, body, rocks, rock_amp, roughness),
         "colour": _colour_params(rng, kind, tint, value),
@@ -112,7 +114,7 @@ def _noise_params(rng) -> dict:
     }
 
 
-def _body_params(rng, body, lobes, lumpiness, facets, gouges) -> dict:
+def _body_params(rng, noise, body, lobes, lumpiness, facets, gouges) -> dict:
     out = {
         "axes": np.array([1.0, rng.uniform(0.76, 0.92), rng.uniform(0.66, 0.84)]),
         "rot": np.linalg.qr(rng.standard_normal((3, 3)))[0],
@@ -134,23 +136,24 @@ def _body_params(rng, body, lobes, lumpiness, facets, gouges) -> dict:
         out["bite_centre"] = _spread_unit_vectors(rng, gouges) * (size + rng.uniform(0.58, 0.74, gouges))[:, None]
         out["bite_radius"] = size
     else:
-        # Pairs: a main crystal and a smaller one leaning beside it. Kept short, because the collision hull
-        # is convex and bridges the space between tips.
+        # Pairs: a main crystal and a smaller one leaning beside it. They only just break the surface: the rock
+        # carries the shape, and the convex collision hull has no space between tips to bridge.
         main = _spread_unit_vectors(rng, facets)
         lean = normalize(main + 0.30 * _random_unit_vectors(rng, facets))
         axis = np.concatenate([main, lean])
         scale = np.concatenate([rng.uniform(0.7, 1.0, facets), rng.uniform(0.35, 0.65, facets)])
+        ground = _host(axis, out, noise)
         normals, dists = [], []
-        for a, big in zip(axis, scale):
+        for a, big, floor in zip(axis, scale, ground):
             side = normalize(np.cross(a, _random_unit_vectors(rng, 1)[0]))
             other = np.cross(a, side)
-            width, length = 0.20 * big, 0.88 + 0.17 * big * rng.uniform(0.7, 1.0)
+            width, length = 0.11 * big, floor + 0.065 * big * rng.uniform(0.7, 1.0)
             for k in range(6):
                 n = np.cos(k * np.pi / 3) * side + np.sin(k * np.pi / 3) * other
                 wall = normalize(n + 0.10 * a)                       # slight taper
                 tip = normalize(n + rng.uniform(1.1, 1.7) * a)       # uneven pyramid tip
                 normals += [wall, tip]
-                dists += [width * rng.uniform(0.85, 1.15) + 0.085, length * (tip @ a)]
+                dists += [width * rng.uniform(0.85, 1.15) + 0.10 * floor, length * (tip @ a)]
         out["crystal_axis"] = axis
         out["crystal_dir"] = np.array(normals)
         out["crystal_dist"] = np.array(dists)
@@ -171,7 +174,8 @@ def _rock_params(rng, kind, body, rocks, rock_amp, roughness) -> dict:
                            "crystal": (0.060, 0.030, 0.014)}[body]),
         "chips_in_dust": np.array((0.35, 0.15, 0.10) if rubble else (0.60, 0.35, 0.20)),
         "crack": 0.010 if rubble else 0.022,
-        "layers": {"stony": 0.011, "uranium": 0.006}.get(kind, 0.0),
+        "layers": 0.011 if kind == "stony" else 0.0,
+        "lava": 0.024 if kind == "uranium" else 0.0,         # how deep the molten gaps lie
         "layer_dir": _random_unit_vectors(rng, 1)[0],
         "layer_count": float(rng.uniform(6.0, 10.0)),
         "grain": 0.012 * roughness / 0.05,
@@ -250,6 +254,40 @@ def _chips(noise, p, layer):
     return best - 0.35
 
 
+def _plates(noise, p, layer):
+    """Distance to the nearest border between irregular plates, in cells (0 on the border)."""
+    i, f = _cells(noise, p, layer)
+    to = [c.astype(np.float32) + noise["point"][_hash(noise, i + c)] - f for c in _NEIGHBOURS]
+    near, first = np.full(f.shape[:-1], 9.0, np.float32), np.zeros_like(f)
+    for v in to:
+        d = _dot(v, v)
+        first = np.where((d < near)[..., None], v, first)
+        near = np.minimum(near, d)
+    border = np.full(f.shape[:-1], 9.0, np.float32)
+    for v in to:
+        across = v - first
+        gap = np.sqrt(_dot(across, across))
+        np.minimum(border, np.where(gap > 1e-4, 0.5 * _dot(v + first, across) / np.maximum(gap, 1e-4), 9.0), out=border)
+    return border
+
+
+def _lava(noise, pos):
+    """(molten, heat): where the crust is open, and how brightly it glows there and just beside it."""
+    q = pos + 0.07 * np.stack([gradient_noise(noise, pos * 4.5, 58 + k) for k in range(3)], -1)
+    hot = smoothstep(-0.50, 0.25, fbm(noise, pos * 1.5, 61, 2))        # some regions have long cooled
+    wide = _plates(noise, q * 2.7, 63)
+    fine = _plates(noise, q * 7.5, 57)
+    churn = fbm(noise, pos * 13, 55, 3)
+    width = (0.012 + 0.070 * hot * hot) * (1 + 0.7 * churn)            # ragged banks
+    main = (1 - smoothstep(0.25 * width, width, wide)) * smoothstep(0.02, 0.35, hot)
+    small = (1 - smoothstep(0.01, 0.055, fine)) * smoothstep(0.45, 0.95, hot)
+    molten = np.maximum(main, 0.6 * small)
+    skin = smoothstep(0.05, 0.45, gradient_noise(noise, pos * 24, 60))  # rafts of crust cooling on top
+    spill = np.exp(-wide / 0.07) * hot                                 # light on the crust next to a gap
+    glow = molten * (0.35 + 0.50 * hot) * (1 + 0.45 * churn) * (1 - 0.6 * skin)
+    return molten, np.clip(np.maximum(glow, 0.30 * spill), 0, 1)
+
+
 def _boulders(noise, p, layer, cover):
     """Height of scattered, partly flattened blocks (0 where there are none)."""
     i, f = _cells(noise, p, layer)
@@ -272,19 +310,34 @@ def _boulders(noise, p, layer, cover):
 # Field evaluation
 # ---------------------------------------------------------------------------
 
+def _ellipsoid(u, b, noise, amount):
+    """(warped directions, radius) of the stretched ball every body starts from."""
+    warp = np.stack([fbm(noise, u * 1.6, 3 * k, 3) for k in range(3)], -1)
+    q = normalize(u + amount * warp)
+    return q, 1 / np.linalg.norm((q @ b["rot"]) / b["axes"], axis=-1)
+
+
+def _host(u, b, noise):
+    """Radius of the rounded rock that crystals grow out of."""
+    return 0.92 * _ellipsoid(u, b, noise, 0.10)[1] * (1 + 0.12 * fbm(noise, u * 1.6, 9, 3))
+
+
 def _body(u, p):
     """(radius, crystal mask) of the bare silhouette."""
     b, noise = p["body"], p["noise"]
-    warp = np.stack([fbm(noise, u * 1.6, 3 * k, 3) for k in range(3)], -1)
-    amount = {"rubble": 0.16, "fractured": 0.07, "crystal": 0.10}[p["shape"]]
-    q = normalize(u + amount * warp)
-    r = 1 / np.linalg.norm((q @ b["rot"]) / b["axes"], axis=-1)
-    crystal = np.zeros_like(r)
+    if p["shape"] == "crystal":
+        r = _host(u, b, noise)
+        # each crystal is an intersection of half-spaces; the rock is the union of host and crystals
+        inv = np.maximum(u @ b["crystal_dir"].T, 1e-3) / b["crystal_dist"]
+        tip = 1 / inv.reshape(*inv.shape[:-1], -1, 12).max(-1)
+        tip = np.where(u @ b["crystal_axis"].T > 0.3, tip, 0).max(-1)     # the far side is open
+        return np.maximum(r, tip), smoothstep(0.0, 0.02, tip - r)
+    q, r = _ellipsoid(u, b, noise, {"rubble": 0.16, "fractured": 0.07}[p["shape"]])
     if p["shape"] == "rubble":
         r = r * (1 + 0.45 * b["lumpiness"] * fbm(noise, u * 1.25, 9, 3))
         r = r + (b["lobe_amp"] * np.exp(b["lobe_sharp"] * (q @ b["lobe_dir"].T - 1))).sum(-1)
         r = r * (1 - b["neck_depth"] * np.exp(-((q @ b["neck_dir"] - 0.12) / 0.26) ** 2))
-    elif p["shape"] == "fractured":
+    else:
         # soft minimum over the planes gives slightly worn edges
         k = 60.0
         inv = np.maximum(q @ b["plane_dir"].T, 0.02) / b["plane_dist"]
@@ -295,15 +348,7 @@ def _body(u, p):
         enter = np.where((inside > 0) & (along > 0), along - np.sqrt(np.maximum(inside, 0)), 9.0)
         r = np.minimum(r, enter.min(-1))
         r = r * (1 + 0.04 * fbm(noise, u * 1.8, 9, 3))
-    else:
-        r = 0.92 * r * (1 + 0.12 * fbm(noise, u * 1.6, 9, 3))
-        # each crystal is an intersection of half-spaces; the rock is the union of host and crystals
-        inv = np.maximum(u @ b["crystal_dir"].T, 1e-3) / b["crystal_dist"]
-        tip = 1 / inv.reshape(*inv.shape[:-1], -1, 12).max(-1)
-        tip = np.where(u @ b["crystal_axis"].T > 0.3, tip, 0).max(-1)     # the far side is open
-        crystal = smoothstep(0.0, 0.02, tip - r)
-        r = np.maximum(r, tip)
-    return r, crystal
+    return r, np.zeros_like(r)
 
 
 def _apply_craters(u, r, crystal, p, ragged):
@@ -333,8 +378,8 @@ def evaluate(u: np.ndarray, p: dict) -> dict:
     """Evaluate the field at unit directions ``u`` (N, 3), in units of the asteroid radius.
 
     Returns ``r`` plus the surface signals the material needs, each (N,): ``relief`` (height above the
-    cratered body), ``dust``, ``fresh``, ``crack``, ``boulder``, ``crystal`` and ``tone`` / ``speckle`` /
-    ``vein`` colour noise.
+    cratered body), ``dust``, ``fresh``, ``crack``, ``boulder``, ``crystal``, ``heat`` (glow of
+    molten rock) and ``tone`` / ``speckle`` / ``vein`` colour noise.
     """
     u = np.asarray(u, np.float32)
     noise, rock = p["noise"], p["rock"]
@@ -372,11 +417,19 @@ def evaluate(u: np.ndarray, p: dict) -> dict:
         np.maximum(boulder, top / scale * (0.55 + 0.6 * dust), out=boulder)
     boulder *= rock["boulder_height"] * (1 - crystal)
 
+    heat = np.zeros_like(r)
+    if rock["lava"]:
+        molten, heat = _lava(noise, pos)
+        relief = relief * (1 - 0.85 * molten) - rock["lava"] * molten
+        boulder *= 1 - molten
+        dust *= 1 - molten
+
     vein = smoothstep(0.80, 0.97, 1 - 2 * np.abs(fbm(noise, pos * 2.6, 45, 3)))
     return {
         "r": r + relief + boulder, "relief": relief + boulder, "dust": dust, "fresh": fresh, "crack": crack,
         "boulder": smoothstep(0, 0.004, boulder), "crystal": crystal,
         "tone": fbm(noise, pos * 2.3, 48, 5), "speckle": fbm(noise, pos * 11, 53, 4), "vein": vein,
+        "heat": heat,
     }
 
 

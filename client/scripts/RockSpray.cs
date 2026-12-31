@@ -142,7 +142,7 @@ public partial class RockSpray : Node3D
             {
                 RockClass.Carbonaceous => new Color(0.050f, 0.066f, 0.100f),
                 RockClass.Silicon => new Color(0.225f, 0.275f, 0.190f),
-                RockClass.Uranium => new Color(0.200f, 0.060f, 0.026f),
+                RockClass.Uranium => new Color(0.250f, 0.086f, 0.018f),
                 RockClass.Helium3 => new Color(0.170f, 0.300f, 0.345f),
                 _ => new Color(0.098f, 0.080f, 0.062f),
             }
@@ -173,6 +173,8 @@ public partial class RockSpray : Node3D
         mat.SetShaderParameter("albedo_tex", skin.AlbedoTexture);
         mat.SetShaderParameter("normal_tex", skin.NormalTexture);
         mat.SetShaderParameter("orm_tex", skin.RoughnessTexture);
+        mat.SetShaderParameter("glow_tex", skin.EmissionTexture);
+        mat.SetShaderParameter("glow_energy", RockWaves.GlowOf(skin));
         return _skins[(variant, skin.AlbedoColor)] = mat;
     }
 
@@ -276,6 +278,8 @@ public partial class RockSpray : Node3D
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
         uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
         uniform sampler2D orm_tex : filter_linear_mipmap;
+        uniform sampler2D glow_tex : source_color, hint_default_black, filter_linear_mipmap;
+        uniform float glow_energy = 0.0;
         varying float fresh;
 
         vec3 spin(vec3 v, vec3 axis, float c, float s) {
@@ -312,6 +316,7 @@ public partial class RockSpray : Node3D
             NORMAL_MAP = texture(normal_tex, UV).rgb;
             ROUGHNESS = orm.g;
             METALLIC = orm.b;
+            EMISSION = texture(glow_tex, UV).rgb * glow_energy;
         }
         """;
 }

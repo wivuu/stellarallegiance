@@ -38,6 +38,10 @@ public partial class RockWaves : Node
     internal static StandardMaterial3D? SkinOf(MeshInstance3D? rock) =>
         (rock?.GetSurfaceOverrideMaterial(0) ?? rock?.Mesh?.SurfaceGetMaterial(0)) as StandardMaterial3D;
 
+    // How strongly its molten parts shine; 0 for a rock without any.
+    internal static float GlowOf(StandardMaterial3D skin) =>
+        skin.EmissionEnabled && skin.EmissionTexture != null ? skin.EmissionEnergyMultiplier : 0f;
+
     // Call every frame while `miner` cuts `rock` there (in world space).
     public static void Strike(MeshInstance3D rock, ulong miner, Vector3 at, Vector3 outward, Vector3 camera)
     {
@@ -52,6 +56,8 @@ public partial class RockWaves : Node
             waves._mat.SetShaderParameter("albedo_tex", skin.AlbedoTexture);
             waves._mat.SetShaderParameter("normal_tex", skin.NormalTexture);
             waves._mat.SetShaderParameter("orm_tex", skin.RoughnessTexture);
+            waves._mat.SetShaderParameter("glow_tex", skin.EmissionTexture);
+            waves._mat.SetShaderParameter("glow_energy", GlowOf(skin));
             rock.AddChild(waves);
         }
         waves.Hold(miner, rock.ToLocal(at), (rock.GlobalBasis.Inverse() * outward).Normalized(), shown);
@@ -122,6 +128,8 @@ public partial class RockWaves : Node
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
         uniform sampler2D normal_tex : hint_roughness_normal, filter_linear_mipmap, repeat_disable;
         uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap, repeat_disable;
+        uniform sampler2D glow_tex : source_color, hint_default_black, filter_linear_mipmap, repeat_disable;
+        uniform float glow_energy = 0.0;
         uniform vec4 cut_at[4];      // in the rock's own space; .w is the strength
         uniform vec4 cut_outward[4];
         uniform float time;
@@ -177,6 +185,7 @@ public partial class RockWaves : Node
             AO = orm.r;
             ROUGHNESS = orm.g;
             METALLIC = orm.b;
+            EMISSION = texture(glow_tex, UV).rgb * glow_energy;
         }
         """;
 }

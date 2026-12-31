@@ -88,11 +88,14 @@ def generate(entry: dict, outdir: Path, opts: dict | None = None) -> dict:
         save_fn(path)
         written[path.name] = path
 
-    emit(".glb", lambda p: p.write_bytes(glb_mod.build_glb(params, maps["mesh"], normal, albedo, orm)))
+    emit(".glb", lambda p: p.write_bytes(glb_mod.build_glb(params, maps["mesh"], normal, albedo, orm,
+                                                              maps["glow"])))
     if opts.get("maps"):
         emit("_normal.png", lambda p: normal.save(p, compress_level=9))
         emit("_albedo.png", lambda p: albedo.save(p, compress_level=9))
         emit("_orm.png", lambda p: orm.save(p, compress_level=9))
+        if maps["glow"]:
+            emit("_glow.png", lambda p: maps["glow"].save(p, compress_level=9))
     if opts.get("height", True):
         emit("_height.png", lambda p: height.save(p))
 

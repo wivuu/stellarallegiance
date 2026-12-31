@@ -4,6 +4,7 @@
     tangents. OpenGL / +Y convention.
   * albedo (sRGB) and ORM (R = ambient occlusion, G = roughness, B = metalness), mid res. Dust, worn
     edges and exposed mineral are placed from the shape: slope, curvature, crater age.
+  * glow (sRGB), the light of molten rock, only for kinds that have lava.
   * height (16-bit), the relief on top of the body, as an optional sidecar.
 """
 
@@ -25,7 +26,8 @@ _RINGS = (0.006, 0.014, 0.03, 0.065, 0.14, 0.28)    # occlusion / curvature samp
 
 
 def bake(params: dict, segments: int, map_size: int, tex_size: int, jobs: int = 1) -> dict:
-    """Return ``mesh`` arrays and the ``normal`` / ``albedo`` / ``orm`` / ``height`` images."""
+    """Return ``mesh`` arrays and the ``normal`` / ``albedo`` / ``orm`` / ``height`` images, plus
+    ``glow`` (None unless the rock has lava)."""
     size, tex = cs.face_size(map_size), cs.face_size(tex_size)
     if size % tex:
         raise ValueError(f"map size {map_size} must be a multiple of texture size {tex_size}")
@@ -40,12 +42,14 @@ def bake(params: dict, segments: int, map_size: int, tex_size: int, jobs: int = 
         surface = list(run(lambda f: _surface(params["colour"], small, cs.normalize(_shrink(normals, k)[f]), f, tex),
                            range(6)))
     albedo, orm = (cs.atlas(np.stack(maps)) for maps in zip(*surface))
+    glow = _to_u8(_linear_to_srgb(_glow(cs.atlas(small["heat"])))) if params["rock"]["lava"] else None
     height = np.clip(cs.atlas(small["relief"]) / _HEIGHT_SCALE * 0.5 + 0.5, 0, 1)
     return {
         "mesh": mesh,
         "normal": Image.fromarray(cs.atlas(normal), "RGB"),
         "albedo": Image.fromarray(albedo, "RGB"),
         "orm": Image.fromarray(orm, "RGB"),
+        "glow": None if glow is None else Image.fromarray(glow, "RGB"),
         "height": Image.fromarray((height * 65535.0 + 0.5).astype(np.uint16)),
     }
 
@@ -153,6 +157,13 @@ def _shape_signals(r, normals, face, size):
     return ao, curve, 1 - np.clip((normals * broad).sum(-1), 0, 1)
 
 
+def _glow(heat):
+    """Emitted light (linear) of molten rock: dull red at the edges, orange, then yellow where it is hottest."""
+    stops = (0.0, 0.16, 0.45, 0.75, 1.0)
+    tones = np.array([(0, 0, 0), (0.070, 0.007, 0), (0.50, 0.055, 0.002), (0.95, 0.19, 0.010), (1.0, 0.38, 0.045)])
+    return np.stack([np.interp(heat, stops, tones[:, k]) for k in range(3)], -1)
+
+
 def _surface(colour, field, normals, face, size):
     f = {name: a[face] for name, a in field.items()}
     ao, curve, slope = _shape_signals(field["r"], normals, face, size)
@@ -164,7 +175,7 @@ def _surface(colour, field, normals, face, size):
     dust = np.clip(dust, 0, 1)
     mineral = f["vein"] * smoothstep(-0.15, 0.25, tone) + 0.75 * edge + 0.45 * f["fresh"] + 0.25 * smoothstep(0.1, 0.5, tone)
     mineral = np.clip(colour["exposed"] * mineral, 0, 1) * (1 - 0.65 * dust)
-    mineral = np.maximum(mineral, crystal * np.clip(0.80 + 0.35 * tone, 0, 1))
+    mineral = np.maximum(mineral, crystal * np.clip(0.45 + 0.35 * tone, 0, 1))
 
     c = colour["rock"] * (1 + 0.32 * tone + 0.22 * speckle)[..., None]
     c = _mix(c, colour["mineral"], mineral)
