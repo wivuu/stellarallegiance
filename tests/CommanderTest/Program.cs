@@ -94,8 +94,8 @@ void PlaceAt(Simulation.ShipSim s, uint sector, Vec3 pos)
 }
 
 // Park a ship out of every PIG range WITHOUT sailing it out of the sector. Anything past the
-// sector radius sits in the boundary hazard (world.yaml `combat: boundary-*-dps`, up to 60 dps)
-// and erodes to nothing within seconds — a "parked" hull put out there is dead, not idle, and a
+// sector radius sits in the boundary hazard (world.yaml `combat: boundary-*-dps`, up to 6 dps)
+// and slowly erodes to nothing — a "parked" hull left out there ends up dead, not idle, and a
 // scenario that later reuses it is silently testing an absent ship. Sits on +Z at 2x radar range
 // from the reference point, clamped well inside the boundary.
 void ParkOutOfRadar(Simulation sim, Simulation.ShipSim s, uint sector, Vec3 from)

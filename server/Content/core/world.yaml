@@ -138,9 +138,9 @@ combat:
   ship-ship-damage-scale: 1.2
   max-collision-damage: 30
   collision-damage-min-speed: 4    # below this closing speed a collision is a harmless kiss
-  boundary-base-dps: 8             # outside-the-sector erosion: base + ramp per unit beyond, capped
-  boundary-ramp-dps: 0.12
-  boundary-max-dps: 60
+  boundary-base-dps: 0.8           # outside-the-sector erosion: base + ramp per unit beyond, capped
+  boundary-ramp-dps: 0.012
+  boundary-max-dps: 6
   mine-speed-ref: 40               # closing speed a minefield deals full authored DPS at; scales speed/ref
   mine-max-speed-mult: 2.5         # cap on the minefield speed multiplier (a near-static ship takes ~0)
   rock-defense-type: asteroid      # the damage.yaml column asteroids take damage by; a weapon with no damage type never hurts one

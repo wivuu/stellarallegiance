@@ -1459,9 +1459,9 @@ namespace StellarAllegiance.Shared
         public float CollisionDamageMinSpeed = 4f;
 
         // Outside-the-boundary erosion: base DPS + ramp per unit beyond the sector radius, capped.
-        public float BoundaryBaseDps = 8f;
-        public float BoundaryRampDps = 0.12f;
-        public float BoundaryMaxDps = 60f;
+        public float BoundaryBaseDps = 0.8f;
+        public float BoundaryRampDps = 0.012f;
+        public float BoundaryMaxDps = 6f;
 
         // Minefield speed-scaled damage: a victim takes the field's full authored DPS at MineSpeedRef
         // closing speed and scales linearly (speed/ref), capped at MineMaxSpeedMult× so a near-static

@@ -958,7 +958,7 @@ var worldDef = ServerYaml.Deserialize<WorldDef>(File.ReadAllText(worldPath));
 Check(
     worldDef is { Id: 0, SectorScale: 2.25, AsteroidDensity: 1.0 }
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
-        && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.12 }
+        && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.012 }
         && worldDef.Mechanics is { PaycheckSeconds: 60, ReconnectGraceSeconds: 5 }
         && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
