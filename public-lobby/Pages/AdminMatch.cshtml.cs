@@ -114,7 +114,7 @@ public sealed class AdminMatchModel(IGrainFactory grains, IServerRegistry regist
     }
 
     public (string Label, string Css) Standing =>
-        View.Match.Ranked ? ("Ranked", "text-accent")
+        View.Match.Ranked ? ("Ranked", "text-ok")
         : View.Match.Counted ? ("Counted", "text-text-2")
         : Live ? ("Undecided", "text-text-dim")
         : ("Not counted", "text-text-dim");
@@ -122,11 +122,9 @@ public sealed class AdminMatchModel(IGrainFactory grains, IServerRegistry regist
     public (string Label, string Css) HeadChip =>
         View.Match.Status switch
         {
-            MatchStatus.Active => ("In progress", "text-ok border-ok/35"),
-            MatchStatus.Abandoned => ("Abandoned", "text-text-dim border-hairline"),
-            _ => View.Match.WinnerTeam is { } w
-                ? ($"Team {w + 1} won", "text-text-hi border-hairline")
-                : ("Ended", "text-text-dim border-hairline"),
+            MatchStatus.Active => ("In progress", "text-ok"),
+            MatchStatus.Abandoned => ("Abandoned", "text-text-dim"),
+            _ => View.Match.WinnerTeam is { } w ? ($"Team {w + 1} won", "text-text-hi") : ("Ended", "text-text-dim"),
         };
 
     /// <summary>The facts grid, which reads differently for a match that has not finished.</summary>
@@ -134,25 +132,29 @@ public sealed class AdminMatchModel(IGrainFactory grains, IServerRegistry regist
         Live
             ?
             [
-                ("Started", View.Match.StartedAt.ToString("HH:mm:ss") + " UTC", "text-data"),
+                ("Started", View.Match.StartedAt.ToString("HH:mm:ss") + " UTC", "text-text-idle"),
                 ("Elapsed", Span, "text-ok"),
-                ("Pilots", Listing is null ? "—" : $"{Listing.Players} / {Listing.MaxPlayers}", "text-data"),
+                ("Pilots", Listing is null ? "—" : $"{Listing.Players} / {Listing.MaxPlayers}", "text-text-idle"),
                 ("Map", View.Match.Map, "text-text-hi"),
-                ("Listing id", View.Match.ListingId, "text-data"),
+                ("Listing id", View.Match.ListingId, "text-text-idle"),
                 ("Standing", "decided at the result", "text-text-dim"),
                 ("Ended", "—", "text-text-dim"),
                 ("End reason", "—", "text-text-dim"),
             ]
             :
             [
-                ("Started", View.Match.StartedAt.ToString("HH:mm:ss") + " UTC", "text-data"),
-                ("Ended", View.Match.EndedAt?.ToString("HH:mm:ss") + " UTC" ?? "—", "text-data"),
-                ("Duration", Span, "text-data"),
+                ("Started", View.Match.StartedAt.ToString("HH:mm:ss") + " UTC", "text-text-idle"),
+                ("Ended", View.Match.EndedAt?.ToString("HH:mm:ss") + " UTC" ?? "—", "text-text-idle"),
+                ("Duration", Span, "text-text-idle"),
                 ("Map", View.Match.Map, "text-text-hi"),
-                ("Listing id", View.Match.ListingId, "text-data"),
-                ("Standing", Standing.Label.ToLowerInvariant(), View.Match.Ranked ? "text-accent" : "text-text-dim"),
-                ("Pilots", View.Pilots.Length.ToString(), "text-data"),
-                ("End reason", View.Match.EndReason ?? "—", View.Match.EndReason is null ? "text-text-dim" : "text-data"),
+                ("Listing id", View.Match.ListingId, "text-text-idle"),
+                ("Standing", Standing.Label.ToLowerInvariant(), View.Match.Ranked ? "text-ok" : "text-text-dim"),
+                ("Pilots", View.Pilots.Length.ToString(), "text-text-idle"),
+                (
+                    "End reason",
+                    View.Match.EndReason ?? "—",
+                    View.Match.EndReason is null ? "text-text-dim" : "text-text-idle"
+                ),
             ];
 
     public string EmptyRosterText =>

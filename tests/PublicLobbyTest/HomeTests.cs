@@ -31,8 +31,8 @@ static partial class Suite
         Eq(HttpStatusCode.OK, (await http.GetAsync("/ladder")).StatusCode, "anonymous GET /ladder: 200");
 
         // ---- the page actually describes the project and points at the source ----
-        Check(html.Contains("Servers online"), "root renders the servers section");
-        Check(html.Contains("Top pilots"), "root renders the ladder section");
+        Check(html.Contains("id=\"servers\""), "root renders the servers section");
+        Check(html.Contains("The ones to beat"), "root renders the ladder section");
         Check(html.Contains("Get in the cockpit"), "root renders the how-to-play section");
         Check(html.Contains("https://github.com/wivuu/stellarallegiance"), "root links the GitHub repository");
 
@@ -55,6 +55,20 @@ static partial class Suite
             !html.Contains("unzip", StringComparison.OrdinalIgnoreCase),
             "root no longer describes the old unzip-and-run builds"
         );
+
+        // ---- what Railway's CDN and browsers may keep (Hosting/StaticAssets.cs) ----
+        // A page differs per visitor, so it must never carry a lifetime. A file asked for by the hash of its
+        // content may be kept for a year, but under the hash of ANOTHER version (a deploy in progress) it may not.
+        Eq(null, root.Headers.CacheControl?.MaxAge, "a page carries no cache lifetime");
+        var logo = System.Text.RegularExpressions.Regex.Match(html, "src=\"(/logo\\.png\\?v=[^\"]+)\"").Groups[1].Value;
+        var year = TimeSpan.FromDays(365);
+        Eq(year, (await http.GetAsync(logo)).Headers.CacheControl?.MaxAge, "a file under its own hash is kept for a year");
+        foreach (var other in new[] { "/logo.png", "/logo.png?v=another-version" })
+            Eq(
+                TimeSpan.FromMinutes(5),
+                (await http.GetAsync(other)).Headers.CacheControl?.MaxAge,
+                $"{other} is kept for minutes only"
+            );
 
         // ---- a listing shows up in the strip WITHOUT a player bearer ----
         // (GET /servers stays 401 for the same anonymous caller — plan §1.5 — which is exactly the
@@ -80,8 +94,8 @@ static partial class Suite
 
             var withServer = await (await http.GetAsync("/")).Content.ReadAsStringAsync();
             Check(withServer.Contains("Home Page Strip"), "root shows the live listing by name");
-            Check(withServer.Contains("Unverified"), "root badges an unauthenticated listing Unverified");
-            Check(!withServer.Contains("No servers listed right now"), "root drops the empty-servers state once one lists");
+            Check(withServer.Contains("Not verified"), "root says an unauthenticated listing is not verified");
+            Check(!withServer.Contains("Nobody is hosting right now"), "root drops the empty-servers state once one lists");
 
             // ---- the same strip renders on /ladder, and both pages serve it as a fragment ----
             var ladderHtml = await (await http.GetAsync("/ladder")).Content.ReadAsStringAsync();
@@ -93,7 +107,7 @@ static partial class Suite
                 Eq(HttpStatusCode.OK, fragment.StatusCode, $"anonymous GET {page}: 200");
                 var body = await fragment.Content.ReadAsStringAsync();
                 Check(body.Contains("Home Page Strip"), $"{page} renders the listing");
-                Check(body.Contains("4/12"), $"{page} renders the live player count");
+                Check(body.Contains("4 of 12"), $"{page} renders the live player count");
                 // What htmx swaps has to carry the trigger that fetched it, or the section goes
                 // static after the first update.
                 Check(body.Contains("hx-trigger=\"lobby-servers from:body\""), $"{page} re-arms its htmx trigger");
@@ -106,7 +120,7 @@ static partial class Suite
             Check(snapshot!.Contains("event: snapshot"), "/servers/live opens with a snapshot event");
             Check(snapshot.Contains("\"players\":4"), "/servers/live carries the live player count");
             Check(snapshot.Contains("\"pilotsOnline\":4"), "/servers/live carries the pilots-online total");
-            Check(snapshot.Contains("\"stateLabel\":\"Lobby\""), "/servers/live carries the resolved state badge");
+            Check(snapshot.Contains("\"stateLabel\":\"In the lobby\""), "/servers/live carries the resolved state badge");
 
             // The strip is the ONLY thing anonymous callers get: GET /servers stays 401 above, and
             // the session id it hands out is the address of the unauthenticated signaling routes.

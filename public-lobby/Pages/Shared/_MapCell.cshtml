@@ -1,0 +1,13 @@
+@model string
+@* A match's map in a table: its small star chart, if we have one, and its name. *@
+<span class="flex items-center gap-3.5">
+    @if (WebArt.Chart(Env, Model, "-small") is { } chart)
+    {
+        <img src="@chart" asp-append-version="true" alt="" width="72" height="48" class="shrink-0" />
+    }
+    else
+    {
+        <span class="h-12 w-[72px] shrink-0"></span>
+    }
+    @Model
+</span>

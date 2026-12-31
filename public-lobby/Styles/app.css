@@ -1,71 +1,385 @@
-/* Tailwind CSS v4 source (public-lobby web shell, WP0.3). Built by the EnsureTailwindCss MSBuild
-   target in PublicLobby.csproj via the standalone CLI (no Node/npm) into wwwroot/app.css
-   (gitignored — see public-lobby/README.md). Palette/fonts mirror DESIGN.md's "Stellar Allegiance"
-   tokens (client/scripts/ui/DesignTokens) so the web shell reads as the same product as the Godot
-   client, even though the two UIs share no code. */
+/* Tailwind CSS v4 source for the public-lobby web pages. The EnsureTailwindCss MSBuild target in
+   PublicLobby.csproj builds it with the standalone CLI (no Node/npm) into wwwroot/app.css (gitignored,
+   see public-lobby/README.md). Colours and type follow DESIGN.md, so the site reads as the same product
+   as the game: light Saira in sentence case, thin lines, no cards, and colour only as a small mark. */
 @import "tailwindcss";
 
 @theme {
-    --color-void: #05070f;
-    --color-panel: #0b1320;
-    --color-panel-hi: #16243a;
-    --color-panel-deep: #070b14;
-    --color-panel-fill: rgba(8, 14, 24, 0.6);
-    --color-hairline: rgba(120, 190, 255, 0.16);
-    --color-hairline-hi: rgba(120, 190, 255, 0.25);
-    --color-accent: #37e0ff;
-    --color-secondary: #ff9d4d;
-    --color-text-hi: #cfe6f5;
-    --color-text-2: #7fa6c8;
-    --color-text-dim: #5a7390;
-    --color-ok: #4dffa6;
-    --color-warn: #ffb347;
-    --color-danger: #ff5a6a;
-    --color-data: #9fd6ff;
+    --color-void: #0b0e12;
+    --color-well: #080a0d;
+    --color-slot: #12171d;
+    --color-text-hi: #e9edf0;
+    --color-text-idle: #d3dadf;
+    --color-text-2: #b4bec5;
+    --color-text-dim: #8b959d;
+    --color-line: rgba(233, 237, 240, 0.1);
+    --color-line-mid: rgba(233, 237, 240, 0.22);
+    --color-line-hi: rgba(233, 237, 240, 0.4);
+    --color-hover: rgba(233, 237, 240, 0.08);
+    --color-ok: #acdcc1;
+    --color-warn: #ebc888;
+    --color-danger: #f39a85;
+    --color-side-blue: #4d8cff;
+    --color-side-red: #ff6657;
 
     --font-ui: "Saira", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
-body {
-    background-color: var(--color-void);
-    color: var(--color-text-hi);
+@layer base {
+    body {
+        background-color: var(--color-void);
+        color: var(--color-text-2);
+        font-variant-numeric: tabular-nums;
+    }
+    a {
+        color: var(--color-text-idle);
+    }
+    a:hover {
+        color: var(--color-text-hi);
+    }
+    p a,
+    .link {
+        text-decoration: underline;
+        text-decoration-color: var(--color-line-hi);
+        text-underline-offset: 3px;
+    }
+    button:not(:disabled),
+    label:has(input[type="radio"], input[type="checkbox"]) {
+        cursor: pointer;
+    }
+    button:disabled {
+        opacity: 0.45;
+    }
+    :focus-visible {
+        outline: 1px solid var(--color-text-hi);
+        outline-offset: 3px;
+    }
 }
 
-/* ---- Design-system geometry (DESIGN.md "Foundations") --------------------------------------
-   Chamfers and corner brackets are GEOMETRY in the Godot client (UiDraw draws explicit polygons),
-   so the web shell reproduces the same shapes rather than settling for rounded corners. Kept as
-   component classes because both are unreadable as Tailwind arbitrary values. */
+@layer components {
+    .wrap {
+        width: 100%;
+        max-width: 1120px;
+        margin-inline: auto;
+        padding-inline: 32px;
+    }
 
-/* ChamferButton: top-left + bottom-right corners cut by DesignTokens.CornerChamfer (9px). */
-.chamfer {
-    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    /* ---- Type ---- */
+    .h-page {
+        font-size: clamp(40px, 12vw, 64px);
+        line-height: 1.12;
+        font-weight: 300;
+        color: var(--color-text-hi);
+        overflow-wrap: anywhere;
+    }
+    .h-name {
+        font-size: clamp(48px, 9vw, 88px);
+        line-height: 1.1;
+        font-weight: 300;
+        color: var(--color-text-hi);
+        overflow-wrap: anywhere;
+    }
+    .h-sec {
+        font-size: 34px;
+        line-height: 1.2;
+        font-weight: 300;
+        color: var(--color-text-hi);
+        text-wrap: balance;
+    }
+    .h-sub {
+        font-size: 27px;
+        line-height: 1.25;
+        font-weight: 300;
+        color: var(--color-text-hi);
+    }
+    .lead {
+        font-size: 18px;
+        color: var(--color-text-idle);
+        text-wrap: pretty;
+    }
+
+    /* ---- Controls: one framed button per choice, the rest are plain words ---- */
+    .btn,
+    .btn-plain,
+    .btn-small {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 48px;
+        padding: 10px 22px;
+        border: 1px solid var(--color-line-hi);
+        font-weight: 500;
+        color: var(--color-text-hi);
+        transition: background-color 0.15s;
+    }
+    .btn-plain {
+        padding-inline: 18px;
+        border-color: transparent;
+        font-weight: 400;
+        color: var(--color-text-idle);
+    }
+    .btn-small {
+        min-height: 36px;
+        padding: 4px 14px;
+        border-color: var(--color-line-mid);
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--color-text-idle);
+    }
+    .btn:not(:disabled):hover,
+    .btn-plain:not(:disabled):hover,
+    .btn-small:not(:disabled):hover {
+        background-color: var(--color-hover);
+    }
+    .field {
+        width: 100%;
+        min-height: 48px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--color-line-hi);
+        background-color: rgba(8, 10, 13, 0.7);
+        color: var(--color-text-hi);
+    }
+    .field::placeholder {
+        color: var(--color-text-dim);
+    }
+    .field:focus {
+        outline: none;
+        border-bottom-color: var(--color-text-hi);
+    }
+    .field-label {
+        font-size: 14px;
+        color: var(--color-text-2);
+    }
+    .choice {
+        border: 1px solid var(--color-line);
+        padding: 10px 14px;
+    }
+    .choice:has(:checked) {
+        border-color: var(--color-line-hi);
+        background-color: var(--color-hover);
+        color: var(--color-text-hi);
+    }
+    .choice:has(:focus-visible) {
+        outline: 1px solid var(--color-text-hi);
+        outline-offset: 2px;
+    }
+
+    /* A dot and a word: the only way a state is coloured. Give the dot a bg-* class. */
+    .mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+
+    /* ---- Rows and tables: thin lines, nothing boxed ---- */
+    .rows > * {
+        border-bottom: 1px solid var(--color-line);
+    }
+    .rows > *:last-child {
+        border-bottom: 0;
+    }
+    .tbl {
+        width: 100%;
+        text-align: left;
+        color: var(--color-text-idle);
+    }
+    .tbl thead th {
+        padding: 0 12px 10px;
+        border-bottom: 1px solid var(--color-line-mid);
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--color-text-2);
+        white-space: nowrap;
+    }
+    .tbl tbody :is(td, th) {
+        padding: 12px;
+        border-bottom: 1px solid var(--color-line);
+        font-weight: 400;
+    }
+    .tbl tbody th,
+    .tbl tbody th a {
+        font-weight: 500;
+        color: var(--color-text-hi);
+    }
+    .tbl tr > :first-child {
+        padding-left: 0;
+    }
+    .tbl tr > :last-child {
+        padding-right: 0;
+    }
+    .tbl tbody tr:last-child > * {
+        border-bottom: 0;
+    }
+    .tbl tbody tr:hover > * {
+        background-color: rgba(233, 237, 240, 0.05);
+    }
+    .tbl .num {
+        text-align: right;
+    }
+    .code {
+        display: block;
+        padding: 10px 12px;
+        background-color: rgba(8, 10, 13, 0.75);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--color-text-idle);
+        overflow-wrap: anywhere;
+    }
+
+    /* ---- The drifting sky behind a page's head. --sky is set in _Layout.cshtml, with the file's hash. ---- */
+    .sky {
+        --tint: transparent;
+        position: absolute;
+        inset: -5%;
+        background-image: linear-gradient(var(--tint), var(--tint)), var(--sky);
+        background-size: cover;
+        background-position: center 45%;
+        background-blend-mode: color, normal;
+        filter: brightness(1.75) saturate(1.15);
+        animation: sky-drift 80s ease-in-out infinite alternate;
+    }
+    .sky-warm {
+        --tint: rgba(140, 104, 80, 0.6);
+    }
+    .sky-green {
+        --tint: rgba(74, 116, 108, 0.6);
+    }
+    .sky-violet {
+        --tint: rgba(98, 88, 124, 0.6);
+    }
+    .shade {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+            linear-gradient(90deg, rgba(11, 14, 18, 0.8), rgba(11, 14, 18, 0.35) 48%, transparent 75%),
+            linear-gradient(rgba(11, 14, 18, 0.55), transparent 22%, transparent 55%, var(--color-void));
+    }
+    .shade-band {
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(
+            var(--color-void),
+            rgba(11, 14, 18, 0.45) 30%,
+            rgba(11, 14, 18, 0.45) 70%,
+            var(--color-void)
+        );
+    }
+    /* A star chart without names, behind a head's empty right side. */
+    .chart-behind {
+        position: absolute;
+        top: 50%;
+        right: calc((100vw - 1320px) * 0.4);
+        width: 600px;
+        max-width: none;
+        transform: translateY(-50%);
+        opacity: 0.5;
+    }
+    /* The big chart on the home page runs off the edge of a wide window. */
+    .chart-bleed {
+        --over: clamp(-130px, calc((1000px - 100vw) * 0.46), 0px);
+        margin: var(--over) clamp(-210px, calc((1000px - 100vw) * 0.75), 0px) var(--over) 0;
+    }
+
+    /* The place of a picture that has not been taken yet. */
+    .shot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background-color: var(--color-slot);
+        font-size: 15px;
+        text-align: center;
+    }
+
+    /* Ships on the home page's chart (The Orrery). The paths are its gate routes, printed by
+       tools/star-charts/charts.py --routes. */
+    .ship {
+        offset-rotate: 0deg;
+        animation: ship-go 20s linear infinite;
+    }
+    .ship-0 {
+        offset-path: path("M-117.5 0 L-60.3 0");
+        animation-duration: 17s;
+        animation-delay: -0s;
+    }
+    .ship-1 {
+        offset-path: path("M60.3 0 L117.5 0");
+        animation-duration: 19s;
+        animation-delay: -4s;
+        animation-direction: reverse;
+    }
+    .ship-2 {
+        offset-path: path("M-147.9 -58.3 L-118.6 -100.9");
+        animation-duration: 21s;
+        animation-delay: -8s;
+    }
+    .ship-3 {
+        offset-path: path("M-24 -150.4 L24 -150.4");
+        animation-duration: 23s;
+        animation-delay: -12s;
+        animation-direction: reverse;
+    }
+    .ship-4 {
+        offset-path: path("M118.6 -100.9 L147.9 -58.3");
+        animation-duration: 25s;
+        animation-delay: -16s;
+    }
+    .ship-5 {
+        offset-path: path("M-147.9 58.3 L-118.6 100.9");
+        animation-duration: 27s;
+        animation-delay: -20s;
+        animation-direction: reverse;
+    }
+    .ship-6 {
+        offset-path: path("M-24 150.4 L24 150.4");
+        animation-duration: 29s;
+        animation-delay: -24s;
+    }
+    .ship-7 {
+        offset-path: path("M118.6 100.9 L147.9 58.3");
+        animation-duration: 31s;
+        animation-delay: -28s;
+        animation-direction: reverse;
+    }
 }
 
-/* BracketPanel: four corner L-brackets (UiDraw.CornerBrackets — 16px arms, 2px, TeamAccent),
-   drawn as eight background gradients pinned to the frame's corners so no extra markup is
-   needed. Sits on the wrapper OUTSIDE the bordered panel, matching the client's draw order. */
-.bracket-frame {
-    --bracket-arm: 16px;
-    --bracket-thick: 2px;
-    background-image:
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent)),
-        linear-gradient(var(--color-accent), var(--color-accent));
-    background-repeat: no-repeat;
-    background-size:
-        var(--bracket-arm) var(--bracket-thick), var(--bracket-thick) var(--bracket-arm),
-        var(--bracket-arm) var(--bracket-thick), var(--bracket-thick) var(--bracket-arm),
-        var(--bracket-arm) var(--bracket-thick), var(--bracket-thick) var(--bracket-arm),
-        var(--bracket-arm) var(--bracket-thick), var(--bracket-thick) var(--bracket-arm);
-    background-position:
-        left top, left top,
-        right top, right top,
-        left bottom, left bottom,
-        right bottom, right bottom;
+@keyframes sky-drift {
+    from {
+        transform: scale(1.02) translate(-1.5%, 1%);
+    }
+    to {
+        transform: scale(1.1) translate(1.5%, -1.5%);
+    }
+}
+@keyframes ship-go {
+    0% {
+        offset-distance: 0%;
+        opacity: 0;
+    }
+    8%,
+    92% {
+        opacity: 1;
+    }
+    100% {
+        offset-distance: 100%;
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sky {
+        animation: none;
+    }
+    .ship {
+        display: none;
+    }
 }

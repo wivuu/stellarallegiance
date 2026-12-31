@@ -83,10 +83,7 @@ static partial class Suite
         // ---- ladder: empty, then seeded aggregates (direct SQL — the ledger writer is WP2.4) ----
         var emptyLadder = await http.GetAsync("/ladder");
         Eq(HttpStatusCode.OK, emptyLadder.StatusCode, "GET /ladder");
-        Check(
-            (await emptyLadder.Content.ReadAsStringAsync()).Contains("No ranked matches recorded yet"),
-            "empty ladder says so"
-        );
+        Check((await emptyLadder.Content.ReadAsStringAsync()).Contains("No ranked matches yet"), "empty ladder says so");
 
         var cs = await PostgresFixture.GetConnectionStringAsync();
         await using (var conn = new NpgsqlConnection(cs))
@@ -145,7 +142,7 @@ static partial class Suite
         Eq(HttpStatusCode.OK, profile.StatusCode, "GET /players/{name} is case-insensitive");
         var profileHtml = await profile.Content.ReadAsStringAsync();
         Check(
-            profileHtml.Contains("Zed Prime") && profileHtml.Contains("No matches recorded yet"),
+            profileHtml.Contains("Zed Prime") && profileHtml.Contains("No matches yet"),
             "profile page renders aggregates and empty match list"
         );
         Eq(HttpStatusCode.NotFound, (await http.GetAsync("/players/nobody-here")).StatusCode, "unknown player: 404");

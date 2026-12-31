@@ -397,7 +397,7 @@ public sealed class AdminModel(
         };
 
     public (string Label, string Css) Standing(MatchAdminRow m) =>
-        m.Ranked ? ("ranked", "text-accent")
+        m.Ranked ? ("ranked", "text-ok")
         : m.Counted ? ("counted", "text-text-2")
         : ("not counted", "text-text-dim");
 

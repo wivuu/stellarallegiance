@@ -32,14 +32,14 @@ public sealed record PublicServerRow(
     }
 
     // Listing state as ServerEntry.State reports it ("lobby" / "in-progress" / "ended"), mapped to
-    // the label + palette token the strip renders.
+    // the words and the colour of the dot beside them (a Tailwind bg-* class, app.css).
     public static (string Label, string Css) StateBadge(string? state) =>
         state switch
         {
-            "in-progress" => ("In progress", "text-ok"),
-            "lobby" => ("Lobby", "text-accent"),
-            "ended" => ("Ended", "text-text-dim"),
-            _ => ("Idle", "text-text-dim"),
+            "in-progress" => ("Match running", "bg-ok"),
+            "lobby" => ("In the lobby", "bg-text-dim"),
+            "ended" => ("Match over", "bg-line-hi"),
+            _ => ("Idle", "bg-line-hi"),
         };
 }
 

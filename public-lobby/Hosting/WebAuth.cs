@@ -164,7 +164,7 @@ static class WebHosting
 
     public static WebApplication UseLobbyWeb(this WebApplication app)
     {
-        app.UseStaticFiles();
+        app.UseLobbyStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
 

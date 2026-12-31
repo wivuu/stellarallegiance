@@ -20,7 +20,7 @@ namespace PublicLobby.Pages;
 // watching the page sees players join and matches start.
 public sealed class IndexModel(IGrainFactory grains, IServerRegistry registry) : PageModel
 {
-    public const int LadderTop = 10;
+    public const int LadderTop = 5;
 
     public LadderPage Ladder { get; private set; } = new([], 0, 1, LadderTop);
 
