@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // =====================================================================
-//  CommandSidebar.cs — the hangar's left column, on every page but Loadout
+//  CommandSidebar.cs — the hangar's left column, on every page
 //
 //  The map, with the picked base's sector pulsing, and the side's bases: where to launch from, and where to research. Below
 //  them the teammates' docked ships with turret stations to take.

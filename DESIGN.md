@@ -126,9 +126,10 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   line shared out between them, with a mark where a side has won).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
-- **Hangar** (`ShipLoadout`) — four pages on one frame, Q and E turn them. **Hangar:** the ships at the right (`ShipRow`, the
-  number keys pick), the picked one in the room with its statistics under it. **Loadout:** its slots left and right, and
-  along the bottom the picked slot with all that fits there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
+- **Hangar** (`ShipLoadout`) — three pages on one frame, Q and E turn them. **Hangar:** the ships to fly along the top
+  (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one in
+  the room with its statistics under it, its slots left and right, and along the bottom the picked slot with all that fits
+  there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
   lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
   mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". The statistics
   (`StatLine`) compare the part under the mouse with the one that is in. What a side can't have yet is left out, not
@@ -141,10 +142,10 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Pictures of parts** (`PartPicture`) — a still picture of a 3D model, photographed once and kept.
 - **Gunner strip** (`GunnerStrip`) — plain text at the top right that a crew gunner sees while riding a captain's turret
   station: whose ship, which turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery.
-- **Hangar backdrop** — on the Hangar and Loadout pages the 3D room (`LoadoutPreview`) fills the screen behind the bars
+- **Hangar backdrop** — on the Hangar page the 3D room (`LoadoutPreview`) fills the screen behind the bars
   and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
-  column clear, where the ship is; it finds that gap by itself. Text over the clear part uses `Text2` or
-  brighter. While the room
+  column clear, where the ship is; it finds that gap by itself, and so does the picture, which moves so that the
+  ship stands in it. Text over the clear part uses `Text2` or brighter. While the room
   loads, its place is dark (`Void`) and the rest of the screen already works; then it fades in. At a Shipyard
   or Drydock the ship is out in the yard, seen through an outside camera (`ShipyardView`): `CameraFeed` bends
   the picture's edges and adds a little grain, and the camera's name is in the gap's top right corner with a

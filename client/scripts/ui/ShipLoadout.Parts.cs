@@ -7,10 +7,10 @@ using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
-// ── THE LOADOUT PAGE ─────────────────────────────────────────────────────────
-// What the picked ship carries: guns, missiles and turret stations on the left, equipment and cargo on the right, the ship's
-// statistics under it, and along the bottom the picked slot with all that fits there. A part the side can't have yet is
-// left out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
+// ── THE LOADOUT ──────────────────────────────────────────────────────────────
+// What the picked ship carries, on the hangar page: guns, missiles and turret stations on the left, equipment and cargo on
+// the right, the ship's statistics under it, and along the bottom the picked slot with all that fits there. A part the side
+// can't have yet is left out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
 public partial class ShipLoadout
 {
     private const int StripHeight = 164;
@@ -789,7 +789,8 @@ public partial class ShipLoadout
     {
         EquipmentDef? cloak = null;
         if (
-            _page == Page.Loadout
+            _page == Page.Hangar
+            && !_crewMode
             && _picked == new Slot(SlotKind.Equipment, EquipmentDef.SlotCloak)
             && _classId is byte classId
             && _defs.TryGetShipDef(classId, out ShipClassDef def)
