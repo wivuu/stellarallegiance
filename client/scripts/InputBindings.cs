@@ -16,6 +16,7 @@ public static class InputBindings
     {
         Flight,
         Combat,
+        Inventory,
         Targeting,
         View,
         Team,
@@ -61,15 +62,28 @@ public static class InputBindings
         new("toggle_shield", "Carrier shield", Category.Combat, "Shield"),
         new("engage_autopilot", "Autopilot", Category.Combat, "Autopilot"),
         new("ripcord", "Ripcord, or cancel it", Category.Combat, "Ripcord"),
-        // InventoryPanel does these on keys of its own while it is open; keys set here work without it.
-        new("reload", "Reload from the hold", Category.Combat, "Reload"),
-        new("hold_next", "Next item in the hold", Category.Combat, "Next item"),
-        new("hold_drop", "Drop the picked item", Category.Combat, "Drop item"),
-        new("gun_1", "Gun 1 on or off", Category.Combat, "Gun 1"),
-        new("gun_2", "Gun 2 on or off", Category.Combat, "Gun 2"),
-        new("gun_3", "Gun 3 on or off", Category.Combat, "Gun 3"),
-        new("gun_4", "Gun 4 on or off", Category.Combat, "Gun 4"),
-        new("guns_all", "All guns on", Category.Combat, "All guns"),
+        // InventoryPanel. They work with it closed too.
+        new("reload", "Reload from the hold", Category.Inventory, "Reload"),
+        new("hold_next", "Next item in the hold", Category.Inventory, "Next item"),
+        new("hold_drop", "Drop the picked item", Category.Inventory, "Drop item"),
+        new("gun_1", "Gun 1 on or off", Category.Inventory, "Gun 1"),
+        new("gun_2", "Gun 2 on or off", Category.Inventory, "Gun 2"),
+        new("gun_3", "Gun 3 on or off", Category.Inventory, "Gun 3"),
+        new("gun_4", "Gun 4 on or off", Category.Inventory, "Gun 4"),
+        new("guns_all", "All guns on", Category.Inventory, "All guns"),
+        new("swap_gun_1", "Swap gun 1", Category.Inventory, "Swap gun 1"),
+        new("swap_gun_2", "Swap gun 2", Category.Inventory, "Swap gun 2"),
+        new("swap_gun_3", "Swap gun 3", Category.Inventory, "Swap gun 3"),
+        new("swap_gun_4", "Swap gun 4", Category.Inventory, "Swap gun 4"),
+        new("swap_missile", "Swap missiles", Category.Inventory, "Swap missiles"),
+        new("swap_chaff", "Swap chaff", Category.Inventory, "Swap chaff"),
+        new("swap_shield", "Swap shield", Category.Inventory, "Swap shield"),
+        new("swap_cloak", "Swap cloak", Category.Inventory, "Swap cloak"),
+        new("swap_booster", "Swap booster", Category.Inventory, "Swap booster"),
+        new("swap_mine", "Swap mines", Category.Inventory, "Swap mines"),
+        new("swap_probe", "Swap probes", Category.Inventory, "Swap probes"),
+        new("load_ammo", "Load an ammo pack", Category.Inventory, "Load ammo"),
+        new("load_fuel", "Load a fuel pod", Category.Inventory, "Load fuel"),
         // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
         new("cycle_target", "Next target", Category.Targeting, "Next"),
         new("target_nearest", "Nearest instead (hold)", Category.Targeting, "Nearest"),
@@ -93,6 +107,7 @@ public static class InputBindings
         new("target_clear", "Clear target", Category.Targeting, "Clear"),
         new("cycle_labels", "Labels: all, normal, target, none", Category.Targeting, "Labels"),
         new("toggle_view", "Cockpit or outside", Category.View, "View"),
+        new("toggle_mouse", "Mouse steers, or is free", Category.View, "Mouse"),
         new("look_left", "Look left (hold)", Category.View, "Look left"),
         new("look_right", "Look right (hold)", Category.View, "Look right"),
         new("look_back", "Look back (hold)", Category.View, "Look back"),
@@ -104,6 +119,8 @@ public static class InputBindings
         new("scope_zoom_in", "Scope, zoom in", Category.View, "Zoom in"),
         new("scope_zoom_out", "Scope, zoom out", Category.View, "Zoom out"),
         new("quick_chat", "Quick chat menu", Category.Team, "Quick chat"),
+        new("chat_up", "Older chat", Category.Team, "Older chat"),
+        new("chat_down", "Newer chat", Category.Team, "Newer chat"),
         new("accept_order", "Accept an order", Category.Team, "Accept"),
         new("drop_order", "Decline an order, or drop it", Category.Team, "Decline"),
         new("vote_yes", "Vote yes", Category.Team, "Vote yes"),
@@ -117,41 +134,89 @@ public static class InputBindings
         new("screen_inventory", "Inventory in flight", Category.Screens, "Inventory"),
     };
 
-    // What can't be changed: the keys of the menus, and the mouse in flight.
+    // What can't be changed: the keys of the menus. (Nor can the left mouse button in flight, which fires.)
     public static readonly (Key Key, string Display, string Short)[] Fixed =
     [
         (Key.Escape, "Free the mouse, then the menu", "Menu"),
         (Key.Enter, "Talk", "Talk"),
     ];
 
-    // ---- Lent keys -----------------------------------------------------------
+    // ---- Keys that don't count right now --------------------------------------
 
-    // The actions that gave up a key for now, with everything they are bound to.
-    private static readonly Dictionary<string, List<InputEvent>> _lent = new();
+    private const KeyModifierMask Modifiers = KeyModifierMask.MaskCtrl | KeyModifierMask.MaskShift | KeyModifierMask.MaskAlt;
+
+    // Everything each action is bound to. Of it the InputMap gets what counts at the moment: nothing on a lent key, and
+    // no R while Ctrl is down and Ctrl+R does something else (Godot would do both).
+    private static readonly Dictionary<string, List<InputEvent>> Bound = [];
+    private static readonly HashSet<(Key Key, KeyModifierMask With)> Chords = [];
+    private static IReadOnlySet<Key> _lent = new HashSet<Key>();
+    private static KeyModifierMask _held;
 
     // Take these keys away from whatever they do, until TakeBack. The bindings shown and saved don't change.
     public static void Lend(IReadOnlySet<Key> keys)
     {
         EnsureInit();
-        TakeBack();
-        foreach (Action a in All)
+        _lent = keys;
+        Refresh();
+    }
+
+    public static void TakeBack() => Lend(new HashSet<Key>());
+
+    // Which of Ctrl, Shift and Alt are down now (ModifierKeys).
+    public static void Hold(KeyModifierMask held)
+    {
+        if (held == _held)
+            return;
+        _held = held;
+        Refresh();
+    }
+
+    private static void Refresh()
+    {
+        Chords.Clear();
+        foreach (var events in Bound.Values)
+        foreach (var e in events)
+            if (e is InputEventKey key && With(key) != 0)
+                Chords.Add((key.PhysicalKeycode, With(key)));
+        foreach (var (action, events) in Bound)
         {
-            var events = CurrentEvents(a.Id);
-            var left = events.FindAll(e => e is not InputEventKey k || !keys.Contains(k.PhysicalKeycode));
-            if (left.Count == events.Count)
-                continue;
-            if (Input.IsActionPressed(a.Id))
-                Input.ActionRelease(a.Id); // its key going up won't be seen
-            RegisterEvents(a.Id, left);
-            _lent[a.Id] = events;
+            var now = events.FindAll(Counts);
+            var then = InputMap.ActionGetEvents(action);
+            if (now.Count == then.Count && now.TrueForAll(then.Contains))
+                continue; // untouched, or a key held down for it would be let go
+            if (Input.IsActionPressed(action))
+                Input.ActionRelease(action); // its key going up won't be seen
+            InputMap.ActionEraseEvents(action);
+            foreach (InputEvent e in now)
+                InputMap.ActionAddEvent(action, e);
+        }
+
+        static bool Counts(InputEvent e)
+        {
+            if (e is not InputEventKey key)
+                return true;
+            if (_lent.Contains(key.PhysicalKeycode))
+                return false;
+            var own = With(key);
+            foreach (var (other, with) in Chords)
+                if (other == key.PhysicalKeycode && with != own && (with & own) == own && (with & _held) == with)
+                    return false;
+            return true;
         }
     }
 
-    public static void TakeBack()
-    {
-        foreach (var (action, events) in new Dictionary<string, List<InputEvent>>(_lent))
-            RegisterEvents(action, events);
-    }
+    private static KeyModifierMask With(InputEventKey key) => key.GetModifiersMask() & Modifiers;
+
+    public static InputEventKey KeyWith(KeyModifierMask with, Key key) =>
+        new()
+        {
+            PhysicalKeycode = key,
+            CtrlPressed = (with & KeyModifierMask.MaskCtrl) != 0,
+            ShiftPressed = (with & KeyModifierMask.MaskShift) != 0,
+            AltPressed = (with & KeyModifierMask.MaskAlt) != 0,
+        };
+
+    public static bool IsChord(InputEvent e) => e is InputEventKey key && With(key) != 0;
 
     private static Dictionary<string, List<InputEvent>>? _defaults;
     private static bool _initialized;
@@ -161,7 +226,11 @@ public static class InputBindings
     // Register the actions + apply persisted overrides. Called at boot (SfxManager._Ready) before
     // any frame reads input; also self-heals via EnsureInit so the settings dialog works in the
     // --ui-showcase boot where SfxManager isn't in the scene.
-    public static void Apply() => EnsureInit();
+    public static void Apply(Node parent)
+    {
+        EnsureInit();
+        parent.AddChild(new ModifierKeys { Name = "ModifierKeys" });
+    }
 
     private static void EnsureInit()
     {
@@ -183,7 +252,8 @@ public static class InputBindings
             if (UserPrefs.Binding(layout, a.Id) is { } own)
                 taken.UnionWith(own);
         foreach (Action a in All)
-            RegisterEvents(a.Id, LoadOrDefault(a.Id));
+            SetEvents(a.Id, LoadOrDefault(a.Id));
+        Refresh();
 
         List<InputEvent> LoadOrDefault(string action)
         {
@@ -208,13 +278,7 @@ public static class InputBindings
     public static List<InputEvent> CurrentEvents(string action)
     {
         EnsureInit();
-        if (_lent.TryGetValue(action, out var lent))
-            return [.. lent];
-        var list = new List<InputEvent>();
-        if (InputMap.HasAction(action))
-            foreach (InputEvent e in InputMap.ActionGetEvents(action))
-                list.Add(e);
-        return list;
+        return Bound.TryGetValue(action, out var events) ? [.. events] : [];
     }
 
     // Short human label for the UI, e.g. "W", "Space", "Left mouse", "Pad A".
@@ -264,7 +328,7 @@ public static class InputBindings
             var evs = CurrentEvents(a.Id);
             if (evs.RemoveAll(e => Encode(e) == enc) > 0)
             {
-                RegisterEvents(a.Id, evs);
+                SetEvents(a.Id, evs);
                 Persist(a.Id, evs);
                 conflict = a.Id;
             }
@@ -273,7 +337,8 @@ public static class InputBindings
         var cur = CurrentEvents(action);
         cur.RemoveAll(e => DeviceClass(e) == cls);
         cur.Add(ev);
-        RegisterEvents(action, cur);
+        SetEvents(action, cur);
+        Refresh();
         Persist(action, cur);
         return conflict;
     }
@@ -326,9 +391,11 @@ public static class InputBindings
     {
         switch (e)
         {
-            case InputEventKey { Pressed: true, Echo: false } k:
+            case InputEventKey { Echo: false } k:
                 Key pk = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-                return pk == Key.None ? null : new InputEventKey { PhysicalKeycode = pk };
+                // Ctrl, Shift and Alt may be the start of a combination: alone they count when they go up.
+                bool modifier = pk is Key.Ctrl or Key.Shift or Key.Alt;
+                return pk == Key.None || k.Pressed == modifier ? null : KeyWith(modifier ? 0 : With(k), pk);
             case InputEventMouseButton { Pressed: true } m
                 when m.ButtonIndex
                     is not (MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight):
@@ -344,15 +411,12 @@ public static class InputBindings
 
     // ---- Internals -----------------------------------------------------------
 
-    private static void RegisterEvents(string action, List<InputEvent> events)
+    private static void SetEvents(string action, List<InputEvent> events)
     {
         KeyNames.Remove(action);
-        _lent.Remove(action);
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action, UserPrefs.PadDeadzone); // keys and buttons ignore it
-        InputMap.ActionEraseEvents(action);
-        foreach (InputEvent e in events)
-            InputMap.ActionAddEvent(action, e);
+        Bound[action] = events;
     }
 
     // Persist an action's events as a change to the chosen layout, or drop the row when they are the layout's own.
@@ -412,6 +476,7 @@ public static class InputBindings
     private static string? Encode(InputEvent e) =>
         e switch
         {
+            InputEventKey k when With(k) != 0 => $"k:{(int)k.PhysicalKeycode}:{(long)With(k)}",
             InputEventKey k => $"k:{(int)(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode)}",
             InputEventMouseButton m => $"m:{(int)m.ButtonIndex}",
             InputEventJoypadButton jb => $"jb:{(int)jb.ButtonIndex}",
@@ -425,7 +490,7 @@ public static class InputBindings
         switch (p[0])
         {
             case "k":
-                return new InputEventKey { PhysicalKeycode = (Key)int.Parse(p[1]) };
+                return KeyWith(p.Length > 2 ? (KeyModifierMask)long.Parse(p[2]) : 0, (Key)int.Parse(p[1]));
             case "m":
                 return new InputEventMouseButton { ButtonIndex = (MouseButton)int.Parse(p[1]) };
             case "jb":
@@ -460,7 +525,19 @@ public static class InputBindings
                     Key.Pagedown => "Page Down",
                     _ => OS.GetKeycodeString(pk),
                 };
-                return string.IsNullOrEmpty(s) ? null : s;
+                if (string.IsNullOrEmpty(s))
+                    return null;
+                foreach (
+                    var (mask, key) in new[]
+                    {
+                        (KeyModifierMask.MaskAlt, Key.Alt),
+                        (KeyModifierMask.MaskShift, Key.Shift),
+                        (KeyModifierMask.MaskCtrl, Key.Ctrl),
+                    }
+                )
+                    if ((With(k) & mask) != 0)
+                        s = $"{OS.GetKeycodeString(key)}+{s}";
+                return s;
             case InputEventMouseButton m:
                 return m.ButtonIndex switch
                 {

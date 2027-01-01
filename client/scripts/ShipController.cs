@@ -1403,6 +1403,14 @@ public partial class ShipController : Node
                 GetViewport().SetInputAsHandled();
             }
         }
+        else if (@event.IsActionPressed(InputNames.ToggleMouse))
+        {
+            if (Input.MouseMode == Input.MouseModeEnum.Captured)
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            else
+                RecaptureCursor();
+            GetViewport().SetInputAsHandled();
+        }
         else if (
             @event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }
             && Input.MouseMode != Input.MouseModeEnum.Captured
@@ -1504,10 +1512,9 @@ public partial class ShipController : Node
             ),
             Roll = roll,
             Firing = InputGate.Pressed(InputNames.FirePrimary) || (look && Input.IsMouseButtonPressed(MouseButton.Left)),
-            // Secondary (missile) fire: the fire_secondary action, or RMB while mouse-look owns the
-            // cursor — the same capture gate the LMB primary uses so a right-click on a menu never
-            // launches. The lock target is whatever TargetMarkers has focused (0 = none).
-            Firing2 = InputGate.Pressed(InputNames.FireSecondary) || (look && Input.IsMouseButtonPressed(MouseButton.Right)),
+            // Secondary (missile) fire. InputGate ignores a mouse button while the cursor is free, so a
+            // click on a menu never launches. The lock target is whatever TargetMarkers has focused (0 = none).
+            Firing2 = InputGate.Pressed(InputNames.FireSecondary),
             // Dispensers: chaff / mine field / recon probe. Held-input replay re-fires the flag, so
             // the SERVER's cadence gate is the debounce — we do NOT client-edge-detect (that would
             // desync from the authoritative cadence).

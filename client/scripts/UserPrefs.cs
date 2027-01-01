@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 // Local, persistent player preferences — the project's first use of user:// storage. Backed by a
@@ -807,8 +808,12 @@ public static class UserPrefs
     // made some stays with what they know.
     public static void SettleKeyLayout()
     {
-        if (!Cfg.HasSectionKey(InputSection, KeyLayoutKey) && Cfg.HasSection(ChangesTo(KeyLayout.Stellar)))
-            SetKeyLayout(KeyLayout.Stellar);
+        if (Cfg.HasSectionKey(InputSection, KeyLayoutKey) || !Cfg.HasSection(ChangesTo(KeyLayout.Stellar)))
+            return;
+        SetKeyLayout(KeyLayout.Stellar);
+        // The right mouse button fired missiles whatever key they had.
+        if (Binding(KeyLayout.Stellar, "fire_secondary") is { } missile && !missile.Any(e => e.StartsWith("m:")))
+            SetBinding(KeyLayout.Stellar, "fire_secondary", [.. missile, $"m:{(int)MouseButton.Right}"]);
     }
 
     private static string ChangesTo(KeyLayout layout) => layout == KeyLayout.Stellar ? "bindings" : "bindings_original";

@@ -434,24 +434,24 @@ public partial class TargetMarkers : Control
         if (!InputGate.TargetInputFree || !InputGate.DigitsFree)
             return;
         ulong current = _focused ?? 0;
-        if (Input.IsActionJustPressed(InputNames.TargetClear))
+        if (InputGate.JustPressed(InputNames.TargetClear))
             SetFocus(0);
-        else if (Input.IsActionJustPressed(InputNames.TargetOrder))
+        else if (InputGate.JustPressed(InputNames.TargetOrder))
             TargetMyOrder(enemies, bases);
-        else if (Input.IsActionJustPressed(InputNames.TargetAttacker))
+        else if (InputGate.JustPressed(InputNames.TargetAttacker))
         {
             GatherContacts(shooter, enemies, bases);
             var seen = _net.Awareness;
             Take(TargetPicker.Attacker(_contacts, seen.WorstAttacker, seen.NextAttacker, current));
         }
-        else if (Input.IsActionJustPressed(InputNames.TargetReticle))
+        else if (InputGate.JustPressed(InputNames.TargetReticle))
         {
             GatherContacts(shooter, enemies, bases);
             Take(TargetPicker.UnderReticle(_contacts));
         }
         else
             foreach (var (action, family) in FamilyKeys)
-                if (Input.IsActionJustPressed(action))
+                if (InputGate.JustPressed(action))
                 {
                     GatherContacts(shooter, enemies, bases);
                     var step =

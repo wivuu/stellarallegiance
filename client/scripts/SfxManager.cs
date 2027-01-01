@@ -218,7 +218,7 @@ public partial class SfxManager : Node
 
         // Register the rebindable InputMap actions (defaults + saved overrides) before the first
         // frame reads input. This _Ready runs during the boot _Ready pass, ahead of any _Process.
-        InputBindings.Apply();
+        InputBindings.Apply(this);
 
         for (int i = 0; i < Pool3DSize; i++)
         {

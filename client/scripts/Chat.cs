@@ -42,6 +42,7 @@ public partial class Chat : Control
     private (int Lines, int TextSize) _shown; // what the settings ask for, as far as it fits this screen
     private byte _channel = ChatScope.Team; // who hears us: as last picked with Tab, the team in a new match
     private MatchPhase _phase;
+    private int _back; // how many messages the log is scrolled back
     private string? _completed; // the line as Tab left it
     private double _sinceLastMsg = double.MaxValue / 2;
     private Input.MouseModeEnum _savedMouseMode = Input.MouseModeEnum.Visible;
@@ -131,6 +132,8 @@ public partial class Chat : Control
         _messages.Add((line, time, system));
         if (_messages.Count > Backlog)
             _messages.RemoveRange(0, _messages.Count - Backlog);
+        if (_back > 0)
+            _back++; // what is being read stays where it is
         _sinceLastMsg = 0;
         _log.Modulate = new Color(1f, 1f, 1f, 1f);
         Render();
@@ -167,6 +170,18 @@ public partial class Chat : Control
             OpenInput();
             GetViewport().SetInputAsHandled();
         }
+        else if (@event.IsActionPressed(InputNames.ChatUp, allowEcho: true))
+            Scroll(_shown.Lines);
+        else if (@event.IsActionPressed(InputNames.ChatDown, allowEcho: true))
+            Scroll(-_shown.Lines);
+    }
+
+    private void Scroll(int messages)
+    {
+        _back += messages;
+        _sinceLastMsg = 0;
+        Render();
+        GetViewport().SetInputAsHandled();
     }
 
     public override void _Input(InputEvent @event)
@@ -343,6 +358,11 @@ public partial class Chat : Control
         {
             float t = (float)Math.Clamp((_sinceLastMsg - fade) / FadeDur, 0.0, 1.0);
             target = Mathf.Lerp(1f, MinAlpha, t);
+            if (t >= 1f && _back > 0)
+            {
+                _back = 0;
+                Render();
+            }
         }
 
         Color m = _log.Modulate;
@@ -352,9 +372,10 @@ public partial class Chat : Control
 
     private void Render()
     {
-        int start = Math.Max(0, _messages.Count - _shown.Lines);
+        _back = Math.Clamp(_back, 0, Math.Max(0, _messages.Count - _shown.Lines));
+        int end = _messages.Count - _back;
         var sb = new StringBuilder();
-        for (int i = start; i < _messages.Count; i++)
+        for (int i = Math.Max(0, end - _shown.Lines); i < end; i++)
             sb.Append(ChatFormat.ToBbcode(_messages[i].Line, _messages[i].Time, _messages[i].System)).Append('\n');
         _log.Text = sb.ToString();
     }

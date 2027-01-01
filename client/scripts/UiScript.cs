@@ -10,6 +10,7 @@ using Godot;
 //   click <x> <y>         rclick <x> <y>     hover <x> <y>      in canvas pixels
 //   scroll <notches>      the wheel, down for more than 0, where the mouse was last
 //   key <name>            type <text>        a Godot key name, like Enter, Escape, F5, Q, Ctrl+1; text goes to the focused field
+//   button <name>         a mouse button in flight: Right, Middle
 //   shot <path>           print <text>       a picture; a line on stdout
 //   quit
 // A step that can't be done says "UI_DO_FAILED" on stdout and the script goes on.
@@ -20,6 +21,8 @@ public sealed partial class UiScript : Node
     private readonly Queue<string> _steps = new();
     private double _wait = 1; // the first screen has to come up
     private Vector2 _mouse;
+    private MouseButton _button;
+    private Key _with; // Ctrl, Shift or Alt, held with it
     private Key _held; // until the next step, as some keys are read by polling
 
     public static void StartIfRequested(Node parent)
@@ -46,7 +49,12 @@ public sealed partial class UiScript : Node
             return;
         if (_held != Key.None)
             Input.ParseInputEvent(KeyEvent(_held, 0, false));
-        _held = Key.None;
+        if (_with != Key.None)
+            Input.ParseInputEvent(KeyEvent(_with, 0, false));
+        _held = _with = Key.None;
+        if (_button != MouseButton.None)
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = _button, Pressed = false });
+        _button = MouseButton.None;
         _wait = 0.15; // a few frames for the screen to answer
         int space = step.IndexOf(' ');
         string verb = space < 0 ? step : step[..space],
@@ -75,6 +83,10 @@ public sealed partial class UiScript : Node
             case "rclick":
                 Click(Point(rest), MouseButton.Right);
                 return true;
+            case "button": // in flight: held until the next step, as it is read by polling
+                _button = Enum.Parse<MouseButton>(rest);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = _button, Pressed = true });
+                return true;
             case "hover":
                 Move(Point(rest));
                 return true;
@@ -84,13 +96,20 @@ public sealed partial class UiScript : Node
                     Click(_mouse, notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp);
                 return true;
             case "key":
-                bool ctrl = rest.StartsWith("Ctrl+");
-                var key = OS.FindKeycodeFromString(ctrl ? rest[5..] : rest);
+                string[] keys = rest.Split('+');
+                var key = OS.FindKeycodeFromString(keys[^1]);
                 if (key == Key.None)
                     return false;
                 _held = key;
+                _with = keys.Length > 1 ? OS.FindKeycodeFromString(keys[0]) : Key.None;
+                if (_with != Key.None)
+                    Input.ParseInputEvent(KeyEvent(_with, 0, true));
                 var down = KeyEvent(key, 0, true);
-                down.CtrlPressed = ctrl;
+                (down.CtrlPressed, down.ShiftPressed, down.AltPressed) = (
+                    _with == Key.Ctrl,
+                    _with == Key.Shift,
+                    _with == Key.Alt
+                );
                 Input.ParseInputEvent(down);
                 return true;
             case "type":

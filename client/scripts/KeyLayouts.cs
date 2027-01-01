@@ -27,14 +27,16 @@ public static class KeyLayouts
             list.Add(e);
         }
         void K(string a, Key k) => Add(a, new InputEventKey { PhysicalKeycode = k });
+        void Ctrl(string a, Key k) => Add(a, InputBindings.KeyWith(KeyModifierMask.MaskCtrl, k));
+        void Alt(string a, Key k) => Add(a, InputBindings.KeyWith(KeyModifierMask.MaskAlt, k));
+        void Mouse(string a, MouseButton b) => Add(a, new InputEventMouseButton { ButtonIndex = b });
         void Pad(string a, JoyButton b) => Add(a, new InputEventJoypadButton { ButtonIndex = b });
         void Ax(string a, JoyAxis ax, float sign) => Add(a, new InputEventJoypadMotion { Axis = ax, AxisValue = sign });
 
-        // Keyboard and mouse follow Allegiance's own default map (artwork-full/defaultinputmap.mdl). Look there before
-        // giving something new a key. Its Shift and Ctrl on a target key are our two held keys. What it has no key for
-        // sits on a free one: the probe on 3, our target cycle on 1, a carrier's shield on F2, the cameras. We have no
-        // chords, so ripcord is plain R, not Ctrl+R. In flight the left mouse button always fires and the right one
-        // launches missiles (ShipController), so neither needs a key.
+        // Keyboard and mouse are Allegiance's own default map (artwork-full/defaultinputmap.mdl). Look there before giving
+        // something new a key. Its Shift and Ctrl on a target key are our two held keys. What it has no key for sits on a
+        // free one, or on Alt and a letter. Its mine key also drops the probe, which has a bay of its own here. In flight
+        // the left mouse button always fires (ShipController), so that needs no key.
 
         // Flight. The gamepad gets a conventional starter mapping.
         K("thrust_forward", Key.Tab);
@@ -62,9 +64,9 @@ public static class KeyLayouts
 
         // The held throttle and its companions. No pad defaults: every button is taken.
         K("throttle_up", Key.Equal);
-        Add("throttle_up", new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp });
+        Mouse("throttle_up", MouseButton.WheelUp);
         K("throttle_down", Key.Minus);
-        Add("throttle_down", new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown });
+        Mouse("throttle_down", MouseButton.WheelDown);
         K("throttle_zero", Key.Backspace);
         K("throttle_full", Key.Backslash);
         K("match_speed", Key.M);
@@ -73,6 +75,7 @@ public static class KeyLayouts
 
         // Combat.
         Pad("fire_primary", JoyButton.RightShoulder);
+        Mouse("fire_secondary", MouseButton.Middle);
         Pad("fire_secondary", JoyButton.LeftShoulder);
         K("afterburner", Key.Space);
         Pad("afterburner", JoyButton.A);
@@ -80,23 +83,44 @@ public static class KeyLayouts
         Pad("drop_chaff", JoyButton.B);
         K("drop_mine", Key.C);
         Pad("drop_mine", JoyButton.X);
-        K("drop_probe", Key.Key3);
+        K("drop_probe", Key.Key6);
         Pad("drop_probe", JoyButton.Y);
         // Cloak: a TOGGLE (ShipController latches it and sends the level every tick).
         K("toggle_cloak", Key.G);
         Pad("toggle_cloak", JoyButton.LeftStick);
         // A carrier's shield closes its bay. No pad default: every button is taken.
-        K("toggle_shield", Key.F2);
+        Alt("toggle_shield", Key.G);
+        // The inventory in flight.
+        K("reload", Key.R);
+        K("hold_next", Key.Comma);
+        Ctrl("hold_drop", Key.Comma);
+        K("gun_1", Key.Key1);
+        K("gun_2", Key.Key2);
+        K("gun_3", Key.Key3);
+        K("gun_4", Key.Key4);
+        Ctrl("swap_gun_1", Key.Key1);
+        Ctrl("swap_gun_2", Key.Key2);
+        Ctrl("swap_gun_3", Key.Key3);
+        Ctrl("swap_gun_4", Key.Key4);
+        Ctrl("swap_missile", Key.Key5);
+        Ctrl("swap_chaff", Key.Key6);
+        Ctrl("swap_shield", Key.Key7);
+        Ctrl("swap_cloak", Key.Key8);
+        Ctrl("swap_booster", Key.Key9);
+        Ctrl("swap_mine", Key.Key0);
+        Ctrl("swap_probe", Key.Minus); // these three carry on along the row
+        Ctrl("load_ammo", Key.Equal);
+        Ctrl("load_fuel", Key.Backslash);
         // Targeting. Friendly fighters and constructors have no key.
-        K("cycle_target", Key.Key1);
+        Alt("cycle_target", Key.A);
         Pad("cycle_target", JoyButton.RightStick);
         K("target_nearest", Key.Shift);
         K("target_previous", Key.Ctrl);
         K("target_enemy", Key.F);
-        K("target_enemy_fighter", Key.Comma);
+        Alt("target_enemy_fighter", Key.F);
         K("target_enemy_bomber", Key.O);
         K("target_enemy_miner", Key.I);
-        K("target_enemy_constructor", Key.Key4);
+        Alt("target_enemy_constructor", Key.I);
         K("target_enemy_base", Key.U);
         K("target_friendly", Key.T);
         K("target_friendly_bomber", Key.K);
@@ -104,20 +128,21 @@ public static class KeyLayouts
         K("target_friendly_pod", Key.J);
         K("target_friendly_base", Key.B);
         K("target_attacker", Key.Key5);
-        K("target_reticle", Key.Key6);
+        Mouse("target_reticle", MouseButton.Right);
         K("target_order", Key.Key7);
-        K("target_clear", Key.Key2);
+        Alt("target_clear", Key.T);
         K("cycle_labels", Key.Period);
         // Autopilot toggle: D-pad Down on the pad (D-pad Up is Toggle View, the
         // other D-pad directions strafe, so Down is the one unused D-pad button).
         K("engage_autopilot", Key.P);
         Pad("engage_autopilot", JoyButton.DpadDown);
-        // Ripcord: R jumps to the nearest receiver, R again cancels. No pad default: every button is taken.
-        K("ripcord", Key.R);
+        // Ripcord: jumps to the nearest receiver, and again cancels. No pad default: every button is taken.
+        Ctrl("ripcord", Key.R);
 
         // View (scope zoom stays keyboard-only by default — a niche control).
-        K("toggle_view", Key.V);
+        K("toggle_view", Key.F2);
         Pad("toggle_view", JoyButton.DpadUp);
+        K("toggle_mouse", Key.V);
         K("look_left", Key.Key8);
         K("look_left", Key.Kp4);
         K("look_back", Key.Key9);
@@ -132,6 +157,8 @@ public static class KeyLayouts
 
         // The team. The prompts for an order and a vote name their keys on the HUD (AnswerPrompt): the first one here.
         K("quick_chat", Key.Quoteleft);
+        K("chat_up", Key.Pageup);
+        K("chat_down", Key.Pagedown);
         K("accept_order", Key.Bracketleft);
         K("accept_order", Key.Insert);
         K("drop_order", Key.Bracketright);
@@ -139,12 +166,11 @@ public static class KeyLayouts
         K("vote_yes", Key.Y);
         K("vote_no", Key.N);
 
-        // Screens: on Allegiance's keys. Its F4 is the hangar in a base and the inventory in flight. Its keys for single
-        // guns (1 to 4) and the next hold item (comma) are taken by ours here; the inventory has them while it is open.
+        // Screens: on Allegiance's keys. Its F4 is the hangar in a base and the inventory in flight.
         K("screen_keys", Key.F1);
         K("screen_map", Key.F3);
         K("screen_inventory", Key.F4);
-        K("screen_hangar", Key.Home); // to look around in flight: docked, it opens by itself
+        Alt("screen_hangar", Key.H); // to look around in flight: docked, it opens by itself
         K("screen_investment", Key.F5);
         K("screen_team", Key.F6);
         K("screen_game", Key.Slash);
@@ -178,7 +204,32 @@ public static class KeyLayouts
             ["toggle_cloak"] = [Key.K],
             ["toggle_shield"] = [Key.P],
             ["engage_autopilot"] = [Key.T],
+            ["ripcord"] = [Key.R],
+            ["reload"] = [], // the open inventory has keys for all of this
+            ["hold_next"] = [],
+            ["hold_drop"] = [],
+            ["gun_1"] = [],
+            ["gun_2"] = [],
+            ["gun_3"] = [],
+            ["gun_4"] = [],
+            ["swap_gun_1"] = [],
+            ["swap_gun_2"] = [],
+            ["swap_gun_3"] = [],
+            ["swap_gun_4"] = [],
+            ["swap_missile"] = [],
+            ["swap_chaff"] = [],
+            ["swap_shield"] = [],
+            ["swap_cloak"] = [],
+            ["swap_booster"] = [],
+            ["swap_mine"] = [],
+            ["swap_probe"] = [],
+            ["load_ammo"] = [],
+            ["load_fuel"] = [],
             ["cycle_target"] = [Key.Tab],
+            ["target_enemy_fighter"] = [Key.Comma],
+            ["target_enemy_constructor"] = [Key.Key4],
+            ["target_reticle"] = [Key.Key6],
+            ["target_clear"] = [Key.Key2],
             ["target_nearest"] = [Key.Key3],
             ["target_enemy"] = [Key.N],
             ["target_friendly"] = [Key.Y],
@@ -186,9 +237,12 @@ public static class KeyLayouts
             ["target_friendly_base"] = [Key.Period],
             ["cycle_labels"] = [Key.F2],
             ["view_target"] = [Key.Key1],
+            ["toggle_view"] = [Key.V],
+            ["toggle_mouse"] = [],
+            ["chat_up"] = [],
+            ["chat_down"] = [],
             ["scope_zoom_in"] = [Key.Equal, Key.KpAdd],
             ["scope_zoom_out"] = [Key.Minus, Key.KpSubtract],
-            ["screen_hangar"] = [Key.Insert],
             ["accept_order"] = [Key.Pageup],
             ["drop_order"] = [Key.Pagedown, Key.Delete],
             ["vote_yes"] = [Key.Home],
@@ -203,6 +257,7 @@ public static class KeyLayouts
             for (int i = 0; i < own.Length; i++)
                 events.Insert(i, new InputEventKey { PhysicalKeycode = own[i] });
         }
+        d["fire_secondary"].Insert(1, new InputEventMouseButton { ButtonIndex = MouseButton.Right });
         return d;
     }
 }

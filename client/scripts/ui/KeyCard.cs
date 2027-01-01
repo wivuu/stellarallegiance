@@ -153,15 +153,24 @@ public sealed partial class KeyCard : SidePanel
             _uses[key] = (brief, DesignTokens.TextDim);
         var mouse = new List<(string Name, string Use)>();
         var pad = new List<(string Name, string Use)>();
+        var chords = new List<(string Name, string Use)>();
+        // With a list of its own for the combinations there is only room for the short names.
+        bool tight = InputBindings.All.Sum(a => InputBindings.CurrentEvents(a.Id).Count(InputBindings.IsChord)) > 4;
         foreach (var action in InputBindings.All)
         foreach (InputEvent e in InputBindings.CurrentEvents(action.Id))
         {
-            if (e is InputEventKey key && Rows.Any(r => r.Any(k => k.Key == key.PhysicalKeycode)))
+            if (InputBindings.IsChord(e))
+                chords.Add((InputBindings.Label(e) ?? "", tight ? action.Short : action.Display));
+            else if (e is InputEventKey key && Rows.Any(r => r.Any(k => k.Key == key.PhysicalKeycode)))
                 _uses[key.PhysicalKeycode] = (action.Short, Mark(action.Cat));
             else if (InputBindings.Label(e) is { } name)
-                (e is InputEventJoypadButton or InputEventJoypadMotion ? pad : mouse).Add((name, action.Display));
+            {
+                if (e is InputEventJoypadButton or InputEventJoypadMotion)
+                    pad.Add((name, tight ? action.Short : action.Display));
+                else
+                    mouse.Add((name, action.Display));
+            }
         }
-        mouse.Insert(0, ("Right mouse", "Fire missile"));
         mouse.Insert(0, ("Left mouse", "Fire guns"));
         mouse.Insert(0, ("Move", "Turn the ship"));
 
@@ -187,7 +196,11 @@ public sealed partial class KeyCard : SidePanel
                 1
             )
         );
-        lists.AddChild(List("Gamepad", pad, 3));
+        if (tight)
+            lists.AddChild(List("Two keys", chords, 2));
+        else
+            mouse.AddRange(chords);
+        lists.AddChild(List("Gamepad", pad, tight ? 2 : 3));
         Body.AddChild(lists);
     }
 
@@ -217,7 +230,7 @@ public sealed partial class KeyCard : SidePanel
         category switch
         {
             InputBindings.Category.Flight => DesignTokens.TextHi,
-            InputBindings.Category.Combat => DesignTokens.Danger,
+            InputBindings.Category.Combat or InputBindings.Category.Inventory => DesignTokens.Danger,
             InputBindings.Category.Targeting => DesignTokens.Warn,
             InputBindings.Category.View => DesignTokens.GaugeShield,
             InputBindings.Category.Team => DesignTokens.Ok,

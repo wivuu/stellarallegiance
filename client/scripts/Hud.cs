@@ -802,17 +802,11 @@ public partial class Hud : CanvasLayer
         WeaponDef? missileMount = flying && !ship!.IsPod ? _defs.MissileMount((byte)ship.Class, ship.LoadoutIds) : null;
 
         // Empty-rack click: a "no rounds" blip on the pressed edge of the secondary-fire keys when
-        // the launcher is dry. Mirrors ShipController's Firing2 gate (F, or RMB while the cursor is
-        // captured) and stays silent while chat/menus own the keyboard so typing F never blips.
+        // the launcher is dry. Mirrors ShipController's Firing2 gate and stays silent while chat/menus own the keyboard so typing F never blips.
         if (_emptyClickCd > 0)
             _emptyClickCd -= delta;
         bool inputFree = InputGate.FlightInputFree;
-        bool firing2 =
-            inputFree
-            && (
-                InputGate.Pressed(InputNames.FireSecondary)
-                || (Input.MouseMode == Input.MouseModeEnum.Captured && Input.IsMouseButtonPressed(MouseButton.Right))
-            );
+        bool firing2 = inputFree && InputGate.Pressed(InputNames.FireSecondary);
         // One rising-edge blip rule for every consumable key. `pressed` is this frame's key state,
         // `dry` says the press will be swallowed, and `slot` indexes the held-state shadow — the
         // dispensers (C chaff / B mine / G probe) differ from the rack only in those three, and an

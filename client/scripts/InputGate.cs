@@ -16,7 +16,27 @@ public static class InputGate
     public static bool DigitsFree => !QuickChat.Active;
 
     // The ship's polled keys: one that the quick chat menu has right now does nothing here, whatever it is bound to.
-    public static bool Pressed(StringName action) => Input.IsActionPressed(action) && !MenuHas(action);
+    public static bool Pressed(StringName action) =>
+        Input.IsActionPressed(action) && !MenuHas(action) && !(CursorFree && Clicks(action, now: true));
+
+    // For a key that acts once. A click may be over within the frame.
+    public static bool JustPressed(StringName action) =>
+        Input.IsActionJustPressed(action) && !(CursorFree && Clicks(action, now: false));
+
+    // Then a mouse button belongs to what is under the cursor, whatever it is bound to.
+    private static bool CursorFree => Input.MouseMode != Input.MouseModeEnum.Captured;
+
+    // Whether it is a mouse button that does it: one that is down `now`, or else one where no key of it is down.
+    private static bool Clicks(StringName action, bool now)
+    {
+        bool clicks = false;
+        foreach (var bound in InputMap.ActionGetEvents(action))
+            if (bound is InputEventMouseButton button)
+                clicks |= !now || Input.IsMouseButtonPressed(button.ButtonIndex);
+            else if (!now && bound is InputEventKey key && Input.IsPhysicalKeyPressed(key.PhysicalKeycode))
+                return false;
+        return clicks;
+    }
 
     public static float Axis(StringName negative, StringName positive) =>
         (MenuHas(positive) ? 0f : Input.GetActionStrength(positive))

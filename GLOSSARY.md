@@ -148,7 +148,7 @@ Server-side hands-off navigation for player ships (protocol v30), reusing the PI
 - **Notes:** Follow-authority (not client-replicated steering) because bit-identical target/fog/rock state client-side is impossible; input latency is irrelevant hands-off, only smoothness matters. The engaged flag broadcasts to all viewers (shared record scratch — accepted v1 leak). *Deferred: enemy-ghost tracking through fog; reuse for constructors.*
 
 ### Ripcord
-The jump (default **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
+The jump (**Ctrl+R**, in the Stellar layout **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier, or a friendly receiver ship. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
@@ -714,7 +714,7 @@ client shows the result when the next `MsgShipLoadout` arrives. Only the pilot, 
   - `shared/Inventory.cs` — `ItemKind`, `MountKind`, `MountReady`, `Inventory.Fits` / `UsableOn` / `NextFit`
   - `server/Sim/Simulation.Inventory.cs` — the actions, arming, spares
   - `shared/FireCadence.cs` — `SwitchedOn` / `GunLive`, asked by the server, prediction and the bolts of other ships
-  - `client/scripts/InventoryPanel.cs` — the panel and its keys; `InputBindings.Lend` lets it borrow keys while open
+  - `client/scripts/InventoryPanel.cs` — the panel and its keys: bound ones in Allegiance Original, as there; in Stellar `InputBindings.Lend` lets it borrow some while open
   - `client/scripts/ui/ShipLoadout.Parts.cs` — the hangar's Spares list
   - `server/Content/core/world.yaml` — the `mechanics:` knobs
   - `tests/InventoryTest`, `tests/ResourcePredictTest` (a swap or a switch in mid-burst)
@@ -837,12 +837,13 @@ attacker): a red arc outside the ring points at the attacker, whose marker flash
   leaving the sector or from a collision has no attacker.
 
 ### Key Layout
-The set of default keys a player picks in Settings > Controls: **Allegiance Original** (the old game's own map, for everybody who hasn't chosen) or **Stellar** (W throttle, Space fires, Shift boosts). Rebound keys are changes on top of the layout, saved for each one apart, so switching loses nothing.
+The set of default keys a player picks in Settings > Controls: **Allegiance Original** (the old game's own map, its mouse buttons and key combinations too, for everybody who hasn't chosen) or **Stellar** (W throttle, Space fires, Shift boosts). Rebound keys are changes on top of the layout, saved for each one apart, so switching loses nothing.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/KeyLayouts.cs` — what each binds; the gamepad is the same in both
   - `client/scripts/InputBindings.cs` — `UseLayout`, rebinding; `client/scripts/UserPrefs.cs` — `KeyLayout`, `Binding`
 - **Related:** [[Target Keys]]
+- **Combinations:** a binding may have Ctrl, Shift or Alt with it. While that is down, the plain key's own action doesn't count (`InputBindings.Refresh`, told by `ModifierKeys`). A mouse button that is bound counts only in flight with the mouse steering (`InputGate`).
 - **Notes:** Settings saved before there were layouts hold changes to Stellar's keys, so a player who has some starts on Stellar (`SettleKeyLayout`). A new action needs a key free in both; look in Allegiance's `defaultinputmap.mdl` first.
 
 ### Target Keys

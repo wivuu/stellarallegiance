@@ -6,12 +6,12 @@ using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
 // The inventory in flight: what is mounted and what is in the hold, in the corner of the weapons list and in its place
-// while it is open. Worked with keys alone, so the mouse keeps flying. A number swaps that line for the picked item of
-// the hold, or the next that fits, or puts it in the hold; on ammo and fuel it loads a pack. Ctrl and a number switches
-// a gun off or on.
+// while it is open. Worked with keys alone, so the mouse keeps flying. Swapping a line puts the picked item of the hold
+// there, or the next that fits, or else puts the part in the hold; on ammo and fuel it loads a pack.
 //
-// The keys it uses are lent by whatever they do otherwise (InputBindings.Lend) until it closes. What the other actions
-// here do (reload, next item, drop, single guns) can also have keys of their own, which work with the list closed.
+// Everything here can have keys of its own, which work with the list closed too. Allegiance Original has them all: a
+// number switches that gun off or on, and Ctrl and a number swaps. In other layouts the open list numbers its lines and
+// has keys that are lent by whatever they do otherwise (InputBindings.Lend): a number swaps, with Ctrl it switches.
 //
 // The server decides (Simulation.Inventory.cs): the list shows a swap once the ship's loadout row does.
 public sealed partial class InventoryPanel : Control
@@ -38,19 +38,29 @@ public sealed partial class InventoryPanel : Control
     // Backspace too: it is the only delete key on a small keyboard.
     private static readonly HashSet<Key> Keys = [.. RowKeys, Key.Comma, Key.R, Key.Delete, Key.Backspace];
 
-    private static readonly string[] Hints =
-    [
-        "Number: swap or load",
-        "Ctrl and number: gun on or off",
-        "Comma: next   Del: drop   R: reload",
-    ];
+    private static bool KeysOfItsOwn => UserPrefs.KeyLayout == KeyLayout.AllegianceOriginal;
+
+    private static string[] Hints =>
+        KeysOfItsOwn
+            ?
+            [
+                "Number: gun on or off",
+                "Ctrl and number: swap or load",
+                $"{Of("hold_next")}: next   {Of("hold_drop")}: drop   {Of("reload")}: reload",
+            ]
+            : ["Number: swap or load", "Ctrl and number: gun on or off", "Comma: next   Del: drop   R: reload"];
+
+    private static string Of(string action) =>
+        InputBindings.KeyOf(action) is { Length: > 0 } key ? key.Replace(",", "Comma") : "No key";
+
+    private static readonly string[] SwapGun = ["swap_gun_1", "swap_gun_2", "swap_gun_3", "swap_gun_4"];
 
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
     private DefRegistry _defs = null!;
 
-    // What a number key acts on. Gun = it can be switched off.
-    private readonly record struct Slot(byte Mount, int Index, bool Gun = false);
+    // What a line stands for. Swap is the action that swaps or loads it; Gun = it can be switched off.
+    private readonly record struct Slot(byte Mount, int Index, string Swap, bool Gun = false);
 
     private readonly List<(Slot Slot, HudRow Row)> _slots = [];
     private int _picked; // in the hold
@@ -77,7 +87,7 @@ public sealed partial class InventoryPanel : Control
         if (Open == open)
             return;
         Open = open;
-        if (open)
+        if (open && !KeysOfItsOwn)
             InputBindings.Lend(Keys);
         else
             InputBindings.TakeBack();
@@ -139,15 +149,27 @@ public sealed partial class InventoryPanel : Control
             if (@event.IsActionPressed(InputNames.Guns[i]))
                 return ToggleGun(pilot, GunBarrels(pilot).Skip(i).Cast<int?>().FirstOrDefault());
 
-        if (!Open || @event is not InputEventKey { Pressed: true, Echo: false } key)
+        if (@event is not InputEventKey { Pressed: true, Echo: false } key)
+            return false;
+        if (Swaps.FirstOrDefault(a => @event.IsActionPressed(a)) is { } swap)
+        {
+            BuildSlots(pilot);
+            int line = _slots.FindIndex(s => s.Slot.Swap == swap);
+            return line < 0 ? Deny() : Swap(_slots[line].Slot, pilot);
+        }
+        if (!Open)
             return false;
         Key code = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+        if (code == Key.Escape && !SidePanel.Shown)
+        {
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.MenuClose);
+            Show(false);
+            return true;
+        }
+        if (KeysOfItsOwn)
+            return false;
         switch (code)
         {
-            case Key.Escape when !SidePanel.Shown:
-                SfxManager.Instance?.PlayUi(SfxManager.SfxId.MenuClose);
-                Show(false);
-                return true;
             case Key.Comma:
                 return PickNext(pilot);
             case Key.Delete or Key.Backspace:
@@ -163,6 +185,11 @@ public sealed partial class InventoryPanel : Control
         Slot slot = _slots[row].Slot;
         if (key.CtrlPressed)
             return slot.Gun ? ToggleGun(pilot, slot.Index) : Deny();
+        return Swap(slot, pilot);
+    }
+
+    private bool Swap(Slot slot, PredictionController pilot)
+    {
         if (slot.Mount == MountKind.Pack)
         {
             if (slot.Index == MountKind.PackFuel && (pilot.FuelPods > 0 || Holds(pilot, _defs.FuelCargoItem()?.CargoId)))
@@ -171,6 +198,20 @@ public sealed partial class InventoryPanel : Control
         }
         return Send(LoadoutActionMessage.ActionSwap, slot, pilot);
     }
+
+    private static readonly string[] Swaps =
+    [
+        .. SwapGun,
+        "swap_missile",
+        "swap_chaff",
+        "swap_shield",
+        "swap_cloak",
+        "swap_booster",
+        "swap_mine",
+        "swap_probe",
+        "load_ammo",
+        "load_fuel",
+    ];
 
     private static bool Holds(PredictionController pilot, uint? cargoId) =>
         pilot.Hold.Any(h => h.Kind == ItemKind.Cargo && h.ItemId == cargoId);
@@ -239,19 +280,19 @@ public sealed partial class InventoryPanel : Control
             return;
         var barrels = _defs.SlotsForShip(cls, pilot.LoadoutIds);
         var guns = GunBarrels(pilot).ToList();
-        foreach (int b in guns)
-            AddBarrel(b, gun: true);
+        for (int i = 0; i < guns.Count; i++)
+            AddBarrel(guns[i], i < SwapGun.Length ? SwapGun[i] : "", gun: true);
         for (int b = 0; b < barrels.Count; b++)
             if (!guns.Contains(b) && barrels[b].hp.Mount != WeaponMountKind.NonMountable)
-                AddBarrel(b, gun: false);
+                AddBarrel(b, "swap_missile", gun: false);
 
         var bays = _world.Ships.BaysOf(pilot.ShipId);
-        AddBay(MountKind.BayChaff, WeaponKind.Chaff, bays.Chaff, _net.LocalChaffAmmo, "Chaff");
-        AddEquipment(EquipmentDef.SlotShield, "Shield");
-        AddEquipment(EquipmentDef.SlotCloak, "Cloak");
-        AddEquipment(EquipmentDef.SlotAfterburner, "Booster");
-        AddBay(MountKind.BayMine, WeaponKind.Mine, bays.Mine, _net.LocalMineAmmo, "Mines");
-        AddBay(MountKind.BayProbe, WeaponKind.Probe, bays.Probe, _net.LocalProbeAmmo, "Probes");
+        AddBay(MountKind.BayChaff, WeaponKind.Chaff, bays.Chaff, _net.LocalChaffAmmo, "Chaff", "swap_chaff");
+        AddEquipment(EquipmentDef.SlotShield, "Shield", "swap_shield");
+        AddEquipment(EquipmentDef.SlotCloak, "Cloak", "swap_cloak");
+        AddEquipment(EquipmentDef.SlotAfterburner, "Booster", "swap_booster");
+        AddBay(MountKind.BayMine, WeaponKind.Mine, bays.Mine, _net.LocalMineAmmo, "Mines", "swap_mine");
+        AddBay(MountKind.BayProbe, WeaponKind.Probe, bays.Probe, _net.LocalProbeAmmo, "Probes", "swap_probe");
         if (pilot.MaxAmmo > 0)
             AddPack(
                 MountKind.PackAmmo,
@@ -273,13 +314,13 @@ public sealed partial class InventoryPanel : Control
                 pilot.FuelLoadFrac
             );
 
-        void AddBarrel(int b, bool gun)
+        void AddBarrel(int b, string swap, bool gun)
         {
             var weapon = barrels[b].weapon;
             bool off = gun && weapon is not null && !FireCadence.SwitchedOn(pilot.GunsOff, b);
             string count = gun || weapon is null ? "" : $"{_net.LocalMissileAmmo} of {hull.MagazineOf(weapon)}";
             Add(
-                new Slot(MountKind.Barrel, b, gun && weapon is not null),
+                new Slot(MountKind.Barrel, b, swap, gun && weapon is not null),
                 weapon?.Name ?? (gun ? "Gun" : "Missiles"),
                 count,
                 weapon is not null,
@@ -290,24 +331,32 @@ public sealed partial class InventoryPanel : Control
             );
         }
 
-        void AddEquipment(byte slot, string kind)
+        void AddEquipment(byte slot, string kind, string swap)
         {
             if (!_defs.HasEquipmentSlot(cls, slot))
                 return;
             var part = pilot.Equipment[slot];
-            Add(new Slot(MountKind.Equipment, slot), part?.Name ?? kind, "", part is not null, "On", DesignTokens.Text2);
+            Add(
+                new Slot(MountKind.Equipment, slot, swap),
+                part?.Name ?? kind,
+                "",
+                part is not null,
+                "On",
+                DesignTokens.Text2
+            );
         }
 
-        void AddBay(byte bay, WeaponKind kind, uint cargoId, int ammo, string what)
+        void AddBay(byte bay, WeaponKind kind, uint cargoId, int ammo, string what, string swap)
         {
             if (!_defs.AllWeapons().Any(w => w.Kind == kind && w.CargoId != 0 && hull.TakesDispenser(w)))
                 return;
             string name = ammo > 0 && _defs.GetCargoItem(cargoId)?.Name is { } line ? line : what;
-            Add(new Slot(MountKind.Bay, bay), name, ammo > 0 ? $"{ammo}" : "", ammo > 0, "Ready", DesignTokens.Text2);
+            Add(new Slot(MountKind.Bay, bay, swap), name, ammo > 0 ? $"{ammo}" : "", ammo > 0, "Ready", DesignTokens.Text2);
         }
 
         void AddPack(byte pack, string name, float left, float max, int packs, bool loading, float frac)
         {
+            string load = pack == MountKind.PackAmmo ? "load_ammo" : "load_fuel";
             uint? cargo = (pack == MountKind.PackAmmo ? _defs.AmmoCargoItem() : _defs.FuelCargoItem())?.CargoId;
             string count = packs switch
             {
@@ -316,7 +365,7 @@ public sealed partial class InventoryPanel : Control
                 _ => $"{packs} packs",
             };
             var row = new HudRow(
-                KeyName(_slots.Count),
+                KeyName(_slots.Count, load),
                 name,
                 count,
                 loading ? "Loading" : HudDraw.Percent(left / max),
@@ -329,7 +378,7 @@ public sealed partial class InventoryPanel : Control
                         ? DesignTokens.TextHi
                         : DesignTokens.TextDim,
             };
-            _slots.Add((new Slot(MountKind.Pack, pack), row));
+            _slots.Add((new Slot(MountKind.Pack, pack, load), row));
         }
 
         // The key is bright where the picked item goes, and dim where a press can do nothing.
@@ -340,7 +389,7 @@ public sealed partial class InventoryPanel : Control
             bool takesPicked = pilot.Hold.Count > 0 && TakesItem(_picked);
             bool useful = mounted || Inventory.NextFit(pilot.Hold.Count, _picked, TakesItem) >= 0;
             var row = new HudRow(
-                KeyName(_slots.Count),
+                KeyName(_slots.Count, slot.Swap),
                 name,
                 count,
                 !mounted ? "Empty"
@@ -371,8 +420,11 @@ public sealed partial class InventoryPanel : Control
             _defs.DispenserForCargo
         );
 
-    private static string KeyName(int row) =>
-        row < RowKeys.Length ? InputBindings.Label(new InputEventKey { PhysicalKeycode = RowKeys[row] }) ?? "" : "";
+    // Without the Ctrl, which the hints tell.
+    private static string KeyName(int row, string swap) =>
+        KeysOfItsOwn ? InputBindings.KeyOf(swap).Split('+')[^1]
+        : row < RowKeys.Length ? InputBindings.Label(new InputEventKey { PhysicalKeycode = RowKeys[row] }) ?? ""
+        : "";
 
     public override void _Draw()
     {
@@ -380,16 +432,17 @@ public sealed partial class InventoryPanel : Control
             return;
         Vector2 at = GetViewportRect().Size - new Vector2(HudLayout.Side, HudLayout.Bottom);
         float left = at.X - HudLayout.WeaponsWidth;
-        int lines = Hints.Length + Mathf.Max(pilot.Hold.Count, 1) + 1 + _slots.Count;
+        string[] hints = Hints;
+        int lines = hints.Length + Mathf.Max(pilot.Hold.Count, 1) + 1 + _slots.Count;
         // What is behind it is the game, so it needs something dark under it.
         var back = new Rect2(left - 16f, at.Y - lines * HudLayout.WeaponsRow - 10f, HudLayout.WeaponsWidth + 32f, 0f);
         back.End = at + new Vector2(16f, 14f);
         DrawRect(back, DesignTokens.PanelFill);
 
         // From the bottom up.
-        for (int i = Hints.Length - 1; i >= 0; i--)
+        for (int i = hints.Length - 1; i >= 0; i--)
         {
-            HudDraw.Text(this, new Vector2(left, at.Y), Hints[i], DesignTokens.Text2, HudDraw.SmallSize);
+            HudDraw.Text(this, new Vector2(left, at.Y), hints[i], DesignTokens.Text2, HudDraw.SmallSize);
             at.Y -= HudLayout.WeaponsRow;
         }
         if (pilot.Hold.Count == 0)
