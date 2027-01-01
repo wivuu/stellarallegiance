@@ -216,7 +216,7 @@ public partial class Lobby : Control, ILobbyActions
         string what = vote.Kind == BallotMessage.KindResign ? "to give up the match" : "to be the commander";
         string keys = vote.Voted
             ? $"{vote.Yes} yes, {vote.No} no"
-            : $"{InputBindings.KeyOf("answer_yes")}: yes, {InputBindings.KeyOf("answer_no")}: no";
+            : $"{InputBindings.KeyOf("vote_yes")}: yes, {InputBindings.KeyOf("vote_no")}: no";
         return $"{vote.Proposer} calls a vote {what}. {keys} ({Mathf.CeilToInt((float)left)} s)";
     }
 

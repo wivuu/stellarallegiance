@@ -1,4 +1,3 @@
-using System;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared.Net;
@@ -7,8 +6,8 @@ namespace StellarAllegiance.Ui;
 
 // ── THE PROMPTS AT THE TOP LEFT ──────────────────────────────────────────────
 // (in the hangar further down the left edge, as the sector map is in that corner)
-// What waits for a yes or no: the vote on our side, then the order we were just given. Both are answered with the same
-// two keys, and the vote goes first because its time runs out. An order we accepted stays there until it is done.
+// What waits for a yes or no: the vote on our side, then the order we were just given, each with its own two keys. The vote
+// goes first because its time runs out. An order we accepted stays there until it is done.
 // The Hud puts it over every screen, since a vote also concerns the pilots in the hangar.
 public sealed partial class AnswerPrompt : Control
 {
@@ -16,9 +15,6 @@ public sealed partial class AnswerPrompt : Control
 
     private GameNetClient _net = null!;
     private TargetMarkers _markers = null!;
-    private const double HoldSec = 0.7;
-    private bool _voting;
-    private double _hold;
     private ushort _heard; // the last order that sounded
 
     // Whether there is something up there, for the shading behind it.
@@ -34,11 +30,6 @@ public sealed partial class AnswerPrompt : Control
 
     public override void _Process(double delta)
     {
-        // The keys of a vote that is over must not answer the order behind it.
-        bool voting = _net.Link.Ballot is { Vote.Voted: false };
-        _hold = _voting && !voting ? HoldSec : Math.Max(0, _hold - delta);
-        _voting = voting;
-
         if (_net.Link.Order is null)
             _heard = 0; // another server counts from 1 again
         else if (_net.Link.Order is { } order && order.OrderId != _heard)
@@ -48,24 +39,50 @@ public sealed partial class AnswerPrompt : Control
         }
         if (!Chat.Capturing && !InputGate.Typing(this) && !SettingsDialog.Active && !EscapeMenu.Active)
         {
-            if (Input.IsActionJustPressed(InputNames.AnswerYes))
-                Answer(true);
-            else if (Input.IsActionJustPressed(InputNames.AnswerNo))
-                Answer(false);
+            if (Input.IsActionJustPressed(InputNames.VoteYes))
+                Vote(true);
+            else if (Input.IsActionJustPressed(InputNames.VoteNo))
+                Vote(false);
+            if (Input.IsActionJustPressed(InputNames.AcceptOrder))
+                Accept();
+            else if (Input.IsActionJustPressed(InputNames.DropOrder))
+                Drop();
         }
         QueueRedraw();
     }
 
-    private void Answer(bool yes)
+    private void Vote(bool yes)
     {
-        if (_net.Link.Ballot is { Vote.Voted: false })
-            _net.Vote(yes);
-        else if (_hold <= 0 && _markers.OrderLine() is not null)
-            _net.AnswerOrder(yes);
-        else
+        if (_net.Link.Ballot is not { Vote.Voted: false })
             return;
-        SfxManager.Instance?.PlayUi(yes ? SfxManager.SfxId.UiClick : SfxManager.SfxId.MenuClose);
+        _net.Vote(yes);
+        Sound(yes);
     }
+
+    private void Accept()
+    {
+        if (_markers.OrderLine() is null || _net.Link.OrderAccepted)
+            return;
+        _net.AnswerOrder(true);
+        Sound(true);
+    }
+
+    // Declines a new order, drops an accepted one.
+    private void Drop()
+    {
+        HudAlerts.Say(
+            _net.Link.Order is null ? "You have no order"
+            : _net.Link.OrderAccepted ? "Order dropped"
+            : "Order declined"
+        );
+        if (_net.Link.Order is null)
+            return;
+        _net.DropOrder();
+        Sound(false);
+    }
+
+    private static void Sound(bool yes) =>
+        SfxManager.Instance?.PlayUi(yes ? SfxManager.SfxId.UiClick : SfxManager.SfxId.MenuClose);
 
     public override void _Draw()
     {
@@ -74,10 +91,8 @@ public sealed partial class AnswerPrompt : Control
         Shown = false;
         if (MatchFinale.Active || Lobby.Active)
             return;
-        bool voting = false;
         if (_net.Link.Ballot is var (vote, left))
         {
-            voting = !vote.Voted;
             Back(3);
             at = DrawVote(this, at, vote, left);
             Shown = true;
@@ -85,7 +100,7 @@ public sealed partial class AnswerPrompt : Control
         if (_markers.OrderLine() is not { } order || _net.Link.Order is not { } given)
             return;
         Back(4);
-        DrawOrder(this, at, given.From ?? "", order.Text, order.Where, _net.Link.OrderAccepted, keys: !voting);
+        DrawOrder(this, at, given.From ?? "", order.Text, order.Where, _net.Link.OrderAccepted);
         Shown = true;
 
         // A side with many bases has their list behind it there.
@@ -124,21 +139,13 @@ public sealed partial class AnswerPrompt : Control
             HudDraw.Text(ci, at, tally, DesignTokens.Text2, HudDraw.SmallSize);
         else
         {
-            float x = DrawKeys(ci, at, "yes", "no");
+            float x = DrawKeys(ci, at, ("vote_yes", "yes"), ("vote_no", "no"));
             HudDraw.Text(ci, new Vector2(x, at.Y), tally, DesignTokens.Text2, HudDraw.SmallSize);
         }
         return at + new Vector2(0f, Step * 1.8f);
     }
 
-    public static Vector2 DrawOrder(
-        CanvasItem ci,
-        Vector2 at,
-        string from,
-        string text,
-        string where,
-        bool accepted,
-        bool keys = true
-    )
+    public static Vector2 DrawOrder(CanvasItem ci, Vector2 at, string from, string text, string where, bool accepted)
     {
         string title =
             accepted ? "Your order"
@@ -150,15 +157,15 @@ public sealed partial class AnswerPrompt : Control
         at.Y += Step - 2f;
         HudDraw.Text(ci, at, where, DesignTokens.Text2, HudDraw.SmallSize);
         at.Y += Step;
-        if (!accepted && keys)
-            DrawKeys(ci, at, "accept", "decline");
+        if (!accepted)
+            DrawKeys(ci, at, ("accept_order", "accept"), ("drop_order", "decline"));
         return at + new Vector2(0f, Step * 1.8f);
     }
 
     // The two keys with what they do; where the text after them goes.
-    private static float DrawKeys(CanvasItem ci, Vector2 at, string yes, string no)
+    private static float DrawKeys(CanvasItem ci, Vector2 at, params (string Action, string Does)[] keys)
     {
-        foreach (var (action, does) in new[] { ("answer_yes", yes), ("answer_no", no) })
+        foreach (var (action, does) in keys)
         {
             if (InputBindings.KeyOf(action) is not { Length: > 0 } key)
                 continue;

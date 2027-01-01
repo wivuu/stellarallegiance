@@ -22,8 +22,7 @@ public sealed partial class QuickChat : Control
     // It has the digits (InputGate.DigitsFree).
     public static bool Active { get; private set; }
 
-    public static bool Takes(Key key) =>
-        key is >= Key.Key0 and <= Key.Key9 or >= Key.Kp0 and <= Key.Kp9 or Key.Tab or Key.Backspace;
+    public static bool Takes(Key key) => key is >= Key.Key0 and <= Key.Key9 or >= Key.Kp0 and <= Key.Kp9;
 
     public void Init(WorldRenderer world, GameNetClient net)
     {
@@ -65,7 +64,7 @@ public sealed partial class QuickChat : Control
             : -1;
         if (digit >= 0)
             Choose(digit, pressed);
-        else if (pressed is Key.Key0 or Key.Kp0 or Key.Backspace)
+        else if (pressed is Key.Key0 or Key.Kp0)
         {
             if (_menu is null)
                 Close(pressed);
@@ -73,17 +72,19 @@ public sealed partial class QuickChat : Control
         }
         else if (pressed == Key.Escape || @event.IsActionPressed(InputNames.QuickChat))
             Close(pressed);
-        else if (pressed == Key.Tab)
-            _scope = _scope switch
-            {
-                ChatScope.Team when Wing != Wings.None => ChatScope.Wing,
-                ChatScope.Team or ChatScope.Wing => ChatScope.All,
-                _ => ChatScope.Team,
-            };
         else
             return; // the ship's
         GetViewport().SetInputAsHandled();
     }
+
+    // Who hears the next call, once the digit after the menus is pressed.
+    private byte NextScope =>
+        _scope switch
+        {
+            ChatScope.Team when Wing != Wings.None => ChatScope.Wing,
+            ChatScope.Team or ChatScope.Wing => ChatScope.All,
+            _ => ChatScope.Team,
+        };
 
     private void Choose(int digit, Key pressed)
     {
@@ -91,6 +92,8 @@ public sealed partial class QuickChat : Control
         {
             if (digit < QuickCalls.Menus.Length)
                 _menu = QuickCalls.Menus[digit];
+            else if (digit == QuickCalls.Menus.Length)
+                _scope = NextScope;
             return;
         }
         var calls = QuickCalls.In(menu);
@@ -152,17 +155,18 @@ public sealed partial class QuickChat : Control
         if (!_open)
             return;
         Vector2 view = GetViewportRect().Size;
-        string to = _scope switch
-        {
-            ChatScope.Team => "the team",
-            ChatScope.Wing => $"{Wings.NameOf(Wing)} wing",
-            _ => "everybody",
-        };
-        string tab = Wing != Wings.None ? "team, wing or all" : "team or all";
-        DrawMenu(this, new Vector2(HudLayout.Side, view.Y * 0.5f - 5f * Row), _menu, to, tab);
+        DrawMenu(this, new Vector2(HudLayout.Side, view.Y * 0.5f - 5f * Row), _menu, Name(_scope), Name(NextScope));
+
+        string Name(byte scope) =>
+            scope switch
+            {
+                ChatScope.Team => "the team",
+                ChatScope.Wing => $"{Wings.NameOf(Wing)} wing",
+                _ => "everybody",
+            };
     }
 
-    public static void DrawMenu(CanvasItem ci, Vector2 at, QuickCalls.Menu? menu, string to, string tab)
+    public static void DrawMenu(CanvasItem ci, Vector2 at, QuickCalls.Menu? menu, string to, string next)
     {
         HudDraw.Text(
             ci,
@@ -176,8 +180,9 @@ public sealed partial class QuickChat : Control
         for (int i = 0; i < lines.Length; i++)
             Line($"{i + 1}", lines[i], DesignTokens.TextHi);
         at.Y += 6f;
+        if (menu is null)
+            Line($"{lines.Length + 1}", $"To {next} instead", DesignTokens.Text2);
         Line("0", menu is null ? "Close" : "Back", DesignTokens.Text2);
-        Line("Tab", tab, DesignTokens.Text2);
 
         void Line(string key, string text, Color color)
         {

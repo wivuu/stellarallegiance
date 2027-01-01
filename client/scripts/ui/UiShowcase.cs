@@ -1172,8 +1172,8 @@ public partial class UiShowcase : Control
             Vector2 at = AnswerPrompt.DrawVote(hud, new Vector2(0f, 20f), vote, 24);
             at = AnswerPrompt.DrawOrder(hud, at, "Pike", "Defend the Cinder Spur base", "Cinder Spur, 2 jumps", false);
             AnswerPrompt.DrawOrder(hud, at, "Pike", "Attack Talon", "Cinder Spur, 1,204 u", accepted: true);
-            QuickChat.DrawMenu(hud, new Vector2(380f, 20f), null, "the team", "team, wing or all");
-            QuickChat.DrawMenu(hud, new Vector2(640f, 20f), QuickCalls.Menu.Need, "Alpha wing", "team, wing or all");
+            QuickChat.DrawMenu(hud, new Vector2(380f, 20f), null, "the team", "everybody");
+            QuickChat.DrawMenu(hud, new Vector2(640f, 20f), QuickCalls.Menu.Need, "Alpha wing", "everybody");
         };
         s.AddChild(hud);
     }

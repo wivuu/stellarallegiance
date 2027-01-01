@@ -161,6 +161,7 @@ public sealed partial class KeyCard : SidePanel
             else if (InputBindings.Label(e) is { } name)
                 (e is InputEventJoypadButton or InputEventJoypadMotion ? pad : mouse).Add((name, action.Display));
         }
+        mouse.Insert(0, ("Right mouse", "Fire missile"));
         mouse.Insert(0, ("Left mouse", "Fire guns"));
         mouse.Insert(0, ("Move", "Turn the ship"));
 

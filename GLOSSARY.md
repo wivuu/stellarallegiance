@@ -43,13 +43,13 @@ Firing or dropping something makes the ship lighter from the next tick.
   brakes with `AccelNow(ship)`, not `Stats.Accel`.
 
 ### Held Throttle / Vector Lock
-Allegiance's engine controls, beside W/S (full / reverse while held). The held throttle keeps a set share of
+Allegiance's engine controls, beside Tab/S (full / reverse while held). The held throttle keeps a set share of
 top speed (10% notches, presets, match target speed); vector lock coasts, keeping the ship's velocity while it
 turns. Side-on above about half speed the engine can't cancel all the drag, so the speed bleeds down to that.
 - **Key Files:**
   - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
   - `shared/FlightModel.cs` — `ShipInputState.VectorLock` (`InputFlags` bit 128); the throttle is plain `Thrust`
-  - `client/scripts/InputBindings.cs` — `ApplyAllegianceKeys`, the Allegiance key layout
+  - `client/scripts/InputBindings.cs` — the default keys (Allegiance's) and `ApplyWasdKeys`, the other layout
   - `server/Sim/Simulation.cs` — `ApAwaitNeutral`: a throttle held while engaging autopilot is not an override
 - **Related:** [[Flight Model]], [[Autopilot / AutoSteer]], [[Ripcord]]
 
@@ -391,7 +391,7 @@ Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
 - **Notes:** ResolveSeekerTarget checks chaff clouds; seekers can be spoofed
 
 ### Chaff
-Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls a stateless hash
+Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`); a seeker rolls a stateless hash
 (`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff. **Hvy Counters** are
 stronger and only for capital ships: their dispenser names a [[Mount Family]] (`hvy-counter`), so only a hull that
 `accepts` it can stock them. A ship has one chaff bay: it holds Counters or Hvy Counters, never both.
@@ -407,7 +407,7 @@ stronger and only for capital ships: their dispenser names a [[Mount Family]] (`
   aboard rides `ShipLoadoutRecord.ChaffCargoId`. The puff comes out behind the hull, however long it is
 
 ### Minefield
-A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCount` mines within
+A deployed cloud of proximity mines (`drop_mine`, `C`): one deploy scatters `MineCloudCount` mines within
 `MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
 `BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
 in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
@@ -604,7 +604,7 @@ the gas and stars around it; its brightness times its apparent size decides how 
 - **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
-Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
+Deployable, stationary sensor buoy (`drop_probe`, `3`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
 (`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
 An **armed probe** (one that authors a `projectile-id`: Tower AC and Tower SC, set down by a [[Layer Drone (Tower & Caltrop)]]) also shoots: from `arm-delay` on, every
@@ -807,7 +807,7 @@ attacker): a red arc outside the ring points at the attacker, whose marker flash
   leaving the sector or from a collision has no attacker.
 
 ### Target Keys
-One key per kind of target, beside the Tab cycle: enemy or friendly ship, fighter, bomber, miner, constructor, base,
+One key per kind of target, beside the cycle through all (`1`): enemy or friendly ship, fighter, bomber, miner, constructor, base,
 and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
 them for that instead. Single keys: whoever hurts us most (else the nearest enemy), what is under the reticle, the
 target of our order, and clear. Settings → Controls → Targeting lists and rebinds them all.
@@ -2041,7 +2041,7 @@ Circular picture-in-picture magnifier centred on screen: a second Camera3D rende
 - **Notes:** Scope FOV = 2·atan(tan(75°/2)/M); shares the main World3D (split-screen idiom), never OwnWorld3D (that's the hangar preview)
 
 ### First-Person View (Cockpit Camera)
-The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; winding the wheel IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
+The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; with the wheel free (the WASD keys; by default it is the throttle, as in Allegiance) winding it IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
@@ -2217,7 +2217,7 @@ An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS
   - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `ui/AnswerPrompt.cs`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
 - **Related:** [[Commander]], [[PigBrain]], [[Fog of War]], [[Quick Call]], [[Wings]]
-- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the sender is told. A drone refuses to capture or repair with a hull that can't, and says why. The client always sends an explicit verb: the server can't always tell a teammate's AI ship from an enemy. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, ] or Delete), which the sender is told. A drone refuses to capture or repair with a hull that can't, and says why. The client always sends an explicit verb: the server can't always tell a teammate's AI ship from an enemy. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
 
 ### Chat Commands (`ChatCommands`)
 The lines that start with `/`, in flight and in the lobby: `/help`, `/wing`, `/pigs`, `/aicommanders` and the others. Typing `/` lists them with what they do, Tab fills in a command and then its argument. Host commands are only listed for the host.

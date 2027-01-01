@@ -856,15 +856,15 @@ public partial class CameraRig : Camera3D
                 break;
             case 14:
                 Snap("11-ahead-again");
-                Tap(Key.Period); // friendly base
+                Tap(Key.B); // friendly base
                 break;
             case 15:
                 Snap("12-friendly-base");
-                Tap(Key.Key1);
+                Tap(Key.End);
                 break;
             case 16:
                 Snap("13-target-camera-base");
-                Tap(Key.N); // enemy ship
+                Tap(Key.F); // enemy ship
                 break;
             case 17:
                 Snap("14-target-camera-enemy");
@@ -893,19 +893,19 @@ public partial class CameraRig : Camera3D
                 break;
             case 23:
                 Snap("20-cleared");
-                Tap(Key.F2); // labels, from their default
+                Tap(Key.Period); // labels, from their default
                 break;
             case 24:
                 Snap("21-labels-target");
-                Tap(Key.F2);
+                Tap(Key.Period);
                 break;
             case 25:
                 Snap("22-labels-none");
-                Tap(Key.F2);
+                Tap(Key.Period);
                 break;
             case 26:
                 Snap("23-labels-all");
-                Tap(Key.F2);
+                Tap(Key.Period);
                 Tap(Key.F10);
                 _demoWait = 2;
                 break;
@@ -936,7 +936,7 @@ public partial class CameraRig : Camera3D
             case 33:
                 Hold(Key.F3, false);
                 Snap("29-map");
-                Tap(Key.F2);
+                Tap(Key.Period);
                 Tap(Key.Delete);
                 break;
             case 34:

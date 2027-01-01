@@ -565,11 +565,6 @@ public partial class TargetMarkers : Control
                 $"{(map ? "Map labels" : "Labels")}: {(next == UserPrefs.LabelMode.Default ? "normal" : next.ToString().ToLowerInvariant())}"
             );
         }
-        if (Input.IsActionJustPressed(InputNames.DropOrder))
-        {
-            HudAlerts.Say(_net.Link.Order is null ? "You have no order" : "Order dropped");
-            _net.DropOrder();
-        }
     }
 
     // Whether the label mode leaves a ship its marker and name. Our target, our order's target and whoever is

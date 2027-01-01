@@ -642,8 +642,8 @@ public sealed partial class SettingsDialog : Control
             _search.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _search.Changed += Search;
             find.AddChild(_search);
-            find.AddChild(UiKit.MakeButton("Standard keys", () => UseKeys(InputBindings.ResetAll)));
-            find.AddChild(UiKit.MakeButton("Allegiance keys", () => UseKeys(InputBindings.ApplyAllegianceKeys)));
+            find.AddChild(UiKit.MakeButton("Allegiance keys", () => UseKeys(InputBindings.ResetAll)));
+            find.AddChild(UiKit.MakeButton("WASD keys", () => UseKeys(InputBindings.ApplyWasdKeys)));
             var pad = new MarginContainer();
             pad.AddThemeConstantOverride("margin_left", ListRow.Side);
             pad.AddThemeConstantOverride("margin_top", 20);

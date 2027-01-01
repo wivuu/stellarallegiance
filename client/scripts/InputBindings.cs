@@ -83,7 +83,6 @@ public static class InputBindings
         new("target_reticle", "Under my crosshair", Category.Targeting, "Aimed at"),
         new("target_order", "Target of my order, or of the last call", Category.Targeting, "Ordered"),
         new("target_clear", "Clear target", Category.Targeting, "Clear"),
-        new("drop_order", "Drop my order", Category.Targeting, "Drop order"),
         new("cycle_labels", "Labels: all, normal, target, none", Category.Targeting, "Labels"),
         new("toggle_view", "Cockpit or outside", Category.View, "View"),
         new("look_left", "Look left (hold)", Category.View, "Look left"),
@@ -97,8 +96,10 @@ public static class InputBindings
         new("scope_zoom_in", "Scope, zoom in", Category.View, "Zoom in"),
         new("scope_zoom_out", "Scope, zoom out", Category.View, "Zoom out"),
         new("quick_chat", "Quick chat menu", Category.Team, "Quick chat"),
-        new("answer_yes", "Accept an order, or vote yes", Category.Team, "Yes"),
-        new("answer_no", "Decline an order, or vote no", Category.Team, "No"),
+        new("accept_order", "Accept an order", Category.Team, "Accept"),
+        new("drop_order", "Decline an order, or drop it", Category.Team, "Decline"),
+        new("vote_yes", "Vote yes", Category.Team, "Vote yes"),
+        new("vote_no", "Vote no", Category.Team, "Vote no"),
         new("screen_keys", "Key card", Category.Screens, "Keys"),
         new("screen_map", "Map", Category.Screens, "Map"),
         new("screen_hangar", "Hangar", Category.Screens, "Hangar"),
@@ -179,7 +180,15 @@ public static class InputBindings
     }
 
     // The one to show on a button; "" when the action has no key.
-    public static string KeyOf(string action) => Labels(action) is [var first, ..] ? first : "";
+    public static string KeyOf(string action)
+    {
+        EnsureInit();
+        if (!KeyNames.TryGetValue(action, out string? name))
+            KeyNames[action] = name = Labels(action) is [var first, ..] ? first : "";
+        return name;
+    }
+
+    private static readonly Dictionary<string, string> KeyNames = []; // the HUD asks with every redraw
 
     // ---- Rebind / reset ------------------------------------------------------
 
@@ -235,40 +244,42 @@ public static class InputBindings
             InputMap.ActionSetDeadzone(a.Id, UserPrefs.PadDeadzone);
     }
 
-    // Allegiance's keyboard and mouse layout; gamepad bindings go back to the defaults. Its Shift and Ctrl on a
-    // target key are our two held keys. Its other chords and the keys our menus own have no counterpart here, so
-    // ripcord is plain R, the probe sits on N and our own target cycle on Y. The primary trigger has no key: the
-    // left button always fires in flight.
-    public static void ApplyAllegianceKeys()
+    // The layout of today's games: W is the throttle, Space fires, Shift boosts. Gamepad bindings go back to the defaults.
+    public static void ApplyWasdKeys()
     {
         EnsureInit();
         var keys = new Dictionary<string, InputEvent[]>
         {
-            ["thrust_forward"] = [K(Key.Tab)],
-            ["throttle_up"] = [K(Key.Equal), Wheel(MouseButton.WheelUp)],
-            ["throttle_down"] = [K(Key.Minus), Wheel(MouseButton.WheelDown)],
-            ["strafe_up"] = [K(Key.W)],
-            ["strafe_down"] = [K(Key.X)],
-            ["fire_primary"] = [],
-            ["fire_secondary"] = [],
-            ["afterburner"] = [K(Key.Space)],
-            ["drop_chaff"] = [K(Key.Z)],
-            ["drop_mine"] = [K(Key.C)],
-            ["drop_probe"] = [K(Key.N)],
-            ["toggle_cloak"] = [K(Key.G)],
-            ["toggle_shield"] = [K(Key.Bracketleft)],
-            ["cycle_target"] = [K(Key.Y)],
-            ["target_nearest"] = [K(Key.Shift)],
-            ["target_previous"] = [K(Key.Ctrl)],
-            ["target_enemy"] = [K(Key.F)],
-            ["target_friendly"] = [K(Key.T)],
-            ["target_friendly_base"] = [K(Key.B)],
-            ["target_friendly_bomber"] = [K(Key.K)],
-            ["engage_autopilot"] = [K(Key.P)],
-            ["scope_zoom_in"] = [K(Key.KpAdd), K(Key.Apostrophe)],
-            ["scope_zoom_out"] = [K(Key.KpSubtract), K(Key.Semicolon)],
-            ["throttle_third"] = [],
-            ["throttle_two_thirds"] = [],
+            ["thrust_forward"] = [K(Key.W)],
+            ["strafe_up"] = [K(Key.X)],
+            ["strafe_down"] = [K(Key.Z)],
+            ["throttle_up"] = [K(Key.Bracketright)],
+            ["throttle_down"] = [K(Key.Bracketleft)],
+            ["throttle_third"] = [K(Key.Semicolon)],
+            ["throttle_two_thirds"] = [K(Key.Apostrophe)],
+            ["fire_primary"] = [K(Key.Space)],
+            ["fire_secondary"] = [K(Key.F)],
+            ["afterburner"] = [K(Key.Shift)],
+            ["drop_chaff"] = [K(Key.C)],
+            ["drop_mine"] = [K(Key.B)],
+            ["drop_probe"] = [K(Key.G)],
+            ["toggle_cloak"] = [K(Key.K)],
+            ["toggle_shield"] = [K(Key.P)],
+            ["engage_autopilot"] = [K(Key.T)],
+            ["cycle_target"] = [K(Key.Tab)],
+            ["target_nearest"] = [K(Key.Key3)],
+            ["target_enemy"] = [K(Key.N)],
+            ["target_friendly"] = [K(Key.Y)],
+            ["target_friendly_bomber"] = [],
+            ["target_friendly_base"] = [K(Key.Period)],
+            ["cycle_labels"] = [K(Key.F2)],
+            ["view_target"] = [K(Key.Key1)],
+            ["scope_zoom_in"] = [K(Key.Equal), K(Key.KpAdd)],
+            ["scope_zoom_out"] = [K(Key.Minus), K(Key.KpSubtract)],
+            ["accept_order"] = [K(Key.Pageup)],
+            ["drop_order"] = [K(Key.Pagedown), K(Key.Delete)],
+            ["vote_yes"] = [K(Key.Home)],
+            ["vote_no"] = [K(Key.End)],
         };
         foreach (Action a in All)
         {
@@ -283,7 +294,6 @@ public static class InputBindings
         }
 
         static InputEvent K(Key k) => new InputEventKey { PhysicalKeycode = k };
-        static InputEvent Wheel(MouseButton b) => new InputEventMouseButton { ButtonIndex = b };
     }
 
     // ---- Snapshot / revert (for the settings dialog CANCEL) ------------------
@@ -337,6 +347,7 @@ public static class InputBindings
 
     private static void RegisterEvents(string action, List<InputEvent> events)
     {
+        KeyNames.Remove(action);
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action, UserPrefs.PadDeadzone); // keys and buttons ignore it
         InputMap.ActionEraseEvents(action);
@@ -511,9 +522,14 @@ public static class InputBindings
         void Pad(string a, JoyButton b) => Add(a, new InputEventJoypadButton { ButtonIndex = b });
         void Ax(string a, JoyAxis ax, float sign) => Add(a, new InputEventJoypadMotion { Axis = ax, AxisValue = sign });
 
-        // Flight (keyboard defaults preserve today's ShipController.Axis() layout; joypad = a
-        // conventional flight-stick starter mapping, easy to retune here).
-        K("thrust_forward", Key.W);
+        // Keyboard and mouse follow Allegiance's own default map (artwork-full/defaultinputmap.mdl). Look there before
+        // giving something new a key. Its Shift and Ctrl on a target key are our two held keys. What it has no key for
+        // sits on a free one: the probe on 3, our target cycle on 1, a carrier's shield on F2, the cameras. We have no
+        // chords, so ripcord is plain R, not Ctrl+R. In flight the left mouse button always fires and the right one
+        // launches missiles (ShipController), so neither needs a key. ApplyWasdKeys is the other layout.
+
+        // Flight. The gamepad gets a conventional starter mapping.
+        K("thrust_forward", Key.Tab);
         Ax("thrust_forward", JoyAxis.TriggerRight, 1f);
         K("thrust_back", Key.S);
         Ax("thrust_back", JoyAxis.TriggerLeft, 1f);
@@ -521,8 +537,8 @@ public static class InputBindings
         Pad("strafe_right", JoyButton.DpadRight);
         K("strafe_right", Key.D);
         Pad("strafe_left", JoyButton.DpadLeft);
-        K("strafe_up", Key.X);
-        K("strafe_down", Key.Z);
+        K("strafe_up", Key.W);
+        K("strafe_down", Key.X);
         K("yaw_left", Key.Left);
         Ax("yaw_left", JoyAxis.LeftX, -1f);
         K("yaw_right", Key.Right);
@@ -537,60 +553,56 @@ public static class InputBindings
         Ax("roll_left", JoyAxis.RightX, -1f);
 
         // The held throttle and its companions. No pad defaults: every button is taken.
-        K("throttle_up", Key.Bracketright);
-        K("throttle_down", Key.Bracketleft);
+        K("throttle_up", Key.Equal);
+        Add("throttle_up", new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp });
+        K("throttle_down", Key.Minus);
+        Add("throttle_down", new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown });
         K("throttle_zero", Key.Backspace);
-        K("throttle_third", Key.Semicolon);
-        K("throttle_two_thirds", Key.Apostrophe);
         K("throttle_full", Key.Backslash);
         K("match_speed", Key.M);
         K("vector_lock", Key.L);
         K("roll_modifier", Key.Alt);
 
         // Combat.
-        K("fire_primary", Key.Space);
         Pad("fire_primary", JoyButton.RightShoulder);
-        K("fire_secondary", Key.F);
         Pad("fire_secondary", JoyButton.LeftShoulder);
-        K("afterburner", Key.Shift);
+        K("afterburner", Key.Space);
         Pad("afterburner", JoyButton.A);
-        K("drop_chaff", Key.C);
+        K("drop_chaff", Key.Z);
         Pad("drop_chaff", JoyButton.B);
-        K("drop_mine", Key.B);
+        K("drop_mine", Key.C);
         Pad("drop_mine", JoyButton.X);
-        K("drop_probe", Key.G);
+        K("drop_probe", Key.Key3);
         Pad("drop_probe", JoyButton.Y);
-        // Cloak: a TOGGLE (ShipController latches it and sends the level every tick). K and the left
-        // stick click (L3) were both unbound.
-        K("toggle_cloak", Key.K);
+        // Cloak: a TOGGLE (ShipController latches it and sends the level every tick).
+        K("toggle_cloak", Key.G);
         Pad("toggle_cloak", JoyButton.LeftStick);
         // A carrier's shield closes its bay. No pad default: every button is taken.
-        K("toggle_shield", Key.P);
-        // Targeting: Allegiance's letters where ours are free (U O I H J). Friendly fighters, bombers and
-        // constructors have no key. P stays out of it: Ctrl+P is a debug key, and Ctrl is held for Previous.
-        K("cycle_target", Key.Tab);
+        K("toggle_shield", Key.F2);
+        // Targeting. Friendly fighters and constructors have no key.
+        K("cycle_target", Key.Key1);
         Pad("cycle_target", JoyButton.RightStick);
-        K("target_nearest", Key.Key3);
+        K("target_nearest", Key.Shift);
         K("target_previous", Key.Ctrl);
-        K("target_enemy", Key.N);
+        K("target_enemy", Key.F);
         K("target_enemy_fighter", Key.Comma);
         K("target_enemy_bomber", Key.O);
         K("target_enemy_miner", Key.I);
         K("target_enemy_constructor", Key.Key4);
         K("target_enemy_base", Key.U);
-        K("target_friendly", Key.Y);
+        K("target_friendly", Key.T);
+        K("target_friendly_bomber", Key.K);
         K("target_friendly_miner", Key.H);
         K("target_friendly_pod", Key.J);
-        K("target_friendly_base", Key.Period);
+        K("target_friendly_base", Key.B);
         K("target_attacker", Key.Key5);
         K("target_reticle", Key.Key6);
         K("target_order", Key.Key7);
         K("target_clear", Key.Key2);
-        K("drop_order", Key.Delete);
-        K("cycle_labels", Key.F2);
-        // Autopilot toggle: T on keyboard; D-pad Down on the pad (D-pad Up is Toggle View, the
+        K("cycle_labels", Key.Period);
+        // Autopilot toggle: D-pad Down on the pad (D-pad Up is Toggle View, the
         // other D-pad directions strafe, so Down is the one unused D-pad button).
-        K("engage_autopilot", Key.T);
+        K("engage_autopilot", Key.P);
         Pad("engage_autopilot", JoyButton.DpadDown);
         // Ripcord: R jumps to the nearest receiver, R again cancels. No pad default: every button is taken.
         K("ripcord", Key.R);
@@ -604,16 +616,20 @@ public static class InputBindings
         K("look_back", Key.Kp2);
         K("look_right", Key.Key0);
         K("look_right", Key.Kp6);
-        K("view_target", Key.Key1);
+        K("view_target", Key.End);
         K("view_missile", Key.F7);
         K("view_flyby", Key.F8);
         K("view_orbit", Key.F10);
         K("view_track", Key.F12); // F11 is macOS's Show Desktop
 
-        // The team. The prompts for an order and a vote name their keys on the HUD (AnswerPrompt).
-        K("quick_chat", Key.Quoteleft); // as in Allegiance
-        K("answer_yes", Key.Pageup);
-        K("answer_no", Key.Pagedown);
+        // The team. The prompts for an order and a vote name their keys on the HUD (AnswerPrompt): the first one here.
+        K("quick_chat", Key.Quoteleft);
+        K("accept_order", Key.Bracketleft);
+        K("accept_order", Key.Insert);
+        K("drop_order", Key.Bracketright);
+        K("drop_order", Key.Delete);
+        K("vote_yes", Key.Y);
+        K("vote_no", Key.N);
 
         // Screens: all on Allegiance's keys.
         K("screen_keys", Key.F1);
@@ -622,9 +638,9 @@ public static class InputBindings
         K("screen_investment", Key.F5);
         K("screen_team", Key.F6);
         K("screen_game", Key.Slash);
-        K("scope_zoom_in", Key.Equal);
+        K("scope_zoom_in", Key.Apostrophe);
         Add("scope_zoom_in", new InputEventKey { PhysicalKeycode = Key.KpAdd });
-        K("scope_zoom_out", Key.Minus);
+        K("scope_zoom_out", Key.Semicolon);
         Add("scope_zoom_out", new InputEventKey { PhysicalKeycode = Key.KpSubtract });
 
         return d;
