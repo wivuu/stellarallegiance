@@ -739,7 +739,7 @@ namespace StellarAllegiance.Shared
         public string Name = "";
         public string Description = "";
         public string ModelName = ""; // part GLB basename (assets/parts/<name>.glb); display only
-        public float Mass; // display only: equipment costs no payload and no flight mass
+        public float Mass; // flight mass only: equipment costs no payload
 
         // Tech gating + succession, same shape as WeaponDef: RequiredTechIdx locks the part until
         // owned, owning any ObsoletedByTechIdx retires it and a loadout migrates to SucceededById

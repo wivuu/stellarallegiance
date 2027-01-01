@@ -608,6 +608,18 @@ public partial class DefRegistry : Node, IShipCostSource
         return list;
     }
 
+    // What a loose item is called, in the hold or adrift (ItemKind).
+    public string ItemName(byte kind, uint itemId)
+    {
+        string? name = kind switch
+        {
+            ItemKind.Cargo => GetCargoItem(itemId)?.Name,
+            ItemKind.Equipment => GetEquipment((ushort)itemId)?.Name,
+            _ => GetWeapon(itemId)?.Name,
+        };
+        return string.IsNullOrEmpty(name) ? "Salvage" : name;
+    }
+
     public CargoItemDef? GetCargoItem(uint cargoId) => _cargo.TryGetValue(cargoId, out var c) ? c : null;
 
     // Every streamed cargo item def, ascending by CargoId — the hangar's cargo hold list.

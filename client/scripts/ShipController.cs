@@ -1374,7 +1374,7 @@ public partial class ShipController : Node
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            if (ZoomView.Active || SidePanel.Shown)
+            if (ZoomView.Active || SidePanel.Shown || InventoryPanel.Open)
                 return; // the scope or the panel owns Esc while open (its own handler closes it)
             if (Input.MouseMode == Input.MouseModeEnum.Captured)
             {

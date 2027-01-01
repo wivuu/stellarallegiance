@@ -131,10 +131,14 @@ public partial class SalvageView : Node3D
         AddChild(_hull);
     }
 
-    // Has the def this item's caption/mesh reads streamed yet? Kind 1 is a cargo pack, everything else
-    // resolves through a WeaponDef (the gun itself, or the rack a loose missile stack belongs to).
+    // Has the def this item's caption/mesh reads streamed yet?
     private static bool DefsKnown(byte kind, uint itemId, DefRegistry defs) =>
-        kind == 1 ? defs.GetCargoItem(itemId) is not null : defs.GetWeapon(itemId) is not null;
+        kind switch
+        {
+            ItemKind.Cargo => defs.GetCargoItem(itemId) is not null,
+            ItemKind.Equipment => defs.GetEquipment((ushort)itemId) is not null,
+            _ => defs.GetWeapon(itemId) is not null, // the gun itself, or the rack a loose missile stack belongs to
+        };
 
     // Latest server truth for this item: reset the dead-reckoning baseline, velocity and lifespan.
     // Called on EVERY stream frame (the per-sector frame re-sends every item it holds), so it must
@@ -170,7 +174,7 @@ public partial class SalvageView : Node3D
         }
     }
 
-    // The GLB for one item: kind 0 is a gun, kind 2 a missile rack, kind 1 supplies. Anything missing, unauthored or unloadable
+    // The GLB for one item. Anything missing, unauthored or unloadable
     // falls back to the team-tinted puff (ProbeView's idiom).
     private static Node3D LoadHull(byte kind, uint itemId, byte team, DefRegistry defs)
     {
@@ -186,14 +190,17 @@ public partial class SalvageView : Node3D
     }
 
     private static string? ModelPath(byte kind, uint itemId, DefRegistry defs) =>
-        kind is 0 or 2 ? PartPicture.OfWeapon(defs.GetWeapon(itemId)) : PartPicture.OfCargo(defs, itemId);
-
-    // HUD name, resolved once. A gun is just its name; a stack carries its count.
-    private static string LabelFor(byte kind, uint itemId, byte count, DefRegistry defs) =>
         kind switch
         {
-            0 => defs.GetWeapon(itemId)?.Name is { Length: > 0 } gun ? gun : "Salvage",
-            2 => defs.GetWeapon(itemId)?.Name is { Length: > 0 } rack ? $"{rack} ×{count}" : "Salvage",
-            _ => defs.GetCargoItem(itemId)?.Name is { Length: > 0 } cargo ? $"{cargo} ×{count}" : "Salvage",
+            ItemKind.Cargo => PartPicture.OfCargo(defs, itemId),
+            ItemKind.Equipment => PartPicture.PathOf(defs.GetEquipment((ushort)itemId)?.ModelName),
+            _ => PartPicture.OfWeapon(defs.GetWeapon(itemId)),
         };
+
+    // HUD name, resolved once. A part is just its name; a stack carries its count.
+    private static string LabelFor(byte kind, uint itemId, byte count, DefRegistry defs)
+    {
+        string name = defs.ItemName(kind, itemId);
+        return ItemKind.IsPart(kind) || !DefsKnown(kind, itemId, defs) ? name : $"{name} ×{count}";
+    }
 }

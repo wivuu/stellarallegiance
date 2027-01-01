@@ -596,6 +596,9 @@ public partial class GameNetClient : Node, INetClientHost
     // Lower a carrier's shield, which opens its bay, or raise it again.
     public void SendShieldSwitch(bool down) => _tx.Writer.TryWrite(new ShieldSwitchMessage { Down = down }.ToBytes());
 
+    // Work the inventory in flight.
+    public void SendLoadoutAction(in LoadoutActionMessage action) => _tx.Writer.TryWrite(action.ToBytes());
+
     // Seconds since our ship last landed on a carrier; endless when it hasn't.
     public double SinceLanding =>
         _frames.LandedAt > 0 ? (Time.GetTicksMsec() - _frames.LandedAt) / 1000.0 : double.PositiveInfinity;

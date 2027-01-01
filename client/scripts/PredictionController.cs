@@ -128,8 +128,20 @@ public partial class PredictionController : Node3D
     public uint[]? ReadyTicks
     {
         get => _mirror.ReadyTicks;
-        set => _mirror.ReadyTicks = value;
+        set
+        {
+            if (ReferenceEquals(value, _mirror.ReadyTicks))
+                return;
+            var since = new uint[value?.Length ?? 0];
+            for (int i = 0; i < since.Length; i++)
+                since[i] =
+                    MountReady.TickOf(_mirror.ReadyTicks, i) == value![i] ? MountReady.TickOf(_armingSince, i) : _clientTick;
+            _armingSince = since;
+            _mirror.ReadyTicks = value;
+        }
     }
+
+    private uint[] _armingSince = []; // when each was first seen arming, for the bars
 
     private int BarrelCount => _defs.WeaponSlots((byte)_class).Count;
 
@@ -138,6 +150,15 @@ public partial class PredictionController : Node3D
     {
         uint at = MountReady.TickOf(ReadyTicks, MountReady.Index(BarrelCount, mount, index));
         return at > _clientTick ? at - _clientTick : 0;
+    }
+
+    // How far the arming of a part has come, 0..1.
+    public float ArmingFrac(byte mount, int index)
+    {
+        int i = MountReady.Index(BarrelCount, mount, index);
+        uint since = MountReady.TickOf(_armingSince, i),
+            at = MountReady.TickOf(ReadyTicks, i);
+        return at <= since ? 1f : Mathf.Clamp((_clientTick - (float)since) / (at - since), 0f, 1f);
     }
 
     // The equipment that works at `tick`: what the flight stats and the resource rule go by.
