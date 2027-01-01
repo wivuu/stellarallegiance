@@ -1048,7 +1048,8 @@ public partial class ShipController : Node
         _lastSentInput = default;
         _lastSentTick = 0;
         ApEngagedLocal = false; // a fresh launch starts hands-on
-        HeldThrottle = 0f;
+        // Out of the base at full throttle, as in Allegiance. A pod drifts, and --autofly has a throttle of its own.
+        HeldThrottle = _autoFly || _world.Ships.LocalShip is not { IsPod: false } ? 0f : 1f;
         VectorLockOn = false;
         _stickYaw = _stickPitch = 0f;
         _rumbleHealth = 0f;

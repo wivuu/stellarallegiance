@@ -45,7 +45,7 @@ Firing or dropping something makes the ship lighter from the next tick; moving a
 
 ### Held Throttle / Vector Lock
 Allegiance's engine controls, beside Tab/S (full / reverse while held). The held throttle keeps a set share of
-top speed (10% notches, presets, match target speed); vector lock coasts, keeping the ship's velocity while it
+top speed (10% notches, presets, match target speed) and stands at full at launch; vector lock coasts, keeping the ship's velocity while it
 turns. Side-on above about half speed the engine can't cancel all the drag, so the speed bleeds down to that.
 - **Key Files:**
   - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
