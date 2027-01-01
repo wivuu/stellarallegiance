@@ -151,6 +151,48 @@ const float PastBow = 80f;
     Check(carrier.Shield > 0f, "the raised shield charges", "the shield stayed at 0");
 }
 
+// ---- The carrier's own missiles leave the bow without meeting its hull or the bay ----------------------------------
+{
+    var sim = Boot();
+    var carrier = Fly(sim, 1, "Attack Carrier", default);
+    sim.EnqueueShieldSwitch(1, true);
+    sim.Step();
+    carrier.HeldInput = new ShipInputState { Firing2 = true };
+    for (int i = 0; i < 90 && sim.Missiles.Count == 0; i++)
+        sim.Step();
+    var parts = sim.World.ShipHull(carrier.Class, false)!.Value.Bay!.Parts;
+    bool fired = sim.Missiles.Count > 0;
+    // From the rack straight ahead, as wide as a ship, so a model a few units across clears too.
+    var rack = sim
+        .Content.Ships.First(s => s.Name == "Attack Carrier")
+        .Hardpoints.FirstOrDefault(h => h.Mount == WeaponMountKind.Missile);
+    bool clear =
+        fired
+        && rack is not null
+        && Enumerable
+            .Range(0, 100)
+            .All(step =>
+                parts.All(p =>
+                    !Collide.SphereVsHull(
+                        new Vec3(rack.OffX, rack.OffY, rack.OffZ + step),
+                        1f,
+                        p,
+                        default,
+                        Quat.Identity,
+                        1f,
+                        out _,
+                        out _
+                    )
+                )
+            );
+    // The bay's floor is the door's lower edge, 2.4 u under the carrier's centre.
+    Check(
+        clear && rack!.OffY < -3.5f,
+        "an Attack Carrier fires a missile from under its bow, clear of its hull and below the bay",
+        $"fired {fired}, rack at {(rack is null ? "none" : Say(new Vec3(rack.OffX, rack.OffY, rack.OffZ)))}"
+    );
+}
+
 // ---- 2. Who may land ---------------------------------------------------------------------------------------------
 {
     int Try(string hull, byte team)

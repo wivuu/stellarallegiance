@@ -663,6 +663,27 @@ Check(
     );
 }
 
+// The Attack Carrier's rack has no node in the mesh: hulls.yaml places it. The drone carriers share the mesh and get none.
+{
+    var attack = stock.Ships.Single(s => s.Name == "Attack Carrier");
+    var seeker = stock.Weapons.Single(w => w.WeaponId == 3);
+    var racks = attack.Hardpoints.Where(h => h.Mount == WeaponMountKind.Missile).ToList();
+    Check(
+        racks is [{ Kind: HardpointKind.Weapon, Index: 1, WeaponId: 3, OffZ: > 45f, DirZ: 1f }]
+            && attack.MagazineOf(seeker) == 12
+            && attack.SpareRacks == 3,
+        "the Attack Carrier has one rack under the bow: 12 MRM Seeker 1 in it and 3 spare racks",
+        $"Attack Carrier rack wrong ({string.Join(",", racks.Select(h => $"{h.Index}:{h.WeaponId} at {h.OffX},{h.OffY},{h.OffZ}"))}; {attack.MagazineOf(seeker)} rounds, {attack.SpareRacks} spares)"
+    );
+    Check(
+        stock
+            .Ships.Where(s => s.Name is "Carrier" or "Enh Carrier")
+            .All(s => s.Hardpoints.All(h => h.Mount != WeaponMountKind.Missile) && s.SpareRacks == 0),
+        "the drone carriers have no rack",
+        "a drone carrier has a rack"
+    );
+}
+
 // Bomber: 3 armed weapon mounts, all positioned by the mesh — Gat 1 (HP_Weapon_0/3, cheek pair) and the
 // anti-base torpedo rack (HP_Weapon_4, weapon-id 5). The chin pair (HP_Weapon_1/2) is unbound, so no
 // loadout slot. Its 2 turret nodes (HP_Turret_0/1) are BOUND as crew-served stations.

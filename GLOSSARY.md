@@ -312,6 +312,8 @@ Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by player
   F3, never flees or fights, and docks only at its own Shipyards, for repair. A drone launched or repaired after the Enh
   Carrier research is an Enh Carrier. Orders past the sector's edge stop at the edge.
 - **Attack Carrier:** needs a Shipyard and the `attack-carrier` tech, which several stations and class upgrades grant.
+  Besides its bow gun and turret it has one missile rack under the bow, placed by `hulls.yaml` (the mesh has no node for
+  it); the drone carriers, on the same mesh, have none.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Carriers.cs` — shield switch, landing and refit, the drone's launch, orders and steering
