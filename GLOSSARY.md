@@ -2219,6 +2219,16 @@ An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS
 - **Related:** [[Commander]], [[PigBrain]], [[Fog of War]], [[Quick Call]], [[Wings]]
 - **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the sender is told. A drone refuses to capture or repair with a hull that can't, and says why. The client always sends an explicit verb: the server can't always tell a teammate's AI ship from an enemy. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
 
+### Chat Commands (`ChatCommands`)
+The lines that start with `/`, in flight and in the lobby: `/help`, `/wing`, `/pigs`, `/aicommanders` and the others. Typing `/` lists them with what they do, Tab fills in a command and then its argument. Host commands are only listed for the host.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ChatCommands.cs` — the one list (also what `/help` prints), the suggestions, and the commands answered on the client
+  - `client/scripts/ui/ChatSuggestions.cs` — the list at the chat field
+  - `server/Net/ClientHub.cs` — `HandleCommand`, the commands the server carries out
+- **Related:** [[Wings]], [[AI Commander]]
+- **Notes:** A new command needs a row in `ChatCommands.All`; the client refuses what isn't there.
+
 ### Alert (`AlertWatch`)
 News of a side: a base, miner or constructor under attack, a bomber, capital ship, carrier or transport spotted, a sector secured or lost, research done, a constructor or base lost. Follows Allegiance's `GetClusterWarning`: one threat level per side and sector, told only when it rises. The client shows a HUD note and a chat line, plays a sound and lets the sector pulse on the minimap and F3 map.
 - **Frequency:** Common

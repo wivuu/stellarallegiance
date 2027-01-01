@@ -1081,6 +1081,8 @@ public partial class UiShowcase : Control
 
         public void Say(string text, bool teamOnly) { }
 
+        public System.Collections.Generic.IReadOnlyList<ChatSuggestion> Suggest(string text) => [];
+
         public string? CompleteName(string text, bool again) => null;
 
         public void ShowScores() { }

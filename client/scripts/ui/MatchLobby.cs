@@ -63,6 +63,7 @@ public interface ILobbyActions
     void MakeCommander(LobbyPilot pilot);
     void Remove(LobbyPilot pilot);
     void Say(string text, bool teamOnly);
+    IReadOnlyList<ChatSuggestion> Suggest(string text); // ways to go on with a slash command
     string? CompleteName(string text, bool again); // the line with the name after its @ filled in; `again` = the next one
     void ShowScores();
     void ShowMenu();
@@ -104,6 +105,7 @@ public sealed partial class MatchLobby : MarginContainer
     private FlatButton _toAll = null!;
     private FlatButton _toTeam = null!;
     private LineEdit _input = null!;
+    private ChatSuggestions _suggestions = null!;
     private string? _completed; // the line as Tab left it
     private FlatButton _scores = null!;
     private FlatButton _launch = null!;
@@ -291,6 +293,7 @@ public sealed partial class MatchLobby : MarginContainer
         row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
         _input = new LineEdit { MaxLength = ChatScope.MaxText, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(_input);
+        chat.AddChild(_suggestions = new ChatSuggestions(_input, _actions.Suggest, above: true));
         var hang = new MarginContainer();
         hang.AddThemeConstantOverride("margin_left", -14);
         hang.AddChild(row);
@@ -560,6 +563,8 @@ public sealed partial class MatchLobby : MarginContainer
 
         if (_input.HasFocus())
         {
+            if (_suggestions.HandleKey(key))
+                return true;
             string text = _input.Text.Trim();
             if (key == Key.Tab && text.StartsWith('@'))
             {
@@ -574,6 +579,7 @@ public sealed partial class MatchLobby : MarginContainer
             {
                 SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick); // like a click on a button
                 _input.Clear();
+                _suggestions.Refresh();
                 _actions.Say(text, TeamChat);
             }
             return true;
@@ -608,6 +614,7 @@ public sealed partial class MatchLobby : MarginContainer
     {
         _input.Text = text;
         _input.CaretColumn = text.Length;
+        _suggestions.Refresh();
     }
 
     // ---- parts -------------------------------------------------------------------------------------------------------

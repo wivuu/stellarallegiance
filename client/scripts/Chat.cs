@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
 // Lobby + in-game chat overlay. Top-center message log with a hidden input box that opens on
-// Enter; Tab steps through all, team and wing (or fills in a name after @), Esc cancels, Enter sends. The server relays chat
+// Enter; Tab steps through all, team and wing (or fills in a name after @, or a command after /), Esc cancels, Enter sends. The server relays chat
 // (and enforces team scope), so this just renders whatever GameNetClient delivers. Created and
 // wired by the Hud, like the Lobby.
 //
@@ -33,6 +33,8 @@ public partial class Chat : Control
     private HBoxContainer _inputRow = null!;
     private Label _chip = null!;
     private LineEdit _entry = null!;
+    private ChatCommands _commands = null!;
+    private ChatSuggestions _suggestions = null!;
 
     // One rendered line: the wire chat plus its local arrival time (the wire carries no stamp).
     // System lines (slash-command output) are rendered locally and never sent to the server.
@@ -84,13 +86,17 @@ public partial class Chat : Control
         _entry = new LineEdit
         {
             CustomMinimumSize = new Vector2(680, 0),
-            PlaceholderText = "Message (Tab: to whom, @name: whisper, Esc: cancel)",
+            PlaceholderText = "Message (Tab: to whom, @name: whisper, /: commands, Esc: cancel)",
             MaxLength = ChatScope.MaxText,
         };
         _entry.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _entry.TextSubmitted += OnSubmit;
         _entry.TextChanged += _ => UpdateChip();
         _inputRow.AddChild(_entry);
+        _commands = new ChatCommands(_net, _world, _cm);
+        _suggestions = new ChatSuggestions(_entry, _commands.Suggest, above: false);
+        _suggestions.Taken += UpdateChip;
+        AddChild(_suggestions);
 
         _net.ChatReceived += OnChat;
         Render();
@@ -168,7 +174,9 @@ public partial class Chat : Control
             return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo)
         {
-            if (k.Keycode == Key.Tab)
+            if (_suggestions.HandleKey(k.Keycode))
+                GetViewport().SetInputAsHandled();
+            else if (k.Keycode == Key.Tab)
             {
                 if (_entry.Text.StartsWith('@'))
                     CompleteName();
@@ -202,6 +210,7 @@ public partial class Chat : Control
     {
         _entry.Text = text;
         _entry.CaretColumn = text.Length;
+        _suggestions.Refresh();
         UpdateChip();
     }
 
@@ -212,6 +221,7 @@ public partial class Chat : Control
         _inputRow.Visible = true;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
         _entry.Clear();
+        _suggestions.Refresh();
         _entry.GrabFocus();
         _savedMouseMode = Input.MouseMode;
         Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -233,86 +243,9 @@ public partial class Chat : Control
     private void OnSubmit(string text)
     {
         text = text.Trim();
-        if (text.StartsWith("/"))
-            HandleCommand(text);
-        else if (ChatEntry.Send(_net, text, _channel) is { } trouble)
-            AddSystemLine(trouble);
+        if ((text.StartsWith('/') ? _commands.Run(text, _channel) : ChatEntry.Send(_net, text, _channel)) is { } answer)
+            AddSystemLine(answer);
         CloseInput(SfxManager.SfxId.UiClick);
-    }
-
-    // Local "/" slash-commands: barebones in-game introspection (money, score, team, server info).
-    // Handled entirely client-side — the answer is rendered as a system line, never relayed.
-    private void HandleCommand(string text)
-    {
-        string cmd = text.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)[0].ToLowerInvariant();
-        switch (cmd)
-        {
-            case "/help":
-                AddSystemLine(
-                    "Commands:\n"
-                        + "  /help — this list\n"
-                        + "  @name text — whisper to one pilot (Tab fills in the name)\n"
-                        + "  /r text — answer the last whisper\n"
-                        + "  /wing name|none — join a wing of your team, or leave it\n"
-                        + "  /mutiny — call a vote to make you the commander\n"
-                        + "  /resign — call a vote to give up the match\n"
-                        + "  /money (/credits) — your own credits and your team's\n"
-                        + "  /score — both teams' scores\n"
-                        + "  /team — which team you're on\n"
-                        + "  /server — server address & connection info\n"
-                        + "  /pigs on|off — toggle AI drone spawns (server-wide)\n"
-                        + "  /aicommanders on|off — let the AI command every team (host only, needs /pigs on)\n"
-                        + "  /conquest 51..100|off — share of all major stations that wins the match (host only)\n"
-                        + "  /commander [name] — show the team commander / hand off command"
-                );
-                break;
-            case "/pigs":
-            case "/aicommanders":
-            case "/conquest":
-            case "/commander":
-            case "/wing":
-            case "/mutiny":
-            case "/resign":
-                // Server-side commands: relay the raw text so the sim acts on it and answers
-                // via system chat. Scope is irrelevant — the server intercepts '/'-prefixed
-                // chat before any relay.
-                _net.SendChat(text, ChatScope.All);
-                break;
-            case "/r":
-                if (ChatEntry.Send(_net, text, _channel) is { } trouble)
-                    AddSystemLine(trouble);
-                break;
-            case "/money":
-            case "/credits":
-                AddSystemLine(
-                    $"Credits: {_world.TeamState.Purse.Balance} of your own, {_world.TeamState.Credits(_net.MyTeam)} of the team"
-                );
-                break;
-            case "/score":
-                AddSystemLine(
-                    "Score: "
-                        + string.Join(
-                            ", ",
-                            Enumerable
-                                .Range(0, _net.TeamCount)
-                                .Select(t => $"{_net.TeamNameOf((byte)t)} {_world.TeamState.Score((byte)t)}")
-                        )
-                );
-                break;
-            case "/team":
-                AddSystemLine(
-                    _net.MyTeam < _net.TeamCount ? $"You are with {_net.TeamNameOf(_net.MyTeam)}." : "You have no side yet."
-                );
-                break;
-            case "/server":
-                AddSystemLine(
-                    $"Server: {(_cm.ServerUrl.Length > 0 ? _cm.ServerUrl : "—")}  ·  {_cm.State}  ·  protocol v{GameNetClient.ProtocolVersion}  ·  phase {_world.Phase}"
-                );
-                break;
-            default:
-                AddSystemLine($"Unknown command '{cmd}'. Type /help.");
-                break;
-        }
     }
 
     // An order we gave comes from the server, with our name on it.
@@ -336,16 +269,18 @@ public partial class Chat : Control
     {
         // "@name" and "/r" go to one pilot, whatever the channel is.
         bool whisper = _entry.Text.StartsWith('@') || _entry.Text.StartsWith("/r ", StringComparison.OrdinalIgnoreCase);
+        bool command = _entry.Text.StartsWith('/');
         _chip.Text = _channel switch
         {
             _ when whisper => "Whisper",
+            _ when command => "Command",
             ChatScope.Team => "To the team",
             ChatScope.Wing => $"To {Wings.NameOf(OwnWing)} wing",
             _ => "To all",
         };
         _chip.AddThemeColorOverride(
             "font_color",
-            whisper || _channel == ChatScope.All ? AllColor : DesignTokens.FactionText(_net.MyTeam)
+            whisper || command || _channel == ChatScope.All ? AllColor : DesignTokens.FactionText(_net.MyTeam)
         );
     }
 

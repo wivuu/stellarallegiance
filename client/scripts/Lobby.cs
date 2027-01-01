@@ -25,6 +25,7 @@ public partial class Lobby : Control, ILobbyActions
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
     private MatchLobby _screen = null!;
+    private ChatCommands _commands = null!;
 
     private readonly List<(ChatLine Line, string Time)> _messages = [];
     private bool _dirty = true;
@@ -38,6 +39,8 @@ public partial class Lobby : Control, ILobbyActions
         _cm = cm;
         _world = world;
         _net = GetNode<GameNetClient>("../../GameNetClient");
+
+        _commands = new ChatCommands(_net, _world, _cm);
 
         // Anchors AND offsets: anchors alone leave the control at 0×0.
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -272,9 +275,12 @@ public partial class Lobby : Control, ILobbyActions
     // To our side, which is the others without one while we have none, or to everybody.
     void ILobbyActions.Say(string text, bool teamOnly)
     {
-        if (ChatEntry.Send(_net, text, teamOnly ? ChatScope.Team : ChatScope.All) is { } trouble)
-            OnChat(new ChatLine(ChatScope.All, Wire.NoTeam, "", trouble));
+        byte scope = teamOnly ? ChatScope.Team : ChatScope.All;
+        if ((text.StartsWith('/') ? _commands.Run(text, scope) : ChatEntry.Send(_net, text, scope)) is { } answer)
+            OnChat(new ChatLine(ChatScope.All, Wire.NoTeam, "", answer));
     }
+
+    IReadOnlyList<ChatSuggestion> ILobbyActions.Suggest(string text) => _commands.Suggest(text);
 
     public void WhisperTo(int id, string name) => _screen.WhisperTo(id, name);
 

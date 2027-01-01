@@ -199,6 +199,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   a new order, in amber with the two keys that answer (Page Up, Page Down). An accepted order stays there in plain text.
 - **Quick chat** (`QuickChat`) — a list at the left edge, a digit in front of each line. It never takes the mouse or the
   flight keys.
+- **Slash commands** (`ChatSuggestions`) — typing `/` lists what this pilot may use at the chat field, under it in flight
+  and above it in the lobby. Tab takes the marked row, Up and Down mark another, a click takes one too.
 - **News of the side** (`HudAlerts.OnAlert`) — one amber or green line under the gauge ring, while the sector pulses on the
   minimap in the same color.
 - **Weapons list** (`WeaponsPanel`) — bottom right, one row each: key, name, count, state, and a thin bar while it
