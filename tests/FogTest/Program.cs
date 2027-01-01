@@ -1720,8 +1720,9 @@ Vec3 AtAngle(float dist, float angleDeg)
     var enemy = Join(sim, 2, 1, FlightModel.ClassFighter);
     float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
     float mineSig = mineW.MineSignature;
-    // In radar range of the center but well outside the lethal cloud sphere (parked = ~0 damage anyway).
-    Vec3 nearField = field.Center + new Vec3(sphere * mineSig * 0.6f, 0, 0);
+    // The field's own size counts toward how far away it is seen.
+    float mineReach = sphere * mineSig + World.ShipRadius + mineW.MineCloudRadius;
+    Vec3 nearField = field.Center + new Vec3(mineReach - 5f, 0, 0);
 
     // Still arming: every capture inside the arm window skips the field, and an apply lags its capture
     // by a boundary — so with a margin before ArmAtTick no applied result can contain it yet.
@@ -1739,8 +1740,15 @@ Vec3 AtAngle(float dist, float angleDeg)
     Run(sim, () => Park(enemy, EmptySector, nearField), Settle);
     Check(
         Vision(sim, 1).VisibleEnemyMines.Contains(field.FieldId),
-        $"an enemy within sphere×MineSignature ({sphere:F0}×{mineSig}) radar-detects an armed field without direct LOS gating",
+        $"an enemy {mineReach:F0} u away detects an armed field ({sphere:F0}×{mineSig} + its radius)",
         "an enemy in sensor range did not detect the armed field"
+    );
+    bool liveNear = sim.IsMinefieldVisibleToTeam(1, field);
+    Run(sim, () => Park(enemy, EmptySector, field.Center + new Vec3(mineReach + 5f, 0, 0)), Settle);
+    Check(
+        liveNear && !sim.IsMinefieldVisibleToTeam(1, field) && !Vision(sim, 1).VisibleEnemyMines.Contains(field.FieldId),
+        "a little farther out neither the sweep nor the live check finds it",
+        $"the edge of sight is wrong: live inside {liveNear}, live outside {sim.IsMinefieldVisibleToTeam(1, field)}"
     );
 
     Run(sim, () => Park(enemy, EmptySector, field.Center + new Vec3(90000f, 0, 0)), Settle);
@@ -1762,8 +1770,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     layer2.HeldInput = new ShipInputState();
     var field2 = sim2.Minefields[^1];
     Park(layer2, EmptySector, new Vec3(90000f, 0, 0));
-    Vec3 near2 = field2.Center + new Vec3(sphere * mineSig * 0.6f, 0, 0);
-    sim2.World.AddRockForTest(EmptySector, (field2.Center + near2) * 0.5f, 120f); // midpoint of the sightline
+    Vec3 near2 = field2.Center + new Vec3(mineReach - 5f, 0, 0);
+    sim2.World.AddRockForTest(EmptySector, (field2.Center + near2) * 0.5f, 40f); // midpoint of the sightline
     var enemy2 = Join(sim2, 2, 1, FlightModel.ClassFighter);
     Run(sim2, () => Park(enemy2, EmptySector, near2), Settle);
     Check(

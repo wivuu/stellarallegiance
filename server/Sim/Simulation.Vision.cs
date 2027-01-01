@@ -322,6 +322,7 @@ public sealed partial class Simulation
         public uint Sector;
         public Vec3 Pos;
         public float Sig; // mine radar signature (WeaponDef.MineSignature)
+        public float Radius;
     }
 
     // The worker's output: per-team recomputed sets + newly-discovered statics + base-health refresh.
@@ -768,10 +769,8 @@ public sealed partial class Simulation
                     Team = f.Team,
                     Sector = f.SectorId,
                     Pos = f.Center,
-                    Sig = TeamSignature(
-                        f.Team,
-                        WeaponDefs.TryGetValue(f.WeaponId, out var mw) && mw.MineSignature > 0f ? mw.MineSignature : 1f
-                    ),
+                    Sig = MinefieldSignature(f),
+                    Radius = MinefieldRadius(f),
                 }
             );
         }
@@ -851,7 +850,7 @@ public sealed partial class Simulation
             {
                 if (mt.Team == team)
                     continue; // your own fields always stream (unconditional, hub side)
-                ClassifyTarget(team, mt.Sector, mt.Pos, mt.Sig, 0f, 0UL, out bool mineRadar, out _);
+                ClassifyTarget(team, mt.Sector, mt.Pos, mt.Sig, mt.Radius, 0UL, out bool mineRadar, out _);
                 if (mineRadar)
                     tr.VisibleEnemyMines.Add(mt.Id);
             }
@@ -1323,9 +1322,22 @@ public sealed partial class Simulation
     }
 
     // ---- Public point-visibility test (sim thread; sig 1.0) --------------------------------------
-    // Used now for ghost invalidation and later (WP3) for chaff/minefield gating. Reads live sim state
+    // Used for ghost invalidation and to gate what the streams send. Reads live sim state
     // so it must be called on the sim thread; uses its OWN cell-walk buffer (never the bolt scratch).
-    public bool IsPointVisibleToTeam(byte team, uint sector, Vec3 pos)
+    public bool IsPointVisibleToTeam(byte team, uint sector, Vec3 pos) => SeesNow(team, sector, pos, 1f, 0f);
+
+    // Whether `team` sees this minefield right now, without waiting for the next sweep: a field is hard to see, so
+    // the warning is short as it is.
+    public bool IsMinefieldVisibleToTeam(byte team, MineFieldSim f) =>
+        SeesNow(team, f.SectorId, f.Center, MinefieldSignature(f), MinefieldRadius(f));
+
+    // As in Allegiance, the size of the whole field counts toward how far away it is seen.
+    private float MinefieldRadius(MineFieldSim f) => WeaponDefs.TryGetValue(f.WeaponId, out var w) ? w.MineCloudRadius : 0f;
+
+    private float MinefieldSignature(MineFieldSim f) =>
+        TeamSignature(f.Team, WeaponDefs.TryGetValue(f.WeaponId, out var w) && w.MineSignature > 0f ? w.MineSignature : 1f);
+
+    private bool SeesNow(byte team, uint sector, Vec3 pos, float sig, float targetRadius)
     {
         if (!FogEnabled)
             return true; // fog off → everything is visible
@@ -1364,10 +1376,10 @@ public sealed partial class Simulation
         bool Sees(Vec3 from, Vec3 fwd, float range, float radius)
         {
             // Clear air first: dust only shrinks the range.
-            if (!Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, 1f, radius)))
+            if (!Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, sig, radius + targetRadius)))
                 return false;
             float dust = DustVisionMult(sector, from, pos);
-            return Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, 1f, radius, dust))
+            return Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, sig, radius + targetRadius, dust))
                 && !SegmentBlockedByRock(sector, from, pos, 0UL, _pointCellBuf);
         }
     }

@@ -448,16 +448,19 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
             sim.Step();
         var seen = sim.VisionFor(0)!;
 
-        float From(Vec3 at, Func<bool> sees)
+        WeaponDef Weapon(uint id) => sim.Content.Weapons.First(w => w.WeaponId == id);
+
+        // How far the signature alone carries: from behind a ship sees a quarter as far, both radii included.
+        float From(Vec3 at, float radius, Func<bool> sees)
         {
             float near = 50f,
                 far = 20000f;
-            while (far - near > 2f)
+            while (far - near > 0.5f)
             {
                 float mid = (near + far) / 2f;
                 for (int i = 0; i < 2 * (int)Simulation.TickHz; i++)
                 {
-                    Park(eye, at + new Vec3(0f, 0f, mid)); // looking away: only its all-round sensors
+                    Park(eye, at + new Vec3(0f, 0f, mid)); // looking away, where it sees least
                     Park(enemy, fighter);
                     seen.DiscoveredBases.Remove(stationId);
                     sim.Step();
@@ -474,14 +477,14 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
                 else
                     far = mid;
             }
-            return near;
+            return near * 4f - World.ShipRadius - radius;
         }
         return
         [
-            From(fighter, () => seen.VisibleEnemyShips.Contains(enemy.ShipId)),
-            From(station, () => seen.DiscoveredBases.Contains(stationId)),
-            From(probe.Pos, () => seen.VisibleEnemyProbes.Contains(probe.ProbeId)),
-            From(mines.Center, () => seen.VisibleEnemyMines.Contains(mines.FieldId)),
+            From(fighter, World.ShipRadius, () => seen.VisibleEnemyShips.Contains(enemy.ShipId)),
+            From(station, sim.World.BaseRadiusOf(0), () => seen.DiscoveredBases.Contains(stationId)),
+            From(probe.Pos, Weapon(probe.WeaponId).HitRadius, () => seen.VisibleEnemyProbes.Contains(probe.ProbeId)),
+            From(mines.Center, Weapon(mines.WeaponId).MineCloudRadius, () => seen.VisibleEnemyMines.Contains(mines.FieldId)),
         ];
     }
     var neutral = SeenFrom(1f);
@@ -490,7 +493,7 @@ static float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     foreach (var (i, name) in new[] { "fighter", "station", "probe", "minefield" }.Index())
         Check(
             Near(quiet[i] / neutral[i], 1f / 1.1f, 0.02f) && Near(iron[i] / neutral[i], 1f / 0.85f, 0.02f),
-            $"a {name} is seen from {neutral[i]:0} u, {quiet[i]:0} with signature +10%, {iron[i]:0} for Iron (0.85)",
+            $"a {name}'s signature carries {neutral[i]:0} u, {quiet[i]:0} with signature +10%, {iron[i]:0} for Iron (0.85)",
             $"{name}: neutral {neutral[i]}, +10% {quiet[i]}, Iron {iron[i]}"
         );
 }

@@ -428,7 +428,7 @@ by the same rules as the probe bay ([[Recon Probe]]).
   - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines, `SpendMinefield` (THE wear rule), `WearMinefields` (explosions); `tests/MineTest`
   - `server/Net/Protocol.cs` — `MsgMinefields=13` (41-B seed records, per anchor sector) + `MsgMineGone=14`
   - `client/scripts/MinefieldViews.cs` — client sprite clouds (Track B fills) + deploy expand animation
-  - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, per-def `MineSignature`)
+  - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, `IsMinefieldVisibleToTeam`): faint as in Allegiance (`signature` 0.15, Caltrop 0.25), plus the field's own radius
 - **Related:** [[Chaff]], [[Blast Radius]], [[Expendables]], [[Fog of War (Team Vision)]]
 - **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) is which mines are left.
   Fog on: own fields always stream; an enemy field streams once ARMED and radar-detected (signature-scaled,

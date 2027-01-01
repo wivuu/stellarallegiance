@@ -1109,7 +1109,7 @@ mines:
     cloud-radius: 80     # radius the field scatters its mines within AND the lethal sphere radius, u (tight, dense cluster)
     cloud-count: 64      # mine meshes scattered per deploy — cosmetic density (<= 64)
     arm-delay: 1         # seconds before the field arms
-    signature: 1.0       # radar signature enemies detect the ARMED field at (arming fields are silent)
+    signature: 0.15       # radar signature enemies detect the ARMED field at (arming fields are silent)
   - id: prox-mine-2
     name: Prox Mine 2
     description: Dropped behind the ship; arms after 1s.
@@ -1123,7 +1123,7 @@ mines:
     cloud-radius: 80
     cloud-count: 64
     arm-delay: 1
-    signature: 1.0
+    signature: 0.15
   - id: prox-mine-3
     name: Prox Mine 3
     description: Dropped behind the ship; arms after 1s.
@@ -1137,7 +1137,7 @@ mines:
     cloud-radius: 100
     cloud-count: 64
     arm-delay: 1
-    signature: 1.0
+    signature: 0.15
 
   # Mine Pack 1/2 — small, short-lived and violent (IGC power 500/700, endurance 1400/1800, radius 75, 5 seconds):
   # dropped in a pursuer's face, not left as a barrier. It shares the one mine dispenser with the Prox Mine, so a
@@ -1158,7 +1158,7 @@ mines:
     cloud-radius: 60
     cloud-count: 48
     arm-delay: 0.5
-    signature: 1.0
+    signature: 0.15
   - id: mine-pack-2
     name: Mine Pack 2
     description: Small, violent minefield for a pursuer's face; gone after 5 seconds.
@@ -1172,7 +1172,7 @@ mines:
     cloud-radius: 60
     cloud-count: 48
     arm-delay: 0.5
-    signature: 1.0
+    signature: 0.15
 
   # ---- Tactical (#140, ac_20.igc) ----
   # EMP Mine 1/2 — twice a Prox Mine's width, and it drains shields only (the emp row). Shares the one mine dispenser.
@@ -1192,7 +1192,7 @@ mines:
     cloud-radius: 160
     cloud-count: 64
     arm-delay: 1
-    signature: 1.0
+    signature: 0.15
   - id: emp-mine-2
     name: EMP Mine 2
     description: Minefield that strips shields and leaves hulls alone. Arms after 1s.
@@ -1206,7 +1206,7 @@ mines:
     cloud-radius: 200
     cloud-count: 64
     arm-delay: 1
-    signature: 1.0
+    signature: 0.15
   # Caltrop Mine — the field a Caltrop Layer lays (drones.yaml): as wide as an EMP field and there for ten minutes. IGC's
   # signature is 0.25 against a Prox Mine's 0.15, so it is seen from that much farther.
   - id: caltrop-mine
@@ -1222,7 +1222,7 @@ mines:
     cloud-radius: 160
     cloud-count: 64
     arm-delay: 1
-    signature: 1.67
+    signature: 0.25
 
 chaffs:
   # Anchors `sensor-decoy` -> `counter-1` (raw IGC chaff-strength), IGC-exact model (acs40). Tiers
