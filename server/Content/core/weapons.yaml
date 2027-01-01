@@ -241,7 +241,7 @@ weapons:
     name: Rail Gun        # signature: as the loudest gun in ac_20 (EW Gauss Gun)
     weapon-id: 33
     kind: beam
-    beam-range: 1000      # the Devastator's own vision cone
+    beam-range: 1000
     can-damage-base: true # a siege gun: with the Anti-Base missiles, the only weapons that hurt stations
     beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
     mass: 4               # what the four AutoCans it replaced weighed

@@ -402,7 +402,7 @@ foreach (float accuracy in new[] { 1f, 0f })
         sim.Step();
         shots += sim.Events.ProbeShots.Count;
     }
-    enemy.State.Pos = probe.Pos + new Vec3(0f, 0f, 500f);
+    enemy.State.Pos = probe.Pos + new Vec3(0f, 0f, 450f); // the probe itself sees 500
     for (int i = 0; i < 30; i++)
         sim.Step();
     Check(
@@ -494,7 +494,7 @@ foreach (float accuracy in new[] { 1f, 0f })
     bool before = false;
     for (int i = 0; i < 200; i++)
     {
-        Park(enemy, probe.Pos + new Vec3(0f, 0f, 500f));
+        Park(enemy, probe.Pos + new Vec3(0f, 0f, 450f));
         enemy.State.Rot = new Quat(0f, 1f, 0f, 0f); // facing it
         enemy.Health = full;
         sim.Step();

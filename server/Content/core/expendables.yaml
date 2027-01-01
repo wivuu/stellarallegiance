@@ -52,7 +52,7 @@
 #   - Mines anchor `proximity-mine` -> `prox-mine-1` (power and endurance x0.15, cloud-radius
 #     x0.8, IGC lifespans).
 #   - Chaff: the raw IGC strength, which is weighed against a missile's chaff-resistance.
-#   - Probes anchor `recon-probe` -> `ews-probe-1` (sight-radius x9.6).
+#   - Probes anchor `recon-probe` -> `ews-probe-1` (scanner-range and signature raw).
 missiles:
   # MRM Seeker 1/2/3 (weapon-ids 3/18/19 rack): the all-round tracker. Worth locking: it leads well.
   - id: mrm-seeker-1
@@ -1288,14 +1288,14 @@ chaffs:
     chaff-strength: 6.75
 
 probes:
-  # A deployed, destructible sensor buoy: grants its owning team a vision sphere (sight-radius)
+  # A deployed, destructible sensor buoy: shows its owning team what is near it (scanner-range)
   # around its drop point until it expires (lifespan, reusing the shared Expendable field every
   # expendable carries) or an enemy shoots it dead (hit-points/hit-radius; signature scales how
   # far away enemies radar-detect it). model-name is the GLB the client instances per deployed
   # probe (assets/probes/<name>.glb); model-size is the visual normalization length in u. mass is
   # authored low (not the "realistic" heavier value) so a single pack fits inside the scout's
   # existing payload-capacity alongside its other cargo. Anchors `recon-probe` -> `ews-probe-1`
-  # (IGC sight-radius x9.6). Tiers 2/3 author NO cargo-id/glyph/charges-per-pack (see mines: comment
+  # Tiers 2/3 author NO cargo-id/glyph/charges-per-pack (see mines: comment
   # above — same tier-neutral-cargo / server-resolved-tier design).
   - id: ews-probe-1
     name: EWS Probe
@@ -1308,11 +1308,11 @@ probes:
     model-name: ews-probe    # GLB the client instances per deployed probe (assets/probes/ews-probe.glb)
     model-size: 8.0      # u visual normalization length (twice a Scout's 4.0)
     lifespan: 1200        # seconds before the deployed probe expires
-    sight-radius: 4800   # u radius of the team vision sphere the probe grants while alive
+    scanner-range: 500    # u it sees all round, times the target's signature
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4        # u solid + shootable sphere; keep at half of model-size so it just encloses the mesh
-    signature: 1.0       # radar signature enemies detect the deployed probe at
+    signature: 0.3       # radar signature enemies detect the deployed probe at
   - id: ews-probe-2
     name: EWS Probe 2
     description: Deployable sensor buoy. Destructible; expires after 10 minutes.
@@ -1321,11 +1321,11 @@ probes:
     model-name: ews-probe
     model-size: 8.0
     lifespan: 1200
-    sight-radius: 5760
+    scanner-range: 600
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4
-    signature: 0.83
+    signature: 0.25
   - id: ews-probe-3
     name: EWS Probe 3
     description: Deployable sensor buoy. Destructible; expires after 10 minutes.
@@ -1334,11 +1334,11 @@ probes:
     model-name: ews-probe
     model-size: 8.0
     lifespan: 1200
-    sight-radius: 6720
+    scanner-range: 700
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4
-    signature: 0.67
+    signature: 0.2
   # Ripcord Probe — a deployed buoy ships can jump to (the ripcord ability). It shares the one probe
   # dispenser with the EWS line, so a ship carries one or the other. It sees only its surroundings,
   # lives two minutes and shines on enemy radar: a way in for one push, not a lasting base. ripcord-multiplier omitted = world.yaml's ripcord.probe-multiplier.
@@ -1353,11 +1353,11 @@ probes:
     model-name: ripcord-probe
     model-size: 7.004        # its box, not its reach: the three leaf tips sweep a circle 8 u across
     lifespan: 120
-    sight-radius: 1200
+    scanner-range: 500
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4
-    signature: 5.0           # louder than any ship or station (EWS probe 1, garrison 2.5, devastator 3.5)
+    signature: 10            # louder than any ship or station (EWS Probe 0.3, Garrison 2.5, Devastator 3.5)
     abilities: [ripcord]
     ripcord-energy: 100      # each ship arriving takes its hull's ripcord-cost (hulls.yaml): 4 scouts, or 1 devastator
     ripcord-recharge: 1      # energy per second, so an empty probe is full again in 100 s
@@ -1372,11 +1372,11 @@ probes:
     model-name: ripcord-probe
     model-size: 7.004
     lifespan: 120
-    sight-radius: 1200
+    scanner-range: 500
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4
-    signature: 5.0
+    signature: 10
     abilities: [ripcord]
     ripcord-multiplier: 0.75 # half of world.yaml's probe-multiplier
     ripcord-energy: 100
@@ -1394,11 +1394,11 @@ probes:
     model-name: rescue-probe
     model-size: 8.0
     lifespan: 1200
-    sight-radius: 4800
+    scanner-range: 500
     hit-points: 8.571
     defense-type: probe
     hit-radius: 4.6          # its panel corners reach 4.59
-    signature: 0.67
+    signature: 0.2
     abilities: [rescue]
 
   # ---- Expansion (#139, ac_20.igc) ----
@@ -1415,7 +1415,7 @@ probes:
     model-name: ews-probe
     model-size: 6.0
     lifespan: 5
-    sight-radius: 28800
+    scanner-range: 3000
     hit-points: 8.571
     defense-type: probe
     hit-radius: 3
@@ -1428,14 +1428,14 @@ probes:
     model-name: ews-probe
     model-size: 6.0
     lifespan: 7
-    sight-radius: 28800
+    scanner-range: 3000
     hit-points: 8.571
     defense-type: probe
     hit-radius: 3
     signature: 10
   # ---- Tactical (#140, ac_20.igc) ----
   # Tower drones — armed probes a Tower Layer sets down (drones.yaml). They shoot at the nearest enemy ship their team sees
-  # within sight-radius, for twenty minutes. Their guns are the projectile's (projectiles.yaml), burst-time apart.
+  # within scanner-range, for twenty minutes. Their guns are the projectile's (projectiles.yaml), burst-time apart.
   - id: tower-ac
     name: Tower AC
     description: Static AutoCannon tower.
@@ -1444,11 +1444,11 @@ probes:
     model-name: tower-drone
     model-size: 10
     lifespan: 1200
-    sight-radius: 1200
+    scanner-range: 1500
     hit-points: 68.571
     defense-type: probe
     hit-radius: 5
-    signature: 2.5           # IGC 0.75 against the EWS Probe's 0.3
+    signature: 0.75
     abilities: [shoot-ships]
     projectile-id: tower-ac-bolt
     burst-time: 0.2
@@ -1464,11 +1464,11 @@ probes:
     model-name: tower-drone
     model-size: 10
     lifespan: 1200
-    sight-radius: 1600
+    scanner-range: 2000
     hit-points: 68.571
     defense-type: probe
     hit-radius: 5
-    signature: 2.5
+    signature: 0.75
     abilities: [shoot-ships]
     projectile-id: tower-sc-bolt
     burst-time: 0.5

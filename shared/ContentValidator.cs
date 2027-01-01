@@ -700,22 +700,13 @@ namespace StellarAllegiance.Shared
                 );
         }
 
-        // Fog-of-war vision (all inert until a later WP wires up filtering, but bad authoring here
-        // would still silently break that WP): ranges/sphere can't be negative, the cone half-angle
-        // must be a sane 0..90 degrees, a cone with reach must actually have a nonzero angle (else it
-        // sees nothing), and RadarSignature must be positive — projection resolves an authored 0 to
+        // Radar: the range can't be negative and RadarSignature must be positive — projection resolves an authored 0 to
         // 1.0 BEFORE this validator runs, so a non-positive resolved signature is an authoring bug.
         private static void ValidateVision(ShipClassDef ship, IReadOnlyList<EquipmentDef>? equipment, List<string> errors)
         {
             string ctx = $"class \"{ship.Name}\" ({ship.ClassId})";
-            if (ship.VisionConeLength < 0f)
-                errors.Add($"{ctx} has negative VisionConeLength {ship.VisionConeLength}");
-            if (ship.VisionSphereRadius < 0f)
-                errors.Add($"{ctx} has negative VisionSphereRadius {ship.VisionSphereRadius}");
-            if (ship.VisionConeAngleDeg < 0f || ship.VisionConeAngleDeg > 90f)
-                errors.Add($"{ctx} has VisionConeAngleDeg {ship.VisionConeAngleDeg} outside 0..90");
-            if (ship.VisionConeLength > 0f && ship.VisionConeAngleDeg <= 0f)
-                errors.Add($"{ctx} has VisionConeLength > 0 but VisionConeAngleDeg <= 0 — cone sees nothing");
+            if (ship.ScannerRange < 0f)
+                errors.Add($"{ctx} has negative ScannerRange {ship.ScannerRange}");
             if (ship.RadarSignature <= 0f)
                 errors.Add($"{ctx} has non-positive RadarSignature {ship.RadarSignature}");
             // The additive hull bias must leave the effective base positive — a base+bias of 0
@@ -749,8 +740,8 @@ namespace StellarAllegiance.Shared
         private static void ValidateBaseVision(BaseDef b, List<string> errors)
         {
             string ctx = $"base \"{b.Name}\" ({b.BaseTypeId})";
-            if (b.VisionSphereRadius < 0f)
-                errors.Add($"{ctx} has negative VisionSphereRadius {b.VisionSphereRadius}");
+            if (b.ScannerRange < 0f)
+                errors.Add($"{ctx} has negative ScannerRange {b.ScannerRange}");
             if (b.RadarSignature <= 0f)
                 errors.Add($"{ctx} has non-positive RadarSignature {b.RadarSignature}");
         }

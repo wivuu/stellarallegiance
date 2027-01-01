@@ -4,8 +4,7 @@ using static StellarAllegiance.Shared.Vec3;
 
 namespace SimServer.Sim;
 
-// Deployable recon probes (WP5 of the Fog plan). A probe is a passive, STATIONARY vision-sphere
-// contributor: TryDeployProbe drops one just behind the deploying ship exactly like
+// Deployable recon probes (WP5 of the Fog plan). A probe is a passive, STATIONARY viewer: TryDeployProbe drops one just behind the deploying ship exactly like
 // TryDropChaff/TryDeployMine (ammo + cadence gate mirrors those dispensers, riding the SAME
 // cargo/ammo accounting — SeedDispenserAmmo/_dispenserByCargo), and StepProbes expires it after
 // its authored lifespan (ProbeLifespanSec).
@@ -14,9 +13,8 @@ namespace SimServer.Sim;
 // Simulation.ResolveDeployableCollisions: a ship bounces off it like a miniature base and takes
 // collision damage, and — because it has LOW HP — the impact damages the probe too (DamageProbe),
 // so a solid ram (or weapon fire) is enough to kill it; it never needs the base-health system. They are a DESTRUCTIBLE combat target (HitPoints/HitRadius): a bolt or missile
-// blast from an enemy team removes one (DamageProbe → gone reason 2). Their vision contribution is
-// an unoccluded team vision sphere of ProbeSightRadius,
-// folded into Simulation.Vision.cs's existing ViewerSnap list (see CaptureVisionInput) — no new
+// blast from an enemy team removes one (DamageProbe → gone reason 2). What a probe sees for
+// its team is folded into Simulation.Vision.cs's existing ViewerSnap list (see CaptureVisionInput) — no new
 // code path in the vision worker. They stream to the OWNING team unconditionally, PLUS any enemy
 // team that can currently radar-detect them (Simulation.Vision.cs VisibleEnemyProbes → ClientHub
 // BuildProbesFor), so an enemy can see what it is allowed to shoot.
@@ -30,7 +28,7 @@ public sealed partial class Simulation
     public sealed class ProbeSim
     {
         public ulong ProbeId;
-        public byte Team; // owner team (the vision sphere it grants is team-scoped)
+        public byte Team; // owner team (only they see what it sees)
         public uint WeaponId; // probe-kind WeaponDef (ProbeSightRadius/ProbeLifespanSec/ModelName)
         public uint SectorId;
         public Vec3 Pos;

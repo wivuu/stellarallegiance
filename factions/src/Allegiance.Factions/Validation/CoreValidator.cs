@@ -545,8 +545,8 @@ public static class CoreValidator
                 !string.IsNullOrEmpty(launcher.ExpendableId) && probesById.TryGetValue(launcher.ExpendableId, out var probe)
             )
             {
-                if (probe.SightRadius <= 0)
-                    result.Error($"{ctx} probe '{probe.Id}' needs sight-radius > 0.");
+                if (probe.ScannerRange <= 0)
+                    result.Error($"{ctx} probe '{probe.Id}' needs scanner-range > 0.");
                 if (probe.Lifespan <= 0)
                     result.Error($"{ctx} probe '{probe.Id}' needs lifespan > 0.");
                 if (string.IsNullOrEmpty(probe.ModelName))

@@ -37,7 +37,7 @@
     },
     "fog-eyeball-multiplier": {
       "type": "number",
-      "description": "Outer \u0022eyeball\u0022 tier multiplier on a ship\u0027s vision-sphere radius (mesh streams but isn\u0027t radar-detected). 0/omitted -\u003E 1.5 at projection. Server-side only \u2014 does NOT ride the wire."
+      "description": "Outer \u0022eyeball\u0022 tier multiplier on a ship\u0027s scanner range (mesh streams but isn\u0027t radar-detected). 0/omitted -\u003E 1.5 at projection. Server-side only \u2014 does NOT ride the wire."
     },
     "fire-signature-boost": {
       "type": "number",

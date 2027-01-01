@@ -3,7 +3,8 @@ namespace Allegiance.Factions.Model;
 /// <summary>A deployable sensor / turret probe. Mirrors the C++ <c>DataProbeTypeIGC</c> (igc.h:2003).</summary>
 public record Probe : Expendable
 {
-    /// <summary>Detection range of the probe's onboard scanner, in u.</summary>
+    /// <summary>How far the deployed probe sees on radar for its team, all round, in u (times the target's signature;
+    /// projected onto WeaponDef.ProbeSightRadius).</summary>
     public double ScannerRange { get; set; }
 
     /// <summary>Seconds between an armed probe's shots.</summary>
@@ -20,7 +21,7 @@ public record Probe : Expendable
 
     /// <summary>Projectile fired by an armed probe; references a projectile id. What it fires at is set by its
     /// <c>shoot-ships</c>, <c>shoot-missiles</c> and <c>shoot-stations</c> abilities: the closest one its own team sees
-    /// inside its scanner range (<see cref="SightRadius"/>).</summary>
+    /// inside its <see cref="ScannerRange"/>.</summary>
     public string? ProjectileId { get; set; }
 
     /// <summary>Ripcord (teleport-to) charge time, in seconds.</summary>
@@ -29,10 +30,6 @@ public record Probe : Expendable
     // ---- StellarAllegiance runtime extension (omit-when-default; see RuntimeData.cs) -----------
     // Mirrors the shape of Mine.cs's runtime block. CargoId/Glyph/ChargesPerPack/ModelName already
     // live on the Expendable base (reused, not duplicated); Lifespan also already lives on the base.
-
-    /// <summary>Radius of the team vision sphere this deployed probe grants while alive, in u
-    /// (projected onto WeaponDef.ProbeSightRadius).</summary>
-    public double SightRadius { get; set; }
 
     /// <summary>Server hit-sphere radius for bolts/blasts against the deployed probe, in u
     /// (projected onto WeaponDef.HitRadius). Required when hit-points &gt; 0 makes the

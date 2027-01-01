@@ -151,27 +151,20 @@ Check(
     $"mount types wrong (scout hp0 {scout.Hardpoints[0].Mount}, scout belly {emptyHp.Mount}, bomber rack {bomberRackHp.Mount}, miner mount {minerWeaponHps[0].Mount})"
 );
 
-// Fog-of-war vision (behavior-inert until a later WP): scout carries the longest cone + an
-// explicit stealthy RadarSignature < 1.
+// Radar range and signature, raw ac_20 numbers.
 Check(
-    scout.VisionConeLength == 2400f
-        && scout.VisionConeAngleDeg == 30f
-        && scout.VisionSphereRadius == 1080f
-        && scout.RadarSignature == 0.5f,
+    scout.ScannerRange == 2800f && scout.RadarSignature == 0.75f,
     "loader projected scout vision fields",
-    $"scout vision wrong (cone {scout.VisionConeLength}/{scout.VisionConeAngleDeg}, sphere {scout.VisionSphereRadius}, sig {scout.RadarSignature})"
+    $"scout vision wrong (range {scout.ScannerRange}, sig {scout.RadarSignature})"
 );
 
 // Fighter authors RadarSignature explicitly at the baseline (1.0) — distinct from the "omitted ->
 // resolves to 1.0" default path, which is exercised separately below via a synthetic hull.
 var fighterVis = stock.Ships.First(s => s.ClassId == FlightModel.ClassFighter);
 Check(
-    fighterVis.VisionConeLength == 1200f
-        && fighterVis.VisionConeAngleDeg == 20f
-        && fighterVis.VisionSphereRadius == 450f
-        && fighterVis.RadarSignature == 1.0f,
+    fighterVis.ScannerRange == 700f && fighterVis.RadarSignature == 1.0f,
     "loader projected fighter vision fields (explicit baseline signature)",
-    $"fighter vision wrong (cone {fighterVis.VisionConeLength}/{fighterVis.VisionConeAngleDeg}, sphere {fighterVis.VisionSphereRadius}, sig {fighterVis.RadarSignature})"
+    $"fighter vision wrong (range {fighterVis.ScannerRange}, sig {fighterVis.RadarSignature})"
 );
 
 // Enh Fighter binds the two cannons and center gun before the belly's Dumbfire rack.
@@ -340,11 +333,11 @@ Check(
     $"mine weapon wrong (kind {mineW.Kind}, cloudCount {mineW.MineCloudCount}, arm {mineW.MineArmTicks}, trigger {mineW.MineTriggerRadius}, cloudR {mineW.MineCloudRadius}, cargo {mineW.CargoId})"
 );
 
-// Probe dispenser (weapon-id 8): Probe-kind, sight-radius/lifespan + linked cargo id.
+// Probe dispenser (weapon-id 8): Probe-kind, scanner-range/lifespan + linked cargo id.
 var probeW = stock.Weapons.First(w => w.WeaponId == 8);
 Check(
     probeW.Kind == WeaponKind.Probe
-        && probeW.ProbeSightRadius == 4800f
+        && probeW.ProbeSightRadius == 500f
         && probeW.ProbeLifespanSec == 1200f
         && probeW.ProbeLifeTicks() == 36000
         && !probeW.IsArmedProbe()
@@ -937,9 +930,9 @@ Check(
     $"garrison merged hardpoints wrong (count {garrison.Hardpoints.Count}, kinds {string.Join(",", garrison.Hardpoints.Select(h => h.Kind))})"
 );
 Check(
-    garrison.VisionSphereRadius == 3600f && garrison.RadarSignature == 2.5f,
+    garrison.ScannerRange == 3600f && garrison.RadarSignature == 2.5f,
     "loader projected garrison vision fields",
-    $"garrison vision wrong (sphere {garrison.VisionSphereRadius}, sig {garrison.RadarSignature})"
+    $"garrison vision wrong (range {garrison.ScannerRange}, sig {garrison.RadarSignature})"
 );
 Check(
     stock.World.SectorScale == 2.25f && stock.World.AsteroidDensity == 1.0f && stock.World.FogOfWar,
@@ -1155,7 +1148,7 @@ Check(
     );
 
     Check(
-        ripProbe is { ProbeSignature: 5f, ProbeLifespanSec: 120f }
+        ripProbe is { ProbeSignature: 10f, ProbeLifespanSec: 120f }
             && stock.Ships.All(s => s.RadarSignature < ripProbe.ProbeSignature)
             && stock.Bases.All(b => b.RadarSignature < ripProbe.ProbeSignature),
         "the ripcord probe is louder on radar than any ship or station, and lives two minutes",
@@ -2254,23 +2247,6 @@ Check(
     negSigBaseErrors.Any(e => e.Contains("RadarSignature")),
     "validator flags a base with a non-positive RadarSignature",
     "validator missed a base with a non-positive RadarSignature"
-);
-
-// A vision cone with reach but no angle sees nothing — an authoring bug.
-var deadConeShip = new ShipClassDef
-{
-    ClassId = 63,
-    Name = "DeadCone",
-    MaxHull = 50f,
-    VisionConeLength = 500f,
-    VisionConeAngleDeg = 0f,
-    RadarSignature = 1f,
-};
-var deadConeErrors = ContentValidator.Validate(new[] { deadConeShip }, System.Array.Empty<WeaponDef>(), new[] { okBase });
-Check(
-    deadConeErrors.Any(e => e.Contains("VisionConeLength > 0")),
-    "validator flags a vision cone with reach but no angle",
-    "validator missed a vision cone with reach but no angle"
 );
 
 // 3g. GLB-merge hardpoint rules (ValidateWeaponHardpoints): an empty weapon mount (NoWeapon) is

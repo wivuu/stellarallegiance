@@ -316,11 +316,11 @@ _A = dict(hull_speed=100.0, hull_armor=120.0, hull_mass=36.0, hull_thrust=25.0, 
 #               everything else raw, turnRate in deg/s
 #     mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is
 #     chaff   : raw
-#     probe   : scannerRange x9.6 -> sight-radius
+#     probe   : scannerRange and signature raw
 #     magazine: amount x0.6
 _O = dict(missile_power=12/35,
           mine_power=0.15, mine_endurance=0.15, mine_radius=0.8,
-          chaff_strength=1.0, probe_scanner=9.6, magazine_amount=0.6)
+          chaff_strength=1.0, magazine_amount=0.6)
 
 def _pick(lst, name):
     """Exact (case-insensitive) name match within a resolved roster list; warn on 0/>1."""
@@ -433,7 +433,7 @@ def iron_slice_report(data):
     print("              round(loadTime*15)  (judgment-adjusted per line)")
     print("    mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is")
     print("    chaff   : chaffStrength x2/3")
-    print("    probe   : scannerRange x9.6 -> sight-radius")
+    print("    probe   : scannerRange and signature raw")
     print("    magazine: amount x0.6\n")
 
     all_mags=[p for p in data['parts'] if p.get('launcher')]
@@ -482,14 +482,13 @@ def iron_slice_report(data):
         print_magazines(o['expendableTypeID'])
 
     def print_probe(o):
-        tr_scan=rnd(o['scannerRange']*O['probe_scanner'],0)
         print(f"  {o['name']} [expendableTypeID {o['expendableTypeID']} model {o['model']!r} price {o['price']} "
               f"req {o['req']}]")
         print(f"    raw : scannerRange {o['scannerRange']:.0f}  dtimeBurst {o['dtimeBurst']:.2f}  "
               f"dispersion {o['dispersion']:.3f}  accuracy {o['accuracy']:.2f}  ammo {o['ammo']}  "
               f"projectileTypeID {o['projectileTypeID']}  dtRipcord {o['dtRipcord']:.2f}  loadTime {o['loadTime']:.2f}  "
               f"lifespan {o['lifespan']:.0f}  hitPoints {o['hitPoints']:.0f}  mass {o['mass']:.1f}")
-        print(f"    yaml: sight-radius {tr_scan}")
+        print(f"    yaml: scanner-range {o['scannerRange']:.0f}  signature {o.get('signature',0):.2f}")
         print_magazines(o['expendableTypeID'])
 
     print("--- MISSILES ---")

@@ -112,7 +112,7 @@
           },
           "scanner-range": {
             "type": "number",
-            "description": "Legacy Core sensor-range stat; fog-of-war instead uses the vision-cone/vision-sphere fields below."
+            "description": "How far this hull sees on radar, in world units: that far ahead and to the sides, a quarter as far straight behind. Asteroids hide what is behind them, and the range is multiplied by the target\u0027s RadarSignature."
           },
           "max-fuel": {
             "type": "number",
@@ -300,18 +300,6 @@
           "ab-fuel-recharge": {
             "type": "number",
             "description": "Afterburner fuel regained per second while the boost is released. 0 = dock-only refill (Allegiance never refuels in flight; the stock value). Must be \u003E= 0 and below the fuel-consumption of every afterburner the hull allows \u2014 else the gauge never net-drains."
-          },
-          "vision-cone-length": {
-            "type": "number",
-            "description": "Long-range directional sensor cone: VisionConeLength is its max range (u), VisionConeAngleDeg its half-angle (degrees); asteroids occlude it. Paired with an omnidirectional VisionSphereRadius proximity sensor (unoccluded, shorter range). RadarSignature is a detection-range multiplier applied to every viewer\u0027s range against THIS hull (0/omitted -\u003E 1.0 at projection; \u003C1 stealthier, \u003E1 easier to spot). All omit-when-default; projected onto the ShipClassDef vision fields."
-          },
-          "vision-cone-angle-deg": {
-            "type": "number",
-            "description": "Half-angle of the forward vision cone, in degrees."
-          },
-          "vision-sphere-radius": {
-            "type": "number",
-            "description": "Radius of the unoccluded omnidirectional proximity sensor, in world units."
           },
           "radar-signature": {
             "type": "number",
@@ -1610,7 +1598,7 @@
           },
           "scanner-range": {
             "type": "number",
-            "description": "Legacy Core sensor-range stat; fog-of-war instead uses vision-sphere-radius below."
+            "description": "How far this station sees on radar, all round, in world units (times the target\u0027s signature)."
           },
           "income": {
             "type": "integer",
@@ -1733,10 +1721,6 @@
               "description": "A mount point on a hull/station, in LOCAL space \u2014 mirrors the game\u0027s HardpointDef. Carries what a loader needs to attach a weapon muzzle, engine nozzle, light or docking marker without any hard-coded offset. Declaration order of RuntimeHardpointKind fixes the wire byte, so it is APPEND-ONLY."
             },
             "description": "Local-space mount points (docking entrance/exit, nav lights) the client renders from."
-          },
-          "vision-sphere-radius": {
-            "type": "number",
-            "description": "Omnidirectional, unoccluded vision sphere this base contributes to its owning team (the garrison watches its surroundings from tick 0). RadarSignature is a detection-range multiplier applied to every viewer\u0027s range against this base (0/omitted -\u003E 1.0 at projection). Both omit-when-default; projected onto BaseDef."
           },
           "radar-signature": {
             "type": "number",
@@ -2624,7 +2608,7 @@
         "properties": {
           "scanner-range": {
             "type": "number",
-            "description": "Detection range of the probe\u0027s onboard scanner, in u."
+            "description": "How far the deployed probe sees on radar for its team, all round, in u (times the target\u0027s signature; projected onto WeaponDef.ProbeSightRadius)."
           },
           "burst-time": {
             "type": "number",
@@ -2647,15 +2631,11 @@
               "string",
               "null"
             ],
-            "description": "Projectile fired by an armed probe; references a projectile id. What it fires at is set by its shoot-ships, shoot-missiles and shoot-stations abilities: the closest one its own team sees inside its scanner range (SightRadius)."
+            "description": "Projectile fired by an armed probe; references a projectile id. What it fires at is set by its shoot-ships, shoot-missiles and shoot-stations abilities: the closest one its own team sees inside its ScannerRange."
           },
           "ripcord-time": {
             "type": "number",
             "description": "Ripcord (teleport-to) charge time, in seconds."
-          },
-          "sight-radius": {
-            "type": "number",
-            "description": "Radius of the team vision sphere this deployed probe grants while alive, in u (projected onto WeaponDef.ProbeSightRadius)."
           },
           "hit-radius": {
             "type": "number",

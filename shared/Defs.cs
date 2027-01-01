@@ -158,14 +158,10 @@ namespace StellarAllegiance.Shared
 
         public float MaxHull; // starting/spawn hull
 
-        // Fog-of-war vision (all inert until a later WP wires up filtering): a long-range
-        // directional cone (VisionConeLength/VisionConeAngleDeg, occluded by asteroids) plus an
-        // omnidirectional proximity sphere (VisionSphereRadius, unoccluded). RadarSignature scales
-        // every viewer's detection range against THIS ship (0 authored -> 1.0 resolved at
-        // projection, never streamed as 0).
-        public float VisionConeLength;
-        public float VisionConeAngleDeg;
-        public float VisionSphereRadius;
+        // How far this ship sees on radar (server Scanner): ScannerRange ahead and to the sides, a quarter of it
+        // straight behind, hidden by asteroids. RadarSignature scales every viewer's range against THIS ship
+        // (0 authored -> 1.0 resolved at projection, never streamed as 0).
+        public float ScannerRange;
         public float RadarSignature;
 
         // Additive radar-signature bias of the HULL alone (Hull.Signature), in RadarSignature units
@@ -311,7 +307,7 @@ namespace StellarAllegiance.Shared
         Missile, // guided homing missile (projected from a Launcher + its missile expendable)
         Mine, // proximity mine dispenser (projected from a Launcher + its mine expendable)
         Chaff, // decoy dispenser (projected from a Launcher + its chaff expendable)
-        Probe, // deployable vision-sphere dispenser (projected from a Launcher + its probe expendable)
+        Probe, // deployable sensor-buoy dispenser (projected from a Launcher + its probe expendable)
         Beam, // gun whose shot arrives at once: a straight ray, never moved by the ship's own speed. APPEND-ONLY, never reorder
     }
 
@@ -524,7 +520,7 @@ namespace StellarAllegiance.Shared
 
         // --- Probe dispenser fields (all zero for other weapon kinds); streamed after the
         // Chaff/Mine block above so it stays byte-stable.
-        public float ProbeSightRadius; // probe: u radius of the team vision sphere the deployed probe grants
+        public float ProbeSightRadius; // probe: how far the deployed probe sees for its team, u, all round
         public float ProbeLifespanSec; // probe: seconds before the deployed probe expires
 
         // Extra multiplier on this weapon's damage to shields, on top of the damage table's (DamageVs).
@@ -784,10 +780,9 @@ namespace StellarAllegiance.Shared
         public float Radius;
         public float MaxHealth;
 
-        // Fog-of-war vision: an omnidirectional, unoccluded sphere this base contributes to its
-        // owning team; RadarSignature scales every viewer's detection range against this base
-        // (0 authored -> 1.0 resolved at projection, never streamed as 0).
-        public float VisionSphereRadius;
+        // How far this base sees on radar, all round, for its team (server Scanner). RadarSignature scales every
+        // viewer's range against this base (0 authored -> 1.0 resolved at projection, never streamed as 0).
+        public float ScannerRange;
         public float RadarSignature;
 
         public List<HardpointDef> Hardpoints = new();
@@ -1266,7 +1261,7 @@ namespace StellarAllegiance.Shared
         // identical to no-fog. Rides the wire.
         public bool FogOfWar;
 
-        // Outer "eyeball" tier multiplier on a ship's vision-sphere radius (mesh streams but isn't
+        // Outer "eyeball" tier multiplier on a ship's scanner range (mesh streams but isn't
         // radar-detected); default 1.5 at projection. Server-side only — deliberately NOT written
         // to the wire (Protocol.BuildDefs skips it; the client learns eyeball state from the
         // per-team radar-id list instead, added by a later WP).

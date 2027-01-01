@@ -248,7 +248,7 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruis
 YAML → runtime `ShipClassDef` (see `hulls.yaml` header comment): `mass`→mass, `speed`→max-speed,
 `thrust`→accel, `max-turn-rates`→rate-*-deg, `armor-hit-points`→max-hull,
 `strafe/reverse-thrust-multiplier`→side/back-mult. `class-id`, `drift-*-deg`, `ab-fuel-recharge`,
-`max-energy`/`energy-recharge-rate`/`max-ammo`, `allowed-parts`/`preferred-parts`, vision-*, and
+`max-energy`/`energy-recharge-rate`/`max-ammo`, `allowed-parts`/`preferred-parts`, `scanner-range`, and
 `hardpoints` are explicit runtime extensions.
 
 ## Launch/dock base restriction (`launch-station-classes`)

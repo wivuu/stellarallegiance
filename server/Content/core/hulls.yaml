@@ -8,7 +8,7 @@
 #   thrust ÷ IGC mass, hitPoints ×0.342857). side/back-mult come straight from IGC. The resource pools —
 #   max-energy / energy-recharge-rate / max-ammo / max-fuel — are raw IGC values (the per-shot gun costs
 #   and the booster drains are translated instead, see weapons.yaml / equipment.yaml). Fields the IGC
-#   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
+#   doesn't cover (drift-*) are kept from the closest current hull.
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
 #   Ship GLBs DO carry HP_ nodes, so weapon/booster/light geometry comes from the
 #   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
@@ -78,6 +78,8 @@
 #   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
 #   Booster, XRM Anti-Base) is picked in the hangar.
 #   Lock: ecm (IGC; omitted = 1) is what the time a missile needs to lock onto this hull is multiplied by.
+#   Radar: scanner-range and radar-signature are raw IGC values. A hull sees scanner-range units ahead and to the sides,
+#   a quarter as far straight behind (server Scanner.cs).
 #   Signature (optional): radar-signature scales every viewer's fog detection range against this
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). Each
 #   part adds its own on top (weapons.yaml, equipment.yaml).
@@ -126,10 +128,8 @@ hulls:
       shield: [sm-shield-1]     # IGC pmEquipment shield 0x1 (the Sm Shield line)
       afterburner: [retro-booster]           # IGC pmEquipment afterburner 0x10
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2400
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1080  # 900 x1.2 — scout's omnidirectional radar bubble
-    radar-signature: 0.5   # small + quiet — must be approached closer before being seen
+    scanner-range: 2800
+    radar-signature: 0.75
     price: 0
     payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
     cargo-capacity: 2     # hold slots (see header)
@@ -178,9 +178,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]  # IGC pmEquipment afterburner 0x3; NO shield slot (IGC 0)
     preferred-parts: [booster-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 400
     radar-signature: 1.0
     price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
@@ -230,9 +228,7 @@ hulls:
       shield: [sm-shield-1]                           # IGC pmEquipment shield 0x1
       afterburner: [booster-1, lt-booster-1, crs-booster]  # IGC pmEquipment afterburner 0x7
     preferred-parts: [booster-1, sm-shield-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 700
     radar-signature: 1.0   # baseline detectability
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
@@ -289,9 +285,7 @@ hulls:
     # IGC order. The Hvy Booster is research-locked (hvy-booster tech, which the hull doesn't require),
     # so the default rule skips it: the hull launches with Booster 1 until the Hvy Booster is researched.
     preferred-parts: [hvy-booster, booster-1, sm-shield-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 800
     radar-signature: 1.0
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
@@ -345,10 +339,8 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]    # IGC pmEquipment shield 0x2 (the Med Shield line)
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 400
-    radar-signature: 1.75  # big and loud — seen from much further away than a scout
+    scanner-range: 1400
+    radar-signature: 2
     price: 400
     payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
     cargo-capacity: 4     # hold slots (see header)
@@ -417,9 +409,7 @@ hulls:
     allowed-parts:
       shield: [lrg-shield-1]    # IGC pmEquipment shield 0x4 (the Lrg Shield line, needs a Shipyard)
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 500
+    scanner-range: 1600
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
     price: 2000
     payload-capacity: 14 # rail gun 4 + counter 1 + ammo 5 = 10 -> 4 free
@@ -482,9 +472,7 @@ hulls:
     preferred-parts: [med-shield-1]
     # Fog-of-war vision: scout-ish reach so a miner discovers new He3 rocks as it flies, but it reads
     # loud on radar — a slow industrial hull is seen from far off.
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.5   # big and loud — spotted well before it can react
     price: 3500
     order-time-seconds: 120 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
@@ -519,16 +507,14 @@ hulls:
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 500
+    armor-hit-points: 583    # IGC 1700 × 0.342857
     defense-type: utility
     ecm: 0.8
     # Unarmed like the miner: no energy pool, magazine or tank. A medium shield over the hull.
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.5
     price: 0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
@@ -555,8 +541,8 @@ hulls:
     armor-hit-points: 20
     defense-type: light
     # No equipment slots, pools or tank: a bare lifeboat.
-    vision-sphere-radius: 250 # no cone — a lifepod has no forward sensor, just a short proximity bubble
-    radar-signature: 0.35     # tiny lifeboat — hard to spot fleeing a wreck
+    scanner-range: 200
+    radar-signature: 0.5
     abilities: [is-lifepod, no-ripcord]
     required-capabilities: [base]
     # The mesh supplies the cockpit eye, the stern trail anchor (HP_MainEngine_0) and nav lights.
@@ -592,10 +578,8 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [retro-booster]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2570
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1157
-    radar-signature: 0.33
+    scanner-range: 3000
+    radar-signature: 0.5
     price: 0
     payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
     cargo-capacity: 2
@@ -648,10 +632,8 @@ hulls:
       shield: [med-shield-1]
       afterburner: [lt-booster-1]   # IGC pmEquipment afterburner 0x1
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 400
-    radar-signature: 1.75
+    scanner-range: 1600
+    radar-signature: 2
     price: 250
     payload-capacity: 20 # mini-ac 1 + seeker rack 4 + counter 1 + ammo 2 = 8 -> 12 free
     cargo-capacity: 4
@@ -701,10 +683,8 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1143    # the Bomber's × 1600/1400, the IGC scanner ratio
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 457
-    radar-signature: 1.75
+    scanner-range: 1600
+    radar-signature: 2
     price: 400
     payload-capacity: 24 # the Bomber's 9 -> 15 free
     cargo-capacity: 4
@@ -754,9 +734,7 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [lt-booster-1, crs-booster]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 1500
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 560
+    scanner-range: 1000
     radar-signature: 1.5
     price: 250
     payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + counter 1 + ammo 2 = 10 -> 10 free
@@ -808,9 +786,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]
     preferred-parts: [booster-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 400
     radar-signature: 1.0
     price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
@@ -854,9 +830,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]
     preferred-parts: [booster-1]
-    vision-cone-length: 1500    # the Interceptor's × 500/400, the IGC scanner ratio
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 563
+    scanner-range: 500
     radar-signature: 1.0
     price: 0
     payload-capacity: 14 # 3x mini-gun 3 + counter 1 + fuel 3 + ammo 2 = 9 -> 5 free
@@ -903,10 +877,8 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [retro-booster, retro-booster-2]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2913
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1311
-    radar-signature: 0.33
+    scanner-range: 3400
+    radar-signature: 0.5
     price: 0
     payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 4 + counter 1 + ammo 1 = 11 -> 7 free
     cargo-capacity: 2
@@ -951,10 +923,8 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 857     # the Bomber's × 1200/1400, the IGC scanner ratio
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 343
-    radar-signature: 0.875      # the Bomber's × IGC 1.0/2.0
+    scanner-range: 1200
+    radar-signature: 1
     price: 800
     payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
     cargo-capacity: 4
@@ -997,9 +967,7 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.25
     price: 3500
     order-time-seconds: 120
@@ -1029,9 +997,7 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.0
     price: 3500
     order-time-seconds: 120
@@ -1055,15 +1021,13 @@ hulls:
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 588
+    armor-hit-points: 686    # IGC 2000 × 0.342857
     defense-type: utility
     ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.25
     price: 0
     ripcord-multiplier: 3.0
@@ -1087,15 +1051,13 @@ hulls:
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 735
+    armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: utility
     ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.0
     price: 0
     ripcord-multiplier: 3.0
@@ -1133,9 +1095,7 @@ hulls:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1600
-    vision-cone-angle-deg: 24
-    vision-sphere-radius: 600
+    scanner-range: 1600
     radar-signature: 0.5
     price: 0
     payload-capacity: 16 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 9 free
@@ -1184,9 +1144,7 @@ hulls:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1800
-    vision-cone-angle-deg: 24
-    vision-sphere-radius: 675
+    scanner-range: 1800
     radar-signature: 0.5
     price: 0
     payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
@@ -1234,9 +1192,7 @@ hulls:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1429
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 571
+    scanner-range: 2000
     radar-signature: 0.75
     price: 200
     payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + counter 1 = 7 -> 9 free
@@ -1277,9 +1233,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 69
     defense-type: utility
-    vision-cone-length: 700
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 500
+    scanner-range: 700
     radar-signature: 1.0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     price: 0                    # what it costs is in drones.yaml
@@ -1304,9 +1258,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 103
     defense-type: utility
-    vision-cone-length: 700
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 500
+    scanner-range: 700
     radar-signature: 1.0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     price: 0
@@ -1346,9 +1298,7 @@ hulls:
       shield: [lrg-shield-1]
       cloak: [hvy-cloak-1]      # Iron owns it from the start; picked in the hangar
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 1500    # the Devastator's × 2400/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 750
+    scanner-range: 2400
     radar-signature: 3.0
     price: 1000
     payload-capacity: 16
@@ -1398,9 +1348,7 @@ hulls:
       shield: [lrg-shield-1]
       cloak: [hvy-cloak-1]      # Iron owns it from the start; picked in the hangar
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 2250    # the Devastator's × 3600/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 1125
+    scanner-range: 3600
     radar-signature: 1.0
     price: 3000
     payload-capacity: 20
@@ -1447,9 +1395,7 @@ hulls:
     allowed-parts:
       shield: [lrg-shield-1]
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 2250    # the Devastator's × 3600/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 1125
+    scanner-range: 3600
     radar-signature: 4.0
     price: 2000
     payload-capacity: 20
@@ -1500,9 +1446,7 @@ hulls:
     ecm: 0.6
     max-energy: 2000            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 2.0
     ripcord-multiplier: 6.0
     ripcord-cost: 56   # IGC 2250
@@ -1538,9 +1482,7 @@ hulls:
     ecm: 0.6
     max-energy: 2400            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
-    vision-cone-length: 2500
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1250
+    scanner-range: 3000
     radar-signature: 1.75
     ripcord-multiplier: 4.5
     ripcord-cost: 56
@@ -1582,9 +1524,7 @@ hulls:
     allowed-parts:
       shield: [lrg-shield-1]
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 3000
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 1500
+    scanner-range: 3600
     radar-signature: 2.5
     price: 750
     payload-capacity: 14 # skycap 1 + counter 1 + mine 4 + ammo 1 = 7 -> 7 free

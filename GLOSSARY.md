@@ -451,13 +451,16 @@ every drone, the ripcord comparisons and the AI commander. Fog off: the whole ma
 
 ### Fog of War (Team Vision)
 Server-authoritative per-team vision: undiscovered map data never reaches the client. Ships/bases/
-probes contribute a directional cone (occluded by asteroids) and/or an omnidirectional proximity
-sphere, both scaled by the target's `RadarSignature`; an outer "eyeball" tier streams a ship's mesh
+probes see as in Allegiance (`Scanner`): `scanner-range` × the target's `RadarSignature` + both radii, unless an
+asteroid is in between. A ship sees that far ahead and to the sides and only a quarter as far straight behind; stations
+and probes see it all round. Ranges and signatures are raw ac_20 numbers, so fighters lean on Scouts, probes and bases to
+find targets. An outer "eyeball" tier (ours: × `fog-eyeball-multiplier`, ships only) streams a ship's mesh
 without radar/HUD detection. Computed at 2 Hz on a dedicated worker thread, pipelined one interval
 deep so the applied timeline is tick-deterministic regardless of worker speed. Enemy ships lost from
 view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or re-spotted.
 - **Frequency:** Core (fog-of-war on by default)
 - **Key Files:**
+  - `server/Sim/Scanner.cs` — the range and its shape, used by every vision check
   - `server/Sim/Simulation.Vision.cs` — `TeamVision`, the 2 Hz snapshot-in/apply-at-boundary worker, `IsPointVisibleToTeam`
   - `server/Net/Protocol.cs` — `MsgReveal=16` (newly-scouted statics), `MsgContacts=17` (ghosts + radar-id list)
   - `client/scripts/WorldRenderer.cs` — `GhostContacts`, `NetSetContacts`; `TargetMarkers.cs` — dim ghost glyphs
@@ -507,7 +510,7 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
 `sun.god-rays`.
 - **Frequency:** Core (map-authored; stock map "Brimstone Gambit" ships env blocks)
 - **Gameplay:** A dust cloud on the viewer→target sightline **shrinks radar/vision range** via
-  `dust.vision-mult` — the effective sphere/cone/eyeball radius is multiplied by an optical-depth factor
+  `dust.vision-mult` — the effective radar/eyeball range is multiplied by an optical-depth factor
   in `ClassifyTarget` + `IsPointVisibleToTeam` + `TeamStillSeesShipLive`. Fog-off never runs this path
   (byte-identical). New vision-range modifiers must fold into all three, like signature.
 - **Key Files:**
@@ -609,8 +612,8 @@ the gas and stars around it; its brightness times its apparent size decides how 
 
 ### Recon Probe
 Deployable, stationary sensor buoy (`drop_probe`, `3`): one deploy spends a probe-cargo charge
-and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
-(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
+and drops a probe just ahead of the ship, which sees all round for its team
+(`scanner-range`, `ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
 An **armed probe** (one that authors a `projectile-id`: Tower AC and Tower SC, set down by a [[Layer Drone (Tower & Caltrop)]]) also shoots: from `arm-delay` on, every
 `burst-time`, at the closest enemy its team sees within reach. Its `shoot-ships` / `shoot-missiles` /
 `shoot-stations` abilities say what at (stations first, and an exploding shot prefers missiles to ships), and

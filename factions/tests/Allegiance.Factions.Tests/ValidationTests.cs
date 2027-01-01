@@ -916,12 +916,12 @@ public class ValidationTests
         Assert.DoesNotContain(result.Errors, e => e.Contains("probe-rack"));
     }
 
-    // A probe dispenser (launcher → Probe) with zero sight-radius must refuse boot.
+    // A probe dispenser (launcher → Probe) with zero scanner-range must refuse boot.
     [Fact]
-    public void ProbeDispenserWithZeroSightRadius_IsReported()
+    public void ProbeDispenserWithZeroScannerRange_IsReported()
     {
         var probe = ValidProbe();
-        probe.SightRadius = 0;
+        probe.ScannerRange = 0;
         var core = new Core
         {
             Probes = { probe },
@@ -942,7 +942,7 @@ public class ValidationTests
         var result = CoreValidator.Validate(core);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.Contains("sight-radius") && e.Contains("probe-rack"));
+        Assert.Contains(result.Errors, e => e.Contains("scanner-range") && e.Contains("probe-rack"));
     }
 
     // A mine dispenser (launcher → Mine) with a bad cloud-count must refuse boot.
@@ -1330,7 +1330,7 @@ public class ValidationTests
             ChaffStrength = 1,
         };
 
-    // A probe with the sight-radius/lifespan/model-name stats the launcher projection needs.
+    // A probe with the scanner-range/lifespan/model-name stats the launcher projection needs.
     private static Probe ValidProbe(string id = "recon-probe") =>
         new()
         {
@@ -1339,7 +1339,7 @@ public class ValidationTests
             CargoId = 4,
             Mass = 2,
             Lifespan = 600,
-            SightRadius = 1200,
+            ScannerRange = 1200,
             ModelName = "acs64",
         };
 

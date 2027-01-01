@@ -480,12 +480,9 @@ public static class FactionsContentProjection
             SideMult = (float)h.StrafeThrustMultiplier,
             BackMult = (float)h.ReverseThrustMultiplier,
             MaxHull = (float)h.ArmorHitPoints,
-            // Fog-of-war vision (behavior-inert until a later WP): cone/sphere derive losslessly;
+            ScannerRange = (float)h.ScannerRange,
             // RadarSignature resolves an authored 0/omitted to 1.0 so the wire never carries a
             // signature of 0 (which would make the hull undetectable at any range).
-            VisionConeLength = (float)h.VisionConeLength,
-            VisionConeAngleDeg = (float)h.VisionConeAngleDeg,
-            VisionSphereRadius = (float)h.VisionSphereRadius,
             RadarSignature = Sig(h.RadarSignature),
             // The HULL's own additive signature bias only (stock: 0). Equipment is chosen per ship,
             // so each equipped part's EquipmentDef.Signature is added by the server per ship.
@@ -745,7 +742,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
-            def.ProbeSightRadius = (float)pr.SightRadius;
+            def.ProbeSightRadius = (float)pr.ScannerRange;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
@@ -853,9 +850,7 @@ public static class FactionsContentProjection
             Name = s.Name,
             Radius = (float)s.Radius,
             MaxHealth = (float)s.MaxArmor,
-            // Fog-of-war vision (behavior-inert until a later WP): RadarSignature resolves an
-            // authored 0/omitted to 1.0, mirroring the hull rule.
-            VisionSphereRadius = (float)s.VisionSphereRadius,
+            ScannerRange = (float)s.ScannerRange,
             RadarSignature = Sig(s.RadarSignature),
             Hardpoints = s.Hardpoints.Select(hp => ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg)).ToList(),
             // Stage-4 research: authored 0/omitted resolves to the default single slot.

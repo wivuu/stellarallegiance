@@ -55,7 +55,7 @@ public partial class ShipLoadout
             fit.Parts[EquipmentDef.SlotShield]?.MaxStrength ?? 0f
         ),
         new("Energy", DesignTokens.GaugeEnergy, "{0:0}", TeamStateStore.AttrMaxEnergy, (h, _) => h.MaxEnergy),
-        new("Scan range", DesignTokens.GaugeAmmo, "{0:0} u", TeamStateStore.AttrScanRange, (h, _) => h.VisionConeLength),
+        new("Scan range", DesignTokens.GaugeAmmo, "{0:0} u", TeamStateStore.AttrScanRange, (h, _) => h.ScannerRange),
         new("Signature", DesignTokens.GaugeAmmo, "{0:0%}", TeamStateStore.AttrSignature, (h, fit) =>
             // At rest: a booster's counts while it burns and a gun's while it fires.
             h.RadarSignature

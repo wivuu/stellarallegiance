@@ -43,7 +43,7 @@ public sealed class WorldDef
     public bool? FogOfWar { get; set; }
 
     /// <summary>
-    /// Outer "eyeball" tier multiplier on a ship's vision-sphere radius (mesh streams but isn't
+    /// Outer "eyeball" tier multiplier on a ship's scanner range (mesh streams but isn't
     /// radar-detected). 0/omitted -&gt; 1.5 at projection. Server-side only — does NOT ride the wire.
     /// </summary>
     public double FogEyeballMultiplier { get; set; }
