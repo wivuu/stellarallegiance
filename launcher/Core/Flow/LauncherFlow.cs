@@ -1,6 +1,7 @@
 using StellarAllegiance.Launcher.Diagnostics;
 using StellarAllegiance.Launcher.Game;
 using StellarAllegiance.Launcher.Platform;
+using StellarAllegiance.Launcher.Rocks;
 using StellarAllegiance.Launcher.Settings;
 using StellarAllegiance.Launcher.Update;
 using StellarAllegiance.Shared;
@@ -18,7 +19,7 @@ public sealed record LauncherFlowOptions(
     bool AlwaysCheck = false
 );
 
-// The launcher's brain: check → download → apply → play, and what to do when the game comes back.
+// The launcher's brain: check → download → apply → make the asteroids' textures → play, and what to do when the game comes back.
 // UI-free (the window binds to View and sends LauncherCommands) so tests/LauncherTest can pin all of it.
 //
 // THE INVARIANT this class exists to protect — pinned by a fuzz test:
@@ -43,6 +44,7 @@ public sealed class LauncherFlow
     private readonly LauncherFlowOptions _options;
     private readonly IUpdateService _updates;
     private readonly IGameProcess _games;
+    private readonly IRockBaker _rocks;
     private readonly ISettingsStore _store;
     private readonly ILauncherHost _host;
     private readonly IUiDispatcher _ui;
@@ -70,6 +72,10 @@ public sealed class LauncherFlow
     private int _applyAttempts; // failed applies of _failedTarget so far (persisted in PendingUpdate.Attempts)
     private string? _failedTarget;
 
+    private CancellationTokenSource? _rocksCts;
+    private RockProgress _rockProgress;
+    private bool _rocksFailed; // the game makes them itself then; not tried again until the next start
+
     private ITimer? _countdownTimer;
     private int? _countdown;
     private DateTimeOffset _retryAllowedAt;
@@ -79,6 +85,7 @@ public sealed class LauncherFlow
         LauncherFlowOptions options,
         IUpdateService updates,
         IGameProcess games,
+        IRockBaker rocks,
         ISettingsStore store,
         ILauncherHost host,
         IUiDispatcher ui,
@@ -89,6 +96,7 @@ public sealed class LauncherFlow
         _options = options;
         _updates = updates;
         _games = games;
+        _rocks = rocks;
         _store = store;
         _host = host;
         _ui = ui;
@@ -145,11 +153,14 @@ public sealed class LauncherFlow
                 _settings.State.LastRunVersion = current;
                 _lastCheckSucceeded = true; // we just installed the newest thing the feed had
                 _store.Save(_settings);
-                Enter(LauncherState.UpdatedJustNow);
-                if (resume)
-                    StartCountdown(AutoLaunchSeconds);
-                else if (AutoLaunchWanted)
-                    StartCountdown(AutoLaunchAfterUpdateSeconds);
+                WithRocks(() =>
+                {
+                    Enter(LauncherState.UpdatedJustNow);
+                    if (resume)
+                        StartCountdown(AutoLaunchSeconds);
+                    else if (AutoLaunchWanted)
+                        StartCountdown(AutoLaunchAfterUpdateSeconds);
+                });
                 return;
             }
 
@@ -173,7 +184,7 @@ public sealed class LauncherFlow
 
         if (_updatesBlocked)
         {
-            Enter(LauncherState.UpToDate);
+            WithRocks(() => Enter(LauncherState.UpToDate));
             return;
         }
 
@@ -279,6 +290,8 @@ public sealed class LauncherFlow
             return false;
         _checkCts?.Cancel();
         _downloadCts?.Cancel();
+        _rocksCts?.Cancel();
+        _operation++; // whatever still reports back comes too late
         StopCountdown();
         if (!GameAlive)
             Enter(LauncherState.Exiting);
@@ -293,8 +306,13 @@ public sealed class LauncherFlow
         _settings.State.LastCheckUtc = null; // the cached answer was for the other channel
         _store.Save(_settings);
         if (
-            _state is LauncherState.UpToDate or LauncherState.UpdateAvailable or LauncherState.CheckFailed
+            _state
+                is LauncherState.UpToDate
+                    or LauncherState.UpdateAvailable
+                    or LauncherState.CheckFailed
+                    or LauncherState.MakingRocks
             && !_updatesBlocked
+            && _updates.IsInstalled
         )
             BeginCheck(continueIntoUpdate: false, resumePlay: false);
         else
@@ -317,6 +335,7 @@ public sealed class LauncherFlow
         if (GameAlive || _updatesBlocked)
             return;
         StopCountdown();
+        _rocksCts?.Cancel(); // what is done is kept, and the rest follows the check
         _checkCts?.Cancel();
         _checkCts = new CancellationTokenSource();
         _continueIntoUpdate = continueIntoUpdate;
@@ -336,7 +355,7 @@ public sealed class LauncherFlow
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // superseded or the player pressed PLAY — nothing to report
+            // superseded or the window was closed — nothing to report
         }
         catch (Exception ex)
         {
@@ -360,17 +379,14 @@ public sealed class LauncherFlow
                 : $"version={offer.Version} delta={offer.IsDelta} bytes={offer.DownloadBytes}"
         );
 
-        // The player pressed PLAY while we were still asking: remember the answer (the game is told through
-        // SA_LAUNCHER_UPDATE on its NEXT start), but do not touch the UI or start any update work.
+        // Play is locked while we ask, so no game can have started. If one ever does: no update work (see above).
         if (GameAlive)
             return;
 
         if (offer is null)
         {
             bool resume = _resumePlay; // the game asked for an update the feed no longer offers: just go back in
-            EnterUpToDate();
-            if (resume)
-                StartCountdown(AutoLaunchSeconds);
+            EnterUpToDate(resume);
             return;
         }
 
@@ -399,9 +415,65 @@ public sealed class LauncherFlow
         _retryAllowedAt = _time.GetUtcNow() + RetryCooldown;
         _cooldownTimer?.Dispose();
         _cooldownTimer = _time.CreateTimer(_ => _ui.Post(Publish), null, RetryCooldown, Timeout.InfiniteTimeSpan);
-        Enter(LauncherState.CheckFailed);
-        if (AutoLaunchWanted)
-            StartCountdown(AutoLaunchSeconds);
+        WithRocks(() =>
+        {
+            Enter(LauncherState.CheckFailed);
+            if (AutoLaunchWanted)
+                StartCountdown(AutoLaunchSeconds);
+        });
+    }
+
+    // ---- the asteroids' textures -----------------------------------------------------------------------------
+
+    // Every way into the game leads through here. Does `next` right away when there is nothing to make, which is
+    // nearly always. Without the textures the game still works (it makes them in the background), so a failure
+    // is logged and never stands between the player and the game.
+    private void WithRocks(Action next)
+    {
+        if (_rocksFailed || _rocks.Ready)
+        {
+            next();
+            return;
+        }
+        StopCountdown();
+        _rocksCts?.Cancel();
+        _rocksCts = new CancellationTokenSource();
+        _rockProgress = default;
+        int op = ++_operation;
+        Enter(LauncherState.MakingRocks);
+        _ = RunRocksAsync(op, next, _rocksCts.Token);
+    }
+
+    private async Task RunRocksAsync(int op, Action next, CancellationToken ct)
+    {
+        Exception? failure = null;
+        try
+        {
+            await _rocks.MakeAsync(p => _ui.Post(() => OnRockProgress(op, p)), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        _ui.Post(() =>
+        {
+            if (op != _operation || _state != LauncherState.MakingRocks)
+                return; // superseded, or the window was closed
+            _rocksFailed = failure is not null;
+            if (failure is null)
+                _log.Marker("RocksMade");
+            else
+                _log.Error("the asteroids' textures could not be made; the game will try itself", failure);
+            next();
+        });
+    }
+
+    private void OnRockProgress(int op, RockProgress progress)
+    {
+        if (op != _operation || _state != LauncherState.MakingRocks)
+            return;
+        _rockProgress = progress;
+        Publish();
     }
 
     // ---- download + apply ------------------------------------------------------------------------------------
@@ -557,7 +629,6 @@ public sealed class LauncherFlow
             return;
         StopCountdown();
 
-        // Stop asking, but keep whatever answer still arrives: OnCheckCompleted records it without acting.
         var location = Locate();
         if (!location.Exists)
         {
@@ -567,7 +638,11 @@ public sealed class LauncherFlow
             return;
         }
 
-        _downloadCts?.Cancel();
+        WithRocks(() => Launch(location));
+    }
+
+    private void Launch(GameLocation location)
+    {
         Enter(LauncherState.Launching);
         string? known = _offer?.Version ?? (_lastCheckSucceeded ? LauncherContract.EnvUpdateNone : null);
         var request = new GameLaunchRequest(location, _options.Args.GameArgs, known);
@@ -709,12 +784,13 @@ public sealed class LauncherFlow
 
     private GameLocation Locate() => GameLocator.Resolve(_options.LauncherDir, _options.Os, _options.Args.GameOverride);
 
-    private void EnterUpToDate()
-    {
-        Enter(LauncherState.UpToDate);
-        if (AutoLaunchWanted)
-            StartCountdown(AutoLaunchSeconds);
-    }
+    private void EnterUpToDate(bool resumePlay = false) =>
+        WithRocks(() =>
+        {
+            Enter(LauncherState.UpToDate);
+            if (resumePlay || AutoLaunchWanted)
+                StartCountdown(AutoLaunchSeconds);
+        });
 
     private void Enter(LauncherState state)
     {
@@ -786,12 +862,20 @@ public sealed class LauncherFlow
                 );
 
             case LauncherState.Checking:
+                return Make("Checking for updates", Tone.Accent, bar: BarMode.Sweep, primary: play with { Enabled = false });
+
+            case LauncherState.MakingRocks:
                 return Make(
-                    "Checking for updates",
+                    "Making the asteroids",
                     Tone.Accent,
-                    subline: "You can already play",
-                    bar: BarMode.Sweep,
-                    primary: play
+                    _rockProgress.Of > 0 ? $"{_rockProgress.Rock} of {_rockProgress.Of}" : "",
+                    "Made here once, to keep the download small",
+                    bar: BarMode.Fill,
+                    percent: _rockProgress.Percent,
+                    primary: play with
+                    {
+                        Enabled = false,
+                    }
                 );
 
             case LauncherState.UpToDate when _updatesBlocked:

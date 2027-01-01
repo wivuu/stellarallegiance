@@ -48,6 +48,7 @@ public partial class App : Application
                     services.FlowOptions,
                     services.Updates,
                     services.Games,
+                    services.Rocks,
                     services.Settings,
                     host,
                     new AvaloniaDispatcher(),

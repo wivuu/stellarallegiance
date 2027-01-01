@@ -10,7 +10,7 @@ using StellarAllegiance.Ui;
 //  moment the main scene boots (under the engine splash / server-browser screen) so common
 //  assets never stall a gameplay frame. Measured before this existed: the join-time world
 //  restream applied ~90 frames in ONE _Process — ~2.4s — dominated by first-touch
-//  asteroid-variant GD.Loads (~300ms each, the GLBs embed multi-MB textures) plus a QuickHull
+//  asteroid-variant GD.Loads (~300ms each, the GLBs embedded multi-MB textures then) plus a QuickHull
 //  SimModel rebuild of the same bytes (~60ms each); the spawn frame then spent ~1s in
 //  ApplySectorEnv's occluder vertex readback. Base/ship GLBs had the same first-sight profile
 //  (a cold garrison insert measured ~385ms: GD.Load + QuickHull + raycast BVH + occluder
@@ -54,6 +54,7 @@ public partial class AssetPreloader : Node
     private readonly Queue<string> _unrequestedScenes = new(); // waiting for a threaded-load slot
     private readonly List<string> _pendingScenes = new(); // threaded-load requests in flight
     private readonly Queue<string> _finishQueue = new(); // loaded scenes awaiting main-thread finishing
+    private readonly Queue<string> _rockQueue = new(); // the same for rocks, whose textures load on the main thread too
     private bool _done;
     private ulong _startMs;
 
@@ -212,6 +213,9 @@ public partial class AssetPreloader : Node
     public override void _Process(double delta)
     {
         StationTextures.Tick(); // also long after the warm-up
+        bool loading = _pendingScenes.Count > 0 || HangarModel.Loading || StationTextures.Busy;
+        if (!loading)
+            RockSkins.Tick(); // this one too, while the game still makes textures itself
         if (_done)
             return;
 
@@ -230,7 +234,7 @@ public partial class AssetPreloader : Node
             )
             {
                 _scenes[path] = scene;
-                _finishQueue.Enqueue(path);
+                (path.Contains("/assets/asteroids/") ? _rockQueue : _finishQueue).Enqueue(path);
             }
             else
                 Log.Warn($"[AssetPreloader] threaded load failed: {path}");
@@ -242,15 +246,14 @@ public partial class AssetPreloader : Node
         if (_finishQueue.Count > 0)
         {
             string path = _finishQueue.Dequeue();
-            if (path.Contains("/assets/asteroids/"))
-                WorldRenderer.WarmAsteroidVariant(path.GetFile().GetBaseName());
-            else
-                EnvironmentRenderer.WarmModelScene(_scenes[path]);
+            EnvironmentRenderer.WarmModelScene(_scenes[path]);
             if (path.Contains("/assets/bases/"))
                 StationTextures.Register(path.GetFile().GetBaseName(), _scenes[path]); // drops its textures again
         }
+        else if (_rockQueue.Count > 0 && !loading) // uploads textures: see MaxLoadsInFlight
+            WorldRenderer.WarmAsteroidVariant(_rockQueue.Dequeue().GetFile().GetBaseName());
 
-        if (_pendingScenes.Count == 0 && _finishQueue.Count == 0 && !HangarModel.Loading)
+        if (_pendingScenes.Count == 0 && _finishQueue.Count == 0 && _rockQueue.Count == 0 && !HangarModel.Loading)
         {
             _done = true;
             Log.Print($"[AssetPreloader] warm complete: {_scenes.Count} models in {Time.GetTicksMsec() - _startMs}ms");

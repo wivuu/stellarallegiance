@@ -1,6 +1,7 @@
 using StellarAllegiance.Launcher.Flow;
 using StellarAllegiance.Launcher.Game;
 using StellarAllegiance.Launcher.Platform;
+using StellarAllegiance.Launcher.Rocks;
 using StellarAllegiance.Launcher.Settings;
 using StellarAllegiance.Launcher.Update;
 
@@ -155,6 +156,37 @@ sealed class FakeGames : IGameProcess
     }
 }
 
+// Ready unless a test says otherwise, like on nearly every start.
+sealed class FakeRocks : IRockBaker
+{
+    private TaskCompletionSource? _run;
+    private Action<RockProgress>? _progress;
+
+    public bool Ready { get; set; } = true;
+    public int Runs { get; private set; }
+    public bool Pending => _run is { Task.IsCompleted: false };
+
+    public Task MakeAsync(Action<RockProgress> progress, CancellationToken ct)
+    {
+        Runs++;
+        _progress = progress;
+        var tcs = _run = new TaskCompletionSource();
+        ct.Register(() => tcs.TrySetCanceled(ct));
+        return tcs.Task;
+    }
+
+    public void Progress(int rock, int of, int percent) => _progress?.Invoke(new RockProgress(rock, of, percent));
+
+    public void Complete()
+    {
+        if (Pending)
+            Ready = true;
+        _run?.TrySetResult();
+    }
+
+    public void Fail(Exception ex) => _run?.TrySetException(ex);
+}
+
 sealed class FakeHost : ILauncherHost
 {
     public List<string> Calls { get; } = [];
@@ -275,6 +307,7 @@ sealed class Rig : IDisposable
     public QueueDispatcher Ui { get; } = new();
     public FakeGames Games { get; } = new();
     public FakeUpdates Updates { get; }
+    public FakeRocks Rocks { get; } = new();
     public FakeHost Host { get; } = new();
     public MemorySettings Settings { get; } = new();
     public FakeTime Time { get; } = new();
@@ -305,7 +338,7 @@ sealed class Rig : IDisposable
             Path.Combine(Dir, "godot-logs"),
             alwaysCheck
         );
-        Flow = new LauncherFlow(options, Updates, Games, Settings, Host, Ui, Log, Time);
+        Flow = new LauncherFlow(options, Updates, Games, Rocks, Settings, Host, Ui, Log, Time);
     }
 
     public LauncherView View => Flow.View;

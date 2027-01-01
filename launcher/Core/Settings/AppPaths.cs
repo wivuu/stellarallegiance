@@ -1,3 +1,5 @@
+using StellarAllegiance.Asteroids;
+
 namespace StellarAllegiance.Launcher.Settings;
 
 // Where the launcher keeps ITS OWN files (settings, log, single-instance lock).
@@ -10,8 +12,11 @@ namespace StellarAllegiance.Launcher.Settings;
 //   macOS    ~/Library/Application Support/StellarAllegiance
 //   Linux    $XDG_CONFIG_HOME/StellarAllegiance  (~/.config/…)
 //
-// `--launcher-data=<dir>` overrides the root so tests and CI runs are hermetic.
-public sealed record AppPaths(string Root)
+// The asteroids' textures (RocksDir) are not settings but 170 MB that can be made again: they go where the system
+// keeps such things (RockCache.DefaultFolder).
+//
+// `--launcher-data=<dir>` overrides both, so tests and CI runs are hermetic.
+public sealed record AppPaths(string Root, string RocksDir)
 {
     public const string FolderName = "StellarAllegiance";
 
@@ -23,11 +28,12 @@ public sealed record AppPaths(string Root)
 
     public static AppPaths Resolve(string? overrideRoot)
     {
-        string root = !string.IsNullOrWhiteSpace(overrideRoot)
-            ? Path.GetFullPath(overrideRoot)
+        bool own = !string.IsNullOrWhiteSpace(overrideRoot);
+        string root = own
+            ? Path.GetFullPath(overrideRoot!)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(root, "logs"));
-        return new AppPaths(root);
+        return new AppPaths(root, own ? Path.Combine(root, "asteroids") : RockCache.DefaultFolder());
     }
 }

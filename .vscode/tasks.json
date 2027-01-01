@@ -3,7 +3,7 @@
     // client launch`) — see the "Aspire: …" tasks below. Run any task with
     //   Cmd/Ctrl+Shift+P → "Tasks: Run Task"
     //
-    // The remaining PowerShell tasks (Godot import/export, asteroid-gen) run through
+    // The remaining PowerShell tasks (Godot import/export) run through
     // PowerShell 7+ (`pwsh`), which must be on PATH (cross-platform: Windows/macOS/Linux). Aspire
     // and the scripts both auto-detect Godot from PATH and standard install locations; to pin a
     // non-standard path per-workstation, run the "Godot: set executable path" task below (stored
@@ -187,22 +187,6 @@
             "presentation": {
                 "reveal": "never",
                 "panel": "shared",
-                "clear": true
-            },
-            "problemMatcher": []
-        },
-        {
-            "label": "Asteroid-gen: build catalog",
-            "type": "shell",
-            "command": "pwsh",
-            "args": [
-                "-NoProfile",
-                "-File",
-                "${workspaceFolder}/tools/asteroid-gen/build.ps1"
-            ],
-            "presentation": {
-                "reveal": "always",
-                "panel": "dedicated",
                 "clear": true
             },
             "problemMatcher": []

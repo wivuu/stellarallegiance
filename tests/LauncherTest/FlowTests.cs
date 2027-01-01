@@ -20,6 +20,7 @@ static class FlowTests
         ApplyAttemptCap();
         OrphanAndSecondInstance();
         AutoLaunch();
+        Rocks();
         BetaAndTranslocation();
         TrackerAndCopy();
         InvariantFuzz();
@@ -48,9 +49,11 @@ static class FlowTests
         using var r = new Rig().Start();
         T.Eq(LauncherState.Checking, r.View.State, "an installed launcher checks the feed on start");
         T.Check(
-            r.View.Primary is { Command: LauncherCommand.Play, Enabled: true },
-            "PLAY is available WHILE checking — the check never gates the game"
+            r.View.Primary is { Command: LauncherCommand.Play, Enabled: false },
+            "Play is there but locked while checking: nobody starts an old version by a hair"
         );
+        r.Press(LauncherCommand.Play);
+        T.Eq(0, r.Games.Runs.Count, "…and pressing it anyway starts nothing");
         T.Eq(BarMode.Sweep, r.View.Bar, "…with an indeterminate bar");
         r.Updates.CompleteCheck(null);
         r.Pump();
@@ -244,20 +247,21 @@ static class FlowTests
     {
         T.Section("Flow · playing");
         using var r = new Rig(["--anonymous", "--", "--ui-x"]).Start();
+        r.Updates.FailCheck(new HttpRequestException("offline"));
+        r.Pump();
         r.Press(LauncherCommand.Play);
-        T.Eq(LauncherState.GameRunning, r.View.State, "PLAY during the check starts the game at once");
+        T.Eq(LauncherState.GameRunning, r.View.State, "PLAY after a failed check starts the game");
         T.Seq(["--anonymous", "--", "--ui-x"], r.Games.Runs[0].Args, "the game gets its arguments verbatim");
         T.Eq(
             null,
             r.Games.Runs[0].KnownUpdate,
-            "the check had not finished → SA_LAUNCHER_UPDATE is absent (the game may check for itself)"
+            "the check gave no answer → SA_LAUNCHER_UPDATE is absent (the game may check for itself)"
         );
         T.Check(r.Host.Calls.Contains("hide"), "the launcher hides and stays resident");
 
-        r.Updates.CompleteCheck(FakeUpdates.Offer("1.1.0"));
-        r.Pump();
-        T.Eq(LauncherState.GameRunning, r.View.State, "a check answer arriving mid-game changes nothing on screen");
-        T.Eq(0, r.Updates.Downloads.Count, "…and starts NO update work");
+        r.Tick(31);
+        T.Eq(LauncherState.GameRunning, r.View.State, "nothing left over from the check changes the screen mid-game");
+        T.Eq(0, r.Updates.Downloads.Count, "…or starts any update work");
 
         r.Games.Exit(0);
         r.Pump();
@@ -550,6 +554,8 @@ static class FlowTests
         T.Check(idle.Host.Calls.Contains("show"), "second instance while idle → just show the window");
 
         using var playing = new Rig().Start();
+        playing.Updates.CompleteCheck(null);
+        playing.Pump();
         playing.Press(LauncherCommand.Play);
         playing.Flow.OnSecondInstance();
         T.Check(
@@ -605,6 +611,109 @@ static class FlowTests
         offline.Updates.FailCheck(new HttpRequestException("offline"));
         offline.Pump();
         T.Eq(3, offline.View.CountdownSeconds, "auto-launch also works when the check failed (offline play)");
+    }
+
+    static void Rocks()
+    {
+        T.Section("Flow · making the asteroids' textures");
+
+        using var r = new Rig();
+        r.Rocks.Ready = false;
+        r.Settings.Value.Prefs.AutoLaunch = true;
+        r.Start();
+        T.Eq(0, r.Rocks.Runs, "nothing is made while checking: an update may change the rocks");
+        r.Updates.CompleteCheck(null);
+        r.Pump();
+        T.Eq(LauncherState.MakingRocks, r.View.State, "up to date, but textures are missing → make them first");
+        T.Check(r.View.Primary is { Command: LauncherCommand.Play, Enabled: false }, "…with Play locked");
+        r.Rocks.Progress(5, 13, 36);
+        r.Pump();
+        T.Check(
+            r.View is { Pill: "5 of 13", Bar: BarMode.Fill, BarPercent: 36 },
+            "…and the window says which rock it is at, over a filling bar"
+        );
+        r.Tick(20);
+        T.Eq(0, r.Games.Runs.Count, "auto-launch waits too");
+        r.Rocks.Complete();
+        r.Pump();
+        T.Eq(LauncherState.UpToDate, r.View.State, "all made → ready to play");
+        T.Check(
+            r.View.Primary is { Enabled: true } && r.View.CountdownSeconds == 3,
+            "…Play unlocks and auto-launch counts down"
+        );
+        r.Press(LauncherCommand.Play);
+        T.Check(r.Games.Runs.Count == 1 && r.Rocks.Runs == 1, "…and the game starts without making anything twice");
+
+        using var broken = new Rig();
+        broken.Rocks.Ready = false;
+        broken.Start();
+        broken.Updates.CompleteCheck(null);
+        broken.Pump();
+        broken.Rocks.Fail(new IOException("disk full"));
+        broken.Pump();
+        T.Eq(LauncherState.UpToDate, broken.View.State, "a failure never blocks the game");
+        broken.Press(LauncherCommand.Play);
+        T.Check(broken.Games.Runs.Count == 1 && broken.Rocks.Runs == 1, "…and isn't tried again before the game starts");
+
+        using var offline = new Rig();
+        offline.Rocks.Ready = false;
+        offline.Start();
+        offline.Updates.FailCheck(new HttpRequestException("offline"));
+        offline.Pump();
+        T.Eq(LauncherState.MakingRocks, offline.View.State, "a failed check goes on to the textures as well");
+        offline.Rocks.Complete();
+        offline.Pump();
+        T.Check(
+            offline.View is { State: LauncherState.CheckFailed, Primary: { Command: LauncherCommand.Play, Enabled: true } },
+            "…and then Play unlocks, with the failed check on show"
+        );
+
+        using var later = new Rig();
+        later.Rocks.Ready = false;
+        later.Start();
+        later.Updates.CompleteCheck(FakeUpdates.Offer("1.1.0"));
+        later.Pump();
+        T.Eq(LauncherState.UpdateAvailable, later.View.State, "an update is offered before any time goes into textures");
+        later.Press(LauncherCommand.Play);
+        T.Eq(LauncherState.MakingRocks, later.View.State, "playing the version you have makes them first");
+        later.Rocks.Complete();
+        later.Pump();
+        T.Eq(1, later.Games.Runs.Count, "…and then goes straight into the game");
+
+        using var updated = new Rig();
+        updated.Rocks.Ready = false;
+        updated.Settings.Value.State.Pending = new PendingUpdate
+        {
+            TargetVersion = "1.0.0",
+            FromVersion = "0.9.0",
+            ResumePlay = true,
+        };
+        updated.Start();
+        T.Eq(LauncherState.MakingRocks, updated.View.State, "the first start after an update makes what it changed");
+        updated.Rocks.Complete();
+        updated.Pump();
+        T.Check(
+            updated.View is { State: LauncherState.UpdatedJustNow, CountdownSeconds: 3 },
+            "…then shows what's new and goes back into the game"
+        );
+
+        using var beta = new Rig();
+        beta.Rocks.Ready = false;
+        beta.Start();
+        beta.Updates.CompleteCheck(null);
+        beta.Pump();
+        beta.Flow.SetBetaChannel(true);
+        beta.Pump();
+        T.Check(
+            beta.View.State == LauncherState.Checking && !beta.Rocks.Pending,
+            "changing the channel stops them and checks again"
+        );
+        beta.Updates.CompleteCheck(null);
+        beta.Pump();
+        T.Check(beta.View.State == LauncherState.MakingRocks && beta.Rocks.Runs == 2, "…and then they go on");
+        T.Check(beta.Flow.RequestClose() && !beta.Rocks.Pending, "closing the window stops them");
+        beta.Pump();
+        T.Eq(LauncherState.Exiting, beta.View.State, "…for good");
     }
 
     static void BetaAndTranslocation()
@@ -716,6 +825,7 @@ static class FlowTests
         {
             using var r = new Rig(alwaysCheck: random.Next(2) == 0);
             r.Settings.Value.Prefs.AutoLaunch = random.Next(3) == 0;
+            r.Rocks.Ready = random.Next(3) != 0;
             if (random.Next(6) == 0)
                 r.Games.Orphan = 7777;
             if (random.Next(5) == 0)
@@ -732,7 +842,7 @@ static class FlowTests
 
             for (int step = 0; step < 40 && r.Host.ExitCode is null; step++)
             {
-                switch (random.Next(11))
+                switch (random.Next(12))
                 {
                     case 0:
                     case 1:
@@ -791,6 +901,12 @@ static class FlowTests
                             r.Games.OrphanExits();
                         else
                             r.Flow.SetBetaChannel(random.Next(2) == 0);
+                        break;
+                    case 11:
+                        if (random.Next(4) == 0)
+                            r.Rocks.Fail(new IOException("x"));
+                        else
+                            r.Rocks.Complete();
                         break;
                 }
                 r.Pump();

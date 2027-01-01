@@ -240,7 +240,7 @@ public sealed class AsteroidRenderer
             // material and multiplying its AlbedoColor. Only regolith gets this: the valuable classes keep
             // their pinned single-colour identity.
             if ((RockClass)row.RockClass == RockClass.Regolith && baseMat is StandardMaterial3D sm)
-                node.SetSurfaceOverrideMaterial(0, TintedRegolithMaterial(sm, row.AsteroidId));
+                node.SetSurfaceOverrideMaterial(0, TintedRegolithMaterial(row.Variant, sm, row.AsteroidId));
         }
         else
         {
@@ -357,8 +357,8 @@ public sealed class AsteroidRenderer
 
     // ---- Per-variant mesh cache (static: instance-independent, warmed by AssetPreloader) --------
 
-    // Loaded asteroid meshes keyed by variant name (GLB stem). The generated .glb carries its PBR material
-    // on the mesh surface, so reusing one Mesh across instances keeps the colour/normal/ORM maps.
+    // Loaded asteroid meshes keyed by variant name (GLB stem). The material on the mesh surface gets its
+    // textures from RockSkins, so every instance of the Mesh wears them.
     // AuthoredRadius is the mesh's bounding radius at author scale. A null Mesh marks a variant that failed
     // to load so we don't retry and fall back to a sphere.
     private static readonly Dictionary<string, (Mesh? Mesh, float AuthoredRadius, Material? BaseMat)> _meshes = new();
@@ -381,9 +381,10 @@ public sealed class AsteroidRenderer
                 float authored = MeshBoundingRadius(mesh);
                 if (authored > 0.001f)
                 {
-                    // Keep the baked GLB material (albedo/normal/ORM textures) so instances that want a
-                    // per-rock albedo tint can duplicate it and multiply AlbedoColor.
+                    // Instances that want a per-rock albedo tint duplicate this and multiply AlbedoColor.
                     var baseMat = mi.GetSurfaceOverrideMaterial(0) ?? mesh.SurfaceGetMaterial(0);
+                    if (baseMat is StandardMaterial3D skin)
+                        RockSkins.Wear(variant, skin);
                     result = (mesh, authored, baseMat);
                 }
             }
@@ -403,7 +404,7 @@ public sealed class AsteroidRenderer
     // Deterministic, cached per-rock tint for a regolith instance: duplicates the baked material once per
     // shade bucket and multiplies its AlbedoColor. The spread stays muted (grey <-> tan <-> olive +
     // brightness) so every rock still reads as the same dull dust, just not a cloned one.
-    private StandardMaterial3D TintedRegolithMaterial(StandardMaterial3D baseMat, ulong asteroidId)
+    private StandardMaterial3D TintedRegolithMaterial(string variant, StandardMaterial3D baseMat, ulong asteroidId)
     {
         int bucket = (int)(Hash64(asteroidId) % RegolithTintBuckets);
         var key = (baseMat.GetInstanceId(), bucket);
@@ -426,6 +427,7 @@ public sealed class AsteroidRenderer
 
         var mat = (StandardMaterial3D)baseMat.Duplicate();
         mat.AlbedoColor = tint;
+        RockSkins.Wear(variant, mat);
         _regolithTintCache[key] = mat;
         return mat;
     }

@@ -42,6 +42,11 @@ is why `Program.Main` runs in this order — do not reorder it:
 
 The launcher stays **resident but hidden** while the game runs (on Linux its process keeps the AppImage
 mount alive; on macOS it switches to the Accessory activation policy so only the game is in the Dock).
+**Play is locked while the launcher checks for updates**, for 15 seconds at most; a check that fails unlocks it. If the
+asteroids' textures are missing, the launcher then makes them (`Core/Rocks`, [`asteroids/`](../asteroids/README.md)) and
+shows how far it is. They are not in the download, and it happens once per install, or after an update that changes
+them. A failure there never stands in the way of playing: the game makes what is missing.
+
 Game exit `0` → the launcher exits · `85` ("Update now" pressed in the server browser) → update, then
 straight back into the game · anything else → a notice that the game crashed, with a button to its log folder.
 
@@ -65,7 +70,7 @@ Everything that is not `--launcher-*` is passed to the game verbatim (including 
 |---|---|
 | `--launcher-feed=<dir\|url>` | Update feed override (a folder made by `package-clients.ps1` works). Also bypasses the 5-minute check cache. |
 | `--launcher-game=<path\|command>` | Game binary override (dev). |
-| `--launcher-data=<dir>` | Settings/log/lock directory (hermetic tests). Default: `%APPDATA%`, `~/Library/Application Support`, `~/.config` + `/StellarAllegiance`. |
+| `--launcher-data=<dir>` | Settings/log/lock directory (hermetic tests). Default: `%APPDATA%`, `~/Library/Application Support`, `~/.config` + `/StellarAllegiance`. Also holds the asteroids' textures then, which otherwise go to the system's cache folder (`RockCache.DefaultFolder`). |
 | `--launcher-render=auto\|gpu\|software` | Renderer. Intel Macs skip Metal; a boot sentinel falls back to software if the last start never drew a frame. |
 | `--launcher-no-autolaunch` | Ignore the auto-launch preference for this run. |
 | `--launcher-selftest=update\|play` | **Headless** scripted run of the real flow (no Avalonia init — works on display-less CI). Emits `LAUNCHER_E2E_STATE:` markers. |

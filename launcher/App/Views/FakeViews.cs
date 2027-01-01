@@ -12,6 +12,7 @@ public static class FakeViews
     public static readonly string[] Names =
     [
         "checking",
+        "rocks",
         "uptodate",
         "available",
         "downloading",
@@ -109,9 +110,24 @@ public static class FakeViews
                 LauncherState.Checking,
                 "Checking for updates",
                 Tone.Accent,
-                subline: "You can already play",
                 bar: BarMode.Sweep,
-                primary: play
+                primary: play with
+                {
+                    Enabled = false,
+                }
+            ),
+            "rocks" => Make(
+                LauncherState.MakingRocks,
+                "Making the asteroids",
+                Tone.Accent,
+                "5 of 13",
+                "Made here once, to keep the download small",
+                bar: BarMode.Fill,
+                primary: play with
+                {
+                    Enabled = false,
+                },
+                percent: 36
             ),
             "uptodate" => Make(LauncherState.UpToDate, "Ready to play", Tone.Ok, "Up to date", primary: play),
             "available" => Make(

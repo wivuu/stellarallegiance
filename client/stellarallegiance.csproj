@@ -19,6 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../shared/Shared.csproj" />
+    <!-- Makes and reads the asteroids' textures (scripts/world/RockSkins.cs). No packages. -->
+    <ProjectReference Include="../asteroids/Asteroids.csproj" />
     <!-- Pure-managed WebRTC (DataChannels) for joining NAT'd public-lobby servers. Same library
          as the sim server so the SDP offer/answer handshake interops. Direct ip:port joins still
          use the built-in WebSocket path. -->
