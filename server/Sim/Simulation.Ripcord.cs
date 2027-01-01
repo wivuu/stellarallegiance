@@ -99,7 +99,7 @@ public sealed partial class Simulation
         )
             refusal =
                 float.IsPositiveInfinity(wait) ? "The ripcord receiver can't hold enough energy for this ship."
-                : wait > 0f ? $"The ripcord receiver is recharging: ready for this ship in {MathF.Ceiling(wait):0} s."
+                : wait > 0f ? $"The ripcord receiver is charging: ready for this ship in {MathF.Ceiling(wait):0} s."
                 : s.RipAskMode == RipcordMessage.ModeSector ? "No ripcord receiver in that sector."
                 : "No ripcord receiver in reach.";
         if (refusal is not null)
@@ -246,13 +246,15 @@ public sealed partial class Simulation
 
     // Seconds until a receiver can take this ship: 0 = now, infinite = never. What the ships already counting
     // down to it will take is spoken for, so a countdown that started can't be starved by a later one.
-    // A probe pays out of its ripcord charge, a ship out of the energy it flies with; a base needs neither.
+    // A probe pays out of its ripcord charge, a ship out of the energy it flies with; a base needs neither. A probe
+    // also takes nobody until it has warmed up (ProbeArmTicks after it was dropped).
     private float RipcordWait(ShipSim s, in RipcordTarget t)
     {
         var (kind, id) = (t.Kind, t.Id);
         float have,
             full,
-            perSecond;
+            perSecond,
+            warmUp = 0f;
         if (kind == RipcordReceiver.Ship && _ships.TryGetValue(id, out var ship))
         {
             var stats = ResourceStatsFor(ship);
@@ -262,9 +264,13 @@ public sealed partial class Simulation
             kind == RipcordReceiver.Probe
             && _probes.Find(p => p.ProbeId == id) is { } probe
             && WeaponDefs.TryGetValue(probe.WeaponId, out var w)
-            && w.ProbeRipcordEnergy > 0f
         )
+        {
+            warmUp = probe.NextFireTick > _tick ? (probe.NextFireTick - _tick) * FlightModel.Dt : 0f;
+            if (w.ProbeRipcordEnergy <= 0f)
+                return warmUp;
             (have, full, perSecond) = (probe.RipcordEnergy, w.ProbeRipcordEnergy, w.ProbeRipcordRecharge);
+        }
         else
             return 0f;
 
@@ -275,7 +281,7 @@ public sealed partial class Simulation
         foreach (var o in _order)
             if (o != s && o.RipEndTick != 0 && o.RipTargetKind == kind && o.RipTargetId == id)
                 need += RipcordCost(o, kind);
-        return need <= 0f ? 0f : need / perSecond;
+        return MathF.Max(warmUp, need <= 0f ? 0f : need / perSecond);
     }
 
     // The ripcord energy a probe holds when full (0 = it needs none).

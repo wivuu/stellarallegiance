@@ -105,7 +105,7 @@ if (scoutModel is not null)
 }
 var scoutW = stock.Weapons.First(w => w.WeaponId == GameContent.ScoutWeaponId);
 Check(
-    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
+    scoutW.Damage == 2.194f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 600f && scoutW.SpreadRad == 0.005f,
     "loader parsed the PW Gat Gun 1 (weapon-id 0)",
     $"gat gun 1 wrong (dmg {scoutW.Damage}, fire {scoutW.FireIntervalTicks}, spread {scoutW.SpreadRad})"
 );
@@ -151,27 +151,20 @@ Check(
     $"mount types wrong (scout hp0 {scout.Hardpoints[0].Mount}, scout belly {emptyHp.Mount}, bomber rack {bomberRackHp.Mount}, miner mount {minerWeaponHps[0].Mount})"
 );
 
-// Fog-of-war vision (behavior-inert until a later WP): scout carries the longest cone + an
-// explicit stealthy RadarSignature < 1.
+// Radar range and signature, raw ac_20 numbers.
 Check(
-    scout.VisionConeLength == 2400f
-        && scout.VisionConeAngleDeg == 30f
-        && scout.VisionSphereRadius == 1080f
-        && scout.RadarSignature == 0.5f,
+    scout.ScannerRange == 2800f && scout.RadarSignature == 0.75f,
     "loader projected scout vision fields",
-    $"scout vision wrong (cone {scout.VisionConeLength}/{scout.VisionConeAngleDeg}, sphere {scout.VisionSphereRadius}, sig {scout.RadarSignature})"
+    $"scout vision wrong (range {scout.ScannerRange}, sig {scout.RadarSignature})"
 );
 
 // Fighter authors RadarSignature explicitly at the baseline (1.0) — distinct from the "omitted ->
 // resolves to 1.0" default path, which is exercised separately below via a synthetic hull.
 var fighterVis = stock.Ships.First(s => s.ClassId == FlightModel.ClassFighter);
 Check(
-    fighterVis.VisionConeLength == 1200f
-        && fighterVis.VisionConeAngleDeg == 20f
-        && fighterVis.VisionSphereRadius == 450f
-        && fighterVis.RadarSignature == 1.0f,
+    fighterVis.ScannerRange == 700f && fighterVis.RadarSignature == 1.0f,
     "loader projected fighter vision fields (explicit baseline signature)",
-    $"fighter vision wrong (cone {fighterVis.VisionConeLength}/{fighterVis.VisionConeAngleDeg}, sphere {fighterVis.VisionSphereRadius}, sig {fighterVis.RadarSignature})"
+    $"fighter vision wrong (range {fighterVis.ScannerRange}, sig {fighterVis.RadarSignature})"
 );
 
 // Enh Fighter binds the two cannons and center gun before the belly's Dumbfire rack.
@@ -276,27 +269,28 @@ Check(
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
     seekerW.Kind == WeaponKind.Missile
-        && seekerW.Damage == 45f
-        && seekerW.ProjectileSpeed == 90f
-        && seekerW.ProjectileLifeTicks == 240
+        && seekerW.Damage == 20.571f
+        && seekerW.ProjectileSpeed == 25f
+        && seekerW.ProjectileLifeTicks == 180
         && seekerW.ProjectileRadius == 1f
         && seekerW.Mass == 4f
         && seekerW.FireIntervalTicks == 45
         && seekerW.MagazineSize == 6
-        && seekerW.LockTicks == 22
-        && seekerW.LockAngleRad == 0.5f
-        && seekerW.LockRange == 1200f
-        && seekerW.MissileAccel == 40f
-        && seekerW.MissileMaxSpeed == 220f
-        && seekerW.BlastPower == 30f
-        && seekerW.BlastRadius == 25f
-        && seekerW.DirectHitMult == 1.5f
+        && seekerW.LockTime == 1f
+        && seekerW.LockAngleRad == 0.1745f
+        && seekerW.MaxLock == 1f
+        && seekerW.LockRange == 1230f // as far as it flies: 25 x 6 + 60 x 6² / 2
+        && seekerW.MissileAccel == 60f
+        && seekerW.MissileReadyTime == 0.25f
+        && seekerW.SpreadRad == 0.05f
+        && seekerW.BlastPower == 0f
+        && seekerW.BlastRadius == 0f
         && seekerW.ChaffResistance == 1f
         && seekerW.ModelName == "mrm-seeker"
         && seekerW.TrailColor == 0xffc890ffu
         && !seekerW.CanDamageBase
-        && System.MathF.Abs(seekerW.MissileTurnRateRad - (80f * System.MathF.PI / 180f)) < 0.0001f,
-    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat)",
+        && System.MathF.Abs(seekerW.MissileTurnRateRad - (55f * System.MathF.PI / 180f)) < 0.0001f,
+    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance) with ac_20's numbers",
     $"seeker weapon wrong (kind {seekerW.Kind}, dmg {seekerW.Damage}, spd {seekerW.ProjectileSpeed}, life {seekerW.ProjectileLifeTicks}, mag {seekerW.MagazineSize}, chaffRes {seekerW.ChaffResistance}, model {seekerW.ModelName}, color {seekerW.TrailColor:x})"
 );
 
@@ -315,13 +309,12 @@ Check(
 var chaffW = stock.Weapons.First(w => w.WeaponId == 6);
 Check(
     chaffW.Kind == WeaponKind.Chaff
-        && chaffW.ChaffStrength == 1f
-        && chaffW.DecoyRadius == 60f
-        && chaffW.ProjectileLifeTicks == 90
+        && chaffW.ChaffStrength == 1.5f
+        && chaffW.ProjectileLifeTicks == 60
         && chaffW.CargoId == 3
         && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
-    $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, decoy {chaffW.DecoyRadius}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
+    $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
 );
 
 // Mine dispenser (weapon-id 7): Mine-kind, cloud/arm/trigger stats + linked cargo id.
@@ -330,23 +323,23 @@ Check(
     mineW.Kind == WeaponKind.Mine
         && mineW.MineCloudCount == 64
         && mineW.MineArmTicks == 30
-        && mineW.MineCloudRadius == 80f
-        && mineW.BlastPower == 49f
+        && mineW.MineCloudRadius == 100f
+        && mineW.BlastPower == 111.429f
         && mineW.ProjectileLifeTicks == 450
-        && mineW.MineEndurance == 300f
+        && mineW.MineEndurance == 685.714f
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
     $"mine weapon wrong (kind {mineW.Kind}, cloudCount {mineW.MineCloudCount}, arm {mineW.MineArmTicks}, trigger {mineW.MineTriggerRadius}, cloudR {mineW.MineCloudRadius}, cargo {mineW.CargoId})"
 );
 
-// Probe dispenser (weapon-id 8): Probe-kind, sight-radius/lifespan + linked cargo id.
+// Probe dispenser (weapon-id 8): Probe-kind, scanner-range/lifespan + linked cargo id.
 var probeW = stock.Weapons.First(w => w.WeaponId == 8);
 Check(
     probeW.Kind == WeaponKind.Probe
-        && probeW.ProbeSightRadius == 4800f
-        && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProbeLifeTicks() == 36000
+        && probeW.ProbeSightRadius == 500f
+        && probeW.ProbeLifespanSec == 3600f
+        && probeW.ProbeLifeTicks() == 108000
         && !probeW.IsArmedProbe()
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
@@ -385,17 +378,18 @@ Check(
     $"can-damage-base weapon-id set wrong: [{string.Join(", ", stock.Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase).Select(w => w.WeaponId).OrderBy(id => id))}]"
 );
 
-// SRM Dumbfire 1 (weapon-id 24): a normal GUIDED missile with a QUICK lock (0.5s -> 10 ticks) and a
-// LOW turn-rate (67 deg/s, IGC 0.80 rad/s) — the new dumbfire line (D1/D5), short max-lock range.
+// SRM Dumbfire 1 (weapon-id 24): a guided missile that needs no lock and never leads, with a low turn-rate (IGC 0.80
+// rad/s). Its range is how far it flies.
 var dumbfireW = stock.Weapons.First(w => w.WeaponId == 24);
 Check(
     dumbfireW.Kind == WeaponKind.Missile
-        && dumbfireW.LockTicks == 15
-        && dumbfireW.LockRange == 800f
-        && System.MathF.Abs(dumbfireW.MissileTurnRateRad - (67f * System.MathF.PI / 180f)) < 0.0001f
+        && dumbfireW.LockTime == 0f
+        && dumbfireW.MaxLock == 0f
+        && dumbfireW.LockRange == 930f
+        && System.MathF.Abs(dumbfireW.MissileTurnRateRad - 0.8f) < 0.0001f
         && !dumbfireW.CanDamageBase,
-    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 15) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
-    $"dumbfire weapon wrong (lockTicks {dumbfireW.LockTicks}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
+    "dumbfire-rack-1 (weapon 24) needs no lock, reaches 930 u and turns 0.8 rad/s (no base damage)",
+    $"dumbfire weapon wrong (max lock {dumbfireW.MaxLock}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
 );
 
 // Tier-2/3 chaff/mine/probe dispensers author NO cargo-id (D1/D2 sentinel — they're resolved
@@ -422,17 +416,15 @@ Check(
 Check(
     scoutW.Kind == WeaponKind.Bolt
         && scoutW.MagazineSize == 0
-        && scoutW.LockTicks == 0
+        && scoutW.LockTime == 0f
         && scoutW.LockRange == 0f
-        && scoutW.MissileMaxSpeed == 0f
+        && scoutW.MaxLock == 0f
         && scoutW.TrailColor == 0u
         && scoutW.BlastPower == 0f
         && scoutW.BlastRadius == 0f
-        && scoutW.DirectHitMult == 0f
         // ...and the chaff/mine/probe dispenser fields stay zero/empty on a bolt gun too.
         && scoutW.ChaffResistance == 0f
         && scoutW.ChaffStrength == 0f
-        && scoutW.DecoyRadius == 0f
         && scoutW.MineCloudRadius == 0f
         && scoutW.MineCloudCount == 0
         && scoutW.MineArmTicks == 0u
@@ -791,7 +783,6 @@ Check(
         "    blast-power: 11.25\n    blast-radius: 10\n    ignore-ship-velocity: true\n"
     );
     Author("launchers.yaml", "seeker-rack-1", "    launch-count: 5\n");
-    Author("expendables.yaml", "mrm-seeker-1", "    dispersion: 0.5\n");
     Author(
         "expendables.yaml",
         "ews-probe-1",
@@ -812,17 +803,18 @@ Check(
         $"gun: blast {gun.BlastPower} r {gun.BlastRadius}, ignores speed {gun.IgnoreShipVelocity}"
     );
     Check(
-        rack is { LaunchCount: 5, SpreadRad: 0.5f },
+        rack is { LaunchCount: 5, SpreadRad: 0.05f },
         "a rack's launch-count and its missile's dispersion reach the rack",
         $"rack: {rack.LaunchCount} at once, spread {rack.SpreadRad}"
     );
     Check(
         tower.IsArmedProbe()
-            && tower is { Damage: 10f, ProjectileSpeed: 200f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
+            && tower
+                is { Damage: 2.194f, ProjectileSpeed: 600f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
             && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
             && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
             && tower.DamageVs.SequenceEqual(gun.DamageVs)
-            && tower.ProbeLifeTicks() == 36000,
+            && tower.ProbeLifeTicks() == 108000,
         "a probe with a projectile is armed: its gun, timing and targets come through",
         $"probe: damage {tower.Damage}, speed {tower.ProjectileSpeed}, life {tower.ProjectileLifeTicks}, every {tower.ProbeFireTicks}, "
             + $"arms in {tower.ProbeArmTicks}, accuracy {tower.ProbeAccuracy}, ammo {tower.ProbeAmmo}, targets {tower.ProbeTargets}"
@@ -938,9 +930,9 @@ Check(
     $"garrison merged hardpoints wrong (count {garrison.Hardpoints.Count}, kinds {string.Join(",", garrison.Hardpoints.Select(h => h.Kind))})"
 );
 Check(
-    garrison.VisionSphereRadius == 3600f && garrison.RadarSignature == 2.5f,
+    garrison.ScannerRange == 3600f && garrison.RadarSignature == 2.5f,
     "loader projected garrison vision fields",
-    $"garrison vision wrong (sphere {garrison.VisionSphereRadius}, sig {garrison.RadarSignature})"
+    $"garrison vision wrong (range {garrison.ScannerRange}, sig {garrison.RadarSignature})"
 );
 Check(
     stock.World.SectorScale == 2.25f && stock.World.AsteroidDensity == 1.0f && stock.World.FogOfWar,
@@ -972,8 +964,8 @@ var worldDef = ServerYaml.Deserialize<WorldDef>(File.ReadAllText(worldPath));
 Check(
     worldDef is { Id: 0, SectorScale: 2.25, AsteroidDensity: 1.0 }
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
-        && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.012 }
-        && worldDef.Mechanics is { ReconnectGraceSeconds: 5 }
+        && worldDef.Combat is { CollisionDamageScale: 0.003857, MineRadiusRef: 27.75, KillBonusHalfKills: 4 }
+        && worldDef.Mechanics is { ReconnectGraceSeconds: 5, PodLifetimeSeconds: 200 }
         && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
@@ -1141,9 +1133,11 @@ Check(
     Check(
         ripProbe is { Kind: WeaponKind.Probe, CargoId: 7 }
             && ripProbe.ProbeRipcordMult == rip.ProbeMultiplier
-            && stock.Weapons.First(w => w.WeaponId == 45).ProbeRipcordMult == rip.ProbeMultiplier / 2f
+            && ripProbe.ProbeArmTicks == 900
+            && stock.Weapons.First(w => w.WeaponId == 45) is { ProbeArmTicks: 450 } second
+            && second.ProbeRipcordMult == rip.ProbeMultiplier
             && stock.Weapons.Count(w => w.ProbeRipcordMult > 0f) == 2,
-        "ships can jump to the two ripcord probes, and to the second in half the time",
+        "ships can jump to the two ripcord probes, 30 and 15 seconds after they are dropped",
         $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
     );
     Check(
@@ -1156,10 +1150,10 @@ Check(
     );
 
     Check(
-        ripProbe is { ProbeSignature: 5f, ProbeLifespanSec: 120f }
+        ripProbe is { ProbeSignature: 10f, ProbeLifespanSec: 60f }
             && stock.Ships.All(s => s.RadarSignature < ripProbe.ProbeSignature)
             && stock.Bases.All(b => b.RadarSignature < ripProbe.ProbeSignature),
-        "the ripcord probe is louder on radar than any ship or station, and lives two minutes",
+        "the ripcord probe is louder on radar than any ship or station, and lives a minute",
         $"ripcord probe signature {ripProbe.ProbeSignature}, lifespan {ripProbe.ProbeLifespanSec}"
     );
 
@@ -1174,7 +1168,7 @@ Check(
         $"ripcord energy wrong [{costs}] of {ripProbe.ProbeRipcordEnergy} at {ripProbe.ProbeRipcordRecharge}/s"
     );
 
-    // Seconds to rip, per hull: to a base / to a probe. A probe is always the slower target.
+    // Seconds to rip, per hull: to a base / to a probe that has warmed up.
     string Delays(byte cls)
     {
         float hull = stock.Ships.First(s => s.ClassId == cls).RipcordMult;
@@ -1182,8 +1176,8 @@ Check(
     }
     string delays = string.Join(" ", new byte[] { 0, 1, 6, 2, 7 }.Select(Delays));
     Check(
-        delays == "10/15 8.5/12.8 7/10.5 10/15 20/30",
-        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 8.5/12.8, adv fighter 7/10.5, devastator 20/30",
+        delays == "10/10 8.5/8.5 7/7 10/10 20/20",
+        "ripcord seconds to base/probe: scout and bomber 10, enh fighter 8.5, adv fighter 7, devastator 20",
         $"ripcord delays wrong [{delays}]"
     );
     Check(
@@ -1404,13 +1398,13 @@ var lrg3 = eq[8];
 Check(
     Near(sm1.MaxStrength, 150 * 12.0 / 35)
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
-        && eq.Take(9).All(e => e.RechargeDelaySec == 3f)
+        && eq.Take(9).All(e => e.RechargeDelaySec == 0f)
         && sm1.Mass == 2f
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
-    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all with a 3 s recharge delay, other blocks 0",
+    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all recharging under fire, other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];
@@ -1614,7 +1608,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
         {
             ("Stealth Fighter", "tactical-1", 2600f, 129.2f, 2, false),
             ("Adv Stl Fighter", "tactical-adv", 2800f, 141.7f, 3, false),
-            ("Stealth Bomber", "stealth-bomber", 3000f, 66.7f, 5, true),
+            ("Stealth Bomber", "stealth-bomber", 3000f, 66.7f, 2, true),
         }
     )
     {
@@ -1663,7 +1657,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
 }
 
 // Gun per-shot costs (IGC drain per second at our cadence): the Gat / Mini-Gun / AutoCan lines draw 2
-// rounds per shot, the ER Nanite line 60 energy (62.2 for tier 2), the Rail Gun 250 (the Devastator's own recharge); racks and dispensers never draw either.
+// rounds per shot, the ER Nanite line 60 energy (62.2 for tier 2), the Rail Gun 1000 (four times the Devastator's recharge); racks and dispensers never draw either.
 Check(
     new uint[] { 0, 1, 2, 9, 10, 11, 12, 13, 14 }.All(id =>
         stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 2, EnergyPerShot: 0f }
@@ -1671,9 +1665,9 @@ Check(
         && new uint[] { 15, 16, 17 }.All(id =>
             stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 0 } w && w.EnergyPerShot == (id == 16 ? 62.2f : 60f)
         )
-        && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 250f }
+        && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 1000f }
         && stock.Weapons.Where(w => !w.Kind.IsGun()).All(w => w.AmmoPerShot == 0 && w.EnergyPerShot == 0f),
-    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 / 62.2 / 60 energy, Rail Gun 250; launchers 0)",
+    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 / 62.2 / 60 energy, Rail Gun 1000; launchers 0)",
     $"per-shot costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.WeaponId}:{w.AmmoPerShot}a/{w.EnergyPerShot}e"))}])"
 );
 
@@ -1963,7 +1957,7 @@ var crossKindRack = new WeaponDef
     WeaponId = 41,
     Name = "Rack",
     Kind = WeaponKind.Missile,
-    LockTicks = 1,
+    MissileAccel = 1f,
     LockRange = 1f,
     ProjectileSpeed = 1f,
     MagazineSize = 1,
@@ -2255,23 +2249,6 @@ Check(
     negSigBaseErrors.Any(e => e.Contains("RadarSignature")),
     "validator flags a base with a non-positive RadarSignature",
     "validator missed a base with a non-positive RadarSignature"
-);
-
-// A vision cone with reach but no angle sees nothing — an authoring bug.
-var deadConeShip = new ShipClassDef
-{
-    ClassId = 63,
-    Name = "DeadCone",
-    MaxHull = 50f,
-    VisionConeLength = 500f,
-    VisionConeAngleDeg = 0f,
-    RadarSignature = 1f,
-};
-var deadConeErrors = ContentValidator.Validate(new[] { deadConeShip }, System.Array.Empty<WeaponDef>(), new[] { okBase });
-Check(
-    deadConeErrors.Any(e => e.Contains("VisionConeLength > 0")),
-    "validator flags a vision cone with reach but no angle",
-    "validator missed a vision cone with reach but no angle"
 );
 
 // 3g. GLB-merge hardpoint rules (ValidateWeaponHardpoints): an empty weapon mount (NoWeapon) is
@@ -2629,14 +2606,13 @@ var costlyRack = new WeaponDef
     WeaponId = 91,
     Name = "Rack",
     Kind = WeaponKind.Missile,
-    LockTicks = 1,
+    MissileAccel = 1f,
     LockRange = 1f,
     ProjectileSpeed = 1f,
     MagazineSize = 1,
     ProjectileLifeTicks = 1,
     BlastPower = 1f,
     BlastRadius = 1f,
-    DirectHitMult = 1f,
     AmmoPerShot = 1,
 };
 Check(

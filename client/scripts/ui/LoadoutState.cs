@@ -243,8 +243,14 @@ public sealed class LoadoutState
 
     // ---- Spares ------------------------------------------------------------
 
+    // A spare rack the team hasn't researched stays on the ground, like the one on the mount.
     public (byte Kind, uint ItemId)? SpareIn(byte classId, int slot) =>
-        _spares.TryGetValue(classId, out var slots) && slot < slots.Length ? slots[slot] : null;
+        _spares.TryGetValue(classId, out var slots)
+        && slot < slots.Length
+        && slots[slot] is { } item
+        && !(item.Kind == ItemKind.Missiles && DefaultLocked(classId, item.ItemId))
+            ? item
+            : null;
 
     public void SetSpare(byte classId, int slot, (byte Kind, uint ItemId)? item)
     {
@@ -322,6 +328,9 @@ public sealed class LoadoutState
     {
         if (def is null || !_seeded.Add(classId))
             return;
+        if (def.DefaultRack is var rack && rack != HardpointDef.NoWeapon)
+            for (int i = 0; i < def.SpareRacks; i++)
+                SetSpare(classId, i, (ItemKind.Missiles, rack));
         if (def.DefaultCargo is null)
             return;
         foreach (var c in def.DefaultCargo)

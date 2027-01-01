@@ -87,8 +87,8 @@ static class StationShieldTests
             sim.World.BaseShield[home] = 50f;
             Shoot(sim, healer, home);
             check(
-                Near(sim.World.BaseHealth[home] - hurt, gun.Damage * 0.1f) && sim.World.BaseShield[home] == 50f,
-                $"an ER Nanite mends a friendly station's hull by a tenth of its power ({gun.Damage * 0.1f}), not its shield",
+                Near(sim.World.BaseHealth[home] - hurt, gun.Damage * 0.29f) && sim.World.BaseShield[home] == 50f,
+                $"an ER Nanite mends a friendly station's hull by the table's share of its power ({gun.Damage * 0.29f}), not its shield",
                 $"mended {sim.World.BaseHealth[home] - hurt}, shield {sim.World.BaseShield[home]}"
             );
             sim.World.BaseHealth[home] = hurt * 2f;
@@ -122,6 +122,7 @@ static class StationShieldTests
                 MinersEnabled = false,
                 FogEnabled = false,
                 AttributesEnabled = false,
+                EnergyEnabled = false, // a Fighter's pool can't pay for a Rail Gun shot
             };
             sim.StartMatch();
             return (sim, sim.World.Bases.FindIndex(b => b.Team == 0), sim.World.Bases.FindIndex(b => b.Team == 1));

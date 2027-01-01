@@ -129,6 +129,7 @@ namespace StellarAllegiance.Net
         public float VelX,
             VelY,
             VelZ;
+        public Vec3 Nose; // where it points: not where it is going while it turns or drifts
         public ulong TargetShipId; // the ship it is homing on (0 = coasting); HUD incoming-warning key
     }
 
@@ -144,7 +145,7 @@ namespace StellarAllegiance.Net
         public float PosX,
             PosY,
             PosZ;
-        public ushort TicksLeft; // remaining lifespan at the time this frame was sent
+        public uint TicksLeft; // remaining lifespan at the time this frame was sent
         public byte RipcordCharge; // ripcord energy left, percent
     }
 

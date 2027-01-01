@@ -6,7 +6,7 @@
 #
 # sector-scale multiplies authored per-sector radii; asteroid-density scales asteroid counts.
 # fog-of-war toggles per-team vision filtering server-wide (off = behavior/bytes identical to no
-# fog); fog-eyeball-multiplier scales a ship's vision-sphere radius for the outer "mesh renders but
+# fog); fog-eyeball-multiplier scales a ship's scanner range for the outer "mesh renders but
 # isn't radar-detected" tier (server-side only — never streamed). Reproduces stock.yaml's world block.
 # A ship's radar signature is a SUM, as in Allegiance: the hull's, its mounted shield's and racks', each gun's while
 # it fires and the booster's while it burns (`signature` in equipment.yaml, launchers.yaml and weapons.yaml). A gun
@@ -58,7 +58,7 @@ ai:
   patrol-reach-frac: 0.7   # patrol waypoints stay within this fraction of the sector radius
   patrol-arrive: 120       # re-roll a patrol waypoint once within this distance of it
   radar-range: 1200
-  fire-range: 360
+  fire-range: 600          # a Gat Gun 1's reach
   standoff: 90             # attack-point shelling distance
   aim-deg: 6               # half-angle aim cone inside which a pig opens fire
   turn-gain: 3.2
@@ -85,7 +85,7 @@ ai:
   aim-wobble-rate: 0.11
   missile-hold-seconds: 4  # extra spacing between missile launches, on top of the rack's interval
   # Evasive side-thruster "juking".
-  juke-range: 300
+  juke-range: 600
   juke-period-seconds: 0.65
   juke-amp-min: 0.45
   juke-amp-max: 1.0
@@ -134,15 +134,24 @@ ai-commander:
 # Collision damage + sector-boundary hazard (kinematics stay in the shared CollisionConfig —
 # the client predicts bounces; damage is server-only).
 combat:
-  collision-damage-scale: 0.6      # ship-vs-static damage scale
-  ship-ship-damage-scale: 1.2
-  max-collision-damage: 30
+  # A crash is Allegiance's: damage goes with the square of the speed it changes, (1 + elasticity) × the closing speed.
+  # Off a rock or station a ship takes twice that, so an Enh Fighter flying straight into a mid-size rock at full
+  # speed takes about 180, more than its hull of 120. Escape pods only bounce.
+  collision-damage-scale: 0.003857 # IGC 1/128 × 12/35 (our armor) ÷ 0.8333² (our ship speeds)
+  collision-elasticity: 0.75
   collision-damage-min-speed: 4    # below this closing speed a collision is a harmless kiss
   boundary-base-dps: 0.8           # outside-the-sector erosion: base + ramp per unit beyond, capped
   boundary-ramp-dps: 0.012
   boundary-max-dps: 6
-  mine-speed-ref: 40               # closing speed a minefield deals full authored DPS at; scales speed/ref
-  mine-max-speed-mult: 2.5         # cap on the minefield speed multiplier (a near-static ship takes ~0)
+  # Minefields: a mine's power is what a field of mine-radius-ref does a second to a ship of this length at this speed.
+  # It goes with speed² × length² ÷ the field's radius (IGC power / 2500 per u/s² and ship radius²).
+  mine-speed-ref: 41.667           # IGC 50 at our ship speeds
+  mine-ship-length-ref: 5.5        # an Enh Fighter (IGC 14.9)
+  mine-radius-ref: 27.75           # IGC ship radius 7.45² ÷ 2
+  # Kill bonus: every enemy ship a pilot shoots down makes their damage and repairs stronger until they lose an escape
+  # pod: kill-bonus-max × kills ÷ (kills + kill-bonus-half-kills), so 10% after the first, 25% after four.
+  kill-bonus-max: 0.5
+  kill-bonus-half-kills: 4
   rock-defense-type: asteroid      # the damage.yaml column asteroids take damage by; a weapon with no damage type never hurts one
   rock-hit-points: 11              # damage an asteroid takes before it breaks up, per unit of its spawn radius (Allegiance: 5, on rocks 4x our size)
   he3-rock-hit-points: 22          # the same for a helium-3 rock (Allegiance: about 22)
@@ -159,6 +168,7 @@ mechanics:
   rescue-radius-mult: 4      # pod pickup distance, × ship collision radius
   pod-eject-speed: 90        # u/s initial fling (decays to the pod's max speed)
   pod-eject-spin: 5          # rad/s initial tumble (decays via angular drag)
+  pod-lifetime-seconds: 200  # a pod nobody has picked up by then is lost; 0 = never
   # Dispenser eject geometry — where a charge leaves the ship. The resulting position is what
   # streams to clients, so these stay server-side like everything else in this block.
   chaff-eject-offset: 4      # u aft of the hull the puff appears
@@ -200,7 +210,7 @@ ripcord:
   enabled: true              # false refuses every ripcord request
   base-delay-seconds: 10
   station-multiplier: 1.0    # stations that author no ripcord-multiplier
-  probe-multiplier: 1.5      # probes that author none: a probe is the slower, cheaper way in
+  probe-multiplier: 1.0      # probes that author none; a probe has to warm up first (expendables.yaml ripcord-time)
   ship-multiplier: 1.0       # receiver ships: carriers (scouts and fighters only) and the Assault Ship
   ship-energy-per-cost: 40   # energy a receiver ship pays per point of the jumper's ripcord-cost: a Scout (25)
                              # costs a carrier 1000, as in Allegiance
@@ -322,7 +332,7 @@ scoring:
 # docking at it while its shield is down. What each station has (max-shield, armor-regen, shield-regen, and the
 # capture / flag abilities) is in stations.yaml. A side with no `flag` (major) station left is out.
 stations:
-  shield-down-fraction: 0.1   # below this share of its full shield a station can be captured (ac_20)
+  shield-down-fraction: 0.1   # below this share of its full shield a station can be captured, and a ship's shield stops nothing (ac_20)
   capture-hull-fraction: 0.5  # of its hull a captured station keeps: the fighting inside wrecks it (Allegiance)
   capture-shield-seconds: 7   # a captured station starts with this many seconds of its own shield regeneration (Allegiance)
                               # 7 is about 7% of a Garrison's shield; 70 would be about 70%

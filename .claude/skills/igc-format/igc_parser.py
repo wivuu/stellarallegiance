@@ -298,32 +298,29 @@ def _dedup(lst):
 #   HULL anchor: our `fighter` <-> IGC "Enh Fighter". our: speed 100, armor-hit-points 120, mass 36,
 #                thrust 25, max-turn-rates 60 (yaw/pitch/roll).  IGC EnhF: speed 120, hp 350, mass 30,
 #                thrust 750, turn 1.047 (rad, all three axes equal).
-#   GUN anchor:  our `fighter-cannon`/`fighter-bolt` <-> IGC "PW Gat Gun 1". our: power 10, proj speed 200,
-#                fire-interval-ticks 4, projectile-life-ticks 16.  IGC Gat1: proj power 3.2, proj speed 600,
+#   GUN anchor:  our `fighter-cannon`/`fighter-bolt` <-> IGC "PW Gat Gun 1". our: power 2.194, proj speed 600,
+#                fire-interval-ticks 6, projectile-life-ticks 30.  IGC Gat1: proj power 3.2, proj speed 600,
 #                dtimeReady 0.25, dtimeBurst 0.10.
 #   PRICES are used as they are (no scale).  STATION armor: our garrison
 #                max-armor 2000 <-> IGC Garrison maxArmor 20000  => x0.10.  radius: our garrison 90 <-> 423.5.
 _A = dict(hull_speed=100.0, hull_armor=120.0, hull_mass=36.0, hull_thrust=25.0, hull_turn=60.0,
           igc_speed=120.0, igc_hp=350.0, igc_mass=30.0, igc_thrust=750.0, igc_turn=1.047197,
-          gun_power=10.0, gun_pspeed=200.0, igc_gpower=3.2, igc_gspeed=600.0,
+          gun_power=2.194, gun_pspeed=600.0, igc_gpower=3.2, igc_gspeed=600.0,
           sta_armor=2000.0, igc_sta_armor=20000.0, sta_radius=90.0, igc_sta_radius=423.5)
 
 #   ORDNANCE anchors: unlike HULL/GUN/STATION above, these are NOT measured against an existing
 #   our-side ordnance item (none exists yet pre-import) — they are judgment-call multipliers picked
 #   to keep Allegiance's ordnance ratios recognizable at our tick/scale, meant to be eyeballed and
 #   adjusted per line during transcription, not applied mechanically:
-#     missile : power x0.75 | lock-time x0.75 | acceleration x2/3 | turn-rate rad/s x83.3 -> deg/s
-#               (cap fast turners to ~120-200 deg/s by judgment — raw conversion overshoots at our
-#               scale) | fire-interval-ticks = round(loadTime*15) (15 ticks/s is a starting anchor,
-#               judgment-adjusted per line, not a measured tick rate)
-#     mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is
-#     chaff   : chaffStrength x2/3
-#     probe   : scannerRange x9.6 -> sight-radius
+#     missile : power and hitPoints x12/35, the scale of our ships' armor (so are guns: see projectiles.yaml);
+#               everything else raw, turnRate in deg/s
+#     mine    : power x0.343 | endurance x0.343 | radius as is | lifespan as is
+#     chaff   : raw
+#     probe   : scannerRange and signature raw
 #     magazine: amount x0.6
-_O = dict(missile_power=0.75, missile_lock=0.75, missile_accel=2/3, missile_turn_rad2deg=83.3,
-          missile_turn_cap_lo=120.0, missile_turn_cap_hi=200.0, missile_fi_ticks_per_sec=15.0,
-          mine_power=0.15, mine_endurance=0.15, mine_radius=0.8,
-          chaff_strength=2/3, probe_scanner=9.6, magazine_amount=0.6)
+_O = dict(missile_power=12/35,
+          mine_power=12/35, mine_endurance=12/35, mine_radius=1.0,
+          chaff_strength=1.0, magazine_amount=0.6)
 
 def _pick(lst, name):
     """Exact (case-insensitive) name match within a resolved roster list; warn on 0/>1."""
@@ -434,9 +431,9 @@ def iron_slice_report(data):
     print("    missile : power x0.75 | lock-time x0.75 | acceleration x2/3 | turn-rate rad/s x83.3 -> deg/s")
     print("              (cap fast turners ~120-200 deg/s by judgment) | fire-interval-ticks =")
     print("              round(loadTime*15)  (judgment-adjusted per line)")
-    print("    mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is")
+    print("    mine    : power x0.343 | endurance x0.343 | radius as is | lifespan as is")
     print("    chaff   : chaffStrength x2/3")
-    print("    probe   : scannerRange x9.6 -> sight-radius")
+    print("    probe   : scannerRange and signature raw")
     print("    magazine: amount x0.6\n")
 
     all_mags=[p for p in data['parts'] if p.get('launcher')]
@@ -451,14 +448,7 @@ def iron_slice_report(data):
 
     def print_missile(o):
         tr_power=rnd(o['power']*O['missile_power'],1)
-        tr_lock =rnd(o['lockTime']*O['missile_lock'],2)
-        tr_accel=rnd(o['acceleration']*O['missile_accel'],1)
-        tr_turn_raw=o['turnRate']*O['missile_turn_rad2deg']
-        cap_note = (f"  (raw {rnd(tr_turn_raw,1)} deg/s exceeds judgment cap -- consider clamping to "
-                    f"~{O['missile_turn_cap_lo']:.0f}-{O['missile_turn_cap_hi']:.0f})") \
-                   if tr_turn_raw>O['missile_turn_cap_hi'] else ""
-        tr_turn=rnd(min(tr_turn_raw,O['missile_turn_cap_hi']),1)
-        tr_fi  =rnd(o['loadTime']*O['missile_fi_ticks_per_sec'],0)
+        tr_turn=rnd(math.degrees(o['turnRate']),2)
         print(f"  {o['name']} [expendableTypeID {o['expendableTypeID']} model {o['model']!r} price {o['price']} "
               f"req {o['req']}]")
         print(f"    raw : power {o['power']:.1f}  lockTime {o['lockTime']:.3f}  turnRate {o['turnRate']:.3f} rad  "
@@ -467,8 +457,7 @@ def iron_slice_report(data):
               f"lockAngle {o['lockAngle']:.3f}  blastPower {o['blastPower']:.1f}  blastRadius {o['blastRadius']:.1f}  "
               f"width {o['width']:.2f}  damageType {o['damageType']}  loadTime {o['loadTime']:.2f}  "
               f"lifespan {o['lifespan']:.1f}  hitPoints {o['hitPoints']:.0f}  mass {o['mass']:.1f}")
-        print(f"    yaml: power {tr_power}  lock-time {tr_lock}  turn-rate-deg-s {tr_turn}{cap_note}  "
-              f"acceleration {tr_accel}  fire-interval-ticks {tr_fi} (judgment-adjusted per line)")
+        print(f"    yaml: power {tr_power}  hit-points {rnd(o['hitPoints']*O['missile_power'],3)}  turn-rate {tr_turn}  (the rest raw)")
         print_magazines(o['expendableTypeID'])
 
     def print_mine(o):
@@ -493,14 +482,13 @@ def iron_slice_report(data):
         print_magazines(o['expendableTypeID'])
 
     def print_probe(o):
-        tr_scan=rnd(o['scannerRange']*O['probe_scanner'],0)
         print(f"  {o['name']} [expendableTypeID {o['expendableTypeID']} model {o['model']!r} price {o['price']} "
               f"req {o['req']}]")
         print(f"    raw : scannerRange {o['scannerRange']:.0f}  dtimeBurst {o['dtimeBurst']:.2f}  "
               f"dispersion {o['dispersion']:.3f}  accuracy {o['accuracy']:.2f}  ammo {o['ammo']}  "
               f"projectileTypeID {o['projectileTypeID']}  dtRipcord {o['dtRipcord']:.2f}  loadTime {o['loadTime']:.2f}  "
               f"lifespan {o['lifespan']:.0f}  hitPoints {o['hitPoints']:.0f}  mass {o['mass']:.1f}")
-        print(f"    yaml: sight-radius {tr_scan}")
+        print(f"    yaml: scanner-range {o['scannerRange']:.0f}  signature {o.get('signature',0):.2f}")
         print_magazines(o['expendableTypeID'])
 
     print("--- MISSILES ---")

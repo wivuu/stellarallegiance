@@ -5,12 +5,16 @@ namespace StellarAllegiance.Shared;
 // the client must predict the exact push-out the server applies, or the ship penetrates until the
 // server reconciles it out). Server World.cs aliases these; the client reads them directly.
 //
-// ONLY the kinematic constants live here. Collision *damage* (CollisionDamageScale,
-// MaxCollisionDamage, ShipShipDamageScale) stays server-side — health is server-authoritative and
+// ONLY the kinematic constants live here. Collision *damage* (world.yaml combat:) stays server-side — health is server-authoritative and
 // the client must never predict it.
 public static class CollisionConfig
 {
     public const float ShipRadius = 3f; // every ship is this sphere vs static geometry (matches server)
+
+    // How far outside a ship's hull a gun shot still hits it. Our ships are a third of Allegiance's size while guns
+    // reach as far as there, so this gives back some of what that takes from a target. It puts a fighter's hit area at
+    // the 5 u the client has always drawn hits at.
+    public const float ShotShipMargin = 2.25f;
 
     // The largest ship (bounding radius) that can be inside a carrier's flight bay (Collide.ShipShipContact).
     public const float BayShipMaxBound = 15f;

@@ -72,6 +72,7 @@ public partial class TrailFlight : Node3D
         missile.Initialize(
             slot,
             Forward * Speed,
+            Forward,
             (byte)Team,
             new WeaponDef // mrm-seeker-1 in expendables.yaml
             {
@@ -132,7 +133,7 @@ public partial class TrailFlight : Node3D
         _leader = IsMissile ? _missiles[0].Position : _leader + Forward * Speed * delta;
         var facing = ModelGeom.BasisFacingZ(Forward);
         foreach (var missile in _missiles)
-            missile.OnAuthoritative(missile.Position, Forward * Speed);
+            missile.OnAuthoritative(missile.Position, Forward * Speed, Forward);
         _wake?.Advance(delta, View == "first");
         foreach (var (ship, glow, slot) in _ships)
         {

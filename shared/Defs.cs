@@ -158,19 +158,18 @@ namespace StellarAllegiance.Shared
 
         public float MaxHull; // starting/spawn hull
 
-        // Fog-of-war vision (all inert until a later WP wires up filtering): a long-range
-        // directional cone (VisionConeLength/VisionConeAngleDeg, occluded by asteroids) plus an
-        // omnidirectional proximity sphere (VisionSphereRadius, unoccluded). RadarSignature scales
-        // every viewer's detection range against THIS ship (0 authored -> 1.0 resolved at
-        // projection, never streamed as 0).
-        public float VisionConeLength;
-        public float VisionConeAngleDeg;
-        public float VisionSphereRadius;
+        // How far this ship sees on radar (server Scanner): ScannerRange ahead and to the sides, a quarter of it
+        // straight behind, hidden by asteroids. RadarSignature scales every viewer's range against THIS ship
+        // (0 authored -> 1.0 resolved at projection, never streamed as 0).
+        public float ScannerRange;
         public float RadarSignature;
 
         // Additive radar-signature bias of the HULL alone (Hull.Signature), in RadarSignature units
         // (default 0 = neutral). The server adds each mounted part's own; the hangar shows the sum.
         public float SignatureBias;
+
+        // What the time a missile needs to lock onto this hull is multiplied by (0 authored -> 1 at projection).
+        public float Ecm;
 
         public int Cost; // credits to build this hull (Buildable.Price); default 0 = free
         public float PayloadCapacity; // payload budget: mounted weapon Mass + cargo hold; 0 = no hold
@@ -255,14 +254,27 @@ namespace StellarAllegiance.Shared
         // Which ModelPoses entry the client poses the hull GLB with. Empty = as modelled. Display only.
         public string ModelPose = "";
 
-        // Mass of missiles this hull's racks have room for; 0 = no limit.
+        // The room in this hull's missile rack, in WeaponDef.RoundSize units; 0 = a rack holds its own MagazineSize.
         public float MagazineCapacity;
 
+        // How many full racks of its default missile the hull launches with in its hold, when nobody packed it.
+        public byte SpareRacks;
+
         // The rounds a full rack of this kind holds on this hull.
+        // At least one, however big it is, as in Allegiance (launchertypeigc.h GetAmount).
         public byte MagazineOf(WeaponDef rack) =>
-            MagazineCapacity > 0f && rack.RoundMass > 0f
-                ? (byte)System.Math.Min(rack.MagazineSize, (int)(MagazineCapacity / rack.RoundMass))
+            MagazineCapacity > 0f && rack.RoundSize > 0f
+                ? (byte)System.Math.Clamp((int)(MagazineCapacity / rack.RoundSize), 1, 255)
                 : rack.MagazineSize;
+
+        // The missile the hull launches with unless its pilot picks another; NoWeapon = none.
+        public uint DefaultRack =>
+            Hardpoints.Find(h =>
+                h is { Kind: HardpointKind.Weapon, Mount: WeaponMountKind.Missile } && h.WeaponId != HardpointDef.NoWeapon
+            )
+                is { } h
+                ? h.WeaponId
+                : HardpointDef.NoWeapon;
 
         // The families in the hull's own `accepts` list, one WeaponDef.FamilyBit each. Mounts have their own
         // (HardpointDef.AcceptMask); this one is for what is carried in the hold: TakesDispenser.
@@ -308,7 +320,7 @@ namespace StellarAllegiance.Shared
         Missile, // guided homing missile (projected from a Launcher + its missile expendable)
         Mine, // proximity mine dispenser (projected from a Launcher + its mine expendable)
         Chaff, // decoy dispenser (projected from a Launcher + its chaff expendable)
-        Probe, // deployable vision-sphere dispenser (projected from a Launcher + its probe expendable)
+        Probe, // deployable sensor-buoy dispenser (projected from a Launcher + its probe expendable)
         Beam, // gun whose shot arrives at once: a straight ray, never moved by the ship's own speed. APPEND-ONLY, never reorder
     }
 
@@ -328,20 +340,23 @@ namespace StellarAllegiance.Shared
 
         // One hit on a shielded hull, as in Allegiance: the shield takes what it can, and what is left of the
         // damage goes on to the hull. Each layer has its own multiplier; a shield one of 0 stops the hit dead.
+        // Only the charge above `down` stops anything (a ship's shield is down below a tenth of its strength),
+        // but the whole hit comes off the shield, so fire on a shield that is down keeps it there.
         // Takes the damage out of `shield` and returns what the hull loses.
-        public static float Hit(float damage, float vsShield, float vsHull, ref float shield)
+        public static float Hit(float damage, float vsShield, float vsHull, ref float shield, float down = 0f)
         {
-            if (shield > 0f)
+            float onShield = damage * vsShield,
+                useful = shield - down;
+            if (useful > 0f)
             {
-                float onShield = damage * vsShield;
-                if (onShield <= shield)
+                if (onShield <= useful)
                 {
                     shield -= onShield;
                     return 0f;
                 }
-                damage -= shield / vsShield;
-                shield = 0f;
+                damage -= useful / vsShield;
             }
+            shield = MathF.Max(0f, shield - onShield);
             return damage * vsHull;
         }
 
@@ -351,9 +366,10 @@ namespace StellarAllegiance.Shared
             float damage,
             EquipmentDef? shieldPart,
             float shield,
+            float shieldDown,
             ShipClassDef hull,
             float health
-        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield) >= health;
+        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield, shieldDown) >= health;
 
         // The multiplier against a ship's shield: the table's, times the weapon's own.
         public static float VsShield(this WeaponDef w, EquipmentDef? shieldPart) =>
@@ -481,19 +497,18 @@ namespace StellarAllegiance.Shared
         // --- Missile-kind fields (all zero/empty for Bolt weapons) ---
         // Authored on the missile expendable + its launcher and projected here
         // (FactionsContentProjection.ProjectLauncher); the missile sim + client render read them.
-        public byte MagazineSize; // rounds the launcher spawns with (Launcher.Amount)
-        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*TickRate))
+        public byte MagazineSize; // rounds the rack holds on a hull without a MagazineCapacity (Launcher.Amount)
+        public float LockTime; // seconds a full lock takes, target dead ahead and its Ecm 1; 0 = needs no lock
         public float LockAngleRad; // half-angle of the lock cone, radians
-        public float LockRange; // max lock range, u (missile MaxLock)
-        public float MissileAccel; // booster acceleration, u/s^2
+        public float MaxLock; // how much of a moving target's speed a full lock leads, 0..1; 0 = needs no lock, never leads
+        public float LockRange; // how far it locks from, u: what it flies from a standstill
+        public float MissileReadyTime; // seconds it coasts after the launch, before it steers and its engine lights
+        public float MissileAccel; // u/s^2 along its nose for as long as it lives: it has no top speed
         public float MissileTurnRateRad; // guidance turn-rate limit, rad/s (authored deg/s -> rad/s)
-        public float MissileMaxSpeed; // speed cap once boosted, u/s; 0 = uncapped
 
-        // A missile's or an exploding gun shot's splash (a missile's fades from its fuse radius with the inverse
-        // square, a shot's by WeaponRules.BlastLeft); for a mine dispenser, the field's damage per second.
+        // A missile's or an exploding gun shot's splash (WeaponRules.BlastLeft; 0 = none); for a mine dispenser, the field's damage per second.
         public float BlastPower;
         public float BlastRadius; // splash cutoff radius, u; ships beyond it take nothing
-        public float DirectHitMult; // multiplier on Damage for the ship that triggers the fuse
         public string ModelName = ""; // GLB basename, no extension (kind-relative dir: missiles/mines/chaff)
         public float TrailLifetime; // client smoke-trail plume lifetime, s
         public float TrailScale; // client smoke-trail plume size scale
@@ -504,7 +519,6 @@ namespace StellarAllegiance.Shared
         // stays byte-stable. Omit-when-default on the library side keeps sample-data unaffected.
         public float ChaffResistance; // missile: how strongly it shrugs off chaff (vs chaff ChaffStrength)
         public float ChaffStrength; // chaff: how strongly this puff decoys a missile lock
-        public float DecoyRadius; // chaff: u radius within which a missile can be decoyed onto this puff
         public float MineCloudRadius; // mine: u radius the field scatters its cloud of mines within
         public byte MineCloudCount; // mine: mines scattered per deploy (<= 64, seed-based aliveMask)
         public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*TickRate))
@@ -519,7 +533,7 @@ namespace StellarAllegiance.Shared
 
         // --- Probe dispenser fields (all zero for other weapon kinds); streamed after the
         // Chaff/Mine block above so it stays byte-stable.
-        public float ProbeSightRadius; // probe: u radius of the team vision sphere the deployed probe grants
+        public float ProbeSightRadius; // probe: how far the deployed probe sees for its team, u, all round
         public float ProbeLifespanSec; // probe: seconds before the deployed probe expires
 
         // Extra multiplier on this weapon's damage to shields, on top of the damage table's (DamageVs).
@@ -572,12 +586,12 @@ namespace StellarAllegiance.Shared
         // block above stays byte-stable (v36).
         public uint ReloadTicks;
 
-        // Payload mass of ONE round this launcher fires, taken from its referenced missile
-        // expendable at projection (0 for a gun/dispenser — nothing to carry loose). Salvage stows a
-        // foreign rack's rounds in the hold and charges the hold RoundMass × count, so the mass a
-        // magazine represents has to be knowable without the expendable catalog. Server-side today;
-        // it starts streaming (appended LAST in the weapon record) in protocol 39 (salvage phase 3).
+        // What ONE round of this rack weighs, mounted or in the hold, off its missile expendable (0 for a gun or
+        // dispenser). In flight a rack weighs as much as the rounds left in it; its own Mass is only the payload it costs.
         public float RoundMass;
+
+        // The room one round takes in a hull's MagazineCapacity; 0 = the rack holds MagazineSize on every hull.
+        public float RoundSize;
 
         // Per-shot resource costs (equipment PR), streamed after RoundMass. A shot fires only if the
         // ship's energy pool (ShipClassDef.MaxEnergy) and magazine (ShipClassDef.MaxAmmo) cover them.
@@ -642,7 +656,7 @@ namespace StellarAllegiance.Shared
         public uint ProbeFireTicks; // sim ticks between its shots
 
         [WireIgnore]
-        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot
+        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot, or ships may ripcord to it
 
         [WireIgnore]
         public float ProbeAccuracy; // how much of a target's motion it leads by, 0..1
@@ -779,10 +793,9 @@ namespace StellarAllegiance.Shared
         public float Radius;
         public float MaxHealth;
 
-        // Fog-of-war vision: an omnidirectional, unoccluded sphere this base contributes to its
-        // owning team; RadarSignature scales every viewer's detection range against this base
-        // (0 authored -> 1.0 resolved at projection, never streamed as 0).
-        public float VisionSphereRadius;
+        // How far this base sees on radar, all round, for its team (server Scanner). RadarSignature scales every
+        // viewer's range against this base (0 authored -> 1.0 resolved at projection, never streamed as 0).
+        public float ScannerRange;
         public float RadarSignature;
 
         public List<HardpointDef> Hardpoints = new();
@@ -1261,7 +1274,7 @@ namespace StellarAllegiance.Shared
         // identical to no-fog. Rides the wire.
         public bool FogOfWar;
 
-        // Outer "eyeball" tier multiplier on a ship's vision-sphere radius (mesh streams but isn't
+        // Outer "eyeball" tier multiplier on a ship's scanner range (mesh streams but isn't
         // radar-detected); default 1.5 at projection. Server-side only — deliberately NOT written
         // to the wire (Protocol.BuildDefs skips it; the client learns eyeball state from the
         // per-team radar-id list instead, added by a later WP).
@@ -1328,7 +1341,7 @@ namespace StellarAllegiance.Shared
     // Station capture and winning (world.yaml `stations:`).
     public sealed class WorldStationTuning
     {
-        public float ShieldDownFraction = 0.1f; // below this share of its full shield a station can be captured
+        public float ShieldDownFraction = 0.1f; // at this share of its full strength a ship's shield stops nothing, and below it a station can be captured
         public float CaptureHullFraction = 0.5f; // of its hull a captured station keeps
         public float CaptureShieldSeconds = 7f; // of its own shield regeneration a captured station starts with
         public int ConquestPercent; // share of all major bases that wins the match; 0 = not a conquest game
@@ -1449,9 +1462,13 @@ namespace StellarAllegiance.Shared
     // but damage is applied by the server alone.
     public sealed class WorldCombatTuning
     {
-        public float CollisionDamageScale = 0.6f; // ship-vs-static damage scale
-        public float ShipShipDamageScale = 1.2f;
-        public float MaxCollisionDamage = 30f;
+        // A crash, as in Allegiance (shipIGC.cpp, HandleCollision): CollisionDamageScale × the square of how much a
+        // body's speed changes, which is (1 + CollisionElasticity) × the closing speed against something that
+        // doesn't move. A ship takes twice that off a rock or station. Between ships each takes twice its own share
+        // and once the other's, so the light one comes off worse. Nothing takes more than what it hits could
+        // withstand (Simulation.Cushioned).
+        public float CollisionDamageScale = 0.003857f;
+        public float CollisionElasticity = 0.75f;
 
         // Below this closing normal speed (m/s) a collision is a harmless kiss: bounce, no damage.
         public float CollisionDamageMinSpeed = 4f;
@@ -1461,11 +1478,17 @@ namespace StellarAllegiance.Shared
         public float BoundaryRampDps = 0.012f;
         public float BoundaryMaxDps = 6f;
 
-        // Minefield speed-scaled damage: a victim takes the field's full authored DPS at MineSpeedRef
-        // closing speed and scales linearly (speed/ref), capped at MineMaxSpeedMult× so a near-static
-        // ship takes ~0 and a blistering plow-through can't exceed the cap.
-        public float MineSpeedRef = 40f;
-        public float MineMaxSpeedMult = 2.5f;
+        // What a minefield does, as in Allegiance (mineigc.h): a field of radius MineRadiusRef deals its power a
+        // second to a ship MineShipLengthRef long that flies through it at MineSpeedRef. It goes with the square of
+        // the ship's speed and of its length, and a wider field is that much thinner.
+        public float MineSpeedRef = 41.667f;
+        public float MineShipLengthRef = 5.5f;
+        public float MineRadiusRef = 27.75f;
+
+        // What a pilot's kills since their last death add to the damage and repairs they do: KillBonusMax × kills ÷
+        // (kills + KillBonusHalfKills), Allegiance's experience multiplier.
+        public float KillBonusMax = 0.5f;
+        public float KillBonusHalfKills = 4f;
 
         // Asteroids that can be shot apart: the damage-table column they take damage by (a weapon whose row says
         // 0 there, or that names no row, never hurts one) and what they take, per unit of the radius they were
@@ -1491,6 +1514,7 @@ namespace StellarAllegiance.Shared
         public float RescueRadiusMult = 4f; // pod pickup distance, × ship collision radius
         public float PodEjectSpeed = 90f; // u/s initial fling (decays to Pod.MaxSpeed)
         public float PodEjectSpin = 5f; // rad/s initial tumble (decays via angular drag)
+        public float PodLifetimeSeconds = 200f; // how long a pod keeps its pilot alive; 0 = forever
 
         // Dispenser eject geometry — where a charge leaves the ship. Server-only like the rest of
         // this block: the RESULTING position is what streams, so the client never mirrors these.

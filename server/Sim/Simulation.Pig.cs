@@ -486,6 +486,7 @@ public sealed partial class Simulation
             Events.LoadoutsChanged = true; // clients draw a drone's upgraded guns from its loadout row
         if (MissileMountFor(s) is (_, WeaponDef mw)) // missile-armed pigs spawn with a full rack
             s.MissileAmmo = MagazineOf(s, mw);
+        s.Hold = DefaultSpares(s);
         // Drones carry the hull's authored hold too — same seam player spawns fall back to, so
         // `default-cargo` means one thing across both spawn paths and a drone's dispenser tier
         // follows team research (SeedDispenserAmmo walks the successor chain).
@@ -1153,9 +1154,8 @@ public sealed partial class Simulation
 
         bool inRange = dist <= PigFireRange;
         bool onTarget = haveLead && local.Z > 0f && aimErr < PigAimSinDeg;
-        // Missile-armed pigs: hold the chase target for the server-authoritative lock and fire
-        // (Firing2) only once LOCKED — launches no longer require a lock (players may dumbfire),
-        // so the AI must gate itself or it sprays unguided rounds the moment it's in range.
+        // Missile-armed pigs: hold the chase target and fire (Firing2) only once LOCKED, which is when a missile
+        // leads best, and with the nose on the target: one that needs no lock counts as locked in any direction.
         // Ammo/cooldown gates in TryFireMissile do the rest — no evasion, minimal AI (Stage 3).
         bool hasRack = MissileMountFor(me) is not null;
         // Space launches out beyond the rack's own cadence: hold fire until PigMissileHoldTicks have
@@ -1171,7 +1171,7 @@ public sealed partial class Simulation
             Roll = 0f,
             Boost = boost,
             Firing = inRange && onTarget,
-            Firing2 = hasRack && inRange && me.Locked && missileReady,
+            Firing2 = hasRack && inRange && facing && me.Locked && missileReady,
             LockTargetId = hasRack ? tgt.ShipId : 0,
         };
     }
@@ -1291,7 +1291,7 @@ public sealed partial class Simulation
         float close = 1f - dist / PigRadarRange;
         if (close < 0f)
             close = 0f;
-        float dmg = PrimaryWeapon(enemy.Class).Damage / 10f;
+        float dmg = PrimaryWeapon(enemy.Class).Damage / _pigGun.Damage;
         float baseThreat = 0f;
         if (myBasePos is Vec3 bp)
         {
@@ -1348,6 +1348,9 @@ public sealed partial class Simulation
             AvoidObstacles(me.SectorId, p, d, excludeBaseId: excludeBaseId)
         );
 
+    private const float PigSiegeFacing = 0.94f; // cos 20°
+    private const float PigSiegeRange = 0.85f; // of the missile's range
+
     private ShipInputState PigAttackPoint(ShipSim me, Vec3 myPos, Quat myRot, Vec3 point, float radius, ulong baseLockId)
     {
         // Shared steering/standoff geometry (standoff = radius + PigStandoff, brake at
@@ -1362,14 +1365,16 @@ public sealed partial class Simulation
 
         // Guns no longer damage bases — holding primary fire on a base is a shoots-but-nothing-
         // happens look, so Firing is always false here. A hull whose missile mount CAN damage a
-        // base (the siege torpedo) locks + launches at it instead (Firing2), same lock-range gate
-        // UpdateLock uses server-side.
+        // base (the siege torpedo) launches at it instead (Firing2): nose on it, as siege missiles hardly
+        // steer, and well inside their range, as they coast first and the range doesn't count that.
         bool firing2 = false;
         ulong lockTargetId = 0;
         if (MissileMountFor(me) is (_, WeaponDef mw) && mw.CanDamageBase)
         {
             lockTargetId = baseLockId;
-            firing2 = me.Locked && (dist - radius) <= mw.LockRange;
+            bool facing =
+                dist > 1e-3f && Dot(myRot.Rotate(new Vec3(0f, 0f, 1f)), (point - myPos) * (1f / dist)) >= PigSiegeFacing;
+            firing2 = facing && me.Locked && (dist - radius) <= mw.LockRange * PigSiegeRange;
         }
 
         input.Firing = false;

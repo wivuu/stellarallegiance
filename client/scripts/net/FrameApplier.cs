@@ -708,6 +708,7 @@ public sealed class FrameApplier
             row.VelX = rec.Vel.X;
             row.VelY = rec.Vel.Y;
             row.VelZ = rec.Vel.Z;
+            row.Nose = rec.Nose;
             row.TargetShipId = rec.TargetShipId;
             _world.Missiles.NetUpsert(row);
         }

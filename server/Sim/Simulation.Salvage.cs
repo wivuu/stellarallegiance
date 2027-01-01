@@ -759,13 +759,11 @@ public sealed partial class Simulation
 
     // What one item in the hold weighs: as much as it does mounted, so moving a part between the two never changes the
     // ship's weight.
-    private float ItemMass(ShipSim s, byte kind, uint itemId, byte count) =>
+    private float ItemMass(byte kind, uint itemId, byte count) =>
         kind switch
         {
             SalvageKindCargo => PackMass(itemId, count),
-            SalvageKindMissiles when WeaponDefOrNull(itemId) is { } rack => MagazineOf(s, rack) is > 0 and byte full
-                ? rack.Mass * count / full
-                : rack.RoundMass * count,
+            SalvageKindMissiles => (WeaponDefOrNull(itemId)?.RoundMass ?? 0f) * count,
             SalvageKindEquipment => EquipmentDefOf((ushort)itemId)?.Mass ?? 0f,
             _ => WeaponDefOrNull(itemId)?.Mass ?? 0f,
         };
@@ -782,10 +780,10 @@ public sealed partial class Simulation
             PayloadUsed(s) + (s.ShieldPart?.Mass ?? 0f) + (s.AfterburnerPart?.Mass ?? 0f) + (s.CloakPart?.Mass ?? 0f);
         if (s.Hold is { } hold)
             foreach (var (kind, itemId, count) in hold)
-                load += ItemMass(s, kind, itemId, count);
-        // PayloadUsed counts a whole rack; its missiles are the weight, and fired ones are gone.
-        if (MissileMountFor(s) is (_, WeaponDef rack) && MagazineOf(s, rack) is > 0 and byte full)
-            load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / full));
+                load += ItemMass(kind, itemId, count);
+        // PayloadUsed counts what the rack costs; what weighs is the missiles left in it.
+        if (MissileMountFor(s) is (_, WeaponDef rack))
+            load += rack.RoundMass * s.MissileAmmo - rack.Mass;
         return WireQuant.UnpackHalf(WireQuant.PackHalf(hull + load * _mech.LoadMassScale));
     }
 

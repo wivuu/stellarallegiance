@@ -11,9 +11,10 @@ using StellarAllegiance.Shared;
 //  missile a small booster plume + smoke contrail (throttle pinned so it always burns).
 //
 //  Motion: missiles stream at the full snapshot rate (30 Hz) but there's no RemoteShip-style
-//  interpolation buffer — instead we dead-reckon the last authoritative pos along its velocity
-//  each frame and EASE the rendered node toward that, so a corrected snapshot nudges rather
-//  than pops. The hull orients along its velocity vector.
+//  interpolation buffer — instead we dead-reckon the last authoritative pos along its velocity, and
+//  that along its nose's push (it never stops speeding up), each frame and EASE the rendered node toward
+//  that, so a corrected snapshot nudges rather than pops. The hull points along its nose, which is not
+//  where it is going while it turns or drifts.
 // =====================================================================
 public partial class MissileView : Node3D
 {
@@ -28,9 +29,12 @@ public partial class MissileView : Node3D
     // Team, kept for the impact-blast tint when the missile detonates (WorldRenderer looks it up).
     public byte Team { get; private set; }
 
-    // The launching weapon's splash radius, kept so the impact FX (ExplosionEffect.CreateBlast)
-    // scales to the warhead — a torpedo booms bigger than a seeker. 0 until the def resolved.
-    public float BlastRadius { get; private set; }
+    // How big it goes off (ExplosionEffect.CreateBlast), by what its warhead does: a torpedo booms bigger than a
+    // seeker. Looks only, as missiles have no splash. 0 until the def resolved.
+    public float BlastSize { get; private set; }
+
+    // A Seeker 1 (20.6 damage) goes off as a 25 u blast; the size grows with the cube root of the damage.
+    private const float BlastPerRootDamage = 9.1f;
 
     // The sphere shots hit it by; 0 = it can't be shot. Velocity is the last one the server sent.
     public float HitRadius { get; private set; }
@@ -40,6 +44,9 @@ public partial class MissileView : Node3D
     // velocity. The node's own Position eases toward _targetPos.
     private Vector3 _targetPos;
     private Vector3 _vel;
+    private Vector3 _nose;
+    private float _accel;
+    private float _coastLeft; // seconds before its engine lights
 
     private EngineGlow? _glow;
 
@@ -53,15 +60,18 @@ public partial class MissileView : Node3D
     // Build the visual from the launching missile-kind WeaponDef (model + trail). A null def
     // (the weapon hasn't streamed yet — shouldn't happen, defs precede any ship) falls back to
     // the capsule + a neutral warm plume so a missile is never invisible.
-    public void Initialize(Vector3 pos, Vector3 vel, byte team, WeaponDef? def, MissileSmoke smoke)
+    public void Initialize(Vector3 pos, Vector3 vel, Vector3 nose, byte team, WeaponDef? def, MissileSmoke smoke)
     {
         Team = team;
         // A gate bomb only fizzles where it lands; its blast is the gate's (AlephRenderer.NetBlast).
-        BlastRadius = def is null or { GateFuseTicks: > 0 } ? 0f : def.BlastRadius;
+        BlastSize = def is null or { GateFuseTicks: > 0 } ? 0f : BlastPerRootDamage * Mathf.Pow(def.Damage, 1f / 3f);
         HitRadius = def?.HitRadius ?? 0f;
         Position = pos;
         _targetPos = pos;
         _vel = vel;
+        _nose = nose;
+        _accel = def?.MissileAccel ?? 0f;
+        _coastLeft = def?.MissileReadyTime ?? 0f;
 
         float length = def is { ModelSize: > 0f } ? def.ModelSize : DefaultLength;
 
@@ -91,17 +101,16 @@ public partial class MissileView : Node3D
             CoreColor = trailColor,
         };
         AddChild(_glow);
-        // Pinned drive: full thrust and a modest boost, which barely washes the authored tint toward the
-        // afterburner blue-white.
-        _glow.SetThrottle(1f, 0.15f);
+        _glow.SetThrottle(0f, 0f);
     }
 
-    // Latest server truth for this missile: reset the dead-reckoning baseline + velocity. The
+    // Latest server truth for this missile: reset the dead-reckoning baseline, velocity + nose. The
     // rendered node then eases toward the freshly-advanced target rather than snapping.
-    public void OnAuthoritative(Vector3 pos, Vector3 vel)
+    public void OnAuthoritative(Vector3 pos, Vector3 vel, Vector3 nose)
     {
         _targetPos = pos;
         _vel = vel;
+        _nose = nose;
     }
 
     public override void _Process(double delta)
@@ -110,19 +119,24 @@ public partial class MissileView : Node3D
 
         // Dead-reckon the authoritative baseline forward, then ease the rendered node toward it
         // (starts coincident with it on the first frame, so there's no spawn pop).
+        _coastLeft -= dt;
+        bool burning = _coastLeft <= 0f;
+        if (burning)
+            _vel += _nose * (_accel * dt);
         _targetPos += _vel * dt;
         Vector3 was = Position;
         Position = Position.Lerp(_targetPos, 1f - Mathf.Exp(-EaseRate * dt));
 
-        // Orient along velocity (local +Z = forward, matching the ship/hardpoint convention).
-        if (_vel.LengthSquared() > 1e-4f)
-            Basis = ModelGeom.BasisFacingZ(_vel);
+        // Local +Z = forward, matching the ship/hardpoint convention.
+        if (_nose.LengthSquared() > 1e-4f)
+            Basis = ModelGeom.BasisFacingZ(_nose);
 
-        // Keep the booster pinned so the plume/contrail never gutters out mid-flight.
-        _glow?.SetThrottle(1f, 0.15f);
+        // Full thrust from the moment it lights, and a modest boost, which barely washes the authored tint toward
+        // the afterburner blue-white.
+        _glow?.SetThrottle(burning ? 1f : 0f, burning ? 0.15f : 0f);
 
         Vector3 moved = (Position - was) / Mathf.Max(dt, 1e-4f);
-        if (moved.LengthSquared() > 1f && IsVisibleInTree())
+        if (burning && moved.LengthSquared() > 1f && IsVisibleInTree())
             _smoke.Trail(Transform * _nozzle, moved, _smokeRadius, _smokeLife, _smokeTint, dt, ref _smokeDue);
     }
 

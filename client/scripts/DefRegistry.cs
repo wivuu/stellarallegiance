@@ -77,7 +77,7 @@ public partial class DefRegistry : Node, IShipCostSource
     // How heavy what a ship carries is, next to its hull.
     public float LoadMassScale => _world.Mechanics.LoadMassScale;
 
-    // A station whose shield holds less than this fraction can be captured.
+    // A station whose shield holds less than this fraction can be captured, and a ship's shield stops nothing.
     public float StationShieldDown => _world.Stations.ShieldDownFraction;
 
     // Can this hull take an enemy station by docking at it? (HullRoles.Capture)

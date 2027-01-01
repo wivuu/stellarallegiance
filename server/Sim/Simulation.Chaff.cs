@@ -4,11 +4,9 @@ using StellarAllegiance.Shared;
 
 namespace SimServer.Sim;
 
-// Chaff (decoy) countermeasures. TRACK 0 lands the shared surface only: the ChaffSim entity,
-// the _chaff list + accessor, and no-op TryDropChaff / StepChaff / TryChaffAim seams that keep the
-// game behaviourally identical. TRACK A fills the bodies (eject + drag + the D5 decoy-substitution
-// hash roll). Wired into Step() via Pass A (input.DropChaff), StepChaff (before StepMissiles), and
-// TryChaffAim (ahead of ResolveSeekerTarget in the missile aim block).
+// Chaff (decoy) countermeasures. Dropping one gives it a single chance at every missile that is after the ship at that
+// moment, at any distance (FedSrv.CPP); the ones it wins track the puff instead. Wired into Step() via Pass A
+// (input.DropChaff), StepChaff (before StepMissiles), and DecoyOf (StepMissiles).
 public sealed partial class Simulation
 {
     // An in-flight chaff puff — a decoy the seeker substitution can home onto. A separate entity from
@@ -19,17 +17,11 @@ public sealed partial class Simulation
         public ulong ChaffId;
         public ulong OwnerShipId; // the ship that ejected it (its own missiles ignore it)
         public byte Team; // owner team (a missile only decoys onto an ENEMY puff)
-        public uint WeaponId; // chaff-kind WeaponDef (lifespan / strength / decoy radius)
+        public uint WeaponId; // chaff-kind WeaponDef (lifespan / strength)
         public uint SectorId;
         public Vec3 Pos;
         public Vec3 Vel;
         public uint ExpireAtTick; // eject tick + ProjectileLifeTicks
-
-        // Decoy stats snapshotted from the chaff WeaponDef at eject (server-only; not on the wire —
-        // the client re-derives its own visual lifespan from ProjectileLifeTicks). Reading them off
-        // the puff keeps TryChaffAim's hot scan off a per-candidate dictionary lookup.
-        public float Strength; // ChaffStrength — how strongly this puff decoys a missile lock (D5)
-        public float DecoyRadius; // u radius within which a missile can be decoyed onto this puff
     }
 
     // Velocity a puff keeps per SECOND (0.95^20; ChaffFx coasts its decoy on the same curve), and per tick.
@@ -69,11 +61,22 @@ public sealed partial class Simulation
                 + aft * MathF.Max(_mech.ChaffEjectOffset, World.ShipHull(ship.Class, ship.IsPod)?.BoundingRadius ?? 0f),
             Vel = ship.State.Vel * _mech.ChaffEjectVelInherit + aft * _mech.ChaffEjectKick,
             ExpireAtTick = tick + w.ProjectileLifeTicks,
-            Strength = w.ChaffStrength,
-            DecoyRadius = w.DecoyRadius,
         };
         _chaff.Add(puff);
         Events.ChaffSpawned.Add(puff); // one-shot MsgChaff broadcast (D2)
+
+        // One that is already after another puff has lost the ship for good.
+        foreach (var mis in _missiles)
+            if (
+                mis.TargetShipId == ship.ShipId
+                && mis.SectorId == ship.SectorId
+                && MinefieldLayout.Hash01(mis.MissileId, puff.ChaffId)
+                    < DecoyChance(w.ChaffStrength, WeaponDefs[mis.WeaponId].ChaffResistance)
+            )
+            {
+                mis.TargetShipId = 0;
+                mis.DecoyChaffId = puff.ChaffId;
+            }
     }
 
     // Advance every live chaff puff (drift + drag + expiry). Deterministic f32 only (no RNG/DateTime)
@@ -96,63 +99,22 @@ public sealed partial class Simulation
                 _chaff.Remove(c);
     }
 
-    // The chaff substitution seam (D5), called in StepMissiles ahead of ResolveSeekerTarget. TRACK A
-    // fills the body: a sticky DecoyChaffId, else a stateless pure-hash decoy roll over _chaff; on a
-    // win it breaks the ship lock and homes on the puff, detonating within fuse range. Track-0 stub
-    // reports "not decoyed" so a seeker behaves exactly as it did before chaff existed.
-    private bool TryChaffAim(MissileSim mis, out Vec3 chaffAim, out bool detonateAtChaff)
+    // How likely a puff this strong is to win a missile this resistant: that a number drawn from 0..strength is above
+    // one drawn from 0..resistance.
+    public static float DecoyChance(float strength, float resistance) =>
+        resistance <= 0f ? 1f
+        : strength > resistance ? 1f - 0.5f * resistance / strength
+        : 0.5f * strength / resistance;
+
+    // The puff this missile is after, or null. Once that has burned out it flies on straight.
+    private ChaffSim? DecoyOf(MissileSim mis)
     {
-        chaffAim = default;
-        detonateAtChaff = false;
-        var missileDef = WeaponDefs[mis.WeaponId];
-
-        // (1) Sticky latch: once decoyed, this missile homes on the SAME puff every tick (the lock is
-        // permanently broken — TargetShipId is already 0). If that puff has expired, clear the latch
-        // and report "not decoyed" so the missile coasts unguided to expiry.
-        if (mis.DecoyChaffId != 0)
-        {
-            ChaffSim? puff = null;
-            foreach (var c in _chaff)
-                if (c.ChaffId == mis.DecoyChaffId)
-                {
-                    puff = c;
-                    break;
-                }
-            if (puff is null)
-            {
-                mis.DecoyChaffId = 0;
-                return false;
-            }
-            chaffAim = puff.Pos;
-            detonateAtChaff = (puff.Pos - mis.Pos).Length() <= missileDef.ProjectileRadius + 2f;
-            return true;
-        }
-
-        // (2) Only a live SHIP-locked seeker can be decoyed. A dumbfire / already-coasting missile
-        // (TargetShipId==0), a base-lock or a gate-lock never substitutes onto chaff.
-        if (mis.TargetShipId == 0 || GameContent.IsBaseLock(mis.TargetShipId) || GameContent.IsGateLock(mis.TargetShipId))
-            return false;
-
-        // (3) Fresh roll: scan puffs in list order (deterministic). First enemy puff, same sector,
-        // within its DecoyRadius of the MISSILE that wins the stateless pure-hash roll (D5) breaks the
-        // lock permanently and the seeker homes on it. Same (missileId, chaffId) → same answer every
-        // tick, so no RNG state and the two-sim replay stays bit-identical.
+        if (mis.DecoyChaffId == 0)
+            return null;
         foreach (var c in _chaff)
-        {
-            if (c.Team == mis.Team || c.SectorId != mis.SectorId)
-                continue; // own/friendly puffs never decoy; cross-sector puffs are invisible
-            if ((c.Pos - mis.Pos).Length() > c.DecoyRadius)
-                continue;
-            float pWin = c.Strength / MathF.Max(1e-3f, c.Strength + missileDef.ChaffResistance);
-            if (MinefieldLayout.Hash01(mis.MissileId, c.ChaffId) < pWin)
-            {
-                mis.TargetShipId = 0;
-                mis.DecoyChaffId = c.ChaffId;
-                chaffAim = c.Pos;
-                detonateAtChaff = (c.Pos - mis.Pos).Length() <= missileDef.ProjectileRadius + 2f;
-                return true;
-            }
-        }
-        return false;
+            if (c.ChaffId == mis.DecoyChaffId)
+                return c.SectorId == mis.SectorId ? c : null;
+        mis.DecoyChaffId = 0;
+        return null;
     }
 }

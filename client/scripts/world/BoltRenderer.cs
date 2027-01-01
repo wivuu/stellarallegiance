@@ -37,7 +37,7 @@ public sealed class BoltRenderer
     // own hull; otherwise team-agnostic by design (friendly fire sparks too).
     private const float VisualHitRadius = 5f;
 
-    private const float ShotRadius = 1f; // World.ProjectileRadius: how thick the server's shots are
+    private const float ShotRadius = 1f; // World.ProjectileRadius: how thick the server's shots are against anything but a ship
 
     // Smallest impact time we treat as "past the muzzle": a hit inside this window is the gun firing
     // from within/against the hull, and is killed silently rather than sparked on itself.
@@ -416,7 +416,7 @@ public sealed class BoltRenderer
                     continue;
                 Vector3 at = ClosestPointOnSegment(muzzle, muzzle + ray, pose.Origin);
                 bool met = _ships.BigHull(shipId, 0f) is { } hull
-                    ? EntersHull(hull, pose, muzzle, muzzle + ray, ref at, ShotRadius)
+                    ? EntersHull(hull, pose, muzzle, muzzle + ray, ref at, CollisionConfig.ShotShipMargin)
                     : pose.Origin.DistanceSquaredTo(at) <= VisualHitRadius * VisualHitRadius;
                 if (met)
                     _beamHits.Add((SegmentTime(muzzle, ray, at), shipId));
@@ -720,7 +720,10 @@ public sealed class BoltRenderer
     {
         _targets.Clear();
         foreach (var (_, pose, bigHull) in _shipTargets)
-            _targets.Add(pose.Origin, Mathf.Max(VisualHitRadius, bigHull?.BoundingRadius ?? 0f));
+            _targets.Add(
+                pose.Origin,
+                Mathf.Max(VisualHitRadius, bigHull is null ? 0f : bigHull.BoundingRadius + CollisionConfig.ShotShipMargin)
+            );
         foreach (var (_, at, radius) in _probeTargets)
             _targets.Add(at, radius);
         foreach (var m in _missileTargets)
@@ -778,7 +781,7 @@ public sealed class BoltRenderer
             // shooting no longer sparks on your own hull.
             return shipId != bolt.OwnerId
                 && (
-                    (bigHull != null && EntersHull(bigHull, pose, a, b, ref hit))
+                    (bigHull != null && EntersHull(bigHull, pose, a, b, ref hit, CollisionConfig.ShotShipMargin))
                     || pose.Origin.DistanceSquaredTo(hit) <= VisualHitRadius * VisualHitRadius
                 );
         }
@@ -866,14 +869,7 @@ public sealed class BoltRenderer
         SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, at, pitch: 0.92f + GD.Randf() * 0.16f);
 
     // Does the segment a→b, `radius` thick, enter a ship's convex hull? If so, `hit` becomes the entry point.
-    private static bool EntersHull(
-        ConvexHull hull,
-        Transform3D pose,
-        Vector3 a,
-        Vector3 b,
-        ref Vector3 hit,
-        float radius = 0f
-    )
+    private static bool EntersHull(ConvexHull hull, Transform3D pose, Vector3 a, Vector3 b, ref Vector3 hit, float radius)
     {
         Transform3D toShip = pose.AffineInverse();
         Vec3 from = ShipMath.ToShared(toShip * a);

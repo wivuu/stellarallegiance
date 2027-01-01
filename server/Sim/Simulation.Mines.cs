@@ -7,16 +7,14 @@ namespace SimServer.Sim;
 // MESHES behind the ship; the field arms after MineArmTicks and expires after ProjectileLifeTicks.
 // The field is ONE damage VOLUME, not N hit-detected mines — the scattered meshes are cosmetic
 // (client-side only). Once armed, every ENEMY non-pod ship inside the cloud-radius sphere takes
-// BlastPower damage-per-second SCALED BY ITS OWN SPEED (mines are static, so a fast plow-through
-// hurts and a near-stationary ship takes ~0), every tick, until the field expires. What it gives wears it
+// BlastPower damage-per-second scaled by the squares of ITS OWN speed and length (MineDamageRate: a big or fast
+// ship meets more mines, and a near-stationary one takes ~0), every tick, until the field expires. What it gives wears it
 // out (WeaponDef.MineEndurance), as does any explosion near it: it hits less and less hard, its meshes thin
 // out along with it (AliveMask), and a spent field is gone before its time.
 // A rate-limited MsgMineGone(reason=2) ping drives the client's small hit explosion+pop.
 // Wired into Step() via Pass A (input.DropMine -> TryDeployMine) and StepMines (after StepMissiles).
 public sealed partial class Simulation
 {
-    // Speed the field deals its full authored DPS at (u/s) and the multiplier cap are authored in
-    // world.yaml (`combat:` → WorldCombatTuning.MineSpeedRef / MineMaxSpeedMult), read via _combat.
     // Min ticks between hit-FX pings for one victim (~0.4 s) so a plow-through pops a few
     // explosions rather than one every tick.
     private const uint MineFxIntervalTicks = TickHz * 2 / 5;
@@ -207,9 +205,7 @@ public sealed partial class Simulation
     }
 
     // The armed field is ONE lethal sphere (center + MineCloudRadius). Damage every ENEMY ship
-    // (including ejection pods) inside it this tick by BlastPower (damage/sec at MineSpeedRef)
-    // scaled by the victim's own speed — a stationary ship takes ~0, a fast plow-through takes the
-    // capped max — and wear the field by it (SpendMinefield). A rate-limited
+    // (including ejection pods) inside it this tick (MineDamageRate) and wear the field by it (SpendMinefield). A rate-limited
     // MsgMineGone(reason=2) ping per victim drives the client's small hit explosion + pop. Fixed
     // grid-cube order = replay-deterministic.
     private void DamageFieldVolume(MineFieldSim field, uint tick)
@@ -241,13 +237,7 @@ public sealed partial class Simulation
                 if ((s.State.Pos - c).LengthSquared() > radiusSq)
                     continue;
 
-                // Speed-scaled damage. Static mines: only a MOVING ship gets hurt, and faster
-                // hurts more (up to the cap). A parked ship inside the cloud takes nothing.
-                float speed = s.State.Vel.Length();
-                float mult = speed / _combat.MineSpeedRef;
-                if (mult > _combat.MineMaxSpeedMult)
-                    mult = _combat.MineMaxSpeedMult;
-                float dmg = w.BlastPower * mult * FlightModel.Dt;
+                float dmg = MineDamageRate(w, s) * FlightModel.Dt;
                 if (dmg <= 0f || field.AliveMask == 0)
                     continue;
 
@@ -262,9 +252,17 @@ public sealed partial class Simulation
 
                 if (w.MineEndurance > 0f)
                     dmg = SpendMinefield(field, w.MineEndurance, dmg, s.State.Pos);
-                ApplyDamage(s, dmg, tick, w, field.OwnerClientId, field.OwnerShipId);
+                ApplyDamage(s, dmg * KillBonus(field.OwnerClientId), tick, w, field.OwnerClientId, field.OwnerShipId);
             }
         }
+    }
+
+    // Damage a second a fresh field does to this ship as it flies now (WorldCombatTuning.MineSpeedRef).
+    private float MineDamageRate(WeaponDef w, ShipSim s)
+    {
+        float speed = s.State.Vel.Length() / _combat.MineSpeedRef;
+        float length = HullDefFor(s).ModelLength / _combat.MineShipLengthRef;
+        return w.BlastPower * speed * speed * length * length * (_combat.MineRadiusRef / w.MineCloudRadius);
     }
 
     // Index of the mine nearest `p` that is still there (the field must have one).

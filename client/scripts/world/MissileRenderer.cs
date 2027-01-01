@@ -40,11 +40,12 @@ public sealed class MissileRenderer : IMissileQuery
     {
         Vector3 pos = new(row.PosX, row.PosY, row.PosZ);
         Vector3 vel = new(row.VelX, row.VelY, row.VelZ);
+        Vector3 nose = new(row.Nose.X, row.Nose.Y, row.Nose.Z);
         if (_missiles.TryGetValue(row.MissileId, out var view))
         {
-            // Subsequent record: hand the fresh authoritative pos/vel to the view (it eases) and
+            // Subsequent record: hand the fresh authoritative pos/vel/nose to the view (it eases) and
             // re-tag its sector, since a missile can cross a warp boundary mid-flight.
-            view.OnAuthoritative(pos, vel);
+            view.OnAuthoritative(pos, vel, nose);
             _sectors.SetNodeSector(view, row.SectorId);
             return;
         }
@@ -53,7 +54,7 @@ public sealed class MissileRenderer : IMissileQuery
         // into the projectiles group so it inherits the sector-visibility gating and Reset sweep.
         var mv = new MissileView { Name = $"Missile_{row.MissileId}" };
         _container.AddChild(mv);
-        mv.Initialize(pos, vel, row.Team, _defs.GetWeapon(row.WeaponId), _smoke);
+        mv.Initialize(pos, vel, nose, row.Team, _defs.GetWeapon(row.WeaponId), _smoke);
         _sectors.SetNodeSector(mv, row.SectorId);
         _missiles[row.MissileId] = mv;
 
@@ -75,7 +76,7 @@ public sealed class MissileRenderer : IMissileQuery
         {
             Vector3 p = new(pos.X, pos.Y, pos.Z);
             // Blast scaled to the warhead.
-            var boom = ExplosionEffect.CreateBlast(view.BlastRadius);
+            var boom = ExplosionEffect.CreateBlast(view.BlastSize);
             _fx.SpawnEffect(boom, p, sector);
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, p, pitch: 1.25f);
         }

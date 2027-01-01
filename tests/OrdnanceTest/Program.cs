@@ -275,13 +275,9 @@ foreach (bool ignore in new[] { false, true })
         var sim = Boot(c => Asteroids(c, Seeker1, 1f));
         var rock = Target(sim, false);
         var w = Weapon(sim, Seeker1);
-        w.Damage = rock.Radius * sim.Content.World.Combat.RockHitPoints * 0.6f / w.DirectHitMult;
+        w.Damage = rock.Radius * sim.Content.World.Combat.RockHitPoints * 0.6f;
         int shots = ShotsToBreak(sim, rock, Spawn(sim, 1, 0, default, rack: Seeker1), missile: true);
-        Check(
-            shots == 2,
-            "missiles break rocks by the same rule, with their direct hit",
-            $"it took {shots} missiles, expected 2"
-        );
+        Check(shots == 2, "missiles break rocks by the same rule", $"it took {shots} missiles, expected 2");
 
         sim = Boot(c => Of(c, Seeker1).Damage = 1e6f);
         shots = ShotsToBreak(sim, Target(sim, false), Spawn(sim, 1, 0, default, rack: Seeker1), missile: true);
@@ -291,7 +287,7 @@ foreach (bool ignore in new[] { false, true })
         var c = Boot().Content;
         float biggest = c.World.Seeding.FieldRockMax * c.World.Combat.RockHitPoints;
         var antiBase = Of(c, 5);
-        float each = antiBase.Damage * antiBase.DirectHitMult * antiBase.AgainstRock(RockColumn(c));
+        float each = antiBase.Damage * antiBase.AgainstRock(RockColumn(c));
         Check(
             biggest / each is > 2f and < 6f,
             $"the biggest common rock takes {MathF.Ceiling(biggest / each)} stock Anti-Base missiles",
@@ -406,7 +402,7 @@ foreach (float accuracy in new[] { 1f, 0f })
         sim.Step();
         shots += sim.Events.ProbeShots.Count;
     }
-    enemy.State.Pos = probe.Pos + new Vec3(0f, 0f, 500f);
+    enemy.State.Pos = probe.Pos + new Vec3(0f, 0f, 450f); // the probe itself sees 500
     for (int i = 0; i < 30; i++)
         sim.Step();
     Check(
@@ -498,7 +494,7 @@ foreach (float accuracy in new[] { 1f, 0f })
     bool before = false;
     for (int i = 0; i < 200; i++)
     {
-        Park(enemy, probe.Pos + new Vec3(0f, 0f, 500f));
+        Park(enemy, probe.Pos + new Vec3(0f, 0f, 450f));
         enemy.State.Rot = new Quat(0f, 1f, 0f, 0f); // facing it
         enemy.Health = full;
         sim.Step();

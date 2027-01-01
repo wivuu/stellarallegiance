@@ -73,7 +73,7 @@ const uint FuelCargo = 5;
 // content BEFORE the sim is built. Teams get a deep purse so the spawn gate never refuses.
 Simulation BootSim(ulong seed, Action<ContentSet>? tweak = null)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     TestKit.StandIns.CloakableScout(content);
     tweak?.Invoke(content);
@@ -653,7 +653,7 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
 
 // ---- 6. Hub: the MsgSpawn equipment tail + the MsgInput Cloak flag ---------------------------------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     TestKit.StandIns.CloakableScout(content);
     var world = new World(66, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content)

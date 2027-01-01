@@ -8,11 +8,11 @@
 #   thrust ÷ IGC mass, hitPoints ×0.342857). side/back-mult come straight from IGC. The resource pools —
 #   max-energy / energy-recharge-rate / max-ammo / max-fuel — are raw IGC values (the per-shot gun costs
 #   and the booster drains are translated instead, see weapons.yaml / equipment.yaml). Fields the IGC
-#   doesn't cover (drift-*, vision-*) are kept from the closest current hull.
+#   doesn't cover (drift-*) are kept from the closest current hull.
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
 #   Ship GLBs DO carry HP_ nodes, so weapon/booster/light geometry comes from the
 #   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
-#   and any mounts beyond the mesh's HP_Weapon inventory. Miner/constructor/pod are unchanged.
+#   and any mounts beyond the mesh's HP_Weapon inventory. Miners keep armor and turn rates of our own.
 #
 #   payload-capacity = the hull's payload budget (mounted weapon mass + cargo hold). Every armed
 #   hull MUST author enough for its default hardpoint weapons — CoreValidator refuses to boot otherwise.
@@ -71,12 +71,16 @@
 #   relaunch and from fuel pods — any in-flight recharge at or above the Lt Booster's 0.195/s drain
 #   would be free boost, and CoreValidator refuses one at or above an allowed booster's drain).
 #   Default loadouts are Allegiance's own (ac_20.igc preferredPartsTypes, then BuyDefaultLoadout's fill of the five hold
-#   slots). A mount binds the hull's preferred gun or missile. No hull comes with spares in its hold: a rack's six rounds
-#   stand for IGC's loaded rounds plus its spare magazines (a Scout: 2 + 2 x 2), and the spare ER Nanite is left to the pilot
-#   to pack.
+#   slots). A mount binds the hull's preferred gun or missile. The spare ER Nanite is left to the pilot to pack.
+#   Missiles: a rack holds magazine-capacity ÷ the missile's size rounds (both raw IGC), so a Scout carries 2 Seekers and a
+#   Gunship 8. spare-racks fill the hold slots the other supplies leave free in IGC's five, as far as our hold goes: a
+#   Scout has 2 + 2 x 2 Seekers, a Bomber 4 + 3 x 4 Anti-Base missiles.
 #   Counters are one pack, mines and probes the same number of charges, ammo and fuel the same number of packs. Ours on
 #   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
 #   Booster, XRM Anti-Base) is picked in the hangar.
+#   Lock: ecm (IGC; omitted = 1) is what the time a missile needs to lock onto this hull is multiplied by.
+#   Radar: scanner-range and radar-signature are raw IGC values. A hull sees scanner-range units ahead and to the sides,
+#   a quarter as far straight behind (server Scanner.cs).
 #   Signature (optional): radar-signature scales every viewer's fog detection range against this
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). Each
 #   part adds its own on top (weapons.yaml, equipment.yaml).
@@ -125,13 +129,13 @@ hulls:
       shield: [sm-shield-1]     # IGC pmEquipment shield 0x1 (the Sm Shield line)
       afterburner: [retro-booster]           # IGC pmEquipment afterburner 0x10
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2400
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1080  # 900 x1.2 — scout's omnidirectional radar bubble
-    radar-signature: 0.5   # small + quiet — must be approached closer before being seen
+    scanner-range: 2800
+    radar-signature: 0.75
     price: 0
     payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
     cargo-capacity: 2     # hold slots (see header)
+    magazine-capacity: 10
+    spare-racks: 2
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -177,9 +181,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]  # IGC pmEquipment afterburner 0x3; NO shield slot (IGC 0)
     preferred-parts: [booster-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 400
     radar-signature: 1.0
     price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
@@ -216,8 +218,8 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.85   # IGC sideMult
     reverse-thrust-multiplier: 0.85  # IGC backMult
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 13          # IGC; 13 s on Booster 1
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 120
@@ -229,13 +231,13 @@ hulls:
       shield: [sm-shield-1]                           # IGC pmEquipment shield 0x1
       afterburner: [booster-1, lt-booster-1, crs-booster]  # IGC pmEquipment afterburner 0x7
     preferred-parts: [booster-1, sm-shield-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 700
     radar-signature: 1.0   # baseline detectability
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots (see header)
+    magazine-capacity: 20
+    spare-racks: 1
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -273,8 +275,8 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.85  # IGC sideMult
     reverse-thrust-multiplier: 1.0  # IGC backMult
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 13          # IGC; 13 s on Booster 1 (≈ 13.8 s on the Hvy Booster)
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 154
@@ -288,13 +290,13 @@ hulls:
     # IGC order. The Hvy Booster is research-locked (hvy-booster tech, which the hull doesn't require),
     # so the default rule skips it: the hull launches with Booster 1 until the Hvy Booster is researched.
     preferred-parts: [hvy-booster, booster-1, sm-shield-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 800
     radar-signature: 1.0
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots (see header)
+    magazine-capacity: 25
+    spare-racks: 1
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -336,6 +338,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 274
     defense-type: medium
+    ecm: 0.8
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 1500            # IGC
     energy-recharge-rate: 90    # IGC, per second
@@ -343,13 +346,13 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]    # IGC pmEquipment shield 0x2 (the Med Shield line)
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 400
-    radar-signature: 1.75  # big and loud — seen from much further away than a scout
+    scanner-range: 1400
+    radar-signature: 2
     price: 400
     payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
     cargo-capacity: 4     # hold slots (see header)
+    magazine-capacity: 60
+    spare-racks: 3
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -403,10 +406,11 @@ hulls:
     max-turn-rates: { yaw: 10, pitch: 10, roll: 10 }
     strafe-thrust-multiplier: 0.5   # IGC sideMult
     reverse-thrust-multiplier: 0.5  # IGC backMult
-    drift-yaw-deg: 10
-    drift-pitch-deg: 10
+    drift-yaw-deg: 9
+    drift-pitch-deg: 9
     armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
+    ecm: 0.6
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 2500            # IGC
     energy-recharge-rate: 100   # IGC, per second
@@ -414,9 +418,7 @@ hulls:
     allowed-parts:
       shield: [lrg-shield-1]    # IGC pmEquipment shield 0x4 (the Lrg Shield line, needs a Shipyard)
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 500
+    scanner-range: 1600
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
     price: 2000
     payload-capacity: 14 # rail gun 4 + counter 1 + ammo 5 = 10 -> 4 free
@@ -462,7 +464,7 @@ hulls:
     model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
-    speed: 50
+    speed: 83.3
     thrust: 10
     # Pod-class agility: still heavy next to a fighter (60), but tight enough for the AI to thread
     # aleph triggers and dock doors — at 18°/s its turning circle out-radiused both and it orbited.
@@ -479,9 +481,7 @@ hulls:
     preferred-parts: [med-shield-1]
     # Fog-of-war vision: scout-ish reach so a miner discovers new He3 rocks as it flies, but it reads
     # loud on radar — a slow industrial hull is seen from far off.
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.5   # big and loud — spotted well before it can react
     price: 3500
     order-time-seconds: 120 # production delay from ordering a miner (Build tab) to it launching — the miner analogue of a constructor's Producing phase (faction-tunable, like price). 0 = instant.
@@ -509,22 +509,21 @@ hulls:
     model-length: 7.0   # loader normalizes the longest mesh axis (45.00) to this length
     class-id: 5
     mass: 70
-    speed: 45
+    speed: 66.7
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 500
+    armor-hit-points: 583    # IGC 1700 × 0.342857
     defense-type: utility
+    ecm: 0.8
     # Unarmed like the miner: no energy pool, magazine or tank. A medium shield over the hull.
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.5
     price: 0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
@@ -541,18 +540,18 @@ hulls:
     model-length: 2.8
     class-id: 255
     mass: 10
-    speed: 60
+    speed: 66.7
     thrust: 15
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 1.0
     reverse-thrust-multiplier: 1.0
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 20
+    armor-hit-points: 17
     defense-type: light
     # No equipment slots, pools or tank: a bare lifeboat.
-    vision-sphere-radius: 250 # no cone — a lifepod has no forward sensor, just a short proximity bubble
-    radar-signature: 0.35     # tiny lifeboat — hard to spot fleeing a wreck
+    scanner-range: 200
+    radar-signature: 0.5
     abilities: [is-lifepod, no-ripcord]
     required-capabilities: [base]
     # The mesh supplies the cockpit eye, the stern trail anchor (HP_MainEngine_0) and nav lights.
@@ -588,13 +587,13 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [retro-booster]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2570
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1157
-    radar-signature: 0.33
+    scanner-range: 3000
+    radar-signature: 0.5
     price: 0
     payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
     cargo-capacity: 2
+    magazine-capacity: 15
+    spare-racks: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 20
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -631,8 +630,8 @@ hulls:
     max-turn-rates: { yaw: 28.6, pitch: 28.6, roll: 28.6 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 8
-    drift-pitch-deg: 8
+    drift-yaw-deg: 4.8
+    drift-pitch-deg: 4.8
     armor-hit-points: 411
     defense-type: medium
     max-fuel: 5                 # IGC; ~23 s on the Lt Booster
@@ -644,14 +643,13 @@ hulls:
       shield: [med-shield-1]
       afterburner: [lt-booster-1]   # IGC pmEquipment afterburner 0x1
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1000
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 400
-    radar-signature: 1.75
+    scanner-range: 1600
+    radar-signature: 2
     price: 250
     payload-capacity: 20 # mini-ac 1 + seeker rack 4 + counter 1 + ammo 2 = 8 -> 12 free
     cargo-capacity: 4
-    magazine-capacity: 40       # IGC: four Hunters or Killers; the Seeker's six still fit
+    magazine-capacity: 40
+    spare-racks: 3
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 60
     abilities: [is-fighter, can-land-on-carrier]
@@ -690,19 +688,20 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 411
     defense-type: medium
+    ecm: 0.8
     max-energy: 1500
     energy-recharge-rate: 90
     max-ammo: 1440
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 1143    # the Bomber's × 1600/1400, the IGC scanner ratio
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 457
-    radar-signature: 1.75
+    scanner-range: 1600
+    radar-signature: 2
     price: 400
     payload-capacity: 24 # the Bomber's 9 -> 15 free
     cargo-capacity: 4
+    magazine-capacity: 75
+    spare-racks: 3
     ripcord-multiplier: 1.0
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -735,12 +734,13 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.7
     reverse-thrust-multiplier: 0.7
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 4                 # IGC; ~18 s on the Lt Booster
     ab-fuel-recharge: 0
     armor-hit-points: 154
     defense-type: light
+    ecm: 0.9
     max-energy: 1500
     energy-recharge-rate: 90
     max-ammo: 1020
@@ -748,14 +748,13 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [lt-booster-1, crs-booster]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 1500
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 560
+    scanner-range: 1000
     radar-signature: 1.5
     price: 250
     payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + counter 1 + ammo 2 = 10 -> 10 free
     cargo-capacity: 3
-    magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
+    magazine-capacity: 25
+    spare-racks: 3
     ripcord-multiplier: 1.0
     ripcord-cost: 50
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -802,9 +801,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]
     preferred-parts: [booster-1]
-    vision-cone-length: 1200
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 450
+    scanner-range: 400
     radar-signature: 1.0
     price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
@@ -848,9 +845,7 @@ hulls:
     allowed-parts:
       afterburner: [booster-1, lt-booster-1]
     preferred-parts: [booster-1]
-    vision-cone-length: 1500    # the Interceptor's × 500/400, the IGC scanner ratio
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 563
+    scanner-range: 500
     radar-signature: 1.0
     price: 0
     payload-capacity: 14 # 3x mini-gun 3 + counter 1 + fuel 3 + ammo 2 = 9 -> 5 free
@@ -897,13 +892,13 @@ hulls:
       shield: [sm-shield-1]
       afterburner: [retro-booster, retro-booster-2]
     preferred-parts: [sm-shield-1]
-    vision-cone-length: 2913
-    vision-cone-angle-deg: 30
-    vision-sphere-radius: 1311
-    radar-signature: 0.33
+    scanner-range: 3400
+    radar-signature: 0.5
     price: 0
     payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 4 + counter 1 + ammo 1 = 11 -> 7 free
     cargo-capacity: 2
+    magazine-capacity: 30
+    spare-racks: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 15
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -936,21 +931,22 @@ hulls:
     max-turn-rates: { yaw: 35, pitch: 35, roll: 35 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 8
-    drift-pitch-deg: 8
+    drift-yaw-deg: 20
+    drift-pitch-deg: 20
     armor-hit-points: 334
     defense-type: medium
+    ecm: 0.8
     max-ammo: 1440
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 857     # the Bomber's × 1200/1400, the IGC scanner ratio
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 343
-    radar-signature: 0.875      # the Bomber's × IGC 1.0/2.0
+    scanner-range: 1200
+    radar-signature: 1
     price: 800
     payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
     cargo-capacity: 4
+    magazine-capacity: 45
+    spare-racks: 3
     ripcord-multiplier: 2.0
     ripcord-cost: 75
     abilities: [is-fighter, threat-to-station, can-capture, can-land-on-carrier]
@@ -978,7 +974,7 @@ hulls:
     model-length: 6.5
     class-id: 16
     mass: 60
-    speed: 55
+    speed: 91.7
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -990,9 +986,7 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.25
     price: 3500
     order-time-seconds: 120
@@ -1010,7 +1004,7 @@ hulls:
     model-length: 6.5
     class-id: 17
     mass: 60
-    speed: 60
+    speed: 100
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -1022,9 +1016,7 @@ hulls:
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 1.0
     price: 3500
     order-time-seconds: 120
@@ -1041,21 +1033,20 @@ hulls:
     model-length: 7.0
     class-id: 18
     mass: 70
-    speed: 56.25
+    speed: 83.3
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 588
+    armor-hit-points: 686    # IGC 2000 × 0.342857
     defense-type: utility
+    ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.25
     price: 0
     ripcord-multiplier: 3.0
@@ -1072,21 +1063,20 @@ hulls:
     model-length: 7.0
     class-id: 19
     mass: 70
-    speed: 67.5
+    speed: 100
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 735
+    armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: utility
+    ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2000
     radar-signature: 1.0
     price: 0
     ripcord-multiplier: 3.0
@@ -1112,10 +1102,11 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.4
     reverse-thrust-multiplier: 0.25
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.5
+    drift-pitch-deg: 4.5
     armor-hit-points: 51
     defense-type: light
+    ecm: 1.25
     max-energy: 2600
     energy-recharge-rate: 75
     max-ammo: 200
@@ -1123,14 +1114,13 @@ hulls:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1600
-    vision-cone-angle-deg: 24
-    vision-sphere-radius: 600
+    scanner-range: 1600
     radar-signature: 0.5
     price: 0
     payload-capacity: 16 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
-    magazine-capacity: 20       # IGC: two Hunters or Killers
+    magazine-capacity: 20
+    spare-racks: 3
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -1162,10 +1152,11 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.4
     reverse-thrust-multiplier: 0.25
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.5
+    drift-pitch-deg: 4.5
     armor-hit-points: 69
     defense-type: light
+    ecm: 1.25
     max-energy: 2800
     energy-recharge-rate: 80
     max-ammo: 200
@@ -1173,14 +1164,13 @@ hulls:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1800
-    vision-cone-angle-deg: 24
-    vision-sphere-radius: 675
+    scanner-range: 1800
     radar-signature: 0.5
     price: 0
     payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
     cargo-capacity: 3
     magazine-capacity: 30
+    spare-racks: 3
     ripcord-multiplier: 1.5
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -1212,24 +1202,24 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.75
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 6
-    drift-pitch-deg: 6
+    drift-yaw-deg: 3.5
+    drift-pitch-deg: 3.5
     armor-hit-points: 51
     defense-type: light
+    ecm: 1.25
     max-energy: 3000
     energy-recharge-rate: 80
     allowed-parts:
       shield: [sm-shield-1]
       cloak: [sig-cloak-1, hvy-cloak-1]
     preferred-parts: [sm-shield-1, sig-cloak-1]
-    vision-cone-length: 1429
-    vision-cone-angle-deg: 18
-    vision-sphere-radius: 571
+    scanner-range: 2000
     radar-signature: 0.75
     price: 200
     payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
-    magazine-capacity: 30       # five anti-base torpedoes (mass 6), where a Bomber's rack holds eight; three Hunters
+    magazine-capacity: 30
+    spare-racks: 3
     ripcord-multiplier: 1.5
     ripcord-cost: 50
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -1265,9 +1255,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 69
     defense-type: utility
-    vision-cone-length: 700
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 500
+    scanner-range: 700
     radar-signature: 1.0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     price: 0                    # what it costs is in drones.yaml
@@ -1292,9 +1280,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 103
     defense-type: utility
-    vision-cone-length: 700
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 500
+    scanner-range: 700
     radar-signature: 1.0
     ripcord-multiplier: 3.0   # IGC ripcord time 30 s; drones jump to stations only
     price: 0
@@ -1326,6 +1312,7 @@ hulls:
     drift-pitch-deg: 9
     armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
+    ecm: 0.8
     max-energy: 3000
     energy-recharge-rate: 100
     max-ammo: 1800
@@ -1333,14 +1320,13 @@ hulls:
       shield: [lrg-shield-1]
       cloak: [hvy-cloak-1]      # Iron owns it from the start; picked in the hangar
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 1500    # the Devastator's × 2400/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 750
+    scanner-range: 2400
     radar-signature: 3.0
     price: 1000
     payload-capacity: 16
     cargo-capacity: 5
-    magazine-capacity: 96      # 6 nukes, 8 Hunter Killers, 40 swarm missiles. More than IGC's 80 (4 nukes here): there it reloads from its hold
+    magazine-capacity: 80
+    spare-racks: 3
     abilities: [threat-to-station, no-ripcord]
     required-capabilities: [base]
     required-techs: [shipyard-1, medium-class]
@@ -1377,6 +1363,7 @@ hulls:
     drift-pitch-deg: 9
     armor-hit-points: 686    # IGC 2000 × 0.342857
     defense-type: heavy
+    ecm: 0.6
     max-energy: 4000
     energy-recharge-rate: 100
     max-ammo: 1600
@@ -1384,9 +1371,7 @@ hulls:
       shield: [lrg-shield-1]
       cloak: [hvy-cloak-1]      # Iron owns it from the start; picked in the hangar
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 2250    # the Devastator's × 3600/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 1125
+    scanner-range: 3600
     radar-signature: 1.0
     price: 3000
     payload-capacity: 20
@@ -1426,20 +1411,20 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 1200    # IGC 3500 × 0.342857
     defense-type: super-heavy
+    ecm: 0.4
     max-energy: 3000
     energy-recharge-rate: 100
     max-ammo: 2688
     allowed-parts:
       shield: [lrg-shield-1]
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 2250    # the Devastator's × 3600/1600, the IGC scanner ratio
-    vision-cone-angle-deg: 16
-    vision-sphere-radius: 1125
+    scanner-range: 3600
     radar-signature: 4.0
     price: 2000
     payload-capacity: 20
     cargo-capacity: 6
-    magazine-capacity: 128      # IGC 160: 8 nukes, 10 Hunter Killers, 53 swarm missiles
+    magazine-capacity: 160
+    spare-racks: 3
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
     ripcord-cost: 100
     abilities: [threat-to-station]
@@ -1482,11 +1467,10 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 686
     defense-type: utility
+    ecm: 0.6
     max-energy: 2000            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
-    vision-cone-length: 2000
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1000
+    scanner-range: 2400
     radar-signature: 2.0
     ripcord-multiplier: 6.0
     ripcord-cost: 56   # IGC 2250
@@ -1519,11 +1503,10 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 1200
     defense-type: utility
+    ecm: 0.6
     max-energy: 2400            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
-    vision-cone-length: 2500
-    vision-cone-angle-deg: 28
-    vision-sphere-radius: 1250
+    scanner-range: 3000
     radar-signature: 1.75
     ripcord-multiplier: 4.5
     ripcord-cost: 56
@@ -1554,19 +1537,18 @@ hulls:
     max-turn-rates: { yaw: 18, pitch: 18, roll: 18 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 10
-    drift-pitch-deg: 10
+    drift-yaw-deg: 23.6
+    drift-pitch-deg: 23.6
     armor-hit-points: 686
     defense-type: heavy
+    ecm: 0.6
     max-energy: 3000            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
     max-ammo: 1050
     allowed-parts:
       shield: [lrg-shield-1]
     preferred-parts: [lrg-shield-1]
-    vision-cone-length: 3000
-    vision-cone-angle-deg: 20
-    vision-sphere-radius: 1500
+    scanner-range: 3600
     radar-signature: 2.5
     price: 750
     payload-capacity: 14 # skycap 1 + counter 1 + mine 4 + ammo 1 = 7 -> 7 free

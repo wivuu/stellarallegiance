@@ -77,10 +77,10 @@ techs:
     description: "Top-tier SRM Quickfire — the fleet's fastest missile line."
   - id: dumbfire-2
     name: SRM Dumbfire 2
-    description: "Uprated SRM Dumbfire — quicker lock, heavier punch."
+    description: "Uprated SRM Dumbfire — flies further, heavier punch."
   - id: dumbfire-3
     name: SRM Dumbfire 3
-    description: "Top-tier SRM Dumbfire — the hardest-hitting quick-lock missile in the arsenal."
+    description: "Top-tier SRM Dumbfire — the hardest-hitting lock-free missile in the arsenal."
   - id: anti-base-2
     name: SRM Anti-Base 2
     description: "Uprated SRM Anti-Base torpedo — heavier siege ordnance."

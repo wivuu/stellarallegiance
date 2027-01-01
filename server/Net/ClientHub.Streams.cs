@@ -267,7 +267,7 @@ public sealed partial class ClientHub
 
     // MsgMinefields: the client's anchor sector's fields — a lethal static hazard must not AOI-pop,
     // and the empty frame on removal must reach the client too. Fog on: own fields always; an enemy
-    // field only while its anchor point is visible to the team (radar-detected OR direct LOS), which
+    // field only while its anchor point is visible to the team (radar sweep OR a live check), which
     // depends only on (field, team) and so is computed once per team per tick.
     private sealed class MinefieldsStream : LowRateStream
     {
@@ -290,7 +290,7 @@ public sealed partial class ClientHub
 
         // Fog point-visibility for the enemy fields this team can see (null = fog off / no vision).
         // Radar detections (VisibleEnemyMines, swapped whole at the vision apply — quiescent here)
-        // seed the set; direct LOS then unions in.
+        // seed the set; the live check then adds what came into view since the last sweep.
         private HashSet<ulong>? EnemyVisible(ClientHub hub, byte team)
         {
             if (!hub._sim.FogEnabled || team >= TeamCount)
@@ -302,7 +302,7 @@ public sealed partial class ClientHub
             HashSet<ulong>? vis =
                 (tv != null && tv.VisibleEnemyMines.Count > 0) ? new HashSet<ulong>(tv.VisibleEnemyMines) : null;
             for (int i = 0; i < fields.Count; i++)
-                if (fields[i].Team != team && hub._sim.IsPointVisibleToTeam(team, fields[i].SectorId, fields[i].Center))
+                if (fields[i].Team != team && hub._sim.IsMinefieldVisibleToTeam(team, fields[i]))
                     (vis ??= new()).Add(fields[i].FieldId);
             vis ??= new(); // cache an empty set so a second client on this team doesn't recompute
             _visByTeam[team] = vis;

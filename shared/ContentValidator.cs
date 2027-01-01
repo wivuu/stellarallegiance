@@ -276,8 +276,12 @@ namespace StellarAllegiance.Shared
             // magazine would spawn an unusable launcher).
             if (w.Kind == WeaponKind.Missile)
             {
-                if (w.LockTicks == 0)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LockTicks 0 — never locks");
+                if (!(w.MaxLock >= 0f && w.MaxLock <= 1f) || w.MaxLock > 0f && !(w.LockTime > 0f && w.LockAngleRad > 0f))
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has MaxLock {w.MaxLock} (0..1) with LockTime {w.LockTime} and LockAngleRad {w.LockAngleRad} — one that locks needs both"
+                    );
+                if (w.MissileAccel <= 0f)
+                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive MissileAccel {w.MissileAccel}");
                 if (w.LockRange <= 0f)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive LockRange {w.LockRange}");
                 if (w.ProjectileSpeed <= 0f)
@@ -288,19 +292,15 @@ namespace StellarAllegiance.Shared
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has MagazineSize 0 — empty launcher");
                 if (w.ProjectileLifeTicks == 0)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has ProjectileLifeTicks 0 — instantly culled");
-                if (w.BlastPower <= 0f)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastPower {w.BlastPower}");
-                if (w.BlastRadius <= 0f)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastRadius {w.BlastRadius}");
+                if (w.BlastPower > 0f != w.BlastRadius > 0f)
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has BlastPower {w.BlastPower} but BlastRadius {w.BlastRadius}"
+                    );
                 if (w.LaunchCount == 0)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LaunchCount 0 — fires nothing");
                 if (w.HitPoints > 0f && w.HitRadius <= 0f)
                     errors.Add(
                         $"missile weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
-                    );
-                if (w.DirectHitMult <= 0f)
-                    errors.Add(
-                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive DirectHitMult {w.DirectHitMult}"
                     );
             }
             else if (w.Kind == WeaponKind.Mine)
@@ -330,12 +330,10 @@ namespace StellarAllegiance.Shared
             }
             else if (w.Kind == WeaponKind.Chaff)
             {
-                // Chaff-kind dispenser: decoy strength/radius/life must be live, and it must link
+                // Chaff-kind dispenser: decoy strength/life must be live, and it must link
                 // to a stockable cargo item (the chaff expendable it consumes).
                 if (w.ChaffStrength <= 0f)
                     errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has non-positive ChaffStrength {w.ChaffStrength}");
-                if (w.DecoyRadius <= 0f)
-                    errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has non-positive DecoyRadius {w.DecoyRadius}");
                 if (w.ProjectileLifeTicks == 0)
                     errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has ProjectileLifeTicks 0 — instantly culled");
                 RequireCargo("chaff");
@@ -702,22 +700,13 @@ namespace StellarAllegiance.Shared
                 );
         }
 
-        // Fog-of-war vision (all inert until a later WP wires up filtering, but bad authoring here
-        // would still silently break that WP): ranges/sphere can't be negative, the cone half-angle
-        // must be a sane 0..90 degrees, a cone with reach must actually have a nonzero angle (else it
-        // sees nothing), and RadarSignature must be positive — projection resolves an authored 0 to
+        // Radar: the range can't be negative and RadarSignature must be positive — projection resolves an authored 0 to
         // 1.0 BEFORE this validator runs, so a non-positive resolved signature is an authoring bug.
         private static void ValidateVision(ShipClassDef ship, IReadOnlyList<EquipmentDef>? equipment, List<string> errors)
         {
             string ctx = $"class \"{ship.Name}\" ({ship.ClassId})";
-            if (ship.VisionConeLength < 0f)
-                errors.Add($"{ctx} has negative VisionConeLength {ship.VisionConeLength}");
-            if (ship.VisionSphereRadius < 0f)
-                errors.Add($"{ctx} has negative VisionSphereRadius {ship.VisionSphereRadius}");
-            if (ship.VisionConeAngleDeg < 0f || ship.VisionConeAngleDeg > 90f)
-                errors.Add($"{ctx} has VisionConeAngleDeg {ship.VisionConeAngleDeg} outside 0..90");
-            if (ship.VisionConeLength > 0f && ship.VisionConeAngleDeg <= 0f)
-                errors.Add($"{ctx} has VisionConeLength > 0 but VisionConeAngleDeg <= 0 — cone sees nothing");
+            if (ship.ScannerRange < 0f)
+                errors.Add($"{ctx} has negative ScannerRange {ship.ScannerRange}");
             if (ship.RadarSignature <= 0f)
                 errors.Add($"{ctx} has non-positive RadarSignature {ship.RadarSignature}");
             // The additive hull bias must leave the effective base positive — a base+bias of 0
@@ -751,8 +740,8 @@ namespace StellarAllegiance.Shared
         private static void ValidateBaseVision(BaseDef b, List<string> errors)
         {
             string ctx = $"base \"{b.Name}\" ({b.BaseTypeId})";
-            if (b.VisionSphereRadius < 0f)
-                errors.Add($"{ctx} has negative VisionSphereRadius {b.VisionSphereRadius}");
+            if (b.ScannerRange < 0f)
+                errors.Add($"{ctx} has negative ScannerRange {b.ScannerRange}");
             if (b.RadarSignature <= 0f)
                 errors.Add($"{ctx} has non-positive RadarSignature {b.RadarSignature}");
         }

@@ -50,6 +50,7 @@ using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
+using TestKit;
 
 int failures = 0;
 void Check(bool cond, string pass, string fail)
@@ -77,7 +78,7 @@ const uint Nanite1 = 15;
 // must reproduce). The Enh Fighter and Bomber hulls need their techs seeded.
 Simulation BootSim(ulong seed)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     TestKit.StandIns.CloakableScout(content);
