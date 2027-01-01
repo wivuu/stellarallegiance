@@ -6,12 +6,9 @@ server under load. Each tool is self-contained.
 
 ## Content generators
 
-### `asteroid-gen/` — procedural asteroid catalog
-Deterministic, headless Python (numpy + Pillow + pygltflib) that turns a **seed** into a
-detailed asteroid: a low-poly mesh plus a full PBR texture set, packaged as a Godot-ready
-`.glb`. Same seed ⇒ same asteroid. Three spectral types (carbonaceous / stony / metallic) each
-get a characteristic silhouette and material. See [`asteroid-gen/README.md`](asteroid-gen/README.md)
-for details; the pinned Docker image is the canonical, byte-reproducible producer.
+### `asteroid-gen.cs` — asteroids
+A file-based C# app (`dotnet run tools/asteroid-gen.cs -- new|glb|textures ...`) around the generator in
+[`asteroids/`](../asteroids/README.md): rolls a new rock into a settings file, and makes its model and textures.
 
 ### `cursor-gen/` — procedural mouse cursors
 Draws the Stellar Allegiance mouse cursors (`client/assets/ui/cursor.png`,

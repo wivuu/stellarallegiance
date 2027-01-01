@@ -3,6 +3,7 @@ using StellarAllegiance.Launcher.Diagnostics;
 using StellarAllegiance.Launcher.Flow;
 using StellarAllegiance.Launcher.Game;
 using StellarAllegiance.Launcher.Platform;
+using StellarAllegiance.Launcher.Rocks;
 using StellarAllegiance.Launcher.Settings;
 using StellarAllegiance.Launcher.Update;
 
@@ -34,6 +35,7 @@ public static class SelfTestRunner
         LauncherFlowOptions options,
         IUpdateService updates,
         IGameProcess games,
+        IRockBaker rocks,
         ISettingsStore store,
         ILauncherLog log
     )
@@ -47,7 +49,7 @@ public static class SelfTestRunner
 
         var pump = new Pump();
         var host = new HeadlessHost(pump);
-        var flow = new LauncherFlow(options, updates, games, store, host, pump, log);
+        var flow = new LauncherFlow(options, updates, games, rocks, store, host, pump, log);
         flow.Changed += view => pump.Post(() => Drive(view));
         pump.Post(flow.Start);
         return pump.Run(Deadline) ?? ExitTimeout;

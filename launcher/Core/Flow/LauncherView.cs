@@ -6,12 +6,13 @@ public enum LauncherState
 {
     NotInstalled, // dev run / unpackaged folder: no install to update
     Checking,
+    MakingRocks, // making the asteroids' textures, once after an install or an update that changed them
     UpToDate,
     UpdateAvailable,
     Downloading,
     Applying, // handed off to the Velopack updater; the launcher is about to exit and be restarted
     UpdatedJustNow, // first start after a successful update: show what's new
-    CheckFailed, // offline / rate-limited / feed error — NEVER blocks PLAY
+    CheckFailed, // offline / rate-limited / feed error: PLAY works again
     UpdateFailed,
     Launching,
     GameRunning, // window hidden, launcher resident

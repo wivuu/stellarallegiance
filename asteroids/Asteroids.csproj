@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Generates asteroids: shape, mesh and textures. Used by the Game Launcher and the game, which make the textures
+       on the player's computer, and by tools/asteroid-gen.cs. Separate from Shared.csproj because the server, the
+       lobby and the test suites use that one, and none of them generates a rock. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>StellarAllegiance.Asteroids</RootNamespace>
+    <!-- Always optimized, Debug builds too: a rock's textures are six million noise-heavy texels. -->
+    <Optimize>true</Optimize>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource
+      Include="../client/assets/asteroids/*.rock.json"
+      LogicalName="rocks/$([System.String]::Copy('%(Filename)').Replace('.rock', ''))"
+    />
+    <!-- The code that decides what a texture looks like, for RockCache to hash: change any of it, and every computer
+         makes its textures again. -->
+    <EmbeddedResource
+      Include="BlockCompress.cs;CubeSphere.cs;Noise.cs;RockField.cs;RockMath.cs;RockMesh.cs;RockSkin.cs;RockTextures.cs"
+      LogicalName="code/%(Filename)"
+    />
+  </ItemGroup>
+</Project>

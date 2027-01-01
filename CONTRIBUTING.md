@@ -9,7 +9,7 @@
 | `shared/` | Deterministic `FlightModel` + content `Defs` (ship/weapon/base/world). **Referenced** by both client and server so physics + content stay bit-identical — edit it once, here. |
 | `launcher/` | The **Game Launcher** — a small Avalonia app that installs/updates the game through Velopack and then runs the client as a child process (`Core/` = UI-free flow + services, `App/` = the themed window). See [`launcher/README.md`](launcher/README.md) and [`docs/RELEASING.md`](docs/RELEASING.md). |
 | `tools/simbot/` | Bot swarm for load testing the server. |
-| `tools/asteroid-gen/` | Generates the asteroid mesh/normal-map catalog. |
+| `asteroids/` | The asteroid generator: shape, mesh and textures from a settings file. Run it with `tools/asteroid-gen.cs`. See [`asteroids/README.md`](asteroids/README.md). |
 | `tests/` | 40 suites — `FlightModelTest` (determinism + golden), `CryptoTest` (shared-secret HMAC), plus `ShieldTest`, `DamageTest`, `FogTest`, `MissileTest`, `MineTest`, `OrdnanceTest`, `MiningTest`, `CommanderTest`, `ConstructorTest`, `FuelPodTest`, `LoadoutTest`, `EquipmentTest`, `AmmoEnergyTest`, `ResourcePredictTest`, and more (one `.csproj` per suite). |
 
 ## Architecture in one paragraph

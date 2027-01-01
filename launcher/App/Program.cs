@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Headless;
+using StellarAllegiance.Asteroids;
 using StellarAllegiance.Launcher.Diagnostics;
 using StellarAllegiance.Launcher.Flow;
 using StellarAllegiance.Launcher.Game;
 using StellarAllegiance.Launcher.Instance;
 using StellarAllegiance.Launcher.Platform;
+using StellarAllegiance.Launcher.Rocks;
 using StellarAllegiance.Launcher.SelfTest;
 using StellarAllegiance.Launcher.Settings;
 using StellarAllegiance.Launcher.Update;
@@ -25,7 +27,8 @@ internal static class Program
     //
     // (1) Velopack hooks first. On Windows, Setup.exe / Update.exe run this exe with
     //     `--veloapp-install|updated|obsolete|uninstall <ver>` and expect a silent exit within seconds.
-    //     Nothing else may happen on that path: no lock, no log file, no window.
+    //     Nothing else may happen on that path: no lock, no log file, no window. (Uninstalling also deletes the
+    //     asteroids' textures, which Velopack doesn't know about.)
     // (2) Single-instance lock BEFORE any other Velopack call. A second launcher start while a match
     //     is running must do nothing but hand focus back and leave.
     // (3) VelopackApp with auto-apply OFF. By default Velopack applies any already-downloaded package
@@ -38,7 +41,10 @@ internal static class Program
     {
         if (LauncherArgs.LooksLikeVelopackHook(args))
         {
-            VelopackApp.Build().Run(); // handles the hook and exits the process
+            var hooks = VelopackApp.Build();
+            if (OperatingSystem.IsWindows())
+                hooks.OnBeforeUninstallFastCallback(_ => RockCache.DeleteDefaultFolder());
+            hooks.Run(); // handles the hook and exits the process
             return 0;
         }
 
@@ -68,8 +74,9 @@ internal static class Program
 
         var store = new JsonSettingsStore(paths.SettingsFile, log);
         var updates = new VelopackUpdateService(parsed.Feed, log);
-        var games = new GameProcess(log, paths.GamePidFile);
-        Services = new LauncherServices(parsed, paths, log, store, updates, games, null!);
+        var games = new GameProcess(log, paths.GamePidFile, paths.RocksDir);
+        var rocks = new RockBaker(new RockCache(paths.RocksDir), log);
+        Services = new LauncherServices(parsed, paths, log, store, updates, games, rocks, null!);
 
         var flowOptions = new LauncherFlowOptions(
             parsed,
@@ -82,7 +89,7 @@ internal static class Program
         Services = Services with { FlowOptions = flowOptions };
 
         if (parsed.SelfTest is { } mode)
-            return SelfTestRunner.Run(mode, flowOptions, updates, games, store, log);
+            return SelfTestRunner.Run(mode, flowOptions, updates, games, rocks, store, log);
 
         // `--launcher-shot=` renders off-screen (headless platform + the real Skia renderer): no display needed.
         var builder = parsed.Shot is null
@@ -120,5 +127,6 @@ public sealed record LauncherServices(
     ISettingsStore Settings,
     IUpdateService Updates,
     IGameProcess Games,
+    IRockBaker Rocks,
     LauncherFlowOptions FlowOptions
 );

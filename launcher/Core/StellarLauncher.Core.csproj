@@ -21,6 +21,10 @@
     <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Makes the asteroids' textures on the player's computer (Rocks/RockBaker.cs). No packages either. -->
+    <ProjectReference Include="../../asteroids/Asteroids.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Single-source files compiled by BOTH the game and the launcher (same trick the client uses
          for shared/Net/WebRtcSdp.cs): the exit-code/env-var handoff contract, and the colors and sizes
          (Theme/*Shim.cs stand in for what they need from the game). -->

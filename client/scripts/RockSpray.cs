@@ -135,7 +135,7 @@ public partial class RockSpray : Node3D
         AddChild(_dust);
     }
 
-    // The fines settled on each kind of rock: "dust" in tools/asteroid-gen/shapefield.py, linear.
+    // The fines settled on each kind of rock: Dust in asteroids/RockRecipe.cs, linear.
     private static Color DustColour(RockClass kind) =>
         (
             kind switch

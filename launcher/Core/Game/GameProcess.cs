@@ -32,7 +32,7 @@ public interface IGameProcess
 // The game is a plain direct child on all three OSes. No shell, one ArgumentList entry per argument
 // (so quoting can't be mangled), working directory = the game folder, and NO stdio redirection: an
 // undrained pipe would eventually block the game, and Godot already writes its own log under user://.
-public sealed class GameProcess(ILauncherLog log, string pidFile) : IGameProcess
+public sealed class GameProcess(ILauncherLog log, string pidFile, string rocksDir) : IGameProcess
 {
     public async Task<GameExit> RunAsync(GameLaunchRequest request, Action<int> onStarted, CancellationToken ct)
     {
@@ -52,6 +52,8 @@ public sealed class GameProcess(ILauncherLog log, string pidFile) : IGameProcess
             info.Environment[LauncherContract.EnvUpdate] = request.KnownUpdate;
         else
             info.Environment.Remove(LauncherContract.EnvUpdate);
+
+        info.Environment[LauncherContract.EnvRocks] = rocksDir;
 
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(info) ?? throw new InvalidOperationException("the game process did not start");

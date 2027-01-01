@@ -196,7 +196,7 @@ Stage-4 resource layer over the seeded asteroids. Every rock gets a `RockClass` 
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/World.cs` — `RockOre` (OreState dict), `RockClassOf`, `RockCurrentRadius`, `SetOreRemaining`, class/capacity seeding, `AssignVariants` (class→mesh); `shared/Defs.cs` — `RockClass`, `WorldSeedingTuning` rock-class knobs (`He3PerSector`/`He3PerHomeSector`/`SpecialPerSector`/`HomeSpecialChance`/`SpecialRockRadiusMult`; per-sector `He3Count`/`SpecialCount` overrides on `SectorConfig`), `WorldMiningTuning` (harvest/economy + ore capacity)
-  - `shared/AsteroidShapes.cs` — `Variants[]` (wire-indexed mesh names) + `ClassPools`/`VariantForClass`/`PoolFor` (RockClass → mesh pool); `tools/asteroid-gen` (`shapefield.py` `_MATERIAL`/`_SHAPE` per-class kinds, `asteroids.json` catalog) → `client/assets/asteroids/*.glb`
+  - `shared/AsteroidShapes.cs` — `Variants[]` (wire-indexed mesh names) + `ClassPools`/`VariantForClass`/`PoolFor` (RockClass → mesh pool); `asteroids/` (`RockRecipe.cs` per-class kinds; run by `tools/asteroid-gen.cs`) → `client/assets/asteroids/*.rock.json` (settings) + `*.glb`
   - `server/Content/core/world.yaml` — rock-class knobs under `seeding:` (incl. `home-special-chance`, stock 0 = no special rock in a garrison sector), harvest/economy under `mining:` (both server-only, not streamed) + `schemas/world.schema.json` / `schemas/map.schema.json` mirrors
   - `server/Net/Protocol.cs` — `WriteRockStatic` (class/radius/orePct), `MsgRockUpdate = 22`, `BuildRockUpdates(For)`
   - `client/scripts/WorldRenderer.cs` — `NetUpdateRock` mesh re-scale + collision update; `client/scripts/TargetMarkers.cs` — class name + `DEPLETED` bracket
@@ -1904,7 +1904,7 @@ A station's textures take about 75 MB of graphics memory, so only the stations o
 - **Notes:** Code that shows a station model must call `StationTextures.Want` (`BaseModelLoader` does), or it can turn up untextured. Import settings: `docs/GLB-AND-HARDPOINT-FORMAT.md`.
 
 ### GLB
-3D model format (glTF binary): embeds textures, used for hulls, asteroids, and collision geometry.
+3D model format (glTF binary): embeds textures (except the asteroids: [[Asteroid Textures]]), used for hulls, asteroids, and collision geometry.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/GlbLoader.cs` — client-side GLB loading
@@ -2570,8 +2570,17 @@ The small themed **Avalonia** app (`launcher/`) that players actually start. It 
 - **Related:** [[Launcher Handoff]], [[Update Feed / Channel]], [[UI Design System]]
 - **Notes:** THE invariant: **no update is downloaded or applied while a game is alive** (own child OR an adopted orphan) — a Velopack apply on Windows kills every process under the install root. The launcher stays resident-but-hidden while the game runs (required on Linux: the AppImage mount dies with it). Package layout: Windows `current\StellarLauncher.exe` + `current\game\…`; Linux the same inside the AppImage's `usr/bin`; macOS the pristine Godot `.app` nested at `Contents/Helpers/` of the launcher bundle. NativeAOT on Windows + macOS, self-contained JIT on Linux. Look = that of the game's menus, from its own `DesignTokens.cs` (see DESIGN.md → *Game Launcher*).
 
+### Asteroid Textures
+Not in the download: each computer makes them once, from the rocks' settings files (`RockCache`, `RockSkin`). The [[Game Launcher]] does it before Play unlocks; the game does it in the background when they are missing.
+- **Key files:**
+  - `asteroids/` — the generator; `RockCache.cs` names, saves and finds the files
+  - `launcher/Core/Rocks/RockBaker.cs` + `LauncherState.MakingRocks` — the launcher's step
+  - `client/scripts/world/RockSkins.cs` — puts them on the materials
+- **Related:** [[Game Launcher]], [[Launcher Handoff]]
+- **Notes:** The file names hash the settings and the generator's code: change either and every player's computer makes them again.
+
 ### Launcher Handoff
-The two-way contract between the [[Game Launcher]] and the game, in ONE file compiled by both: `shared/LauncherContract.cs`. Launcher → game: env `SA_LAUNCHER=1` ("you run under the launcher") and `SA_LAUNCHER_UPDATE` (`<semver>` = that release is available · `none` = checked, nothing newer · absent = the launcher does not know). Game → launcher: its **exit code** — `0` quit, **`85`** = the player pressed Update now in the server browser, anything else = crash notice.
+The two-way contract between the [[Game Launcher]] and the game, in ONE file compiled by both: `shared/LauncherContract.cs`. Launcher → game: env `SA_LAUNCHER=1` ("you run under the launcher") and `SA_LAUNCHER_UPDATE` (`<semver>` = that release is available · `none` = checked, nothing newer · absent = the launcher does not know). It also passes `SA_ROCKS`, the folder with the [[Asteroid Textures]]. Game → launcher: its **exit code** — `0` quit, **`85`** = the player pressed Update now in the server browser, anything else = crash notice.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `shared/LauncherContract.cs` — the constants (linked into `launcher/Core`, referenced by the client through `Shared.csproj`)

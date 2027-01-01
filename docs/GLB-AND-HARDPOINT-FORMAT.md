@@ -324,7 +324,7 @@ spawn, the beacons, `CameraRig` cockpit, `TargetMarkers` — they only ever look
 nodes/offsets by the `HP_` contract, so the merge needs no client change to the wire.
 
 > **One committed file per asset:** the `.glb` is the *only* file checked in per asset (it
-> embeds its own PNG textures). Godot still imports it the normal way — `GlbLoader` loads the
+> embeds its own PNG textures; only the asteroids have none, see `asteroids/README.md`). Godot still imports it the normal way — `GlbLoader` loads the
 > resulting `res://...glb` `PackedScene` — but the import artifacts it leaves on disk
 > (`.glb.import`, the extracted `_N.png`, and their `.png.import`) are **gitignored**
 > (`client/.gitignore`: `assets/**/*.import`, `assets/**/*.png`), not committed.
@@ -348,13 +348,12 @@ nodes/offsets by the `HP_` contract, so the merge needs no client change to the 
 ## 5. `ship-gen` — the procedural ship/GLB generator
 
 `tools/ship-gen/` turns a compact **YAML part list** into a single Godot-ready `.glb` with
-baked PBR materials and the `HP_<Kind>_<Index>` nodes already placed. It is the sibling of
-`tools/asteroid-gen/` (pure Python: numpy + Pillow + pygltflib, no system deps), and the
-same Docker-as-canonical-producer rule applies (same input ⇒ same bytes within the pinned
-build image).
+baked PBR materials and the `HP_<Kind>_<Index>` nodes already placed. It is pure Python (numpy +
+Pillow + pygltflib, no system deps), and its pinned Docker image is the canonical producer (same
+input ⇒ same bytes within that image).
 
 > The Python sources (`parts.py`, `glb.py`, `bake.py`) build the GLB from the YAML below;
-> outputs land in `tools/ship-gen/build/` (gitignored, like `asteroid-gen`). None of the hulls
+> outputs land in `tools/ship-gen/build/` (gitignored). None of the hulls
 > in `client/assets/ships/` is ship-gen output any more; `ship-1-0N` are generated examples. `build/manifest.json` records each output's bytes / sha256 /
 > part & hardpoint counts.
 
@@ -466,4 +465,4 @@ server-side merge (§4) reads them at load and streams the result. When authorin
 | `client/scripts/BaseModelLoader.cs` | base placeholder sphere + `HP_` markers + nav beacons |
 | `client/scripts/PredictionController.cs` | muzzle spawn from the `Weapon` hardpoint offset/forward |
 | `tools/ship-gen/` | YAML-parts → `.glb` (+ baked PBR + `HP_` nodes) generator |
-| `tools/asteroid-gen/README.md` | sibling generator; reference for the GLB/Godot import pipeline |
+| `asteroids/README.md` | the asteroid generator |

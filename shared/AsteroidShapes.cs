@@ -8,7 +8,7 @@ using System.Collections.Generic;
 // res://assets/asteroids/<name>.glb). The sim ignores the variant for physics — it's cosmetic —
 // but the mesh a rock renders with now MATCHES its resource class: each RockClass owns a pool of
 // variants (all sharing that class's asteroid-gen material "kind"), and the server picks one per
-// rock from `VariantForClass`. See tools/asteroid-gen/asteroids.json for the source catalog.
+// rock from `VariantForClass`. See asteroids/README.md for how they are made.
 //
 // ORDER IS WIRE-SIGNIFICANT: the server sends the index into `Variants`, so the entries (and
 // their order) must match the committed client/assets/asteroids/*.glb set and the ClassPools

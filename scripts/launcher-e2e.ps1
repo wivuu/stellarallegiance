@@ -47,6 +47,7 @@ $Data = Join-Path $Root 'data'
 $Report = Join-Path $Root 'stub-report.txt'
 $LauncherPublish = Join-Path $Root 'launcher-publish' # the one launcher publish, kept for the later packs
 $Log = Join-Path $Data 'logs/launcher.log'
+$RockCount = @(Get-ChildItem (Join-Path $RepoRoot 'client/assets/asteroids') -Filter '*.rock.json').Count
 $Failures = [System.Collections.Generic.List[string]]::new()
 if ($Versions.Count -ne 3) { throw '-Versions takes exactly three versions, oldest first' }
 $v0, $v1, $v2 = $Versions
@@ -147,7 +148,7 @@ function Get-Markers {
 # Starts the installed launcher and waits until the log shows `$Until` (a regex over ONE marker line) among
 # the markers written after `$Skip`. The launcher restarts itself through Velopack mid-way, so the process
 # we start is NOT the one that finishes — hence polling the log rather than waiting on a handle.
-function Invoke-Launcher([string]$Exe, [string[]]$LauncherArgs, [string]$Until, [int]$Skip, [int]$TimeoutSeconds = 180) {
+function Invoke-Launcher([string]$Exe, [string[]]$LauncherArgs, [string]$Until, [int]$Skip, [int]$TimeoutSeconds = 420) {
     Start-Native $Exe $LauncherArgs | Out-Null
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
@@ -229,6 +230,9 @@ try {
     $m | ForEach-Object { Write-Host "[e2e]     $_" }
     Assert ([bool]($m -match "^UpdateAvailable version=$r1 ")) "the feed offered $v1"
     Assert ([bool]($m -match "^UpdatedJustNow version=$r1 from=$r0 notes=1")) "restarted as $v1 and recognised the finished update (with its release notes)"
+    $made = @($m | ForEach-Object { ($_ -split ' ')[0] })
+    Assert ($made -contains 'RocksMade' -and $made.IndexOf('RocksMade') -lt $made.IndexOf('GameRunning')) "the asteroids' textures were made before the game started"
+    Assert (@(Get-ChildItem -LiteralPath (Join-Path $Data 'asteroids') -Filter '*.rock').Count -eq $RockCount) "...one file for each of the $RockCount rocks"
     Assert ([bool]($m -match '^GameExited code=0 kind=Quit')) 'the game ran after the update and quit cleanly'
     $installed = Get-InstalledVersion
     if ($null -ne $installed) { Assert ($installed -eq $v1) "installed manifest says $v1 (was $installed)" }
@@ -258,6 +262,7 @@ try {
     Assert ([bool]($m -match '^GameExited code=85 kind=UpdateRequested')) 'the game exited 85 and it was read as "update requested"'
     Assert ([bool]($m -match "^UpdateRequestedByGame version=$r2(\s|$)")) 'the launcher started the update the game asked for'
     Assert ([bool]($m -match "^UpdatedJustNow version=$r2 ")) "restarted as $v2"
+    Assert (-not ($m -match '^RocksMade')) "an update that leaves the asteroids alone doesn't make their textures again"
     Assert ([bool]($m -match '^GameExited code=0 kind=Quit')) 'went straight back into the game after the update'
     $installed = Get-InstalledVersion
     if ($null -ne $installed) { Assert ($installed -eq $v2) "installed manifest says $v2 (was $installed)" }

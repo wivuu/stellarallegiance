@@ -25,6 +25,10 @@ public static class LauncherContract
     public const string EnvUpdate = "SA_LAUNCHER_UPDATE";
     public const string EnvUpdateNone = "none";
 
+    // The folder with the asteroids' textures, which the launcher makes on the player's computer
+    // (asteroids/RockCache.cs). Absent: the game uses the default folder.
+    public const string EnvRocks = "SA_ROCKS";
+
     // Opt-out for the game's "you bypassed the launcher" redirect (a Dock/taskbar pin on the inner
     // game binary would otherwise skip updates forever). Set to "1" to run the game binary directly.
     public const string EnvNoRedirect = "SA_NO_LAUNCHER_REDIRECT";

@@ -130,6 +130,7 @@ public partial class FxShowcase : Node3D
             string[] kv = a.Split('=', 2);
             _args[kv[0]] = kv.Length > 1 ? kv[1] : "";
         }
+        RockSkins.WaitForAll = true;
         _kind = _args.GetValueOrDefault("--fx", "fighter");
         _outDir = _args.GetValueOrDefault("--fx-out");
         _times = _args
@@ -807,13 +808,16 @@ public partial class FxShowcase : Node3D
         AddShip("ic_bomber", 9.6f, cam.GlobalTransform * new Vector3(15f, -7f, -26f), -50f);
         if (Numbers("--fx-eclipse") is [var ex, var ey])
         {
-            var rock = System.Array.Find(DirAccess.GetFilesAt("res://assets/asteroids"), f => f.EndsWith(".glb"));
-            if (rock != null && GlbLoader.Load($"res://assets/asteroids/{rock}") is { } mesh)
-            {
-                GlbLoader.NormalizeLongestAxis(mesh, 160f);
-                AddChild(mesh);
-                mesh.Position = Off(ex, ey) * 420f;
-            }
+            var (mesh, authored, _) = AsteroidRenderer.AsteroidMesh(AsteroidShapes.Variants[0]);
+            if (mesh != null)
+                AddChild(
+                    new MeshInstance3D
+                    {
+                        Mesh = mesh,
+                        Scale = Vector3.One * (80f / authored),
+                        Position = Off(ex, ey) * 420f,
+                    }
+                );
         }
     }
 
