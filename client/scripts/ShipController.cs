@@ -367,7 +367,8 @@ public partial class ShipController : Node
         && a.DropProbe == b.DropProbe
         && a.VectorLock == b.VectorLock
         && a.Cloak == b.Cloak // else a toggle wouldn't send until the keepalive, a second late
-        && a.LockTargetId == b.LockTargetId;
+        && a.LockTargetId == b.LockTargetId
+        && ReferenceEquals(a.GunsOff, b.GunsOff); // replaced whenever it changes
 
     private bool _autoFly;
     private bool _autoJoined; // autofly QuickJoins (team + ready) once on connect
@@ -1141,6 +1142,7 @@ public partial class ShipController : Node
             TickCloakTest(pc, delta);
 
         _input.Cloak = _cloakLatched && pc.HasCloak;
+        _input.GunsOff = pc.GunsOff;
         pc.CloakEngaged = _input.Cloak;
     }
 

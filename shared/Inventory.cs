@@ -60,6 +60,24 @@ public static class MountReady
     public static uint TickOf(uint[]? ready, int at) => ready is not null && at < ready.Length ? ready[at] : 0;
 
     public static bool IsReady(uint[]? ready, int at, uint tick) => tick >= TickOf(ready, at);
+
+    // The equipment a ship flies with at `tick`: an afterburner or a cloak that is still arming does nothing, so its
+    // slot reads as empty. (A shield that is arming only doesn't charge.)
+    public static ushort[]? ArmedEquipment(ushort[]? ids, uint[]? ready, int barrels, uint tick)
+    {
+        if (ids is null || ready is null)
+            return ids;
+        var armed = ids;
+        for (int slot = EquipmentDef.SlotAfterburner; slot < ids.Length; slot++)
+        {
+            if (IsReady(ready, Index(barrels, MountKind.Equipment, slot), tick))
+                continue;
+            if (ReferenceEquals(armed, ids))
+                armed = (ushort[])ids.Clone();
+            armed[slot] = EquipmentDef.NoEquipment;
+        }
+        return armed;
+    }
 }
 
 public static class Inventory

@@ -644,7 +644,9 @@ public sealed class FrameApplier
                     s.EquipmentIds,
                     s.ProbeCargoId,
                     s.MineCargoId,
-                    s.ChaffCargoId
+                    s.ChaffCargoId,
+                    s.ReadyTicks.Length == 0 ? null : s.ReadyTicks,
+                    s.GunsOff.Length == 0 ? null : s.GunsOff
                 )
             );
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
@@ -98,12 +99,10 @@ public partial class PredictionController : Node3D
     // readout reflects what THIS ship actually mounts, via DefRegistry's loadout-aware helpers.
     public uint[]? LoadoutIds => _loadoutIds;
 
-    // The cargo HOLD (v40): salvage this hull carries INERT — a gun it had no mount for, rounds for
-    // a rack it doesn't fly, a pack it had no room or use for. Kind = the salvage kind byte (0 part
-    // / 1 cargo / 2 missiles), ItemId = weapon or cargo def id, Count = 1 for a part. It costs no
-    // payload, nothing fires it, and it re-drops on death. Server-authoritative — pushed in by
-    // WorldRenderer from the MsgShipLoadout tail; nothing predicted reads it, only the owner's HUD
-    // hold readout. Empty (never null) so a caller can foreach it unguarded.
+    // The cargo HOLD: spares, what the pilot unmounted and salvage that wasn't mounted. Kind = an
+    // ItemKind, Count = 1 for a part. Server-authoritative — pushed in by WorldRenderer from the
+    // MsgShipLoadout row; nothing predicted reads it, only the inventory panel. Empty (never null) so
+    // a caller can foreach it unguarded.
     private (byte Kind, uint ItemId, byte Count)[]? _hold;
 
     public void SetHold((byte Kind, uint ItemId, byte Count)[]? hold) => _hold = hold;
@@ -124,6 +123,40 @@ public partial class PredictionController : Node3D
     public void SetEquipment(ushort[]? ids) => _equipIds = ids;
 
     public ushort[]? EquipmentIds => _equipIds;
+
+    // When each part mounted in flight is armed (MountReady's layout; null = all are), off the same row.
+    public uint[]? ReadyTicks
+    {
+        get => _mirror.ReadyTicks;
+        set => _mirror.ReadyTicks = value;
+    }
+
+    private int BarrelCount => _defs.WeaponSlots((byte)_class).Count;
+
+    // Ticks until a part is armed; 0 = it is.
+    public uint ArmingTicks(byte mount, int index)
+    {
+        uint at = MountReady.TickOf(ReadyTicks, MountReady.Index(BarrelCount, mount, index));
+        return at > _clientTick ? at - _clientTick : 0;
+    }
+
+    // The equipment that works at `tick`: what the flight stats and the resource rule go by.
+    private ushort[]? ArmedEquipment(uint tick) =>
+        ReadyTicks is null ? _equipIds : MountReady.ArmedEquipment(_equipIds, ReadyTicks, BarrelCount, tick);
+
+    // The barrels whose guns the pilot has switched off (null = none). Rides every input; replaced, never written to.
+    public byte[]? GunsOff { get; private set; }
+
+    public void ToggleGun(int barrel)
+    {
+        bool on = FireCadence.SwitchedOn(GunsOff, barrel);
+        var off = (GunsOff ?? []).Where(b => b != barrel).ToList();
+        if (on)
+            off.Add((byte)barrel);
+        GunsOff = off.Count == 0 ? null : off.ToArray();
+    }
+
+    public void AllGunsOn() => GunsOff = null;
 
     // The effective gun at each crew-served turret station (null = authored), from the same row: the
     // stations draw on the pilot's magazine, so they count toward the cheapest ammo gun that decides
@@ -457,9 +490,20 @@ public partial class PredictionController : Node3D
         }
         if (loadEnd != 0 && tick >= loadEnd)
         {
-            st.Fuel = System.MathF.Min(_stats.MaxFuel, _fuelPodYield);
+            st.Fuel = System.MathF.Min(_stats.MaxFuel, st.Fuel + _fuelPodYield);
             loadEnd = 0;
         }
+    }
+
+    // The pilot asked for a fuel pod early (LoadoutActionMessage.ActionLoadPack): show it loading. The server's fuel and
+    // pod count correct this if it starts a tick off.
+    public void PredictFuelLoad()
+    {
+        if (_predFuelLoadEnd != 0 || _stats.MaxFuel <= 0f || _state.Fuel >= _stats.MaxFuel)
+            return;
+        if (_predFuelPods > 0)
+            _predFuelPods--;
+        _predFuelLoadEnd = _clientTick + _fuelPodReloadTicks;
     }
 
     // Gun fire cadence, surfaced for the HUD weapons readout. LastFireTick mirrors the server's
@@ -503,6 +547,7 @@ public partial class PredictionController : Node3D
             if (
                 slots[i].weapon is { } w
                 && w.Kind.IsGun()
+                && FireCadence.GunLive(ReadyTicks, GunsOff, i, row.LastFireTick)
                 && FireCadence.MountFires(row.LastFireTick, _mountLastFire[i], w.FireIntervalTicks)
             )
                 _mountLastFire[i] = row.LastFireTick;
@@ -581,6 +626,8 @@ public partial class PredictionController : Node3D
         _loadoutIds = null; // WorldRenderer pushes the expected/echoed loadout right after Initialize
         _equipIds = null; // … and the equipment + turret guns alongside it
         _turretIds = null;
+        ReadyTicks = null;
+        GunsOff = null;
         _mountLastFire = new uint[defs.WeaponSlots((byte)row.Class).Count];
         // Resources start unknown: the first Step with the mirror ready seeds it from this row's pools
         // (the launch pools: full energy + magazine, the hold's pack charges, the cloak off).
@@ -636,11 +683,7 @@ public partial class PredictionController : Node3D
         // prediction with no respawn, and stays in step with the server, which reads the same
         // defs. If a def hasn't loaded yet, don't predict on missing data: hold the last
         // authoritative state until it arrives (no baked-tuning fallback).
-        if (_teams is not null && _defs.TryGetStats(Team, (byte)_class, IsPod, _equipIds, _teams, out var st))
-        {
-            _stats = st;
-            _hasStats = true;
-        }
+        RefreshStats(clientTick);
         if (!_hasStats)
             return _shotsOut;
         // Fuel-pod yield rides the streamed cargo defs — re-pulled like _stats so a live YAML
@@ -663,7 +706,7 @@ public partial class PredictionController : Node3D
         {
             if (!_mirror.Seeded)
                 _mirror.Seed(_lastAuthPools, _lastAuthTick);
-            _mirror.BeginTick(clientTick, input.Firing, input.Cloak, _mountLastFire);
+            _mirror.BeginTick(clientTick, input.Firing, input.Cloak, _mountLastFire, input.GunsOff);
         }
 
         // Mirror of the server's pre-Integrate auto-load (commit a pod on empty, fill when loaded).
@@ -739,6 +782,14 @@ public partial class PredictionController : Node3D
 
     private static readonly List<(HardpointDef hp, WeaponDef? weapon)> EmptySlots = new();
 
+    private void RefreshStats(uint tick)
+    {
+        if (_teams is null || !_defs.TryGetStats(Team, (byte)_class, IsPod, ArmedEquipment(tick), _teams, out var st))
+            return;
+        _stats = st;
+        _hasStats = true;
+    }
+
     // Re-resolve this ship's resource-rule inputs (DefRegistry.TryResourceStats — the same shared
     // resolver the server's ResourceStatsFor feeds): false until the defs and the team's attribute
     // vector are both known.
@@ -746,7 +797,16 @@ public partial class PredictionController : Node3D
     {
         if (
             _teams is null
-            || !_defs.TryResourceStats(Team, (byte)_class, IsPod, _loadoutIds, _turretIds, _equipIds, _teams, out var rs)
+            || !_defs.TryResourceStats(
+                Team,
+                (byte)_class,
+                IsPod,
+                _loadoutIds,
+                _turretIds,
+                ArmedEquipment(_clientTick),
+                _teams,
+                out var rs
+            )
         )
             return false;
         _mirror.Stats = rs;
@@ -906,6 +966,8 @@ public partial class PredictionController : Node3D
         byte pods = row.FuelPodAmmo;
         for (int i = 0; i < replay.Count; i++)
         {
+            if (ReadyTicks is not null)
+                RefreshStats(replay[i].Tick); // an afterburner may have armed in between
             ConsumeFuelPod(ref s, replay[i].Input, ref pods, ref loadEnd, replay[i].Tick);
             s = FlightModel.Integrate(s, replay[i].Input, _stats);
             // Replay: time-align obstacles to each replayed entry's own tick (this fixes the
