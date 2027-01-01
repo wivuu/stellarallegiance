@@ -974,7 +974,8 @@ public partial class ShipController : Node
                     (!_autoFly || _cloakTest) && hullDef != null
                         ? LoadoutState.Shared.EquipmentPicksFor((byte)cls, hullDef)
                         : null;
-                _net?.RequestSpawn((byte)cls, hold, LoadoutState.Shared.SelectedBaseId, mounts, equipment);
+                var spares = !_autoFly && hullDef != null ? LoadoutState.Shared.SparesFor((byte)cls, hullDef) : null;
+                _net?.RequestSpawn((byte)cls, hold, LoadoutState.Shared.SelectedBaseId, mounts, equipment, spares);
                 _spawnPending = true;
                 _spawnRetry = 1.0;
                 SpawnHint = null;

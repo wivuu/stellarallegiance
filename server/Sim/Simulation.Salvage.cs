@@ -87,6 +87,7 @@ public sealed partial class Simulation
 
     // Cargo display names for the pilot notices (the other cargo facts already have ctor maps).
     private readonly Dictionary<uint, string> _cargoNameById = new();
+    private readonly Dictionary<uint, CargoItemDef> _cargoDefs = new();
 
     // Build the salvage-only content indexes. Runs in the ctor AFTER the dispenser/cargo loops that
     // populate _dispenserByCargo / _fuelPerCharge. Iterates content.Weapons (an ordered list) rather
@@ -105,7 +106,10 @@ public sealed partial class Simulation
                 _firstProbeCargoId = w.CargoId;
         }
         foreach (var c in content.CargoItems)
+        {
             _cargoNameById[c.CargoId] = c.Name;
+            _cargoDefs[c.CargoId] = c;
+        }
         foreach (var (cargoId, _) in _fuelPerCharge)
             return cargoId; // exactly one fuel line today; the first is THE fuel cargo
         return 0;

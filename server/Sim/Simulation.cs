@@ -623,7 +623,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         ulong launchBaseId,
         (byte hpIndex, uint weaponId)[] mounts,
-        (byte slot, ushort equipmentId)[] equipment
+        (byte slot, ushort equipmentId)[] equipment,
+        (byte kind, uint itemId, byte count)[] spares
     )> _joinQueue = new();
     private readonly Queue<int> _leaveQueue = new();
 
@@ -649,7 +650,7 @@ public sealed partial class Simulation
     // across combat->pod->respawn, so the hub re-sends YouAre whenever this ship flips.
     private readonly Dictionary<int, ShipSim> _byClient = new();
 
-    // Remembered join class/team/cargo/mounts/equipment per connected client, so a respawn re-creates
+    // Remembered join class/team/cargo/mounts/equipment/spares per connected client, so a respawn re-creates
     // the same ship with the same validated consumable hold, weapon-slot AND equipment overrides.
     private readonly Dictionary<
         int,
@@ -659,7 +660,8 @@ public sealed partial class Simulation
             (uint cargoId, byte count)[] cargo,
             ulong launchBaseId,
             (byte hpIndex, uint weaponId)[] mounts,
-            (byte slot, ushort equipmentId)[] equipment
+            (byte slot, ushort equipmentId)[] equipment,
+            (byte kind, uint itemId, byte count)[] spares
         )
     > _clientInfo = new();
 
@@ -895,7 +897,7 @@ public sealed partial class Simulation
     // weaponId) pairs; weaponId HardpointDef.NoWeapon = deliberately empty); empty ⇒ the authored
     // class loadout. `equipment` = the hangar's equipment-slot overrides ((EquipmentDef.Slot*, part
     // id) pairs, overridden slots only; EquipmentDef.NoEquipment = launch with the slot empty); empty
-    // ⇒ the hull's DefaultEquipment (tier-migrated).
+    // ⇒ the hull's DefaultEquipment (tier-migrated). `spares` go into the hold as they are (TryResolveSpares).
     public void EnqueueJoin(
         int clientId,
         byte team,
@@ -903,7 +905,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         ulong launchBaseId = 0,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        (byte kind, uint itemId, byte count)[]? spares = null
     )
     {
         lock (_qLock)
@@ -915,7 +918,8 @@ public sealed partial class Simulation
                     cargo ?? System.Array.Empty<(uint, byte)>(),
                     launchBaseId,
                     mounts ?? System.Array.Empty<(byte, uint)>(),
-                    equipment ?? System.Array.Empty<(byte, ushort)>()
+                    equipment ?? System.Array.Empty<(byte, ushort)>(),
+                    spares ?? System.Array.Empty<(byte, uint, byte)>()
                 )
             );
     }
@@ -1363,13 +1367,13 @@ public sealed partial class Simulation
             DrainCrewQueues(tick); // Simulation.Crew.cs
             while (_joinQueue.Count > 0)
             {
-                var (cid, team, cls, cargo, launchBase, mounts, equipment) = _joinQueue.Dequeue();
+                var (cid, team, cls, cargo, launchBase, mounts, equipment, spares) = _joinQueue.Dequeue();
                 // A gunner who asks for their own hull gives up their seat — a spawn is never
                 // rejected for it (the crew decision: MsgSpawn always wins over a claimed station).
                 VacateSeat(cid, null);
                 // Remember the slot (team/cls/hold/launch base/mount + equipment overrides) and spawn
                 // this very step (ProcessRespawns, tick now).
-                _clientInfo[cid] = (team, cls, cargo, launchBase, mounts, equipment);
+                _clientInfo[cid] = (team, cls, cargo, launchBase, mounts, equipment, spares);
                 _clientRespawn[cid] = tick;
             }
             while (_leaveQueue.Count > 0)
@@ -1785,7 +1789,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         World.BaseSite? launchSite = null,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        (byte kind, uint itemId, byte count)[]? spares = null
     )
     {
         var s = new ShipSim
@@ -1798,9 +1803,11 @@ public sealed partial class Simulation
         };
         PlaceAtBase(s, World.ShipRadius, tick, launchSite);
         // Validate the hangar's weapon-slot overrides + consumable hold + equipment picks as ONE
-        // loadout (the first two share PayloadCapacity); any invalid piece reverts ALL of them to the
-        // authored defaults (logged).
-        var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment);
+        // loadout (the first two share PayloadCapacity); any invalid piece, a spare too, reverts ALL of
+        // them to the authored defaults (logged).
+        if (!TryResolveSpares(team, cls, spares, out s.Hold))
+            (mounts, cargo, equipment, spares) = (null, [], null, null);
+        var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment, spares is { Length: > 0 });
         // Equipment FIRST: the parts decide the flight stats (the afterburner), the shield and the
         // signature bias every line below reads.
         ApplyEquipment(s, equipIds);
@@ -1984,7 +1991,8 @@ public sealed partial class Simulation
         byte cls,
         (byte hpIndex, uint weaponId)[]? mounts,
         (uint cargoId, byte count)[] requested,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        bool withSpares = false
     )
     {
         ShipDefs.TryGetValue(cls, out var def);
@@ -2078,19 +2086,19 @@ public sealed partial class Simulation
         }
 
         // Cargo: an empty request normally means "hull default" (legacy quick-launch, no hangar
-        // visit) — but WITH mount or equipment overrides it means a deliberately EMPTY hold: overrides
+        // visit) — but WITH mount or equipment overrides or spares it means a deliberately EMPTY hold: overrides
         // only come from the hangar, which always ships its real (possibly zero) hold counts, and
         // silently re-adding the default cargo could push a legal gun swap over PayloadCapacity.
         var cargo =
             wantCargo ? requested
-            : wantMounts || wantEquip ? System.Array.Empty<(uint, byte)>()
+            : wantMounts || wantEquip || withSpares ? System.Array.Empty<(uint, byte)>()
             : fallbackCargo;
 
         // Nothing customized AND no gun tier migrated AND default cargo ⇒ the pure authored spawn
         // (already boot-validated to fit capacity): keep the null fast path so it flies ClassMuzzles
         // with no mount row. Equipment rides along untouched — a research-migrated default still
         // returns its ids (and so a row).
-        if (!wantMounts && !wantCargo && !wantEquip && !migrated)
+        if (!wantMounts && !wantCargo && !wantEquip && !withSpares && !migrated)
             return (null, fallbackCargo, equipIds);
 
         float used = 0f;
@@ -2297,7 +2305,17 @@ public sealed partial class Simulation
             // re-spamming a request it can predict will fail.
             if (TryReserveSpawn(info.team, info.cls) != SpawnDecision.Allowed)
                 continue;
-            SpawnCombatShip(cid, info.team, info.cls, tick, info.cargo, launchSite, info.mounts, info.equipment);
+            SpawnCombatShip(
+                cid,
+                info.team,
+                info.cls,
+                tick,
+                info.cargo,
+                launchSite,
+                info.mounts,
+                info.equipment,
+                info.spares
+            );
         }
     }
 

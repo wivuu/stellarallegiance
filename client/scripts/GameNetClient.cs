@@ -486,7 +486,8 @@ public partial class GameNetClient : Node, INetClientHost
         (uint cargoId, byte count)[]? cargo = null,
         ulong launchBaseId = 0,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        HoldItemRecord[]? spares = null
     )
     {
         cargo ??= Array.Empty<(uint, byte)>();
@@ -499,6 +500,7 @@ public partial class GameNetClient : Node, INetClientHost
             Cargo = new CargoLoadDef[cargo.Length],
             Mounts = new MountOverrideRecord[mounts.Length],
             Equipment = new EquipmentOverrideRecord[equipment.Length],
+            Spares = spares ?? Array.Empty<HoldItemRecord>(),
         };
         for (int i = 0; i < cargo.Length; i++)
             spawn.Cargo[i] = new CargoLoadDef { CargoId = cargo[i].cargoId, Count = cargo[i].count };

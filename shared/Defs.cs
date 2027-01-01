@@ -169,10 +169,7 @@ namespace StellarAllegiance.Shared
         public float RadarSignature;
 
         // Additive radar-signature bias of the HULL alone (Hull.Signature), in RadarSignature units
-        // (default 0 = neutral). The server adds each equipped part's EquipmentDef.Signature per
-        // ship. Server-side fog input only — Protocol.BuildDefs deliberately does NOT write it (the
-        // client never reads signatures; FogEyeballMultiplier precedent).
-        [WireIgnore]
+        // (default 0 = neutral). The server adds each mounted part's own; the hangar shows the sum.
         public float SignatureBias;
 
         public int Cost; // credits to build this hull (Buildable.Price); default 0 = free
@@ -473,9 +470,7 @@ namespace StellarAllegiance.Shared
         public float Mass; // payload units this weapon occupies when mounted (Part.Mass)
         public bool CanDamageBase; // this weapon's shots/warheads apply damage to bases
 
-        // Radar signature it adds to the ship's: a gun while it fires, a rack or dispenser while mounted. SERVER-ONLY
-        // (EquipmentDef.Signature precedent).
-        [WireIgnore]
+        // Radar signature it adds to the ship's: a gun while it fires, a rack or dispenser while mounted.
         public float Signature;
 
         // Behavior dispatch, consumed SERVER-SIDE (Simulation.TryFire) and — now that missiles render
@@ -516,8 +511,8 @@ namespace StellarAllegiance.Shared
         public float MineTriggerRadius; // mine: u proximity radius each armed mine triggers within
 
         // Radar signature of the deployed field (0 authored -> 1.0 at projection). SERVER-ONLY —
-        // BuildDefs skips it (detection is server-authoritative; the client never reads signatures;
-        // FogEyeballMultiplier / ProbeSignature precedent).
+        // BuildDefs skips it (detection is server-authoritative; FogEyeballMultiplier / ProbeSignature
+        // precedent).
         [WireIgnore]
         public float MineSignature; // mine: radar signature of the deployed field (0 authored -> 1.0 at projection)
         public uint CargoId; // dispenser: the cargo item (Chaff/Mine/Probe expendable) this launcher consumes
@@ -771,9 +766,7 @@ namespace StellarAllegiance.Shared
         public float OnRate;
         public float OffRate;
 
-        // Radar signature it adds to the ship's while equipped; an afterburner's goes with how hard it burns. SERVER-
-        // ONLY and last — the client never reads signatures (ShipClassDef.SignatureBias precedent).
-        [WireIgnore]
+        // Radar signature it adds to the ship's while equipped; an afterburner's goes with how hard it burns.
         public float Signature;
     }
 
@@ -1277,8 +1270,7 @@ namespace StellarAllegiance.Shared
         // Radar-signature multiplier applied to a ship the instant it fires (guns or missiles),
         // decaying linearly back to 1x over FireSignatureWindow seconds, which is also how long a gun's own
         // Signature counts after a shot. Defaults at projection: boost 1 (off), window 0.5. Server-side only — deliberately
-        // NOT written to the wire (the client never reads signatures; FogEyeballMultiplier
-        // precedent).
+        // NOT written to the wire (FogEyeballMultiplier precedent).
         public float FireSignatureBoost;
         public float FireSignatureWindow;
 

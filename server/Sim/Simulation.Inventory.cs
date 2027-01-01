@@ -46,6 +46,77 @@ public sealed partial class Simulation
         }
     }
 
+    // ---- Spares -----------------------------------------------------------------------------------
+
+    // What a pilot packs in the hangar: one item a slot, of what the team has and this hull can use, at the tier the team
+    // is at; racks and packs come full. False = not a request our hangar makes (it is logged, and the ship launches as the hull comes).
+    private bool TryResolveSpares(
+        byte team,
+        byte cls,
+        (byte kind, uint itemId, byte count)[]? spares,
+        out List<(byte Kind, uint ItemId, byte Count)>? hold
+    )
+    {
+        hold = null;
+        if (spares is not { Length: > 0 })
+            return true;
+        World.TeamStates.TryGetValue(team, out var ts);
+        if (!ShipDefs.TryGetValue(cls, out var hull) || spares.Length > hull.CargoCapacity)
+        {
+            Log.SpawnTooManySpares(_log, spares.Length, cls);
+            return false;
+        }
+        var packed = new List<(byte Kind, uint ItemId, byte Count)>();
+        foreach (var (kind, asked, count) in spares)
+        {
+            uint itemId = asked;
+            ushort[] needs;
+            byte full = 1;
+            if (kind == ItemKind.Cargo && _cargoDefs.TryGetValue(itemId, out var line))
+            {
+                needs = _dispenserByCargo.TryGetValue(itemId, out var dispenser) ? dispenser.RequiredTechIdx : [];
+                full = Math.Max((byte)1, line.ChargesPerPack);
+            }
+            else if (kind == ItemKind.Equipment && EquipmentDefOf((ushort)Math.Min(itemId, ushort.MaxValue)) is { } part)
+            {
+                needs = part.RequiredTechIdx;
+                itemId = MigrateEquipmentTier(ts, part.EquipmentId);
+            }
+            else if (kind is ItemKind.Gun or ItemKind.Missiles && WeaponDefOrNull(itemId) is { } weapon)
+            {
+                needs = weapon.RequiredTechIdx;
+                itemId = MigrateWeaponTier(ts, itemId);
+                if (kind == ItemKind.Missiles)
+                    full = hull.MagazineOf(WeaponDefs[itemId]);
+            }
+            else
+            {
+                Log.SpawnSpareInvalid(_log, kind, itemId, cls);
+                return false;
+            }
+            if (
+                count != 1
+                || !needs.All(t => OwnsTechIdx(ts, t))
+                || !Inventory.UsableOn(
+                    hull,
+                    kind,
+                    itemId,
+                    WeaponDefOrNull,
+                    EquipmentDefOf,
+                    id => _dispenserByCargo.GetValueOrDefault(id),
+                    id => _cargoDefs.GetValueOrDefault(id)
+                )
+            )
+            {
+                Log.SpawnSpareInvalid(_log, kind, itemId, cls);
+                return false;
+            }
+            packed.Add((kind, itemId, full));
+        }
+        hold = packed;
+        return true;
+    }
+
     // ---- Arming -----------------------------------------------------------------------------------
 
     private uint MountTicks => (uint)MathF.Round(_mech.MountSeconds * TickHz);

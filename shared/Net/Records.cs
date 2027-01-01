@@ -763,4 +763,5 @@ public partial struct WorldConfigWire
     public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance; negative = ripcord is off on this server
     public float RipcordShipEnergyPerCost; // WorldRipcordTuning.ShipEnergyPerCost
     public float StationShieldDown; // WorldStationTuning.ShieldDownFraction: below it a station can be captured
+    public float LoadMassScale; // MechanicsTuning.LoadMassScale
 }

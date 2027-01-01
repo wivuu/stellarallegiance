@@ -469,7 +469,109 @@ string Show(Simulation.ShipSim s) =>
     );
 }
 
-// ---- 7. A server may turn arming off ----
+// ---- 7. Spares from the hangar ----
+{
+    ushort shield = Equip(BootSim(), "Sm Shield 1");
+
+    // A spawn with these spares and no packs, which a refusal would put back.
+    (Simulation Sim, Simulation.ShipSim Ship) Launch((byte, uint, byte)[] spares, byte cls = Fighter)
+    {
+        var sim = BootSim();
+        sim.EnqueueJoin(1, 0, cls, [], 0, null, null, spares);
+        sim.Step();
+        return (sim, sim.Ships.First(x => x.OwnerClientId == 1));
+    }
+
+    var (sim, s) = Launch([(ItemKind.Gun, Gat1, 1), (ItemKind.Missiles, Seeker, 1), (ItemKind.Equipment, shield, 1)]);
+    byte rounds = sim
+        .Content.Ships.First(h => h.ClassId == Fighter)
+        .MagazineOf(sim.Content.Weapons.First(w => w.WeaponId == Seeker));
+    Check(
+        s.Hold is [(ItemKind.Gun, Gat1, 1), (ItemKind.Missiles, Seeker, var n), (ItemKind.Equipment, var part, 1)]
+            && n == rounds
+            && part == shield,
+        "spares are in the hold at launch, and a rack comes full",
+        Show(s)
+    );
+    var (_, bare) = Launch([(ItemKind.Gun, Gat1, 1)]);
+    Check(s.State.Mass > bare.State.Mass, "and they weigh", $"{bare.State.Mass} -> {s.State.Mass}");
+    Swap(sim, MountKind.Barrel, Rack, 1, Seeker);
+    Check(
+        s.MountWeaponIds![Rack] == Seeker && s.MissileAmmo == rounds && s.Hold![1].ItemId == Dumbfire,
+        "a spare rack swaps in",
+        Show(s)
+    );
+
+    byte stockChaff = Spawn(BootSim()).ChaffAmmo;
+    Check(
+        s.ChaffAmmo == 0 && stockChaff > 0,
+        "no packs picked beside them means no packs",
+        $"{s.ChaffAmmo}, the hull's {stockChaff}"
+    );
+
+    // A pack comes whole.
+    (sim, s) = Launch([(ItemKind.Cargo, AmmoCargo, 1), (ItemKind.Cargo, ChaffCargo, 1)]);
+    byte chaff = Math.Max((byte)1, sim.Content.CargoItems.First(c => c.CargoId == ChaffCargo).ChargesPerPack);
+    Check(s.Hold is [(_, AmmoCargo, _), (_, ChaffCargo, var c1)] && c1 == chaff, "so do packs", Show(s));
+
+    foreach (
+        var (what, spares) in new (string, (byte, uint, byte)[])[]
+        {
+            ("more spares than slots", [.. Enumerable.Repeat((ItemKind.Gun, Gat1, (byte)1), 4)]),
+            ("a gun that fits no mount", [(ItemKind.Gun, Mini1, 1)]),
+            ("a rack passed off as a gun", [(ItemKind.Gun, Seeker, 1)]),
+            ("a rack the hull doesn't take", [(ItemKind.Missiles, AntiBase, 1)]),
+            ("a part that doesn't exist", [(ItemKind.Equipment, 9999, 1)]),
+            ("equipment past the end of its ids", [(ItemKind.Equipment, 65536u + shield, 1)]),
+            ("a kind that doesn't exist", [(9, 0, 1)]),
+            ("two in a slot", [(ItemKind.Gun, Gat1, 2)]),
+        }
+    )
+    {
+        var (_, refused) = Launch(spares);
+        Check(
+            refused.Hold is null or [] && refused.ChaffAmmo == stockChaff && refused.Alive,
+            $"{what}: refused, and the hull launches as it comes",
+            $"{what}: {Show(refused)}"
+        );
+    }
+
+    // What the team hasn't researched stays home.
+    {
+        var content = ContentLoader.Load(stockPath, worldPath);
+        var poor = new Simulation(
+            new World(1, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships),
+            content,
+            rngSeed: 1
+        )
+        {
+            PigsEnabled = false,
+            MinersEnabled = false,
+            FogEnabled = false,
+        };
+        poor.StartMatch();
+        uint locked = content
+            .Weapons.First(w =>
+                w.RequiredTechIdx.Any(t => !content.Start.BaseTechs.Contains(content.Techs[t].Id))
+                && w.Kind == WeaponKind.Missile
+                && content.Ships.First(h => h.ClassId == 0).Hardpoints.Any(h => h.Kind == HardpointKind.Weapon && h.Takes(w))
+            )
+            .WeaponId;
+        poor.EnqueueJoin(1, 0, 0, [], 0, null, null, [(ItemKind.Missiles, locked, 1)]);
+        poor.Step();
+        Check(
+            poor.Ships.First(x => x.OwnerClientId == 1).Hold is null or [],
+            "a spare the team hasn't researched: refused",
+            Show(poor.Ships.First(x => x.OwnerClientId == 1))
+        );
+    }
+
+    (sim, s) = Launch([(ItemKind.Gun, Gat1, 1)]);
+    Act(sim, LoadoutActionMessage.ActionDrop, hold: 0, item: Gat1);
+    Check(s.Hold is [] && sim.Salvage.Count == 1, "a spare can be dropped", Show(s));
+}
+
+// ---- 8. A server may turn arming off ----
 {
     var sim = BootSim(mountSeconds: 0f);
     var s = Spawn(sim);

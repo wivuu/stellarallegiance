@@ -123,6 +123,11 @@ public sealed partial class Simulation
         if (MissileMountFor(s) is (_, WeaponDef rack))
             s.MissileAmmo = Math.Max(s.MissileAmmo, MagazineOf(s, rack));
 
+        // The racks in the hold too; what was fired or dropped whole is gone.
+        for (int i = 0; i < (s.Hold?.Count ?? 0); i++)
+            if (s.Hold![i] is { Kind: ItemKind.Missiles } held && WeaponDefOrNull(held.ItemId) is { } spare)
+                s.Hold[i] = held with { Count = Math.Max(held.Count, MagazineOf(s, spare)) };
+
         float capacity = HullDefFor(s).PayloadCapacity;
         foreach (var line in s.LaunchHold ?? DefaultCargoFor(s.Class))
         {

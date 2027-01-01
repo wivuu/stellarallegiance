@@ -121,6 +121,35 @@ public static class Inventory
         }
     }
 
+    // Whether a hull can use an item at all: it goes on some mount, or is a pack for the hull's magazine or tank. What a
+    // pilot may pack as a spare.
+    public static bool UsableOn(
+        ShipClassDef hull,
+        byte kind,
+        uint itemId,
+        Func<uint, WeaponDef?> weapon,
+        Func<ushort, EquipmentDef?> equipment,
+        Func<uint, WeaponDef?> dispenserOfCargo,
+        Func<uint, CargoItemDef?> cargo
+    )
+    {
+        if (kind == ItemKind.Cargo && cargo(itemId) is { } pack)
+            if ((pack.AmmoPerCharge > 0 && hull.MaxAmmo > 0) || (pack.FuelPerCharge > 0f && hull.MaxFuel > 0f))
+                return true;
+        for (int b = 0; BarrelOf(hull, b) is not null; b++)
+            if (FitsOn(MountKind.Barrel, b))
+                return true;
+        for (int slot = 0; slot < EquipmentDef.SlotCount; slot++)
+            if (FitsOn(MountKind.Equipment, slot))
+                return true;
+        for (int bay = 0; bay < MountKind.BayCount; bay++)
+            if (FitsOn(MountKind.Bay, bay))
+                return true;
+        return false;
+
+        bool FitsOn(byte mount, int index) => Fits(hull, mount, index, kind, itemId, weapon, equipment, dispenserOfCargo);
+    }
+
     // The weapon hardpoint a barrel number names: the n-th in declaration order.
     public static HardpointDef? BarrelOf(ShipClassDef hull, int barrel)
     {

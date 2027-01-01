@@ -178,7 +178,7 @@ public partial class SalvageView : Node3D
     // falls back to the team-tinted puff (ProbeView's idiom).
     private static Node3D LoadHull(byte kind, uint itemId, byte team, DefRegistry defs)
     {
-        string? path = ModelPath(kind, itemId, defs);
+        string? path = PartPicture.OfItem(defs, kind, itemId);
         if (!string.IsNullOrEmpty(path) && GlbLoader.Load(path) is { } hull)
         {
             GlbLoader.NormalizeLongestAxis(hull, TargetLength);
@@ -188,14 +188,6 @@ public partial class SalvageView : Node3D
         puff.Scale = Vector3.One * (TargetLength / PuffBaseSize);
         return puff;
     }
-
-    private static string? ModelPath(byte kind, uint itemId, DefRegistry defs) =>
-        kind switch
-        {
-            ItemKind.Cargo => PartPicture.OfCargo(defs, itemId),
-            ItemKind.Equipment => PartPicture.PathOf(defs.GetEquipment((ushort)itemId)?.ModelName),
-            _ => PartPicture.OfWeapon(defs.GetWeapon(itemId)),
-        };
 
     // HUD name, resolved once. A part is just its name; a stack carries its count.
     private static string LabelFor(byte kind, uint itemId, byte count, DefRegistry defs)

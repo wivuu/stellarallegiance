@@ -120,7 +120,7 @@ var sizePins = new (string, int, int)[]
     ("HardpointDef", HardpointDef.Size, 43),
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
-    ("WorldConfigWire", WorldConfigWire.Size, 24),
+    ("WorldConfigWire", WorldConfigWire.Size, 28),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
     ("OrderMessage", OrderMessage.Size, 34),
     ("ResearchMessage", ResearchMessage.Size, 12),
@@ -1191,6 +1191,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
     Check(
         d.World.RipcordMinDistance == content.World.Ripcord.MinDistance
             && d.World.RipcordShipEnergyPerCost == content.World.Ripcord.ShipEnergyPerCost
+            && d.World.LoadMassScale == content.World.Mechanics.LoadMassScale
             && d.Bases.Zip(content.Bases).All(p => p.First.RipcordMult == p.Second.RipcordMult),
         "Defs: the ripcord multipliers and minimum distance survive the round-trip",
         "Defs: ripcord fields"
@@ -1232,6 +1233,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.AcceptMask == c.AcceptMask
                 && a.SuccessorClassId == c.SuccessorClassId
                 && a.DefenseType == c.DefenseType
+                && a.SignatureBias == c.SignatureBias
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
             )
@@ -1241,11 +1243,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             break;
         }
         if (i == content.Ships.Count - 1)
-            Check(
-                true,
-                $"Defs: all {content.Ships.Count} ship defs survive the round-trip ([WireIgnore] SignatureBias dropped)",
-                ""
-            );
+            Check(true, $"Defs: all {content.Ships.Count} ship defs survive the round-trip", "");
     }
     for (int i = 0; i < content.Weapons.Count; i++)
     {
@@ -1274,6 +1272,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.DamageVs.SequenceEqual(c.DamageVs)
                 && a.ProbeRipcordRecharge == 0f
                 && a.DefenseType == WeaponRules.PlainDefense
+                && a.Signature == c.Signature
                 && a.MineSignature == 0f
                 && a.HitPoints == 0f
                 && a.HitRadius == c.HitRadius
@@ -1305,7 +1304,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.ModelName == p.Second.ModelName
             && p.First.AmmoPerCharge == p.Second.AmmoPerCharge
         );
-    // Equipment rides the wire whole except its server-only Signature ([WireIgnore]).
+    // Equipment rides the wire whole.
     var eqp = d
         .Equipment.Zip(content.Equipment)
         .All(p =>
@@ -1330,11 +1329,11 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.MaxCloaking == p.Second.MaxCloaking
             && p.First.OnRate == p.Second.OnRate
             && p.First.OffRate == p.Second.OffRate
-            && p.First.Signature == 0f
+            && p.First.Signature == p.Second.Signature
         );
     Check(
         cg && eqp,
-        $"Defs: cargo items (incl. AmmoPerCharge) and all {content.Equipment.Count} equipment defs survive the round-trip ([WireIgnore] Signature dropped)",
+        $"Defs: cargo items (incl. AmmoPerCharge) and all {content.Equipment.Count} equipment defs survive the round-trip",
         "Defs cargo/equipment"
     );
     var dv = d
@@ -1736,6 +1735,7 @@ Console.WriteLine("---- 5. client->server layouts ----");
         BitConverter.TryWriteBytes(f.AsSpan(o), id);
         o += 2;
     }
+    Array.Resize(ref f, o + 1); // no spares
     var msg = new SpawnMessage
     {
         ShipClass = 3,
@@ -1835,7 +1835,7 @@ Console.WriteLine("---- 5. client->server layouts ----");
         },
     }.ToBytes();
     Check(
-        equipOnly.Length == 10 + 1 + 1 + 1 + EquipmentOverrideRecord.Size
+        equipOnly.Length == 10 + 1 + 1 + 1 + EquipmentOverrideRecord.Size + 1
             && SpawnMessage.TryParse(equipOnly, out var eo)
             && eo.Cargo.Length == 0
             && eo.Mounts.Length == 0
@@ -1849,6 +1849,28 @@ Console.WriteLine("---- 5. client->server layouts ----");
             && mo.Equipment.Length == 0,
         "Spawn: equipment-only and mounts-only frames (empty leading tails) parse exactly",
         "Spawn equipment-only / mounts-only"
+    );
+    var spares = new SpawnMessage
+    {
+        Cargo = [],
+        Mounts = [],
+        Equipment = [],
+        Spares =
+        [
+            new HoldItemRecord
+            {
+                Kind = ItemKind.Missiles,
+                ItemId = 3,
+                Count = 1,
+            },
+        ],
+    }.ToBytes();
+    Check(
+        SpawnMessage.TryParse(spares, out var packed)
+            && packed.Spares is [{ Kind: ItemKind.Missiles, ItemId: 3, Count: 1 }]
+            && noEquip.Spares.Length == 0,
+        "Spawn: spares parse, and a frame without them has none",
+        "Spawn spares"
     );
     var legacySmoke = new byte[] { Protocol.MsgSpawn, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; // SalvageTest's join frame
     Check(
@@ -2854,6 +2876,7 @@ var synthDefs = new DefsMessage
             TrailScale = 1f,
             TrailColor = 0xFF8800FF,
             ChaffResistance = 0.5f,
+            Signature = 4f,
             MineSignature = 9f,
             CargoId = 0,
             ShieldMult = 1f,
@@ -2964,6 +2987,7 @@ var synthDefs = new DefsMessage
         RipcordMinDistance = 1500f,
         RipcordShipEnergyPerCost = 40f,
         StationShieldDown = 0.1f,
+        LoadMassScale = 1.2f,
     },
     Techs = new List<TechDef>
     {
@@ -3094,8 +3118,10 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
     var d = DefsMessage.Parse(synthDefsBytes);
     Check(
         d.Ships[0].CargoCapacity == 255
-            && d.Ships[0].SignatureBias == 0f
+            && d.Ships[0].SignatureBias == 5f
+            && d.Weapons[0].Signature == 4f
             && d.Weapons[0].MineSignature == 0f
+            && d.World.LoadMassScale == 1.2f
             && d.Weapons[0]
                 is { HitPoints: 0f, MineEndurance: 0f, LaunchCount: 1, ProbeAmmo: 0, ProbeTargets: ProbeTargets.None }
             && d.Weapons[0]
@@ -3134,7 +3160,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.CargoItems[1].AmmoPerCharge == 1000
             && d.CargoItems[0].AmmoPerCharge == 0
             && d.Equipment.Count == 3
-            && d.Equipment.All(e => e.Signature == 0f)
+            && d.Equipment.All(e => e.Signature == 9f)
             && d.Equipment[0].SucceededById == 1
             && d.Equipment[0].ObsoletedByTechIdx.SequenceEqual(new ushort[] { 3 })
             && d.Equipment[0].RechargeDelaySec == 1.5f
@@ -3144,7 +3170,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Equipment[2].Slot == EquipmentDef.SlotCloak
             && d.Equipment[2].MaxCloaking == 0.625f
             && d.Equipment[2].Description == "cloak",
-        "Defs (synthetic): pools, allowed/default equipment, per-shot costs, AmmoPerCharge and the equipment catalog survive; equipment Signature dropped",
+        "Defs (synthetic): pools, allowed/default equipment, per-shot costs, AmmoPerCharge and the equipment catalog survive",
         "Defs synthetic equipment fields"
     );
 }
@@ -3292,6 +3318,15 @@ Golden(
         {
             new EquipmentOverrideRecord { Slot = EquipmentDef.SlotCloak, EquipmentId = 16 },
         },
+        Spares =
+        [
+            new HoldItemRecord
+            {
+                Kind = ItemKind.Equipment,
+                ItemId = 7,
+                Count = 1,
+            },
+        ],
     }.ToBytes(),
     hash: false
 );
@@ -3426,11 +3461,11 @@ static class Goldens
             "88776655443322110001000007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
         ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF000000000000000021080706050403020100",
-        ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
+        ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF0102100001030700000001",
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "A6AEB38A97BCD7C9AE1924903D71897E9C0582ED7E02C8852B8D5CEF4128D4AB",
+        ["Defs.sha"] = "106F0F48BE8CB562ED89F746F0CAE86B1E348219A737BA4717C6C533A8AA2F02",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "C876BAC5390996535F243109D81519F94E6943E904E4A2F3676B3F7F7DA7BE3E", // team rows (MsgLobbyState)

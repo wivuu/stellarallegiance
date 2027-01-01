@@ -74,6 +74,9 @@ public partial class DefRegistry : Node, IShipCostSource
     public float RipcordMinDistance => _world.Ripcord.MinDistance;
     public float RipcordShipEnergyPerCost => _world.Ripcord.ShipEnergyPerCost;
 
+    // How heavy what a ship carries is, next to its hull.
+    public float LoadMassScale => _world.Mechanics.LoadMassScale;
+
     // A station whose shield holds less than this fraction can be captured.
     public float StationShieldDown => _world.Stations.ShieldDownFraction;
 

@@ -41,7 +41,7 @@ public sealed partial class InventoryPanel : Control
     private static readonly string[] Hints =
     [
         "Number: swap or load",
-        "Ctrl: gun on or off",
+        "Ctrl and number: gun on or off",
         "Comma: next   Del: drop   R: reload",
     ];
 

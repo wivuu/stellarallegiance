@@ -109,7 +109,7 @@ public partial struct PingMessage
     public bool Away; // no key, mouse or stick for a while
 }
 
-// Request to spawn a hull (honored only while Active). All three tails are optional: a bare frame
+// Request to spawn a hull (honored only while Active). All tails are optional: a bare frame
 // carries the hull default hold, the authored loadout and the hull's default equipment; a malformed
 // tail parses as absent.
 [WireMessage(4)]
@@ -126,6 +126,9 @@ public partial struct SpawnMessage
 
     [WireOptional]
     public EquipmentOverrideRecord[] Equipment; // only OVERRIDDEN equipment slots; absent = the hull default
+
+    [WireOptional]
+    public HoldItemRecord[] Spares; // packed in the hold, one a slot: Count is 1, a rack or a pack comes full
 }
 
 [WireMessage(5)]
