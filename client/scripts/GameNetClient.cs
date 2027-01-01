@@ -640,6 +640,58 @@ public partial class GameNetClient : Node, INetClientHost
     public void AskForMoney(int amount) =>
         _tx.Writer.TryWrite(new PayMessage { Op = PayMessage.OpAsk, Amount = amount }.ToBytes());
 
+    // Ask our side for all we are short for this ship.
+    public void AskForShip(byte classId, int missing) =>
+        _tx.Writer.TryWrite(
+            new PayMessage
+            {
+                Op = PayMessage.OpAskForShip,
+                ClassId = classId,
+                Amount = missing,
+            }.ToBytes()
+        );
+
+    // What we have asked for, while it still stands.
+    public int AskedForShip
+    {
+        get
+        {
+            foreach (var r in Link.MoneyRequests)
+                if (r.Pilot == LocalClientId)
+                    return r.Amount;
+            return 0;
+        }
+    }
+
+    // The teammate who has waited longest for money that we have, leaving out those we muted.
+    public (MoneyRequestMessage Request, string Name)? MoneyWanted
+    {
+        get
+        {
+            foreach (var r in Link.MoneyRequests)
+                if (r.Pilot != LocalClientId && r.Amount <= _world.TeamState.Purse.Balance)
+                    foreach (var p in LobbyPlayers)
+                        if (p.Id == r.Pilot && !ChatMutes.Has(p.Name))
+                            return (r, p.Name);
+            return null;
+        }
+    }
+
+    // Pay it, or leave it to somebody else. Either way it is off our screen.
+    public void AnswerMoneyRequest(in MoneyRequestMessage request, bool pay)
+    {
+        if (pay)
+            _tx.Writer.TryWrite(
+                new PayMessage
+                {
+                    Op = PayMessage.OpPayForShip,
+                    To = request.Pilot,
+                    Amount = request.Amount,
+                }.ToBytes()
+            );
+        Link.EndMoneyRequest(request.Pilot);
+    }
+
     // Hand command to another pilot, or take one off their side: for a commander on their own side, and for the host. The
     // server checks, and answers in the chat when it won't.
     public void MakeCommander(int clientId) =>

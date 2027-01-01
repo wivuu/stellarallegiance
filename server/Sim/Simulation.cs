@@ -251,6 +251,7 @@ public sealed partial class Simulation
     public readonly StepEvents Events = new();
     public readonly AlertWatch Alerts;
     public readonly Wallets Wallets;
+    public readonly MoneyRequests MoneyRequests;
 
     public sealed class ShipSim
     {
@@ -810,6 +811,7 @@ public sealed partial class Simulation
         Content = content;
         Alerts = new AlertWatch(this);
         Wallets = new Wallets(this);
+        MoneyRequests = new MoneyRequests(this);
         _rng = ResolveRng(rngSeed);
 
         static Random ResolveRng(int? seed)
@@ -1460,6 +1462,7 @@ public sealed partial class Simulation
                     _clientRespawn.Remove(cid);
                 }
             }
+            DrainMoneyRequests();
             // Reclaim: a returning client re-presented a held token — rebind that ship (or its
             // current pod) from the old client id to the new connection. ShipIdOf(newCid) then
             // returns it and AfterStep re-issues MsgYouAre next tick, so the client resumes.

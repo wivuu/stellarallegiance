@@ -124,8 +124,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   Reads and writes through `InputBindings`.
 - **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
   `InsetWell`, `LineDivider`.
-- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout` (a figure under its name, and if wanted a line that says
-  what it is made of: the cost of a ship and its load), `TeamBar` (one figure of both sides over a
+- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout` (a figure under its name, and below it what it is
+  made of and, in amber, what is wrong with it: "Ship 400, load 1,000  500 short"), `TeamBar` (one figure of both sides over a
   line shared out between them, with a mark where a side has won), `SidesTable` (a line of figures for each of more than two
   sides; one that is out is dim).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
@@ -198,6 +198,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   (LABELS in GLOSSARY.md); a new mark must follow it.
 - **Yes or no** (`AnswerPrompt`) — at the top left, and under the list of bases in the hangar: the vote on our side, then
   a new order, in amber. Each shows its own two keys (by default Y and N, [ and ]). An accepted order stays there in plain text.
+  A teammate who is short for a ship comes last and uses the order's keys, so it waits until an order is answered.
 - **Quick chat** (`QuickChat`) — a list at the left edge, a digit in front of each line, for who hears it too. It never takes the mouse or the
   flight keys.
 - **Slash commands** (`ChatSuggestions`) — typing `/` lists what this pilot may use at the chat field, under it in flight

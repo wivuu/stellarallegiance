@@ -303,7 +303,8 @@ public sealed class TeamStateStore
 
     // ---- Our own money (MsgWallet) -----------------------------------------------------------
 
-    public readonly record struct Wallet(int Balance, bool Donates, bool MayKeep);
+    // MostOfAMate = the most that one teammate could give us.
+    public readonly record struct Wallet(int Balance, bool Donates, bool MayKeep, int MostOfAMate = 0);
 
     public static readonly Wallet NoWallet = new(0, Donates: true, MayKeep: false);
 
@@ -366,9 +367,9 @@ public sealed class TeamStateStore
             return SpawnGate.Locked;
         if (wrongBase)
             return SpawnGate.WrongBase;
-        return CanPayForShip(team, _costs.LaunchCost(team, cls, this)) ? SpawnGate.Allow : SpawnGate.TooPoor;
+        return Missing(team, _costs.LaunchCost(team, cls, this)) > 0 ? SpawnGate.TooPoor : SpawnGate.Allow;
     }
 
-    // A ship is paid for out of our own wallet first, and the team adds the rest.
-    public bool CanPayForShip(byte team, int cost) => !HasState(team) || Credits(team) + Purse.Balance >= cost;
+    // What we are short for a launch at this price: our own wallet pays first, and the team adds the rest.
+    public int Missing(byte team, int cost) => HasState(team) ? Math.Max(0, cost - Credits(team) - Purse.Balance) : 0;
 }

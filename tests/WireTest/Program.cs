@@ -128,8 +128,9 @@ var sizePins = new (string, int, int)[]
     ("OrderReplyMessage", OrderReplyMessage.Size, 4),
     ("VoteMessage", VoteMessage.Size, 4),
     ("SetWingMessage", SetWingMessage.Size, 6),
-    ("PayMessage", PayMessage.Size, 10),
-    ("WalletMessage", WalletMessage.Size, 7),
+    ("PayMessage", PayMessage.Size, 11),
+    ("WalletMessage", WalletMessage.Size, 11),
+    ("MoneyRequestMessage", MoneyRequestMessage.Size, 10),
     ("ResearchMessage", ResearchMessage.Size, 12),
     ("BuildConstructorMessage", BuildConstructorMessage.Size, 10),
     ("ConstructorCancelMessage", ConstructorCancelMessage.Size, 9),
@@ -247,6 +248,7 @@ var idPairs = new (string, byte, byte)[]
     ("Ballot", BallotMessage.MsgId, 56),
     ("Wallet", WalletMessage.MsgId, 57),
     ("Spoken", SpokenMessage.MsgId, 58),
+    ("MoneyRequest", MoneyRequestMessage.MsgId, 59),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -2845,8 +2847,16 @@ var synthWallet = new WalletMessage
     Balance = 1234,
     Donates = true,
     MayKeep = true,
+    MostOfAMate = 567,
 };
 RoundTrip("Wallet", synthWallet.ToBytes(), b => WalletMessage.Parse(b), v => v.ToBytes());
+var synthMoneyRequest = new MoneyRequestMessage
+{
+    Pilot = 5,
+    ClassId = 2,
+    Amount = 150,
+};
+RoundTrip("MoneyRequest", synthMoneyRequest.ToBytes(), b => MoneyRequestMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -3467,6 +3477,7 @@ Golden("Alert.hex", synthAlert.ToBytes(), hash: false);
 Golden("CallRelay.hex", synthCall.ToBytes(), hash: false);
 Golden("Ballot.hex", synthBallot.ToBytes(), hash: false);
 Golden("Wallet.hex", synthWallet.ToBytes(), hash: false);
+Golden("MoneyRequest.hex", synthMoneyRequest.ToBytes(), hash: false);
 Golden("Spoken.hex", synthSpoken.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
@@ -3591,7 +3602,8 @@ static class Goldens
         ["Alert.hex"] = "3603030000887766554433221101011D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
         ["CallRelay.hex"] = "3703014D00000004005A6FC3AB29000088776655443322110300",
         ["Ballot.hex"] = "3834120104005A6FC3AB1E03020101",
-        ["Wallet.hex"] = "39D20400000101",
+        ["Wallet.hex"] = "39D2040000010137020000",
+        ["MoneyRequest.hex"] = "3B050000000296000000",
         ["Spoken.hex"] = "3A0C03",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",

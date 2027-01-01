@@ -20,16 +20,24 @@ public sealed class Wallets(Simulation sim)
 
     public int BalanceOf(int clientId) => _wallets.GetValueOrDefault(clientId).Balance;
 
+    // The fullest wallet among this pilot's teammates.
+    public int MostOfAMate(int clientId) =>
+        _wallets.TryGetValue(clientId, out var own)
+            ? _wallets.Where(w => w.Key != clientId && w.Value.Team == own.Team).Max(w => (int?)w.Value.Balance) ?? 0
+            : 0;
+
     // A pilot picks a side, or leaves the one they were on (Wire.NoTeam). What they had stays with the old side.
     public void Join(int clientId, byte team)
     {
         if (_wallets.TryGetValue(clientId, out var old) && old.Team == team)
             return;
         if (_wallets.Remove(clientId))
+        {
             ToPool(old.Team, old.Balance);
+            Changed(clientId, old.Team);
+        }
         if (team != Wire.NoTeam)
-            _wallets[clientId] = new Wallet(team, 0, Start.AutoDonate);
-        Changed(clientId);
+            Set(clientId, new Wallet(team, 0, Start.AutoDonate));
     }
 
     // The same pilot, back on a new connection.
@@ -37,8 +45,7 @@ public sealed class Wallets(Simulation sim)
     {
         if (!_wallets.Remove(from, out var w))
             return;
-        _wallets[to] = w;
-        Changed(to);
+        Set(to, w);
     }
 
     // A new match: nobody has anything.
@@ -116,10 +123,17 @@ public sealed class Wallets(Simulation sim)
     private void Set(int clientId, Wallet w)
     {
         _wallets[clientId] = w;
-        Changed(clientId);
+        Changed(clientId, w.Team);
     }
 
-    private void Changed(int clientId) => sim.Events.WalletsChanged.Add(clientId);
+    // The teammates are told too: each knows the most that one of the others could give (MostOfAMate).
+    private void Changed(int clientId, byte team)
+    {
+        sim.Events.WalletsChanged.Add(clientId);
+        foreach (var (id, w) in _wallets)
+            if (w.Team == team)
+                sim.Events.WalletsChanged.Add(id);
+    }
 
     private void ToPool(byte team, int amount)
     {

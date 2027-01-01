@@ -145,7 +145,7 @@ public partial class ShipLoadout
                 continue;
             tile.Number = ++number <= 9 ? number : 0;
             // By the price on the tile, which is the hull's alone.
-            tile.TooDear = _defs.TryGetShipDef(classId, out var def) && !_world.TeamState.CanPayForShip(team, def.Cost);
+            tile.TooDear = _defs.TryGetShipDef(classId, out var def) && _world.TeamState.Missing(team, def.Cost) > 0;
         }
 
         // The picked hull can go under us: another base was picked, a better model was researched, or the last ship of an

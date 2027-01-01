@@ -250,10 +250,10 @@ public partial class Hud : CanvasLayer
         _chat = new Chat { Name = "Chat" };
         AddChild(_chat);
         _chat.Init(_cm, _world);
-        // The order we were given and the vote on our side, over the hangar too.
+        // The order we were given, the vote on our side and a teammate who needs money, over the hangar too.
         _prompt = new AnswerPrompt { Name = "AnswerPrompt" };
         AddChild(_prompt);
-        _prompt.Init(_net, markers);
+        _prompt.Init(_net, markers, _defs);
         _quickChat = new QuickChat { Name = "QuickChat" };
         AddChild(_quickChat);
         _quickChat.Init(_world, _net);

@@ -68,6 +68,7 @@ public partial class ShipLoadout : Control
     private readonly StatReadout _payloadReadout = new();
     private readonly StatReadout _fromReadout = new();
     private FlatButton _launch = null!;
+    private FlatButton _ask = null!;
     private FlatButton _reset = null!;
     private FlatButton _back = null!;
     private Label _launchHint = null!;
@@ -295,12 +296,8 @@ public partial class ShipLoadout : Control
         bar.AddThemeConstantOverride("margin_left", ScreenEdge);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 34);
-        // The line under the cost stands in the margin below, so that the room above it stays nearly as tall.
-        var sunk = new MarginContainer();
-        sunk.AddThemeConstantOverride("margin_bottom", -10);
-        sunk.AddChild(row);
-        _launchRow = sunk;
-        bar.AddChild(sunk);
+        _launchRow = row;
+        bar.AddChild(row);
         bar.AddChild(BuildCrewLaunchRow()); // in its place for a gunner
 
         _fromReadout.Set("—", "From");
@@ -320,10 +317,11 @@ public partial class ShipLoadout : Control
         _reset = UiKit.MakeButton("Factory loadout", OnReset);
         _back = UiKit.MakeButton("Back to the ship", Close);
         _back.Keys = "Esc";
+        _ask = UiKit.MakeButton("", OnAsk);
         _launch = UiKit.MakeButton("Launch", OnLaunch, ButtonVariant.Primary);
         _launch.CustomMinimumSize = new Vector2(190, 52);
         _launch.TextSize = DesignTokens.TitleSize;
-        foreach (FlatButton b in new[] { _reset, _back, _launch })
+        foreach (FlatButton b in new[] { _reset, _back, _ask, _launch })
         {
             b.FocusMode = FocusModeEnum.None;
             buttons.AddChild(b);
@@ -353,6 +351,17 @@ public partial class ShipLoadout : Control
             return;
         _launchPending = true;
         _ship.RequestSpawn((ShipClass)classId);
+    }
+
+    // What a launch with this ship costs the pilot and the team: the hull, and the missiles and probes aboard with a price.
+    private int LaunchCost(byte classId) => _defs.LaunchCost(Team, classId, _world.TeamState);
+
+    private int Missing(byte classId) => _world.TeamState.Missing(Team, LaunchCost(classId));
+
+    private void OnAsk()
+    {
+        if (_classId is byte classId && Missing(classId) is > 0 and var missing)
+            _net.AskForShip(classId, missing);
     }
 
     private void Close() => QueueFree();
@@ -523,9 +532,6 @@ public partial class ShipLoadout : Control
         return sig;
     }
 
-    // The ship and the missiles and probes aboard that have a price.
-    private int LaunchCost(byte classId) => _defs.LaunchCost(Team, classId, _world.TeamState);
-
     private void RefreshLaunchGate(byte team)
     {
         if (_crewMode)
@@ -545,15 +551,23 @@ public partial class ShipLoadout : Control
         bool wrongBase = haveBase && !_defs.HullMayLaunchFrom(classId, selBaseType);
         bool noBay = haveBase && !_defs.BaseLaunchCapable(selBaseType);
         var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
-        _launch.Disabled = overCap || flying || _launchPending || noBay || gate != TeamStateStore.SpawnGate.Allow;
+        int missing = Missing(classId);
+        _launch.Disabled =
+            overCap || flying || _launchPending || noBay || missing > 0 || gate != TeamStateStore.SpawnGate.Allow;
         _launch.Text =
             _launchPending ? "Launching…"
             : gate == TeamStateStore.SpawnGate.Locked ? "Locked"
             : gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId)
             : noBay ? "No launch bay"
             : overCap ? "Over capacity"
+            : missing > 0 ? $"{Investments.Credits(missing)} credits short"
             : "Launch";
         _launch.Visible = !flying;
+        _costReadout.Warn(missing > 0 ? $"{Investments.Credits(missing)} short" : "");
+        int asked = _net.AskedForShip;
+        _ask.Visible = !flying && missing > 0 && (asked > 0 || _world.TeamState.Purse.MostOfAMate >= missing);
+        _ask.Disabled = asked > 0;
+        _ask.Text = asked > 0 ? $"Asked for {Investments.Credits(asked)}" : $"Ask for {Investments.Credits(missing)}";
         _back.Visible = !OpenedForSpawn;
         _launchHint.Visible = hint != null;
         if (hint != null)
