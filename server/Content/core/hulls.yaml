@@ -1551,8 +1551,10 @@ hulls:
     scanner-range: 3600
     radar-signature: 2.5
     price: 750
-    payload-capacity: 14 # skycap 1 + counter 1 + mine 4 + ammo 1 = 7 -> 7 free
+    payload-capacity: 14 # skycap 1 + seeker rack 4 + counter 1 + mine 4 + ammo 1 = 11 -> 3 free
     cargo-capacity: 5
+    magazine-capacity: 60
+    spare-racks: 3
     ripcord-multiplier: 2.0
     ripcord-cost: 100   # IGC 4000
     abilities: [is-carrier, is-light-ripcord-target]
@@ -1563,6 +1565,8 @@ hulls:
     accepts: [skycap, hvy-counter, prox-mine, mine-pack, probe]   # IGC gun mask 0x8000, dispenser mask 0xc01
     hardpoints:
       - { kind: weapon, index: 0, weapon-id: 80 }   # under the bow (IGC 0x8000: no AutoCan)
+      # The mesh has no HP_Weapon_1: the rack is placed beside the bow gun, just under it, ahead of the hull and well below the flight bay.
+      - { kind: weapon, index: 1, weapon-id: 3, accepts: [mrm-rack, hunter-rack, killer-rack], off-x: 3.5, off-y: -6, off-z: 46, dir-z: 1 }   # port rack (MRM Seeker 1; IGC 0x103)
       - { kind: turret, index: 0, weapon-id: 80, accepts: [autocan, skycap], slew-deg: 110, turret-size: 0.47 }   # crew station T1, roof
       # The mesh's one HP_Thruster_0 sits between the engines: moved into the port nozzle, with a second to starboard.
       - { kind: thruster, index: 0, off-x: 11.9, off-y: -4.6, off-z: -50.75, dir-z: -1 }
