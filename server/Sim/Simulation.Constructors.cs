@@ -1,4 +1,5 @@
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 namespace SimServer.Sim;
 
@@ -579,6 +580,11 @@ public sealed partial class Simulation
         _pendingRockRemovals.Clear();
         _rockDamage.Clear();
     }
+
+    // The base type this ship is on its way to build, or AlertMessage.NoBase.
+    public byte BuildsBaseType(ShipSim ship) =>
+        _constructors.Find(c => ReferenceEquals(c.Ship, ship) && c.Product == BuildProduct.Base)?.BuildStationTypeId
+        ?? AlertMessage.NoBase;
 
     private void KillConstructor(ShipSim s, uint tick)
     {

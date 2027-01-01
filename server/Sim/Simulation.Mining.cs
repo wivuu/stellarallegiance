@@ -330,6 +330,7 @@ public sealed partial class Simulation
                 Events.MinerNotices.Add(
                     (s.Team, $"Miner destroyed ({MinerCount(s.Team) - 1}/{_mining.MaxMinersPerTeam} left).")
                 );
+                Alerts.MinerLost(s);
                 _miners.RemoveAt(i);
                 Events.TeamStateChanged = true; // restream the miner-count tail so the card ticks down
                 break;

@@ -58,6 +58,7 @@ public partial class Hud : CanvasLayer
 
     // Ammo/energy dry-fire + pack-load-start (equipment PR), and the own-ship cloak toggle edge.
     private readonly ResourceCues _resourceCues = new();
+    private bool _ammoOutHeld;
     private bool _cloakEngagedHeld;
 
     // The design-system gallery overlay (F9), instantiated on demand.
@@ -196,7 +197,7 @@ public partial class Hud : CanvasLayer
         zoom.Init(_world);
 
         AddChild(_alerts);
-        _alerts.Init(_world, _net);
+        _alerts.Init(_world, _net, _defs);
 
         // One small line in the top left corner: the framerate, always, and in flight the connection beside it.
         var corner = _corner = new HBoxContainer
@@ -835,6 +836,7 @@ public partial class Hud : CanvasLayer
         if (fuelLoading && !_fuelLoadingHeld && _emptyClickCd <= 0)
         {
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ReloadStart);
+            Voice.Ship("fuel_reload");
             _emptyClickCd = 0.5;
         }
         _fuelLoadingHeld = fuelLoading;
@@ -855,13 +857,25 @@ public partial class Hud : CanvasLayer
             _emptyClickCd = 0.5;
         }
 
+        // Said once per pull of the trigger, where the click above repeats.
+        bool ammoOut = (resCue & ResourceCues.Cue.DryFireAmmo) != 0;
+        if (ammoOut && !_ammoOutHeld)
+            Voice.Ship("ammo_empty");
+        _ammoOutHeld = ammoOut;
+        if ((resCue & ResourceCues.Cue.PackLoadStart) != 0)
+            Voice.Ship("ammo_reload");
+
         // Own-ship cloak edges: the latch flip (ShipController.TickCloak), not the eased level a
         // remote viewer sees — the pilot pressed the key, so the cue is immediate and binary. A
         // remote ship's cloak edges are RemoteShip's own concern (the level leaving/reaching 0),
         // since nothing streams a latch bit for a hull that isn't ours to fly.
         bool cloakEngaged = flying && ship!.CloakEngaged;
         if (cloakEngaged != _cloakEngagedHeld)
+        {
             SfxManager.Instance?.PlayCockpit(cloakEngaged ? SfxManager.SfxId.CloakOn : SfxManager.SfxId.CloakOff);
+            if (flying)
+                Voice.Ship(cloakEngaged ? "cloak_on" : "cloak_off");
+        }
         _cloakEngagedHeld = cloakEngaged;
 
         // How the connection is doing, in flight (not over the F3 map, which is no place for it).

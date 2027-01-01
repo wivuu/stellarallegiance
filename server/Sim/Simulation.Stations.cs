@@ -88,7 +88,7 @@ public sealed partial class Simulation
         World.BaseShield[baseIndex] = 0f;
         // Score the killing blow BEFORE the match can end: ScoreBaseKill guards on Phase == PhaseActive.
         ScoreBaseKill(baseIndex, attackerTeam, tick);
-        Alerts.BaseLost(World.Bases[baseIndex], captured: false);
+        Alerts.BaseLost(World.Bases[baseIndex], captured: false, attackerTeam);
         SettleMatch(baseIndex, World.Bases[baseIndex].Team, tick);
     }
 
@@ -195,7 +195,7 @@ public sealed partial class Simulation
         foreach (byte team in World.TeamStates.Keys)
             RestreamBase(team, site.Id);
         Events.BasesCaptured.Add((site.Id, loser, taker, by.OwnerClientId));
-        Alerts.BaseLost(site, captured: true);
+        Alerts.BaseLost(site, captured: true, taker);
         ScoreBaseCapture(by);
         SettleMatch(baseIndex, loser, tick);
     }

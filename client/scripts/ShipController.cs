@@ -120,9 +120,15 @@ public partial class ShipController : Node
         if (jumped)
             RipcordToast = "";
         else if (left == 0 && RipcordLeft > 0)
-            ShowRipcordToast("Ripcord aborted");
+            AbortedRipcord();
         RipcordLeft = left;
         return left > 0;
+    }
+
+    private static void AbortedRipcord()
+    {
+        ShowRipcordToast("Ripcord aborted");
+        Voice.Ship("ripcord_aborted");
     }
 
     private static void ResetRipcord()
@@ -197,6 +203,7 @@ public partial class ShipController : Node
         if (!HullCanRipcord(pc))
         {
             ShowRipcordToast("This ship can't ripcord");
+            Voice.Ship("ripcord_denied");
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
         }
         else if (Released() && BreaksRipcord(_input))
@@ -220,7 +227,7 @@ public partial class ShipController : Node
         _net?.SendRipcord(RipcordMessage.ModeCancel, 0);
         RipcordLeft = 0;
         _ripcordCancelUntil = Time.GetTicksMsec() + RipcordCancelGraceMs;
-        ShowRipcordToast("Ripcord aborted");
+        AbortedRipcord();
         pc.SetAutopilot(false); // the controls are the pilot's again now, not a round trip from now
     }
 

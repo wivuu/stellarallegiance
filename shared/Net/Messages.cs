@@ -887,7 +887,14 @@ public partial struct AlertMessage
     public ushort Sector;
     public byte TargetKind; // PilotOrderMessage.KindShip or KindBase, or KindClear = nothing to point at
     public ulong TargetId;
+
+    // For the spoken line: the base type this is about (a constructor's is the base it builds), or NoBase. A threat's is
+    // its AlertThreat.
+    public byte About;
+    public bool Captured; // a base lost: taken, not destroyed
     public string Text;
+
+    public const byte NoBase = byte.MaxValue;
 }
 
 // Somebody's quick call. Names its target only to pilots on the caller's own side. Reliable.

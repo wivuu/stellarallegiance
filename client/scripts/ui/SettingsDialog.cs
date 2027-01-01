@@ -314,7 +314,12 @@ public sealed partial class SettingsDialog : Control
                 foreach (string bus in UserPrefs.AudioBuses)
                     Add(
                         new RangeRow(
-                            bus == "SFX" ? "Effects" : bus,
+                            bus switch
+                            {
+                                "SFX" => "Effects",
+                                "Voice" => "Voices",
+                                _ => bus,
+                            },
                             AudioNote(bus),
                             (0f, 1f, 0.01f),
                             () => UserPrefs.GetBusVolume(bus),
@@ -758,6 +763,7 @@ public sealed partial class SettingsDialog : Control
             "SFX" => "Guns, hits and explosions",
             "Ambient" => "Space and hangar",
             "UI" => "Clicks, warnings and chat",
+            "Voice" => "Ship's computer and quick chat",
             _ => "",
         };
 

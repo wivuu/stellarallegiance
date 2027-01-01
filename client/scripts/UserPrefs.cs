@@ -39,7 +39,7 @@ public static class UserPrefs
 
     // The audio buses the settings sliders drive, mirroring the buses SfxManager/EngineGlow use.
     // Each stores a 0..1 linear volume (1 = full); applied as dB to the matching Godot bus.
-    public static readonly string[] AudioBuses = { "Master", "SFX", "Engines", "Ambient", "UI" };
+    public static readonly string[] AudioBuses = { "Master", "SFX", "Engines", "Ambient", "UI", "Voice" };
 
     // Defaults the settings dialog's RESTORE DEFAULTS lands on.
     public const float DefaultMouseSensMultiplier = 1f;

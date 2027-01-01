@@ -2803,6 +2803,8 @@ var synthAlert = new AlertMessage
     Sector = 3,
     TargetKind = PilotOrderMessage.KindShip,
     TargetId = 0x1122334455667788,
+    About = (byte)AlertThreat.Bomber,
+    Captured = true,
     Text = "Enemy Bomber spotted in Rust.",
 };
 RoundTrip("Alert", synthAlert.ToBytes(), b => AlertMessage.Parse(b), v => v.ToBytes());
@@ -3571,7 +3573,7 @@ static class Goldens
         ["GateBlast.hex"] = "280300900118FCA00F84030F",
         ["MatchDecided.hex"] = "298877665544332211010101",
         ["Kill.hex"] = "35443322110102FFFFFFFF0003",
-        ["Alert.hex"] = "360303000088776655443322111D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
+        ["Alert.hex"] = "3603030000887766554433221101011D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
         ["CallRelay.hex"] = "3703014D00000004005A6FC3AB29000088776655443322110300",
         ["Ballot.hex"] = "3834120104005A6FC3AB1E03020101",
         ["Wallet.hex"] = "39D20400000101",

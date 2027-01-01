@@ -75,6 +75,7 @@
     <Project Path="tests/TeamBoostTest/TeamBoostTest.csproj" />
     <Project Path="tests/TeamStateStoreTest/TeamStateStoreTest.csproj" />
     <Project Path="tests/TestKit/TestKit.csproj" />
+    <Project Path="tests/VoiceTest/VoiceTest.csproj" />
     <Project Path="tests/WireTest/WireTest.csproj" />
   </Folder>
   <Folder Name="/tools/" />

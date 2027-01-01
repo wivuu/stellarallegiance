@@ -11,19 +11,9 @@ public sealed class AlertWatch(Simulation sim)
     // An attack, or a threat, has to be gone this long before it is news again.
     public const uint QuietTicks = 30 * Simulation.TickHz;
 
-    // Worst last. Allegiance's order.
-    private enum Threat : byte
-    {
-        None,
-        Bomber,
-        Carrier,
-        Capital,
-        Transport,
-    }
-
     private readonly Dictionary<ulong, uint> _shipHit = new(); // when each was last hit
     private readonly Dictionary<ulong, uint> _baseHit = new();
-    private readonly Dictionary<(byte Team, uint Sector), (Threat Level, uint Seen)> _threats = new();
+    private readonly Dictionary<(byte Team, uint Sector), (AlertThreat Level, uint Seen)> _threats = new();
     private Dictionary<ulong, uint> _sectorThen = new(); // where each threat was at the last sweep
     private readonly Dictionary<byte, HashSet<uint>> _secured = new(); // the sectors each side holds alone
 
@@ -47,10 +37,16 @@ public sealed class AlertWatch(Simulation sim)
             return;
         Say(
             ship.Team,
-            ship.IsMiner ? AlertKind.MinerAttacked : AlertKind.ConstructorAttacked,
+            ship.Kind switch
+            {
+                ShipKind.Miner => AlertKind.MinerAttacked,
+                ShipKind.Carrier => AlertKind.CarrierAttacked,
+                _ => AlertKind.ConstructorAttacked,
+            },
             ship.SectorId,
             $"Our {sim.ClassNameOf(ship.Class)} is under attack in {SectorName(ship.SectorId)}.",
-            ship: ship.ShipId
+            ship: ship.ShipId,
+            about: sim.BuildsBaseType(ship)
         );
     }
 
@@ -62,15 +58,18 @@ public sealed class AlertWatch(Simulation sim)
                 AlertKind.BaseAttacked,
                 site.SectorId,
                 $"Our {sim.BaseTypeName(site.BaseTypeId)} is under attack in {SectorName(site.SectorId)}.",
-                station: site.Id
+                station: site.Id,
+                about: site.BaseTypeId
             );
     }
 
-    // `site` as it was: destroyed, or in somebody else's hands now.
-    public void BaseLost(World.BaseSite site, bool captured)
+    // `site` as it was: destroyed by side `by`, or in its hands now.
+    public void BaseLost(World.BaseSite site, bool captured, byte by)
     {
         _baseHit.Remove(site.Id);
-        string what = $"our {sim.BaseTypeName(site.BaseTypeId)} was {(captured ? "captured" : "destroyed")}";
+        string name = sim.BaseTypeName(site.BaseTypeId),
+            fate = captured ? "captured" : "destroyed",
+            what = $"our {name} was {fate}";
         bool sectorGone = !HasBaseIn(site.Team, site.SectorId);
         Say(
             site.Team,
@@ -79,16 +78,45 @@ public sealed class AlertWatch(Simulation sim)
             sectorGone
                 ? $"{SectorName(site.SectorId)} is lost: {what}."
                 : $"{char.ToUpperInvariant(what[0])}{what[1..]} in {SectorName(site.SectorId)}.",
-            station: site.Id
+            station: site.Id,
+            about: site.BaseTypeId,
+            captured: captured
         );
+        if (by != site.Team && sim.World.TeamStates.ContainsKey(by))
+            Say(
+                by,
+                AlertKind.EnemyBaseLost,
+                site.SectorId,
+                $"Enemy {name} {fate} in {SectorName(site.SectorId)}.",
+                station: site.Id,
+                chat: !captured, // everybody's chat has that one
+                about: site.BaseTypeId,
+                captured: captured
+            );
     }
 
-    // The chat already has a line for these two.
+    // The chat already has a line for the rest of these.
     public void ResearchDone(byte team, string name, uint sector, ulong station) =>
         Say(team, AlertKind.ResearchDone, sector, $"Research complete: {name}", station: station, chat: false);
 
     public void ConstructorLost(Simulation.ShipSim ship, string name) =>
-        Say(ship.Team, AlertKind.ConstructorLost, ship.SectorId, $"{name} lost in {SectorName(ship.SectorId)}", chat: false);
+        Say(
+            ship.Team,
+            ship.Kind == ShipKind.Carrier ? AlertKind.CarrierLost : AlertKind.ConstructorLost,
+            ship.SectorId,
+            $"{name} lost in {SectorName(ship.SectorId)}",
+            chat: false,
+            about: sim.BuildsBaseType(ship)
+        );
+
+    public void MinerLost(Simulation.ShipSim ship) =>
+        Say(
+            ship.Team,
+            AlertKind.MinerLost,
+            ship.SectorId,
+            $"{sim.ClassNameOf(ship.Class)} lost in {SectorName(ship.SectorId)}",
+            chat: false
+        );
 
     // ---- what it sees for itself, after each radar sweep ----
 
@@ -101,15 +129,15 @@ public sealed class AlertWatch(Simulation sim)
             WatchRadar(team, tick);
             WatchSectors(team);
         }
-        _sectorThen = sim.Ships.Where(s => ThreatOf(s) > Threat.None).ToDictionary(s => s.ShipId, s => s.SectorId);
+        _sectorThen = sim.Ships.Where(s => ThreatOf(s) > AlertThreat.None).ToDictionary(s => s.ShipId, s => s.SectorId);
     }
 
     private void WatchRadar(byte team, uint tick)
     {
-        Dictionary<uint, (Threat Level, Simulation.ShipSim Ship)>? seen = null;
+        Dictionary<uint, (AlertThreat Level, Simulation.ShipSim Ship)>? seen = null;
         foreach (var ship in sim.Ships)
         {
-            if (!ship.Alive || ship.Team == team || ThreatOf(ship) is not (> Threat.None and var level))
+            if (!ship.Alive || ship.Team == team || ThreatOf(ship) is not (> AlertThreat.None and var level))
                 continue;
             if (!sim.TeamRadarSees(team, ship.ShipId))
                 continue;
@@ -126,7 +154,7 @@ public sealed class AlertWatch(Simulation sim)
         {
             var known = _threats.GetValueOrDefault((team, sector));
             if (tick - known.Seen >= QuietTicks)
-                known.Level = Threat.None;
+                known.Level = AlertThreat.None;
             _threats[(team, sector)] = (level > known.Level ? level : known.Level, tick);
             if (level > known.Level)
                 Say(
@@ -134,21 +162,22 @@ public sealed class AlertWatch(Simulation sim)
                     AlertKind.ThreatSpotted,
                     sector,
                     $"Enemy {sim.ClassNameOf(ship.Class)} spotted in {SectorName(sector)}.",
-                    ship: ship.ShipId
+                    ship: ship.ShipId,
+                    about: (byte)level
                 );
         }
     }
 
-    private Threat ThreatOf(Simulation.ShipSim ship)
+    private AlertThreat ThreatOf(Simulation.ShipSim ship)
     {
         if (ship.Kind is not (ShipKind.Combat or ShipKind.Carrier))
-            return Threat.None;
+            return AlertThreat.None;
         byte roles = sim.RolesOf(ship);
-        return (roles & HullRoles.Capture) != 0 ? Threat.Transport
-            : (roles & HullRoles.Carrier) != 0 ? Threat.Carrier
-            : (roles & HullRoles.Fighter) == 0 ? Threat.Capital
-            : (roles & HullRoles.ThreatToStation) != 0 ? Threat.Bomber
-            : Threat.None;
+        return (roles & HullRoles.Capture) != 0 ? AlertThreat.Transport
+            : (roles & HullRoles.Carrier) != 0 ? AlertThreat.Carrier
+            : (roles & HullRoles.Fighter) == 0 ? AlertThreat.Capital
+            : (roles & HullRoles.ThreatToStation) != 0 ? AlertThreat.Bomber
+            : AlertThreat.None;
     }
 
     // Losing a sector is told as its last base goes (BaseLost).
@@ -183,7 +212,17 @@ public sealed class AlertWatch(Simulation sim)
         return news;
     }
 
-    private void Say(byte team, byte kind, uint sector, string text, ulong ship = 0, ulong station = 0, bool chat = true) =>
+    private void Say(
+        byte team,
+        byte kind,
+        uint sector,
+        string text,
+        ulong ship = 0,
+        ulong station = 0,
+        bool chat = true,
+        byte about = AlertMessage.NoBase,
+        bool captured = false
+    ) =>
         sim.Events.Alerts.Add(
             (
                 team,
@@ -196,6 +235,8 @@ public sealed class AlertWatch(Simulation sim)
                         : station != 0 ? PilotOrderMessage.KindBase
                         : PilotOrderMessage.KindClear,
                     TargetId = ship != 0 ? ship : station,
+                    About = about,
+                    Captured = captured,
                     Text = text,
                 },
                 chat

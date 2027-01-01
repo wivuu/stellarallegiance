@@ -8,7 +8,7 @@ using Godot;
 // Central audio service for the client. Built procedurally in C# like the rest of
 // the world (Sun, EngineGlow, ExplosionEffect) — no scene asset to keep in sync.
 //
-// Four playback paths:
+// Five playback paths:
 //   - PlayAt(id, worldPos)  -> pooled AudioStreamPlayer3D on the "SFX" bus, for
 //     one-shot positional events (weapon fire, impact, explosion).
 //   - PlayCockpit(id)       -> pooled AudioStreamPlayer on the "SFX" bus, for our OWN
@@ -16,6 +16,7 @@ using Godot;
 //     stable point to hang a 3D player on — the ship docks, teleports, or IS the listener.
 //   - PlayUi(id)            -> pooled AudioStreamPlayer on the "UI" bus, for
 //     non-positional interface sounds (clicks, chime, menu blips) and cockpit alerts.
+//   - Voice                 -> the spoken lines, queued, on the "Voice" bus.
 //   - the ambient bed       -> one looping AudioStreamPlayer on the "Ambient" bus.
 // Per-ship engine/booster loops live on EngineGlow (so they follow the ship);
 // EngineGlow pulls those streams from GetStream().
@@ -125,8 +126,8 @@ public partial class SfxManager : Node
         { SfxId.RipcordJump, "ship_ripcord_jump.ogg" }, // ripcord, at both ends
         { SfxId.ShieldDown, "ship_shield_down.ogg" }, // noshld = fastShieldDeactivate
         { SfxId.ShieldUp, "ship_shield_up.ogg" }, // shieldup = fastShieldActivate
-        // Allegiance voiced the hull alarm (vo_sal_hullcritical = hullLowSound); until voice lines
-        // are in, it borrows the critical-message tone (criticalmessage = newCriticalMsgSound).
+        // Allegiance only voiced the hull alarm. We do too (Voice), after its critical-message tone
+        // (criticalmessage = newCriticalMsgSound), which is heard with the voices off as well.
         { SfxId.HullCritical, "cockpit_hull_critical.ogg" },
         { SfxId.OutOfBounds, "cockpit_out_of_bounds.ogg" }, // boundsalert = outOfBoundsLoopSound
         { SfxId.TargetCycle, "cockpit_target_cycle.ogg" }, // newtargetneutral = newTargetSound
@@ -136,12 +137,12 @@ public partial class SfxManager : Node
         // No Allegiance match-start cue exists; this is its countdownStartingSound (countdownstart).
         { SfxId.MatchStart, "ui_match_start.ogg" },
         // Cloak engage/disengage (equipment PR): pick-assets/sound-effects/cloakon.ogg / cloakoff.ogg
-        // (Allegiance's vo_sal_cloakengage / vo_sal_cloakdisengage pair without the voice line).
+        // (Voice says the vo_sal_cloakengage / vo_sal_cloakdisengage pair to go with them).
         { SfxId.CloakOn, "ship_cloak_on.ogg" },
         { SfxId.CloakOff, "ship_cloak_off.ogg" },
-        // Ammo-gate dry-fire (equipment PR): outofammo.ogg (Allegiance's vo_sal_noammo without the line).
+        // Ammo-gate dry-fire (equipment PR): outofammo.ogg (Voice says vo_sal_noammo).
         { SfxId.OutOfAmmo, "cockpit_ammo_empty.ogg" },
-        // The team (issue #143), without Allegiance's voice lines so far (#105).
+        // The team (issue #143). Voice says what happened.
         { SfxId.Alert, "cockpit_alert.ogg" }, // noncriticalmessage = newNonCriticalMsgSound
         { SfxId.OrderReceived, "chat_receive_order.ogg" }, // receivedobjective = newCommandMsgSound
         { SfxId.WhisperReceived, "chat_receive_whisper.ogg" }, // receivepersonalchat = newPersonalMsgSound
@@ -249,6 +250,8 @@ public partial class SfxManager : Node
             AddChild(p);
             _poolCockpit.Add(p);
         }
+
+        AddChild(new Voice { Name = "Voice" });
 
         // The ambient bed is created here but does NOT start at boot — the hum is a
         // hangar-only atmosphere, gated by StartAmbient/StopAmbient (see ShipLoadout's

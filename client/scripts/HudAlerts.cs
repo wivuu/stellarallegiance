@@ -7,7 +7,8 @@ using StellarAllegiance.Ui;
 
 // What the flight HUD says in words, each kind in its own place (HudLayout): warnings stacked over the gauge ring, a
 // ripcord's countdown under the crosshair, and one short note under the ring, which also carries the news of our side. Also sounds
-// the missile and out-of-bounds alarms, which belong to the same states. Drawn over the zoom scope, so a warning is
+// the missile and out-of-bounds alarms, which belong to the same states, and has the ship's computer say what it can
+// (Voice). Drawn over the zoom scope, so a warning is
 // seen there too.
 public partial class HudAlerts : Control
 {
@@ -19,6 +20,7 @@ public partial class HudAlerts : Control
 
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
+    private DefRegistry _defs = null!;
     private SalvageRenderer? _salvage; // the one subscribed to; the world may be rebuilt since
 
     // The short note. The latest one counts.
@@ -33,6 +35,13 @@ public partial class HudAlerts : Control
         _boundsAlarm; // seconds until each may sound again; 0 = at once
     private bool _landed;
     private bool _autopilot;
+    private bool _outside;
+    private bool _noFuel;
+    private readonly EnergyCue _energy = new();
+    private readonly LoadCue _missiles = new(),
+        _chaff = new(),
+        _mines = new(),
+        _probes = new();
 
     // The nearest missile homing on us, for the marker arrow.
     public Vector3? Inbound { get; private set; }
@@ -46,10 +55,11 @@ public partial class HudAlerts : Control
 
     private static double Now => Time.GetTicksMsec() / 1000.0;
 
-    public void Init(WorldRenderer world, GameNetClient net)
+    public void Init(WorldRenderer world, GameNetClient net, DefRegistry defs)
     {
         _world = world;
         _net = net;
+        _defs = defs;
         _salvage = world.Salvage;
         _salvage.PickedUp += OnSalvage;
         _net.Alerted += OnAlert;
@@ -68,12 +78,14 @@ public partial class HudAlerts : Control
     }
 
     // Something happened to our side, maybe far away. The chat has the line too, and the sector map flashes (Minimap).
-    private static void OnAlert(AlertMessage alert)
+    private void OnAlert(AlertMessage alert)
     {
         if (Lobby.Active)
             return;
         Say(alert.Text, AlertKind.IsGood(alert.Kind) ? DesignTokens.Ok : DesignTokens.Warn, AlertSec);
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.Alert);
+        foreach (string line in VoiceLines.Of(alert, _defs.GetBaseDef(alert.About)?.ModelName))
+            Voice.News(line);
     }
 
     private static void OnSalvage(string label) => Say($"Salvaged {label}", DesignTokens.Ok);
@@ -96,15 +108,49 @@ public partial class HudAlerts : Control
         {
             Say("Repaired and rearmed", DesignTokens.Ok);
             SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
+            Voice.Ship("repaired");
         }
         _landed = landed;
 
         // Whatever ended it: the key, a hand on the stick, arrival, or a target that is gone. A ripcord takes over from it.
         bool autopilot = ShipController.ApEngagedLocal;
-        if (_autopilot && !autopilot && ShipController.RipcordLeft == 0)
-            Say("Autopilot off");
+        if (_autopilot != autopilot && ShipController.RipcordLeft == 0)
+        {
+            if (!autopilot)
+                Say("Autopilot off");
+            if (_world.Ships.LocalShip is not null)
+                Voice.Ship(autopilot ? "autopilot_on" : "autopilot_off");
+        }
         _autopilot = autopilot;
+        WatchStores(landed);
         QueueRedraw();
+    }
+
+    // What our own ship runs out of, and what it loads from the hold.
+    private void WatchStores(bool landed)
+    {
+        var ship = _world.Ships.LocalShip;
+        if (_energy.Observe(ship, ship?.Energy ?? 0f, ship?.MaxEnergy ?? 0f))
+            Voice.Ship("energy_low");
+        Load(_missiles, _net.LocalMissileAmmo, "missiles");
+        Load(_chaff, _net.LocalChaffAmmo, "chaff");
+        Load(_mines, _net.LocalMineAmmo, "dispenser");
+        Load(_probes, _net.LocalProbeAmmo, "dispenser");
+
+        bool noFuel =
+            ship is { MaxFuel: > 0f, Fuel: <= 0f, FuelLoading: false }
+            && InputGate.FlightInputFree
+            && InputGate.Pressed(InputNames.Afterburner);
+        if (noFuel && !_noFuel)
+            Voice.Ship("fuel_empty");
+        _noFuel = noFuel;
+
+        void Load(LoadCue cue, int left, string what)
+        {
+            var news = cue.Observe(ship, left);
+            if (news != LoadCue.Cue.None && !landed) // a refit says so itself
+                Voice.Ship(news == LoadCue.Cue.Empty ? $"{what}_empty" : $"{what}_reload");
+        }
     }
 
     // The ship we fly, or the one we ride as a gunner: its dangers are ours too. Null between ships.
@@ -156,6 +202,9 @@ public partial class HudAlerts : Control
         if (OwnShip() is var (_, here) && _world.LocalSectorRadius > 0f)
             over = here.DistanceTo(_world.LocalSectorCenter) - _world.LocalSectorRadius;
         Sound(ref _boundsAlarm, over > 0f, BoundsAlarmSec, SfxManager.SfxId.OutOfBounds, delta);
+        if (over > 0f && !_outside)
+            Voice.Ship("out_of_bounds");
+        _outside = over > 0f;
         if (over > 0f)
             _warnings.Add(($"Leaving the sector, hull failing: turn back {over:0} u", DesignTokens.Danger, 0f));
     }

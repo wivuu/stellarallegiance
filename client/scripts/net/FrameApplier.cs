@@ -1146,7 +1146,7 @@ public sealed class FrameApplier
     {
         if (QuickCalls.Find(m.Call) is not { } call)
             return;
-        var line = new ChatLine(m.Scope, m.FromTeam, m.Name, call.Text, m.From);
+        var line = new ChatLine(m.Scope, m.FromTeam, m.Name, call.Text, m.From, call: m.Call);
         if (m.From != LocalClientId && !ChatMutes.Mutes(line, MyTeam))
             Link.Take(m);
         _host.RaiseChat(line);

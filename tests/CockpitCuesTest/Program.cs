@@ -228,5 +228,38 @@ const float MaxHull = 100f,
     );
 }
 
+// ---- EnergyCue: once on the way down, again only after a refill ------------------------------------------
+{
+    var c = new EnergyCue();
+    object ship = new();
+    Check(!c.Observe(ship, 2f, 100f), "a hull first seen nearly empty: quiet");
+    Check(!c.Observe(ship, 100f, 100f), "full: quiet");
+    Check(!c.Observe(ship, 6f, 100f), "not low yet");
+    Check(c.Observe(ship, 4f, 100f), "just ran low");
+    Check(
+        !c.Observe(ship, 0f, 100f) && !c.Observe(ship, 20f, 100f) && !c.Observe(ship, 4f, 100f),
+        "hovering at the bottom: quiet"
+    );
+    Check(!c.Observe(ship, 30f, 100f) && c.Observe(ship, 4f, 100f), "filled up some and low again");
+    Check(!c.Observe(new object(), 0f, 100f) && !c.Observe(null, 0f, 0f), "another hull, or none: quiet");
+}
+
+// ---- LoadCue: the last round, and a fresh load from the hold ---------------------------------------------
+{
+    var c = new LoadCue();
+    object ship = new();
+    Check(c.Observe(ship, 3) == LoadCue.Cue.None, "a new hull: quiet");
+    Check(c.Observe(ship, 2) == LoadCue.Cue.None, "one spent: quiet");
+    Check(c.Observe(ship, 6) == LoadCue.Cue.Reloaded, "the rack is full again");
+    Check(c.Observe(ship, 8) == LoadCue.Cue.None, "rounds picked up: quiet");
+    c.Observe(ship, 1);
+    Check(c.Observe(ship, 0) == LoadCue.Cue.Empty, "the last one is gone");
+    Check(c.Observe(ship, 0) == LoadCue.Cue.None, "said once");
+    Check(
+        c.Observe(new object(), 6) == LoadCue.Cue.None && c.Observe(new object(), 0) == LoadCue.Cue.None,
+        "another hull: quiet"
+    );
+}
+
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");
 return failures == 0 ? 0 : 1;

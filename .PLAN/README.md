@@ -176,7 +176,7 @@ YAML, so it lands in the existing seams without rework.
 - ✅ **Ripcord** (issue #95, PR #132, protocol 48) — a countdown jump to a Teleport Receiver or a
   ripcord probe, scaled per hull and per target. It drops the cloak, and any control input cancels it. Suite:
   `tests/RipcordTest`. Detail: [`GLOSSARY.md` → *Ripcord*](../GLOSSARY.md).
-  - ☐ Voice lines wait for the decision on issue #105.
+  - ◐ The voice says when a ripcord is aborted or the ship has none; the spoken countdown is on issue #224.
 - ✅ **[M] Per-ship part restrictions** (2026-12-27, issue #136, protocol 51) — each gun and rack names one
   `mount-family` (Allegiance's part masks with names), and a hull lists what its mounts take in `accepts`,
   with per-hardpoint overrides. Stock values are Allegiance's: the ER Nanite is Scout-only, the SRM Anti-Base
@@ -236,8 +236,7 @@ YAML, so it lands in the existing seams without rework.
     which isn't ported — the Silicon and Uranium special rocks it could build on are seeded but
     unused), and deciding the Tactical gate itself. The cloak's SFX cues are wired (`SfxManager`
     `CloakOn`/`CloakOff`: the pilot's own off the toggle latch in `Hud.cs`, everyone else's
-    positional off `RemoteShip`'s level edges); any Allegiance voice line for engage/disengage is
-    tracked with the existing voice-line decision under *Spatial audio polish* (#105) below.
+    positional off `RemoteShip`'s level edges), and the pilot's own are spoken too (`Voice`).
   - *`ShipSim.SigBias` is no longer a seam reserved for later — `Simulation.Equipment.cs`'s
     `ApplyEquipment` now re-seeds it live from the hull + every equipped part's signature every time
     a ship (re)equips. Vision multiplies each target's captured signature
@@ -385,8 +384,8 @@ Not stage-bound — done when convenient or when a stage needs them.
   the event: dock, warp, shield down/up, hull critical, out-of-bounds alarm, target pick, chat, payday,
   action denied, match start. Launch is hooked but has no sound selected (Allegiance's 18 s undock
   swell was dropped). Open, with hook anchors on #105: a launch sound, victory/defeat (no asset), own
-  death / pod eject / base and miner losses (Allegiance voiced these — decide whether the client gets
-  SAL voice lines), and finer mix tuning. Asset catalogue: [`audio-index.md`](../audio-index.md);
+  death / pod eject, and finer mix tuning. Allegiance's voice lines are in for alerts, the ship's own
+  warnings and quick chat (PR #225); the remaining sounds and voices are on #224. Asset catalogue: [`audio-index.md`](../audio-index.md);
   how a cue is wired: [`GLOSSARY.md` → *Cockpit Cue*](../GLOSSARY.md).
 - ☐ **[S] The nebula differs between machines** — each sector's nebula is generated in-shader from
   `fract(sin(...))` float hashing (`client/scripts/Starscape.cs:158`), which is not stable across GPU

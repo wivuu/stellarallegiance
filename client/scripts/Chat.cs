@@ -109,6 +109,8 @@ public partial class Chat : Control
         if (ChatMutes.Mutes(line, _net.MyTeam))
             return;
         Push(line, system: false);
+        if (Voice.Radio(VoiceLines.OfCall(line.Call))) // our own too, as in Allegiance
+            return;
         // Chime for what someone ELSE said — one subscriber, so one chime on every screen (the Lobby's
         // comms panel renders the same line silently). Our own lines echo back through the relay, and the
         // server's "★" lines are mostly the fallout of our own commands or routine traffic (every miner

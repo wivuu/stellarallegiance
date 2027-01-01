@@ -400,6 +400,7 @@ namespace StellarAllegiance.Net
 
         // Our own whisper come back to us: Name and FromTeam are then those of the pilot it went to.
         public readonly bool Sent;
+        public readonly ushort Call; // a quick call (QuickCalls), which has a voice; 0 = typed
 
         public ChatLine(
             byte scope,
@@ -407,9 +408,11 @@ namespace StellarAllegiance.Net
             string name,
             string text,
             int from = StellarAllegiance.Shared.Net.ChatRelayMessage.Server,
-            bool sent = false
+            bool sent = false,
+            ushort call = 0
         )
         {
+            Call = call;
             From = from;
             Sent = sent;
             Scope = scope;

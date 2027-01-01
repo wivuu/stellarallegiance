@@ -82,6 +82,58 @@ public sealed class HullCues
     }
 }
 
+// The energy pool nearly empty: once on the way down, and again only after it has filled up some, since guns keep a pool
+// hovering at the bottom. Allegiance's line for it.
+public sealed class EnergyCue
+{
+    public const float LowFrac = 0.05f;
+    public const float RearmFrac = 0.25f;
+
+    private object? _hull;
+    private bool _armed;
+
+    // A new hull starts silent, as in HullCues. True = just ran low.
+    public bool Observe(object? hull, float energy, float maxEnergy)
+    {
+        if (!ReferenceEquals(hull, _hull))
+            (_hull, _armed) = (hull, false);
+        if (hull is null || maxEnergy <= 0f)
+            return false;
+        float frac = energy / maxEnergy;
+        bool low = _armed && frac < LowFrac;
+        _armed = !low && (_armed || frac > RearmFrac);
+        return low;
+    }
+}
+
+// The rounds in a missile rack, or the charges in one dispenser: when they run out, and when a fresh load comes out of
+// the hold.
+public sealed class LoadCue
+{
+    public enum Cue
+    {
+        None,
+        Empty,
+        Reloaded,
+    }
+
+    private object? _hull;
+    private int _left;
+
+    // The server refills in the very tick the last round goes, so a reload shows as a rise from the last rounds (a rack
+    // may fire two at once). A rise from more than that is something picked up.
+    public Cue Observe(object? hull, int left)
+    {
+        bool same = hull is not null && ReferenceEquals(hull, _hull);
+        int was = _left;
+        (_hull, _left) = (hull, left);
+        return !same || left == was ? Cue.None
+            : left == 0 ? Cue.Empty
+            : left > was && was is (1 or 2) ? Cue.Reloaded
+            : Cue.None;
+    }
+}
+
 // Whether one ship's shield counts as broken, for the world effects: by the same two lines as the cockpit cue.
 public struct ShieldLatch
 {
