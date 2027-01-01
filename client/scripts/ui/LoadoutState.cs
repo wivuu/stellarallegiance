@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 
@@ -82,6 +83,9 @@ public sealed class LoadoutState
     // (WeaponTier.DefaultLocked). WorldRenderer supplies it: it knows the team and its techs.
     public Func<byte, uint, bool> DefaultLocked = (_, _) => false;
 
+    // What we docked with that the side can't make. Null where nobody docks (the factory's loadouts).
+    public CapturedParts? Captured;
+
     public void Assign(byte classId, byte hpIndex, uint? weaponId)
     {
         if (!_weaponOverrides.TryGetValue(classId, out var slots))
@@ -103,7 +107,7 @@ public sealed class LoadoutState
             if (hp.Kind != HardpointKind.Weapon || !slots.TryGetValue(hp.Index, out uint? w))
                 continue;
             uint? authored = hp.WeaponId == HardpointDef.NoWeapon ? null : hp.WeaponId;
-            if (w == authored)
+            if (w == authored && !(w is uint id && DefaultLocked(classId, id))) // one we captured has to be asked for
                 continue; // back on the authored default — no override to send
             (list ??= new()).Add((hp.Index, w ?? HardpointDef.NoWeapon));
         }
@@ -248,7 +252,11 @@ public sealed class LoadoutState
         _spares.TryGetValue(classId, out var slots)
         && slot < slots.Length
         && slots[slot] is { } item
-        && !(item.Kind == ItemKind.Missiles && DefaultLocked(classId, item.ItemId))
+        && !(
+            item.Kind == ItemKind.Missiles
+            && DefaultLocked(classId, item.ItemId)
+            && Captured?.Has(item.Kind, item.ItemId) != true
+        )
             ? item
             : null;
 
@@ -278,6 +286,81 @@ public sealed class LoadoutState
         return list.ToArray();
     }
 
+    // How many slots and packs of a hull an item is picked for.
+    public int CountOf(byte classId, byte kind, uint itemId) =>
+        (_spares.GetValueOrDefault(classId)?.Count(s => s == (kind, itemId)) ?? 0)
+        + kind switch
+        {
+            ItemKind.Cargo => GetCargoCount(classId, itemId),
+            ItemKind.Equipment => _equipment.GetValueOrDefault(classId)?.Values.Count(id => id == itemId) ?? 0,
+            _ => _weaponOverrides.GetValueOrDefault(classId)?.Values.Count(id => id == itemId) ?? 0,
+        };
+
+    // One of them less: a mount goes back to what the hull comes with.
+    public void RemoveOne(byte classId, byte kind, uint itemId)
+    {
+        int spare = Array.IndexOf(_spares.GetValueOrDefault(classId) ?? [], (kind, itemId));
+        if (spare >= 0)
+            SetSpare(classId, spare, null);
+        else if (kind == ItemKind.Cargo)
+            SetCargoCount(classId, itemId, GetCargoCount(classId, itemId) - 1);
+        else if (kind == ItemKind.Equipment)
+            RemoveFirst(_equipment.GetValueOrDefault(classId), (ushort)itemId);
+        else
+            RemoveFirst(_weaponOverrides.GetValueOrDefault(classId), itemId);
+
+        static void RemoveFirst<T>(Dictionary<byte, T?>? slots, T id)
+            where T : struct
+        {
+            foreach ((byte slot, T? picked) in slots ?? [])
+                if (picked.Equals(id))
+                {
+                    slots!.Remove(slot);
+                    return;
+                }
+        }
+    }
+
+    // Take these out of every hull's picks.
+    public void RemoveAll(Func<byte, uint, bool> gone)
+    {
+        foreach (var guns in _weaponOverrides.Values)
+        foreach ((byte hp, uint? id) in guns)
+            if (id is uint weapon && (gone(ItemKind.Gun, weapon) || gone(ItemKind.Missiles, weapon)))
+                guns.Remove(hp);
+        foreach (var parts in _equipment.Values)
+        foreach ((byte slot, ushort? id) in parts)
+            if (id is ushort part && gone(ItemKind.Equipment, part))
+                parts.Remove(slot);
+        foreach (var packs in _cargo.Values)
+        foreach (uint id in packs.Keys)
+            if (gone(ItemKind.Cargo, id))
+                packs.Remove(id);
+        foreach (var spares in _spares.Values)
+            for (int i = 0; i < spares.Length; i++)
+                if (spares[i] is { } item && gone(item.Kind, item.ItemId))
+                    spares[i] = null;
+    }
+
+    // One hull's loadout on its own, to try a part on.
+    public LoadoutState CopyOf(byte classId)
+    {
+        var copy = new LoadoutState { DefaultLocked = DefaultLocked, Captured = Captured };
+        if (_weaponOverrides.TryGetValue(classId, out var weapons))
+            copy._weaponOverrides[classId] = new(weapons);
+        if (_turretOverrides.TryGetValue(classId, out var turrets))
+            copy._turretOverrides[classId] = new(turrets);
+        if (_equipment.TryGetValue(classId, out var parts))
+            copy._equipment[classId] = new(parts);
+        if (_spares.TryGetValue(classId, out var spares))
+            copy._spares[classId] = [.. spares];
+        if (_cargo.TryGetValue(classId, out var hold))
+            copy._cargo[classId] = new(hold);
+        if (_seeded.Contains(classId))
+            copy._seeded.Add(classId);
+        return copy;
+    }
+
     // RESET one hull: back to the authored loadout, equipment and hold (the hangar's per-hull reset).
     public void ResetClass(byte classId, ShipClassDef def)
     {
@@ -304,6 +387,7 @@ public sealed class LoadoutState
         _spares.Clear();
         _cargo.Clear();
         _seeded.Clear();
+        Captured?.Forget();
         SelectedBaseId = 0;
     }
 

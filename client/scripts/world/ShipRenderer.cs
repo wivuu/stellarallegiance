@@ -1475,11 +1475,15 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             LocalShip = null;
             // A local COMBAT ship going clean can only mean it docked. Remember the base + hull so the
             // hangar defaults the next relaunch to them.
+            var captured = StellarAllegiance.Ui.LoadoutState.Shared.Captured;
             if (reason == GoneClean && !row.IsPod)
             {
+                captured?.Dock((PredictionController)node, row, BaysOf(row.ShipId));
                 _bases.RememberDockedBase(node.GlobalPosition, row.SectorId, row.Team);
                 UserPrefs.SetLastShip((byte)row.Class);
             }
+            else
+                captured?.Forget();
             // Death-cam ONLY when the local POD is DESTROYED, or our side is out — the real death (spawn menu reopens). A local
             // COMBAT ship's death instead ejects an escape pod the SAME tick (its OnShipInsert re-points
             // LocalShip), so skip the death-cam there and only fire it for the pod.
@@ -1525,6 +1529,7 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         _hiddenRideModel = null; // went with its node
         _stationsByClass.Clear(); // a rebuilt world re-streams the defs the cache was derived from
         _localDefaultsConfirmed = 0; // a rebuilt world re-binds our ship from the next YouAre + table
+        StellarAllegiance.Ui.LoadoutState.Shared.Captured?.Forget(); // another side, or a new pilot to the server
         LocalShip = null;
         _deathCamUntil = -1.0;
         _pendingHomeReset = false;

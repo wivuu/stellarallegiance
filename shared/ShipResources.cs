@@ -93,6 +93,13 @@ public static class ShipResources
             CloakOffStep: cloak is null ? 0 : RampStep(cloak.OffRate)
         );
 
+    // How long a full pool keeps the cloak up when nothing else draws on it. Infinity = for good: the recharge covers it.
+    public static float CloakSeconds(in ShipResourceStats rs)
+    {
+        float net = rs.CloakDrainPerTick - rs.RechargePerTick;
+        return net > 0f ? rs.MaxEnergy / net * FlightModel.Dt : float.PositiveInfinity;
+    }
+
     // Level change per tick for a ramp rate in cloak-fraction per second — at least 1, so a slow
     // cloak still moves, and at most the full scale.
     private static int RampStep(float ratePerSecond)

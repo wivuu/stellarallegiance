@@ -707,10 +707,13 @@ public static class CoreValidator
     // The damage table's own numbers, and everything that names one of its rows or columns.
     private static void ValidateDamageTable(ValidationResult result, Core core)
     {
-        var defenseTypes = BuildIdSet(result, "defense-type", core.DefenseTypes);
+        var defenseTypes = BuildIdSet(result, "defense-type", core.DefenseTypes.Select(d => d.Id));
         var damageTypes = BuildIdSet(result, "damage-type", core.DamageTypes.Select(d => d.Id));
         if (core.DefenseTypes.Count > byte.MaxValue)
             result.Error($"{core.DefenseTypes.Count} defense-types — the runtime id is a byte, so 255 at most.");
+        foreach (var type in core.DefenseTypes)
+            if (string.IsNullOrWhiteSpace(type.Name) || string.IsNullOrWhiteSpace(type.Targets))
+                result.Error($"defense-type '{type.Id}' needs a name and targets, the words the hangar says.");
         foreach (var type in core.DamageTypes)
         foreach (var (defense, multiplier) in type.Versus)
         {

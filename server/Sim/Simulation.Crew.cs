@@ -489,6 +489,7 @@ public sealed partial class Simulation
             var pod = MakePod(dead, tick);
             pod.OwnerClientId = g;
             _byClient[g] = pod; // the hub's YouAre flip hands the gunner their pod
+            _docked.Remove(g); // they died: what they had in the hangar is gone
             _toAdd.Add(pod);
             VacateSeat(g, "Ejected — your ride was destroyed.");
         }

@@ -190,14 +190,13 @@ public sealed partial class Simulation
     // Validate a hangar equipment request and resolve the ship's effective equipment. Every requested
     // (slot, id) must name a real slot and either empty it (NoEquipment — "launch without one") or pick
     // a part of THAT slot's kind the hull may carry (ShipClassDef.AllowsEquipment: the listed parts +
-    // their successor chains) whose required techs the team owns. Any failure returns false (logged)
+    // their successor chains); what the pilot can't have is out already (MayLaunchWith). Any failure returns false (logged)
     // and the caller reverts the WHOLE loadout to the authored default — only a hacked/buggy client
-    // gets here, the hangar gates slot, part and tech before sending. Then every slot rides the team's
+    // gets here, the hangar gates slot and part before sending. Then every slot rides the team's
     // equipment-tier succession (the default too, so a researched tier reaches a quick-launch).
     // `equipIds` = the effective ids by slot, or null when they equal DefaultEquipment exactly (no
     // wire row needed).
     private bool TryResolveEquipment(
-        byte team,
         byte cls,
         ShipClassDef? def,
         World.TeamState? ts,
@@ -223,18 +222,12 @@ public sealed partial class Simulation
                     effective[slot] = id; // deliberately-empty slot
                     continue;
                 }
-                if (def is null || EquipmentDefOf(id) is not { } part || part.Slot != slot || !def.AllowsEquipment(id))
+                if (def is null || EquipmentDefOf(id)?.Slot != slot || !def.AllowsEquipment(id))
                 {
                     // Unknown, the wrong kind for this slot, or a part this hull can't carry.
                     Log.SpawnEquipmentInvalid(_log, slot, id, cls);
                     return false;
                 }
-                foreach (ushort t in part.RequiredTechIdx)
-                    if (ts is null || t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
-                    {
-                        Log.SpawnEquipmentTechLocked(_log, id, team);
-                        return false;
-                    }
                 effective[slot] = id;
             }
 

@@ -1481,7 +1481,16 @@ public class ValidationTests
     {
         var core = new Core
         {
-            DefenseTypes = { "light", "light" },
+            DefenseTypes =
+            {
+                new DefenseType
+                {
+                    Id = "light",
+                    Name = "Light",
+                    Targets = "light ships",
+                },
+                new DefenseType { Id = "light" },
+            },
             DamageTypes =
             {
                 new DamageType { Id = "gat", Versus = { ["light"] = -1, ["lihgt"] = 1 } },

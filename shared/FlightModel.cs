@@ -334,6 +334,9 @@ namespace StellarAllegiance.Shared
 
         private const float Deg2Rad = 0.017453292519943295f;
 
+        // The speed it settles at, full throttle with the afterburner on; a load only makes it take longer.
+        public readonly float BoostedSpeed => Thrust > 0f ? MaxSpeed * (1f + AbThrust / Thrust) : MaxSpeed;
+
         public static ShipStats Create(
             float maxSpeed,
             float accel,

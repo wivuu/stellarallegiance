@@ -223,6 +223,51 @@ const uint Resonator = 49; // 1000 a missile
     );
 }
 
+{
+    // Captured: the side can't make them, so they fly again for free and pay nothing back.
+    var sim = Boot(1);
+    var side = sim.World.TeamStates[0];
+    side.OwnedTechs.Remove("ripcord-1");
+    side.OwnedTechs.Remove("resonator-1");
+    var bomber = sim.Content.Ships.First(s => s.Name == "Hvy Bomber");
+    side.UnlockedClasses.Add(bomber.ClassId);
+    (byte, uint, byte)[] spare = [(ItemKind.Cargo, RipcordProbe, 1), (ItemKind.Missiles, Resonator, 1)];
+
+    var ship = FlyWith(sim, 1, Scout, []);
+    ship.Hold = [(ItemKind.Cargo, RipcordProbe, 1), (ItemKind.Missiles, Resonator, 1)]; // picked up on the way
+    Dock(sim, ship);
+    int pool = Pool(sim);
+    for (int i = 1; i <= 2; i++)
+    {
+        ship = FlyWith(sim, 1, Scout, [], spares: spare);
+        Check(
+            ship is { PaidCost: 0, PaidLoad: null, Hold.Count: 2 } && Pool(sim) == pool,
+            $"a captured probe and resonator fly for free, launch {i}",
+            $"{ship.PaidCost}, {ship.Hold?.Count} in the hold, pool {Pool(sim) - pool}"
+        );
+        Dock(sim, ship);
+        Check(Pool(sim) == pool, $"and docking pays nothing for them, launch {i}", $"pool {Pool(sim) - pool}");
+    }
+
+    side.Credits = bomber.Cost - 1;
+    sim.EnqueueJoin(1, 0, bomber.ClassId, [], 0, [((byte)4, Resonator)], null, null);
+    sim.Step();
+    Check(!sim.Ships.Any(s => s.OwnerClientId == 1), "one credit short of the ship", "it launched");
+    side.Credits++;
+    ship = FlyWith(sim, 1, bomber.ClassId, [], [((byte)4, Resonator)]);
+    Check(
+        ship.PaidCost == bomber.Cost && ship.MissileAmmo == 1 && ship.MountWeaponIds![2] == Resonator && Pool(sim) == 0,
+        "a launch nobody could pay for doesn't lose them, and the ship alone is paid for",
+        $"{ship.PaidCost}, [{string.Join(",", ship.MountWeaponIds ?? [])}]"
+    );
+    side.OwnedTechs.Add("resonator-1"); // researched meanwhile
+    Dock(sim, ship);
+    Check(Pool(sim) == bomber.Cost, "it isn't paid back once the side can make it either", $"{Pool(sim)}");
+    side.Credits = 10_000;
+    ship = FlyWith(sim, 1, bomber.ClassId, [], [((byte)4, Resonator)]);
+    Check(ship.PaidCost == bomber.Cost + 1000, "but from then on it costs what it costs", $"{ship.PaidCost}");
+}
+
 // ---- the hangar adds up the same ----
 {
     var sim = Boot(1);

@@ -29,6 +29,8 @@ string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "wo
 const uint EmptySector = 999; // unregistered sector: boundless, rock-free
 const byte Fighter = FlightModel.ClassFighter;
 const byte StealthFighter = 20;
+const byte LtInterceptor = 3;
+const byte Devastator = 7;
 const byte Rack = 3; // the fighter's rack barrel
 const uint Gat1 = 0;
 const uint Mini1 = 9; // a gun no fighter mount takes
@@ -519,9 +521,7 @@ string Show(Simulation.ShipSim s) =>
         var (what, spares) in new (string, (byte, uint, byte)[])[]
         {
             ("more spares than slots", [.. Enumerable.Repeat((ItemKind.Gun, Gat1, (byte)1), 4)]),
-            ("a gun that fits no mount", [(ItemKind.Gun, Mini1, 1)]),
             ("a rack passed off as a gun", [(ItemKind.Gun, Seeker, 1)]),
-            ("a rack the hull doesn't take", [(ItemKind.Missiles, AntiBase, 1)]),
             ("a part that doesn't exist", [(ItemKind.Equipment, 9999, 1)]),
             ("equipment past the end of its ids", [(ItemKind.Equipment, 65536u + shield, 1)]),
             ("a kind that doesn't exist", [(9, 0, 1)]),
@@ -572,7 +572,200 @@ string Show(Simulation.ShipSim s) =>
     Check(s.Hold is [] && sim.Salvage.Count == 1, "a spare can be dropped", Show(s));
 }
 
-// ---- 8. A server may turn arming off ----
+// ---- 8. Parts for other ships ----
+{
+    var sim = BootSim();
+    sim.EnqueueJoin(
+        1,
+        0,
+        Fighter,
+        [],
+        0,
+        null,
+        null,
+        [(ItemKind.Gun, Mini1, 1), (ItemKind.Missiles, AntiBase, 1), (ItemKind.Equipment, Equip(sim, "Sig Cloak 1"), 1)]
+    );
+    sim.EnqueueJoin(2, 0, LtInterceptor, [], 0, [(1, HardpointDef.NoWeapon)]);
+    sim.Step();
+    var s = sim.Ships.First(x => x.OwnerClientId == 1);
+    var mate = sim.Ships.First(x => x.OwnerClientId == 2);
+    Check(
+        s.Hold is [(ItemKind.Gun, Mini1, 1), (ItemKind.Missiles, AntiBase, > 0), (ItemKind.Equipment, _, 1)],
+        "a Fighter packs a Mini-Gun, an Anti-Base rack and a cloak it can't mount",
+        Show(s)
+    );
+    int empty = Array.IndexOf(mate.MountWeaponIds!, HardpointDef.NoWeapon);
+    (s.SectorId, mate.SectorId) = (EmptySector, EmptySector);
+    Act(sim, LoadoutActionMessage.ActionDrop, hold: 0, item: Mini1);
+    mate.State.Vel = default;
+    for (int i = 0; i < 5 && sim.Salvage.Count == 1; i++)
+    {
+        sim.Salvage[0].Pos = mate.State.Pos;
+        sim.Step();
+    }
+    Check(
+        empty >= 0 && mate.MountWeaponIds![empty] == Mini1 && s.Hold!.Count == 2,
+        "dropped, it is picked up and mounted by a teammate's Lt Interceptor",
+        $"mount {empty}: {Show(mate)}, left {Show(s)}"
+    );
+}
+
+// ---- 9. Captured parts: what a pilot docked with can fly once more, as often as it was there ----
+{
+    const uint Gat2 = 1;
+    const uint Gat3 = 2;
+    const uint MinePack = 8; // 2 charges a pack
+    uint seeker2 = BootSim().Content.Weapons.First(w => w.Name == "MRM Seeker 2").WeaponId;
+    ushort shield2 = Equip(BootSim(), "Sm Shield 2");
+
+    void Dock(Simulation sim, Simulation.ShipSim s, int home = 0)
+    {
+        var b = sim.World.Bases.Where(x => x.Team == s.Team).ElementAt(home);
+        var door = sim.World.BaseDockFacesOf(b.BaseTypeId)[sim.World.BaseLargestDockFaceOf(b.BaseTypeId)];
+        (s.SectorId, s.State.Pos, s.State.Vel) = (b.SectorId, b.Pos + door.Center, door.Normal * 5f);
+        for (int i = 0; i < 5 && sim.Ships.Contains(s); i++)
+            sim.Step();
+        if (sim.Ships.Contains(s))
+            throw new InvalidOperationException("the ship didn't dock");
+    }
+
+    Simulation.ShipSim? Launch(
+        Simulation sim,
+        (byte, uint)[]? mounts = null,
+        (byte, uint, byte)[]? spares = null,
+        (byte, ushort)[]? parts = null,
+        (uint, byte)[]? cargo = null,
+        byte cls = Fighter,
+        byte team = 0
+    )
+    {
+        sim.EnqueueJoin(1, team, cls, cargo ?? [], 0, mounts, parts, spares);
+        sim.Step();
+        return sim.Ships.FirstOrDefault(x => x.OwnerClientId == 1);
+    }
+
+    // Home with two: one mounted, one in the hold.
+    (Simulation, Simulation.ShipSim) Captured(int home = 0)
+    {
+        var sim = BootSim();
+        sim.World.CreateBase(0, 0, EmptySector + 1, default);
+        var s = Spawn(sim);
+        s.MountWeaponIds = [Gat3, Gat1, Gat1, Dumbfire];
+        s.Hold = [(ItemKind.Gun, Gat3, 1)];
+        Dock(sim, s, home);
+        return (sim, s);
+    }
+
+    (byte, uint)[] three = [(0, Gat3), (1, Gat3), (3, Gat3)];
+
+    var (sim, _) = Captured();
+    var s = Launch(sim, three)!;
+    Check(
+        s.MountWeaponIds is [Gat3, Gat3, Gat1, Dumbfire],
+        "two captured guns fly again, and a third is what the hull comes with",
+        Show(s)
+    );
+    s.MountWeaponIds = [Gat3, Gat1, Gat1, Dumbfire];
+    Dock(sim, s);
+    s = Launch(sim, [(0, Gat3)], [(ItemKind.Gun, Gat3, 1), (ItemKind.Gun, Gat1, 1)])!;
+    Check(
+        s.MountWeaponIds is [Gat3, Gat1, Gat1, Dumbfire] && s.Hold is [(ItemKind.Gun, Gat1, 1)],
+        "the same gun isn't both mounted and in the hold; what the side makes still is",
+        Show(s)
+    );
+    Dock(sim, s);
+    Launch(sim);
+    Dock(sim, sim.Ships.First(x => x.OwnerClientId == 1));
+    s = Launch(sim, three)!;
+    Check(s.MountWeaponIds is null or [Gat1, Gat1, Gat1, Dumbfire], "what wasn't launched with is gone", Show(s));
+
+    (sim, _) = Captured(home: 1);
+    Check(
+        Launch(sim, cls: Devastator) is null
+            && Launch(sim, [(0, Gat3)], cls: FlightModel.ClassScout) is { MountWeaponIds: [Gat3, ..] },
+        "they wait through a launch that is refused, and go along in another ship, from another base",
+        "lost at another base, or with the refused launch"
+    );
+
+    // A claim nobody can back.
+    s = Launch(BootSim(), [(0, Gat3), (1, HardpointDef.NoWeapon)], [(ItemKind.Gun, Gat3, 1), (ItemKind.Gun, Gat1, 1)])!;
+    Check(
+        s.MountWeaponIds is [Gat1, HardpointDef.NoWeapon, Gat1, Dumbfire] && s.Hold is [(ItemKind.Gun, Gat1, 1)],
+        "a made-up claim is left out, and the rest of the loadout flies",
+        Show(s)
+    );
+
+    // Rounds and charges are counted too.
+    sim = BootSim();
+    s = Spawn(sim);
+    s.MountWeaponIds = [Gat1, Gat1, Gat1, seeker2];
+    s.MissileAmmo = 1;
+    s.Hold = [(ItemKind.Missiles, seeker2, 7), (ItemKind.Equipment, shield2, 1)];
+    (s.MineCargoId, s.MineAmmo) = (MinePack, 3);
+    Dock(sim, s);
+    (byte, uint, byte) rack = (ItemKind.Missiles, seeker2, 1);
+    s = Launch(sim, [(2, seeker2)], [rack, rack], [(EquipmentDef.SlotShield, shield2)], [(MinePack, 4)])!;
+    int magazine = s.MissileAmmo;
+    Check(
+        magazine > 2
+            && magazine < 8
+            && s.Hold is [(ItemKind.Missiles, _, var left)]
+            && magazine + left == 8
+            && s.MineAmmo == 3
+            && (
+                s.ShieldPart?.EquipmentId == shield2
+                || !sim.Content.Ships.First(h => h.ClassId == Fighter).AllowsEquipment(shield2)
+            ),
+        "a captured rack comes back with the rounds there were, a mine pack with its charges",
+        $"{Show(s)} mines {s.MineAmmo}, {s.ShieldPart?.Name}"
+    );
+    sim = BootSim();
+    s = Spawn(sim);
+    s.Hold = [(ItemKind.Missiles, seeker2, 1)];
+    Dock(sim, s);
+    Check(Launch(sim, [(2, seeker2)]) is { MissileAmmo: 1 }, "one round makes no full rack", "the rack was filled");
+
+    // A better model takes its place, as for everything else aboard.
+    (sim, _) = Captured();
+    s = Launch(sim, [(0, Gat3)])!;
+    s.MountWeaponIds = [Gat2, Gat1, Gat1, Dumbfire];
+    Dock(sim, s);
+    foreach (string tech in new[] { "gat-2", "gat-3" })
+        sim.World.TeamStates[0].OwnedTechs.Add(tech);
+    Check(
+        Launch(sim, [(0, Gat2)]) is { MountWeaponIds: [Gat3, Gat3, Gat3, _] },
+        "once the side makes a better model, that flies instead",
+        "the captured gun stayed behind the research"
+    );
+
+    // What ends it: death, another side, leaving, the end of the match.
+    foreach (var (what, end) in new (string, Action<Simulation>)[] { ("a death", sim =>
+            {
+                var ship = Launch(sim, three)!;
+                ship.SectorId = EmptySector;
+                ship.Health = 0f;
+                sim.Step();
+                Dock(sim, sim.Ships.First(x => x.OwnerClientId == 1 && x.IsPod));
+            }), ("changing sides and back", sim =>
+            {
+                sim.EnqueueSide(1, 1);
+                sim.Step();
+                sim.EnqueueSide(1, 0);
+            }), ("leaving", sim => sim.EnqueueLeave(1)), ("the end of the match", sim =>
+            {
+                sim.ReturnToLobby();
+                sim.StartMatch();
+            }) })
+    {
+        var (over, _) = Captured();
+        end(over);
+        over.Step();
+        var after = Launch(over, three)!;
+        Check(after.MountWeaponIds is null or [Gat1, ..], $"{what} loses them", $"{what}: {Show(after)}");
+    }
+}
+
+// ---- 10. A server may turn arming off ----
 {
     var sim = BootSim(mountSeconds: 0f);
     var s = Spawn(sim);

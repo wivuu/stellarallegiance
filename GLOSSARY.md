@@ -312,6 +312,8 @@ Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by player
   F3, never flees or fights, and docks only at its own Shipyards, for repair. A drone launched or repaired after the Enh
   Carrier research is an Enh Carrier. Orders past the sector's edge stop at the edge.
 - **Attack Carrier:** needs a Shipyard and the `attack-carrier` tech, which several stations and class upgrades grant.
+  Besides its bow gun and turret it has one missile rack under the bow, placed by `hulls.yaml` (the mesh has no node for
+  it); the drone carriers, on the same mesh, have none.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Carriers.cs` — shield switch, landing and refit, the drone's launch, orders and steering
@@ -657,9 +659,8 @@ the item's rack id equals the picker's first effective rack; cargo packs mirror 
 Whatever the equip tier refuses goes to the CARGO HOLD second
 (see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item — a gun with no mount, foreign-rack
 rounds, a pack past the payload budget — and only a hull that can neither use nor hold it makes it
-ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). Salvage
-lives for the sortie only — docking despawns the ship and the hangar re-equips from `LoadoutState`,
-so nothing is kept across a dock. What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
+ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). After
+docking, a part the side can't make can fly once more ([[Captured parts]]). What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
 a wreck had mounted does not drop, only what it had in its hold.
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -690,8 +691,9 @@ mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]])
 racks of its default missile in it, as Allegiance fills the slots its other supplies leave free (a Scout 2, a Bomber 3); the
 pilot can pack something else in the hangar. An emptied rack reloads from them by itself. The pilot mounts, loads and drops
 them in flight ([[In-flight inventory]]). They
-re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
-lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
+re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again). Docking empties the
+hold, but for [[Captured parts]]. The hangar packs anything the side has researched, also parts for other ships, to drop for
+a teammate ("For others"). One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
 merges into a same-id entry already aboard WITHOUT spending a slot (count capped at 255). Lives on
 `ShipSim.Hold` as `(Kind, ItemId, Count)` in the salvage kind encoding; streamed on the
 `MsgShipLoadout` tail (`u8 nHold`, `u8 kind | u32 itemId | u8 count`), and `ShipClassDef.CargoCapacity`
@@ -709,6 +711,18 @@ fixed cargo bay; we author it per hull so bigger hulls scavenge more.
 - **Related:** [[Salvage (dropped items)]], [[In-flight inventory]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 40. Pickups try EQUIP first and the hold second, so a usable pack still loads on
   a hull whose hold is full. Test worlds pass `hold: 0` to `BootSim` to reproduce the no-hold rules.
+### Captured parts
+Parts a pilot docked with, mounted or in the hold, that their side can't make. As in Allegiance (`PurchaseShipLoadout`) they
+can go along on the next launch, in any ship they fit, as often as there were any; racks and packs keep the rounds and
+charges they had. What that launch leaves behind is gone, and so is all of it on death, on changing sides, on leaving and at the
+end of the match. A launch that is refused loses nothing. Once the side makes the part, or a better model of it, it is an
+ordinary one. A turret station takes only what the side makes.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Inventory.cs` — `RememberDocked` / `DockedParts` / `MayLaunchWith` (the one check whether a part may launch)
+  - `client/scripts/ui/CapturedParts.cs` — what the hangar offers, and the picks put back after docking
+  - `tests/InventoryTest` — section 9
+- **Related:** [[Salvage (dropped items)]], [[Cargo hold (cargo-capacity)]], [[Per-Ship Weapon Loadout (mount overrides)]]
 ### In-flight inventory
 What a pilot does with the ship's parts while flying, as in Allegiance. Every action is a `LoadoutActionMessage` that
 names the item it expects, so a late request does nothing instead of hitting the wrong one; the server decides and the
@@ -924,7 +938,7 @@ Voluntary dock at your own base pays back the ship's `PaidCost`, to the pilot's 
 to the team (relaunch pays again → net-free rearm/repair); death refunds nothing (pods don't inherit PaidCost).
 `PaidCost` is the hull plus the priced items it launched with (`price` in `expendables.yaml`: Ripcord Probes, the Rescue
 Probe, the Aleph Resonators), in the racks, in the packs and among the spares. It falls with each one that leaves the ship
-and never rises, so one picked up in flight earns nothing. The hangar shows the same sum as the ship's cost.
+and never rises, so one picked up in flight earns nothing. Captured ones (the side can't make them) fly for free. The hangar shows the same sum as the ship's cost.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.cs` — `ShipSim.PaidCost` and `PaidLoad` set in SpawnCombatShip; DockShip refunds
@@ -1053,9 +1067,12 @@ target that names no type, is 1. The numbers are Allegiance's own (ac_20), excep
 match our station armor. The Rail Gun is ours and names no type. A shield and the hull behind it are looked up
 apart: the shield takes the hit at its number, and what it can't hold goes on to the hull at the hull's. A
 healing gun's repairs scale by the hull's number too. Collisions and the sector boundary have no type.
+The hangar says it in words ("Good against heavy ships. No effect on stations."): each defense type has its `name` (a ship's
+armor class, a shield's class), its `targets` and its `group` in `damage.yaml`, sent once with the definitions.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Content/core/damage.yaml` — `defense-types` + `damage-types`, with the rows for weapons still to come
+  - `server/Content/core/damage.yaml` — `defense-types` with their words + `damage-types`, with the rows for weapons still to come
+  - `shared/DamageWords.cs` — the sentences; `DefenseTypeDef` in `shared/Defs.cs` (`DefsMessage.DefenseTypes`, index = defense type)
   - `shared/Defs.cs` — `WeaponDef.DamageVs` (the weapon's own row, streamed) and the `DefenseType` on hull, shield, base and probe; `WeaponRules`: `Against`, `VsShield`, `Hit` (THE hit rule) and `Kills`
   - `server/Sim/Simulation.cs` `ApplyDamage` / `ApplyHeal`, `Simulation.Firing.cs` `ApplyBaseDamage`, `Simulation.Probes.cs` `DamageProbe`
   - `client/scripts/world/ShipRenderer.cs` `WouldKill` — the beam's kill forecast runs the same rule
@@ -1341,14 +1358,14 @@ loadout AND its hull's `DefaultEquipment`).
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `client/scripts/ui/LoadoutState.cs` — hangar model; WeaponOverridesFor / ExpectedEffectiveIds / `EquipmentPicksFor` / `ExpectedEquipment`
-  - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, team tech, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
-  - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind/tech validation + tier migration)
-  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something this hull can use and the team has)
+  - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
+  - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind validation + tier migration)
+  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something some ship can use), `MayLaunchWith` (researched, or one of the [[Captured parts]])
   - `shared/FireCadence.cs` — THE per-mount gun-cadence rule shared by server TryFire, PredictionController, and WorldRenderer.SpawnBoltFor
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
 - **Related:** [[Projectile]], [[Dock Refund]], [[Held-Input Replay]], [[Equipment (per-ship slots)]]
-- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. A part the pilot can't have is left out and its slot keeps the hull's own; any other bad request → authored fallback for the whole of it (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
 
 ### Mount Family
 The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one
@@ -1383,7 +1400,7 @@ A **turret station** is an authored `kind: turret` hardpoint (hulls.yaml) that b
   - `client/scripts/TurretController.cs` (gunner gimbal + input send + own-bolt prediction), `CameraRig.cs` gun cam, `TurretBarrelView.cs`, `ui/TurretReticle.cs`, `world/TurretStations.cs` (seat→slot POCO), `ShipRenderer.ApplyTurrets` (remote turret bolts + barrels)
   - `tests/CrewTest`, `tests/CrewStoreTest`
 - **Related:** [[Per-Ship Weapon Loadout (mount overrides)]], [[Hardpoint]], [[AOI (Area of Interest)]]
-- **Notes:** Docked captains only — no mid-flight boarding. Seat ids on the wire are the turret `HardpointDef.Index` (the sim maps to a station slot). Turret guns are exempt from `payload-capacity` and never drop as salvage. A gunner's own MsgSpawn auto-vacates the seat; join-while-seated = move; a pilot ADVERTISING their own hull who claims a seat elsewhere has that advertisement withdrawn by the SUCCESSFUL claim (its gunners freed; a refused claim costs nothing) — the hangar advertises the selected hull on open, so refusing made ＋ JOIN a dead button; the captain's DEATH ejects every seated gunner into their own escape pod (no EJ scored for them) and dissolves the crew, while a clean DOCK keeps the record (ShipId 0, seats held, joinable again) until a gunner leaves or the captain advertises a different class; a captain who LEAVES the game (MsgBye, or a held orphan whose reconnect grace expired) does NOT take a LAUNCHED hull with them — `Simulation.TryPromoteGunner` PROMOTES the seated gunner in the lowest station slot to captain (seat vacated, held input and crew-record key migrated exactly as a reclaim does, `_clientInfo` copied over, no `MigrateStats` so they keep their own scoreboard row, no ShipGone and nothing scored) and the other gunners stay seated; a crew with no launched ship, or with nobody aboard, still dissolves; a team change clears crew participation; a captain reclaim migrates the roster key. Riding gunners get no reconnect grace (a shipless drop is a clean leave). A fresh/reconnected client first sees the roster on the next `CrewChanged` or the coarse keepalive (~0.5 s). PIG bombers fly authored stations, unbound. Turret fire is NOT part of the deterministic flight step (no exact-tick input ring); the gunner's client ignores its own seat in `MsgTurrets` (it predicts its own aim and bolts). Vision signature and PIG aggro read `max(LastFireTick, LastTurretFireTick)`. A seated gunner gets the PILOT's HUD (`HudSubject` seam: aim reticle, lead indicator, Tab target cycle, system ring, prograde marker, weapons panel) fed from the ridden hull and the seat's gun; the gun cam is a pilot-style FREE LOOK (`client/scripts/world/TurretLook.cs`: the mouse yaws/pitches the look basis about its own axes — no azimuth/elevation state — carrying straight over the zenith until the arc edge rotates the whole basis back). The camera IS that look, and so is the gun: constrained only by the mount's position, the hull's pose, the arc fence and the station's slew SPEED, which limits the look's SUSTAINED turn rate through the slew bucket (small motions are never limited; motion past the bucket is dropped, not banked). That limit is the only turret physics left, and the client is the one that applies it. **Turret feel rig:** `scripts/turret-test.ps1` (server + a still captain client + your gunner client, `--turret-test=captain|gunner|auto`, `TurretTestProbe` readout / `[turret-stats]` log, env tuning `TURRET_GAIN` / `TURRET_SLEW_DEG` / `TURRET_SLEW_WINDOW`; flag + env honoured in DEBUG builds only, `OS.IsDebugBuild()`); `-Auto` is the scripted linearity + gunner-chat check.
+- **Notes:** Docked captains only — no mid-flight boarding. Seat ids on the wire are the turret `HardpointDef.Index` (the sim maps to a station slot). Turret guns are exempt from `payload-capacity` and never drop as salvage. A gunner's own MsgSpawn auto-vacates the seat; the gunner's hangar bar has **Leave crew** and **Launch my <ship>** (the ship last picked, under Launch's rules; hidden once the ride is in flight), which leaves the seat first and then launches as usual, because the server takes turret-gun picks only from a pilot without a seat; join-while-seated = move; a pilot ADVERTISING their own hull who claims a seat elsewhere has that advertisement withdrawn by the SUCCESSFUL claim (its gunners freed; a refused claim costs nothing) — the hangar advertises the selected hull on open, so refusing made ＋ JOIN a dead button; the captain's DEATH ejects every seated gunner into their own escape pod (no EJ scored for them) and dissolves the crew, while a clean DOCK keeps the record (ShipId 0, seats held, joinable again) until a gunner leaves or the captain advertises a different class; a captain who LEAVES the game (MsgBye, or a held orphan whose reconnect grace expired) does NOT take a LAUNCHED hull with them — `Simulation.TryPromoteGunner` PROMOTES the seated gunner in the lowest station slot to captain (seat vacated, held input and crew-record key migrated exactly as a reclaim does, `_clientInfo` copied over, no `MigrateStats` so they keep their own scoreboard row, no ShipGone and nothing scored) and the other gunners stay seated; a crew with no launched ship, or with nobody aboard, still dissolves; a team change clears crew participation; a captain reclaim migrates the roster key. Riding gunners get no reconnect grace (a shipless drop is a clean leave). A fresh/reconnected client first sees the roster on the next `CrewChanged` or the coarse keepalive (~0.5 s). PIG bombers fly authored stations, unbound. Turret fire is NOT part of the deterministic flight step (no exact-tick input ring); the gunner's client ignores its own seat in `MsgTurrets` (it predicts its own aim and bolts). Vision signature and PIG aggro read `max(LastFireTick, LastTurretFireTick)`. A seated gunner gets the PILOT's HUD (`HudSubject` seam: aim reticle, lead indicator, Tab target cycle, system ring, prograde marker, weapons panel) fed from the ridden hull and the seat's gun; the gun cam is a pilot-style FREE LOOK (`client/scripts/world/TurretLook.cs`: the mouse yaws/pitches the look basis about its own axes — no azimuth/elevation state — carrying straight over the zenith until the arc edge rotates the whole basis back). The camera IS that look, and so is the gun: constrained only by the mount's position, the hull's pose, the arc fence and the station's slew SPEED, which limits the look's SUSTAINED turn rate through the slew bucket (small motions are never limited; motion past the bucket is dropped, not banked). That limit is the only turret physics left, and the client is the one that applies it. **Turret feel rig:** `scripts/turret-test.ps1` (server + a still captain client + your gunner client, `--turret-test=captain|gunner|auto`, `TurretTestProbe` readout / `[turret-stats]` log, env tuning `TURRET_GAIN` / `TURRET_SLEW_DEG` / `TURRET_SLEW_WINDOW`; flag + env honoured in DEBUG builds only, `OS.IsDebugBuild()`); `-Auto` is the scripted linearity + gunner-chat check.
 
 ### Station Shields, Repair & Capture
 Allegiance's station rules, all in `Simulation.Stations.cs`. A station's **shield** soaks a hit first; what it can't hold reaches the hull. Guns do nothing to it (`station-shield` column of `damage.yaml`), anti-base missiles and the Rail Gun do, and the SRM EMP takes most of it in one hit while leaving the hull alone. A station mends its **hull first**, and only a whole one charges its shield. An ER Nanite mends a friendly station's hull at a tenth of its power, never the shield.

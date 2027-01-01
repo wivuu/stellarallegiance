@@ -97,7 +97,8 @@ public partial class DefRegistry : Node, IShipCostSource
         string factionName = "",
         AttrMod[]? factionAttributes = null,
         IReadOnlyList<EquipmentDef>? equipment = null,
-        IReadOnlyList<DroneDef>? drones = null
+        IReadOnlyList<DroneDef>? drones = null,
+        IReadOnlyList<DefenseTypeDef>? defenseTypes = null
     )
     {
         _world = world;
@@ -141,6 +142,7 @@ public partial class DefRegistry : Node, IShipCostSource
         _developments = developments ?? System.Array.Empty<DevelopmentDef>();
         _stationCatalog = stationCatalog ?? System.Array.Empty<StationCatalogDef>();
         _drones = drones ?? System.Array.Empty<DroneDef>();
+        DefenseTypes = defenseTypes ?? System.Array.Empty<DefenseTypeDef>();
         // Faction identity + team-wide stat multipliers (v41).
         FactionName = factionName;
         _factionAttributes = factionAttributes ?? System.Array.Empty<AttrMod>();
@@ -229,6 +231,12 @@ public partial class DefRegistry : Node, IShipCostSource
     public IReadOnlyList<DroneDef> AllDrones() => _drones;
 
     public DroneDef? GetDrone(byte index) => index < _drones.Count ? _drones[index] : null;
+
+    // The kinds of armor and shield; a DefenseType is a position in it.
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes { get; private set; } = System.Array.Empty<DefenseTypeDef>();
+
+    // What one is called; "" for WeaponRules.PlainDefense.
+    public string DefenseName(byte type) => type < DefenseTypes.Count ? DefenseTypes[type].Name : "";
 
     public bool IsDroneHull(byte classId) => _drones.Any(d => d.ClassId == classId);
 
@@ -416,6 +424,24 @@ public partial class DefRegistry : Node, IShipCostSource
         return true;
     }
 
+    // Whether the side makes an item, or the better model that flies in its place (Simulation.MayLaunchWith): an older
+    // model counts too, unlike for EquipmentVisible.
+    public bool CanMake(byte kind, uint itemId, byte team, TeamStateStore teams)
+    {
+        ushort[]? needs = kind switch
+        {
+            ItemKind.Cargo => DispenserForCargo(itemId)?.RequiredTechIdx,
+            ItemKind.Equipment => GetEquipment(MigrateEquipmentTier((ushort)itemId, team, teams))?.RequiredTechIdx,
+            _ => GetWeapon(WeaponTier.Migrate(itemId, GetWeapon, Owns))?.RequiredTechIdx,
+        };
+        return needs is null || Array.TrueForAll(needs, Owns);
+
+        bool Owns(ushort techIdx) => teams.OwnsTech(team, techIdx);
+    }
+
+    public bool UsableOn(ShipClassDef hull, byte kind, uint itemId) =>
+        Inventory.UsableOn(hull, kind, itemId, GetWeapon, GetEquipment, DispenserForCargo, GetCargoItem);
+
     // ---- Weapons / hardpoints --------------------------------------------
 
     // POSITIONAL weapon slots: EVERY Weapon-kind hardpoint in declaration order, null weapon for
@@ -497,11 +523,14 @@ public partial class DefRegistry : Node, IShipCostSource
         return hull.Cost + LoadoutState.Shared.LoadCost(cls, hull, GetWeapon, Price);
     }
 
-    // Credits for a full rack of missiles or a pack of probes on this hull, at the tier the team has; 0 = it is free.
+    // Credits for a full rack of missiles or a pack of probes on this hull, at the tier the team has; 0 = it is free, as
+    // all captured ones are.
     public int ItemPrice(ShipClassDef hull, byte kind, uint itemId, byte team, TeamStateStore teams)
     {
         WeaponDef? Live(uint weaponId) => GetWeapon(MigrateWeaponTier(weaponId, team, teams));
 
+        if (LoadoutState.Shared.Captured?.Has(kind, itemId) == true)
+            return 0;
         if (kind == ItemKind.Missiles)
             return Live(itemId) is { RoundPrice: > 0 } rack ? rack.RoundPrice * hull.MagazineOf(rack) : 0;
         if (kind != ItemKind.Cargo || DispenserForCargo(itemId) is not { } dispenser)

@@ -534,11 +534,11 @@ public partial class ShipLoadout : Control
 
     private void RefreshLaunchGate(byte team)
     {
-        if (_crewMode)
-            return; // crewing: the bar shows the crew readouts + LEAVE CREW, there is nothing to gate
-        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out _))
+        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         bool flying = _world.Ships.LocalShip != null;
+        // A gunner's bar has a launch button of its own, under the same rules.
+        FlatButton launch = _crewMode ? _crewLaunch : _launch;
         string? hint = _ship.SpawnHint;
         if (flying || hint != null)
             _launchPending = false; // landed, or refused (the hint names why) — let the pilot retry
@@ -552,17 +552,18 @@ public partial class ShipLoadout : Control
         bool noBay = haveBase && !_defs.BaseLaunchCapable(selBaseType);
         var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
         int missing = Missing(classId);
-        _launch.Disabled =
+        launch.Disabled =
             overCap || flying || _launchPending || noBay || missing > 0 || gate != TeamStateStore.SpawnGate.Allow;
-        _launch.Text =
+        launch.Text =
             _launchPending ? "Launching…"
             : gate == TeamStateStore.SpawnGate.Locked ? "Locked"
             : gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId)
             : noBay ? "No launch bay"
             : overCap ? "Over capacity"
             : missing > 0 ? $"{Investments.Credits(missing)} credits short"
+            : _crewMode ? $"Launch my {def.Name}"
             : "Launch";
-        _launch.Visible = !flying;
+        launch.Visible = !flying && !_world.Ships.Riding; // a ride in flight is left alone
         _costReadout.Warn(missing > 0 ? $"{Investments.Credits(missing)} short" : "");
         int asked = _net.AskedForShip;
         _ask.Visible = !flying && missing > 0 && (asked > 0 || _world.TeamState.Purse.MostOfAMate >= missing);

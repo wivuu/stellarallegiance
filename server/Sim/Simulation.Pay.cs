@@ -58,7 +58,11 @@ public sealed partial class Simulation
     private void DrainPay()
     {
         while (_sideQueue.TryDequeue(out var side))
+        {
             Wallets.Join(side.ClientId, side.Team);
+            if (_docked.TryGetValue(side.ClientId, out var last) && last.Team != side.Team)
+                _docked.Remove(side.ClientId); // what they captured stays with the side they left
+        }
         while (_donateQueue.TryDequeue(out var donate))
             Wallets.SetDonates(donate.ClientId, donate.Donates);
         while (_giftQueue.TryDequeue(out var gift))
@@ -109,9 +113,11 @@ public sealed partial class Simulation
     private static int PriceOf(List<PaidItem>? load) => load?.Sum(i => i.Count * i.Price) ?? 0;
 
     // What a loaded ship carries that costs money: in the rack, in the probe bay and among the spares. Null = nothing.
+    // What the side can't make is captured and flies for free, so a dock pays nothing for it either.
     private List<PaidItem>? PricedLoad(ShipSim s)
     {
         List<PaidItem>? load = null;
+        World.TeamStates.TryGetValue(s.Team, out var ts);
         if (MissileMountFor(s) is (_, WeaponDef rack))
             Add(ItemKind.Missiles, rack.WeaponId);
         Add(ItemKind.Cargo, s.ProbeCargoId);
@@ -122,7 +128,7 @@ public sealed partial class Simulation
         void Add(byte kind, uint itemId)
         {
             int price = RoundPrice(s.Team, kind, itemId);
-            if (price > 0 && load?.Exists(i => i.Kind == kind && i.ItemId == itemId) != true)
+            if (price > 0 && SideMakes(ts, kind, itemId) && load?.Exists(i => i.Kind == kind && i.ItemId == itemId) != true)
                 (load ??= []).Add(new PaidItem(kind, itemId, RoundsAboard(s, kind, itemId), price));
         }
     }
