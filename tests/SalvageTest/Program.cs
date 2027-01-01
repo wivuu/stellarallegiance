@@ -1517,6 +1517,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     var guns = sim.Salvage.Where(i => i.Kind == 0).ToList();
     Check(guns.Count == 3, "premise: three loose guns on the field", $"expected 3 guns, got {guns.Count}");
 
+    float massBefore = scout.State.Mass;
     var all = new List<string>();
     foreach (var g in guns)
     {
@@ -1527,6 +1528,12 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         scout.Hold is [(0, GatGun1, 1), (0, GatGun1, 1)] && sim.Salvage.Count(i => i.Kind == 0) == 1,
         "guns never merge: two fill the 2-slot hold one slot each, the third stays on the field",
         $"hold fill wrong (hold {scout.Hold?.Count}, guns left {sim.Salvage.Count(i => i.Kind == 0)})"
+    );
+    float perUnit = sim.Content.World.Mechanics.LoadMassScale;
+    Check(
+        perUnit > 0f && MathF.Abs(scout.State.Mass - massBefore - 2f * perUnit) < 0.05f,
+        "what is in the hold weighs as much as it does mounted: two guns of mass 1",
+        $"hold weight wrong ({massBefore} -> {scout.State.Mass}, {perUnit} per unit)"
     );
     Check(
         all.Count(n => n.StartsWith("Stowed: ")) == 2 && all.Count(n => n == "Can't carry PW Gat Gun 1: hold full") == 1,

@@ -41,11 +41,11 @@
     },
     "fire-signature-boost": {
       "type": "number",
-      "description": "Radar-signature multiplier applied to a ship the instant it fires (guns or missiles), decaying linearly back to 1x over FireSignatureWindow. 0/omitted -\u003E 2.5 at projection; author 1.0 to disable. Server-side only \u2014 does NOT ride the wire."
+      "description": "Radar-signature multiplier applied to a ship the instant it fires (guns or missiles), decaying linearly back to 1x over FireSignatureWindow. 0/omitted -\u003E 1 at projection (off: the parts\u0027 own signatures make a firing ship louder). Server-side only \u2014 does NOT ride the wire."
     },
     "fire-signature-window": {
       "type": "number",
-      "description": "Seconds after the last shot over which FireSignatureBoost decays back to 1x. 0/omitted -\u003E 4.0 at projection. Server-side only \u2014 does NOT ride the wire."
+      "description": "Seconds a gun\u0027s own signature counts after a shot, and over which FireSignatureBoost decays back to 1x. 0/omitted -\u003E 0.5 at projection. Server-side only \u2014 does NOT ride the wire."
     },
     "boost-signature-mult": {
       "type": [

@@ -767,7 +767,19 @@ public sealed partial class Simulation
         float HoldMass(byte charges, uint cargoId) => charges > 0 && cargoId != 0 ? PackMass(cargoId, charges) : 0f;
     }
 
-    // The mass a ship flies with: its hull plus the parts, missiles and packs it still carries, on the
+    // What one item in the hold weighs: as much as it does mounted, so moving a part between the two never changes the
+    // ship's weight.
+    private float ItemMass(ShipSim s, byte kind, uint itemId, byte count) =>
+        kind switch
+        {
+            SalvageKindCargo => PackMass(itemId, count),
+            SalvageKindMissiles when WeaponDefOrNull(itemId) is { } rack => MagazineOf(s, rack) is > 0 and byte full
+                ? rack.Mass * count / full
+                : rack.RoundMass * count,
+            _ => WeaponDefOrNull(itemId)?.Mass ?? 0f,
+        };
+
+    // The mass a ship flies with: its hull plus the parts, missiles and packs it still carries, mounted or in the hold, on the
     // hull mass scale (world.yaml load-mass-scale; 0 = the bare hull). Rounded to the wire's half
     // precision, so the server integrates the very number the record sends.
     private float FlightMass(ShipSim s)
@@ -777,6 +789,9 @@ public sealed partial class Simulation
             return hull;
         float load =
             PayloadUsed(s) + (s.ShieldPart?.Mass ?? 0f) + (s.AfterburnerPart?.Mass ?? 0f) + (s.CloakPart?.Mass ?? 0f);
+        if (s.Hold is { } hold)
+            foreach (var (kind, itemId, count) in hold)
+                load += ItemMass(s, kind, itemId, count);
         // PayloadUsed counts a whole rack; its missiles are the weight, and fired ones are gone.
         if (MissileMountFor(s) is (_, WeaponDef rack) && MagazineOf(s, rack) is > 0 and byte full)
             load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / full));

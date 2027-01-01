@@ -473,6 +473,11 @@ namespace StellarAllegiance.Shared
         public float Mass; // payload units this weapon occupies when mounted (Part.Mass)
         public bool CanDamageBase; // this weapon's shots/warheads apply damage to bases
 
+        // Radar signature it adds to the ship's: a gun while it fires, a rack or dispenser while mounted. SERVER-ONLY
+        // (EquipmentDef.Signature precedent).
+        [WireIgnore]
+        public float Signature;
+
         // Behavior dispatch, consumed SERVER-SIDE (Simulation.TryFire) and — now that missiles render
         // differently — sent over the wire (Protocol.MsgDefs) so the client can tell a missile launcher
         // from a bolt gun. Defaults to Bolt.
@@ -766,7 +771,7 @@ namespace StellarAllegiance.Shared
         public float OnRate;
         public float OffRate;
 
-        // Additive radar-signature bias while equipped (Part.Signature; stock leaves it 0). SERVER-
+        // Radar signature it adds to the ship's while equipped; an afterburner's goes with how hard it burns. SERVER-
         // ONLY and last — the client never reads signatures (ShipClassDef.SignatureBias precedent).
         [WireIgnore]
         public float Signature;
@@ -1270,8 +1275,8 @@ namespace StellarAllegiance.Shared
         public float FogEyeballMultiplier;
 
         // Radar-signature multiplier applied to a ship the instant it fires (guns or missiles),
-        // decaying linearly back to 1x over FireSignatureWindow seconds. Defaults at projection:
-        // boost 2.5, window 4.0 (authored boost 1.0 disables). Server-side only — deliberately
+        // decaying linearly back to 1x over FireSignatureWindow seconds, which is also how long a gun's own
+        // Signature counts after a shot. Defaults at projection: boost 1 (off), window 0.5. Server-side only — deliberately
         // NOT written to the wire (the client never reads signatures; FogEyeballMultiplier
         // precedent).
         public float FireSignatureBoost;
@@ -1291,7 +1296,7 @@ namespace StellarAllegiance.Shared
         public float DustSignatureMult = 1f;
 
         // Safety rails on the multiplicative stack: the effective signature is clamped to
-        // [(base+bias)×Min, (base+bias)×Max] so extreme knob stacking can't make a ship invisible
+        // [sum×Min, sum×Max] so extreme knob stacking can't make a ship invisible
         // or beacon-loud beyond tuning intent.
         public float SignatureMinMult = 0.1f;
         public float SignatureMaxMult = 8f;

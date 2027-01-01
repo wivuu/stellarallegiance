@@ -265,9 +265,8 @@ public sealed partial class Simulation
         public float Shield;
         public uint ShieldDamageTick;
 
-        // Additive radar-signature bias (SignatureModel.Bias) — the per-ship equipment/loadout/
-        // ability seam. Seeded at spawn by ApplyEquipment: the hull's projected SignatureBias plus
-        // each equipped part's EquipmentDef.Signature; 0 = neutral.
+        // Additive radar-signature bias (SignatureModel.Bias) — the per-ship ability seam. Seeded at spawn by
+        // ApplyEquipment with the hull's projected SignatureBias; 0 = neutral. The parts add theirs live.
         public float SigBias;
 
         // ---- Equipment + resource pools (equipment PR; Simulation.Equipment.cs) ----

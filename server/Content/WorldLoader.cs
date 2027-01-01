@@ -50,14 +50,14 @@ public sealed class WorldDef
 
     /// <summary>
     /// Radar-signature multiplier applied to a ship the instant it fires (guns or missiles),
-    /// decaying linearly back to 1x over <see cref="FireSignatureWindow"/>. 0/omitted -&gt; 2.5 at
-    /// projection; author 1.0 to disable. Server-side only — does NOT ride the wire.
+    /// decaying linearly back to 1x over <see cref="FireSignatureWindow"/>. 0/omitted -&gt; 1 at
+    /// projection (off: the parts' own signatures make a firing ship louder). Server-side only — does NOT ride the wire.
     /// </summary>
     public double FireSignatureBoost { get; set; }
 
     /// <summary>
-    /// Seconds after the last shot over which <see cref="FireSignatureBoost"/> decays back to 1x.
-    /// 0/omitted -&gt; 4.0 at projection. Server-side only — does NOT ride the wire.
+    /// Seconds a gun's own signature counts after a shot, and over which <see cref="FireSignatureBoost"/> decays
+    /// back to 1x. 0/omitted -&gt; 0.5 at projection. Server-side only — does NOT ride the wire.
     /// </summary>
     public double FireSignatureWindow { get; set; }
 
@@ -880,10 +880,9 @@ public static class WorldLoader
             // Protocol.BuildDefs deliberately skips it).
             FogOfWar = w.FogOfWar ?? true,
             FogEyeballMultiplier = w.FogEyeballMultiplier <= 0 ? 1.5f : (float)w.FogEyeballMultiplier,
-            // Fire-boost knobs are server-side only too (never streamed). 0/omitted resolve
-            // to the stock 2.5x over 4 s; author fire-signature-boost: 1.0 to disable.
-            FireSignatureBoost = w.FireSignatureBoost <= 0 ? 2.5f : (float)w.FireSignatureBoost,
-            FireSignatureWindow = w.FireSignatureWindow <= 0 ? 4f : (float)w.FireSignatureWindow,
+            // Fire-boost knobs are server-side only too (never streamed).
+            FireSignatureBoost = w.FireSignatureBoost <= 0 ? 1f : (float)w.FireSignatureBoost,
+            FireSignatureWindow = w.FireSignatureWindow <= 0 ? 0.5f : (float)w.FireSignatureWindow,
             // Ghost lifetime is server-side only too. 0/omitted -> stock 120 s.
             FogGhostTimeout = w.FogGhostTimeout <= 0 ? 120f : (float)w.FogGhostTimeout,
         };
