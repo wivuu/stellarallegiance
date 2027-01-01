@@ -48,6 +48,7 @@ namespace Allegiance.Factions.Serialization;
 [YamlSerializable(typeof(FuelPod))]
 [YamlSerializable(typeof(AmmoPack))]
 [YamlSerializable(typeof(DamageType))]
+[YamlSerializable(typeof(DefenseType))]
 [YamlSerializable(typeof(Projectile))]
 [YamlSerializable(typeof(BoltLook))]
 // ---- tech-tree report (the CLI's dump; read back by its round-trip test) ----

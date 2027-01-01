@@ -824,7 +824,7 @@ public sealed partial class Simulation
         // come from the shared classes' initializers when a block/knob is unauthored.
         _mech = content.World.Mechanics;
         _combat = content.World.Combat;
-        int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
+        int rockDefense = content.Catalog.DefenseTypes.FindIndex(t => t.Id == _combat.RockDefenseType);
         _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
         _stations = content.World.Stations;

@@ -3163,9 +3163,32 @@
       "type": "array",
       "items": {
         "type": [
-          "string",
+          "object",
           "null"
-        ]
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id a defense-type refers to (kebab-case, e.g. \u0022heavy\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "What one is called on its own, as a ship\u0027s armor class or a shield\u0027s class (e.g. \u0022Heavy\u0022)."
+          },
+          "targets": {
+            "type": "string",
+            "description": "What they are called as targets, in the middle of a sentence (e.g. \u0022heavy ships\u0022)."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plural for all types of this group (e.g. \u0022ships\u0022), said instead of every one of them. A type without a group is only mentioned by weapons that are good against it."
+          }
+        },
+        "description": "One kind of armor or shield: what a defense-type can name, and a column of the damage table (DamageType). Its words are what the hangar says a weapon is good and bad against.",
+        "additionalProperties": false
       },
       "description": "The kinds of armor and shield there are: what a defense-type can name, and the columns of the damage table (DamageTypes). At most 255; the position is the runtime id."
     },

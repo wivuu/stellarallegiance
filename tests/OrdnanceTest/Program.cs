@@ -240,7 +240,7 @@ foreach (bool ignore in new[] { false, true })
         return 0;
     }
 
-    byte RockColumn(ContentSet c) => (byte)c.Catalog.DefenseTypes.IndexOf(c.World.Combat.RockDefenseType);
+    byte RockColumn(ContentSet c) => (byte)c.Catalog.DefenseTypes.FindIndex(t => t.Id == c.World.Combat.RockDefenseType);
     void Asteroids(ContentSet c, uint weapon, float multiplier) => Of(c, weapon).DamageVs[RockColumn(c)] = multiplier;
 
     foreach (bool helium in new[] { false, true })

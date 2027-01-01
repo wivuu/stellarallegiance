@@ -478,6 +478,7 @@ public partial struct DefsMessage
     public IReadOnlyList<EquipmentDef> Equipment;
 
     public IReadOnlyList<DroneDef> Drones; // an entry's list position is its drone index
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes; // the columns of WeaponDef.DamageVs, in its order
 }
 
 [WireMessage(8)]

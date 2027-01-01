@@ -134,9 +134,13 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   the room with its statistics under it, its slots left and right, the spares for the hold among them, and along the bottom the picked slot with all that fits
   there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
   lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
-  mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". The statistics
-  (`StatLine`) compare the part under the mouse with the one that is in. What a side can't have yet is left out, not
-  greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
+  mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". Pointing at a
+  part in "What fits here" tries it on: the strip shows its details, each figure with its difference to the part that is in
+  (`Ok` better, `Danger` worse, `Text2` the pilot's call), and the ship's statistics (`StatLine`) show the ship with it; the
+  white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts. The
+  list and the strip keep their size and place meanwhile, or the rows would move under the mouse. A row there has the two
+  figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside the
+  name. What a side can't have yet is left out, not greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
   teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
 - **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
   what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view

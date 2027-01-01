@@ -250,6 +250,32 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
     );
 }
 
+// ---- 1d. What the hangar says of a booster: the top speed and how long a tank lasts -------------------------
+{
+    var sim = BootSim(5);
+    var booster = Part(sim, "Booster 1");
+    var hull = Hull(sim, ClassFighter);
+    var s = Spawn(sim, 1, 0, ClassFighter);
+    // The ship's own stats and load, flown here so that the tank can't run dry before it is at its top speed.
+    var stats = s.Stats;
+    var state = s.State;
+    state.Vel = default;
+    for (int i = 0; i < 3000; i++)
+    {
+        state.Fuel = stats.MaxFuel;
+        state = FlightModel.Integrate(state, new ShipInputState { Thrust = 1f, Boost = true }, stats);
+    }
+    float top = state.Vel.Length();
+    Check(
+        ReferenceEquals(s.AfterburnerPart, booster)
+            && state.Mass > hull.Mass
+            && top > stats.MaxSpeed * 1.1f
+            && MathF.Abs(top / stats.BoostedSpeed - 1f) < 0.01f,
+        $"a loaded {hull.Name} on its {booster.Name} gets to {top:0.0} u/s, BoostedSpeed says {stats.BoostedSpeed:0.0}",
+        $"boosted to {top}, BoostedSpeed {stats.BoostedSpeed}, MaxSpeed {stats.MaxSpeed}"
+    );
+}
+
 // ---- 1c. The Retro Booster pushes backward -------------------------------------------------------
 {
     var sim = BootSim(4, c => c.Start.BaseTechs.Add("retro-booster"));
@@ -599,6 +625,27 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
         "once the level reaches 0 the drain stops (pure recharge)",
         $"post-cloak drain wrong (level {s.Pools.Cloak}, energy {s.Pools.Energy}, expected {MathF.Min(max, e + r)})"
     );
+
+    // How long a full pool lasts, as the hangar says it.
+    float says = ShipResources.CloakSeconds(in rs);
+    s.Pools.Energy = max;
+    s.HeldInput = new ShipInputState { Cloak = true };
+    int held = 0;
+    for (; held < 20000 && s.Pools.Energy > 0f; held++)
+        sim.Step();
+    Check(
+        d > r && MathF.Abs(held * FlightModel.Dt - says) < 0.2f,
+        $"a full pool keeps the cloak up for {held * FlightModel.Dt:0.0} s, CloakSeconds says {says:0.0}",
+        $"cloaked for {held * FlightModel.Dt} s, CloakSeconds {says}"
+    );
+    Check(
+        float.IsInfinity(ShipResources.CloakSeconds(rs with { RechargePerTick = d })),
+        "a recharge that covers the drain keeps it up for good",
+        "a covered drain still runs out"
+    );
+    s.HeldInput = default;
+    while (s.Pools.Cloak > 0 || s.Pools.Energy < max)
+        sim.Step();
 
     // Starved: a pool that can't cover the tick's drain spends what's left and scales the TARGET by
     // (energy/need)² — the level settles there while still held (the ramp can't outrun it).

@@ -342,6 +342,25 @@ public sealed class LoadoutState
                     spares[i] = null;
     }
 
+    // One hull's loadout on its own, to try a part on.
+    public LoadoutState CopyOf(byte classId)
+    {
+        var copy = new LoadoutState { DefaultLocked = DefaultLocked, Captured = Captured };
+        if (_weaponOverrides.TryGetValue(classId, out var weapons))
+            copy._weaponOverrides[classId] = new(weapons);
+        if (_turretOverrides.TryGetValue(classId, out var turrets))
+            copy._turretOverrides[classId] = new(turrets);
+        if (_equipment.TryGetValue(classId, out var parts))
+            copy._equipment[classId] = new(parts);
+        if (_spares.TryGetValue(classId, out var spares))
+            copy._spares[classId] = [.. spares];
+        if (_cargo.TryGetValue(classId, out var hold))
+            copy._cargo[classId] = new(hold);
+        if (_seeded.Contains(classId))
+            copy._seeded.Add(classId);
+        return copy;
+    }
+
     // RESET one hull: back to the authored loadout, equipment and hold (the hangar's per-hull reset).
     public void ResetClass(byte classId, ShipClassDef def)
     {

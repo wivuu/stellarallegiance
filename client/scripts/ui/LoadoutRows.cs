@@ -12,7 +12,8 @@ public sealed partial class PartRow : ListRow
 {
     private static readonly Vector2 PictureSize = new(62, 42);
 
-    // `pictured` keeps the names in line where some rows have a picture and others have none.
+    // `pictured` keeps the names in line where some rows have a picture and others have none. `wide` gives the line below the
+    // whole width, with the word on the right beside the name only.
     public PartRow(
         string name,
         string line,
@@ -20,7 +21,8 @@ public sealed partial class PartRow : ListRow
         Color? rightColor = null,
         bool pictured = false,
         string? picture = null,
-        bool dim = false
+        bool dim = false,
+        bool wide = false
     )
     {
         TakesFocus = false;
@@ -41,12 +43,17 @@ public sealed partial class PartRow : ListRow
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         words.AddThemeConstantOverride("separation", -1);
-        words.AddChild(Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name, dim ? DesignTokens.Text2 : null)));
+        Label title = Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name, dim ? DesignTokens.Text2 : null));
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var top = new HBoxContainer();
+        top.AddThemeConstantOverride("separation", 12);
+        top.AddChild(title);
+        words.AddChild(top);
         if (line.Length > 0)
             words.AddChild(Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
         row.AddChild(words);
         if (right.Length > 0)
-            row.AddChild(UiKit.MakeLabel(right, UiKit.TextStyle.Label, rightColor));
+            (wide ? top : row).AddChild(UiKit.MakeLabel(right, UiKit.TextStyle.Label, rightColor));
     }
 
     // Godot makes an empty one of every node class now and then.
@@ -283,7 +290,7 @@ public sealed partial class StatLine : Control
     private readonly string _name;
     private readonly Color _fill;
     private string _value = "";
-    private float _filled;
+    private float? _filled;
     private float? _tick;
     private bool _bad;
 
@@ -299,10 +306,10 @@ public sealed partial class StatLine : Control
     public StatLine()
         : this("", DesignTokens.TextHi) { }
 
-    // `filled` and `tick` are parts of the whole bar; `bad` turns bar and value red.
-    public void Set(string value, float filled, float? tick = null, bool bad = false)
+    // `filled` and `tick` are parts of the whole bar, null = no bar; `bad` turns bar and value red.
+    public void Set(string value, float? filled, float? tick = null, bool bad = false)
     {
-        (_value, _filled, _tick, _bad) = (value, Mathf.Clamp(filled, 0f, 1f), tick, bad);
+        (_value, _filled, _tick, _bad) = (value, filled, tick, bad);
         QueueRedraw();
     }
 
@@ -311,8 +318,17 @@ public sealed partial class StatLine : Control
         float middle = Size.Y * 0.5f;
         UiDraw.TextMiddle(this, new Vector2(0, middle), _name, DesignTokens.Text2, DesignTokens.LabelSize);
         var bar = new Rect2(NameWidth, middle - Thick * 0.5f, Mathf.Max(0f, Size.X - NameWidth - ValueWidth), Thick);
-        DrawRect(bar, DesignTokens.GaugeTrack);
-        DrawRect(bar with { Size = new Vector2(bar.Size.X * _filled, Thick) }, _bad ? DesignTokens.Danger : _fill);
+        if (_filled is { } filled)
+        {
+            DrawRect(bar, DesignTokens.GaugeTrack);
+            DrawRect(
+                bar with
+                {
+                    Size = new Vector2(bar.Size.X * Mathf.Clamp(filled, 0f, 1f), Thick),
+                },
+                _bad ? DesignTokens.Danger : _fill
+            );
+        }
         if (_tick is { } at)
             DrawRect(
                 new Rect2(

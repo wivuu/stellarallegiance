@@ -110,11 +110,11 @@ public sealed class CapturedParts(LoadoutState picks, DefRegistry defs, Func<byt
         return (_parts.Of(kind, itemId) + full - 1) / full;
     }
 
-    // Before one is picked for a slot: with no other left, take it out of the slot it is in now.
-    public void MakeRoom(byte cls, ShipClassDef def, byte kind, uint itemId)
+    // Before one is put in a slot of `loadout`: with no other left, take it out of the slot it is in now.
+    public void MakeRoom(LoadoutState loadout, ShipClassDef def, byte kind, uint itemId)
     {
-        if (Has(kind, itemId) && picks.CountOf(cls, kind, itemId) >= Copies(def, kind, itemId))
-            picks.RemoveOne(cls, kind, itemId);
+        if (Has(kind, itemId) && loadout.CountOf(def.ClassId, kind, itemId) >= Copies(def, kind, itemId))
+            loadout.RemoveOne(def.ClassId, kind, itemId);
     }
 
     // The most packs of a captured supply that can be loaded beside those in the hold.
