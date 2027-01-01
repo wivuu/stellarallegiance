@@ -40,7 +40,8 @@ public partial class Chat : Control
     // System lines (slash-command output) are rendered locally and never sent to the server.
     private readonly List<(ChatLine Line, string Time, bool System)> _messages = new();
     private (int Lines, int TextSize) _shown; // what the settings ask for, as far as it fits this screen
-    private byte _channel = ChatScope.All;
+    private byte _channel = ChatScope.Team; // who hears us: as last picked with Tab, the team in a new match
+    private MatchPhase _phase;
     private string? _completed; // the line as Tab left it
     private double _sinceLastMsg = double.MaxValue / 2;
     private Input.MouseModeEnum _savedMouseMode = Input.MouseModeEnum.Visible;
@@ -216,7 +217,8 @@ public partial class Chat : Control
 
     private void OpenInput()
     {
-        _channel = ChatScope.All;
+        if (_channel == ChatScope.Wing && OwnWing == Wings.None)
+            _channel = ChatScope.Team; // left the wing since
         UpdateChip();
         _inputRow.Visible = true;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
@@ -288,6 +290,13 @@ public partial class Chat : Control
 
     public override void _Process(double delta)
     {
+        if (_phase != _world.Phase)
+        {
+            _phase = _world.Phase;
+            if (_phase == MatchPhase.Active && !_inputRow.Visible)
+                _channel = ChatScope.Team;
+        }
+
         // Hidden while the Game Lobby is up (it hosts its own comms panel); shown when a full-screen
         // overlay hides the Lobby (F3 map / hangar), so this floating chat carries comms there.
         if (LobbyOwnsScreen)
