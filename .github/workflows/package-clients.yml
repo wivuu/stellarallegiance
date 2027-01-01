@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
 
-# The caller must grant both.
+# The caller must grant both, plus the `id-token: write` that the package job asks for.
 permissions:
   contents: read
   actions: read # find and download an earlier run's import
@@ -123,6 +123,12 @@ jobs:
     name: Package (${{ matrix.name }})
     needs: import
     runs-on: ${{ matrix.os }}
+    # Only a job in this environment can sign: Azure trusts the environment, and the environment only admits v* tags.
+    environment: ${{ matrix.channel == 'win' && vars.AZURE_SIGNING_ACCOUNT != '' && 'release-signing' || '' }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # sign in to Azure without a stored secret (Windows signing)
     # The slowest OS (macOS: universal export + two AOT publishes) needs about 10 minutes. A headless Godot
     # that never exits must not be allowed to sit on a runner for GitHub's default six hours.
     timeout-minutes: 45
@@ -138,7 +144,7 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ inputs.version }}
-      # Signing is optional and switched on purely by adding these secrets (docs/RELEASING.md).
+      # Signing is optional (docs/RELEASING.md): macOS by these secrets, Windows by the AZURE_* variables below.
       MAC_APP_IDENTITY: ${{ secrets.MAC_APP_IDENTITY }}
       MAC_INSTALL_IDENTITY: ${{ secrets.MAC_INSTALL_IDENTITY }}
       MAC_NOTARY_PROFILE: ${{ secrets.MAC_NOTARY_PROFILE }}
@@ -225,6 +231,40 @@ jobs:
             --outputDir "build/releases/${{ matrix.channel }}" --token "${{ secrets.GITHUB_TOKEN }}" \
             ${{ inputs.prerelease && '--pre' || '' }} \
             || echo "::notice::no previous Velopack release for '${{ matrix.channel }}' — shipping without a delta"
+
+      # Windows signing: Azure Artifact Signing, skipped while the repository has no AZURE_SIGNING_ACCOUNT variable.
+      - name: Sign in to Azure
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The GitHub token behind that sign-in expires after about 5 minutes, and signing starts only after the game
+      # export. Asking for the signing token now caches it for an hour, which is what vpk then finds. Only the Azure
+      # CLI sign-in is left enabled, so nothing waits for credentials this runner does not have.
+      - name: Prepare Windows signing
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ACCOUNT != ''
+        shell: pwsh
+        env:
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE_NAME: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          az account get-access-token --resource https://codesigning.azure.net --query expiresOn --output tsv
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $file = Join-Path $env:RUNNER_TEMP 'azure-signing.json'
+          [ordered]@{
+            Endpoint               = $env:ENDPOINT
+            CodeSigningAccountName = $env:ACCOUNT
+            CertificateProfileName = $env:PROFILE_NAME
+            ExcludeCredentials     = @(
+              'EnvironmentCredential', 'WorkloadIdentityCredential', 'ManagedIdentityCredential',
+              'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential',
+              'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
+          } | ConvertTo-Json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+          "AZURE_TRUSTED_SIGN_FILE=$file" | Add-Content -LiteralPath $env:GITHUB_ENV
 
       - name: Package ${{ matrix.name }}
         shell: pwsh

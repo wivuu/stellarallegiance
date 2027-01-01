@@ -206,14 +206,41 @@ bad release did get published: delete the release (players on it keep playing; t
 offering it, and a server holds its current build — see `docs/adr/0005`'s restart-loop guard) and tag the
 next patch version. Never re-tag a version that was published.
 
-## Signing (optional — switched on by secrets, no workflow edits)
+## Signing (optional)
+
+Without the settings below, builds are ad-hoc signed (macOS) or unsigned (Windows): the **first** install needs the
+quarantine (`xattr -dr com.apple.quarantine …`) or SmartScreen (*More info → Run anyway*) step. Updates after that are
+silent, because files written by the updater are never quarantined.
+
+### Windows: Azure Artifact Signing
+
+`package-clients.yml` signs the Windows package once the repository has these Actions **variables** (none of them is a
+secret: the job signs in to Azure with a short-lived GitHub token, so there is nothing to rotate):
+
+| Variable | Value |
+|---|---|
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | The Entra app that signs, and where it lives |
+| `AZURE_SIGNING_ACCOUNT` | The signing account. **This is the switch**: delete it and builds are unsigned again |
+| `AZURE_SIGNING_PROFILE` | The Public Trust certificate profile |
+| `AZURE_SIGNING_ENDPOINT` | The endpoint of the account's region, e.g. `https://cus.codesigning.azure.net` for Central US. The wrong region fails with a 403 |
+
+- Azure only trusts jobs in the GitHub environment `release-signing`, which only `v*` tags may use. The Entra app has one
+  federated credential for it (`repo:wivuu/stellarallegiance:environment:release-signing`) and one role, *Artifact
+  Signing Certificate Profile Signer*.
+- `vpk` signs everything that has no trusted signature yet, about 15 files per release. `package-clients.ps1` then fails
+  the build unless the installer and every exe and dll in the package are signed **and timestamped**.
+- The identity validation behind the certificate expires. Azure emails reminders from 60 days before, and renewing is
+  done in the portal. Once it has expired, releases fail at signing.
+- A signature replaces *Unknown publisher* with our name right away. The SmartScreen prompt itself only stops once the
+  signed files have been downloaded often enough.
+- The dry-run workflow and local builds stay unsigned. To sign by hand on Windows, set `AZURE_TRUSTED_SIGN_FILE` to a
+  metadata JSON file (or `WIN_SIGN_PARAMS` to `signtool` parameters) before running the package script.
+
+### macOS
+
+Switched on by repository secrets:
 
 | Secret | Effect |
 |---|---|
 | `MAC_APP_IDENTITY` | Developer ID Application identity → hardened-runtime signing of launcher **and** nested game (`launcher/macos/*.entitlements`). Default `-` = ad-hoc. |
 | `MAC_INSTALL_IDENTITY`, `MAC_NOTARY_PROFILE` | Signed `.pkg` + notarization (needs a keychain/notarytool profile on the runner). |
-| `AZURE_TRUSTED_SIGN_FILE` or `WIN_SIGN_PARAMS` | Windows signing (the game's ~200 .NET runtime dlls are excluded via `--signExclude`). |
-
-Today's builds are ad-hoc (macOS) / unsigned (Windows): the **first** install needs the quarantine
-(`xattr -dr com.apple.quarantine …`) or SmartScreen (*More info → Run anyway*) step; updates after that
-are silent, because files written by the updater are never quarantined.

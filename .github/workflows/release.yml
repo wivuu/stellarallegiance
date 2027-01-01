@@ -107,6 +107,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write # Windows signing signs in to Azure with it
     uses: ./.github/workflows/package-clients.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
@@ -333,6 +334,8 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }} # no checkout for gh to read it from
       VERSION: ${{ needs.prepare.outputs.version }}
+      WINDOWS_NOTE: >-
+        ${{ vars.AZURE_SIGNING_ACCOUNT != '' && 'Signed. SmartScreen may still ask until enough people have downloaded it (*More info → Run anyway*).' || 'Unsigned: SmartScreen will ask once (*More info → Run anyway*).' }}
     steps:
       - name: Download release notes
         uses: actions/download-artifact@v8
@@ -352,7 +355,7 @@ jobs:
             echo
             echo "Installed copies update themselves — you only ever download an installer once."
             echo
-            echo "- **Windows** — [StellarAllegiance-win-Setup.exe]($base/StellarAllegiance-win-Setup.exe). Installs per-user (no admin prompt) and adds Start menu + desktop shortcuts. Unsigned: SmartScreen will ask once (*More info → Run anyway*)."
+            echo "- **Windows** — [StellarAllegiance-win-Setup.exe]($base/StellarAllegiance-win-Setup.exe). Installs per-user (no admin prompt) and adds Start menu + desktop shortcuts. $WINDOWS_NOTE"
             echo "- **macOS** — [StellarAllegiance-osx-Portable.zip]($base/StellarAllegiance-osx-Portable.zip). Unzip, **drag *Stellar Allegiance* into Applications**, then run it from there. Ad-hoc signed (not notarized): clear quarantine once with \`xattr -dr com.apple.quarantine \"/Applications/Stellar Allegiance.app\"\`. (A \`.pkg\` is attached too — choose *Install for me only*: an all-users install is owned by root, and every update would then ask for an admin password.)"
             echo "- **Linux** — [StellarAllegiance.AppImage]($base/StellarAllegiance.AppImage). \`chmod +x\` it, keep it somewhere writable (it replaces itself when it updates), and run it."
             echo

@@ -31,7 +31,8 @@
 #
 # Signing is optional and driven by env so it can be switched on without touching this script:
 #   MAC_APP_IDENTITY (default "-" = ad-hoc), MAC_INSTALL_IDENTITY, MAC_NOTARY_PROFILE,
-#   WIN_SIGN_PARAMS or AZURE_TRUSTED_SIGN_FILE.
+#   AZURE_TRUSTED_SIGN_FILE (path to Azure Artifact Signing's metadata JSON; CI writes it, docs/RELEASING.md) or
+#   WIN_SIGN_PARAMS (signtool parameters). When either is set, every exe and dll must end up signed and timestamped.
 param(
     [Parameter(Mandatory)] [string]$Version,
     [string]$OutputDir,
@@ -444,9 +445,11 @@ if ($IsMacOS) {
 elseif ($IsWindows) {
     $ico = Join-Path $RepoRoot 'launcher/App/Assets/app.ico'
     if (Test-Path -LiteralPath $ico) { $pack += @('--icon', $ico) }
-    # When signing is switched on: never sign the ~200 .NET runtime dlls inside the game's data_* folder.
-    if ($env:AZURE_TRUSTED_SIGN_FILE) { $pack += @('--azureTrustedSignFile', $env:AZURE_TRUSTED_SIGN_FILE, '--signExclude', 'game\\data_.*') }
-    elseif ($env:WIN_SIGN_PARAMS) { $pack += @('--signParams', $env:WIN_SIGN_PARAMS, '--signExclude', 'game\\data_.*') }
+    # No --signExclude: vpk skips files that already have a trusted signature, which covers the ~200 .NET runtime dlls
+    # in the game's data_* folder. The ~10 others there are our own code and NuGet libraries, and Smart App Control
+    # can block an unsigned dll just like an unsigned exe.
+    if ($env:AZURE_TRUSTED_SIGN_FILE) { $pack += @('--azureTrustedSignFile', $env:AZURE_TRUSTED_SIGN_FILE) }
+    elseif ($env:WIN_SIGN_PARAMS) { $pack += @('--signParams', $env:WIN_SIGN_PARAMS) }
 }
 else {
     $png = Join-Path $RepoRoot 'launcher/App/Assets/icon-256.png'
@@ -499,6 +502,36 @@ if ($IsWindows) {
     }
     finally { $zip.Dispose() }
     Step "icons ok: $($exes -join ', ')"
+
+    # Signing can fail without an error (signtool says nothing when its Azure plug-in does not load), and Azure's
+    # certificates last about 3 days, so a signature without a timestamp is worthless within a week. Check what was
+    # really packed: the installer and every exe and dll in the package.
+    if ($env:AZURE_TRUSTED_SIGN_FILE -or $env:WIN_SIGN_PARAMS) {
+        $signedDir = Join-Path $Work 'verify-signatures'
+        if (Test-Path -LiteralPath $signedDir) { Remove-Item -LiteralPath $signedDir -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $signedDir | Out-Null
+        $toCheck = [ordered]@{ "$PackId-$Channel-Setup.exe" = Join-Path $OutputDir "$PackId-$Channel-Setup.exe" }
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($full.FullName)
+        try {
+            foreach ($entry in $zip.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' }) {
+                $file = Join-Path $signedDir "$($toCheck.Count)-$($entry.Name)" # numbered: names repeat across folders
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file)
+                $toCheck[$entry.FullName] = $file
+            }
+        }
+        finally { $zip.Dispose() }
+        $publishers = @{}
+        $bad = foreach ($name in $toCheck.Keys) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $toCheck[$name]
+            if ($signature.Status -ne 'Valid') { "$name ($($signature.Status))" }
+            elseif (-not $signature.TimeStamperCertificate) { "$name (no timestamp)" }
+            else { $publishers[$signature.SignerCertificate.Subject]++ }
+        }
+        if ($bad) { Fail "signing is on, but these files are not properly signed:`n  $($bad -join "`n  ")" }
+        Remove-Item -LiteralPath $signedDir -Recurse -Force
+        Step "signatures ok: $($toCheck.Count) files"
+        foreach ($subject in $publishers.Keys) { Step "  $($publishers[$subject]) by $subject" }
+    }
 }
 
 if ($IsMacOS) {
