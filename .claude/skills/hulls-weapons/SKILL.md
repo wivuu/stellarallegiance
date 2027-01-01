@@ -213,6 +213,9 @@ magazine ammo rides free inside its launcher). Fuel pods additionally require th
 the existing default cargo, or trim `default-cargo`**. Keep the inline `# math …` comment in sync —
 it's the reviewer's check.
 
+`price` (expendables.yaml, missiles and probes only) is what one costs each time a pilot launches with it, wherever it is
+aboard; no stock hull carries a priced one by default. GLOSSARY "Dock Refund"; suite `tests/PayTest`.
+
 `cargo-capacity` (int, 0..255, default 0) is a SEPARATE budget: hold SLOTS for loose salvage the hull
 can't equip (a gun with no free mount, foreign-rack rounds, a pack past the payload budget, a fuel pod
 with no tank). One slot per part or per consumable stack; hold contents cost no payload, re-drop on

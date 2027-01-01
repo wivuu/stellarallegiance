@@ -124,7 +124,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   Reads and writes through `InputBindings`.
 - **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
   `InsetWell`, `LineDivider`.
-- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout`, `TeamBar` (one figure of both sides over a
+- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout` (a figure under its name, and if wanted a line that says
+  what it is made of: the cost of a ship and its load), `TeamBar` (one figure of both sides over a
   line shared out between them, with a mark where a side has won), `SidesTable` (a line of figures for each of more than two
   sides; one that is out is dim).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),

@@ -138,6 +138,7 @@ costs.Costs[5] = 300;
 Check(s.CheckSpawnGate(9, 5) == TeamStateStore.SpawnGate.Allow, "spawn gate defers (no state for team 9)");
 s.Apply(new TeamStateStore.TeamStateSnapshot(2, 250, 0, new byte[] { 5 }));
 Check(s.CheckSpawnGate(2, 5) == TeamStateStore.SpawnGate.TooPoor, "spawn gate TooPoor (250 < 300)");
+Check(s.CanPayForShip(2, 250) && !s.CanPayForShip(2, 251) && s.CanPayForShip(9, 251), "a price alone can be checked too");
 s.Purse = new TeamStateStore.Wallet(50, Donates: false, MayKeep: true);
 Check(s.CheckSpawnGate(2, 5) == TeamStateStore.SpawnGate.Allow, "spawn gate Allow (our own 50 + the team's 250 >= 300)");
 s.Purse = TeamStateStore.NoWallet;
@@ -239,5 +240,5 @@ sealed class FakeCosts : IShipCostSource
 {
     public readonly Dictionary<byte, int> Costs = new();
 
-    public int ShipCost(byte cls) => Costs.TryGetValue(cls, out var c) ? c : 0;
+    public int LaunchCost(byte team, byte cls, TeamStateStore teams) => Costs.TryGetValue(cls, out var c) ? c : 0;
 }

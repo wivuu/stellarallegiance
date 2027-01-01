@@ -43,6 +43,46 @@ public class ValidationTests
     }
 
     [Fact]
+    public void PriceIsForMissilesAndProbesOnly()
+    {
+        bool Refused(Core core) => CoreValidator.Validate(core).Errors.Any(e => e.Contains("has price"));
+
+        Assert.False(
+            Refused(
+                new Core
+                {
+                    Probes =
+                    {
+                        new Probe { Id = "probe", Price = 500 },
+                    },
+                }
+            )
+        );
+        Assert.True(
+            Refused(
+                new Core
+                {
+                    Probes =
+                    {
+                        new Probe { Id = "probe", Price = -1 },
+                    },
+                }
+            )
+        );
+        Assert.True(
+            Refused(
+                new Core
+                {
+                    Mines =
+                    {
+                        new Mine { Id = "mine", Price = 500 },
+                    },
+                }
+            )
+        );
+    }
+
+    [Fact]
     public void HealingWeaponThatDamagesBase_IsReported()
     {
         // A healing gun can never also siege a base — its heal power would damage bases. Boot-fatal.

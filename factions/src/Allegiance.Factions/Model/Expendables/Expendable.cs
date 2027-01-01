@@ -39,6 +39,9 @@ public abstract record Expendable
     /// <summary>What kind of armor the released expendable has: one of <see cref="Core.DefenseTypes"/>. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage.</summary>
     public string? DefenseType { get; set; }
 
+    /// <summary>Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free.</summary>
+    public int Price { get; set; }
+
     /// <summary>Special capability flags granted to this expendable.</summary>
     public List<ExpendableAbility> Abilities { get; set; } = new();
 

@@ -2,7 +2,8 @@ using StellarAllegiance.Shared;
 
 namespace SimServer.Sim;
 
-// Where the hub's money and resignation requests reach the sim thread. The rules for money are in Wallets.
+// Where the hub's money and resignation requests reach the sim thread, and what a ship's load costs. The rules for money
+// are in Wallets.
 public sealed partial class Simulation
 {
     private readonly Queue<(int ClientId, byte Team)> _sideQueue = new();
@@ -70,5 +71,73 @@ public sealed partial class Simulation
             if (World.Bases[i].Team == team && World.BaseHealth[i] > 0f && BaseDefOf(i) is { Major: true })
                 return i;
         return -1;
+    }
+
+    // ---- Priced missiles and probes (expendables.yaml `price`) ------------------------------------
+    // Paid for at launch with the hull, one by one, as in Allegiance. A dock pays back those still aboard.
+
+    // `Count` rounds of one kind that were paid for and haven't left the ship since.
+    public record struct PaidItem(byte Kind, uint ItemId, int Count, int Price);
+
+    private static int PriceOf(List<PaidItem>? load) => load?.Sum(i => i.Count * i.Price) ?? 0;
+
+    // What a loaded ship carries that costs money: in the rack, in the probe bay and among the spares. Null = nothing.
+    private List<PaidItem>? PricedLoad(ShipSim s)
+    {
+        List<PaidItem>? load = null;
+        if (MissileMountFor(s) is (_, WeaponDef rack))
+            Add(ItemKind.Missiles, rack.WeaponId);
+        Add(ItemKind.Cargo, s.ProbeCargoId);
+        foreach (var (kind, itemId, _) in s.Hold ?? [])
+            Add(kind, itemId);
+        return load;
+
+        void Add(byte kind, uint itemId)
+        {
+            int price = RoundPrice(s.Team, kind, itemId);
+            if (price > 0 && load?.Exists(i => i.Kind == kind && i.ItemId == itemId) != true)
+                (load ??= []).Add(new PaidItem(kind, itemId, RoundsAboard(s, kind, itemId), price));
+        }
+    }
+
+    // A cargo line has one id for all its tiers: the price is that of the one the team has.
+    private int RoundPrice(byte team, byte kind, uint itemId)
+    {
+        if (kind == ItemKind.Missiles)
+            return WeaponDefOrNull(itemId)?.RoundPrice ?? 0;
+        if (kind != ItemKind.Cargo || !_dispenserByCargo.TryGetValue(itemId, out var dispenser))
+            return 0;
+        World.TeamStates.TryGetValue(team, out var ts);
+        return WeaponDefOrNull(MigrateWeaponTier(ts, dispenser.WeaponId))?.RoundPrice ?? 0;
+    }
+
+    private int RoundsAboard(ShipSim s, byte kind, uint itemId)
+    {
+        int n = 0;
+        if (kind == ItemKind.Missiles && MissileMountFor(s) is (_, WeaponDef rack) && rack.WeaponId == itemId)
+            n += s.MissileAmmo;
+        if (kind == ItemKind.Cargo && s.ProbeCargoId == itemId)
+            n += s.ProbeAmmo;
+        foreach (var held in s.Hold ?? [])
+            if (held.Kind == kind && held.ItemId == itemId)
+                n += held.Count;
+        return n;
+    }
+
+    // Every tick: what was fired, set down or dropped since the last one is not paid back. The count only ever falls, so
+    // a round picked up later earns nothing, whoever paid for it.
+    private void WriteOffSpent(ShipSim s)
+    {
+        if (s.PaidLoad is not { } paid)
+            return;
+        for (int i = 0; i < paid.Count; i++)
+        {
+            var item = paid[i];
+            int aboard = RoundsAboard(s, item.Kind, item.ItemId);
+            if (aboard >= item.Count)
+                continue;
+            s.PaidCost -= (item.Count - aboard) * item.Price;
+            paid[i] = item with { Count = aboard };
+        }
     }
 }

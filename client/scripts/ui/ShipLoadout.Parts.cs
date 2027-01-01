@@ -340,7 +340,10 @@ public partial class ShipLoadout
             uint id = item.CargoId;
             string each =
                 item.ChargesPerPack > 1 ? $"payload {item.Mass:0} for {item.ChargesPerPack}" : $"payload {item.Mass:0}";
-            var row = new CargoRow(CargoName(item), each) { Count = _state.GetCargoCount(classId, id) };
+            var row = new CargoRow(CargoName(item), each + PriceTail(def, ItemKind.Cargo, id))
+            {
+                Count = _state.GetCargoCount(classId, id),
+            };
             row.Less.Pressed += () => StepCargo(id, -1);
             row.More.Pressed += () => StepCargo(id, +1);
             Add(_cargoList, new Slot(SlotKind.Cargo, id), row);
@@ -354,7 +357,7 @@ public partial class ShipLoadout
                 new Slot(SlotKind.Spare, i),
                 new PartRow(
                     spare is { } item ? _defs.ItemName(item.Kind, item.ItemId) : "Empty",
-                    $"Slot {i + 1}",
+                    $"Slot {i + 1}" + (spare is { } p ? PriceTail(def, p.Kind, p.ItemId) : ""),
                     pictured: true,
                     picture: spare is { } s ? PartPicture.OfItem(_defs, s.Kind, s.ItemId) : null,
                     dim: spare is null
@@ -515,7 +518,12 @@ public partial class ShipLoadout
         _payloadLine.Set($"{used:0} / {cap:0}", cap > 0f ? used / cap : 0f, bad: _payloadOverCap);
         _overCapacity.Visible = _payloadOverCap;
         _payloadReadout.Set($"{used:0} / {cap:0}", "Payload", _payloadOverCap ? DesignTokens.Danger : null);
-        _costReadout.Set(def.Cost == 0 ? "Free" : Investments.Credits(def.Cost), "Cost");
+        int cost = LaunchCost(classId);
+        string split =
+            cost == def.Cost
+                ? ""
+                : $"Ship {(def.Cost == 0 ? "free" : Investments.Credits(def.Cost))}, load {Investments.Credits(cost - def.Cost)}";
+        _costReadout.Set(cost == 0 ? "Free" : Investments.Credits(cost), "Cost", detail: split);
     }
 
     // ---- statistics ----------------------------------------------------------
@@ -686,7 +694,7 @@ public partial class ShipLoadout
             )
                 continue;
             uint id = fits.WeaponId;
-            string payload = turret ? "" : $", payload {fits.Mass:0}";
+            string payload = turret ? "" : $"{PriceTail(def, ItemKind.Missiles, id)}, payload {fits.Mass:0}";
             Offer(fits.Name, WeaponStatLine(def, fits) + payload, w?.WeaponId == id, () =>
             {
                 if (turret)
@@ -787,7 +795,7 @@ public partial class ShipLoadout
         Offer("Nothing", "Leave the slot empty", spare is null, () => _state.SetSpare(classId, (int)slot, null));
 
         void OfferSpare(byte kind, uint id, string line) =>
-            Offer(_defs.ItemName(kind, id), line, spare == (kind, id), () =>
+            Offer(_defs.ItemName(kind, id), line + PriceTail(def, kind, id), spare == (kind, id), () =>
                 _state.SetSpare(classId, (int)slot, (kind, id))
             );
     }
@@ -804,6 +812,12 @@ public partial class ShipLoadout
             ),
             { } weapon => (weapon.Kind, MigrateTier(weapon.ItemId, Team)),
         };
+
+    // The end of an item's line: what a full rack or a pack costs, if anything.
+    private string PriceTail(ShipClassDef def, byte kind, uint itemId) =>
+        _defs.ItemPrice(def, kind, itemId, Team, _world.TeamState) is > 0 and int price
+            ? $", {Investments.Credits(price)} credits"
+            : "";
 
     // ---- what a part does ----------------------------------------------------
 

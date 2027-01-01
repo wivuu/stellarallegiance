@@ -123,11 +123,12 @@ public partial class AlertBox : PanelContainer
     }
 }
 
-// A number with its name above it.
+// A number with its name above it, and if given a line under it that says what it is made of ("" keeps its place).
 public partial class StatReadout : PanelContainer
 {
     private Label _value = null!;
     private Label _caption = null!;
+    private Label _detail = null!;
 
     public override void _Ready() => EnsureBuilt();
 
@@ -140,14 +141,18 @@ public partial class StatReadout : PanelContainer
         col.AddThemeConstantOverride("separation", 0);
         _caption = UiKit.MakeLabel("", UiKit.TextStyle.Label);
         _value = UiKit.MakeLabel("", UiKit.TextStyle.Title);
+        _detail = UiKit.MakeLabel("", UiKit.TextStyle.Caption);
         col.AddChild(_caption);
         col.AddChild(_value);
+        col.AddChild(_detail);
         AddChild(col);
     }
 
-    public void Set(string value, string label, Color? valueColor = null)
+    public void Set(string value, string label, Color? valueColor = null, string? detail = null)
     {
         EnsureBuilt();
+        _detail.Text = detail ?? "";
+        _detail.Visible = detail != null;
         _value.Text = value;
         _value.AddThemeColorOverride("font_color", valueColor ?? DesignTokens.TextHi);
         _caption.Text = label;

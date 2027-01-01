@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 // commands; written only by GameNetClient's decode via Apply / ApplyResearch / ApplyConstructorState.
 // Every read returns a benign default for an unknown team so callers never need a null check. It reaches
 // outside only through two narrow seams — ITickSource (the live server tick, for research/constructor
-// progress) and IShipCostSource (hull cost, for the spawn gate) — so it depends on no Godot type and is
+// progress) and IShipCostSource (what a launch costs, for the spawn gate) — so it depends on no Godot type and is
 // unit-tested headlessly (tests/TeamStateStoreTest). MatchClock / DefRegistry are the production impls.
 public sealed class TeamStateStore
 {
@@ -351,7 +351,7 @@ public sealed class TeamStateStore
     // Client-side pre-flight for a spawn (the buy seam), mirroring the server's TryReserveSpawn gate. ONLY
     // returns a positive block when the latest snapshot proves it, so a doomed buy isn't spammed; before
     // the first snapshot (or for an unknown cost) it returns Allow and defers to the server's authoritative
-    // gate (the spawn-pending timeout backstops any race-reject). Cost = ShipClassDef.Cost.
+    // gate (the spawn-pending timeout backstops any race-reject). Cost = the hull and the priced part of its load.
     public SpawnGate CheckSpawnGate(byte team, byte cls) => CheckSpawnGate(team, cls, wrongBase: false);
 
     // `wrongBase` = the caller's DefRegistry verdict that the SELECTED launch base can't launch
@@ -366,10 +366,9 @@ public sealed class TeamStateStore
             return SpawnGate.Locked;
         if (wrongBase)
             return SpawnGate.WrongBase;
-        // A ship is paid for out of our own wallet first, and the team adds the rest.
-        int cost = _costs.ShipCost(cls);
-        if (Credits(team) + Purse.Balance < cost)
-            return SpawnGate.TooPoor;
-        return SpawnGate.Allow;
+        return CanPayForShip(team, _costs.LaunchCost(team, cls, this)) ? SpawnGate.Allow : SpawnGate.TooPoor;
     }
+
+    // A ship is paid for out of our own wallet first, and the team adds the rest.
+    public bool CanPayForShip(byte team, int cost) => !HasState(team) || Credits(team) + Purse.Balance >= cost;
 }

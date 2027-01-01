@@ -518,9 +518,10 @@ public sealed partial class Simulation
         public ulong LandedOnShip; // the carrier that refitted this ship and that it hasn't left behind yet; 0 = none
         public (uint cargoId, byte count)[]? LaunchHold; // the packs it launched with, for a refit; null = the hull's own
 
-        // Credits this ship's spawn deducted from the team (D7 dock refund). Set in SpawnCombatShip
-        // from the class Cost that TryReserveSpawn charged; 0 for PIGs/pods (they pay nothing).
+        // What a dock pays back (D7): the hull's price, and that of the missiles and probes of PaidLoad still aboard.
+        // 0 for PIGs/pods (they pay nothing).
         public int PaidCost;
+        public List<PaidItem>? PaidLoad; // the priced missiles and probes it launched with; null = none (Simulation.Pay.cs)
         public int PaidFromWallet; // the part of PaidCost the pilot paid themselves (Wallets)
 
         // Why this ship left the world, carried on its ShipGone so the client renders the right FX
@@ -1132,6 +1133,7 @@ public sealed partial class Simulation
                 if (input.DropProbe)
                     TryDeployProbe(s, tick); // dispenser cadence-gated (Simulation.Probes.cs)
                 ReloadEmptied(s, loaded, tick); // out of the hold (Simulation.Inventory.cs)
+                WriteOffSpent(s); // before StepSalvage, or a round picked up would pass for the one just fired
             }
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
@@ -1829,7 +1831,8 @@ public sealed partial class Simulation
 
     // Spawn a combat ship for a connected client at its team base, facing the sector center
     // and launched clear of the base sphere (mirrors the module's SpawnShip).
-    private ShipSim SpawnCombatShip(
+    // Null = the pilot and the team can't pay for it, or the hull is locked: nothing is charged and nothing launches.
+    private ShipSim? SpawnCombatShip(
         int clientId,
         byte team,
         byte cls,
@@ -1843,19 +1846,36 @@ public sealed partial class Simulation
     {
         var s = new ShipSim
         {
-            ShipId = _nextShipId++,
             OwnerClientId = clientId,
             Team = team,
             Class = cls,
             Alive = true,
         };
-        PlaceAtBase(s, World.ShipRadius, tick, launchSite);
+        // Loaded before it is paid for: the price is that of what really launches.
         // Validate the hangar's weapon-slot overrides + consumable hold + equipment picks as ONE
         // loadout (the first two share PayloadCapacity); any invalid piece, a spare too, reverts ALL of
         // them to the authored defaults (logged).
         if (!TryResolveSpares(team, cls, spares, out s.Hold))
             (mounts, cargo, equipment, spares) = (null, [], null, null);
         var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment, spares is { Length: > 0 });
+        s.MountWeaponIds = mountIds;
+        if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
+            s.MissileAmmo = MagazineOf(s, mw);
+        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
+            s.Hold = DefaultSpares(s);
+        // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
+        SeedDispenserAmmo(s, hold);
+        s.LaunchHold = hold;
+        s.PaidLoad = PricedLoad(s);
+        // Stage-2 economy gate: a locked or unaffordable buy is dropped (no ship, no charge,
+        // no reschedule). The client's spawn-pending retry times out and its pre-check stops it
+        // re-spamming a request it can predict will fail.
+        if (TryReserveSpawn(team, cls, PriceOf(s.PaidLoad), clientId, out s.PaidFromWallet) != SpawnDecision.Allowed)
+            return null;
+        s.PaidCost = (ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0) + PriceOf(s.PaidLoad);
+
+        s.ShipId = _nextShipId++;
+        PlaceAtBase(s, World.ShipRadius, tick, launchSite);
         // Equipment FIRST: the parts decide the flight stats (the afterburner), the shield and the
         // signature bias every line below reads.
         ApplyEquipment(s, equipIds);
@@ -1864,23 +1884,12 @@ public sealed partial class Simulation
         s.Health = HullFor(s);
         s.Shield = ShieldsEnabled ? ShieldCapacityFor(s) : 0f; // full shield at spawn; relaunch = full recharge
         s.ShieldDamageTick = 0;
-        s.MountWeaponIds = mountIds;
         // EVERY spawn re-sends the MsgShipLoadout table this step, row or not: the spawn-tick frame is
         // the owner's authoritative loadout echo, and a ship WITHOUT a row (its defaults, or a hangar
         // pick ResolveLoadout just rejected) needs it as much — the omission is what corrects the
         // owner's prediction (ShipRenderer's omission-race fix) before the coarse keepalive would.
         Events.LoadoutsChanged = true;
 
-        if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
-            s.MissileAmmo = MagazineOf(s, mw);
-        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
-            s.Hold = DefaultSpares(s);
-        // D7: remember what the team paid for this hull (TryReserveSpawn just deducted it) so a
-        // voluntary dock can refund it. PIGs/pods never go through here, so they keep PaidCost 0.
-        s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
-        // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
-        SeedDispenserAmmo(s, hold);
-        s.LaunchHold = hold;
         s.State.Mass = FlightMass(s); // now that the racks and the hold are full
         // Crew-served turret aim/fire state (v42): allocated for EVERY hull that authors stations,
         // crewed or not — a PIG bomber simply never has a gunner holding fire — so Pass A never has
@@ -2350,12 +2359,7 @@ public sealed partial class Simulation
             // exactly like a locked class below.
             if (!TryResolveLaunchSite(info.team, info.cls, info.launchBaseId, out var launchSite))
                 continue; // rejected: wrong-class / dead / exitless launch base — no ship, no charge
-            // Stage-2 economy gate: a locked or unaffordable buy is dropped (no ship, no charge,
-            // no reschedule). The client's spawn-pending retry times out and its pre-check stops it
-            // re-spamming a request it can predict will fail.
-            if (TryReserveSpawn(info.team, info.cls, cid, out int fromWallet) != SpawnDecision.Allowed)
-                continue;
-            var launched = SpawnCombatShip(
+            SpawnCombatShip(
                 cid,
                 info.team,
                 info.cls,
@@ -2366,7 +2370,6 @@ public sealed partial class Simulation
                 info.equipment,
                 info.spares
             );
-            launched.PaidFromWallet = fromWallet;
         }
     }
 
@@ -2464,17 +2467,17 @@ public sealed partial class Simulation
     // happen at the same authoritative moment (spawn time), so credits checked == credits charged.
     // Authority for a PLAYER's own hull stays any-player-spends; team-drone buys (MsgBuyMiner) are
     // commander-gated upstream at the hub (ClientHub.CommanderOrWarn) before they reach this seam.
-    public SpawnDecision TryReserveSpawn(byte team, byte cls) => TryReserveSpawn(team, cls, -1, out _);
+    public SpawnDecision TryReserveSpawn(byte team, byte cls) => TryReserveSpawn(team, cls, 0, -1, out _);
 
-    // For a pilot's own ship (clientId >= 0) their wallet pays first.
-    private SpawnDecision TryReserveSpawn(byte team, byte cls, int clientId, out int fromWallet)
+    // For a pilot's own ship (clientId >= 0) their wallet pays first. `load` = what it carries costs on top of the hull.
+    private SpawnDecision TryReserveSpawn(byte team, byte cls, int load, int clientId, out int fromWallet)
     {
         fromWallet = 0;
         if (!World.TeamStates.TryGetValue(team, out var ts))
             return SpawnDecision.Locked;
         if (!ts.UnlockedClasses.Contains(cls))
             return SpawnDecision.Locked;
-        int cost = ShipDefs.TryGetValue(cls, out var d) ? d.Cost : 0;
+        int cost = (ShipDefs.TryGetValue(cls, out var d) ? d.Cost : 0) + load;
         if (!Wallets.TryBuy(clientId, team, cost, out fromWallet))
             return SpawnDecision.TooPoor;
         Events.TeamStateChanged = true;
@@ -3292,13 +3295,13 @@ public sealed partial class Simulation
     private void DockShip(ShipSim s, uint tick)
     {
         s.ApEngaged = false; // arriving home ends any autopilot leg
-        // Dock refund (D7): a voluntary dock returns the hull's paid cost to the team, so dock→relaunch
-        // is a net-free full rearm/repair. Only real player hulls that actually paid (PaidCost>0)
+        // Dock refund (D7): a voluntary dock returns the paid cost, so dock→relaunch is a net-free full
+        // rearm/repair but for the priced rounds it used (WriteOffSpent). Only real player hulls that actually paid (PaidCost>0)
         // refund — pods never inherit PaidCost via MakePod and PIGs pay nothing, so death refunds
         // nothing. Capped at exactly what was paid (zeroed after) → no exploit.
         if (!s.IsPod && !s.IsPig && s.OwnerClientId >= 0 && s.PaidCost > 0)
         {
-            Wallets.Refund(s.OwnerClientId, s.Team, s.PaidCost, s.PaidFromWallet);
+            Wallets.Refund(s.OwnerClientId, s.Team, s.PaidCost, Math.Min(s.PaidFromWallet, s.PaidCost));
             s.PaidCost = s.PaidFromWallet = 0;
         }
         // Clean exit (flew home / rescued) — the client despawns it silently, no death blast.

@@ -295,8 +295,12 @@ public partial class ShipLoadout : Control
         bar.AddThemeConstantOverride("margin_left", ScreenEdge);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 34);
-        _launchRow = row;
-        bar.AddChild(row);
+        // The line under the cost stands in the margin below, so that the room above it stays nearly as tall.
+        var sunk = new MarginContainer();
+        sunk.AddThemeConstantOverride("margin_bottom", -10);
+        sunk.AddChild(row);
+        _launchRow = sunk;
+        bar.AddChild(sunk);
         bar.AddChild(BuildCrewLaunchRow()); // in its place for a gunner
 
         _fromReadout.Set("—", "From");
@@ -518,6 +522,9 @@ public partial class ShipLoadout : Control
                 sig ^= unchecked((long)(id * 1000003UL) + (alive ? 1L : 2L));
         return sig;
     }
+
+    // The ship and the missiles and probes aboard that have a price.
+    private int LaunchCost(byte classId) => _defs.LaunchCost(Team, classId, _world.TeamState);
 
     private void RefreshLaunchGate(byte team)
     {

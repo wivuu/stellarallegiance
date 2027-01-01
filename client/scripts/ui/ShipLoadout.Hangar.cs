@@ -144,7 +144,8 @@ public partial class ShipLoadout
             if (!tile.Visible)
                 continue;
             tile.Number = ++number <= 9 ? number : 0;
-            tile.TooDear = _world.TeamState.CheckSpawnGate(team, classId) == TeamStateStore.SpawnGate.TooPoor;
+            // By the price on the tile, which is the hull's alone.
+            tile.TooDear = _defs.TryGetShipDef(classId, out var def) && !_world.TeamState.CanPayForShip(team, def.Cost);
         }
 
         // The picked hull can go under us: another base was picked, a better model was researched, or the last ship of an

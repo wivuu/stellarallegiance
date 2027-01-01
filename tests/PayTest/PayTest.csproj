@@ -12,6 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The hangar's model of a loadout: what it says a launch costs must be what the server charges. -->
+    <Compile Include="../../client/scripts/ui/LoadoutState.cs" Link="LoadoutState.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content
       Include="../../server/content/core/**/*.yaml"
       Link="content/core/%(RecursiveDir)%(Filename)%(Extension)"

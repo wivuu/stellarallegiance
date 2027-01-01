@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Ui;
 
 // =====================================================================
 //  DefRegistry.cs — CLIENT MIRROR OF THE RUNTIME-CONFIGURABLE CONTENT
@@ -486,8 +487,27 @@ public partial class DefRegistry : Node, IShipCostSource
 
     public bool TryGetShipDef(byte classId, out ShipClassDef def) => _ships.TryGetValue(classId, out def!);
 
-    // IShipCostSource: the spawn-gate cost lookup TeamStateStore depends on (0 = unknown, defers to server).
-    public int ShipCost(byte classId) => _ships.TryGetValue(classId, out var d) ? d.Cost : 0;
+    // IShipCostSource: the hull and what the hangar has loaded it with, as the server charges it (Simulation.PricedLoad).
+    public int LaunchCost(byte team, byte cls, TeamStateStore teams)
+    {
+        if (!_ships.TryGetValue(cls, out var hull))
+            return 0;
+        int Price(byte kind, uint itemId) => ItemPrice(hull, kind, itemId, team, teams);
+
+        return hull.Cost + LoadoutState.Shared.LoadCost(cls, hull, GetWeapon, Price);
+    }
+
+    // Credits for a full rack of missiles or a pack of probes on this hull, at the tier the team has; 0 = it is free.
+    public int ItemPrice(ShipClassDef hull, byte kind, uint itemId, byte team, TeamStateStore teams)
+    {
+        WeaponDef? Live(uint weaponId) => GetWeapon(MigrateWeaponTier(weaponId, team, teams));
+
+        if (kind == ItemKind.Missiles)
+            return Live(itemId) is { RoundPrice: > 0 } rack ? rack.RoundPrice * hull.MagazineOf(rack) : 0;
+        if (kind != ItemKind.Cargo || DispenserForCargo(itemId) is not { } dispenser)
+            return 0;
+        return (Live(dispenser.WeaponId)?.RoundPrice ?? 0) * Math.Max(1, (int)(GetCargoItem(itemId)?.ChargesPerPack ?? 1));
+    }
 
     public IEnumerable<ShipClassDef> AllShips() => _ships.Values.OrderBy(s => s.ClassId);
 
@@ -560,9 +580,12 @@ public partial class DefRegistry : Node, IShipCostSource
     // Simulation.MigrateWeaponTier — the same rule, server-side — will actually hand the ship at
     // spawn. Used by ShipLoadout (equipped slots, arsenal, cargo rows) and WeaponsPanel (dispenser
     // rows); every one of them must agree with the server or the screen promises the wrong tier.
-    public uint MigrateWeaponTier(uint weaponId, byte team, WorldRenderer world)
+    public uint MigrateWeaponTier(uint weaponId, byte team, WorldRenderer world) =>
+        MigrateWeaponTier(weaponId, team, world.TeamState);
+
+    public uint MigrateWeaponTier(uint weaponId, byte team, TeamStateStore teams)
     {
-        bool Owns(ushort techIdx) => world.TeamState.OwnsTech(team, techIdx);
+        bool Owns(ushort techIdx) => teams.OwnsTech(team, techIdx);
 
         return WeaponTier.Migrate(weaponId, GetWeapon, Owns);
     }

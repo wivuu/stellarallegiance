@@ -1286,6 +1286,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.ReloadTicks == c.ReloadTicks
                 && a.RoundMass == c.RoundMass
                 && a.RoundSize == c.RoundSize
+                && a.RoundPrice == c.RoundPrice
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
@@ -3002,6 +3003,7 @@ var synthDefs = new DefsMessage
             ReloadTicks = 40,
             RoundMass = 4f,
             RoundSize = 5f,
+            RoundPrice = 1000,
             EnergyPerShot = 60f,
             AmmoPerShot = 2,
             BeamRange = 1000f,
@@ -3566,7 +3568,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "E036176911B835B7DE2966EF2780ED9DBAB59F34118D7BE06479427BF27F6F7D",
+        ["Defs.sha"] = "E71971B9282A4F3D1102B55F264D97D5690ECA41F97BB26DA101FCA6B309346A",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)

@@ -670,6 +670,7 @@ public static class FactionsContentProjection
             def.ReloadTicks = LoadTicks(m.LoadTime); // rack: time to load the next round from the hold
             def.RoundMass = (float)m.Mass;
             def.RoundSize = (float)m.Size;
+            def.RoundPrice = m.Price;
             // Ballistics reused from the referenced missile.
             def.Damage = (float)m.Power;
             def.ProjectileSpeed = (float)m.InitialSpeed;
@@ -744,6 +745,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
+            def.RoundPrice = pr.Price;
             def.ProbeSightRadius = (float)pr.ScannerRange;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;

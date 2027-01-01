@@ -302,8 +302,8 @@ Carrier (class-id 35, 36) are drones; the Attack Carrier (37) is flown by player
   `COL_` parts, which leave the bay open (`ShipBay`); with it up, as its one merged hull, which has no hole.
   `ShipFlags.BayOpen` tells clients which of the two it is.
 - **Landing:** a friendly ship whose hull has `can-land-on-carrier` is refitted as it crosses a landing door, at no cost:
-  hull, shield, fuel, energy, ammo and the missiles, mines and packs it launched with (what it picked up stays). It keeps
-  flying and leaves by the bow. One refit per visit: it must get clear of the carrier before the next.
+  hull, shield, fuel, energy, ammo and the missiles, mines and packs it launched with (what it picked up stays), except those with a price ([[Dock Refund]]).
+  It keeps flying and leaves by the bow. One refit per visit: it must get clear of the carrier before the next.
   The pilot gets `CarrierLandingMessage` (52). Capitals, miners, constructors and pods can't land.
 - **Shield switch:** `toggle_shield` (default **P**) sends `ShieldSwitchMessage` (51). Lowering it drops the charge to 0
   and opens the bay; raising it closes the bay (once no friend is inside) and the shield recharges from empty. The HUD says BAY OPEN · SHIELD DOWN. The
@@ -370,7 +370,7 @@ missile's `size` (`ShipClassDef.MagazineOf`, both raw ac_20), at least one. A Sc
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
 
 ### Aleph Resonator
-The Hvy Bomber's **gate bomb** (LRM 2-Side and 1-Side Resonator): a missile that locks onto a gate (aleph), not a ship,
+A **gate bomb** (LRM 2-Side and 1-Side Resonator, 1000 credits each): a missile that locks onto a gate (aleph), not a ship,
 and picks the one nearest the ship's nose by itself. It hurts nothing it meets on the way. One that flies into its gate
 sets it off `fuse-delay` seconds later (10): a blast that hits everybody in reach, the side that fired it and pods
 included, and wears down minefields; asteroids and stations are safe. The **2-Side** blows up both mouths, the **1-Side**
@@ -920,12 +920,17 @@ shows none. Aspect angle: 0° = nose-on to you.
   world rock's mesh/material and follows its mining shrink.
 
 ### Dock Refund
-Voluntary dock at your own base refunds the ship's `PaidCost` to team credits (relaunch pays again →
-net-free rearm/repair); death refunds nothing (pods don't inherit PaidCost).
+Voluntary dock at your own base pays back the ship's `PaidCost`, to the pilot's wallet up to what came out of it and then
+to the team (relaunch pays again → net-free rearm/repair); death refunds nothing (pods don't inherit PaidCost).
+`PaidCost` is the hull plus the priced items it launched with (`price` in `expendables.yaml`: Ripcord Probes, the Rescue
+Probe, the Aleph Resonators), in the racks, in the packs and among the spares. It falls with each one that leaves the ship
+and never rises, so one picked up in flight earns nothing. The hangar shows the same sum as the ship's cost.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Sim/Simulation.cs` — `ShipSim.PaidCost` set in SpawnCombatShip; DockShip refunds (Track A)
-- **Related:** [[Hull]], [[Payload]]
+  - `server/Sim/Simulation.cs` — `ShipSim.PaidCost` and `PaidLoad` set in SpawnCombatShip; DockShip refunds
+  - `server/Sim/Simulation.Pay.cs` — `PricedLoad`, `WriteOffSpent`
+  - `client/scripts/DefRegistry.cs` `LaunchCost`, `client/scripts/ui/LoadoutState.cs` `LoadCost`; `tests/PayTest/`
+- **Related:** [[Hull]], [[Payload]], [[Wallet / Payday]]
 
 ### Docking Door
 Where a ship docks at its own base. `HP_DockingEntrance_*` markers group in **fives** into one bounded

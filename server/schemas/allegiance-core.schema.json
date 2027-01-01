@@ -2323,6 +2323,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2465,6 +2469,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2579,6 +2587,10 @@
               "null"
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
           },
           "abilities": {
             "type": "array",
@@ -2753,6 +2765,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2868,6 +2884,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2982,6 +3002,10 @@
               "null"
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
           },
           "abilities": {
             "type": "array",

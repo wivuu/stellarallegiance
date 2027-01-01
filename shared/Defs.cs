@@ -593,6 +593,9 @@ namespace StellarAllegiance.Shared
         // The room one round takes in a hull's MagazineCapacity; 0 = the rack holds MagazineSize on every hull.
         public float RoundSize;
 
+        // Credits one round of this rack, or one probe out of this dispenser, costs at launch; 0 = free.
+        public int RoundPrice;
+
         // Per-shot resource costs (equipment PR), streamed after RoundMass. A shot fires only if the
         // ship's energy pool (ShipClassDef.MaxEnergy) and magazine (ShipClassDef.MaxAmmo) cover them.
         // Bolt guns only — every other kind projects 0. Authored so the drain per SECOND matches

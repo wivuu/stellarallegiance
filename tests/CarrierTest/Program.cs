@@ -128,6 +128,25 @@ const float PastBow = 80f;
         $"landings {landings}, z {scout.State.Pos.Z:0}, hull {scout.Health}/{hull}, fuel {scout.State.Fuel}/{stats.MaxFuel}, "
             + $"energy {scout.Pools.Energy}, ammo {scout.Pools.Ammo}"
     );
+    // It restocks what is free: a probe with a price was paid for once, at launch.
+    sim.World.TeamStates[0].OwnedTechs.Add("ripcord-1");
+    sim.EnqueueJoin(
+        3,
+        0,
+        ClassOf(sim, "Scout"),
+        [(7, 1), (2, 1)],
+        sim.World.Bases.First(b => b.Team == 0 && b.BaseTypeId == ShipyardType).Id
+    );
+    sim.Step();
+    var buyer = sim.Ships.First(x => x.OwnerClientId == 3);
+    buyer.ProbeAmmo = buyer.MineAmmo = 0;
+    Place(buyer, astern);
+    landings = Ahead(sim, buyer, 300, PastBow);
+    Check(
+        landings == 1 && buyer is { ProbeAmmo: 0, MineAmmo: > 0 },
+        "a carrier replaces the free packs that were used, and not the ones with a price",
+        $"landings {landings}, probes {buyer.ProbeAmmo}, mines {buyer.MineAmmo}"
+    );
     Check(
         carrier.State.Pos.Length() < 0.01f,
         "the carrier is not pushed by the ship in its bay",

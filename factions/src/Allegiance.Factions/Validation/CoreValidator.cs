@@ -617,6 +617,10 @@ public static class CoreValidator
                 result.Error($"duplicate cargo-id {cid} (expendable '{expendable.Id}').");
             if (expendable.LoadTime < 0)
                 result.Error($"expendable '{expendable.Id}' has negative load-time.");
+            if (expendable.Price < 0 || (expendable.Price > 0 && expendable is not (Missile or Probe)))
+                result.Error(
+                    $"expendable '{expendable.Id}' has price {expendable.Price}: only missiles and probes can cost something."
+                );
         }
     }
 

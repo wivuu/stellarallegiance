@@ -387,6 +387,32 @@ public sealed class LoadoutState
         return used;
     }
 
+    // ---- Price --------------------------------------------------------------
+
+    // What the load costs on top of the hull: the missiles and probes with a price, in the rack, the packs and the spares.
+    // `price` gives the credits for a full rack or a pack. The server adds up the same (Simulation.PricedLoad).
+    public int LoadCost(byte classId, ShipClassDef def, Func<uint, WeaponDef?> weaponById, Func<byte, uint, int> price)
+    {
+        int cost = 0;
+        foreach (HardpointDef hp in def.Hardpoints)
+            if (
+                hp.Kind == HardpointKind.Weapon
+                && AssignedWeapon(classId, hp) is uint id
+                && weaponById(id) is { Kind: WeaponKind.Missile }
+            )
+            {
+                cost += price(ItemKind.Missiles, id);
+                break; // a ship loads one rack
+            }
+        if (_cargo.TryGetValue(classId, out var hold))
+            foreach ((uint itemId, int count) in hold)
+                cost += count * price(ItemKind.Cargo, itemId);
+        for (int i = 0; i < def.CargoCapacity; i++)
+            if (SpareIn(classId, i) is { } spare)
+                cost += price(spare.Kind, spare.ItemId);
+        return cost;
+    }
+
     // Whether a weapon fits a hardpoint: its type and family against the mount's, both streamed. The rule is
     // shared/HardpointDef.Takes, the same one the server's ResolveLoadout runs, so the two can never disagree.
     public static bool Compatible(HardpointDef hp, WeaponDef w) => hp.Kind == HardpointKind.Weapon && hp.Takes(w);
