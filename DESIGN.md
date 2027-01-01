@@ -140,7 +140,9 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts. The
   list and the strip keep their size and place meanwhile, or the rows would move under the mouse. A row there has the two
   figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside the
-  name. What a side can't have yet is left out, not greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
+  name. For a spare slot the list ends with a line that opens the parts for other ships, by kind, each with the ships it fits;
+  packed, one says "For others". A captured part, which the side can't make, says "Captured" in `Warn` in that place. What a
+  side can't have yet is left out, not greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
   teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
 - **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
   what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view

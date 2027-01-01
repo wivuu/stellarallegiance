@@ -361,7 +361,7 @@ public sealed partial class Simulation
         // (Simulation.Salvage.cs) or unmounted (Simulation.Inventory.cs). One entry per slot
         // (ShipClassDef.CargoCapacity slots): a gun or a piece of equipment is one part (Count 1, never merged), a
         // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). It costs NO payload
-        // but weighs as much as it does mounted, re-drops on death and is lost on dock. Kinds are
+        // but weighs as much as it does mounted, re-drops on death and is emptied on dock. Kinds are
         // ItemKind's. null = empty (the common case).
         public List<(byte Kind, uint ItemId, byte Count)>? Hold;
 

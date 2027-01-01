@@ -657,9 +657,8 @@ the item's rack id equals the picker's first effective rack; cargo packs mirror 
 Whatever the equip tier refuses goes to the CARGO HOLD second
 (see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item — a gun with no mount, foreign-rack
 rounds, a pack past the payload budget — and only a hull that can neither use nor hold it makes it
-ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). Salvage
-lives for the sortie only — docking despawns the ship and the hangar re-equips from `LoadoutState`,
-so nothing is kept across a dock. What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
+ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). After
+docking, a part the side can't make can fly once more ([[Captured parts]]). What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
 a wreck had mounted does not drop, only what it had in its hold.
 - **Frequency:** Domain-specific
 - **Key Files:**
@@ -690,8 +689,9 @@ mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]])
 racks of its default missile in it, as Allegiance fills the slots its other supplies leave free (a Scout 2, a Bomber 3); the
 pilot can pack something else in the hangar. An emptied rack reloads from them by itself. The pilot mounts, loads and drops
 them in flight ([[In-flight inventory]]). They
-re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
-lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
+re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again). Docking empties the
+hold, but for [[Captured parts]]. The hangar packs anything the side has researched, also parts for other ships, to drop for
+a teammate ("For others"). One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
 merges into a same-id entry already aboard WITHOUT spending a slot (count capped at 255). Lives on
 `ShipSim.Hold` as `(Kind, ItemId, Count)` in the salvage kind encoding; streamed on the
 `MsgShipLoadout` tail (`u8 nHold`, `u8 kind | u32 itemId | u8 count`), and `ShipClassDef.CargoCapacity`
@@ -709,6 +709,18 @@ fixed cargo bay; we author it per hull so bigger hulls scavenge more.
 - **Related:** [[Salvage (dropped items)]], [[In-flight inventory]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 40. Pickups try EQUIP first and the hold second, so a usable pack still loads on
   a hull whose hold is full. Test worlds pass `hold: 0` to `BootSim` to reproduce the no-hold rules.
+### Captured parts
+Parts a pilot docked with, mounted or in the hold, that their side can't make. As in Allegiance (`PurchaseShipLoadout`) they
+can go along on the next launch, in any ship they fit, as often as there were any; racks and packs keep the rounds and
+charges they had. What that launch leaves behind is gone, and so is all of it on death, on changing sides, on leaving and at the
+end of the match. A launch that is refused loses nothing. Once the side makes the part, or a better model of it, it is an
+ordinary one. A turret station takes only what the side makes.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Inventory.cs` — `RememberDocked` / `TakeDocked` / `MayLaunchWith` (the one check whether a part may launch)
+  - `client/scripts/ui/CapturedParts.cs` — what the hangar offers, and the picks put back after docking
+  - `tests/InventoryTest` — section 9
+- **Related:** [[Salvage (dropped items)]], [[Cargo hold (cargo-capacity)]], [[Per-Ship Weapon Loadout (mount overrides)]]
 ### In-flight inventory
 What a pilot does with the ship's parts while flying, as in Allegiance. Every action is a `LoadoutActionMessage` that
 names the item it expects, so a late request does nothing instead of hitting the wrong one; the server decides and the
@@ -1339,14 +1351,14 @@ loadout AND its hull's `DefaultEquipment`).
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `client/scripts/ui/LoadoutState.cs` — hangar model; WeaponOverridesFor / ExpectedEffectiveIds / `EquipmentPicksFor` / `ExpectedEquipment`
-  - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, team tech, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
-  - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind/tech validation + tier migration)
-  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something this hull can use and the team has)
+  - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
+  - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind validation + tier migration)
+  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something some ship can use), `MayLaunchWith` (researched, or one of the [[Captured parts]])
   - `shared/FireCadence.cs` — THE per-mount gun-cadence rule shared by server TryFire, PredictionController, and WorldRenderer.SpawnBoltFor
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
 - **Related:** [[Projectile]], [[Dock Refund]], [[Held-Input Replay]], [[Equipment (per-ship slots)]]
-- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. Whole-request reject → authored fallback (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
+- **Notes:** Guns fire on PER-MOUNT cooldowns; the wire carries only LastFireTick — clients derive WHICH mounts fired by replaying FireCadence against a per-ship shadow, so hardpoint count is unlimited (no fired-mask field). Barrel index = position in the FULL Weapon-hardpoint list (empties included) and seeds the spread — barrel-indexed code must never use the filtered mount list. A part the pilot can't have is left out and its slot keeps the hull's own; any other bad request → authored fallback for the whole of it (mounts AND cargo); empty cargo alongside overrides = deliberately empty hold, not "seed default". Mount TYPES gate what fits each slot (gun mounts take guns, missile mounts take racks, `any` mounts take either, and an UNAUTHORED empty mesh mount is `NonMountable` — hidden in the hangar, not a slot), and [[Mount Family]] which guns and racks: one rule, `HardpointDef.Takes`, asked by the hangar and ResolveLoadout. Bots/pods always fly authored (MountWeaponIds null). tests/LoadoutTest covers the seams; equipment picks are covered by `tests/EquipmentTest`.
 
 ### Mount Family
 The kind of mount a gun or missile rack needs: Allegiance's part masks with names. Each part names one

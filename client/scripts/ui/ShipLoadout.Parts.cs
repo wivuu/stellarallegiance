@@ -712,7 +712,7 @@ public partial class ShipLoadout
         if (other == part)
             other = null;
         _partWhere.Text =
-            other is { } replaced ? $"{_partPlace}, {(spare ? "next to" : "instead of")} {NameOf(replaced)}"
+            other is { } replaced ? $"{_partPlace}, {(spare && part != null ? "next to" : "instead of")} {NameOf(replaced)}"
             : forOthers ? $"{_partPlace}, for others"
             : _partPlace;
         _partName.Text = part is { } named ? NameOf(named) : "Empty";
@@ -777,13 +777,12 @@ public partial class ShipLoadout
     )
     {
         bool captured = part is { } p && IsCaptured(p.Kind, p.ItemId);
-        string word = inUse ? "In use" : right;
-        if (captured)
-            word = word.Length > 0 ? $"Captured, {word.ToLowerInvariant()}" : "Captured";
         var row = new PartRow(
             part is { } named ? NameOf(named) : "Nothing",
             line ?? (part is { } offered ? GistOf(def, offered) : "Leave the slot empty"),
-            word,
+            captured ? "Captured" // alone, or a long name is cut
+                : inUse ? "In use"
+                : right,
             captured ? DesignTokens.Warn : null,
             wide: true
         )
@@ -914,7 +913,11 @@ public partial class ShipLoadout
         foreach (var group in others.GroupBy(i => i.Group).OrderBy(g => g.Key))
         {
             NewLine();
-            _options.AddChild(UiKit.MakeLabel(SpareKinds[group.Key], UiKit.TextStyle.Label));
+            var heading = new MarginContainer();
+            heading.AddThemeConstantOverride("margin_left", 12); // in line with the names
+            heading.AddThemeConstantOverride("margin_top", 8);
+            heading.AddChild(UiKit.MakeLabel(SpareKinds[group.Key], UiKit.TextStyle.Label));
+            _options.AddChild(heading);
             NewLine();
             foreach (var (kind, id, _) in group)
                 OfferSpare(kind, id, Fits((kind, id)));
