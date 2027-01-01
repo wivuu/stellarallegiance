@@ -122,6 +122,7 @@ public sealed partial class Simulation
         slot.State = ConstructorState.Idle;
         Events.ConstructorChanged = true;
         Events.ConstructorNotices.Add((slot.Team, $"{drone.Name} launched: order it to a point or a gate."));
+        Speak(slot.Team, SpokenLine.LayerWantsPlace, (byte)WeaponDefs[drone.WeaponId].Kind);
     }
 
     // An order to a layer. A point is where it lays; a sector is only a place to go and wait. Returns what its
@@ -219,6 +220,8 @@ public sealed partial class Simulation
         else
             PlaceProbe(load, s.Team, s.SectorId, slot.MovePos, tick, -1, 0);
         Events.ConstructorNotices.Add((s.Team, $"{load.Name} in place in {World.SectorName(s.SectorId)}."));
+        if (load.Kind == WeaponKind.Mine)
+            Speak(s.Team, SpokenLine.MinefieldLaid);
         RetireConstructor(slot);
     }
 }

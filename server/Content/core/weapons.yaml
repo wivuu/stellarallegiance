@@ -35,6 +35,8 @@
 # salvage (ac_20.igc part records; the GLB lives at assets/parts/<name>.glb): gat-gun,
 # mini-gun, autocan, nanite. A tier shares its line's model — the tiers are the same part.
 #
+# fire-sound and spin-up-sound (as the trigger is pulled) are files in client/assets/audio, those its ac_20 record plays.
+#
 # Tier succession: each non-top tier carries obsoleted-by-techs (the NEXT tier's tech — once owned the
 # hangar hides this tier) + successor-part-id (the next-tier weapon a saved loadout migrates to). So a
 # team that researches gat-2 no longer sees Gat Gun 1 in the arsenal, and any Gat-1 loadout re-arms to
@@ -53,6 +55,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: gat-bolt-1
     model-name: gat-gun
+    fire-sound: weapon_gat_gun_1_fire
+    spin-up-sound: weapon_gat_gun_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [gat-2]
     successor-part-id: gat-gun-2
@@ -68,6 +72,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: gat-bolt-2
     model-name: gat-gun
+    fire-sound: weapon_gat_gun_2_fire
+    spin-up-sound: weapon_gat_gun_2_spinup
     required-capabilities: [base]
     required-techs: [gat-2]
     obsoleted-by-techs: [gat-3]
@@ -84,6 +90,8 @@ weapons:
     projectile-life-ticks: 28   # a faster bolt, the same reach
     projectile-id: gat-bolt-3
     model-name: gat-gun
+    fire-sound: weapon_gat_gun_3_fire
+    spin-up-sound: weapon_gat_gun_3_spinup
     required-capabilities: [base]
     required-techs: [gat-3]
 
@@ -100,6 +108,8 @@ weapons:
     projectile-life-ticks: 24
     projectile-id: minigun-bolt-1
     model-name: mini-gun
+    fire-sound: weapon_mini_gun_1_fire
+    spin-up-sound: weapon_mini_gun_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [minigun-2]
     successor-part-id: mini-gun-2
@@ -115,6 +125,8 @@ weapons:
     projectile-life-ticks: 24
     projectile-id: minigun-bolt-2
     model-name: mini-gun
+    fire-sound: weapon_mini_gun_2_fire
+    spin-up-sound: weapon_mini_gun_2_spinup
     required-capabilities: [base]
     required-techs: [minigun-2]
     obsoleted-by-techs: [minigun-3]
@@ -131,6 +143,8 @@ weapons:
     projectile-life-ticks: 24
     projectile-id: minigun-bolt-3
     model-name: mini-gun
+    fire-sound: weapon_mini_gun_3_fire
+    spin-up-sound: weapon_mini_gun_3_spinup
     required-capabilities: [base]
     required-techs: [minigun-3]
 
@@ -147,6 +161,8 @@ weapons:
     projectile-life-ticks: 45
     projectile-id: autocan-bolt-1
     model-name: autocan
+    fire-sound: weapon_autocan_1_fire
+    spin-up-sound: weapon_autocan_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [autocan-2]
     successor-part-id: autocan-2
@@ -162,6 +178,8 @@ weapons:
     projectile-life-ticks: 45
     projectile-id: autocan-bolt-2
     model-name: autocan
+    fire-sound: weapon_autocan_2_fire
+    spin-up-sound: weapon_autocan_2_spinup
     required-capabilities: [base]
     required-techs: [autocan-2]
     obsoleted-by-techs: [autocan-3]
@@ -178,6 +196,8 @@ weapons:
     projectile-life-ticks: 45
     projectile-id: autocan-bolt-3
     model-name: autocan
+    fire-sound: weapon_autocan_3_fire
+    spin-up-sound: weapon_autocan_3_spinup
     required-capabilities: [base]
     required-techs: [autocan-3]
 
@@ -197,6 +217,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-1
     model-name: nanite
+    fire-sound: weapon_nanite_fire
+    spin-up-sound: weapon_sniper_1_spinup
     is-healing: true
     required-capabilities: [base]
     obsoleted-by-techs: [nanite-2]
@@ -213,6 +235,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-2
     model-name: nanite
+    fire-sound: weapon_nanite_fire
+    spin-up-sound: weapon_sniper_1_spinup
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-2]
@@ -230,6 +254,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-3
     model-name: nanite
+    fire-sound: weapon_nanite_fire
+    spin-up-sound: weapon_sniper_1_spinup
     is-healing: true
     required-capabilities: [base]
     required-techs: [nanite-3]
@@ -251,6 +277,8 @@ weapons:
     fire-interval-ticks: 75
     projectile-id: rail-beam-1
     model-name: rail-gun
+    fire-sound: weapon_rail_gun_fire
+    spin-up-sound: weapon_rail_gun_spinup
     required-capabilities: [base]
     required-techs: [shipyard-1]
 
@@ -268,6 +296,8 @@ weapons:
     projectile-life-ticks: 15
     projectile-id: disruptor-bolt-1
     model-name: disruptor
+    fire-sound: weapon_disruptor_1_fire
+    spin-up-sound: weapon_disruptor_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [disruptor-2]
     successor-part-id: disruptor-2
@@ -283,6 +313,8 @@ weapons:
     projectile-life-ticks: 15
     projectile-id: disruptor-bolt-2
     model-name: disruptor
+    fire-sound: weapon_disruptor_2_fire
+    spin-up-sound: weapon_disruptor_2_spinup
     required-capabilities: [base]
     required-techs: [disruptor-2]
     obsoleted-by-techs: [disruptor-3]
@@ -299,6 +331,8 @@ weapons:
     projectile-life-ticks: 15
     projectile-id: disruptor-bolt-3
     model-name: disruptor
+    fire-sound: weapon_disruptor_3_fire
+    spin-up-sound: weapon_disruptor_3_spinup
     required-capabilities: [base]
     required-techs: [disruptor-3]
 
@@ -315,6 +349,8 @@ weapons:
     projectile-life-ticks: 22
     projectile-id: galvonic-bolt-1
     model-name: galvonic-blaster
+    fire-sound: weapon_autocan_2_fire
+    spin-up-sound: weapon_mini_gun_2_spinup
     required-capabilities: [base]
     required-techs: [galvonic]
 
@@ -332,6 +368,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: mini-ac-bolt-1
     model-name: autocan
+    fire-sound: weapon_autocan_1_fire
+    spin-up-sound: weapon_autocan_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [autocan-2]
     successor-part-id: mini-ac-2
@@ -347,6 +385,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: mini-ac-bolt-2
     model-name: autocan
+    fire-sound: weapon_autocan_2_fire
+    spin-up-sound: weapon_autocan_2_spinup
     required-capabilities: [base]
     required-techs: [autocan-2]
     obsoleted-by-techs: [autocan-3]
@@ -363,6 +403,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: mini-ac-bolt-3
     model-name: autocan
+    fire-sound: weapon_autocan_3_fire
+    spin-up-sound: weapon_autocan_3_spinup
     required-capabilities: [base]
     required-techs: [autocan-3]
 
@@ -380,6 +422,8 @@ weapons:
     projectile-life-ticks: 36   # IGC 1.2 s
     projectile-id: emp-bolt-1
     model-name: emp-cannon
+    fire-sound: weapon_emp_cannon_1_fire
+    spin-up-sound: weapon_emp_cannon_1_spinup
     required-capabilities: [base]
     required-techs: [emp-cannon-1]
     obsoleted-by-techs: [emp-cannon-2]
@@ -396,6 +440,8 @@ weapons:
     projectile-life-ticks: 36   # IGC 1.2 s
     projectile-id: emp-bolt-2
     model-name: emp-cannon
+    fire-sound: weapon_emp_cannon_2_fire
+    spin-up-sound: weapon_emp_cannon_2_spinup
     required-capabilities: [base]
     required-techs: [emp-cannon-2]
 
@@ -415,6 +461,8 @@ weapons:
     projectile-life-ticks: 24
     projectile-id: sniper-bolt-1
     model-name: sniper
+    fire-sound: weapon_sniper_1_fire
+    spin-up-sound: weapon_sniper_1_spinup
     required-capabilities: [base]
     required-techs: [sniper-1]
     obsoleted-by-techs: [sniper-2]
@@ -431,6 +479,8 @@ weapons:
     projectile-life-ticks: 27
     projectile-id: sniper-bolt-2
     model-name: sniper
+    fire-sound: weapon_sniper_2_fire
+    spin-up-sound: weapon_sniper_2_spinup
     required-capabilities: [base]
     required-techs: [sniper-2]
   # ---- EW Utl Cannon 1/2/3 (weapon-ids 68/69/70) — double damage to miners, constructors and other utility ships. ----
@@ -446,6 +496,8 @@ weapons:
     projectile-life-ticks: 22
     projectile-id: utility-bolt-1
     model-name: utility-cannon
+    fire-sound: weapon_disruptor_1_fire
+    spin-up-sound: weapon_disruptor_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [utility-cannon-2]
     successor-part-id: utility-cannon-2
@@ -461,6 +513,8 @@ weapons:
     projectile-life-ticks: 25
     projectile-id: utility-bolt-2
     model-name: utility-cannon
+    fire-sound: weapon_disruptor_2_fire
+    spin-up-sound: weapon_disruptor_2_spinup
     required-capabilities: [base]
     required-techs: [utility-cannon-2]
     obsoleted-by-techs: [utility-cannon-3]
@@ -477,6 +531,8 @@ weapons:
     projectile-life-ticks: 25
     projectile-id: utility-bolt-3
     model-name: utility-cannon
+    fire-sound: weapon_disruptor_3_fire
+    spin-up-sound: weapon_disruptor_3_spinup
     required-capabilities: [base]
     required-techs: [utility-cannon-3]
 
@@ -496,6 +552,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: skycap-shell-1
     model-name: skycap
+    fire-sound: weapon_skycap_1_fire
+    spin-up-sound: weapon_skycap_1_spinup
     required-capabilities: [base]
     obsoleted-by-techs: [skycap-2]
     successor-part-id: skycap-2
@@ -511,6 +569,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: skycap-shell-2
     model-name: skycap
+    fire-sound: weapon_skycap_2_fire
+    spin-up-sound: weapon_skycap_2_spinup
     required-capabilities: [base]
     required-techs: [skycap-2]
     obsoleted-by-techs: [skycap-3]
@@ -527,6 +587,8 @@ weapons:
     projectile-life-ticks: 30
     projectile-id: skycap-shell-3
     model-name: skycap
+    fire-sound: weapon_skycap_3_fire
+    spin-up-sound: weapon_skycap_3_spinup
     required-capabilities: [base]
     required-techs: [skycap-3]
   - id: longtom
@@ -541,6 +603,8 @@ weapons:
     projectile-life-ticks: 38
     projectile-id: longtom-shell
     model-name: longtom
+    fire-sound: weapon_longtom_fire
+    spin-up-sound: weapon_longtom_spinup
     required-capabilities: [base]
     required-techs: [longtom]
   # SkyRip (weapon-id 84, IGC mask 0x400): the Devastator's alternative to the Rail Gun. An energy gun that tears capital
@@ -558,5 +622,7 @@ weapons:
     projectile-life-ticks: 60
     projectile-id: skyrip-burst
     model-name: skyrip
+    fire-sound: weapon_skycap_2_fire
+    spin-up-sound: weapon_skycap_2_spinup
     required-capabilities: [base]
     required-techs: [shipyard-1, heavy-class]

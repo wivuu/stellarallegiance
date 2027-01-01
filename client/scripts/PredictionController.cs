@@ -1087,10 +1087,13 @@ public partial class PredictionController : Node3D
 
         ApplyVisual(Mathf.Min(RenderAlpha, 1f));
         _engine?.SetThrottle(_throttle, _afterburner);
+        if (_afterburner > 0f)
+            _engine?.SetBooster(Equipment.Afterburner);
         UpdateCloakFx(delta);
 
         // Hide the own hull / trail / glow while inside the cockpit (idempotent each frame).
         bool fp = ApplyViewMode();
+        _engine?.SetInside(fp);
 
         // Show the local nameplate when enabled (normal flight) or while the F3 overview is open,
         // keeping its on-screen size constant across the flight / F3 camera FOVs. In first person the

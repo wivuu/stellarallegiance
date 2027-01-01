@@ -292,6 +292,11 @@ public sealed partial class MatchLobby : MarginContainer
         _toTeam = Channel("Team", true);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
         _input = new LineEdit { MaxLength = ChatScope.MaxText, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _input.TextChanged += text =>
+        {
+            if (text.Length > 0) // clearing the line says so too
+                SfxManager.Instance?.PlayUi(SfxManager.SfxId.ChatKey);
+        };
         row.AddChild(_input);
         chat.AddChild(_suggestions = new ChatSuggestions(_input, _actions.Suggest, above: true));
         var hang = new MarginContainer();
@@ -577,7 +582,7 @@ public sealed partial class MatchLobby : MarginContainer
             _input.ReleaseFocus(); // as in flight: Enter again to say more, and the other keys work meanwhile
             if (enter && text.Length > 0)
             {
-                SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick); // like a click on a button
+                SfxManager.Instance?.PlayUi(SfxManager.SfxId.ChatSend);
                 _input.Clear();
                 _suggestions.Refresh();
                 _actions.Say(text, TeamChat);

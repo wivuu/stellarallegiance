@@ -82,7 +82,7 @@ public sealed partial class AnswerPrompt : Control
     }
 
     private static void Sound(bool yes) =>
-        SfxManager.Instance?.PlayUi(yes ? SfxManager.SfxId.UiClick : SfxManager.SfxId.MenuClose);
+        SfxManager.Instance?.PlayUi(yes ? SfxManager.SfxId.UiAccept : SfxManager.SfxId.UiCancel);
 
     public override void _Draw()
     {

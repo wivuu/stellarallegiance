@@ -85,7 +85,7 @@ public sealed class ProbeRenderer : IProbeQuery
         {
             Vector3 p = new(pos.X, pos.Y, pos.Z);
             _fx.SpawnEffect(ExplosionEffect.CreateBlast(ProbeBlastRadius), p, sector);
-            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, p, pitch: 1.35f);
+            SfxManager.Instance?.PlayAt(SfxManager.BlastOf(ProbeBlastRadius), p);
         }
         view?.QueueFree();
     }

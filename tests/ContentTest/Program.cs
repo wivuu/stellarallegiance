@@ -46,6 +46,23 @@ var errors = ContentValidator.Validate(
 );
 Check(errors.Count == 0, "stock bundle passes ContentValidator", $"stock bundle invalid: {string.Join("; ", errors)}");
 
+// 1b. Every sound the content names has its file, and no gun is left with the plain gunshot.
+{
+    string audio = Path.Combine(AppContext.BaseDirectory, "audio");
+    string[] named =
+    [
+        .. stock.Weapons.SelectMany(w => new[] { w.FireSound, w.SpinUpSound }),
+        .. stock.Equipment.SelectMany(e => new[] { e.InteriorSound, e.ExteriorSound }),
+    ];
+    string[] missing = [.. named.Where(n => n != "" && !File.Exists(Path.Combine(audio, n + ".ogg"))).Distinct()];
+    Check(missing.Length == 0, "every sound in the content has its file", $"missing: {string.Join(", ", missing)}");
+    string[] plain =
+    [
+        .. stock.Weapons.Where(w => (w.Kind.IsGun() || w.IsArmedProbe()) && w.FireSound == "").Select(w => w.Name),
+    ];
+    Check(plain.Length == 0, "every gun names its sound", $"without: {string.Join(", ", plain)}");
+}
+
 // 2a. The loader maps fields correctly (guards a mis-mapped/swapped key).
 var scout = stock.Ships.First(s => s.ClassId == FlightModel.ClassScout);
 Check(

@@ -464,6 +464,11 @@ public sealed class Comms(ICommsHub hub, Lobby lobby, Simulation sim, TimeProvid
             if (chat)
                 hub.TellTeam(team, alert.Text);
         }
+        foreach (var (team, to, line) in sim.Events.Spoken)
+            SendTo(
+                lobby.Snapshot().FindAll(e => e.Team == team && (to ?? e.Id) == e.Id).ConvertAll(e => e.Id),
+                line.ToBytes()
+            );
         foreach (int pilot in sim.Events.WalletsChanged)
         {
             var w = sim.Wallets.Of(pilot);

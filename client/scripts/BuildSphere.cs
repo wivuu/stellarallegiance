@@ -53,6 +53,7 @@ public partial class BuildSphere : MeshInstance3D
     private bool _fading;
     private float _fade; // 0 = whole, 1 = gone
     private float _age;
+    private WorldLoop _hum = null!;
 
     public override void _Ready()
     {
@@ -61,6 +62,7 @@ public partial class BuildSphere : MeshInstance3D
         MaterialOverride = Mat;
         CastShadow = ShadowCastingSetting.Off;
         Scale = Vector3.One * 0.001f;
+        AddChild(_hum = WorldLoop.Of(SfxManager.SfxId.ConstructionLoop, near: 300f));
     }
 
     // The radius to grow to, in units. Eased, so it doesn't jump between updates from the server.
@@ -76,6 +78,7 @@ public partial class BuildSphere : MeshInstance3D
     public void BeginFade()
     {
         _fading = true;
+        _hum.End();
         _seamTarget = 1f; // now it is the base that sticks through the shell
     }
 

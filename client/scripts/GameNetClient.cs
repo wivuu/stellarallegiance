@@ -182,6 +182,7 @@ public partial class GameNetClient : Node, INetClientHost
     public event Action<ChatLine>? ChatReceived;
     public event Action<KillMessage>? Killed;
     public event Action<AlertMessage>? Alerted;
+    public event Action<SpokenMessage>? Spoken;
     public event Action<uint>? Pong;
 
     // Single source: shared/Net/Wire.cs (the server's Protocol.Version aliases the same
@@ -222,6 +223,8 @@ public partial class GameNetClient : Node, INetClientHost
     void INetClientHost.RaiseKill(KillMessage kill) => Killed?.Invoke(kill);
 
     void INetClientHost.RaiseAlert(AlertMessage alert) => Alerted?.Invoke(alert);
+
+    void INetClientHost.RaiseSpoken(SpokenMessage line) => Spoken?.Invoke(line);
 
     void INetClientHost.RaisePong(uint nonce) => Pong?.Invoke(nonce);
 

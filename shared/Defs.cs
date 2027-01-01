@@ -638,6 +638,11 @@ namespace StellarAllegiance.Shared
         [WireIgnore]
         public byte DefenseType = WeaponRules.PlainDefense;
 
+        // A gun's sounds, as file names in client/assets/audio: a shot ("" = the plain gunshot), and the trigger being
+        // pulled ("" = nothing).
+        public string FireSound = "";
+        public string SpinUpSound = "";
+
         // Guns and armed probes: the shot flies at its own speed along the aim, without its shooter's motion.
         public bool IgnoreShipVelocity;
 
@@ -772,6 +777,10 @@ namespace StellarAllegiance.Shared
         public float AbOnRate;
         public float AbOffRate;
         public float FuelDrain;
+
+        // Its sound in the cockpit and from outside, as file names in client/assets/audio ("" = silent).
+        public string InteriorSound = "";
+        public string ExteriorSound = "";
 
         // --- Cloak (SlotCloak): energy per second while engaged (or still ramping down), the
         // fraction of signature hidden at full cloak (0 < MaxCloaking < 1) and the level ramps.

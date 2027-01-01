@@ -246,6 +246,7 @@ var idPairs = new (string, byte, byte)[]
     ("CallRelay", CallRelayMessage.MsgId, 55),
     ("Ballot", BallotMessage.MsgId, 56),
     ("Wallet", WalletMessage.MsgId, 57),
+    ("Spoken", SpokenMessage.MsgId, 58),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1290,6 +1291,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
                 && a.ProbeRipcordEnergy == c.ProbeRipcordEnergy
                 && a.FamilyBit == c.FamilyBit
+                && a.FireSound == c.FireSound
+                && a.SpinUpSound == c.SpinUpSound
                 && a.DamageVs.SequenceEqual(c.DamageVs)
                 && a.ProbeRipcordRecharge == 0f
                 && a.DefenseType == WeaponRules.PlainDefense
@@ -1343,6 +1346,8 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && p.First.RechargeDelaySec == p.Second.RechargeDelaySec
             && p.First.DefenseType == p.Second.DefenseType
             && p.First.AbThrust == p.Second.AbThrust
+            && p.First.InteriorSound == p.Second.InteriorSound
+            && p.First.ExteriorSound == p.Second.ExteriorSound
             && p.First.AbOnRate == p.Second.AbOnRate
             && p.First.AbOffRate == p.Second.AbOffRate
             && p.First.FuelDrain == p.Second.FuelDrain
@@ -2803,9 +2808,13 @@ var synthAlert = new AlertMessage
     Sector = 3,
     TargetKind = PilotOrderMessage.KindShip,
     TargetId = 0x1122334455667788,
+    About = (byte)AlertThreat.Bomber,
+    Captured = true,
     Text = "Enemy Bomber spotted in Rust.",
 };
 RoundTrip("Alert", synthAlert.ToBytes(), b => AlertMessage.Parse(b), v => v.ToBytes());
+var synthSpoken = new SpokenMessage { Line = (byte)SpokenLine.BaseBuilt, About = 3 };
+RoundTrip("Spoken", synthSpoken.ToBytes(), b => SpokenMessage.Parse(b), v => v.ToBytes());
 var synthCall = new CallRelayMessage
 {
     Scope = ChatScope.Wing,
@@ -3000,6 +3009,8 @@ var synthDefs = new DefsMessage
             ProbeRipcordMult = 1.5f,
             ProbeRipcordEnergy = 100f,
             FamilyBit = 0x80000000,
+            FireSound = "weapon_a_fire",
+            SpinUpSound = "weapon_a_spinup",
             DamageVs = new[] { 1f, 0.75f, 0f },
             DefenseType = 9,
         },
@@ -3150,6 +3161,8 @@ var synthDefs = new DefsMessage
             RequiredTechIdx = new ushort[] { 2 },
             ObsoletedByTechIdx = Array.Empty<ushort>(),
             AbThrust = 1320f,
+            InteriorSound = "ship_a_interior",
+            ExteriorSound = "ship_a_exterior",
             AbOnRate = 0.5f,
             AbOffRate = 2f,
             FuelDrain = 1.2221f,
@@ -3212,6 +3225,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Ships[0].DefenseType == 2
             && d.Ships[0].Roles == (HullRoles.Fighter | HullRoles.ThreatToStation)
             && d.Weapons[0].FamilyBit == 0x80000000
+            && d.Weapons[0] is { FireSound: "weapon_a_fire", SpinUpSound: "weapon_a_spinup" }
             && d.Weapons[0].DamageVs.SequenceEqual(new[] { 1f, 0.75f, 0f })
             && d.Weapons[0].DefenseType == WeaponRules.PlainDefense
             && d.Equipment[0].DefenseType == 1
@@ -3451,6 +3465,7 @@ Golden("Alert.hex", synthAlert.ToBytes(), hash: false);
 Golden("CallRelay.hex", synthCall.ToBytes(), hash: false);
 Golden("Ballot.hex", synthBallot.ToBytes(), hash: false);
 Golden("Wallet.hex", synthWallet.ToBytes(), hash: false);
+Golden("Spoken.hex", synthSpoken.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3551,7 +3566,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "D839850B114DB7674649003F195763C37E123B6CCBD16EF78DBEBB14DB464190",
+        ["Defs.sha"] = "E036176911B835B7DE2966EF2780ED9DBAB59F34118D7BE06479427BF27F6F7D",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)
@@ -3571,10 +3586,11 @@ static class Goldens
         ["GateBlast.hex"] = "280300900118FCA00F84030F",
         ["MatchDecided.hex"] = "298877665544332211010101",
         ["Kill.hex"] = "35443322110102FFFFFFFF0003",
-        ["Alert.hex"] = "360303000088776655443322111D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
+        ["Alert.hex"] = "3603030000887766554433221101011D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
         ["CallRelay.hex"] = "3703014D00000004005A6FC3AB29000088776655443322110300",
         ["Ballot.hex"] = "3834120104005A6FC3AB1E03020101",
         ["Wallet.hex"] = "39D20400000101",
+        ["Spoken.hex"] = "3A0C03",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

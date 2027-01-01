@@ -228,5 +228,52 @@ const float MaxHull = 100f,
     );
 }
 
+// ---- LowCue: once on the way down, again only after a refill ------------------------------------------
+{
+    var c = LowCue.Energy();
+    object ship = new();
+    Check(!c.Observe(ship, 2f, 100f), "a hull first seen nearly empty: quiet");
+    Check(!c.Observe(ship, 100f, 100f), "full: quiet");
+    Check(!c.Observe(ship, 6f, 100f), "not low yet");
+    Check(c.Observe(ship, 4f, 100f), "just ran low");
+    Check(
+        !c.Observe(ship, 0f, 100f) && !c.Observe(ship, 20f, 100f) && !c.Observe(ship, 4f, 100f),
+        "hovering at the bottom: quiet"
+    );
+    Check(!c.Observe(ship, 30f, 100f) && c.Observe(ship, 4f, 100f), "filled up some and low again");
+    Check(!c.Observe(new object(), 0f, 100f) && !c.Observe(null, 0f, 0f), "another hull, or none: quiet");
+}
+
+// ---- RosterCue: who comes and goes ------------------------------------------------------------------------
+{
+    var c = new RosterCue();
+    Check(c.Observe(null, 0, 0, false) == RosterCue.Cue.None, "no match: quiet");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.None, "joining a match, even as its commander: quiet");
+    Check(c.Observe(0, 3, 1, true) == RosterCue.Cue.Recruits, "one more on our side");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.None, "one of ours left: quiet");
+    Check(c.Observe(0, 2, 2, true) == RosterCue.Cue.EnemyJoined, "one more against us");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.EnemyLeft, "one fewer against us");
+    Check(c.Observe(1, 1, 3, false) == RosterCue.Cue.None, "we changed sides: quiet");
+    Check(c.Observe(1, 1, 3, true) == RosterCue.Cue.MadeCommander, "the command is ours");
+    Check(c.Observe(1, 1, 3, true) == RosterCue.Cue.None, "once");
+}
+
+// ---- LoadCue: the last round, and a fresh load from the hold ---------------------------------------------
+{
+    var c = new LoadCue();
+    object ship = new();
+    Check(c.Observe(ship, 3) == LoadCue.Cue.None, "a new hull: quiet");
+    Check(c.Observe(ship, 2) == LoadCue.Cue.None, "one spent: quiet");
+    Check(c.Observe(ship, 6) == LoadCue.Cue.Reloaded, "the rack is full again");
+    Check(c.Observe(ship, 8) == LoadCue.Cue.None, "rounds picked up: quiet");
+    c.Observe(ship, 1);
+    Check(c.Observe(ship, 0) == LoadCue.Cue.Empty, "the last one is gone");
+    Check(c.Observe(ship, 0) == LoadCue.Cue.None, "said once");
+    Check(
+        c.Observe(new object(), 6) == LoadCue.Cue.None && c.Observe(new object(), 0) == LoadCue.Cue.None,
+        "another hull: quiet"
+    );
+}
+
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");
 return failures == 0 ? 0 : 1;

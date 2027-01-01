@@ -417,8 +417,17 @@ public sealed partial class Simulation
         Vec3 pos
     )
     {
-        void Notice(string text) => Events.OrderNotices.Add((cid, text));
-        void Directive(string text) => Events.OrderDirectives.Add((team, issuer, text));
+        // Both end the order, refused or taken.
+        void Notice(string text)
+        {
+            Events.OrderNotices.Add((cid, text));
+            Speak(team, SpokenLine.DroneCannot, to: cid);
+        }
+        void Directive(string text)
+        {
+            Events.OrderDirectives.Add((team, issuer, text));
+            Speak(team, SpokenLine.DroneUnderstood, to: cid);
+        }
 
         switch (targetKind)
         {

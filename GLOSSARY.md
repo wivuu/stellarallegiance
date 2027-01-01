@@ -2315,7 +2315,7 @@ The lines that start with `/`, in flight and in the lobby: `/help`, `/wing`, `/p
 - **Notes:** A new command needs a row in `ChatCommands.All`; the client refuses what isn't there.
 
 ### Alert (`AlertWatch`)
-News of a side: a base, miner or constructor under attack, a bomber, capital ship, carrier or transport spotted, a sector secured or lost, research done, a constructor or base lost. Follows Allegiance's `GetClusterWarning`: one threat level per side and sector, told only when it rises. The client shows a HUD note and a chat line, plays a sound and lets the sector pulse on the minimap and F3 map.
+News of a side: a base, miner or constructor under attack, a bomber, capital ship, carrier or transport spotted, a sector secured or lost, research done, a constructor, carrier, miner or base lost, an enemy base destroyed or taken by us. Follows Allegiance's `GetClusterWarning`: one threat level per side and sector, told only when it rises. The client shows a HUD note and a chat line, plays a sound, speaks a [[Voice Line]] and lets the sector pulse on the minimap and F3 map.
 - **Frequency:** Common
 - **Key Files:**
   - `server/Sim/AlertWatch.cs` — when each one is raised, after every vision sweep
@@ -2739,11 +2739,26 @@ YAML-to-GLB pipeline: converts modular hull part definitions into 3D models with
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/SfxManager.cs` — `SfxId` → `.ogg` contract; `PlayAt` (3D), `PlayCockpit` (own-hull, SFX bus), `PlayUi` (UI bus)
+  - `SfxManager.PlayShot` — a gun's sound, by the file names in its def (`fire-sound`, `spin-up-sound` in weapons.yaml and expendables.yaml). The next shot of the same gun restarts it, so sustained fire repeats the attack and the tail is heard when it stops
+  - `client/scripts/EngineGlow.cs` — a ship's engine, hum, turn thrusters and booster (`interior-sound`, `exterior-sound` in equipment.yaml), which change when we look out of its cockpit or a turret
+  - `client/scripts/WorldLoop.cs`, `StationSounds.cs` — what hums in one place: gates, construction, stations
   - `client/scripts/CockpitCues.cs` — edge latches for cues read off per-frame levels (see Cockpit Cue)
   - `client/assets/audio/` — the streams, mostly Allegiance originals from `pick-assets/sound-effects`
-  - `audio-index.md` — every Allegiance sound file → the engine event it played; a new cue uses the file Allegiance bound to that event, copied verbatim under the `SfxId`'s name
+  - `audio-index.md` — every Allegiance sound file → the engine event it played; a new cue uses the file Allegiance bound to that event, copied verbatim under our own name for it (see Notes)
 - **Related:** [[VFX]], [[Client-Side Hit Sparks]]
-- **Notes:** Per-ship engine/booster loops live on EngineGlow, and only the 16 nearest that can be heard play; volume per bus (Master/SFX/Engines/Ambient/UI) in Settings → AUDIO
+- **Notes:** Only the 16 nearest ships that can be heard play their engines; blasts pick one of three sounds by radius (`SfxManager.BlastOf`); volume per bus (Master/SFX/Engines/Ambient/UI/Voice) in Settings → AUDIO. **File names** say what a sound is for in our game, never the original's file name: `<group>_<thing>[_<number>][_<event>].ogg`, snake_case, e.g. `weapon_gat_gun_1_fire`, `hit_hull_2`, `explosion_small`. Groups: `weapon`, `hit`, `explosion`, `ship`, `world`, `station`, `cockpit`, `ui`, `chat`, `voice` (see [[Voice Line]]). The number is a weapon's level, or one of several takes picked at random; `_loop` marks a sound that repeats. Guns that share a sound share one file
+
+### Voice Line
+What the ship's computer or a pilot on the radio says, in Allegiance's recordings. The computer warns about our own ship (hull critical, out of ammo, reloading), counts down a ripcord, and reads the side's alerts and what its drones have to say; the radio speaks the quick calls, our own too; a station's loudspeakers make announcements in the hangar. The computer and the radio each have a queue, so neither talks over itself: our ship's warnings go ahead of the alerts, a line already waiting isn't taken twice, and one that waited 10 seconds is dropped.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/Voice.cs` — the speakers on the "Voice" bus: `Ship`, `News`, `Radio`, `Count`, `InHangar`
+  - `client/scripts/VoiceLines.cs` — which lines belong to an alert, a quick call or a `SpokenMessage`
+  - `shared/SpokenLine.cs` — the lines the server asks for (message 58), to one pilot or a side: miners and constructors, "hold full", "no ripcord"
+  - `client/scripts/VoiceQueue.cs` — the queue rules
+  - `tests/VoiceTest/` — every line has its file and every file its use
+- **Related:** [[Alert (`AlertWatch`)]], [[Quick Call]], [[Cockpit Cue]], [[Spatial Audio]]
+- **Notes:** Files are `voice_ship_*`, `voice_alert_*`, `voice_drone_*`, `voice_call_*` and `voice_hangar_*`. An alert names a base type on the wire (`AlertMessage.About`), and its model picks the recording, so upgraded tiers share one. Without a recording (a captured Teleport Receiver, "Look at my target.") only the usual sound plays
 
 ### Cockpit Cue
 A one-shot sound for something happening to the player's OWN hull or match — dock, launch, warp,
@@ -2752,7 +2767,7 @@ for hull events on the SFX bus, `PlayUi` for alerts), because the event has no s
 ship docks, teleports, or is the listener.
 - **Frequency:** Occasional
 - **Key Files:**
-  - `client/scripts/CockpitCues.cs` — `HullCues` (fed by `SystemRing` from `HudSubject`, so a gunner hears the hull they ride) and `MatchCues` (fed by `Hud`)
+  - `client/scripts/CockpitCues.cs` — `HullCues` (fed by `SystemRing` from `HudSubject`, so a gunner hears the hull they ride), `MatchCues` (fed by `Hud`), `LowCue`, `LoadCue` and `RosterCue` (fed by `HudAlerts`, mostly for the voice)
   - `tests/CockpitCuesTest` — the latch rules: silent re-seed on a new hull or connection, once per edge, no alarm on the killing blow
 - **Related:** [[Spatial Audio]]
 - **Notes:** A cue whose trigger is a level (hull, shield, phase, credits) must be edge-detected there, or it replays every frame

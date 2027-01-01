@@ -66,6 +66,7 @@ public sealed partial class InvestmentView : HBoxContainer
         SizeFlagsHorizontal = SizeFlagsVertical = SizeFlags.ExpandFill;
         AddThemeConstantOverride("separation", _narrow ? 24 : 40);
         _order = Button(ButtonVariant.Primary, () => Picked?.Order);
+        _order.PressSound = SfxManager.SfxId.UiInvest;
         _cancel = Button(ButtonVariant.Danger, () => Picked?.Cancel);
         _locked = UiKit.MakeCheckbox("Show locked", false, on => Filter(ShowLocked, on));
         _done = UiKit.MakeCheckbox("Show finished", false, on => Filter(ShowDone, on));

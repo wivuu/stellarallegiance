@@ -82,6 +82,99 @@ public sealed class HullCues
     }
 }
 
+// A pool nearly empty, energy or fuel: once on the way down, and again only after it has filled up some, since guns keep
+// a pool hovering at the bottom.
+public sealed class LowCue(float lowFrac, float rearmFrac)
+{
+    // Allegiance's lines for them.
+    public static LowCue Energy() => new(0.05f, 0.25f);
+
+    public static LowCue Fuel() => new(0.15f, 0.3f);
+
+    private object? _hull;
+    private bool _armed;
+
+    // A new hull starts silent, as in HullCues. True = just ran low.
+    public bool Observe(object? hull, float left, float max)
+    {
+        if (!ReferenceEquals(hull, _hull))
+            (_hull, _armed) = (hull, false);
+        if (hull is null || max <= 0f)
+            return false;
+        float frac = left / max;
+        bool low = _armed && frac < lowFrac;
+        _armed = !low && (_armed || frac > rearmFrac);
+        return low;
+    }
+}
+
+// Pilots who come and go during a match, and who commands. All seen from our side: after we change sides, or before the
+// match, it starts over silently.
+public sealed class RosterCue
+{
+    [Flags]
+    public enum Cue
+    {
+        None = 0,
+        Recruits = 1 << 0, // on our side
+        EnemyJoined = 1 << 1,
+        EnemyLeft = 1 << 2,
+        MadeCommander = 1 << 3,
+    }
+
+    private byte? _side;
+    private int _ours,
+        _enemies;
+    private bool _commander;
+
+    // `side` = ours, null while there is no match or we have none.
+    public Cue Observe(byte? side, int ours, int enemies, bool commander)
+    {
+        var cue = Cue.None;
+        if (side is not null && side == _side)
+        {
+            if (ours > _ours)
+                cue |= Cue.Recruits;
+            if (enemies > _enemies)
+                cue |= Cue.EnemyJoined;
+            if (enemies < _enemies)
+                cue |= Cue.EnemyLeft;
+            if (commander && !_commander)
+                cue |= Cue.MadeCommander;
+        }
+        (_side, _ours, _enemies, _commander) = (side, ours, enemies, commander);
+        return cue;
+    }
+}
+
+// The rounds in a missile rack, or the charges in one dispenser: when they run out, and when a fresh load comes out of
+// the hold.
+public sealed class LoadCue
+{
+    public enum Cue
+    {
+        None,
+        Empty,
+        Reloaded,
+    }
+
+    private object? _hull;
+    private int _left;
+
+    // The server refills in the very tick the last round goes, so a reload shows as a rise from the last rounds (a rack
+    // may fire two at once). A rise from more than that is something picked up.
+    public Cue Observe(object? hull, int left)
+    {
+        bool same = hull is not null && ReferenceEquals(hull, _hull);
+        int was = _left;
+        (_hull, _left) = (hull, left);
+        return !same || left == was ? Cue.None
+            : left == 0 ? Cue.Empty
+            : left > was && was is (1 or 2) ? Cue.Reloaded
+            : Cue.None;
+    }
+}
+
 // Whether one ship's shield counts as broken, for the world effects: by the same two lines as the cockpit cue.
 public struct ShieldLatch
 {

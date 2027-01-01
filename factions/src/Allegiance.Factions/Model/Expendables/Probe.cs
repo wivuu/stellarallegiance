@@ -40,6 +40,9 @@ public record Probe : Expendable
     /// <summary>Seconds after deployment before an armed probe may shoot.</summary>
     public double ArmDelay { get; set; }
 
+    /// <summary>What an armed probe's shot sounds like, as <see cref="Weapon.FireSound"/>.</summary>
+    public string? FireSound { get; set; }
+
     /// <summary>Client visual normalization length for the probe model, in u (projected onto
     /// WeaponDef.ModelSize). 0/omitted keeps the client's guard default.</summary>
     public double ModelSize { get; set; }

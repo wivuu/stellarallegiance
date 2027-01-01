@@ -716,7 +716,7 @@ public sealed partial class Simulation
         var hold = s.Hold ?? new List<(byte Kind, uint ItemId, byte Count)>();
         if (!Stow(hold, def.CargoCapacity, (it.Kind, it.ItemId, part ? (byte)1 : it.Count)))
         {
-            NotifyReject(s, it, "hold full");
+            NotifyReject(s, it, HoldFull);
             return false;
         }
         s.Hold = hold;
@@ -813,6 +813,8 @@ public sealed partial class Simulation
         return ids;
     }
 
+    private const string HoldFull = "hold full";
+
     // Tell the pilot ONCE why this item bounced. A rejected item ricochets and may touch the same
     // hull on many consecutive ticks; the (ship, item) latch keeps that to a single chat line.
     private void NotifyReject(ShipSim s, SalvageSim it, string reason)
@@ -822,6 +824,8 @@ public sealed partial class Simulation
         if (!_salvageRejectNotified.Add((s.ShipId, it.Id)))
             return;
         Events.PilotNotices.Add((s.OwnerClientId, $"Can't carry {SalvageName(it)}: {reason}"));
+        if (reason == HoldFull)
+            Speak(s.Team, SpokenLine.HoldFull, to: s.OwnerClientId);
         Log.SalvageRejected(_log, s.ShipId, it.Id, reason);
     }
 

@@ -385,7 +385,8 @@ public sealed class BoltRenderer
         dir = dir.Normalized();
         Vector3 ray = dir * weapon.BeamRange;
         // Everything below is a fraction of the ray.
-        float reach = ClipBoltTtl(sector, muzzle, ray, 1f, out _, out bool spark);
+        float reach = ClipBoltTtl(sector, muzzle, ray, 1f, out _, out bool spark, out bool rock);
+        float clipped = reach;
 
         if (sector == _sectors.LocalSector)
         {
@@ -438,9 +439,11 @@ public sealed class BoltRenderer
         var beam = BeamView.New(muzzle, dir, Mathf.Max(weapon.BeamRange * reach, 0.01f), weapon);
         _projectiles.AddChild(beam);
         _sectors.SetNodeSector(beam, sector);
-        SfxManager.Instance?.PlayAt(SfxManager.SfxId.WeaponFire, muzzle, pitch: 0.55f + GD.Randf() * 0.05f);
+        SfxManager.Instance?.PlayShot(ownerShipId, weapon, muzzle);
         if (spark)
             Spark(muzzle + ray * reach, sector);
+        else if (rock && reach == clipped)
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.RockImpact, muzzle + ray * reach);
 
         bool Meets(Vector3 centre, float radius)
         {
@@ -466,7 +469,7 @@ public sealed class BoltRenderer
     )
     {
         float lifeSec = weapon.ProjectileLifeTicks * FlightModel.Dt;
-        float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry);
+        float ttl = ClipBoltTtl(sector, pos, vel, lifeSec, out Vector3 impact, out bool impactAtExpiry, out bool rock);
         // The mesh is centred on its position, so start it half a length down the shot: its tail leaves from the
         // muzzle and nothing trails back through the gun.
         _field.Add(
@@ -476,13 +479,14 @@ public sealed class BoltRenderer
                 Team = team,
                 ImpactPoint = impact,
                 ImpactAtExpiry = impactAtExpiry,
+                EndsOnRock = rock,
                 Sector = sector,
                 Visible = sector == _sectors.ViewSector,
             }
         );
         // Single chokepoint for every shot (local + remote), so the muzzle report fires once per bolt at
         // the muzzle position.
-        SfxManager.Instance?.PlayAt(SfxManager.SfxId.WeaponFire, pos, pitch: 0.95f + GD.Randf() * 0.1f);
+        SfxManager.Instance?.PlayShot(ownerId, weapon, pos);
     }
 
     // How far ahead to render an enemy/remote shot to mask its ~1 RTT-late pop-in (see
@@ -509,12 +513,23 @@ public sealed class BoltRenderer
     // CONVEX-HULL entry, so this visual may fly slightly farther (to the actual mesh face) or slip through a
     // concave gap the hull shrink-wraps over. Accepted for Phase A; Phase B's authored compound hulls close
     // that gap.
-    private float ClipBoltTtl(uint sector, Vector3 pos, Vector3 vel, float ttl, out Vector3 impact, out bool impactAtExpiry)
+    //
+    // `rock` = an asteroid ends it, and not at the muzzle.
+    private float ClipBoltTtl(
+        uint sector,
+        Vector3 pos,
+        Vector3 vel,
+        float ttl,
+        out Vector3 impact,
+        out bool impactAtExpiry,
+        out bool rock
+    )
     {
         impact = Vector3.Zero;
         impactAtExpiry = false;
 
-        // Asteroids first (unchanged, silent): whatever they clip to bounds the base ray below, so a rock
+        float free = ttl;
+        // Asteroids first (no spark): whatever they clip to bounds the base ray below, so a rock
         // nearer than the base ends the segment before it reaches the base and no base spark registers — the
         // asteroid clip naturally "wins" without any explicit flag bookkeeping. (Asteroid impact sparks are
         // a later follow-up; today the tracer just stops at the rock.)
@@ -524,6 +539,7 @@ public sealed class BoltRenderer
                 continue;
             ClipSphere(pos, vel, a.Pos, a.Radius, ref ttl);
         }
+        float atRock = ttl;
 
         float baseR = _defs.GetBaseDef(BaseRenderer.DefaultBaseTypeId)?.Radius ?? BaseModelLoader.FallbackRadius;
         foreach (var b in _clip.Bases)
@@ -590,6 +606,7 @@ public sealed class BoltRenderer
                 ClipSphere(pos, vel, b.Pos, baseR, ref ttl);
             }
         }
+        rock = ttl < free && ttl == atRock && ttl > 0f;
         return ttl;
     }
 
@@ -834,7 +851,7 @@ public sealed class BoltRenderer
         if (pv.Weapon is { } weapon && weapon.Explodes())
         {
             _effects.SpawnEffect(ExplosionEffect.CreateBlast(weapon.BlastRadius), at, pv.Sector);
-            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, at, pitch: 1.6f, volumeDb: -8f);
+            SfxManager.Instance?.PlayAt(SfxManager.BlastOf(weapon.BlastRadius), at);
         }
         _field.RemoveAt(i);
     }
@@ -848,25 +865,32 @@ public sealed class BoltRenderer
             // restores; a heal bypasses shields, so it never ripples one even if it's up.
             Color tint = BoltModels.ColorOf(heal.Look.Color);
             _effects.SpawnEffect(new HitFlash { CoreColor = tint, EmissionColor = tint }, hit, _sectors.LocalSector);
-            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
+            SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 1.15f + GD.Randf() * 0.12f);
         }
         // Shield up on the struck ship → ripples across its hull + shield sound; otherwise sparks off the hull itself.
         else if (_ships.TryHitShield(shipId, hit, direction))
             SfxManager.Instance?.PlayAt(SfxManager.SfxId.ShieldImpact, hit, pitch: 0.95f + GD.Randf() * 0.12f);
         else if (_ships.HitHull(shipId, weapon, hit, direction) is { } struck)
-            ImpactSound(struck);
+            ImpactSound(struck, Ours(shipId));
         else
-            Spark(hit, _sectors.LocalSector);
+            Spark(hit, _sectors.LocalSector, Ours(shipId));
     }
 
-    private void Spark(Vector3 at, uint sector)
+    // The ship we sit in, flying or as a gunner.
+    private bool Ours(ulong shipId) => shipId == _ships.LocalShip?.ShipId || shipId == _ships.RidingShipId;
+
+    private void Spark(Vector3 at, uint sector, bool ours = false)
     {
         _effects.SpawnEffect(new HitFlash(), at, sector);
-        ImpactSound(at);
+        ImpactSound(at, ours);
     }
 
-    private static void ImpactSound(Vector3 at) =>
-        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Impact, at, pitch: 0.92f + GD.Randf() * 0.16f);
+    private static void ImpactSound(Vector3 at, bool ours) =>
+        SfxManager.Instance?.PlayAt(
+            ours ? SfxManager.SfxId.Impact : SfxManager.SfxId.ShipImpact,
+            at,
+            pitch: 0.95f + GD.Randf() * 0.1f
+        );
 
     // Does the segment a→b, `radius` thick, enter a ship's convex hull? If so, `hit` becomes the entry point.
     private static bool EntersHull(ConvexHull hull, Transform3D pose, Vector3 a, Vector3 b, ref Vector3 hit, float radius)
@@ -884,7 +908,7 @@ public sealed class BoltRenderer
     // base's visible surface sparks + sounds there before it frees — the same client-side interception
     // CheckBoltImpacts does for ships, at the stored impact point in the bolt's own sector (not necessarily
     // the local one). Bolts that simply outran their flight in open space (ImpactAtExpiry false) expire
-    // silently, unless they explode.
+    // silently, unless they explode or a rock stopped them.
     public void CullTick()
     {
         for (int i = _bolts.Count - 1; i >= 0; i--)
@@ -894,6 +918,8 @@ public sealed class BoltRenderer
             {
                 if (pv.ImpactAtExpiry)
                     Spark(pv.ImpactPoint, pv.Sector);
+                else if (pv.EndsOnRock && pv.Visible)
+                    SfxManager.Instance?.PlayAt(SfxManager.SfxId.RockImpact, pv.Position);
                 EndBolt(i, pv.ImpactAtExpiry ? pv.ImpactPoint : pv.Position);
             }
         }

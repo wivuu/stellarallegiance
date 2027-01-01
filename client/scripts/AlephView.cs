@@ -233,6 +233,7 @@ public partial class AlephView : Node3D
     public override void _Ready()
     {
         WarmShaders();
+        AddChild(WorldLoop.Of(SfxManager.SfxId.AlephLoop, near: 100f));
         var starPos = new Vector3(0, -OuterRadius * Depth, 0);
         // A style this client does not know (a newer server) falls back to blue.
         var skin = _skins[(int)Style < _skins.Length ? (int)Style : 0];

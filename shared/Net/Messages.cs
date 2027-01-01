@@ -887,7 +887,24 @@ public partial struct AlertMessage
     public ushort Sector;
     public byte TargetKind; // PilotOrderMessage.KindShip or KindBase, or KindClear = nothing to point at
     public ulong TargetId;
+
+    // For the spoken line: the base type this is about (a constructor's is the base it builds), or NoBase. A threat's is
+    // its AlertThreat.
+    public byte About;
+    public bool Captured; // a base lost: taken, not destroyed
     public string Text;
+
+    public const byte NoBase = byte.MaxValue;
+}
+
+// A line for the client to say aloud, to a whole side or one pilot. Reliable.
+[WireMessage(58)]
+public partial struct SpokenMessage
+{
+    public byte Line; // SpokenLine, which says what About is
+    public byte About;
+
+    public const byte AnyRock = byte.MaxValue;
 }
 
 // Somebody's quick call. Names its target only to pilots on the caller's own side. Reliable.

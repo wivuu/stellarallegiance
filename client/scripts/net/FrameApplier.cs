@@ -29,6 +29,7 @@ public interface INetClientHost
     void RaiseChat(ChatLine line);
     void RaiseKill(KillMessage kill);
     void RaiseAlert(AlertMessage alert);
+    void RaiseSpoken(SpokenMessage line);
     void RaisePong(uint nonce);
 }
 
@@ -369,6 +370,9 @@ public sealed class FrameApplier
                 _host.RaiseAlert(m);
                 break;
             }
+            case SpokenMessage.MsgId:
+                _host.RaiseSpoken(SpokenMessage.Parse(f));
+                break;
             case CallRelayMessage.MsgId:
                 ApplyCall(CallRelayMessage.Parse(f));
                 break;
@@ -1146,7 +1150,7 @@ public sealed class FrameApplier
     {
         if (QuickCalls.Find(m.Call) is not { } call)
             return;
-        var line = new ChatLine(m.Scope, m.FromTeam, m.Name, call.Text, m.From);
+        var line = new ChatLine(m.Scope, m.FromTeam, m.Name, call.Text, m.From, call: m.Call);
         if (m.From != LocalClientId && !ChatMutes.Mutes(line, MyTeam))
             Link.Take(m);
         _host.RaiseChat(line);

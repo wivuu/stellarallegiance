@@ -188,11 +188,12 @@ public partial class MinefieldViews : Node3D
         if (!SectorVisible((int)sector))
             return;
 
-        // Small blast (well under the field's damage radius) + a quiet pop.
-        var boom = ExplosionEffect.CreateBlast(10f);
+        // Well under the field's damage radius.
+        const float size = 10f;
+        var boom = ExplosionEffect.CreateBlast(size);
         boom.Position = pos;
         AddChild(boom);
-        SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, pos, pitch: 1.5f, volumeDb: -8f);
+        SfxManager.Instance?.PlayAt(SfxManager.BlastOf(size), pos);
     }
 
     public override void _Process(double delta)

@@ -330,6 +330,7 @@ public sealed partial class Simulation
                 Events.MinerNotices.Add(
                     (s.Team, $"Miner destroyed ({MinerCount(s.Team) - 1}/{_mining.MaxMinersPerTeam} left).")
                 );
+                Alerts.MinerLost(s);
                 _miners.RemoveAt(i);
                 Events.TeamStateChanged = true; // restream the miner-count tail so the card ticks down
                 break;
@@ -407,6 +408,7 @@ public sealed partial class Simulation
                             "Miner idle: no eligible helium-3 rock. Commander: order it to a sector to authorize mining."
                         )
                     );
+                    Speak(slot.Team, SpokenLine.MinerWantsRock);
                 }
                 continue;
             }
@@ -426,6 +428,7 @@ public sealed partial class Simulation
                     if (s.Health < _mining.RetreatHealthFrac * HullFor(s))
                     {
                         Events.MinerNotices.Add((slot.Team, "Miner damaged — returning to base."));
+                        Speak(slot.Team, SpokenLine.MinerDamaged);
                         GoHome(slot, s, remember: true);
                         break;
                     }
@@ -486,6 +489,7 @@ public sealed partial class Simulation
         if (s.Health < _mining.RetreatHealthFrac * HullFor(s))
         {
             Events.MinerNotices.Add((slot.Team, "Miner damaged — returning to base."));
+            Speak(slot.Team, SpokenLine.MinerDamaged);
             GoHome(slot, s, remember: false);
             return;
         }
@@ -529,6 +533,7 @@ public sealed partial class Simulation
             Events.MinerNotices.Add(
                 (slot.Team, $"Miner found no eligible helium-3 in {World.SectorName(slot.ProspectSector)}.")
             );
+            Speak(slot.Team, SpokenLine.MinerWantsRock);
             slot.ProspectSector = 0;
             slot.ProspectPatrol = false;
             if (PickRock(slot, s.SectorId, s.State.Pos) is ulong next)

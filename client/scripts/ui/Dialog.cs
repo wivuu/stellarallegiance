@@ -102,7 +102,9 @@ public abstract partial class Dialog : Control
     protected FlatButton AddFoot(string text, Action onPressed)
     {
         var foot = new HBoxContainer();
-        foot.AddChild(UiKit.MakeButton("Cancel", Close, ButtonVariant.Ghost));
+        var cancel = UiKit.MakeButton("Cancel", Close, ButtonVariant.Ghost);
+        cancel.PressSound = SfxManager.SfxId.UiCancel;
+        foot.AddChild(cancel);
         foot.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var go = UiKit.MakeButton(text, onPressed, ButtonVariant.Primary);
         go.Keys = "Enter";

@@ -66,4 +66,12 @@ public record Weapon : Part
     /// Mutually exclusive with <see cref="CanDamageBase"/> (a healing shot never sieges a base).
     /// </summary>
     public bool IsHealing { get; set; }
+
+    /// <summary>What a shot sounds like: a file in client/assets/audio without its extension
+    /// (<c>singleShotSound</c>). Null = the plain gunshot.</summary>
+    public string? FireSound { get; set; }
+
+    /// <summary>What the gun sounds like as the trigger is pulled, named like <see cref="FireSound"/>
+    /// (<c>activateSound</c>). Null = nothing.</summary>
+    public string? SpinUpSound { get; set; }
 }

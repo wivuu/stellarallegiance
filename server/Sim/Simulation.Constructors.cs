@@ -1,4 +1,5 @@
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 namespace SimServer.Sim;
 
@@ -580,6 +581,15 @@ public sealed partial class Simulation
         _rockDamage.Clear();
     }
 
+    // The base type this ship is on its way to build, or AlertMessage.NoBase.
+    public byte BuildsBaseType(ShipSim ship) =>
+        _constructors.Find(c => ReferenceEquals(c.Ship, ship) && c.Product == BuildProduct.Base)?.BuildStationTypeId
+        ?? AlertMessage.NoBase;
+
+    // `to` = the one pilot it is for, null = the whole side.
+    private void Speak(byte team, SpokenLine line, byte about = 0, int? to = null) =>
+        Events.Spoken.Add((team, to, new SpokenMessage { Line = (byte)line, About = about }));
+
     private void KillConstructor(ShipSim s, uint tick)
     {
         _toRemove.Add(s); // GoneDestroyed → clients play the death blast
@@ -620,6 +630,7 @@ public sealed partial class Simulation
                         Events.MinerNotices.Add(
                             (slot.Team, $"Miner ready ({MinerCount(slot.Team)}/{_mining.MaxMinersPerTeam}).")
                         );
+                        Speak(slot.Team, SpokenLine.MinerReady);
                         continue;
                     }
                     if (DroneOf(slot) is { } drone)
@@ -637,6 +648,7 @@ public sealed partial class Simulation
                             $"Constructor for {st?.Name ?? "a base"} launched — order it to a {RockClassName(st?.BuildRockClass ?? 255)} asteroid."
                         )
                     );
+                    Speak(slot.Team, SpokenLine.ConstructorWantsRock, st?.BuildRockClass ?? SpokenMessage.AnyRock);
                 }
                 continue;
             }
@@ -659,6 +671,7 @@ public sealed partial class Simulation
                         Events.ConstructorNotices.Add(
                             (slot.Team, "Constructor's build site is gone — order it to another asteroid.")
                         );
+                        Speak(slot.Team, SpokenLine.ConstructorNoSite);
                         slot.TargetRockId = 0;
                         slot.State = ConstructorState.Idle;
                         // Idle holds HERE (see ConstructorExecute) — never a trek back to the garrison.
@@ -731,6 +744,7 @@ public sealed partial class Simulation
         Events.BasesChanged = true;
         StationCatalogDef? st = StationCatalogFor(slot.BuildStationTypeId);
         Events.ConstructorNotices.Add((slot.Team, $"{st?.Name ?? "Base"} constructed."));
+        Speak(slot.Team, SpokenLine.BaseBuilt, slot.BuildStationTypeId);
         RetireConstructor(slot);
         SettleMatch(World.Bases.Count - 1, null, tick);
     }
@@ -1025,17 +1039,24 @@ public sealed partial class Simulation
     )
     {
         void Notice(string t) => Events.OrderNotices.Add((cid, t));
+        void Refuse(string t)
+        {
+            Notice(t);
+            Speak(team, SpokenLine.DroneCannot, to: cid);
+        }
 
         if (DroneOf(slot) is { Product: BuildProduct.Layer } layer)
         {
             Notice(ApplyLayerOrder(slot, layer, targetKind, sector, pos));
+            bool goes = targetKind is OrderTargetPoint or OrderTargetSector && SectorKnown(sector);
+            Speak(team, goes ? SpokenLine.DroneOnItsWay : SpokenLine.DroneCannot, to: cid);
             return;
         }
 
         // Once the sphere phase has begun the drone is committed to that asteroid.
         if (slot.State is ConstructorState.Sinking or ConstructorState.Building)
         {
-            Notice("That constructor is committed to a build.");
+            Refuse("That constructor is committed to a build.");
             return;
         }
 
@@ -1055,6 +1076,7 @@ public sealed partial class Simulation
                 slot.State = ConstructorState.MoveTo;
                 Events.ConstructorChanged = true;
                 Notice($"Constructor moving to {World.SectorName(sector)}.");
+                Speak(team, SpokenLine.DroneOnItsWay, to: cid);
                 return;
             }
             case OrderTargetSector:
@@ -1071,12 +1093,13 @@ public sealed partial class Simulation
                 slot.State = ConstructorState.MoveTo;
                 Events.ConstructorChanged = true;
                 Notice($"Constructor moving to {World.SectorName(sector)}.");
+                Speak(team, SpokenLine.DroneOnItsWay, to: cid);
                 return;
             }
             case OrderTargetRock:
                 break; // fall through to the build-order logic below
             default:
-                Notice("Constructors take build (asteroid) and move orders only.");
+                Refuse("Constructors take build (asteroid) and move orders only.");
                 return;
         }
 
@@ -1087,26 +1110,28 @@ public sealed partial class Simulation
         }
         if (_rocksWithBase.Contains(targetId))
         {
-            Notice("That asteroid already carries a base.");
+            Refuse("That asteroid already carries a base.");
             return;
         }
         // Another of the team's constructors already claimed this rock?
         foreach (var c in _constructors)
             if (!ReferenceEquals(c, slot) && c.TargetRockId == targetId)
             {
-                Notice("Another constructor is already building there.");
+                Refuse("Another constructor is already building there.");
                 return;
             }
         byte need = StationCatalogFor(slot.BuildStationTypeId)?.BuildRockClass ?? 255;
         if (need != 255 && (byte)World.RockClassOf(targetId) != need)
         {
             Notice($"This constructor builds on {RockClassName(need)} asteroids only.");
+            Speak(team, SpokenLine.ConstructorWrongRock, to: cid);
             return;
         }
         slot.TargetRockId = targetId;
         slot.State = ConstructorState.ToRock;
         Events.ConstructorChanged = true;
         Notice($"Constructor dispatched to build on the {RockClassName((byte)World.RockClassOf(targetId))} asteroid.");
+        Speak(team, SpokenLine.DroneUnderstood, to: cid);
     }
 
     // Cancel a constructor's build order (commander Clear order), returning it to Idle.

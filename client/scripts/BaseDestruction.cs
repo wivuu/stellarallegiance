@@ -76,7 +76,7 @@ public partial class BaseDestruction : Node3D
             if (burst.At < ChainSeconds)
                 _wreck?.Scorch(ToGlobal(burst.Pos), burst.Radius * 1.7f, _age);
             if (IsVisibleInTree())
-                SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, ToGlobal(burst.Pos), pitch: burst.Pitch);
+                SfxManager.Instance?.PlayAt(SfxManager.BlastOf(burst.Radius), ToGlobal(burst.Pos), pitch: burst.Pitch);
         }
         _wreck?.Advance(_age);
         if (!_dark && _age >= ChainSeconds)

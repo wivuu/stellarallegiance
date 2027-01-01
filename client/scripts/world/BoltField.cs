@@ -47,6 +47,7 @@ public sealed class Bolt
     // is up. A bolt that simply outran its flight leaves ImpactAtExpiry false and ends silently.
     public Vector3 ImpactPoint { get; init; }
     public bool ImpactAtExpiry { get; init; }
+    public bool EndsOnRock { get; init; }
 
     public uint Sector { get; init; }
     public bool Visible { get; set; } = true;

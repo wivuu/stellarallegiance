@@ -56,6 +56,11 @@ const byte Outpost = 1,
         "a miner under fire is told once, to its own side, with its place",
         $"{hits.Count} alerts"
     );
+    Check(
+        hits.Count == 1 && hits[0].Alert.About == AlertMessage.NoBase,
+        "a miner builds nothing",
+        $"about {hits[0].Alert.About}"
+    );
     Check(hits.Count == 1 && hits[0].Chat && hits[0].Alert.Text.Contains("Miner"), "the chat says so too", Last(heard));
 
     // Parked far apart through the quiet spell.
@@ -96,8 +101,11 @@ const byte Outpost = 1,
     }
     var hit = heard.Find(a => a.Alert.Kind == AlertKind.BaseAttacked);
     Check(
-        hit.Team == 1 && hit.Alert.TargetKind == PilotOrderMessage.KindBase && hit.Alert.TargetId == site.Id,
-        "a base under fire is told to its side",
+        hit.Team == 1
+            && hit.Alert.TargetKind == PilotOrderMessage.KindBase
+            && hit.Alert.TargetId == site.Id
+            && hit.Alert.About == site.BaseTypeId,
+        "a base under fire is told to its side, with its type",
         Last(heard)
     );
 }
@@ -121,6 +129,16 @@ const byte Outpost = 1,
         heard.Any(a => a.Alert.Kind == AlertKind.BaseLost && a.Team == 1)
             && !heard.Any(a => a.Alert.Kind == AlertKind.SectorLost),
         "losing one of two bases there is a base lost",
+        Last(heard)
+    );
+    var lost = heard.Find(a => a.Alert.Kind == AlertKind.BaseLost).Alert;
+    Check(lost.Captured && lost.About == Outpost, "it says what base, and that it was taken", $"about {lost.About}");
+    Check(
+        heard.Count(a =>
+            a is { Team: 0, Chat: false, Alert: { Kind: AlertKind.EnemyBaseLost, Captured: true, About: Outpost } }
+        ) == 1
+            && !heard.Any(a => a.Team != 0 && a.Alert.Kind == AlertKind.EnemyBaseLost),
+        "the taker hears of it once, and nobody else",
         Last(heard)
     );
     Take(sim, heard, sim.World.Bases.Count - 1);
@@ -162,8 +180,11 @@ const byte Outpost = 1,
     Check(Spotted(heard, 0), "a bomber our radar can't see is not given away", Last(heard));
     Hold(ours, 5f);
     Check(
-        Spotted(heard, 1) && heard.Last(a => a.Alert.Kind == AlertKind.ThreatSpotted).Alert.TargetId == bomber.ShipId,
-        "one it sees is told once",
+        Spotted(heard, 1)
+            && heard.Last(a => a.Alert.Kind == AlertKind.ThreatSpotted).Alert is var spotted
+            && spotted.TargetId == bomber.ShipId
+            && spotted.About == (byte)AlertThreat.Bomber,
+        "one it sees is told once, as a bomber",
         Last(heard)
     );
     Hold(theirs, 10f);

@@ -147,11 +147,17 @@ public partial class SystemRing : Control
         if (cue == HullCues.Cue.None || SfxManager.Instance is not { } sfx)
             return;
         if ((cue & HullCues.Cue.ShieldDown) != 0)
+        {
             sfx.PlayCockpit(SfxManager.SfxId.ShieldDown);
+            Voice.Ship("shield_down");
+        }
         if ((cue & HullCues.Cue.ShieldUp) != 0)
             sfx.PlayCockpit(SfxManager.SfxId.ShieldUp);
         if ((cue & HullCues.Cue.HullCritical) != 0)
+        {
             sfx.PlayUi(SfxManager.SfxId.HullCritical);
+            Voice.Ship("hull_critical");
+        }
     }
 
     // Own-hull-only fields come straight off HudSubject, which already zeroes them for a gunner.

@@ -105,6 +105,8 @@ public sealed partial class Simulation
         if (refusal is not null)
         {
             Events.PilotNotices.Add((s.OwnerClientId, refusal));
+            if (refusal.StartsWith("No ripcord receiver"))
+                Speak(s.Team, SpokenLine.NoRipcord, to: s.OwnerClientId);
             return;
         }
 

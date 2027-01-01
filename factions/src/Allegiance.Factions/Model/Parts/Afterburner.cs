@@ -28,4 +28,10 @@ public record Afterburner : Part
 
     /// <summary>Power ramp per second back down once the boost is released. Must be &gt; 0.</summary>
     public double OffRate { get; set; }
+
+    /// <summary>What it sounds like in the cockpit: a file in client/assets/audio without its extension. Null = silent.</summary>
+    public string? InteriorSound { get; set; }
+
+    /// <summary>What it sounds like from outside the ship, named like <see cref="InteriorSound"/>.</summary>
+    public string? ExteriorSound { get; set; }
 }
