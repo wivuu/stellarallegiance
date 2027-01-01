@@ -116,6 +116,9 @@ public partial class ShipLoadout
     // Cached for the launch button, which asks every frame.
     private bool _payloadOverCap;
     private int _builtCargoCount = -1;
+    private bool _othersShown; // the parts for other ships, in the list of what fits a spare slot
+
+    private static readonly string[] SpareKinds = ["Guns", "Missiles", "Shields", "Boosters", "Cloaks", "Supplies"];
 
     // ---- the columns ---------------------------------------------------------
 
@@ -279,7 +282,7 @@ public partial class ShipLoadout
                 new Slot(SlotKind.Weapon, hp.Index),
                 new PartRow(
                     w?.Name ?? "Empty",
-                    WhereOf(def, hp),
+                    WhereOf(def, hp) + (w != null && IsCaptured(w) ? ", captured" : ""),
                     w is null ? "" : $"{w.Mass:0}",
                     DesignTokens.TextHi,
                     pictured: true,
@@ -325,6 +328,8 @@ public partial class ShipLoadout
                 new PartRow(
                     part?.Name ?? "Empty",
                     $"{tag}, {kind.ToLowerInvariant()}",
+                    part != null && IsCaptured(ItemKind.Equipment, part.EquipmentId) ? "Captured" : "",
+                    DesignTokens.Warn,
                     pictured: true,
                     picture: PartPicture.PathOf(part?.ModelName),
                     dim: part is null
@@ -340,6 +345,8 @@ public partial class ShipLoadout
             uint id = item.CargoId;
             string each =
                 item.ChargesPerPack > 1 ? $"payload {item.Mass:0} for {item.ChargesPerPack}" : $"payload {item.Mass:0}";
+            if (IsCaptured(ItemKind.Cargo, id))
+                each = $"Captured, {each}";
             var row = new CargoRow(CargoName(item), each) { Count = _state.GetCargoCount(classId, id) };
             row.Less.Pressed += () => StepCargo(id, -1);
             row.More.Pressed += () => StepCargo(id, +1);
@@ -355,6 +362,11 @@ public partial class ShipLoadout
                 new PartRow(
                     spare is { } item ? _defs.ItemName(item.Kind, item.ItemId) : "Empty",
                     $"Slot {i + 1}",
+                    spare is not { } packed ? ""
+                        : IsCaptured(packed.Kind, packed.ItemId) ? "Captured"
+                        : _defs.UsableOn(def, packed.Kind, packed.ItemId) ? ""
+                        : "For others",
+                    spare is { } p && IsCaptured(p.Kind, p.ItemId) ? DesignTokens.Warn : null,
                     pictured: true,
                     picture: spare is { } s ? PartPicture.OfItem(_defs, s.Kind, s.ItemId) : null,
                     dim: spare is null
@@ -434,6 +446,7 @@ public partial class ShipLoadout
             .AllCargoItems()
             .FindAll(item =>
                 _defs.DispenserForCargo(item.CargoId) is not WeaponDef w
+                || IsCaptured(ItemKind.Cargo, item.CargoId)
                 || Array.TrueForAll(w.RequiredTechIdx, t => _world.TeamState.OwnsTech(team, t))
             );
     }
@@ -486,6 +499,8 @@ public partial class ShipLoadout
             // All charges together travel as one byte.
             if (item.ChargesPerPack > 1)
                 want = Math.Min(want, 255 / item.ChargesPerPack);
+            if (IsCaptured(ItemKind.Cargo, itemId))
+                want = Math.Min(want, _state.Captured!.MostPacks(classId, def, itemId));
             // No more than the ship can still carry.
             if (want > have && item.Mass > 0f)
             {
@@ -644,9 +659,13 @@ public partial class ShipLoadout
     }
 
     // A part to put in the picked slot.
-    private void Offer(string name, string line, bool inUse, Action use)
+    private void Offer(string name, string line, bool inUse, Action use, bool captured = false)
     {
-        var row = new PartRow(name, line, inUse ? "In use" : "")
+        string right =
+            captured ? (inUse ? "Captured, in use" : "Captured")
+            : inUse ? "In use"
+            : "";
+        var row = new PartRow(name, line, right, captured ? DesignTokens.Warn : null)
         {
             Selected = inUse,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -682,22 +701,32 @@ public partial class ShipLoadout
         {
             if (
                 !(turret ? LoadoutState.TurretAccepts(hp, fits) : LoadoutState.Compatible(hp, fits))
-                || !ArsenalVisible(fits, Team)
+                || !(ArsenalVisible(fits, Team) || (!turret && IsCaptured(fits)))
             )
                 continue;
             uint id = fits.WeaponId;
+            bool captured = !turret && IsCaptured(fits);
             string payload = turret ? "" : $", payload {fits.Mass:0}";
-            Offer(fits.Name, WeaponStatLine(def, fits) + payload, w?.WeaponId == id, () =>
-            {
-                if (turret)
+            Offer(
+                fits.Name,
+                WeaponStatLine(def, fits) + payload,
+                w?.WeaponId == id,
+                () =>
                 {
-                    // The gunner in that seat sees the new gun at once.
-                    _state.AssignTurret(classId, hp.Index, id);
-                    SendHangarIntent();
-                }
-                else
-                    _state.Assign(classId, hp.Index, id);
-            });
+                    if (turret)
+                    {
+                        // The gunner in that seat sees the new gun at once.
+                        _state.AssignTurret(classId, hp.Index, id);
+                        SendHangarIntent();
+                    }
+                    else
+                    {
+                        _state.Captured?.MakeRoom(classId, def, KindOf(fits), id);
+                        _state.Assign(classId, hp.Index, id);
+                    }
+                },
+                captured
+            );
         }
         if (!turret)
             Offer("Nothing", "Leave the slot empty", w is null, () => _state.Assign(classId, hp.Index, null));
@@ -719,25 +748,33 @@ public partial class ShipLoadout
             );
         foreach (EquipmentDef fits in _defs.AllowedEquipment(classId, slot))
         {
-            if (!_defs.EquipmentVisible(fits, Team, _world.TeamState))
-                continue;
             ushort id = fits.EquipmentId;
+            bool captured = IsCaptured(ItemKind.Equipment, id);
+            if (!captured && !_defs.EquipmentVisible(fits, Team, _world.TeamState))
+                continue;
             string line = string.Join(", ", FiguresOf(fits).Take(2).Select(f => $"{f.Name.ToLowerInvariant()} {f.Value}"));
             Offer(
                 fits.Name,
                 line.Length > 0 ? char.ToUpperInvariant(line[0]) + line[1..] : "",
                 part?.EquipmentId == id,
-                () => _state.AssignEquipment(classId, slot, id)
+                () =>
+                {
+                    _state.Captured?.MakeRoom(classId, def, ItemKind.Equipment, id);
+                    _state.AssignEquipment(classId, slot, id);
+                },
+                captured
             );
         }
         Offer("Nothing", "Leave the slot empty", part is null, () => _state.AssignEquipment(classId, slot, null));
     }
 
-    // A slot of the hold, and everything this ship can use.
+    // A slot of the hold, and everything to put there: what this ship can use, and behind a line of its own the rest, to
+    // drop for a teammate.
     private void ShowSpare(byte classId, ShipClassDef def, uint slot)
     {
         var spare = SpareIn(classId, slot);
         string where = $"Spares, slot {slot + 1}";
+        List<ShipClassDef> ships = _defs.BuildableShips().FindAll(s => _defs.Offered(Team, s.ClassId, _world.TeamState));
         if (spare is not { } packed)
             Show(
                 where,
@@ -747,15 +784,18 @@ public partial class ShipLoadout
                 []
             );
         else
+        {
+            string text = packed.Kind switch
+            {
+                ItemKind.Cargo => _defs.GetCargoItem(packed.ItemId)?.Description ?? "",
+                ItemKind.Equipment => _defs.GetEquipment((ushort)packed.ItemId)?.Description ?? "",
+                _ => _defs.GetWeapon(packed.ItemId) is { } w ? TraitsOf(w) : "",
+            };
+            bool forOthers = !_defs.UsableOn(def, packed.Kind, packed.ItemId);
             Show(
-                where,
+                forOthers ? $"{where}, for others" : where,
                 _defs.ItemName(packed.Kind, packed.ItemId),
-                packed.Kind switch
-                {
-                    ItemKind.Cargo => _defs.GetCargoItem(packed.ItemId)?.Description ?? "",
-                    ItemKind.Equipment => _defs.GetEquipment((ushort)packed.ItemId)?.Description ?? "",
-                    _ => _defs.GetWeapon(packed.ItemId) is { } w ? TraitsOf(w) : "",
-                },
+                forOthers ? $"{Fits(packed.Kind, packed.ItemId)}. {text}" : text,
                 PartPicture.OfItem(_defs, packed.Kind, packed.ItemId),
                 (
                     packed.Kind switch
@@ -766,31 +806,103 @@ public partial class ShipLoadout
                     }
                 ).Append(("Weight", $"{SpareMass(def, packed.Kind, packed.ItemId):0.#}"))
             );
+        }
 
-        foreach (WeaponDef w in _defs.AllWeapons())
-            if (def.Hardpoints.Any(hp => LoadoutState.Compatible(hp, w)) && ArsenalVisible(w, Team))
-                OfferSpare(
-                    w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun,
-                    w.WeaponId,
-                    WeaponStatLine(def, w)
-                );
-        foreach ((byte part, _, string kind) in EquipmentSlots)
-        foreach (EquipmentDef e in _defs.AllowedEquipment(classId, part))
-            if (_defs.EquipmentVisible(e, Team, _world.TeamState))
-                OfferSpare(ItemKind.Equipment, e.EquipmentId, kind);
-        foreach (CargoItemDef item in VisibleCargo().Where(i => CarriedBy(def, i)))
-            OfferSpare(
-                ItemKind.Cargo,
-                item.CargoId,
-                item.ChargesPerPack > 1 ? $"A pack of {item.ChargesPerPack}" : "One pack"
-            );
+        var items = Packable();
+        foreach (var (kind, id, _) in items.Where(i => _defs.UsableOn(def, i.Kind, i.Id)))
+            OfferSpare(kind, id, LineOf(kind, id));
         Offer("Nothing", "Leave the slot empty", spare is null, () => _state.SetSpare(classId, (int)slot, null));
 
+        // Of no use to anyone: a part for a ship the side can't fly yet.
+        var others = items.FindAll(i =>
+            !_defs.UsableOn(def, i.Kind, i.Id)
+            && (IsCaptured(i.Kind, i.Id) || ships.Exists(s => _defs.UsableOn(s, i.Kind, i.Id)))
+        );
+        if (others.Count == 0)
+            return;
+        string many = others.Count == 1 ? "1 part" : $"{others.Count} parts";
+        var line = new PartRow("For other ships", $"{many}, to drop for a teammate", _othersShown ? "Hide" : "Show")
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        line.Picked += () =>
+        {
+            _othersShown = !_othersShown;
+            RefreshPart();
+        };
+        _options.AddChild(line);
+        if (!_othersShown)
+            return;
+        foreach (var group in others.GroupBy(i => i.Group).OrderBy(g => g.Key))
+        {
+            NewLine();
+            _options.AddChild(UiKit.MakeLabel(SpareKinds[group.Key], UiKit.TextStyle.Label));
+            NewLine();
+            foreach (var (kind, id, _) in group)
+                OfferSpare(kind, id, Fits(kind, id));
+        }
+
+        // The list has two columns: fill up the line it is on.
+        void NewLine()
+        {
+            if (_options.GetChildren().Count(c => !c.IsQueuedForDeletion()) % _options.Columns != 0)
+                _options.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
+        }
+
         void OfferSpare(byte kind, uint id, string line) =>
-            Offer(_defs.ItemName(kind, id), line, spare == (kind, id), () =>
-                _state.SetSpare(classId, (int)slot, (kind, id))
+            Offer(
+                _defs.ItemName(kind, id),
+                line,
+                spare == (kind, id),
+                () =>
+                {
+                    _state.Captured?.MakeRoom(classId, def, kind, id);
+                    _state.SetSpare(classId, (int)slot, (kind, id));
+                },
+                IsCaptured(kind, id)
             );
+
+        string LineOf(byte kind, uint id) =>
+            kind switch
+            {
+                ItemKind.Cargo => _defs.GetCargoItem(id) is { ChargesPerPack: > 1 } pack
+                    ? $"A pack of {pack.ChargesPerPack}"
+                    : "One pack",
+                ItemKind.Equipment => EquipmentSlots.First(e => e.Slot == _defs.GetEquipment((ushort)id)!.Slot).Kind,
+                _ => WeaponStatLine(def, _defs.GetWeapon(id)!),
+            };
+
+        string Fits(byte kind, uint id)
+        {
+            string names = string.Join(", ", ships.Where(s => _defs.UsableOn(s, kind, id)).Select(s => s.Name));
+            return names.Length > 0 ? $"Fits: {names}" : "Fits none of our ships";
+        }
     }
+
+    // All that the side can pack, for this ship or another, each with its kind (SpareKinds).
+    private List<(byte Kind, uint Id, int Group)> Packable()
+    {
+        List<(byte, uint, int)> list = [];
+        foreach (WeaponDef w in _defs.AllWeapons())
+            if ((w.Kind.IsGun() || w.Kind == WeaponKind.Missile) && (ArsenalVisible(w, Team) || IsCaptured(w)))
+                list.Add((KindOf(w), w.WeaponId, w.Kind == WeaponKind.Missile ? 1 : 0));
+        foreach ((byte slot, _, _) in EquipmentSlots)
+        foreach (EquipmentDef e in _defs.AllEquipment())
+            if (
+                e.Slot == slot
+                && (_defs.EquipmentVisible(e, Team, _world.TeamState) || IsCaptured(ItemKind.Equipment, e.EquipmentId))
+            )
+                list.Add((ItemKind.Equipment, e.EquipmentId, 2 + slot));
+        foreach (CargoItemDef item in VisibleCargo())
+            list.Add((ItemKind.Cargo, item.CargoId, 5));
+        return list;
+    }
+
+    private static byte KindOf(WeaponDef w) => w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun;
+
+    private bool IsCaptured(WeaponDef w) => IsCaptured(KindOf(w), w.WeaponId);
+
+    private bool IsCaptured(byte kind, uint itemId) => _state.Captured?.Has(kind, itemId) == true;
 
     // At the tier the side has now, like everything else on the ship.
     private (byte Kind, uint ItemId)? SpareIn(byte classId, uint slot) =>

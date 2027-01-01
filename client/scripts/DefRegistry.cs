@@ -415,6 +415,24 @@ public partial class DefRegistry : Node, IShipCostSource
         return true;
     }
 
+    // Whether the side makes an item, or the better model that flies in its place (Simulation.MayLaunchWith): an older
+    // model counts too, unlike for EquipmentVisible.
+    public bool CanMake(byte kind, uint itemId, byte team, TeamStateStore teams)
+    {
+        ushort[]? needs = kind switch
+        {
+            ItemKind.Cargo => DispenserForCargo(itemId)?.RequiredTechIdx,
+            ItemKind.Equipment => GetEquipment(MigrateEquipmentTier((ushort)itemId, team, teams))?.RequiredTechIdx,
+            _ => GetWeapon(WeaponTier.Migrate(itemId, GetWeapon, Owns))?.RequiredTechIdx,
+        };
+        return needs is null || Array.TrueForAll(needs, Owns);
+
+        bool Owns(ushort techIdx) => teams.OwnsTech(team, techIdx);
+    }
+
+    public bool UsableOn(ShipClassDef hull, byte kind, uint itemId) =>
+        Inventory.UsableOn(hull, kind, itemId, GetWeapon, GetEquipment, DispenserForCargo, GetCargoItem);
+
     // ---- Weapons / hardpoints --------------------------------------------
 
     // POSITIONAL weapon slots: EVERY Weapon-kind hardpoint in declaration order, null weapon for

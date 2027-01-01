@@ -14,7 +14,7 @@
 //      booster's thrust shows in top speed; with the slot emptied AbPower and fuel never move and no
 //      fuel pod commits.
 //   3. ResolveLoadout's equipment half: a bad slot, a part of the wrong kind, a part the hull may not
-//      carry and a tech-locked part each revert the WHOLE loadout (mounts + cargo + equipment); an
+//      carry each revert the WHOLE loadout (mounts + cargo + equipment), a tech-locked part only its slot; an
 //      explicit empty is accepted; research tier-migrates a default and makes a loadout row; a
 //      listed part's successor is implicitly allowed; an equipment-only request means an empty hold;
 //      ammo cargo is accepted like fuel and refused on a hull with no magazine.
@@ -387,8 +387,11 @@ void Own(Simulation sim, byte team, ushort[] techIdx)
         && !sim.World.TeamStates[0].OwnedTechs.Contains(sim.Content.Techs[ltb1.RequiredTechIdx[0]].Id);
     var locked = Try([(SlotAb, ltb1.EquipmentId)]);
     Check(
-        ltLocked && Reverted(locked),
-        "a tech-locked part (Lt Booster 1 before its research) reverts the whole loadout",
+        ltLocked
+            && ReferenceEquals(locked.AfterburnerPart, b1)
+            && locked.MountWeaponIds is [HardpointDef.NoWeapon, ..]
+            && locked.FuelPodAmmo == 1,
+        "a tech-locked part (Lt Booster 1 before its research) is left out and the rest of the loadout flies",
         $"tech-locked part not reverted (locked premise {ltLocked}, part {locked.AfterburnerPart?.Name})"
     );
     Own(sim, 0, ltb1.RequiredTechIdx);

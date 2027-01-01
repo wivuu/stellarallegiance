@@ -41,7 +41,11 @@ public sealed partial class Simulation
     private void DrainPay()
     {
         while (_sideQueue.TryDequeue(out var side))
+        {
             Wallets.Join(side.ClientId, side.Team);
+            if (_docked.TryGetValue(side.ClientId, out var last) && last.Team != side.Team)
+                _docked.Remove(side.ClientId); // what they captured stays with the side they left
+        }
         while (_donateQueue.TryDequeue(out var donate))
             Wallets.SetDonates(donate.ClientId, donate.Donates);
         while (_giftQueue.TryDequeue(out var gift))

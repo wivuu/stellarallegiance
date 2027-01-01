@@ -48,12 +48,14 @@ public sealed partial class Simulation
 
     // ---- Spares -----------------------------------------------------------------------------------
 
-    // What a pilot packs in the hangar: one item a slot, of what the team has and this hull can use, at the tier the team
-    // is at; racks and packs come full. False = not a request our hangar makes (it is logged, and the ship launches as the hull comes).
+    // What a pilot packs in the hangar: one item a slot, for this ship or for a teammate's, at the tier the team is at;
+    // racks and packs come full. What the pilot can't have is left out. False = not a request our hangar makes (it is
+    // logged, and the ship launches as the hull comes).
     private bool TryResolveSpares(
         byte team,
         byte cls,
         (byte kind, uint itemId, byte count)[]? spares,
+        ItemCounts docked,
         out List<(byte Kind, uint ItemId, byte Count)>? hold
     )
     {
@@ -69,56 +71,42 @@ public sealed partial class Simulation
         var packed = new List<(byte Kind, uint ItemId, byte Count)>();
         foreach (var (kind, asked, count) in spares)
         {
-            // The hangar lists the hull's own spare racks before the team has researched them, like its default mounts.
-            if (kind == ItemKind.Missiles && WeaponTier.DefaultLocked(WeaponDefOrNull(asked), hull, t => OwnsTechIdx(ts, t)))
-                continue;
-            uint itemId = asked;
-            ushort[] needs;
-            byte full = 1;
-            if (kind == ItemKind.Cargo && _cargoDefs.TryGetValue(itemId, out var line))
+            if (count != 1 || !SomeShipUses(kind, asked))
             {
-                needs = _dispenserByCargo.TryGetValue(itemId, out var dispenser) ? dispenser.RequiredTechIdx : [];
-                full = Math.Max((byte)1, line.ChargesPerPack);
-            }
-            else if (kind == ItemKind.Equipment && EquipmentDefOf((ushort)Math.Min(itemId, ushort.MaxValue)) is { } part)
-            {
-                needs = part.RequiredTechIdx;
-                itemId = MigrateEquipmentTier(ts, part.EquipmentId);
-            }
-            else if (kind is ItemKind.Gun or ItemKind.Missiles && WeaponDefOrNull(itemId) is { } weapon)
-            {
-                needs = weapon.RequiredTechIdx;
-                itemId = MigrateWeaponTier(ts, itemId);
-                if (kind == ItemKind.Missiles)
-                    full = hull.MagazineOf(WeaponDefs[itemId]);
-            }
-            else
-            {
-                Log.SpawnSpareInvalid(_log, kind, itemId, cls);
+                Log.SpawnSpareInvalid(_log, kind, asked, cls);
                 return false;
             }
-            if (
-                count != 1
-                || !needs.All(t => OwnsTechIdx(ts, t))
-                || !Inventory.UsableOn(
-                    hull,
-                    kind,
-                    itemId,
-                    WeaponDefOrNull,
-                    EquipmentDefOf,
-                    id => _dispenserByCargo.GetValueOrDefault(id),
-                    id => _cargoDefs.GetValueOrDefault(id)
-                )
-            )
+            uint itemId = AtTier(ts, kind, asked);
+            int full = kind switch
             {
-                Log.SpawnSpareInvalid(_log, kind, itemId, cls);
-                return false;
-            }
-            packed.Add((kind, itemId, full));
+                ItemKind.Cargo => ChargesInPack(itemId),
+                ItemKind.Missiles => hull.MagazineOf(WeaponDefs[itemId]),
+                _ => 1,
+            };
+            int got = MayLaunchWith(ts, docked, kind, asked, full);
+            if (got > 0)
+                packed.Add((kind, itemId, (byte)got));
         }
         hold = packed;
         return true;
     }
+
+    // Is there a pilot's ship this item is for? Not for what only drones lay or fire, and not for ids that don't exist.
+    private bool SomeShipUses(byte kind, uint itemId) =>
+        ShipDefs.Values.Any(hull =>
+            IsPlayerSpawnableClass(hull.ClassId)
+            && Inventory.UsableOn(
+                hull,
+                kind,
+                itemId,
+                WeaponDefOrNull,
+                EquipmentDefOf,
+                id => _dispenserByCargo.GetValueOrDefault(id),
+                id => _cargoDefs.GetValueOrDefault(id)
+            )
+        );
+
+    private int ChargesInPack(uint cargoId) => Math.Max((byte)1, _chargesPerPack.GetValueOrDefault(cargoId));
 
     // The hold of a ship nobody packed: full racks of the missile it carries (ShipClassDef.SpareRacks).
     private List<(byte Kind, uint ItemId, byte Count)>? DefaultSpares(ShipSim s)
@@ -129,6 +117,70 @@ public sealed partial class Simulation
             return null;
         return [.. Enumerable.Repeat((ItemKind.Missiles, rack.WeaponId, hull.MagazineOf(rack)), hull.SpareRacks)];
     }
+
+    // ---- Captured parts ---------------------------------------------------------------------------
+
+    // What each pilot last docked with, until their next launch. As in Allegiance (PurchaseShipLoadout), a part the side
+    // can't make flies again if it was aboard then; what isn't launched with is gone.
+    private readonly Dictionary<int, (byte Team, ItemCounts Parts)> _docked = new();
+
+    private void RememberDocked(ShipSim s)
+    {
+        var parts = new ItemCounts();
+        for (int b = 0; b < MountCount(s); b++)
+            Add(MountedItem(s, MountKind.Barrel, b));
+        for (int slot = 0; slot < EquipmentDef.SlotCount; slot++)
+            Add(MountedItem(s, MountKind.Equipment, slot));
+        for (int bay = 0; bay < MountKind.BayCount; bay++)
+            Add(MountedItem(s, MountKind.Bay, bay));
+        foreach (var item in s.Hold ?? [])
+            Add(item);
+        _docked[s.OwnerClientId] = (s.Team, parts);
+
+        void Add((byte Kind, uint ItemId, byte Count)? item)
+        {
+            if (item is { } i)
+                parts.Add(i.Kind, i.ItemId, i.Count);
+        }
+    }
+
+    // The pilot takes these parts along, so a launch ends what they had docked with.
+    private ItemCounts TakeDocked(int clientId, byte team) =>
+        _docked.Remove(clientId, out var last) && last.Team == team ? last.Parts : new ItemCounts();
+
+    // The pilot is on no side any more.
+    private void LeaveSide(int clientId)
+    {
+        Wallets.Join(clientId, Wire.NoTeam);
+        _docked.Remove(clientId);
+    }
+
+    // How many of `want` the pilot can have at launch: all of them if the side makes the part, or the better model that
+    // flies in its place, else as many as are left of those they docked with. 0 = the part stays out (logged).
+    private int MayLaunchWith(World.TeamState? ts, ItemCounts docked, byte kind, uint itemId, int want)
+    {
+        ushort[]? needs = kind switch
+        {
+            ItemKind.Cargo => _dispenserByCargo.GetValueOrDefault(itemId)?.RequiredTechIdx,
+            ItemKind.Equipment => EquipmentDefOf((ushort)AtTier(ts, kind, itemId))?.RequiredTechIdx,
+            _ => WeaponDefOrNull(AtTier(ts, kind, itemId))?.RequiredTechIdx,
+        };
+        if (needs is null || needs.All(t => OwnsTechIdx(ts, t)))
+            return want;
+        int got = docked.Take(kind, itemId, want);
+        if (got == 0)
+            Log.SpawnPartLeftOut(_log, kind, itemId);
+        return got;
+    }
+
+    // The model a launch hands out for this one. Supplies have one id for all tiers.
+    private uint AtTier(World.TeamState? ts, byte kind, uint itemId) =>
+        kind switch
+        {
+            ItemKind.Cargo => itemId,
+            ItemKind.Equipment => MigrateEquipmentTier(ts, (ushort)itemId),
+            _ => MigrateWeaponTier(ts, itemId),
+        };
 
     // ---- Arming -----------------------------------------------------------------------------------
 

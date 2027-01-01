@@ -31,7 +31,7 @@
 //   1. Leave-empty (the motivating bug): scout with hp0 emptied never fires a bolt.
 //   2. Rack mount, no tech: scout's empty hp1 gets a quickfire rack; ammo/launch use the quickfire def.
 //      (Allegiance allows it too: the Scout's rack mask and the Quickfire's share the MRM bit.)
-//   3. Tech gate: Gat Gun 2 (weapon-id 1) without gat-2 -> whole-request revert to authored; with the
+//   3. Tech gate: Gat Gun 2 (weapon-id 1) without gat-2 -> left out, the rest of the request flies; with the
 //      tech seeded -> accepted (MountWeaponIds echo + emptied mount seeds nothing).
 //   4. Whole-request reject: bad hpIndex / dispenser weapon id / payload overflow — each reverts
 //      BOTH mounts and cargo to authored (cargo proven via the dispenser ammo seed); the same swap
@@ -300,12 +300,12 @@ Simulation.ShipSim Spawn(
 
 // ---- 3. Tech gate on weapon overrides -----------------------------------------------------------
 {
-    // Without gat-2: the Gat Gun 2 swap must whole-revert to the authored loadout.
+    // Without gat-2 the mount keeps its authored gun, and the emptied one stays empty.
     var sim = BootSim(seed: 3);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassFighter, mounts: [(1, 1u), (2, NoWeapon)]);
     Check(
-        ship.MountWeaponIds is null,
-        "tech-locked Gat Gun 2 rejects the WHOLE request (authored mounts back)",
+        ship.MountWeaponIds is [0u, 0u, 0u, NoWeapon],
+        "a tech-locked Gat Gun 2 is left out and the rest of the request flies",
         $"tech gate leaked (mounts {(ship.MountWeaponIds is null ? "null" : $"[{string.Join(",", ship.MountWeaponIds!)}]")})"
     );
 

@@ -121,8 +121,8 @@ public static class Inventory
         }
     }
 
-    // Whether a hull can use an item at all: it goes on some mount, or is a pack for the hull's magazine or tank. What a
-    // pilot may pack as a spare.
+    // Whether a hull can use an item at all: it goes on some mount, or is a pack for the hull's magazine or tank. One it
+    // can't use is carried for others.
     public static bool UsableOn(
         ShipClassDef hull,
         byte kind,
@@ -167,5 +167,29 @@ public static class Inventory
             if (fits((from + i) % count))
                 return (from + i) % count;
         return -1;
+    }
+}
+
+// So many of each loose item: parts one by one, racks by their rounds, packs by their charges. What a pilot last docked
+// with, for the server's launch check and for the hangar.
+public sealed class ItemCounts
+{
+    private readonly Dictionary<(byte Kind, uint ItemId), int> _left = [];
+
+    public void Add(byte kind, uint itemId, int count)
+    {
+        if (count > 0)
+            _left[(kind, itemId)] = Of(kind, itemId) + count;
+    }
+
+    public int Of(byte kind, uint itemId) => _left.GetValueOrDefault((kind, itemId));
+
+    // Take up to `most`; returns how many there were to take.
+    public int Take(byte kind, uint itemId, int most)
+    {
+        int taken = Math.Min(most, Of(kind, itemId));
+        if (taken > 0)
+            _left[(kind, itemId)] -= taken;
+        return taken;
     }
 }

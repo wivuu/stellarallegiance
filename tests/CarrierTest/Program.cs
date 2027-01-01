@@ -196,6 +196,26 @@ const float PastBow = 80f;
     Ahead(sim, ship, 600, PastBow);
     Check(ship.MissileAmmo == missiles + 1, "a refit takes nothing away", $"missiles {ship.MissileAmmo}");
 
+    // A captured gun outlasts the carrier and then the dock at home.
+    var scout = Fly(sim, 3, "Scout", astern);
+    uint gat3 = sim.Content.Weapons.First(w => w.Name == "PW Gat Gun 3").WeaponId;
+    (scout.MountWeaponIds ??= [0, HardpointDef.NoWeapon])[0] = gat3;
+    int landed = Ahead(sim, scout, 600, PastBow);
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    var door = sim.World.BaseDockFacesOf(home.BaseTypeId)[sim.World.BaseLargestDockFaceOf(home.BaseTypeId)];
+    (scout.SectorId, scout.State.Pos, scout.State.Vel) = (home.SectorId, home.Pos + door.Center, door.Normal * 5f);
+    for (int i = 0; i < 5 && sim.Ships.Contains(scout); i++)
+        sim.Step();
+    bool docked = !sim.Ships.Contains(scout);
+    sim.EnqueueJoin(3, 0, ClassOf(sim, "Scout"), [], 0, [(0, gat3)]);
+    sim.Step();
+    var again = sim.Ships.First(x => x.OwnerClientId == 3);
+    Check(
+        landed == 1 && docked && again.MountWeaponIds?[0] == gat3,
+        "a captured gun is still there after a landing on a carrier and a dock at home",
+        $"landed {landed}, docked {docked}, mounts [{string.Join(",", again.MountWeaponIds ?? [])}]"
+    );
+
     uint other = ship.ChaffCargoId + 1000; // another line in the one chaff bay
     (ship.ChaffCargoId, ship.ChaffAmmo) = (other, 1);
     Place(ship, astern);
