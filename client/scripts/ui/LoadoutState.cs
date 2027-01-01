@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 
 namespace StellarAllegiance.Ui;
 
@@ -53,6 +54,10 @@ public sealed class LoadoutState
     // DefaultEquipment; a null value = deliberately launched EMPTY (no shield / no booster / no
     // cloak). Equipment costs no payload, so PayloadUsed never reads this.
     private readonly Dictionary<byte, Dictionary<byte, ushort?>> _equipment = new();
+
+    // classId -> what is packed in each slot of the hold to mount in flight, null = nothing. It costs no payload, only
+    // weight. Like the equipment, the picked tier.
+    private readonly Dictionary<byte, (byte Kind, uint ItemId)?[]> _spares = new();
 
     // Loadouts are PER-MATCH and never touch disk: a customization lives only in this process-wide
     // instance and is wiped at each match boundary via ResetAll (WorldRenderer.NetSetMatch on the
@@ -236,12 +241,44 @@ public sealed class LoadoutState
         return differs ? ids : null;
     }
 
+    // ---- Spares ------------------------------------------------------------
+
+    public (byte Kind, uint ItemId)? SpareIn(byte classId, int slot) =>
+        _spares.TryGetValue(classId, out var slots) && slot < slots.Length ? slots[slot] : null;
+
+    public void SetSpare(byte classId, int slot, (byte Kind, uint ItemId)? item)
+    {
+        var slots = _spares.GetValueOrDefault(classId) ?? [];
+        if (slot >= slots.Length)
+            Array.Resize(ref slots, slot + 1);
+        slots[slot] = item;
+        _spares[classId] = slots;
+    }
+
+    // The MsgSpawn spares. The server fills a rack or a pack.
+    public HoldItemRecord[] SparesFor(byte classId, ShipClassDef def)
+    {
+        var list = new List<HoldItemRecord>();
+        for (int i = 0; i < def.CargoCapacity; i++)
+            if (SpareIn(classId, i) is { } item)
+                list.Add(
+                    new HoldItemRecord
+                    {
+                        Kind = item.Kind,
+                        ItemId = item.ItemId,
+                        Count = 1,
+                    }
+                );
+        return list.ToArray();
+    }
+
     // RESET one hull: back to the authored loadout, equipment and hold (the hangar's per-hull reset).
     public void ResetClass(byte classId, ShipClassDef def)
     {
         _weaponOverrides.Remove(classId);
         _turretOverrides.Remove(classId);
         _equipment.Remove(classId);
+        _spares.Remove(classId);
         _cargo.Remove(classId);
         _seeded.Remove(classId);
         SeedDefaults(classId, def);
@@ -258,6 +295,7 @@ public sealed class LoadoutState
         _weaponOverrides.Clear();
         _turretOverrides.Clear();
         _equipment.Clear();
+        _spares.Clear();
         _cargo.Clear();
         _seeded.Clear();
         SelectedBaseId = 0;

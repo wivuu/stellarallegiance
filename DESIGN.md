@@ -131,7 +131,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Hangar** (`ShipLoadout`) — three pages on one frame, Q and E turn them. **Hangar:** the ships to fly along the top
   (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one in
-  the room with its statistics under it, its slots left and right, and along the bottom the picked slot with all that fits
+  the room with its statistics under it, its slots left and right, the spares for the hold among them, and along the bottom the picked slot with all that fits
   there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
   lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
   mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". The statistics
@@ -206,6 +206,11 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Weapons list** (`WeaponsPanel`) — bottom right, one row each: key, name, count, state, and a thin bar while it
   loads or cycles. What stops a gun comes first: `No energy` / `No ammo` (red), `Loading` (amber). An `Ammo` row
   shows when something aboard spends it, and the cargo hold's items follow at the end (`Hold 2 of 4`).
+  A gun the pilot switched off says `Off`, a part just mounted `Mounting` with a bar.
+- **Inventory** (`InventoryPanel`) — in the place of the weapons list while it is open, drawn with the same rows
+  (`HudRow`): every mount and pack by number, then the hold with one item picked. It is worked by keys and the mouse
+  keeps flying, so it says its keys at the bottom. A number is green where the picked item would go, bright where the key
+  does something else, and dim where it does nothing.
 - **Crew gunner HUD** — a gunner has NO HUD of its own beyond the `GunnerStrip`. A turret seat is a
   pilot's seat minus the controls, so it reuses the pilot's flight HUD verbatim: one aim reticle
   (`MarkerDraw.AimReticle`, drawn by `TargetMarkers` on the turret's real firing line — never a

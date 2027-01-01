@@ -30,9 +30,10 @@ Core deterministic physics system shared between server and client for ship move
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
 
 ### Flight Mass
-What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries.
+What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries,
+mounted or in the [[Cargo hold (cargo-capacity)]].
 More weight means slower acceleration and turning, never a lower top speed (drag follows the same mass).
-Firing or dropping something makes the ship lighter from the next tick.
+Firing or dropping something makes the ship lighter from the next tick; moving a part into the hold does not.
 - **Key Files:**
   - `server/Sim/Simulation.Salvage.cs` — `FlightMass`; `Simulation.cs` — recomputed at the end of Pass A
   - `server/Content/core/world.yaml` — `mechanics.load-mass-scale` (0 = every ship flies at its bare hull mass)
@@ -460,29 +461,27 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 - **Notes:** Per-server world-YAML knob `fog-of-war` (default on); off ⇒ behavior/bytes identical to pre-fog
 
 ### Radar Signature (dynamic pipeline)
-A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
-composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking) ÷ team Signature`. The team attribute
-divides, as in Allegiance (Iron's 0.85 = seen from 18% farther), and also applies to the team's stations, probes and
-minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]). Firing (guns/missiles, decaying window)
-and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
-(regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
-the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a
-fraction of whatever's left AFTER the clamp (deliberately outside the min/max rails — the rails bound
-the loudness terms, not the cloak — and firing does not break it). `ShipSim.SigBias` is the per-ship
-additive equipment seam: `Simulation.Equipment.cs`'s `ApplyEquipment` re-seeds it on every
-equip/re-equip as `Hull.Signature + ShieldPart.Signature + AfterburnerPart.Signature +
-CloakPart.Signature` (stock parts all author 0 — Allegiance never actually applies part signatures,
-see [[Equipment (per-ship slots)]]'s Notes). Computed on the sim thread at vision capture
-(`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is told their own ship's value
-and nobody else's (see [[Awareness (Spotted / Signature)]]). All world knobs default
-neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
-- **Frequency:** Core (fog-only; stock world.yaml authors boost 1.4 / shield 1.15 / dust 0.5)
+A ship's effective radar signature — what scales every viewer's fog detection range against it — is worked out
+every tick, not a hull constant: `clamp(sum × fireMult × boostMult × shieldMult × dustMult × ripcordMult, rails)
+× (1 − cloaking) ÷ team Signature`. The sum is Allegiance's (`ChangeSignature` in its source), with every part's value
+from ac_20:
+- the hull's `radar-signature` + `signature`, always;
+- the shield, the cloak, each missile rack and each loaded dispenser, while mounted (`MountedSignature`);
+- each gun, a turret's too, for the fire window after a shot (`FiringSignature`);
+- the booster's × how hard it burns (`AbPower`).
+
+The multipliers are ours and stand at 1, except dust: sitting in a cloud quiets the ship, on top of the sightline
+attenuation. A [[Cloak]] hides a fraction of whatever is left AFTER the clamp (the rails bound the loudness, not the
+cloak), and firing does not break it. The team attribute divides, as in Allegiance (Iron's 0.85 = seen from 18% farther),
+and also applies to the team's stations, probes and minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]).
+Computed on the sim thread at vision capture (`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is
+told their own ship's value and nobody else's (see [[Awareness (Spotted / Signature)]]). The hangar shows the sum at rest.
+- **Frequency:** Core (fog-only)
 - **Key Files:**
   - `server/Sim/SignatureModel.cs` — the pure pipeline (`SignatureKnobs`/`SignatureInputs`/`Compute`), `SignatureInputs.Cloaking`
-  - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `DustCoverageAt`, `_sigKnobs` cache
+  - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `MountedSignature`, `FiringSignature`, `DustCoverageAt`, `_sigKnobs` cache
   - `server/Content/core/world.yaml` — `boost/shield/dust-signature-mult`, `signature-min/max-mult` rails
-  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment`'s `SigBias` re-seed (hull + equipped parts)
+  - `server/Content/core/weapons.yaml`, `launchers.yaml`, `equipment.yaml` — each part's `signature`
 - **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (Spotted / Signature)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** tests/FogTest section 0 (unit) + 21 (live-sim boost/shield/dust/bias) guard the pipeline;
   new cloak-after-clamp and cloaked-hull-undetected cases were added alongside (equipment PR).
@@ -638,15 +637,17 @@ server-authoritative items that fly out on a random vector off the wreck's veloc
 bounce off asteroids, bases, constructor build shells and ships that can't carry them, stay bound to
 their sector, never dock, expire after `lifetime-seconds`, and are capped per sector (oldest expires
 first). Any PLAYER hull — either team, no tech gate — collects by touch, in two tiers. EQUIP first: a
-gun needs an empty type-compatible mount plus payload headroom; loose rounds join the magazine when
+gun needs an empty type-compatible mount plus payload headroom; a shield, booster or cloak needs its slot
+empty; either then has to arm ([[In-flight inventory]]); loose rounds join the magazine when
 the item's rack id equals the picker's first effective rack; cargo packs mirror `SeedDispenserAmmo`
 (fuel needs a tank, an ammo pack needs a magazine — `MaxAmmo > 0`, [[Ammo Pool & Ammo Pack]]).
 Whatever the equip tier refuses goes to the CARGO HOLD second
-(see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item inert — a gun with no mount, foreign-rack
+(see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item — a gun with no mount, foreign-rack
 rounds, a pack past the payload budget — and only a hull that can neither use nor hold it makes it
 ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). Salvage
 lives for the sortie only — docking despawns the ship and the hangar re-equips from `LoadoutState`,
-so nothing is kept across a dock.
+so nothing is kept across a dock. What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
+a wreck had mounted does not drop, only what it had in its hold.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Salvage.cs` — `SalvageSim` + `DropSalvage`/`StepSalvage`/`TryAcceptSalvage` (`EquipSalvage*` → `StowSalvage`)/`PayloadUsed`
@@ -655,7 +656,7 @@ so nothing is kept across a dock.
   - `server/Net/ClientHub.cs` — `BuildSalvageFor`, `SalvageVisFor` (fog), `Client.LastSalvageAnchor` sentinel
   - `client/scripts/world/SalvageRenderer.cs` / `client/scripts/SalvageView.cs` — item views, dead-reckoned drift, pickup FX
   - `client/scripts/TargetMarkers.cs` — `DrawSalvagePass` crate glyph + labels + the `SALVAGED …` banner
-  - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the inert cargo hold
+  - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the cargo hold
   - `client/assets/parts/` — IGC part meshes (`gat-gun`/`mini-gun`/`autocan`/`nanite` guns, `fuel-pod`, `ammo-pack`)
   - `server/Content/core/world.yaml` — the `salvage:` tuning block
   - `tests/SalvageTest` — drops, physics, pickup/reject, wire + hub streaming
@@ -668,12 +669,14 @@ so nothing is kept across a dock.
 
 
 ### Cargo hold (cargo-capacity)
-A hull's SLOT budget for loose salvage it cannot equip, authored per hull as `cargo-capacity` in
+A hull's SLOTS for loose items: spares packed in the hangar, parts taken off in flight, and salvage it has no place
+for. Authored per hull as `cargo-capacity` in
 `hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, the capital ships 5-6; miner,
 constructor and pod 0 = no hold). Distinct from `payload-capacity` (the MASS budget of what is
-mounted/loaded): hold contents are inert — they cost no payload, nothing fires or loads them, they
+mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). The pilot mounts, loads and drops
+them in flight ([[In-flight inventory]]). They
 re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
-lost on dock. One entry per slot: a Part (gun) is one slot and never merges; a Missiles/Cargo stack
+lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
 merges into a same-id entry already aboard WITHOUT spending a slot (count capped at 255). Lives on
 `ShipSim.Hold` as `(Kind, ItemId, Count)` in the salvage kind encoding; streamed on the
 `MsgShipLoadout` tail (`u8 nHold`, `u8 kind | u32 itemId | u8 count`), and `ShipClassDef.CargoCapacity`
@@ -688,9 +691,36 @@ fixed cargo bay; we author it per hull so bigger hulls scavenge more.
   - `client/scripts/WeaponsPanel.cs` / `client/scripts/PredictionController.cs` — the hold's rows / `Hold` mirror
   - `client/scripts/ui/ShipLoadout.cs` — the hangar's `n SLOTS · HOLD c` caption
   - `tests/SalvageTest` — scenario 15 + the hold variants of 7/8/9
-- **Related:** [[Salvage (dropped items)]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
+- **Related:** [[Salvage (dropped items)]], [[In-flight inventory]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 40. Pickups try EQUIP first and the hold second, so a usable pack still loads on
   a hull whose hold is full. Test worlds pass `hold: 0` to `BootSim` to reproduce the no-hold rules.
+### In-flight inventory
+What a pilot does with the ship's parts while flying, as in Allegiance. Every action is a `LoadoutActionMessage` that
+names the item it expects, so a late request does nothing instead of hitting the wrong one; the server decides and the
+client shows the result when the next `MsgShipLoadout` arrives. Only the pilot, never a pod, and never a turret's gun.
+- **Swap:** a gun, rack, shield, booster, cloak or dispenser bay against a hold item that fits (`Inventory.Fits`, the
+  hangar's own rules; no tech check, as with salvage). With nothing that fits it goes into the hold. Refused with a
+  notice when the hold is full or the payload would be too much.
+- **Arming:** a part mounted in flight takes `mechanics.mount-seconds` (5 s) before it works: guns and racks don't fire,
+  a shield stands at 0, a booster or cloak counts as absent. `ShipSim.ReadyTicks` holds the tick per mount (`MountReady`).
+- **Reload:** tops up the rack and the dispenser bays from the hold, and happens by itself when one runs empty. An ammo or
+  fuel pack can be loaded early; it is used whole.
+- **Drop:** the item leaves astern at `mechanics.drop-speed` as [[Salvage (dropped items)]] for `drop-lifetime-seconds`; the
+  ship that dropped it can't scoop it up for `drop-pickup-delay-seconds`.
+- **Guns on and off:** each gun by itself, any number at once. It is the pilot's choice and never a cap on how many fire.
+  `InputMessage.GunsOff` carries it with the input, so prediction and the server switch on the same tick.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Inventory.cs` — `ItemKind`, `MountKind`, `MountReady`, `Inventory.Fits` / `UsableOn` / `NextFit`
+  - `server/Sim/Simulation.Inventory.cs` — the actions, arming, spares
+  - `shared/FireCadence.cs` — `SwitchedOn` / `GunLive`, asked by the server, prediction and the bolts of other ships
+  - `client/scripts/InventoryPanel.cs` — the panel and its keys; `InputBindings.Lend` lets it borrow keys while open
+  - `client/scripts/ui/ShipLoadout.Parts.cs` — the hangar's Spares list
+  - `server/Content/core/world.yaml` — the `mechanics:` knobs
+  - `tests/InventoryTest`, `tests/ResourcePredictTest` (a swap or a switch in mid-burst)
+- **Related:** [[Cargo hold (cargo-capacity)]], [[Salvage (dropped items)]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Flight Mass]], [[Equipment (per-ship slots)]]
+- **Notes:** A swap in mid-burst costs one correction on the pilot's screen, a switch none.
+
 ### Reload (load-from-hold)
 The time it takes to pull the next charge out of the cargo hold. Authored per expendable as
 `load-time` (SECONDS, the core Allegiance field) in `expendables.yaml`, projected to ticks onto the
@@ -928,8 +958,8 @@ also carry Sm Shield 2/3 once researched. `preferred-parts` (Allegiance's `prefe
 each slot's STATIC default: the first listed part the slot allows whose `required-techs` the hull
 ITSELF already requires (`EquipmentResolver.StaticDefault`, Allegiance's `TryToBuyParts` — a
 research-locked part is never handed out free); a researched tier then migrates the default live (see
-[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but does add to the [[Flight Mass]] —
-`mass` is purely a hangar display number. Equipment ids are the part's position in the streamed
+[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but its `mass` does add to the [[Flight Mass]],
+and its `signature` to the [[Radar Signature (dynamic pipeline)]]. Parts can be swapped in flight ([[In-flight inventory]]). Equipment ids are the part's position in the streamed
 catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-16, 17-19); append within a section, never
 reorder. **Wire omission rule:** a ship with no `MsgShipLoadout` row flies its hull's literal
 `DefaultEquipment` — the server sends a row whenever the effective equipment differs from that
@@ -941,8 +971,8 @@ brakes the ship and then backs it away. The Scouts carry it.
   - `factions/src/Allegiance.Factions/Model/Hull.cs` — `AllowedParts` / `PreferredParts`; `Model/Parts/Shield.cs` / `Afterburner.cs` / `Cloak.cs` — the three part kinds
   - `factions/src/Allegiance.Factions/Resolution/EquipmentResolver.cs` — `SlotOf` / `SlotAccepts` / `AllowedClosure` / `StaticDefault`, shared by `CoreValidator` and the projection
   - `shared/Defs.cs` — `EquipmentDef` (catalog entry) + `ShipClassDef.AllowedEquipment` / `DefaultEquipment` / `DefaultEquipmentFor` / `AllowsEquipment`
-  - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment has no flight mass)
-  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats/signature bias), `TryResolveEquipment` (hangar request validation + tier migration)
+  - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment costs no payload)
+  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats), `TryResolveEquipment` (hangar request validation + tier migration)
   - `client/scripts/DefRegistry.cs` (`AllowedEquipment`/`HasEquipmentSlot`/`DefaultEquipmentId`/`EffectiveEquipment`), `ui/LoadoutState.cs`, `ui/ShipLoadout.Hangar.cs` — the hangar's E1 SHIELD / E2 AFTERBURNER / E3 CLOAK rows
   - `client/scripts/ui/PartPicture.cs` — the picture of each part's model (`EquipmentDef.ModelName`, `client/assets/parts/`) on those rows
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord` (the `MsgSpawn` tail)
@@ -953,9 +983,7 @@ brakes the ship and then backs it away. The Scouts carry it.
   equipment parts, see equipment.yaml"), because the YAML deserializer otherwise silently ignores
   unknown keys and a custom bundle would lose its shields and boost with no warning. The hull keeps
   `max-fuel` (the tank) and `ab-fuel-recharge` (0 on every stock hull: dock-only refuel — see
-  [[Fuel Pod]]). Stock parts author no `signature` — Allegiance authors part signatures but never
-  applies them (`shipIGC.h:270`); authoring one here would make it live (see
-  [[Radar Signature (dynamic pipeline)]]).
+  [[Fuel Pod]]).
 
 ### Shield
 Regenerating energy layer over the raw-health model — now an EQUIPPED PART (`EquipmentDef.SlotShield`,
@@ -1280,7 +1308,8 @@ In-memory, server-only ballistic hit record (target ship ID, impact position, ti
 The hangar's weapon-slot assignments (swap or leave-empty per Weapon hardpoint) AND — since the
 equipment PR — its EQUIPMENT-slot picks (shield/afterburner/cloak, [[Equipment (per-ship slots)]]),
 carried on MsgSpawn (`Mounts` tail + `Equipment` tail: `EquipmentOverrideRecord[]`, overridden slots
-only, `0xFFFF` = explicitly empty), validated + stored per-ship in the sim, and echoed to every client
+only, `0xFFFF` = explicitly empty; `Spares` tail: one item a slot of the
+[[Cargo hold (cargo-capacity)]], racks and packs full), validated + stored per-ship in the sim, and echoed to every client
 via MsgShipLoadout=28 (full table, reconcile-by-omission: an omitted ship flies its authored class
 loadout AND its hull's `DefaultEquipment`).
 - **Frequency:** Domain-specific
@@ -1288,6 +1317,7 @@ loadout AND its hull's `DefaultEquipment`).
   - `client/scripts/ui/LoadoutState.cs` — hangar model; WeaponOverridesFor / ExpectedEffectiveIds / `EquipmentPicksFor` / `ExpectedEquipment`
   - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, team tech, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
   - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind/tech validation + tier migration)
+  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something this hull can use and the team has)
   - `shared/FireCadence.cs` — THE per-mount gun-cadence rule shared by server TryFire, PredictionController, and WorldRenderer.SpawnBoltFor
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
@@ -1607,7 +1637,8 @@ pickup from an expiry (reason 0) or match cleanup (reason 1); an unknown id no-o
 - **Related:** [[Salvage (dropped items)]], [[Minefield]], [[Fog of War (Team Vision)]], [[Protocol]]
 - **Notes:** Per-SECTOR change set — a wreck in sector A must not re-stream sector B every tick. Fog on,
   an item streams only while `IsPointVisibleToTeam` holds for its point (no owner privilege). `MsgShipLoadout`
-  (28) also carries the hold tail (v40: `u8 nHold`, then `u8 kind | u32 itemId | u8 count`) so the owner sees inert cargo.
+  (28) also carries the hold tail (v40: `u8 nHold`, then `u8 kind | u32 itemId | u8 count`) so the owner sees what is in it, then the ready ticks
+  and the guns that are off ([[In-flight inventory]]).
 
 ### MsgMatchStats
 The match scoreboard ledger (id 29, proto v37): `u8 nPilots`, then per pilot `i32 clientId | str name | u8 team | u8 flags (bit0 = connected) | u16 kills | u16 deaths | u16 ejects | i32 points`, then `u8 nTeams` × `u8 team | u8 garrisonsDestroyed | u8 outpostsDestroyed | u8 basesCaptured`. Full table keyed by client id (never reconcile-by-omission), broadcast RELIABLE and only when the ledger changes. Name+team ride the frame rather than being joined against the lobby roster because a disconnect drops both server-side and a leaver must stay on the board. PTS is signed (a penalty weight can push a pilot negative); a team's SCORE is deliberately absent — it is exactly Σ its pilots' points and already rides MsgTeamState.

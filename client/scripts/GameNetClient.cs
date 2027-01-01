@@ -511,7 +511,8 @@ public partial class GameNetClient : Node, INetClientHost
         (uint cargoId, byte count)[]? cargo = null,
         ulong launchBaseId = 0,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        HoldItemRecord[]? spares = null
     )
     {
         cargo ??= Array.Empty<(uint, byte)>();
@@ -524,6 +525,7 @@ public partial class GameNetClient : Node, INetClientHost
             Cargo = new CargoLoadDef[cargo.Length],
             Mounts = new MountOverrideRecord[mounts.Length],
             Equipment = new EquipmentOverrideRecord[equipment.Length],
+            Spares = spares ?? Array.Empty<HoldItemRecord>(),
         };
         for (int i = 0; i < cargo.Length; i++)
             spawn.Cargo[i] = new CargoLoadDef { CargoId = cargo[i].cargoId, Count = cargo[i].count };
@@ -677,6 +679,9 @@ public partial class GameNetClient : Node, INetClientHost
 
     // Lower a carrier's shield, which opens its bay, or raise it again.
     public void SendShieldSwitch(bool down) => _tx.Writer.TryWrite(new ShieldSwitchMessage { Down = down }.ToBytes());
+
+    // Work the inventory in flight.
+    public void SendLoadoutAction(in LoadoutActionMessage action) => _tx.Writer.TryWrite(action.ToBytes());
 
     // Seconds since our ship last landed on a carrier; endless when it hasn't.
     public double SinceLanding =>

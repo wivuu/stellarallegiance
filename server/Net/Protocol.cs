@@ -56,6 +56,7 @@ public static class Protocol
     public const byte MsgCrewSeat = CrewSeatMessage.MsgId;
     public const byte MsgTurretInput = TurretInputMessage.MsgId;
     public const byte MsgRipcord = RipcordMessage.MsgId;
+    public const byte MsgLoadoutAction = LoadoutActionMessage.MsgId;
     public const byte MsgShieldSwitch = ShieldSwitchMessage.MsgId;
     public const byte MsgQuickCall = QuickCallMessage.MsgId;
     public const byte MsgOrderReply = OrderReplyMessage.MsgId;

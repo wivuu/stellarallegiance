@@ -174,6 +174,7 @@ public sealed class TeamStateStore
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;
     public const byte AttrScanRange = 11;
+    public const byte AttrSignature = 12; // divides
     public const byte AttrMaxEnergy = 13;
     public const byte AttrAmmoSpeed = 14;
     public const byte AttrEnergyLifespan = 15;

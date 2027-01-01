@@ -77,6 +77,12 @@ public static class InputNames
     public static readonly StringName ScreenTeam = "screen_team";
     public static readonly StringName ScreenInvestment = "screen_investment";
     public static readonly StringName ScreenGame = "screen_game";
+    public static readonly StringName ScreenInventory = "screen_inventory";
+    public static readonly StringName Reload = "reload";
+    public static readonly StringName HoldNext = "hold_next";
+    public static readonly StringName HoldDrop = "hold_drop";
+    public static readonly StringName GunsAll = "guns_all";
+    public static readonly StringName[] Guns = ["gun_1", "gun_2", "gun_3", "gun_4"];
     public static readonly StringName ScopeZoomIn = "scope_zoom_in";
     public static readonly StringName ScopeZoomOut = "scope_zoom_out";
 }

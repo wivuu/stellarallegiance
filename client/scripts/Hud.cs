@@ -178,6 +178,9 @@ public partial class Hud : CanvasLayer
         var weapons = new WeaponsPanel { Name = "WeaponsPanel" };
         AddChild(weapons);
         weapons.Init(_world, _net, _defs);
+        var inventory = new InventoryPanel { Name = "InventoryPanel" };
+        AddChild(inventory);
+        inventory.Init(_world, _net, _defs);
 
         // Crew gunner strip, top right: shown only while riding a captain's turret station. The ONE
         // gunner-only piece of chrome — every other readout above is the pilot's, re-pointed at the

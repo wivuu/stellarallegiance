@@ -201,18 +201,11 @@ YAML, so it lands in the existing seams without rework.
   - Not done: no hangar part-mesh preview yet (`ui/LoadoutPreview.cs` covers hulls/guns, not
     equipment); PIGs/miners/constructors keep spawning with `Shield = 0` (unchanged — MiningTest
     §29 depends on it); equipment doesn't drop as salvage (see *Salvage follow-ups* below).
-- ☐ **In-flight loadout management** — equip and dequip slots, manage inventory, etc. while flying.
-  - Some equipped items should have a signature modifier (e.g. shields add to the ship's signature)
-    and can be dequipped.
-  - Some equipped items can have special in-flight effects when activated (cloak).
-  - ✅ Ship 'energy' concept; cloak uses energy (2026-09-27, branch equipment-energy-ammo — shipped
-    as part of *Ammo & energy* below: `max-energy`/`energy-recharge-rate` per hull, the cloak's own
-    drain/ramp). Still open here: EQUIPPING/DEQUIPPING a slot mid-flight — a pick is resolved once at
-    spawn; the cloak's in-flight TOGGLE shipped, but swapping which shield/afterburner/cloak is
-    mounted still means a re-dock.
-  - *Half-plumbed already: `ShipSim.SigBias` exists as the live per-ship equipment/loadout/ability
-    seam and already feeds fog/vision (now re-seeded live on every equip/re-equip), so the
-    signature-modifier half has a home.*
+- ✅ **In-flight loadout management** (2027-01-01, issue #144) — swap, drop and reload in flight, single guns on and off,
+  an inventory panel, spares packed in the hangar, and part signatures as in ac_20. Detail:
+  [`GLOSSARY.md` → *In-flight inventory*, *Radar Signature*](../GLOSSARY.md).
+  - Not done: default spares per hull as in Allegiance (our racks already hold its spare magazines), and turret guns
+    can't be swapped in flight.
 - ✅ **[L] Ammo & energy** (2026-09-27, branch equipment-energy-ammo). The resource pressure behind
   Allegiance's sortie → dock → rearm rhythm: PW guns (Gat/Mini-Gun/AutoCan) spend ammo from a shared
   hull magazine (`max-ammo`), the ER Nanite and an engaged cloak drain a recharging energy pool
@@ -272,7 +265,7 @@ YAML, so it lands in the existing seams without rework.
   [`GLOSSARY.md` → *Bolt Look*, *Beam Weapon*](../GLOSSARY.md).
 - ☐ **Salvage follow-ups** — hangar fold of salvaged guns into `LoadoutState` (keep-on-dock; today
   the hangar re-equips from `LoadoutState` and salvage is lost on dock); partial stack pickup;
-  magazine cap + auto-reload from stowed same-rack stacks; PIG pickup; shootable items; salvage
+  PIG pickup; shootable items; salvage
   economy (sell stowed rounds at dock); a `missile-pickup-match: rack|line` knob; promote the
   stow-only authored-id derivation (now the `AuthoredIds` local function in `server/Net/Frames.cs:637`,
   not `Protocol.BuildShipLoadouts`) to a `Simulation` seam; equipment (shields/afterburners/cloaks)

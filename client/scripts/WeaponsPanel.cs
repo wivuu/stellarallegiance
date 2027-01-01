@@ -9,16 +9,13 @@ using StellarAllegiance.Ui;
 //   • The missile launcher: rounds left and the lock (as the server sees it).
 //   • The magazine and its spare packs, when a gun aboard uses ammo.
 //   • Chaff, mines and probes.
-//   • What was salvaged but can't be used on this hull.
+//   • What is in the hold. InventoryPanel, which takes this list's place, is where it is used.
 // A line gets a thin bar while its weapon cycles or loads. A crew GUNNER sees only the gun of their seat: the rest is
 // the captain's.
 //
 // It only reads the HUD subject, the net client's own-ship state and the defs. Created and wired up by the Hud.
 public partial class WeaponsPanel : Control
 {
-    private const float KeyW = 20f;
-    private const float StateW = 88f; // the count stands to the left of this
-
     // A gun that fires faster than this is always "cycling": saying so on every shot would only flicker.
     private const uint SlowGunTicks = (uint)FlightModel.TickRate / 2;
 
@@ -31,10 +28,7 @@ public partial class WeaponsPanel : Control
     private HudSubject? _subject;
 
     // The lines of this frame, top to bottom.
-    private readonly List<Row> _rows = new();
-
-    // Bar is how far a cycle or a load has come, null without one.
-    private readonly record struct Row(string Key, string Name, string Count, string State, Color Tone, float? Bar = null);
+    private readonly List<HudRow> _rows = new();
 
     // Distinct weapon mounts for the subject, rebuilt each frame (a cheap cached lookup on the
     // registry). Deduped by WeaponId in hardpoint order so a twin-barrel gun is one row, not two.
@@ -55,7 +49,7 @@ public partial class WeaponsPanel : Control
         _subject = HudSubject.Resolve(_world, _defs);
         // Only armed hulls in flight get the readout — a pod (no weapon hardpoint) shows nothing.
         BuildWeapons(_subject);
-        Visible = _subject is { IsPod: false } && _weapons.Count > 0 && !SectorOverview.Active;
+        Visible = _subject is { IsPod: false } && _weapons.Count > 0 && !SectorOverview.Active && !InventoryPanel.Open;
         if (Visible)
             QueueRedraw();
     }
@@ -137,7 +131,7 @@ public partial class WeaponsPanel : Control
 
         Vector2 corner = GetViewportRect().Size - new Vector2(HudLayout.Side, HudLayout.Bottom);
         for (int i = 0; i < _rows.Count; i++)
-            DrawRow(corner - new Vector2(0f, (_rows.Count - 1 - i) * HudLayout.WeaponsRow), _rows[i]);
+            _rows[i].Draw(this, corner - new Vector2(0f, (_rows.Count - 1 - i) * HudLayout.WeaponsRow));
 
         void AddDispenser(string key, WeaponKind kind, uint cargo, int ammo, uint spentTick)
         {
@@ -150,34 +144,14 @@ public partial class WeaponsPanel : Control
             int perPack = Mathf.Max(1, _defs.GetCargoItem(carried.CargoId)?.ChargesPerPack ?? 1);
             int packs = (ammo + perPack - 1) / perPack; // those that still hold a charge
             string count = perPack > 1 && packs > 1 ? $"{ammo} in {packs} packs" : $"{ammo}";
+            byte bay = MountKind.BayOf(kind);
             _rows.Add(
                 ammo == 0 ? new(key, live.Name, "", "Empty", DesignTokens.Text2)
+                : pilot.ArmingTicks(MountKind.Bay, bay) > 0 ? Mounting(key, live.Name, count, pilot, MountKind.Bay, bay)
                 : load < 1f ? new(key, live.Name, count, WaitLabel(live), DesignTokens.Warn, load)
                 : new(key, live.Name, count, "Ready", DesignTokens.Text2)
             );
         }
-    }
-
-    // One line, its baseline ending at `end`.
-    private void DrawRow(Vector2 end, in Row row)
-    {
-        float left = end.X - HudLayout.WeaponsWidth;
-        HudDraw.Text(this, new Vector2(left, end.Y), row.Key, DesignTokens.Text2, HudDraw.SmallSize);
-        float countEnd = end.X - StateW;
-        float countW =
-            row.Count.Length > 0
-                ? HudDraw.Text(this, new(countEnd, end.Y), row.Count, DesignTokens.TextHi, align: HorizontalAlignment.Right)
-                : 0f;
-        string name = TargetPane.Fit(UiFonts.Regular, row.Name, HudDraw.TextSize, countEnd - countW - 10f - (left + KeyW));
-        HudDraw.Text(
-            this,
-            new Vector2(left + KeyW, end.Y),
-            name,
-            row.State == "Empty" ? DesignTokens.Text2 : DesignTokens.TextHi
-        );
-        HudDraw.Text(this, end, row.State, row.Tone, align: HorizontalAlignment.Right);
-        if (row.Bar is { } bar)
-            HudDraw.Bar(this, new Rect2(left + KeyW, end.Y + 5f, HudLayout.WeaponsWidth - KeyW, 2f), bar, row.Tone);
     }
 
     private void AddWeapon(WeaponDef w, int slot, in HudSubject local)
@@ -193,6 +167,7 @@ public partial class WeaponsPanel : Control
             float load = LoadFrac(w, _net.LocalMissileLoadTick);
             _rows.Add(
                 ammo == 0 ? new(key, w.Name, count, "Empty", DesignTokens.Text2)
+                : StillArming(local, w) is { } at ? Mounting(key, w.Name, count, local.Pilot!, MountKind.Barrel, at)
                 : load < 1f ? new(key, w.Name, count, WaitLabel(w), DesignTokens.Warn, load)
                 : locked ? new(key, w.Name, count, "Locked", HudDraw.Pulse(DesignTokens.Warn))
                 : progress > 0 ? new(key, w.Name, count, $"Locking {progress}%", DesignTokens.Warn, progress / 100f)
@@ -201,6 +176,19 @@ public partial class WeaponsPanel : Control
             return;
         }
 
+        if (StillArming(local, w) is { } barrel)
+        {
+            _rows.Add(Mounting(key, w.Name, "", local.Pilot!, MountKind.Barrel, barrel));
+            return;
+        }
+        (int on, int all) = SwitchedOn(local, w);
+        if (on == 0)
+        {
+            _rows.Add(new(key, w.Name, "", "Off", DesignTokens.Warn));
+            return;
+        }
+        string some = on < all ? $"{on} of {all}" : "";
+
         // The resource gate outranks the cadence: a dry or loading gun says so even in mid-cycle. What it draws on is in
         // the ring, and the ammo has a line of its own.
         float ready = BoltReadyFrac(local, w);
@@ -208,14 +196,62 @@ public partial class WeaponsPanel : Control
         _rows.Add(
             local.GateBlockFor(w) switch
             {
-                GateBlock.NoEnergy => new(key, w.Name, "", "No energy", DesignTokens.Danger),
-                GateBlock.NoAmmo => new(key, w.Name, "", "No ammo", DesignTokens.Danger),
-                GateBlock.Loading => new(key, w.Name, "", "Loading", DesignTokens.Warn),
+                GateBlock.NoEnergy => new(key, w.Name, some, "No energy", DesignTokens.Danger),
+                GateBlock.NoAmmo => new(key, w.Name, some, "No ammo", DesignTokens.Danger),
+                GateBlock.Loading => new(key, w.Name, some, "Loading", DesignTokens.Warn),
                 _ => cycling
-                    ? new(key, w.Name, "", "Cycling", DesignTokens.Text2, ready)
-                    : new(key, w.Name, "", "Ready", DesignTokens.Text2),
+                    ? new(key, w.Name, some, "Cycling", DesignTokens.Text2, ready)
+                    : new(key, w.Name, some, "Ready", DesignTokens.Text2),
             }
         );
+    }
+
+    private static HudRow Mounting(
+        string key,
+        string name,
+        string count,
+        PredictionController pilot,
+        byte mount,
+        int index
+    ) => new(key, name, count, "Mounting", DesignTokens.Warn, pilot.ArmingFrac(mount, index));
+
+    // The barrel of this weapon that is ready next, when every one of them is still arming.
+    private int? StillArming(in HudSubject local, WeaponDef w)
+    {
+        if (local.Pilot is not { ReadyTicks: not null } pilot)
+            return null;
+        int? next = null;
+        var slots = _defs.SlotsForShip(local.ClassId, local.LoadoutIds);
+        for (int b = 0; b < slots.Count; b++)
+        {
+            if (slots[b].weapon?.WeaponId != w.WeaponId)
+                continue;
+            uint left = pilot.ArmingTicks(MountKind.Barrel, b);
+            if (left == 0)
+                return null;
+            if (next is not { } n || left < pilot.ArmingTicks(MountKind.Barrel, n))
+                next = b;
+        }
+        return next;
+    }
+
+    // How many of a gun's mounts the pilot has left on.
+    private (int On, int All) SwitchedOn(in HudSubject local, WeaponDef w)
+    {
+        if (local.Pilot is not { } pilot)
+            return (1, 1); // a gunner's seat has one gun
+        var slots = _defs.SlotsForShip(local.ClassId, local.LoadoutIds);
+        int on = 0,
+            all = 0;
+        for (int b = 0; b < slots.Count; b++)
+        {
+            if (slots[b].weapon?.WeaponId != w.WeaponId)
+                continue;
+            all++;
+            if (FireCadence.SwitchedOn(pilot.GunsOff, b))
+                on++;
+        }
+        return (on, all);
     }
 
     // The magazine every gun aboard that uses ammo draws on, the turrets' too, and the packs left to refill it.
@@ -235,8 +271,7 @@ public partial class WeaponsPanel : Control
         );
     }
 
-    // What the hull picked up but can't use: a gun with no free mount, rounds for a rack it doesn't have. It drops again
-    // when the ship is lost, and no key fires it.
+    // Spares and what the hull picked up but didn't mount. It drops again when the ship is lost.
     private void AddHold(PredictionController pilot)
     {
         if (pilot.Hold is not { Count: > 0 } hold)
@@ -247,16 +282,9 @@ public partial class WeaponsPanel : Control
         for (int i = 0; i < hold.Count; i++)
         {
             (byte kind, uint itemId, byte count) = hold[i];
-            string? name = kind == 1 ? _defs.GetCargoItem(itemId)?.Name : _defs.GetWeapon(itemId)?.Name;
-            if (string.IsNullOrEmpty(name)) // not streamed yet, or gone from the catalog
-                name = kind switch
-                {
-                    1 => "Cargo",
-                    2 => "Missiles",
-                    _ => "Part",
-                };
             string state = i == 0 && cap > 0 ? $"Hold {Mathf.Min(hold.Count, cap)} of {cap}" : "In the hold";
-            _rows.Add(new("", name, kind == 0 ? "" : $"{count}", state, DesignTokens.Text2));
+            string many = ItemKind.IsPart(kind) ? "" : $"{count}";
+            _rows.Add(new("", _defs.ItemName(kind, itemId), many, state, DesignTokens.Text2));
         }
     }
 

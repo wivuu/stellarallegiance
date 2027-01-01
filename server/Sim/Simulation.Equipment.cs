@@ -8,8 +8,8 @@ namespace SimServer.Sim;
 //     (ResolveLoadout validates + tier-migrates a hangar pick, and tier-migrates a combat drone's
 //     class default; pods fly theirs as authored) and applied by ApplyEquipment, which also derives
 //     what the parts drive: the per-ship flight stats (ShipStats.FromDef(hull, afterburner, team
-//     multipliers)) and the radar-signature bias. Equipment
-//     costs no payload and never changes in flight.
+//     multipliers)). Equipment
+//     costs no payload; the pilot can swap it in flight (Simulation.Inventory.cs).
 //   - SHIELDS: the equipped shield part × the team's MaxShieldShip / ShieldRegenerationShip
 //     attributes, read LIVE (a research change applies at once; the end-of-tick sweep clamps a pool
 //     a smaller maximum no longer covers).
@@ -56,6 +56,9 @@ public sealed partial class Simulation
     // EquipmentTier rule walks.
     private EquipmentDef? EquipmentDefOf(ushort id) => id < _equipDefs.Length ? _equipDefs[id] : null;
 
+    // How many weapon hardpoints (barrels: guns and racks, empty ones too) the ship's hull has.
+    private int MountCount(ShipSim s) => s.Class < ClassMuzzles.Length ? ClassMuzzles[s.Class].Length : 0;
+
     private WeaponDef? WeaponDefOrNull(uint id) => WeaponDefs.TryGetValue(id, out var w) ? w : null;
 
     // ---- Equip -----------------------------------------------------------------------------------
@@ -63,8 +66,7 @@ public sealed partial class Simulation
     // Equip a ship: resolve its three parts from `ids` (ResolveLoadout's validated, tier-migrated
     // spawn pick, SlotCount entries; null = the effective class's DefaultEquipment, which every pod
     // flies), then derive what the parts drive — the per-ship flight stats (the afterburner;
-    // the TANK stays the hull's) and the radar bias (hull + each part's signature; stock parts author
-    // none). Pod-aware: a pod resolves the Pod def, which has no slots, so it carries nothing.
+    // the TANK stays the hull's). The parts' signatures are read live (MountedSignature). Pod-aware: a pod resolves the Pod def, which has no slots, so it carries nothing.
     private void ApplyEquipment(ShipSim s, ushort[]? ids)
     {
         var hull = HullDefFor(s);
@@ -72,12 +74,8 @@ public sealed partial class Simulation
         s.ShieldPart = PartIn(EquipmentDef.SlotShield);
         s.AfterburnerPart = PartIn(EquipmentDef.SlotAfterburner);
         s.CloakPart = PartIn(EquipmentDef.SlotCloak);
-        s.Stats = StatsFor(hull, s.AfterburnerPart, s.Team);
-        s.SigBias =
-            hull.SignatureBias
-            + (s.ShieldPart?.Signature ?? 0f)
-            + (s.AfterburnerPart?.Signature ?? 0f)
-            + (s.CloakPart?.Signature ?? 0f);
+        s.Stats = StatsFor(hull, Armed(s, s.AfterburnerPart), s.Team);
+        s.SigBias = hull.SignatureBias;
 
         // The part in `slot`: the pick, else the class default — and only a def that really IS that
         // slot's kind (ResolveLoadout and the boot validator already guarantee it; belt and braces).
@@ -134,7 +132,7 @@ public sealed partial class Simulation
     public ShipResourceStats ResourceStatsFor(ShipSim s) =>
         ShipResources.StatsFor(
             HullDefFor(s),
-            s.CloakPart,
+            Armed(s, s.CloakPart),
             TeamAttr(s.Team, GameAttribute.MaxEnergy),
             s.MinAmmoPerShot,
             _ammoPackItem
@@ -170,14 +168,16 @@ public sealed partial class Simulation
     }
 
     // Whether the ship streams a MsgShipLoadout row: anything non-authored — barrels, turret stations,
-    // equipment (a hangar pick OR a research-migrated default) — or a non-empty hold, or a probe, mine
-    // or chaff bay loaded with anything but its first line. The inverse is the wire's omission rule: an absent
+    // equipment (a hangar pick OR a research-migrated default) — or a non-empty hold, a part mounted in flight, a gun
+    // switched off, or a probe, mine or chaff bay loaded with anything but its first line. The inverse is the wire's omission rule: an absent
     // ship flies its class's authored guns and DefaultEquipment, and its probes, mines and chaff are those first lines.
     public bool HasLoadoutRow(ShipSim s) =>
         s.MountWeaponIds is not null
         || s.TurretWeaponIds is not null
         || s.EquipmentIds is not null
         || s.Hold is { Count: > 0 }
+        || s.ReadyTicks is not null
+        || s.GunsOff is not null
         || (s.ProbeCargoId != 0 && s.ProbeCargoId != _firstProbeCargoId)
         || (s.MineCargoId != 0 && s.MineCargoId != _firstMineCargoId)
         || (s.ChaffCargoId != 0 && s.ChaffCargoId != _firstChaffCargoId);

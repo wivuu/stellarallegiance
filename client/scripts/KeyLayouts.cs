@@ -139,10 +139,12 @@ public static class KeyLayouts
         K("vote_yes", Key.Y);
         K("vote_no", Key.N);
 
-        // Screens: all on Allegiance's keys.
+        // Screens: on Allegiance's keys. Its F4 is the hangar in a base and the inventory in flight. Its keys for single
+        // guns (1 to 4) and the next hold item (comma) are taken by ours here; the inventory has them while it is open.
         K("screen_keys", Key.F1);
         K("screen_map", Key.F3);
-        K("screen_hangar", Key.F4);
+        K("screen_inventory", Key.F4);
+        K("screen_hangar", Key.Home); // to look around in flight: docked, it opens by itself
         K("screen_investment", Key.F5);
         K("screen_team", Key.F6);
         K("screen_game", Key.Slash);
@@ -186,6 +188,7 @@ public static class KeyLayouts
             ["view_target"] = [Key.Key1],
             ["scope_zoom_in"] = [Key.Equal, Key.KpAdd],
             ["scope_zoom_out"] = [Key.Minus, Key.KpSubtract],
+            ["screen_hangar"] = [Key.Insert],
             ["accept_order"] = [Key.Pageup],
             ["drop_order"] = [Key.Pagedown, Key.Delete],
             ["vote_yes"] = [Key.Home],

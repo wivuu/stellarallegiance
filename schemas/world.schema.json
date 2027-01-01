@@ -41,11 +41,11 @@
     },
     "fire-signature-boost": {
       "type": "number",
-      "description": "Radar-signature multiplier applied to a ship the instant it fires (guns or missiles), decaying linearly back to 1x over FireSignatureWindow. 0/omitted -\u003E 2.5 at projection; author 1.0 to disable. Server-side only \u2014 does NOT ride the wire."
+      "description": "Radar-signature multiplier applied to a ship the instant it fires (guns or missiles), decaying linearly back to 1x over FireSignatureWindow. 0/omitted -\u003E 1 at projection (off: the parts\u0027 own signatures make a firing ship louder). Server-side only \u2014 does NOT ride the wire."
     },
     "fire-signature-window": {
       "type": "number",
-      "description": "Seconds after the last shot over which FireSignatureBoost decays back to 1x. 0/omitted -\u003E 4.0 at projection. Server-side only \u2014 does NOT ride the wire."
+      "description": "Seconds a gun\u0027s own signature counts after a shot, and over which FireSignatureBoost decays back to 1x. 0/omitted -\u003E 0.5 at projection. Server-side only \u2014 does NOT ride the wire."
     },
     "boost-signature-mult": {
       "type": [
@@ -682,6 +682,13 @@
           ],
           "description": "How much a ship\u0027s load weighs in flight: the authored mass of its guns, missiles, equipment and cargo packs \u00D7 this, added to the hull\u0027s mass. 0 = every ship flies at its bare hull mass."
         },
+        "mount-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a part mounted or reloaded in flight takes to arm. 0 = at once."
+        },
         "launch-speed": {
           "type": [
             "number",
@@ -838,6 +845,27 @@
             "null"
           ],
           "description": "Seconds an uncollected item survives before it expires \u2014 must be positive."
+        },
+        "drop-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Speed (u/s) an item dropped out of the hold leaves astern with."
+        },
+        "drop-lifetime-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a dropped item survives before it expires \u2014 must be positive."
+        },
+        "drop-pickup-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before the ship that dropped an item can pick it up again."
         },
         "max-items-per-sector": {
           "type": [

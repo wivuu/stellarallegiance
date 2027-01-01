@@ -1,0 +1,109 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022ucn\u0022)."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable display name."
+    },
+    "icon-name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Art asset id for the faction\u0027s icon/crest shown in faction-select UI."
+    },
+    "hud-name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "HUD theme/skin id for this faction."
+    },
+    "income-money": {
+      "type": "number",
+      "description": "What the whole side earns each payday, split equally among its pilots."
+    },
+    "pay": {
+      "type": "object",
+      "properties": {
+        "interval-seconds": {
+          "type": "number",
+          "description": "Seconds from one payday to the next."
+        },
+        "auto-donate": {
+          "type": "boolean",
+          "description": "Whether a pilot who has not chosen leaves their share to the side."
+        },
+        "allow-keep": {
+          "type": "boolean",
+          "description": "Whether pilots may keep their share. When false, all of it goes to the side."
+        }
+      },
+      "description": "When the side is paid, and whether its pilots may keep their share.",
+      "additionalProperties": false
+    },
+    "bonus-money": {
+      "type": "number",
+      "description": "Starting / bonus money."
+    },
+    "base-capabilities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "base",
+          "shipyard-allowed",
+          "expansion-allowed",
+          "tactical-allowed",
+          "supremacy-allowed"
+        ],
+        "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+      },
+      "description": "Capability gates the faction starts the match with \u2014 the seed of its tech tree."
+    },
+    "base-techs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "Research techs the faction starts the match with."
+    },
+    "no-dev-techs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "Techs available even without buying developments."
+    },
+    "base-attributes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Baseline team-wide stat multipliers before any research."
+    },
+    "lifepod-hull-id": {
+      "type": "string",
+      "description": "The hull a pilot ejects into; references a hull id."
+    },
+    "initial-station-id": {
+      "type": "string",
+      "description": "The faction\u0027s starting base; references a station id."
+    }
+  },
+  "description": "A playable faction template. Mirrors the C\u002B\u002B DataCivilizationIGC (igc.h:2071). A faction does not own ships/parts directly \u2014 it connects to the shared catalog indirectly through its starting techs (BaseTechs), which unlock a subset of the catalog.",
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

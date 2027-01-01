@@ -187,7 +187,8 @@ return failures == 0 ? 0 : 1;
     var c = ContentLoader.Load(Path.Combine(core, "core.manifest.yaml"), Path.Combine(core, "world.yaml"));
     string maps = Path.Combine(AppContext.BaseDirectory, "content", "maps");
     MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(maps, null), "Brimstone Gambit"), c.World);
-    c.Ships.First(s => s.ClassId == Scout).Roles |= HullRoles.Capture;
+    if (!fog) // for Take. On radar it would make the scout a transport, which is a threat
+        c.Ships.First(s => s.ClassId == Scout).Roles |= HullRoles.Capture;
     var sim = new Simulation(new World(7, c.World, c.Bases[0].MaxHealth, c.Start, c.Ships, c.Bases), c, rngSeed: 7)
     {
         PigsEnabled = false,

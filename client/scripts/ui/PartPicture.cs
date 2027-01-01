@@ -63,6 +63,15 @@ public partial class PartPicture : TextureRect
             ? OfWeapon(dispenser)
             : In("parts", defs.GetCargoItem(cargoId)?.ModelName);
 
+    // A loose item (ItemKind).
+    public static string? OfItem(DefRegistry defs, byte kind, uint itemId) =>
+        kind switch
+        {
+            ItemKind.Cargo => OfCargo(defs, itemId),
+            ItemKind.Equipment => PathOf(defs.GetEquipment((ushort)itemId)?.ModelName),
+            _ => OfWeapon(defs.GetWeapon(itemId)),
+        };
+
     // Is this one of the models there are pictures of?
     public static bool Shows(string path) => Folders.Any(f => path.Contains($"/{f}/"));
 

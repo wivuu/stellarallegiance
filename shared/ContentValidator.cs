@@ -248,6 +248,9 @@ namespace StellarAllegiance.Shared
                     errors.Add($"{kind} weapon {w.WeaponId} (\"{w.Name}\") CargoId {w.CargoId} resolves to no cargo item");
             }
 
+            // It adds to the ship's, and only the equipment's may be negative (ValidateVision sums the worst case).
+            if (!(w.Signature >= 0f))
+                errors.Add($"weapon {w.WeaponId} (\"{w.Name}\") has negative Signature {w.Signature}");
             if (w.Kind == WeaponKind.Beam && !(w.BeamRange > 0f))
                 errors.Add($"beam weapon {w.WeaponId} (\"{w.Name}\") has non-positive BeamRange {w.BeamRange}");
             if (w.Kind == WeaponKind.Beam && !(w.BeamFullRange > 0f && w.BeamFullRange <= w.BeamRange))

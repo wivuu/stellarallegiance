@@ -38,7 +38,7 @@ public partial struct HelloMessage
     public const int MaxJoinTokenBytes = 4096;
 }
 
-// 38 bytes. Tick-stamped stick state; the server replays the held input on ticks without one.
+// 39 bytes with every gun on. Tick-stamped stick state; the server replays the held input on ticks without one.
 [WireMessage(2)]
 public partial struct InputMessage
 {
@@ -51,6 +51,7 @@ public partial struct InputMessage
     public float Roll;
     public byte Flags; // InputFlags bits
     public ulong LockTargetId; // Tab-target for server-authoritative missile lock
+    public byte[] GunsOff; // the barrels whose guns are switched off
 
     public static InputMessage From(uint tick, in ShipInputState s) =>
         new()
@@ -73,6 +74,7 @@ public partial struct InputMessage
                 | (s.VectorLock ? InputFlags.VectorLock : 0)
             ),
             LockTargetId = s.LockTargetId,
+            GunsOff = s.GunsOff ?? System.Array.Empty<byte>(),
         };
 
     public ShipInputState ToInput() =>
@@ -93,6 +95,7 @@ public partial struct InputMessage
             Cloak = (Flags & InputFlags.Cloak) != 0,
             VectorLock = (Flags & InputFlags.VectorLock) != 0,
             LockTargetId = LockTargetId,
+            GunsOff = GunsOff is { Length: > 0 } ? GunsOff : null,
         };
 }
 
@@ -106,7 +109,7 @@ public partial struct PingMessage
     public bool Away; // no key, mouse or stick for a while
 }
 
-// Request to spawn a hull (honored only while Active). All three tails are optional: a bare frame
+// Request to spawn a hull (honored only while Active). All tails are optional: a bare frame
 // carries the hull default hold, the authored loadout and the hull's default equipment; a malformed
 // tail parses as absent.
 [WireMessage(4)]
@@ -123,6 +126,9 @@ public partial struct SpawnMessage
 
     [WireOptional]
     public EquipmentOverrideRecord[] Equipment; // only OVERRIDDEN equipment slots; absent = the hull default
+
+    [WireOptional]
+    public HoldItemRecord[] Spares; // packed in the hold, one a slot: Count is 1, a rack or a pack comes full
 }
 
 [WireMessage(5)]
@@ -285,6 +291,23 @@ public partial struct ShieldSwitchMessage
     public bool Down;
 }
 
+// Work the inventory in flight (Simulation.Inventory.cs). The server checks everything and answers a refusal with a
+// pilot notice; the ship's loadout row shows the outcome.
+[WireMessage(23)]
+public partial struct LoadoutActionMessage
+{
+    public byte Action;
+    public byte Mount; // ActionSwap, ActionLoadPack: a MountKind...
+    public byte Index; // ...and which one of it
+    public byte HoldIndex; // ActionSwap, ActionDrop: the selected hold item; Inventory.NoHoldItem = none
+    public uint ItemId; // what the pilot saw there. If it is something else by now, nothing happens
+
+    public const byte ActionSwap = 0; // with the selected item or the next that fits; else into the hold
+    public const byte ActionDrop = 1;
+    public const byte ActionReload = 2; // the rack and every bay
+    public const byte ActionLoadPack = 3;
+}
+
 // Hand command of a side to another pilot on it: from its commander or the host.
 [WireMessage(21)]
 public partial struct MakeCommanderMessage
@@ -300,7 +323,7 @@ public partial struct RemovePilotMessage
 }
 
 // A call from the quick chat menu (QuickCalls), and what it points at.
-[WireMessage(23)]
+[WireMessage(28)]
 public partial struct QuickCallMessage
 {
     public byte Scope; // ChatScope: everyone, the team or the wing

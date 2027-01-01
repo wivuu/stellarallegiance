@@ -9,7 +9,7 @@ using Godot;
 //   wait <seconds>        press <text>[#n]   the nth visible button (or row) that says so, from the top left
 //   click <x> <y>         rclick <x> <y>     hover <x> <y>      in canvas pixels
 //   scroll <notches>      the wheel, down for more than 0, where the mouse was last
-//   key <name>            type <text>        a Godot key name, like Enter, Escape, F5, Q; text goes to the focused field
+//   key <name>            type <text>        a Godot key name, like Enter, Escape, F5, Q, Ctrl+1; text goes to the focused field
 //   shot <path>           print <text>       a picture; a line on stdout
 //   quit
 // A step that can't be done says "UI_DO_FAILED" on stdout and the script goes on.
@@ -84,11 +84,14 @@ public sealed partial class UiScript : Node
                     Click(_mouse, notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp);
                 return true;
             case "key":
-                var key = OS.FindKeycodeFromString(rest);
+                bool ctrl = rest.StartsWith("Ctrl+");
+                var key = OS.FindKeycodeFromString(ctrl ? rest[5..] : rest);
                 if (key == Key.None)
                     return false;
                 _held = key;
-                Input.ParseInputEvent(KeyEvent(key, 0, true));
+                var down = KeyEvent(key, 0, true);
+                down.CtrlPressed = ctrl;
+                Input.ParseInputEvent(down);
                 return true;
             case "type":
                 foreach (var rune in rest.EnumerateRunes())

@@ -339,8 +339,10 @@ Check(
         && smShield1.ObsoletedByTechs.Contains("sm-shield-2")
         && booster1 is { MaxThrust: 1080, FuelConsumption: 0.9999, OnRate: 0.5, OffRate: 2, ModelName: "booster" }
         && sigCloak1 is { EnergyConsumption: 115, MaxCloaking: 0.4, OnRate: 0.15, OffRate: 0.25, Mass: 3 }
-        && stock.AllEquipment().All(p => p.Signature == 0),
-    "stock equipment catalog: 9 shields, 9 afterburners, 5 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked; no signatures)",
+        && smShield1.Signature == 0.5
+        && booster1.Signature == 2
+        && stock.Cloaks.All(c => c.Signature == 0),
+    "stock equipment catalog: 9 shields, 9 afterburners, 5 cloaks with kebab-case stats (Sm Shield 1, Booster 1, Sig Cloak 1 spot-checked, with ac_20's signatures)",
     $"stock equipment wrong (shields {stock.Shields.Count}, afterburners {stock.Afterburners.Count}, cloaks {stock.Cloaks.Count})"
 );
 
