@@ -302,7 +302,7 @@ Check(
 // Payload authoring: hull capacity, weapon mass, and cargo-id expendables (the hangar's hold).
 var fighter = stock.Hulls.Single(h => h.Id == "enh-fighter");
 Check(
-    scout.PayloadCapacity == 12 && fighter.PayloadCapacity == 20 && gatGun1.Mass == 1,
+    scout.PayloadCapacity == 15 && fighter.PayloadCapacity == 20 && gatGun1.Mass == 1,
     "stock hulls/weapons carry payload-capacity + mass",
     $"stock payload wrong (scout cap {scout.PayloadCapacity}, fighter cap {fighter.PayloadCapacity}, gun mass {gatGun1.Mass})"
 );

@@ -6,7 +6,7 @@
 // fires, and echoes per-ship loadouts correctly.
 //
 // Content facts this suite leans on (server/Content/core — Iron Coalition roster):
-//   Scout (cls 0, payload 12):   weapon hp0 = gat-gun-1 (id 0, mass 1, interval 4); hp1 = EMPTY belly
+//   Scout (cls 0, payload 15):   weapon hp0 = gat-gun-1 (id 0, mass 1, interval 4); hp1 = EMPTY belly
 //                                 mount, MISSILE-typed (authored `mount: missile`, no default weapon —
 //                                 armed by an override with a RACK; a gun rejects). default hold:
 //                                 3 mine + 1 decoy + 1 probe.
@@ -378,10 +378,10 @@ Simulation.ShipSim Spawn(
         "dispenser weapon accepted on a hardpoint"
     );
 
-    // (c) payload overflow: seeker rack (4) on hp1 + gat (1) = 5 weapon mass, plus a 10-mine request
-    // (10) = 15 > scout capacity 12 — the reject must ALSO revert the requested cargo to the authored
+    // (c) payload overflow: seeker rack (4) on hp1 + gat (1) = 5 weapon mass, plus an 11-mine request
+    // (11) = 16 > scout capacity 15 — the reject must ALSO revert the requested cargo to the authored
     // hold. The SAME swap is proven legal in (d) with a hold that fits.
-    var c = Spawn(sim, 3, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 10)]);
+    var c = Spawn(sim, 3, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 11)]);
     Check(c.MountWeaponIds is null, "over-payload swap rejects to authored mounts", "over-payload swap accepted");
     Check(
         c.MineAmmo == control.MineAmmo
@@ -392,12 +392,12 @@ Simulation.ShipSim Spawn(
         $"cargo not reverted (mine {c.MineAmmo}/{control.MineAmmo}, chaff {c.ChaffAmmo}/{control.ChaffAmmo}, probe {c.ProbeAmmo}/{control.ProbeAmmo})"
     );
 
-    // (d) the same swap with a hold that fits (gat 1 + seeker 4 + 7 mines = 12 ≤ scout cap 12) is
+    // (d) the same swap with a hold that fits (gat 1 + seeker 4 + 10 mines = 15 ≤ scout cap 15) is
     // ACCEPTED — proving (c) failed on capacity, not on the weapon/cargo.
-    var d = Spawn(sim, 4, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 7)]);
+    var d = Spawn(sim, 4, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 10)]);
     Check(
-        d.MountWeaponIds is [0u, 3u] && d.MineAmmo == 7 && d.ChaffAmmo == 0,
-        "same swap with a 7-mine hold fits the scout exactly (12/12) — accepted",
+        d.MountWeaponIds is [0u, 3u] && d.MineAmmo == 10 && d.ChaffAmmo == 0,
+        "same swap with a 10-mine hold fits the scout exactly (15/15) — accepted",
         $"legal swap rejected (mounts [{string.Join(",", d.MountWeaponIds ?? [])}], mine {d.MineAmmo}, chaff {d.ChaffAmmo})"
     );
 }

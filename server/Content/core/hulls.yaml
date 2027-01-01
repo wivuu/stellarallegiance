@@ -132,7 +132,7 @@ hulls:
     scanner-range: 2800
     radar-signature: 0.75
     price: 0
-    payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
+    payload-capacity: 15 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 4 free
     cargo-capacity: 2     # hold slots (see header)
     magazine-capacity: 10
     spare-racks: 2
@@ -590,7 +590,7 @@ hulls:
     scanner-range: 3000
     radar-signature: 0.5
     price: 0
-    payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
+    payload-capacity: 15 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 4 free
     cargo-capacity: 2
     magazine-capacity: 15
     spare-racks: 2
@@ -943,7 +943,7 @@ hulls:
     scanner-range: 1200
     radar-signature: 1
     price: 800
-    payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
+    payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free
     cargo-capacity: 4
     magazine-capacity: 45
     spare-racks: 3
@@ -1167,7 +1167,7 @@ hulls:
     scanner-range: 1800
     radar-signature: 0.5
     price: 0
-    payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
+    payload-capacity: 22 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 15 free
     cargo-capacity: 3
     magazine-capacity: 30
     spare-racks: 3

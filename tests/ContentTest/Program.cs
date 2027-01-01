@@ -130,7 +130,7 @@ Check(
 // Payload: hull capacity + weapon mass are authored (hulls/weapons.yaml), cargo items project
 // from expendables carrying a cargo-id (expendables.yaml).
 Check(
-    scout.PayloadCapacity == 12f && bomber.PayloadCapacity == 20f && scoutW.Mass == 1f,
+    scout.PayloadCapacity == 15f && bomber.PayloadCapacity == 20f && scoutW.Mass == 1f,
     "loader projected payload capacity + weapon mass",
     $"payload wrong (scout cap {scout.PayloadCapacity}, bomber cap {bomber.PayloadCapacity}, gat gun mass {scoutW.Mass})"
 );

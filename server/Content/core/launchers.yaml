@@ -249,7 +249,7 @@ launchers:
   - id: resonator-rack-1
     name: LRM 2-Side Resonator
     slot: magazine
-    mass: 10
+    mass: 4
     signature: 2.0
     mount-family: resonator-rack
     amount: 1
@@ -261,7 +261,7 @@ launchers:
   - id: resonator-rack-2
     name: LRM 1-Side Resonator
     slot: magazine
-    mass: 10
+    mass: 4
     signature: 2.0
     mount-family: resonator-rack
     amount: 1
