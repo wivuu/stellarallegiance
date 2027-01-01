@@ -916,12 +916,12 @@ public class ValidationTests
         Assert.DoesNotContain(result.Errors, e => e.Contains("probe-rack"));
     }
 
-    // A probe dispenser (launcher → Probe) with zero sight-radius must refuse boot.
+    // A probe dispenser (launcher → Probe) with zero scanner-range must refuse boot.
     [Fact]
-    public void ProbeDispenserWithZeroSightRadius_IsReported()
+    public void ProbeDispenserWithZeroScannerRange_IsReported()
     {
         var probe = ValidProbe();
-        probe.SightRadius = 0;
+        probe.ScannerRange = 0;
         var core = new Core
         {
             Probes = { probe },
@@ -942,7 +942,7 @@ public class ValidationTests
         var result = CoreValidator.Validate(core);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.Contains("sight-radius") && e.Contains("probe-rack"));
+        Assert.Contains(result.Errors, e => e.Contains("scanner-range") && e.Contains("probe-rack"));
     }
 
     // A mine dispenser (launcher → Mine) with a bad cloud-count must refuse boot.
@@ -1106,6 +1106,31 @@ public class ValidationTests
         Assert.Contains(result.Errors, e => e.Contains("payload-capacity") && e.Contains("fighter"));
     }
 
+    // Spare racks each take a slot of the hold.
+    [Theory]
+    [InlineData(2, 2, true)]
+    [InlineData(3, 2, false)]
+    [InlineData(-1, 2, false)]
+    public void SpareRacks_MustFitTheHold(int racks, int slots, bool fits)
+    {
+        var core = new Core
+        {
+            Hulls =
+            {
+                new Hull
+                {
+                    Id = "scout",
+                    Name = "Scout",
+                    ClassId = 0,
+                    CargoCapacity = slots,
+                    SpareRacks = racks,
+                },
+            },
+        };
+
+        Assert.Equal(fits, !CoreValidator.Validate(core).Errors.Any(e => e.Contains("spare-racks")));
+    }
+
     // A launcher with an empty magazine (amount 0) is dead data — refuse boot.
     [Fact]
     public void LauncherWithZeroAmount_IsReported()
@@ -1224,15 +1249,14 @@ public class ValidationTests
         Assert.DoesNotContain(result.Errors, e => e.Contains("rack"));
     }
 
-    // A launcher-fired missile with no warhead stats (blast-power/blast-radius/direct-hit-multiplier
-    // all unauthored) must refuse boot — the sim's detonation math has no compiled-in defaults.
+    // A launcher-fired missile without an engine or a lock it can use must refuse boot — the sim's flight has no
+    // compiled-in defaults. One without a splash is fine, and so is one that needs no lock.
     [Fact]
-    public void LauncherMissileWithoutWarheadStats_IsReported()
+    public void LauncherMissileWithoutFlightStats_IsReported()
     {
         var missile = ValidMissile();
-        missile.BlastPower = 0;
-        missile.BlastRadius = 0;
-        missile.DirectHitMultiplier = 0;
+        missile.Acceleration = 0;
+        missile.LockTime = 0;
         var core = new Core
         {
             Missiles = { missile },
@@ -1252,9 +1276,12 @@ public class ValidationTests
 
         var result = CoreValidator.Validate(core);
 
-        Assert.Contains(result.Errors, e => e.Contains("blast-power"));
-        Assert.Contains(result.Errors, e => e.Contains("blast-radius"));
-        Assert.Contains(result.Errors, e => e.Contains("direct-hit-multiplier"));
+        Assert.Contains(result.Errors, e => e.Contains("acceleration"));
+        Assert.Contains(result.Errors, e => e.Contains("lock-time"));
+        Assert.DoesNotContain(result.Errors, e => e.Contains("blast"));
+
+        (missile.Acceleration, missile.MaxLock, missile.LockAngle) = (60, 0, 0);
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("'seeker'"));
     }
 
     // can-damage-base (station-siege ordnance flag) round-trips through the serializer and defaults
@@ -1291,16 +1318,14 @@ public class ValidationTests
             Id = id,
             Name = id,
             InitialSpeed = 90,
+            Acceleration = 60,
             Lifespan = 8,
             Power = 45,
             LockTime = 2,
             LockAngle = 0.5,
-            MaxLock = 1200,
+            MaxLock = 1,
             TurnRate = 90,
             Width = 3,
-            BlastPower = 30,
-            BlastRadius = 25,
-            DirectHitMultiplier = 1.5,
         };
 
     // A mine with all the field/blast stats the dispenser projection needs (positive, arm < life).
@@ -1328,10 +1353,9 @@ public class ValidationTests
             Mass = 3,
             Lifespan = 10,
             ChaffStrength = 1,
-            DecoyRadius = 60,
         };
 
-    // A probe with the sight-radius/lifespan/model-name stats the launcher projection needs.
+    // A probe with the scanner-range/lifespan/model-name stats the launcher projection needs.
     private static Probe ValidProbe(string id = "recon-probe") =>
         new()
         {
@@ -1340,7 +1364,7 @@ public class ValidationTests
             CargoId = 4,
             Mass = 2,
             Lifespan = 600,
-            SightRadius = 1200,
+            ScannerRange = 1200,
             ModelName = "acs64",
         };
 

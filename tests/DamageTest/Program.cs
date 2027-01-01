@@ -165,17 +165,17 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         "a shield, station, probe, missile or asteroid has the wrong defense type"
     );
 
-    // ac_20.igc, by damage type and defense type. Station values are IGC ÷ 10.
+    // ac_20.igc, by damage type and defense type. Station and asteroid values are scaled (see damage.yaml).
     var expected = new (uint Weapon, float[] Row)[]
     {
         (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.4f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (MiniGun1, [1f, 0.7f, 0.5f, 0.4f, 0.25f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (12, [1f, 0.85f, 0.5f, 0.25f, 0.5f, 0f, 0f, 0.75f, 0.75f, 1f, 0f]), // AutoCan
-        (Nanite1, [1f, 1f, 1.1f, 1.2f, 1.1f, 0.1f, 0f, 1f, 1f, 1f, 0f]),
+        (Nanite1, [1f, 1f, 1.1f, 1.2f, 1.1f, 0.29f, 0f, 1f, 1f, 1f, 0f]),
         (Seeker1, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 0f, 1f, 1f, 1f, 0f]),
         (24, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 0f, 1f, 1f, 1f, 0f]), // Dumbfire
         (4, [1f, 0.85f, 0.25f, 0.25f, 0.25f, 0f, 0f, 0.5f, 0.25f, 1f, 0f]), // Quickfire
-        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f]),
+        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 2.92f, 2.92f, 1f, 1f, 1f, 2.92f]),
         (ProxMine1, [1f, 0.75f, 0.75f, 0.5f, 0.25f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (RailGun, []), // no damage type: the same against everything
     };
@@ -200,18 +200,31 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
 
 // ---- 2. The hit rule ----------------------------------------------------------------------------------------
 foreach (
-    var (what, damage, vsShield, vsHull, shield, left, hull) in new (string, float, float, float, float, float, float)[]
+    var (what, damage, vsShield, vsHull, shield, down, left, hull) in new (
+        string,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float
+    )[]
     {
-        ("the shield holds", 40f, 0.5f, 2f, 30f, 10f, 0f),
-        ("the shield breaks: what it couldn't hold goes on at the hull's multiplier", 40f, 0.5f, 2f, 10f, 0f, 40f),
-        ("no shield", 40f, 0.5f, 0.75f, 0f, 0f, 30f),
-        ("a shield it can't hurt stops it", 40f, 0f, 1f, 5f, 5f, 0f),
-        ("a hull it can't hurt", 40f, 1f, 0f, 10f, 0f, 0f),
+        ("the shield holds", 40f, 0.5f, 2f, 30f, 0f, 10f, 0f),
+        ("the shield breaks: what it couldn't hold goes on at the hull's multiplier", 40f, 0.5f, 2f, 10f, 0f, 0f, 40f),
+        ("no shield", 40f, 0.5f, 0.75f, 0f, 0f, 0f, 30f),
+        ("a shield it can't hurt stops it", 40f, 0f, 1f, 5f, 0f, 5f, 0f),
+        ("a hull it can't hurt", 40f, 1f, 0f, 10f, 0f, 0f, 0f),
+        ("only the charge above the line counts", 40f, 1f, 1f, 45f, 5f, 5f, 0f),
+        ("a hit past the line leaks, and all of it comes off the shield", 40f, 0.5f, 2f, 22f, 10f, 2f, 32f),
+        ("a shield that is down stops nothing and is pushed further down", 4f, 0.5f, 2f, 8f, 10f, 6f, 8f),
+        ("...but never below empty", 40f, 0.5f, 2f, 8f, 10f, 0f, 80f),
     }
 )
 {
     float pool = shield;
-    float lost = WeaponRules.Hit(damage, vsShield, vsHull, ref pool);
+    float lost = WeaponRules.Hit(damage, vsShield, vsHull, ref pool, down);
     Check(
         Near(pool, left) && Near(lost, hull),
         $"{what}: shield {shield} -> {pool}, hull -{lost}",
@@ -247,7 +260,7 @@ foreach (string type in defense)
         a.HeldInput = new ShipInputState { LockTargetId = b.ShipId, Firing2 = a.Locked };
         sim.Step();
     }
-    float expected = w.Damage * w.DirectHitMult * 1.33f;
+    float expected = w.Damage * 1.33f;
     Check(
         Near(1000f - b.Health, expected),
         $"a Seeker does ×1.33 to heavy armor ({expected})",
@@ -298,7 +311,7 @@ foreach (string type in defense)
     );
 }
 {
-    // Through a shield: 4 points of shield stop 8 of the bolt at ×0.5, and the rest does ×0.75 to the hull.
+    // Through a shield: half a point of shield stops 1 of the bolt at ×0.5, and the rest does ×0.75 to the hull.
     var sim = Boot(c => HullOf(c, Fighter).DefenseType = Type("medium"), shields: true);
     var gat = Weapon(sim, GatGun1);
     var a = Spawn(sim, 1, 0, default);
@@ -307,10 +320,10 @@ foreach (string type in defense)
     while (b.Health == before && sim.Tick < 200)
     {
         a.HeldInput = new ShipInputState { Firing = a.LastFireTick == 0 };
-        b.Shield = 4f;
+        b.Shield = 0.1f * sim.ShieldCapacityFor(b) + 0.5f; // the last tenth of a shield stops nothing
         sim.Step();
     }
-    float expected = (gat.Damage - 4f / 0.5f) * 0.75f;
+    float expected = (gat.Damage - 0.5f / 0.5f) * 0.75f;
     Check(
         MathF.Abs(before - b.Health - expected) < 0.1f, // the shield regained a little before the hit
         $"a bolt that breaks a shield reaches the hull with what is left ({before - b.Health})",
@@ -398,6 +411,104 @@ foreach (float vs in new[] { 0f, 0.25f })
         light > 0f && light == heavy,
         $"ramming does the same to any armor ({light})",
         $"ram: light {light}, heavy {heavy}"
+    );
+
+    // Allegiance's rule, worked out for two ships: damage by the square of the speed change, the lighter one worse off.
+    var combat = new WorldCombatTuning();
+    (float mover, float other, float massRatio) Crash(float speed, byte mover = Fighter, byte team = 1, bool pod = false)
+    {
+        var sim = Boot();
+        sim.EnqueueJoin(1, 0, mover);
+        sim.Step();
+        var a = sim.Ships.First(s => s.OwnerClientId == 1);
+        Park(a, default);
+        var b = Spawn(sim, 2, team, new Vec3(0f, 0f, 2000f));
+        if (pod)
+        {
+            b.Health = 0f;
+            sim.Step();
+            b = sim.Ships.First(s => s.IsPod);
+        }
+        a.Health = b.Health = 10000f;
+        Park(a, default);
+        Park(b, new Vec3(0f, 0f, 5.5f + speed / 30f)); // it touches at the end of this one tick, however fast it is
+        a.State.Vel = new Vec3(0f, 0f, speed);
+        sim.Step();
+        return (10000f - a.Health, 10000f - b.Health, b.State.Mass / a.State.Mass);
+    }
+    var (slow, _, _) = Crash(30f);
+    var (fast, fastOther, _) = Crash(60f);
+    Check(
+        slow > 0f && MathF.Abs(fast / slow - 4f) < 0.15f,
+        $"twice the speed is four times the crash ({slow:0.##} -> {fast:0.##})",
+        $"crash at 30: {slow}, at 60: {fast}"
+    );
+    float change = (1f + combat.CollisionElasticity) * 30f;
+    Check(
+        MathF.Abs((fast + fastOther) / (6f * combat.CollisionDamageScale * change * change) - 1f) < 0.05f,
+        "and the two together take Allegiance's amount",
+        $"crash at 60 did {fast} and {fastOther}, expected a sum of {6f * combat.CollisionDamageScale * change * change}"
+    );
+    var (light1, heavy1, ratio) = Crash(60f, mover: 3);
+    Check(
+        ratio > 1.1f && MathF.Abs(light1 / heavy1 - (2f * ratio * ratio + 1f) / (ratio * ratio + 2f)) < 0.02f,
+        $"the lighter ship comes off worse ({light1:0.##} against {heavy1:0.##} from one {ratio:0.##} times as heavy)",
+        $"light {light1}, heavy {heavy1}, mass ratio {ratio}"
+    );
+    Check(
+        Crash(60f, team: 0, pod: true) is (0f, 0f, _) && Crash(60f, team: 0).mover > 0f,
+        "a friendly escape pod is bumped without harm, a friendly ship is not",
+        $"pod {Crash(60f, team: 0, pod: true)}, ship {Crash(60f, team: 0)}"
+    );
+
+    // Straight into an asteroid at full speed: what a fighter takes is more than its hull.
+    {
+        var sim = Boot();
+        var ship = Spawn(sim, 1, 0, default);
+        var rock = sim.World.Asteroids.First(r => r.Radius > 40f);
+        float hull = ship.Health,
+            speed = HullOf(sim.Content, Fighter).MaxSpeed,
+            strength = combat.RockHitPoints * rock.Radius;
+        ship.Health = 10000f;
+        Park(ship, rock.Pos - new Vec3(0f, 0f, rock.Radius * 1.5f + 20f), rock.SectorId);
+        for (int i = 0; i < 90 && ship.Health == 10000f; i++)
+        {
+            ship.State.Vel = new Vec3(0f, 0f, speed);
+            sim.Step();
+        }
+        float took = 10000f - ship.Health,
+            c = (1f + combat.CollisionElasticity) * speed,
+            most = 2f * combat.CollisionDamageScale * c * c;
+        most = most * strength / (most + strength);
+        Check(
+            took > hull && took <= most * 1.02f,
+            $"flying into a rock at full speed does {took:0} to a fighter with {hull:0} hull (head-on: {most:0})",
+            $"rock took {took}, hull {hull}, at most {most}"
+        );
+    }
+}
+
+// ---- 6. How near a shot must pass ---------------------------------------------------------------------------------
+{
+    bool Hits(float aside)
+    {
+        var sim = Boot();
+        sim.Content.Weapons.First(w => w.WeaponId == RailGun).SpreadRad = 0f;
+        var shooter = Spawn(sim, 1, 0, default, gun: RailGun);
+        // The gun sits off the middle: aim at the target's middle from where the shot really leaves.
+        var target = Spawn(sim, 2, 1, new Vec3(0f, 0f, 300f));
+        target.State.Pos = new Vec3(0f, aside, 300f);
+        float before = target.Health = 5000f;
+        OneShot(sim, shooter);
+        return target.Health < before;
+    }
+    float reach = 0f;
+    while (reach < 20f && Hits(reach))
+        reach += 0.25f;
+    Check(
+        reach is > 2.25f and < 5.5f && !Hits(-20f) && !Hits(20f),
+        $"a shot that passes within {CollisionConfig.ShotShipMargin} u of the hull hits ({reach} u off the middle does not)",
+        $"reach {reach}"
     );
 }
 

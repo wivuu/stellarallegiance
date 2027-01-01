@@ -281,6 +281,34 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
         $"speed scaling broken (fast {fast:F2}, slow {slow:F2}, parked {still:F2})"
     );
 
+    // Allegiance's rule: the square of the speed, and of the ship's length.
+    {
+        float Tick(float speed, byte cls)
+        {
+            var (sim3, layer3, _) = SetupLayer(seed: 32, mineAmmo: 8);
+            sim3.EnqueueJoin(2, team: 1, cls: cls);
+            sim3.Step();
+            var ship = sim3.Ships.First(s => s.OwnerClientId == 2);
+            var field3 = Deploy(sim3, layer3);
+            ParkAt(ship, new Vec3(5000f, 0f, 0f));
+            while (sim3.Tick < field3.ArmAtTick)
+                sim3.Step();
+            PlaceMoving(ship, field3.Center, new Vec3(speed, 0f, 0f));
+            float was = ship.Health;
+            sim3.Step();
+            var w = sim3.Content.Weapons.First(x => x.WeaponId == field3.WeaponId);
+            return (was - ship.Health) / w.Against(sim3.Content.Ships.First(x => x.ClassId == cls).DefenseType);
+        }
+        float scout = Tick(20f, FlightModel.ClassScout),
+            twice = Tick(40f, FlightModel.ClassScout),
+            fighter = Tick(20f, FlightModel.ClassFighter);
+        Check(
+            MathF.Abs(twice / scout - 4f) < 0.1f && MathF.Abs(fighter / scout - 5.5f * 5.5f / 16f) < 0.1f,
+            $"twice as fast is four times the damage ({scout:F3} -> {twice:F3}), and a longer ship takes more ({fighter:F3})",
+            $"mine rule wrong (scout {scout}, twice as fast {twice}, fighter {fighter})"
+        );
+    }
+
     // Friendly immunity: a team-0 ship moving through its own field takes nothing and pings no FX.
     {
         var (sim2, layer2, _) = SetupLayer(seed: 33, mineAmmo: 8);
@@ -395,16 +423,17 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
     );
 }
 {
-    // An Anti-Base missile of the layer's own side goes off in the field, coasting out at the end of its flight or
+    // A missile of the layer's own side goes off in the field, coasting out at the end of its flight or
     // on the enemy parked there. The enemy stands still, so only the explosions wear the field.
     var (sim, layer, mineW) = SetupLayer(seed: 36, mineAmmo: 1);
     var enemy = JoinShip(sim, 2, team: 1);
     var field = Deploy(sim, layer);
     var missile = sim.Content.Weapons.First(w => w.WeaponId == 5);
+    (missile.BlastPower, missile.BlastRadius) = (60f, 30f); // the stock one has no splash
     int blasts = 0;
     float before = field.Strength;
     List<float> left = [];
-    layer.LockProgress = 0;
+    layer.Lock = 0f;
     while (sim.Minefields.Count > 0 && sim.Tick < field.ExpireAtTick - 1 && blasts < 40)
     {
         ParkAt(enemy, field.Center);

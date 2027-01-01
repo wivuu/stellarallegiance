@@ -254,7 +254,8 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         && weapon.Kills(
             weapon.Damage * power * _teams.TeamAttr((byte)team, TeamStateStore.AttrGunDamage),
             target.Equipment.Shield,
-            _shield.TryGetValue(shipId, out var shield) && !shield.Latch.Broken ? shield.Charge : 0f,
+            _shield.TryGetValue(shipId, out var shield) ? shield.Charge : 0f,
+            _defs.StationShieldDown * target.MaxShield,
             hull,
             target.Health
         );

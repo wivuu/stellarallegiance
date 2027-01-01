@@ -104,6 +104,29 @@ if (pod != null)
     );
 }
 
+// A pod nobody picks up in time is lost, and its pilot is warned a minute ahead.
+{
+    sim.EnqueueJoin(7, team: 0, cls: FlightModel.ClassScout);
+    sim.Step();
+    var ship = sim.Ships.First(s => s.OwnerClientId == 7);
+    ParkAt(ship, new Vec3(0f, 0f, 20000f));
+    ship.Health = 0f;
+    sim.Step();
+    uint ejected = sim.Tick,
+        warned = 0;
+    while (sim.Ships.Any(s => s.OwnerClientId == 7) && sim.Tick < ejected + 7000)
+    {
+        sim.Step();
+        if (warned == 0 && sim.Events.PilotNotices.Any(n => n.ClientId == 7 && n.Text.Contains("60 seconds")))
+            warned = sim.Tick - ejected;
+    }
+    Check(
+        sim.Tick - ejected == 6000 && warned == 4200 && sim.MatchStats[7].Deaths == 1,
+        "an escape pod lasts 200 seconds, warns its pilot at 60, and then counts as a death",
+        $"pod gone after {sim.Tick - ejected} ticks, warned after {warned}"
+    );
+}
+
 // A rescue probe takes in its own team's pods, and nobody else's.
 {
     sim.EnqueueJoin(3, team: 0, cls: FlightModel.ClassScout, [(9, 1)]);

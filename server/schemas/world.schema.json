@@ -37,7 +37,7 @@
     },
     "fog-eyeball-multiplier": {
       "type": "number",
-      "description": "Outer \u0022eyeball\u0022 tier multiplier on a ship\u0027s vision-sphere radius (mesh streams but isn\u0027t radar-detected). 0/omitted -\u003E 1.5 at projection. Server-side only \u2014 does NOT ride the wire."
+      "description": "Outer \u0022eyeball\u0022 tier multiplier on a ship\u0027s scanner range (mesh streams but isn\u0027t radar-detected). 0/omitted -\u003E 1.5 at projection. Server-side only \u2014 does NOT ride the wire."
     },
     "fire-signature-boost": {
       "type": "number",
@@ -558,21 +558,14 @@
             "number",
             "null"
           ],
-          "description": "Damage scale for ship collisions with static geometry (asteroids, bases)."
+          "description": "Crash damage per (u/s)\u00B2 of the speed a collision takes off or adds. A ship takes twice this off a rock or a station."
         },
-        "ship-ship-damage-scale": {
+        "collision-elasticity": {
           "type": [
             "number",
             "null"
           ],
-          "description": "Damage scale for ship-vs-ship collisions."
-        },
-        "max-collision-damage": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "description": "Maximum damage a single collision can deal, capped regardless of closing speed."
+          "description": "How hard a crash counts as bouncing back: the speed it changes is (1 \u002B this) \u00D7 the closing speed. Damage only; the bounce itself is fixed."
         },
         "collision-damage-min-speed": {
           "type": [
@@ -607,14 +600,35 @@
             "number",
             "null"
           ],
-          "description": "Closing speed (u/s) at which a minefield deals its full authored DPS; damage scales speed/ref."
+          "description": "Speed (u/s) at which a minefield deals its authored power a second to a ship of mine-ship-length-ref. Damage goes with the square of the speed."
         },
-        "mine-max-speed-mult": {
+        "mine-ship-length-ref": {
           "type": [
             "number",
             "null"
           ],
-          "description": "Cap on the minefield speed multiplier \u2014 a fast pass can\u0027t exceed this \u00D7 the authored DPS."
+          "description": "Length (u) of the ship a minefield\u0027s power is stated for. Damage goes with the square of the ship\u0027s length."
+        },
+        "mine-radius-ref": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radius (u) of the field a mine\u0027s power is stated for. A wider one is thinner: damage goes with this \u00F7 its cloud-radius."
+        },
+        "kill-bonus-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The most a pilot\u0027s kills can add to the damage and repairs they do (0.5 = half again). 0 = no kill bonus."
+        },
+        "kill-bonus-half-kills": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Kills since the pilot\u0027s last death that earn half of kill-bonus-max."
         },
         "rock-defense-type": {
           "type": [
@@ -716,6 +730,13 @@
             "null"
           ],
           "description": "Escape-pod initial tumble, rad/s."
+        },
+        "pod-lifetime-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds an escape pod keeps its pilot alive after the ejection. 0 = forever."
         },
         "chaff-eject-offset": {
           "type": [
@@ -1449,7 +1470,7 @@
             "number",
             "null"
           ],
-          "description": "A station whose shield is below this fraction of its maximum can be captured. 0..1."
+          "description": "A station whose shield is below this fraction of its maximum can be captured; a ship\u0027s shield at or below it stops nothing. 0..1."
         },
         "capture-hull-fraction": {
           "type": [

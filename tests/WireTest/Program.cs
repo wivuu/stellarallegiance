@@ -28,6 +28,7 @@ using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
+using TestKit;
 
 int failures = 0;
 bool printGoldens = args.Contains("--print-goldens");
@@ -98,11 +99,11 @@ var sizePins = new (string, int, int)[]
     ("ShipRecord", ShipRecord.Size, 82),
     ("ShipPools", ShipPools.Size, 11),
     ("EquipmentOverrideRecord", EquipmentOverrideRecord.Size, 3),
-    ("MissileRecord", MissileRecord.Size, 35),
+    ("MissileRecord", MissileRecord.Size, 41),
     ("ProbeShotRecord", ProbeShotRecord.Size, 37),
     ("MinefieldRecord", MinefieldRecord.Size, 41),
     ("ContactRecord", ContactRecord.Size, 28),
-    ("ProbeRecord", ProbeRecord.Size, 30),
+    ("ProbeRecord", ProbeRecord.Size, 32),
     ("SalvageRecord", SalvageRecord.Size, 29),
     ("RockUpdateRecord", RockUpdateRecord.Size, 13),
     ("MinerTargetRecord", MinerTargetRecord.Size, 16),
@@ -493,6 +494,7 @@ var missile = new Simulation.MissileSim
     SectorId = 12,
     Pos = new Vec3(-1200.5f, 33f, 999.25f),
     Vel = new Vec3(300f, -20f, 5.5f),
+    Nose = new Vec3(0.6f, 0f, -0.8f),
     TargetShipId = 0x99,
 };
 {
@@ -504,7 +506,8 @@ var missile = new Simulation.MissileSim
             && back.Sector == 12
             && back.TargetShipId == 0x99
             && NearV(back.Pos, missile.Pos, 0.126f)
-            && NearHalfV(back.Vel, missile.Vel),
+            && NearHalfV(back.Vel, missile.Vel)
+            && NearHalfV(back.Nose, missile.Nose),
         "MissileRecord fills + parses",
         "MissileRecord fields"
     );
@@ -547,7 +550,7 @@ var probe = new Simulation.ProbeSim
     ExpireAtTick = 100_000,
     RipcordEnergy = 59.9f,
 };
-foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), (100_001, 0) })
+foreach (var (tick, left) in new (uint, uint)[] { (0, 100_000), (99_000, 1000), (100_001, 0) })
 {
     var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick, 100f).ToBytes());
     Check(
@@ -560,7 +563,7 @@ foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), 
             && back.Pos.Z == 3.5f
             && back.TicksLeft == left
             && back.RipcordCharge == 59,
-        $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left} (saturating)",
+        $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left}",
         $"ProbeRecord tick {tick}: ticksLeft {back.TicksLeft}"
     );
 }
@@ -671,7 +674,7 @@ var gonePos = new Vec3(123.4f, -56.7f, 8.9f);
 // 3. World / content-backed frames on the stock bundle: fill from real sim state, parse, verify
 // ================================================================================================
 Console.WriteLine("---- 3. world/content-backed frames ----");
-var content = ContentLoader.Load(stockPath, worldPath);
+var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
 
 // Small rocks, close together: enough of them that the frames below have to split.
 content.World.Seeding.FieldRockMin = 8f;
@@ -1245,10 +1248,12 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RipcordCost == c.RipcordCost
                 && a.ModelPose == c.ModelPose
                 && a.MagazineCapacity == c.MagazineCapacity
+                && a.SpareRacks == c.SpareRacks
                 && a.AcceptMask == c.AcceptMask
                 && a.SuccessorClassId == c.SuccessorClassId
                 && a.DefenseType == c.DefenseType
                 && a.SignatureBias == c.SignatureBias
+                && a.Ecm == c.Ecm
                 && a.Roles == c.Roles
                 && a.Hardpoints.Select(h => h.AcceptMask).SequenceEqual(c.Hardpoints.Select(h => h.AcceptMask))
             )
@@ -1279,6 +1284,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.SucceededByWeaponId == c.SucceededByWeaponId
                 && a.ReloadTicks == c.ReloadTicks
                 && a.RoundMass == c.RoundMass
+                && a.RoundSize == c.RoundSize
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
@@ -2859,11 +2865,10 @@ var synthDefs = new DefsMessage
             MaxFuel = 50f,
             AbFuelRecharge = 5f,
             MaxHull = 400f,
-            VisionConeLength = 2000f,
-            VisionConeAngleDeg = 30f,
-            VisionSphereRadius = 500f,
+            ScannerRange = 2000f,
             RadarSignature = 1.2f,
             SignatureBias = 5f,
+            Ecm = 0.8f,
             Cost = 300,
             PayloadCapacity = 12f,
             OreCapacity = 0f,
@@ -2883,6 +2888,7 @@ var synthDefs = new DefsMessage
             RipcordCost = 25f,
             ModelPose = "gunship",
             MagazineCapacity = 12,
+            SpareRacks = 2,
             AcceptMask = 0b1010,
             SuccessorClassId = 16,
             DefenseType = 2,
@@ -2933,15 +2939,15 @@ var synthDefs = new DefsMessage
             CanDamageBase = true,
             Kind = WeaponKind.Missile,
             MagazineSize = 6,
-            LockTicks = 30,
+            LockTime = 1f,
+            MaxLock = 1f,
             LockAngleRad = 0.5f,
             LockRange = 1500f,
             MissileAccel = 100f,
             MissileTurnRateRad = 2f,
-            MissileMaxSpeed = 400f,
+            MissileReadyTime = 0.25f,
             BlastPower = 80f,
             BlastRadius = 30f,
-            DirectHitMult = 1.5f,
             ModelName = "seeker",
             TrailLifetime = 1f,
             TrailScale = 1f,
@@ -2986,6 +2992,7 @@ var synthDefs = new DefsMessage
             SucceededByWeaponId = 12,
             ReloadTicks = 40,
             RoundMass = 4f,
+            RoundSize = 5f,
             EnergyPerShot = 60f,
             AmmoPerShot = 2,
             BeamRange = 1000f,
@@ -3032,7 +3039,7 @@ var synthDefs = new DefsMessage
             Name = "Garrison",
             Radius = 120f,
             MaxHealth = 5000f,
-            VisionSphereRadius = 900f,
+            ScannerRange = 900f,
             RadarSignature = 3f,
             Hardpoints = new List<HardpointDef>(),
             ResearchSlots = 2,
@@ -3190,6 +3197,7 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
     Check(
         d.Ships[0].CargoCapacity == 255
             && d.Ships[0].SignatureBias == 5f
+            && d.Ships[0].Ecm == 0.8f
             && d.Weapons[0].Signature == 4f
             && d.Weapons[0].MineSignature == 0f
             && d.World.LoadMassScale == 1.2f
@@ -3537,13 +3545,13 @@ static class Goldens
     {
         ["ShipRecord.hex"] =
             "88776655443322110001000007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
-        ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
+        ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD8045CD38000066BA9900000000000000",
         ["Input.hex"] = "02090300000000403F0000000000000000000080BF000000000000000021080706050403020100",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF0102100001030700000001",
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "106F0F48BE8CB562ED89F746F0CAE86B1E348219A737BA4717C6C533A8AA2F02",
+        ["Defs.sha"] = "D839850B114DB7674649003F195763C37E123B6CCBD16EF78DBEBB14DB464190",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)
@@ -3551,7 +3559,7 @@ static class Goldens
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
-        ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
+        ["Probes.sha"] = "044C73CC0C451BB918CA6859A0C62878804292CFE071F61BF2A7A7BB0EAABCD8",
         ["ShipLoadout.sha"] = "AF9C7DAD2799CC56628B22142134EB04EDD2BD4AE6397E1BED8E0FF2EEA3489A",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",

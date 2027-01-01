@@ -6,12 +6,11 @@
 // the test binary — same seam as MissileTest) with shields ENABLED (the default), and drives it
 // tick-by-tick. Covers: spawn capacity from the EQUIPPED shield part (equipment PR — a hull's shield
 // is its default shield part); the shield absorbs damage while it holds (hull untouched); overflow
-// spills into the hull when a hit pops the shield; the recharge delay + rate; continuous regen
-// (a part authoring no delay regenerates on the tick after a hit); and the weapon's multiplier against
+// spills into the hull when a hit pops the shield; continuous regen (stock parts recharge under fire); a shield that
+// is down; a part with a recharge delay; and the weapon's multiplier against
 // shields (the AutoCan's 0.75). The damage table itself is tests/DamageTest.
 //
-// Stock shield parts author a recharge-delay (equipment.yaml), which these tests read from the loaded
-// content. §4b zeroes it on the fighter's part to cover continuous regen.
+// Stock shield parts author no recharge-delay (Allegiance has none). §4 gives the fighter's part one.
 //
 // Damage is driven through the real sim paths (a seeker missile for a clean single hit, the bomber
 // cannon for the shield-multiplier), so these exercise the same ApplyDamage seam production uses.
@@ -47,13 +46,11 @@ EquipmentDef? DefaultShield(ContentSet content, byte cls)
     return id == EquipmentDef.NoEquipment ? null : content.Equipment[id];
 }
 
-// shieldDelay (default on): the stock recharge-delay; off = the fighter's default shield part gets a
-// 0 delay before the sim boots (continuous regen).
-Simulation BootSim(ulong seed, bool attributes = false, bool shieldDelay = true)
+// shieldDelay: a recharge-delay in seconds for the fighter's default shield part. Stock has none.
+Simulation BootSim(ulong seed, bool attributes = false, float shieldDelay = 0f)
 {
     var content = ContentLoader.Load(stockPath, worldPath);
-    if (!shieldDelay)
-        DefaultShield(content, FlightModel.ClassFighter)!.RechargeDelaySec = 0f;
+    DefaultShield(content, FlightModel.ClassFighter)!.RechargeDelaySec += shieldDelay;
     // Seed the hull-gating techs this suite's duels need so StartMatch unlocks those classes:
     // `bomber` (class 2) and `supremacy-1` (the Enh Fighter, class 1, gated behind a Supremacy base
     // since Phase 4). Without supremacy-1 a fighter join would silently no-op and the duel setup
@@ -174,7 +171,7 @@ float AfterHitRegen(Simulation sim, Simulation.ShipSim target, byte cls)
 // returning nothing (the caller asserts on the target's post-impact shield/health).
 void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simulation.ShipSim target, WeaponDef seeker)
 {
-    for (uint i = 0; i < seeker.LockTicks; i++)
+    for (uint i = 0; i < 300 && !attacker.Locked; i++)
     {
         attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
         sim.Step();
@@ -192,13 +189,13 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // ---- 2. Shield absorbs; hull untouched while it holds ------------------------------------------
-// A seeker (Damage*DirectHitMult) into a BOMBER (Med Shield 1) that exceeds the hit — the shield
+// A seeker into a BOMBER (Med Shield 1) that exceeds the hit — the shield
 // takes the whole hit (shieldMult 1) and the hull stays full. The pool reads
 // cap − hit plus whatever regen the recharge delay has let through since.
 {
     var (sim, attacker, target) = SetupDuel(seed: 2, FlightModel.ClassScout, FlightModel.ClassBomber, dist: 300f);
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float hit = seeker.Damage * seeker.DirectHitMult;
+    float hit = seeker.Damage;
     float cap = ShieldCap(sim, FlightModel.ClassBomber);
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
@@ -216,24 +213,26 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // ---- 3. Overflow spills to hull when the shield pops -------------------------------------------
-// The same seeker into a FIGHTER (Sm Shield 1) where the hit exceeds the shield:
-// shield -> 0 and the remainder (hit - cap) lands on the hull the same tick.
+// A stronger seeker into a FIGHTER (Sm Shield 1), one whose hit exceeds the shield:
+// shield -> 0 and the remainder lands on the hull the same tick. The last tenth of a shield stops nothing.
 {
     var (sim, attacker, target) = SetupDuel(seed: 3, FlightModel.ClassScout, FlightModel.ClassFighter, dist: 300f);
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float hit = seeker.Damage * seeker.DirectHitMult;
     float cap = ShieldCap(sim, FlightModel.ClassFighter);
+    float hit = seeker.Damage = cap * 1.5f;
+    float spill = hit - 0.9f * cap;
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
+    float left = AfterHitRegen(sim, target, FlightModel.ClassFighter);
     Check(
-        hit > cap && Near(target.Shield, 0f),
+        hit > cap && Near(target.Shield, left),
         $"shield popped to 0 by a hit ({hit}) exceeding capacity ({cap})",
         $"shield wrong after pop ({target.Shield}, expected 0)"
     );
     Check(
-        Near(target.Health, hullBefore - (hit - cap)),
-        $"overflow spilled to hull ({hullBefore} -> {target.Health}, spill {hit - cap})",
-        $"hull spill wrong ({hullBefore} -> {target.Health}, expected {hullBefore - (hit - cap)})"
+        Near(target.Health, hullBefore - spill),
+        $"overflow spilled to hull ({hullBefore} -> {target.Health}, spill {spill})",
+        $"hull spill wrong ({hullBefore} -> {target.Health}, expected {hullBefore - spill})"
     );
 }
 
@@ -242,7 +241,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 // regen inside the delay window (its shield part's recharge-delay), then regen at the
 // part's rate (points/sec) and clamp to capacity.
 {
-    var sim = BootSim(seed: 4);
+    var sim = BootSim(seed: 4, shieldDelay: 3f);
     sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassFighter);
     sim.Step();
     var s = sim.Ships.First(x => x.OwnerClientId == 1);
@@ -299,12 +298,11 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     );
 }
 
-// ---- 4b. Continuous regen: a 0-delay part regenerates on the tick after a hit ------------
-// Allegiance shields have no quiet window. The same dent + "just hit" stamp on a fighter whose part
-// has its delay zeroed: the very next tick already adds one tick of regen, and every tick after
+// ---- 4b. Continuous regen: a stock shield regenerates on the tick after a hit ------------
+// Allegiance shields have no quiet window. The same dent + "just hit" stamp on a stock fighter: the very next tick already adds one tick of regen, and every tick after
 // adds exactly one more — there is no delay to wait out.
 {
-    var sim = BootSim(seed: 44, shieldDelay: false);
+    var sim = BootSim(seed: 44);
     sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassFighter);
     sim.Step();
     var s = sim.Ships.First(x => x.OwnerClientId == 1);
@@ -326,6 +324,45 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
         Near(s.Shield, 20f + 6f * perTick),
         "…and keeps regenerating every tick at the part's rate (continuous, no quiet window)",
         $"0-delay shield regen not continuous ({s.Shield}, expected {20f + 6f * perTick})"
+    );
+}
+
+// ---- 4c. Under fire: a big shield outlasts a light gun, and one that is down stays down --------------
+// Gat Gun 1 takes less off a Lrg Shield 1 than it recharges, so a lone Scout never gets through. Once the
+// shield is down (a tenth or less) the same shots reach the hull in full.
+{
+    (Simulation.ShipSim target, float cap, float lost) UnderFire(float charge)
+    {
+        var sim = BootSim(seed: 45);
+        sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassScout);
+        sim.EnqueueJoin(2, team: 1, cls: FlightModel.ClassBomber);
+        sim.Step();
+        var gunner = sim.Ships.First(s => s.OwnerClientId == 1);
+        var target = sim.Ships.First(s => s.OwnerClientId == 2);
+        target.ShieldPart = sim.Content.Equipment.First(e => e.Name == "Lrg Shield 1");
+        Park(gunner, default);
+        Park(target, new Vec3(0f, 0f, 100f));
+        float cap = target.ShieldPart.MaxStrength,
+            hull = target.Health;
+        target.Shield = cap * charge;
+        for (int i = 0; i < 10 * Simulation.TickHz; i++)
+        {
+            gunner.HeldInput = new ShipInputState { Firing = true };
+            sim.Step();
+        }
+        return (target, cap, hull - target.Health);
+    }
+    var (held, full, none) = UnderFire(0.5f);
+    Check(
+        held.ShieldDamageTick != 0 && held.Shield > full * 0.5f && none == 0f,
+        $"a Lrg Shield 1 gains on a Scout's gun ({full * 0.5f} -> {held.Shield} in 10 s)",
+        $"Lrg Shield under a Scout's gun: {full * 0.5f} -> {held.Shield}, hull lost {none}, last hit {held.ShieldDamageTick}"
+    );
+    var (broken, _, leaked) = UnderFire(0.02f);
+    Check(
+        leaked > 0f,
+        $"the same shield when it is down lets the shots through (hull -{leaked}, shield {broken.Shield})",
+        $"a shield that is down stopped everything (shield {broken.Shield})"
     );
 }
 
@@ -371,7 +408,8 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
             hitSeen = true;
     }
     Check(
-        hitSeen && Near(target.Shield, cap - cannon.Damage * vsShield),
+        hitSeen
+            && Near(target.Shield, cap - cannon.Damage * vsShield + AfterHitRegen(sim, target, FlightModel.ClassFighter)),
         $"AutoCan bolt took only that from the shield ({cap} -> {target.Shield}, dmg {cannon.Damage}*{vsShield})",
         $"AutoCan bolt shield damage wrong (shield {target.Shield}, expected {cap - cannon.Damage * vsShield}, hitSeen={hitSeen})"
     );
@@ -417,14 +455,14 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float vsShield = cannon.VsShield(target.ShieldPart);
     float ironShieldHit = cannon.Damage * 1.1f * vsShield; // GunDamage ×1.10, then the shield multiplier
     Check(
-        hitSeen && Near(target.Shield, cap - ironShieldHit),
+        hitSeen && Near(target.Shield, cap - ironShieldHit + AfterHitRegen(sim, target, FlightModel.ClassFighter)),
         $"Iron GunDamage ×1.10: AutoCan bolt removed {ironShieldHit:F3} shield ({cannon.Damage}×1.1×{vsShield})",
         $"bolt GunDamage multiplier wrong (shield {target.Shield}, expected {cap - ironShieldHit}, hitSeen={hitSeen})"
     );
 }
 
 // A seeker into a bomber shield with Iron live: the shield delta must be MissileDamage(×1.10) × the
-// warhead (Damage × DirectHitMult). Proves MissileDamage is applied at the detonation seam (team 0).
+// warhead. Proves MissileDamage is applied at the detonation seam (team 0).
 {
     var sim = BootSim(seed: 43, attributes: true); // Iron GAS ON
     JoinShip(sim, 1, team: 0, cls: FlightModel.ClassScout); // seeker-armed via the JoinShip override
@@ -435,7 +473,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     Park(attacker, new Vec3(0f, 0f, 0f));
     Park(target, new Vec3(0f, 0f, 300f));
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float ironHit = seeker.Damage * seeker.DirectHitMult * 1.1f;
+    float ironHit = seeker.Damage * 1.1f;
     float cap = ShieldCap(sim, FlightModel.ClassBomber, target.Team);
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
@@ -443,7 +481,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float expect = cap - ironHit + AfterHitRegen(sim, target, FlightModel.ClassBomber);
     Check(
         ironHit < cap && target.ShieldDamageTick != 0 && Near(target.Shield, expect) && Near(target.Health, hullBefore),
-        $"Iron MissileDamage ×1.10: seeker removed {ironHit:F3} shield ({seeker.Damage}×{seeker.DirectHitMult}×1.1), hull intact",
+        $"Iron MissileDamage ×1.10: seeker removed {ironHit:F3} shield ({seeker.Damage}×1.1), hull intact",
         $"missile MissileDamage multiplier wrong (shield {target.Shield}, expected {expect})"
     );
 }

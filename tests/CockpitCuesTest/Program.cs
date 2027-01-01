@@ -35,13 +35,10 @@ const float MaxHull = 100f,
     // battered captain) is not an event.
     Check(c.Observe(ship, 20f, MaxHull, 0f, MaxShield) == HullCue.None, "first sight of a battered hull seeds silently");
     Check(c.Observe(ship, 18f, MaxHull, 0f, MaxShield) == HullCue.None, "…and further damage below the line stays quiet");
-    Check(
-        c.Observe(ship, 18f, MaxHull, 0.4f, MaxShield) == HullCue.ShieldUp,
-        "its shield starting to recharge still counts"
-    );
+    Check(c.Observe(ship, 18f, MaxHull, 9.5f, MaxShield) == HullCue.ShieldUp, "its shield coming back still counts");
 }
 
-// ---- HullCues: shield down, and back up on the first recharge tick --------------------------------------
+// ---- HullCues: shield down at a tenth, and back up a little above it -------------------------------------
 {
     var c = new HullCues();
     var ship = new object();
@@ -49,11 +46,12 @@ const float MaxHull = 100f,
     Check(c.Observe(ship, MaxHull, MaxHull, 20f, MaxShield) == HullCue.None, "shield hit, not popped: quiet");
     Check(c.Observe(ship, MaxHull, MaxHull, 0f, MaxShield) == HullCue.ShieldDown, "shield popped: ShieldDown");
     Check(c.Observe(ship, 90f, MaxHull, 0f, MaxShield) == HullCue.None, "still down while the hull takes hits: once only");
-    Check(c.Observe(ship, 90f, MaxHull, 0.4f, MaxShield) == HullCue.ShieldUp, "first recharge tick: ShieldUp");
+    Check(c.Observe(ship, 90f, MaxHull, 7f, MaxShield) == HullCue.None, "just over a tenth: not announced yet");
+    Check(c.Observe(ship, 90f, MaxHull, 9.5f, MaxShield) == HullCue.ShieldUp, "clear of the line: ShieldUp");
     Check(c.Observe(ship, 90f, MaxHull, 30f, MaxShield) == HullCue.None, "recharging: quiet");
     Check(c.Observe(ship, 90f, MaxHull, MaxShield, MaxShield) == HullCue.None, "full again: quiet (up already said)");
-    Check(c.Observe(ship, 90f, MaxHull, 0f, MaxShield) == HullCue.ShieldDown, "popped again later: ShieldDown again");
-    Check(c.Observe(ship, 90f, MaxHull, 0.2f, MaxShield) == HullCue.None, "float noise under the down line is still down");
+    Check(c.Observe(ship, 90f, MaxHull, 6f, MaxShield) == HullCue.ShieldDown, "a tenth left is down: ShieldDown again");
+    Check(c.Observe(ship, 90f, MaxHull, 0.2f, MaxShield) == HullCue.None, "...and losing the rest is no news");
 }
 
 // ---- ShieldLatch: one break per collapse, although the shield recharges under fire -----------------------
@@ -61,12 +59,13 @@ const float MaxHull = 100f,
     var s = new ShieldLatch();
     Check(!s.Observe(MaxShield, 0f), "no shield, or its maximum not known yet: never broken");
     Check(!s.Observe(MaxShield, MaxShield) && !s.Broken, "full shield: whole");
-    Check(!s.Observe(5f, MaxShield) && !s.Broken, "nearly out: still whole");
-    Check(s.Observe(0f, MaxShield) && s.Broken, "runs out: breaks");
+    Check(!s.Observe(7f, MaxShield) && !s.Broken, "over a tenth: still whole");
+    Check(s.Observe(5f, MaxShield) && s.Broken, "under a tenth: breaks");
     Check(!s.Observe(0f, MaxShield), "still out: breaks once");
     Check(!s.Observe(1f, MaxShield) && s.Broken, "a trickle of charge does not mend it");
     Check(!s.Observe(0f, MaxShield), "...so losing the trickle is not another break");
-    Check(!s.Observe(6f, MaxShield) && !s.Broken, "back to a tenth: whole again");
+    Check(!s.Observe(7f, MaxShield) && s.Broken, "held right at the line: still broken");
+    Check(!s.Observe(9.5f, MaxShield) && !s.Broken, "clear of it: whole again");
     Check(s.Observe(0f, MaxShield), "...and can break again");
 
     var late = new ShieldLatch();
@@ -141,7 +140,7 @@ const float MaxHull = 100f,
     var ridden = new object();
     Check(c.Observe(ridden, 50f, 0f, 0f, 0f) == HullCue.None, "max hull 0: unjudged");
     Check(c.Observe(ridden, 20f, MaxHull, 0f, MaxShield) == HullCue.None, "def lands: the first real read seeds silently");
-    Check(c.Observe(ridden, 20f, MaxHull, 0.4f, MaxShield) == HullCue.ShieldUp, "and edges from there");
+    Check(c.Observe(ridden, 20f, MaxHull, 9.5f, MaxShield) == HullCue.ShieldUp, "and edges from there");
 }
 
 // ---- MatchCues: the start horn only for a flip seen on this connection --------------------------------

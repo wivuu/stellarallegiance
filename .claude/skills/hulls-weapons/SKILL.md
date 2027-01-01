@@ -17,7 +17,7 @@ is the hands-on reference for the content files that define what a ship *is* and
 | `weapons.yaml` | guns (cannons): damage via projectile, cadence, spread, mass, `mount-family`, `ammo-per-shot`/`energy-per-shot` | `weapon-id` |
 | `projectiles.yaml` | the bolt each gun fires: damage (`power`), speed, `damage-type`, look | — |
 | `damage.yaml` | the damage table: what each `damage-type` does to each `defense-type` | — |
-| `launchers.yaml` | missile racks + chaff/mine/probe dispensers: magazine (`amount`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
+| `launchers.yaml` | missile racks + chaff/mine/probe dispensers: `amount` (rounds on a hull without `magazine-capacity`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
 | `expendables.yaml` | the payloads a launcher fires: missiles/mines/decoys/probes — ballistics, `mass`, `cargo-id`, `can-damage-base` — plus `fuels:` (fuel pods) and `ammo-packs:` (both pure cargo, no launcher; auto-load into the tank/magazine when it runs dry; at most ONE ammo-pack entry — ContentValidator refuses a second) | `cargo-id` (dispensed kinds) |
 | `equipment.yaml` | the shield/afterburner/cloak PARTS a hull's `allowed-parts` may pick from — one per-ship slot each, no payload cost | `EquipmentDef.EquipmentId` (catalog position) |
 | `drones.yaml` | the drones the commander buys besides miner and constructor (layers, carriers): price, build time, techs, the hull it flies (`hull-id`), what it lays | list position |
@@ -40,13 +40,13 @@ table blindly after edits):
 | 3/18/19 | MRM Seeker 1/2/3 | launchers | 4 |
 | 4/20/21 | SRM Quickfire 1/2/3 (ids `mrm-quickfire-*`) | launchers | 2 |
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
-| 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
+| 24/25/26 | SRM Dumbfire 1/2/3 (needs no lock, never leads) | launchers | 4 |
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo, on hulls that accept `counter` / `prox-mine` / `probe`) | launchers | 0 |
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
 | 42/43 · 44 · 49/50 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side Resonator | launchers | see file |
 | 66/67 · 68/69/70 | EW Sniper 1/2 · EW Utl Cannon 1/2/3 — the stealth hulls' energy guns (`stealth-gun`; shots ignore the ship's speed) | weapons | 2 |
-| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (locks in any direction at once) — stealth hulls, bombers, Gunship | launchers | 4 |
+| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (needs no lock, in any direction) — stealth hulls, bombers, Gunship | launchers | 4 |
 | 76/77 | EMP Mine dispensers 1/2 (cargo-id 15; only hulls that accept `emp-mine`: scouts and stealth fighters) | launchers | 0 |
 | 78 · 79 · 106 | Tower AC · Tower SC · Caltrop Mine — what the layer drones set down (`drones.yaml`; no cargo-id, so no pilot loads them) | launchers | 0 |
 | 80/81/82 · 83 | PW SkyCap 1/2/3 · PW LongTom — the capital ships' exploding guns | weapons | 1 · 2 |
@@ -67,8 +67,8 @@ Tier-2/3 ids (18–32) are the appended higher tiers of each line, chained via
 walks the tier chain).
 
 **Mounted mass is the launcher's own `mass`, not the missile's.** An anti-base rack costs 4 to
-mount even though the srm-anti-base-1 expendable is mass 6 — the rack supplies its magazine
-(`amount`) for free.
+mount whatever its missiles weigh: those are free of payload. How many it holds goes by the hull
+(`magazine-capacity` ÷ the missile's `size`, both raw IGC; `spare-racks` more of them in the hold).
 
 ## Mounting a weapon on a hull
 
@@ -124,6 +124,20 @@ Asteroids are a target too: all share `rock-defense-type` (world.yaml `combat:`)
 number for `asteroid` breaks them. A new row that should leave rocks alone needs `asteroid: 0`, since a number left
 out is 1. GLOSSARY "Breakable Rocks".
 
+## Scale
+
+Weapons match Allegiance (`ac_20.igc`): everything that is damage to ships is IGC ×12/35 (0.343), the scale of our armor and
+shields: gun, missile and mine `power`, `blast-power`, a mine's `endurance`, the hit points of missiles and probes, and what ER Nanites mend. Our guns fire half as often, so
+a shot carries twice as much. Speeds, lifespans, ranges, turn rates, lock numbers and load times are IGC's own. Stations and
+asteroids are on other scales, which the `station`, `station-shield` and `asteroid` columns of `damage.yaml` make up for. The
+Rail Gun is ours. A mine's `power` isn't damage a second as it stands: ship size and speed come in squared (world.yaml
+`mine-*-ref`, GLOSSARY "Minefield").
+
+A missile's guidance: `initial-speed`, `ready-time` (s it coasts), `acceleration` (required: the engine is what steers it),
+`turn-rate` (deg/s, of its nose), `lifespan`. One that locks has `max-lock` (0..1, how much of the target's speed a full lock leads),
+`lock-time` (× the target's `ecm`, hulls.yaml) and `lock-angle`; one without the three needs no lock. The range
+isn't authored: it is how far the missile flies.
+
 ## Special ordnance
 
 What a weapon can do beyond a plain hit, and the keys that turn it on (suites `tests/OrdnanceTest`, `MissileTest`,
@@ -134,8 +148,8 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Gun shot that explodes (SkyCap, LongTom, SkyRip) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
 | Shot that ignores its ship's speed (SkyRip, the stealth guns) | `ignore-ship-velocity: true` | projectiles |
 | Salvo (Killer Swarm 5, Torpedo 2) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
-| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles) | expendables |
-| Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
+| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles; ×12/35 here) | expendables |
+| Minefield that wears out | `endurance`: all the damage it has in it; 0 = never | expendables |
 | Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` (both mouths blow up) or `[warp-bomb-single]` (only the far one) + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
 | Probe that takes in pods (Rescue Probe) | `abilities: [rescue]` | expendables |
 | Probe that shoots (tower drones) | `projectile-id`, `burst-time`, `accuracy`, `dispersion`, `ammo` (-1 = endless), `arm-delay`, `abilities: [shoot-ships, shoot-missiles, shoot-stations, shoot-only-target]`; the projectile needs `speed` and `lifespan` | expendables, projectiles |
@@ -218,7 +232,7 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruis
   the **Rail Gun** (id 33), mounted by the **Devastator**, and the **Tactical Nuke** (id 95), mounted by the **Frigate** and the **Cruiser**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
   shield part needs a positive `regen-rate` (else it never comes back) and `recharge-delay >= 0`
-  (0 = Allegiance's continuous regen); an afterburner part needs a `max-thrust` that isn't 0
+  (left out on every stock part: they recharge under fire, as in Allegiance); an afterburner part needs a `max-thrust` that isn't 0
   (negative = a Retro Booster, which pushes backward) and `fuel-consumption > 0`.
 - **Afterburner fuel pairing**: a hull with an `afterburner` key in `allowed-parts` MUST author
   `max-fuel > 0` (and vice-versa); `ab-fuel-recharge` must stay BELOW the lowest `fuel-consumption`
@@ -235,7 +249,7 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruis
 YAML → runtime `ShipClassDef` (see `hulls.yaml` header comment): `mass`→mass, `speed`→max-speed,
 `thrust`→accel, `max-turn-rates`→rate-*-deg, `armor-hit-points`→max-hull,
 `strafe/reverse-thrust-multiplier`→side/back-mult. `class-id`, `drift-*-deg`, `ab-fuel-recharge`,
-`max-energy`/`energy-recharge-rate`/`max-ammo`, `allowed-parts`/`preferred-parts`, vision-*, and
+`max-energy`/`energy-recharge-rate`/`max-ammo`, `allowed-parts`/`preferred-parts`, `scanner-range`, and
 `hardpoints` are explicit runtime extensions.
 
 ## Launch/dock base restriction (`launch-station-classes`)

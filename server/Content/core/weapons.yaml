@@ -144,7 +144,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-1
     model-name: autocan
     required-capabilities: [base]
@@ -159,7 +159,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-2
     model-name: autocan
     required-capabilities: [base]
@@ -175,7 +175,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-3
     model-name: autocan
     required-capabilities: [base]
@@ -192,7 +192,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 15
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-1
@@ -208,7 +208,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 62.2 # IGC 30 × 14 ÷ (30 × 0.225) — 133 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 14
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-2
@@ -225,7 +225,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 12 ÷ (30 × 0.20) — 150 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 12
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-3
@@ -241,13 +241,13 @@ weapons:
     name: Rail Gun        # signature: as the loudest gun in ac_20 (EW Gauss Gun)
     weapon-id: 33
     kind: beam
-    beam-range: 1000      # the Devastator's own vision cone
+    beam-range: 1000
     can-damage-base: true # a siege gun: with the Anti-Base missiles, the only weapons that hurt stations
     beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
     mass: 4               # what the four AutoCans it replaced weighed
     signature: 4.0
     mount-family: rail-gun
-    energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge
+    energy-per-shot: 1000 # 400 energy/s, four times the Devastator's recharge: 3 shots from full, then one every 10 s
     fire-interval-ticks: 75
     projectile-id: rail-beam-1
     model-name: rail-gun

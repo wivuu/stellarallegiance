@@ -454,6 +454,7 @@ public static class FactionsContentProjection
             TurretModel = h.TurretModel ?? "",
             ModelPose = h.ModelPose ?? "",
             MagazineCapacity = (float)h.MagazineCapacity,
+            SpareRacks = (byte)h.SpareRacks,
             AcceptMask = combat.Mask(h.Accepts),
             SuccessorClassId =
                 h.SuccessorHullId is { } next && classIdByHull.TryGetValue(next, out byte nc) ? nc : (short)-1,
@@ -480,16 +481,14 @@ public static class FactionsContentProjection
             SideMult = (float)h.StrafeThrustMultiplier,
             BackMult = (float)h.ReverseThrustMultiplier,
             MaxHull = (float)h.ArmorHitPoints,
-            // Fog-of-war vision (behavior-inert until a later WP): cone/sphere derive losslessly;
+            ScannerRange = (float)h.ScannerRange,
             // RadarSignature resolves an authored 0/omitted to 1.0 so the wire never carries a
             // signature of 0 (which would make the hull undetectable at any range).
-            VisionConeLength = (float)h.VisionConeLength,
-            VisionConeAngleDeg = (float)h.VisionConeAngleDeg,
-            VisionSphereRadius = (float)h.VisionSphereRadius,
             RadarSignature = Sig(h.RadarSignature),
             // The HULL's own additive signature bias only (stock: 0). Equipment is chosen per ship,
             // so each equipped part's EquipmentDef.Signature is added by the server per ship.
             SignatureBias = (float)h.Signature,
+            Ecm = h.Ecm > 0 ? (float)h.Ecm : 1f,
             // Stage-2 economy: build cost from the buildable's authored price (whole credits).
             Cost = h.Price,
             PayloadCapacity = (float)h.PayloadCapacity,
@@ -665,32 +664,30 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Missile;
             def.ReloadTicks = LoadTicks(m.LoadTime); // rack: time to load the next round from the hold
-            // Payload mass of ONE round out of this rack, off the referenced missile's authored
-            // `mass`. Salvage stows a foreign rack's rounds as inert cargo priced at RoundMass ×
-            // count, so the rack has to carry what a single round weighs. Missile kind only — a
-            // mine/chaff/probe dispenser feeds from a cargo PACK whose mass is on its CargoItemDef.
             def.RoundMass = (float)m.Mass;
+            def.RoundSize = (float)m.Size;
             // Ballistics reused from the referenced missile.
             def.Damage = (float)m.Power;
             def.ProjectileSpeed = (float)m.InitialSpeed;
             def.ProjectileLifeTicks = (uint)Math.Round(m.Lifespan * FlightModel.TickRate);
             def.ProjectileRadius = (float)m.Width; // proximity-fuse swept-sphere margin
             def.LaunchCount = (byte)Math.Max(1, l.LaunchCount);
-            def.SpreadRad = (float)m.Dispersion; // how far a salvo fans out; a lone missile flies straight
+            def.SpreadRad = (float)m.Dispersion; // how far off the nose they leave
             def.HitPoints = (float)m.HitPoints;
             def.HitRadius = (float)m.HitRadius;
             def.DefenseType = combat.Defense(m.DefenseType);
             def.CanDamageBase = m.CanDamageBase;
             // Missile-kind extension fields.
-            def.LockTicks = (uint)Math.Round(m.LockTime * FlightModel.TickRate);
+            def.LockTime = (float)m.LockTime;
             def.LockAngleRad = (float)m.LockAngle;
-            def.LockRange = (float)m.MaxLock;
+            def.MaxLock = (float)m.MaxLock;
+            // One number in Allegiance: what it can fly is what it can lock.
+            def.LockRange = (float)(m.InitialSpeed * m.Lifespan + 0.5 * m.Acceleration * m.Lifespan * m.Lifespan);
+            def.MissileReadyTime = (float)m.ReadyTime;
             def.MissileAccel = (float)m.Acceleration;
             def.MissileTurnRateRad = (float)(m.TurnRate * Math.PI / 180.0);
-            def.MissileMaxSpeed = (float)m.MaxSpeed;
             def.BlastPower = (float)m.BlastPower;
             def.BlastRadius = (float)m.BlastRadius;
-            def.DirectHitMult = (float)m.DirectHitMultiplier;
             def.ChaffResistance = (float)m.ChaffResistance; // authored-but-previously-dropped; now projected
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
             def.ModelName = m.ModelName ?? "";
@@ -733,7 +730,6 @@ public static class FactionsContentProjection
             def.ReloadTicks = LoadTicks(ch.LoadTime);
             def.ProjectileLifeTicks = (uint)Math.Round(ch.Lifespan * FlightModel.TickRate); // puff lifespan
             def.ChaffStrength = (float)ch.ChaffStrength;
-            def.DecoyRadius = (float)ch.DecoyRadius;
             def.CargoId = ch.CargoId ?? 0;
             def.ModelName = ch.ModelName ?? "";
             return def;
@@ -744,7 +740,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
-            def.ProbeSightRadius = (float)pr.SightRadius;
+            def.ProbeSightRadius = (float)pr.ScannerRange;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
@@ -778,6 +774,8 @@ public static class FactionsContentProjection
             );
             def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
             def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
+            if (def.ProbeRipcordMult > 0f)
+                def.ProbeArmTicks = (uint)Math.Round(pr.RipcordTime * FlightModel.TickRate);
             def.RescuesPods = pr.Abilities.Contains(Factions.ExpendableAbility.Rescue);
             def.DefenseType = combat.Defense(pr.DefenseType);
             return def;
@@ -852,9 +850,7 @@ public static class FactionsContentProjection
             Name = s.Name,
             Radius = (float)s.Radius,
             MaxHealth = (float)s.MaxArmor,
-            // Fog-of-war vision (behavior-inert until a later WP): RadarSignature resolves an
-            // authored 0/omitted to 1.0, mirroring the hull rule.
-            VisionSphereRadius = (float)s.VisionSphereRadius,
+            ScannerRange = (float)s.ScannerRange,
             RadarSignature = Sig(s.RadarSignature),
             Hardpoints = s.Hardpoints.Select(hp => ProjectHardpoint(hp, rackWeaponIds, defaultSlewDeg)).ToList(),
             // Stage-4 research: authored 0/omitted resolves to the default single slot.

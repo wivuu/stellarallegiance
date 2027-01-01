@@ -1,7 +1,7 @@
 # Launchers — the missile racks a hull mounts via a { kind: weapon, weapon-id: N } hardpoint. A
 # launcher carrying a weapon-id projects to a WeaponKind.Missile WeaponDef whose ballistics come from
-# the referenced missile expendable (expendables.yaml); the launcher itself supplies the magazine
-# (amount → MagazineSize), the launch cadence (fire-interval-ticks, tick domain to avoid rounding
+# the referenced missile expendable (expendables.yaml); the launcher itself supplies the amount (what it holds on a hull that
+# authors no magazine-capacity, see hulls.yaml), the launch cadence (fire-interval-ticks, tick domain to avoid rounding
 # drift) and the mounted mass (counts against the hull's payload-capacity, like a gun's mass).
 # signature = the raw ac_20 value, added to the ship's radar signature for as long as the rack is mounted, fired or
 # not (magazineigc.h). LRM Killer and every chaff, mine and probe dispenser have none.
@@ -80,7 +80,7 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-1
     weapon-id: 4
-    fire-interval-ticks: 15
+    fire-interval-ticks: 5
     required-capabilities: [base]
     obsoleted-by-techs: [quickfire-2]
     successor-part-id: quickfire-rack-2
@@ -93,7 +93,7 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-2
     weapon-id: 20
-    fire-interval-ticks: 15
+    fire-interval-ticks: 5
     required-capabilities: [base]
     required-techs: [quickfire-2]
     obsoleted-by-techs: [quickfire-3]
@@ -107,25 +107,21 @@ launchers:
     amount: 6
     expendable-id: mrm-quickfire-3
     weapon-id: 21
-    fire-interval-ticks: 15
+    fire-interval-ticks: 5
     required-capabilities: [base]
     required-techs: [quickfire-3]
 
   # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the launchers that hurt a station's hull (the
   # Rail Gun is the one such gun); the bomber is their sole default carrier. Bomber hp index 4 stays bound to weapon-id 5. ----
-  # MAGAZINE SIZING RULE — ONE bomber-load must take a garrison's whole HULL. Its shield (stations.yaml
-  # max-shield, 1000 x1.15 = 1150 for Iron = 4 more hits at tier 1, 3 at tiers 2/3) comes on top, so a garrison
-  # at full strength takes two loads, as it does in Allegiance. A direct base hit deals
-  # power x direct-hit-multiplier x the firing team's MissileDamage attribute (Iron x1.1), against a
-  # garrison's max-armor x MaxArmorStation (Iron x1.15). It mends 4 hull a second (under one hit per
-  # reload cycle), and its shield stays down until the hull is whole again, so a second load finds it down:
-  #   tier 1: 300 x1.1 = 330/hit vs 2000 x1.15 = 2300  -> 7 hits   (2000/300 = 7 with attributes off)
-  #   tier 2/3: 375 x1.1 = 412.5/hit vs 2300           -> 6 hits
-  # amount 8 therefore carries the kill at EVERY tier with a spare round for a wasted shot, and at
-  # tier 2/3 it also cracks a Garrison (Str) (2500 x1.15 = 2875 -> 7 hits). Tier 3 was 4 rounds — a
-  # top-tier rack that could not finish ANY base (4 x 412.5 = 1650); it holds 8 like the rest now.
-  # The magazine rides FREE of the payload budget (the rack's own mass 4 is the payload cost), so
-  # no hull's payload-capacity moves with these counts.
+  # What a garrison takes: its shield (stations.yaml max-shield, 1000 x1.15 = 1150 for Iron = 3 hits) and then its hull, nine
+  # hits at full strength, as in Allegiance. A hit does power x 2.92 (damage.yaml, the anti-base row against a station) x the
+  # firing team's MissileDamage attribute (Iron x1.1), against a garrison's max-armor x MaxArmorStation (Iron x1.15). It mends
+  # 4 hull a second (under one hit per reload), and its shield stays down until the hull is whole again:
+  #   tier 1: 400 x1.1 = 440/hit vs 2000 x1.15 = 2300  -> 6 hits   (5 with attributes off)
+  #   tier 2/3: 500 x1.1 = 550/hit vs 2300             -> 5 hits; a Garrison (Str), 2500 x1.15 = 2875 -> 6 hits
+  # A Bomber's rack holds 4, and it brings three more: one Bomber can take a garrison, if it lives through two reloads.
+  # Missiles are free of the payload budget (the rack's own mass is the payload cost), so no hull's payload-capacity moves
+  # with these counts.
   - id: anti-base-rack-1
     name: SRM Anti-Base 1
     slot: magazine
@@ -325,7 +321,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-1
     weapon-id: 7
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     obsoleted-by-techs: [mine-2]
     successor-part-id: prox-mine-dispenser-2
@@ -337,7 +333,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-2
     weapon-id: 29
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-2]
     obsoleted-by-techs: [mine-3]
@@ -350,7 +346,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-3
     weapon-id: 30
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-3]
 
@@ -362,7 +358,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-1
     weapon-id: 8
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     obsoleted-by-techs: [probe-2]
     successor-part-id: ews-probe-dispenser-2
@@ -374,7 +370,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-2
     weapon-id: 31
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [probe-2]
     obsoleted-by-techs: [probe-3]
@@ -387,7 +383,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-3
     weapon-id: 32
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [probe-3]
   # Ripcord Probe dispenser: listed after the EWS line, because the FIRST probe launcher names the
@@ -400,7 +396,7 @@ launchers:
     amount: 1
     expendable-id: ripcord-probe-1
     weapon-id: 34
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [ripcord-1]
     obsoleted-by-techs: [ripcord-2]
@@ -413,7 +409,7 @@ launchers:
     amount: 1
     expendable-id: ripcord-probe-2
     weapon-id: 45
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [ripcord-2]
   # Mine Pack dispensers: like the ripcord line, listed after the bay's default (the Prox Mine).
@@ -425,7 +421,7 @@ launchers:
     amount: 1
     expendable-id: mine-pack-1
     weapon-id: 46
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-pack-1]
     obsoleted-by-techs: [mine-pack-2]
@@ -438,7 +434,7 @@ launchers:
     amount: 1
     expendable-id: mine-pack-2
     weapon-id: 47
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-pack-2]
   # Rescue Probe dispenser.
@@ -450,7 +446,7 @@ launchers:
     amount: 1
     expendable-id: rescue-probe-1
     weapon-id: 48
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
 
   # ---- Expansion (#139, ac_20.igc) ----
@@ -576,8 +572,7 @@ launchers:
     required-techs: [pulse-probe-2]
 
   # ---- Tactical (#140, ac_20.igc) ----
-  # ---- LRM Hunter 1/2/3 (weapon-ids 71/72/73) — IGC mask 0x2: the stealth hulls, bombers and the Gunship. Six is IGC's
-  # Bomber load; the smaller hulls' magazine-capacity (hulls.yaml) cuts it to two to four. ----
+  # ---- LRM Hunter 1/2/3 (weapon-ids 71/72/73) — IGC mask 0x2: the stealth hulls, bombers and the Gunship. ----
   - id: hunter-rack-1
     name: LRM Hunter 1
     slot: magazine
@@ -652,7 +647,7 @@ launchers:
     mount-family: emp-mine
     expendable-id: emp-mine-1
     weapon-id: 76
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [emp-mine-1]
     obsoleted-by-techs: [emp-mine-2]
@@ -665,7 +660,7 @@ launchers:
     mount-family: emp-mine
     expendable-id: emp-mine-2
     weapon-id: 77
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [emp-mine-2]
   # What the layer drones set down (drones.yaml). Their expendables have no cargo-id, so no pilot can load one.
@@ -676,7 +671,7 @@ launchers:
     amount: 1
     expendable-id: tower-ac
     weapon-id: 78
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
   - id: tower-sc-dispenser
     name: Tower SC
@@ -685,7 +680,7 @@ launchers:
     amount: 1
     expendable-id: tower-sc
     weapon-id: 79
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [tower-sc]
   - id: caltrop-dispenser
@@ -695,12 +690,11 @@ launchers:
     amount: 1
     expendable-id: caltrop-mine
     weapon-id: 106
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
   # Racks for capital hulls. IGC mask 0x8 = cruise-rack (Tactical Nuke, Cruise), 0x10 = heavy-rack (the others).
-  # amount is what a Cruiser holds; the smaller magazines cut it down (magazine-capacity in hulls.yaml).
   - id: killer-swarm-rack-1
     name: LRM Killer Swarm 1
     slot: magazine

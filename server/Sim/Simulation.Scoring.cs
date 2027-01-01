@@ -120,6 +120,27 @@ public sealed partial class Simulation
     private int CreditedKiller(ShipSim victim, uint tick) =>
         victim.LastHitByClient >= 0 && tick - victim.LastHitTick <= CreditWindowTicks ? victim.LastHitByClient : -1;
 
+    // ---- Kill bonus -----------------------------------------------------------------------------------
+    // Enemy ships each pilot has shot down since they last lost a pod, by client id. Every one makes the damage and
+    // repairs they do a little stronger, as in Allegiance (shipIGC.h, GetExperienceMultiplier). Losing the ship
+    // keeps it; losing the pod takes all of it.
+    private readonly Dictionary<int, int> _killStreak = new();
+
+    // What this pilot's damage and repairs are multiplied by. 1 for drones and for damage nobody is behind (-1).
+    public float KillBonus(int clientId) =>
+        _killStreak.TryGetValue(clientId, out int kills)
+            ? 1f + _combat.KillBonusMax * kills / (kills + _combat.KillBonusHalfKills)
+            : 1f;
+
+    private void AddToStreak(int clientId)
+    {
+        _killStreak[clientId] = _killStreak.GetValueOrDefault(clientId) + 1;
+        if (_combat.KillBonusMax > 0f)
+            Events.PilotNotices.Add(
+                (clientId, $"Kill bonus: your weapons and repairs are {(KillBonus(clientId) - 1f) * 100f:0}% stronger.")
+            );
+    }
+
     // Score one resolved death. Called from ResolveDeath, the ONE place every death form funnels
     // through (pod ejection, pod destruction, drone loss, PIG loss), so there is a single scoring
     // seam to reason about.
@@ -142,6 +163,8 @@ public sealed partial class Simulation
             var ks = PilotStatsFor(killer);
             byte kt = TeamOfClient(killer);
             ks.Kills++;
+            if (!victim.IsPod && kt != victim.Team)
+                AddToStreak(killer);
             if (victim.IsPod)
             {
                 ks.PodKills++;
@@ -173,6 +196,7 @@ public sealed partial class Simulation
             if (victim.IsPod)
             {
                 vs.Deaths++;
+                _killStreak.Remove(victim.OwnerClientId);
                 AddPoints(vs, vt, _scoring.Death);
             }
             else
@@ -250,6 +274,7 @@ public sealed partial class Simulation
     private void ResetMatchStats()
     {
         _pilotStats.Clear();
+        _killStreak.Clear();
         _baseLastHit.Clear();
         Array.Clear(_teamGarrisonsDestroyed, 0, _teamGarrisonsDestroyed.Length);
         Array.Clear(_teamOutpostsDestroyed, 0, _teamOutpostsDestroyed.Length);
@@ -289,6 +314,8 @@ public sealed partial class Simulation
             return;
         if (_pilotStats.Remove(oldClientId, out var st))
             _pilotStats[newClientId] = st;
+        if (_killStreak.Remove(oldClientId, out int streak))
+            _killStreak[newClientId] = streak;
         Wallets.Move(oldClientId, newClientId);
         Events.Reclaims.Add((oldClientId, newClientId));
         Events.StatsChanged = true;

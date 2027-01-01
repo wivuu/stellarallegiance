@@ -55,7 +55,7 @@ public partial class ShipLoadout
             fit.Parts[EquipmentDef.SlotShield]?.MaxStrength ?? 0f
         ),
         new("Energy", DesignTokens.GaugeEnergy, "{0:0}", TeamStateStore.AttrMaxEnergy, (h, _) => h.MaxEnergy),
-        new("Scan range", DesignTokens.GaugeAmmo, "{0:0} u", TeamStateStore.AttrScanRange, (h, _) => h.VisionConeLength),
+        new("Scan range", DesignTokens.GaugeAmmo, "{0:0} u", TeamStateStore.AttrScanRange, (h, _) => h.ScannerRange),
         new("Signature", DesignTokens.GaugeAmmo, "{0:0%}", TeamStateStore.AttrSignature, (h, fit) =>
             // At rest: a booster's counts while it burns and a gun's while it fires.
             h.RadarSignature
@@ -556,22 +556,29 @@ public partial class ShipLoadout
             state.PayloadUsed(classId, def.Hardpoints, _defs.GetWeapon, _defs.GetCargoItem) + parts.Sum(p => p?.Mass ?? 0f);
         for (int i = 0; i < def.CargoCapacity; i++)
             if (state.SpareIn(classId, i) is { } spare)
-                load += SpareMass(spare.Kind, spare.ItemId);
+                load += SpareMass(def, spare.Kind, spare.ItemId);
         float launchers = 0f;
         foreach (HardpointDef hp in def.Hardpoints.Where(hp => hp.Kind == HardpointKind.Weapon))
             if (state.AssignedWeapon(classId, hp) is uint id && _defs.GetWeapon(id) is { Kind: WeaponKind.Missile } rack)
+            {
                 launchers += rack.Signature;
+                load += RackMass(def, rack) - rack.Mass; // the rack costs payload, its missiles weigh
+            }
         foreach ((uint cargoId, _) in state.CargoFor(classId))
             launchers += _defs.DispenserForCargo(cargoId)?.Signature ?? 0f;
         return new Fit(parts, load * _defs.LoadMassScale, launchers);
     }
 
-    private float SpareMass(byte kind, uint itemId) =>
+    private static float RackMass(ShipClassDef def, WeaponDef rack) => rack.RoundMass * def.MagazineOf(rack);
+
+    private float SpareMass(ShipClassDef def, byte kind, uint itemId) =>
         kind switch
         {
             ItemKind.Cargo => _defs.GetCargoItem(itemId)?.Mass ?? 0f,
             ItemKind.Equipment => _defs.GetEquipment((ushort)itemId)?.Mass ?? 0f,
-            _ => _defs.GetWeapon(itemId)?.Mass ?? 0f,
+            _ => _defs.GetWeapon(itemId) is not { } w ? 0f
+            : w.Kind == WeaponKind.Missile ? RackMass(def, w)
+            : w.Mass,
         };
 
     // ---- the picked slot -----------------------------------------------------
@@ -668,7 +675,7 @@ public partial class ShipLoadout
         if (w is null)
             Show(where, "Empty", "Nothing is mounted here.", null, []);
         else
-            Show(where, w.Name, TraitsOf(w), PartPicture.OfWeapon(w), FiguresOf(w));
+            Show(where, w.Name, TraitsOf(w), PartPicture.OfWeapon(w), FiguresOf(def, w));
 
         foreach (WeaponDef fits in _defs.AllWeapons())
         {
@@ -679,7 +686,7 @@ public partial class ShipLoadout
                 continue;
             uint id = fits.WeaponId;
             string payload = turret ? "" : $", payload {fits.Mass:0}";
-            Offer(fits.Name, WeaponStatLine(fits) + payload, w?.WeaponId == id, () =>
+            Offer(fits.Name, WeaponStatLine(def, fits) + payload, w?.WeaponId == id, () =>
             {
                 if (turret)
                 {
@@ -754,14 +761,18 @@ public partial class ShipLoadout
                     {
                         ItemKind.Cargo => FiguresOf(_defs.GetCargoItem(packed.ItemId)!).Skip(1), // the payload
                         ItemKind.Equipment => FiguresOf(_defs.GetEquipment((ushort)packed.ItemId)!),
-                        _ => FiguresOf(_defs.GetWeapon(packed.ItemId)!),
+                        _ => FiguresOf(def, _defs.GetWeapon(packed.ItemId)!),
                     }
-                ).Append(("Weight", $"{SpareMass(packed.Kind, packed.ItemId):0.#}"))
+                ).Append(("Weight", $"{SpareMass(def, packed.Kind, packed.ItemId):0.#}"))
             );
 
         foreach (WeaponDef w in _defs.AllWeapons())
             if (def.Hardpoints.Any(hp => LoadoutState.Compatible(hp, w)) && ArsenalVisible(w, Team))
-                OfferSpare(w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun, w.WeaponId, WeaponStatLine(w));
+                OfferSpare(
+                    w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun,
+                    w.WeaponId,
+                    WeaponStatLine(def, w)
+                );
         foreach ((byte part, _, string kind) in EquipmentSlots)
         foreach (EquipmentDef e in _defs.AllowedEquipment(classId, part))
             if (_defs.EquipmentVisible(e, Team, _world.TeamState))
@@ -802,7 +813,7 @@ public partial class ShipLoadout
     {
         List<string> traits = [];
         if (w.Kind == WeaponKind.Missile)
-            traits.Add("Follows its target once it is locked.");
+            traits.Add(w.MaxLock > 0f ? "Aims ahead of its target once it is locked." : "Needs no lock.");
         if (w.Kind == WeaponKind.Beam)
             traits.Add("Hits at once, however fast the target moves.");
         if (w.IsHealing)
@@ -816,7 +827,7 @@ public partial class ShipLoadout
         return string.Join(" ", traits);
     }
 
-    private IEnumerable<(string Name, string Value)> FiguresOf(WeaponDef w)
+    private IEnumerable<(string Name, string Value)> FiguresOf(ShipClassDef def, WeaponDef w)
     {
         w = _defs.TeamGun(Team, w, _world.TeamState);
         // A shot that explodes does its blast on top of the hit itself.
@@ -824,11 +835,11 @@ public partial class ShipLoadout
         yield return (w.IsHealing ? "Repairs" : "Damage", $"{damage:0.#}");
         if (w.Kind == WeaponKind.Missile)
         {
-            yield return ("Locks in", $"{Seconds(w.LockTicks):0.#} s");
-            yield return ("Lock range", $"{w.LockRange:0} u");
-            if (w.MissileMaxSpeed > 0f)
-                yield return ("Speed", $"{w.MissileMaxSpeed:0} u/s");
-            yield return ("In the rack", $"{w.MagazineSize}");
+            if (w.MaxLock > 0f)
+                yield return ("Locks in", $"{w.LockTime:0.##} s");
+            yield return ("Range", $"{w.LockRange:0} u");
+            yield return ("Top speed", $"{w.ProjectileSpeed + w.MissileAccel * Seconds(w.ProjectileLifeTicks):0} u/s");
+            yield return ("In the rack", $"{def.MagazineOf(w)}");
         }
         else
         {
@@ -898,7 +909,7 @@ public partial class ShipLoadout
             yield break;
         if (w.Kind == WeaponKind.Mine)
         {
-            yield return ("Damage", $"{w.BlastPower:0.#} a second"); // to a ship at the reference speed
+            yield return ("Damage", $"up to {w.MineEndurance:0}"); // all a field has in it
             yield return ("Field", $"{w.MineCloudRadius:0} u");
         }
         if (w.Kind == WeaponKind.Chaff)
@@ -910,7 +921,7 @@ public partial class ShipLoadout
     }
 
     // The gist of a weapon in one line, for the list of what fits.
-    private string WeaponStatLine(WeaponDef w)
+    private string WeaponStatLine(ShipClassDef def, WeaponDef w)
     {
         w = _defs.TeamGun(Team, w, _world.TeamState);
         float rate = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
@@ -918,7 +929,7 @@ public partial class ShipLoadout
         string line = $"{(w.IsHealing ? "Repairs" : "Damage")} {damage:0.#}";
         return w.Kind switch
         {
-            WeaponKind.Missile => $"{line}, {w.MagazineSize} in the rack",
+            WeaponKind.Missile => $"{line}, {def.MagazineOf(w)} in the rack",
             WeaponKind.Beam => $"{line}, {rate:0.#} per s, range {w.BeamRange:0} u",
             _ => $"{line}, {rate:0.#} per s, {w.ProjectileSpeed:0} u/s",
         };

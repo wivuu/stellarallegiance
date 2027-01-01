@@ -37,7 +37,7 @@ public sealed partial class Simulation
     // apply still lands at the next boundary, so the timeline matches the async run tick-for-tick.
     public bool VisionSynchronous = false;
 
-    // Outer "eyeball" tier multiplier on a ship's vision-sphere radius (mesh streams but no radar).
+    // Outer "eyeball" tier multiplier on a ship's scanner range (mesh streams but no radar).
     private float _eyeballMult = 1.5f;
 
     // Signature-pipeline knobs (content world knobs, cached in InitVision like _eyeballMult):
@@ -241,7 +241,6 @@ public sealed partial class Simulation
 
     // Reused input-snapshot buffers (value copies; the worker reads these, refilled only after a join).
     private readonly List<ViewerSnap> _inViewers = new();
-    private readonly List<BaseSnap> _inBaseViewers = new(); // ALIVE bases only — vision contributors
     private readonly List<BaseTargetSnap> _inBaseTargets = new(); // ALL bases (+ captured health) — discovery/refresh targets
     private readonly List<TargetSnap> _inTargets = new();
     private readonly List<ProbeTargetSnap> _inProbeTargets = new(); // ALL live probes — enemy-visibility targets
@@ -261,33 +260,16 @@ public sealed partial class Simulation
     // Sim-thread cell-walk scratch for IsPointVisibleToTeam (also never _rayCells).
     private readonly HashSet<(int, int, int)> _pointCellBuf = new();
 
-    // Per-def cone-cos cache for IsPointVisibleToTeam: VisionConeAngleDeg only varies by ship class
-    // (a handful of defs), but that point-visibility test re-walks every same-sector ship as a viewer
-    // on EACH call (once per ghost / minefield / contact check), so without memoizing, the same def's
-    // transcendental gets recomputed on every such call for every ship of that class. Keyed by def
-    // reference: ShipDefs is built once at construction and never mutated, so identity is stable for
-    // the Simulation's lifetime.
-    private readonly Dictionary<ShipClassDef, float> _coneCosCache = new();
-
-    // A ship or base viewer, captured as pure values so the worker never touches live sim state.
+    // A ship, station or probe that sees, captured as pure values so the worker never touches live sim state.
     private struct ViewerSnap
     {
         public byte Team;
         public uint Sector;
         public Vec3 Pos;
-        public Vec3 Fwd;
-        public float ConeLength;
-        public float ConeCos; // cos(VisionConeAngleDeg): a target is in-cone when dot(fwd,dir) ≥ this
-        public float SphereRadius;
-        public float EyeballRadius; // SphereRadius × EyeballMult (ships only; 0 for bases)
-    }
-
-    private struct BaseSnap
-    {
-        public byte Team;
-        public uint Sector;
-        public Vec3 Pos;
-        public float SphereRadius;
+        public Vec3 Fwd; // Scanner.AllRound for stations and probes
+        public float Range; // scanner range after the team's ScanRange
+        public float Radius;
+        public bool HasEyes; // ships only: has the eyeball tier, Range x _eyeballMult
     }
 
     // A base as a DISCOVERY/HEALTH-REFRESH target (not a viewer): captured for EVERY base, alive or
@@ -302,6 +284,7 @@ public sealed partial class Simulation
         public float Health;
         public float Shield;
         public float Sig; // base radar signature (BaseDef.RadarSignature)
+        public float Radius;
     }
 
     private struct TargetSnap
@@ -327,6 +310,7 @@ public sealed partial class Simulation
         public uint Sector;
         public Vec3 Pos;
         public float Sig; // probe radar signature (WeaponDef.ProbeSignature)
+        public float Radius;
     }
 
     // An ARMED minefield as an ENEMY-VISIBILITY target — captured (armed fields only, so the arming
@@ -338,6 +322,7 @@ public sealed partial class Simulation
         public uint Sector;
         public Vec3 Pos;
         public float Sig; // mine radar signature (WeaponDef.MineSignature)
+        public float Radius;
     }
 
     // The worker's output: per-team recomputed sets + newly-discovered statics + base-health refresh.
@@ -455,7 +440,7 @@ public sealed partial class Simulation
     }
 
     // Clear all vision, drain/join any in-flight compute, and reseed each team's own bases as
-    // already-discovered (the garrison is known from tick 0; its vision sphere reveals surroundings on
+    // already-discovered (the garrison is known from tick 0; it reveals its surroundings on
     // the first applied result). Called at match (re)start and on return-to-lobby.
     private void ResetVision()
     {
@@ -627,7 +612,6 @@ public sealed partial class Simulation
     private void CaptureVisionInput(uint tick)
     {
         _inViewers.Clear();
-        _inBaseViewers.Clear();
         _inBaseTargets.Clear();
         _inTargets.Clear();
         _inProbeTargets.Clear();
@@ -643,7 +627,6 @@ public sealed partial class Simulation
             var def = VisionDefFor(s);
             Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
             float scan = TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
-            float sphere = def.VisionSphereRadius * scan;
             _inViewers.Add(
                 new ViewerSnap
                 {
@@ -651,10 +634,9 @@ public sealed partial class Simulation
                     Sector = s.SectorId,
                     Pos = s.State.Pos,
                     Fwd = fwd,
-                    ConeLength = def.VisionConeLength * scan,
-                    ConeCos = MathF.Cos(def.VisionConeAngleDeg * (MathF.PI / 180f)),
-                    SphereRadius = sphere,
-                    EyeballRadius = sphere * _eyeballMult,
+                    Range = def.ScannerRange * scan,
+                    Radius = World.ShipRadius,
+                    HasEyes = true,
                 }
             );
             // Effective per-tick signature — the composable pipeline (SignatureModel): the hull's plus
@@ -699,12 +681,11 @@ public sealed partial class Simulation
             );
         }
 
-        var bdef = BaseDef0();
-        float baseSphere = bdef?.VisionSphereRadius ?? 0f;
-        float baseSig = (bdef != null && bdef.RadarSignature > 0f) ? bdef.RadarSignature : 1f;
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
+            var bdef = BaseDefForType(b.BaseTypeId);
+            float radius = World.BaseRadiusOf(b.BaseTypeId);
             float health = World.BaseHealth[i];
             // Every base is a discovery/health-refresh TARGET (a destroyed base stays re-scoutable and
             // records health 0 — stale memory shows it destroyed); its captured health is what the
@@ -718,25 +699,27 @@ public sealed partial class Simulation
                     Pos = b.Pos,
                     Health = health,
                     Shield = World.BaseShield[i],
-                    Sig = TeamSignature(b.Team, baseSig),
+                    Sig = TeamSignature(b.Team, bdef is { RadarSignature: > 0f } ? bdef.RadarSignature : 1f),
+                    Radius = radius,
                 }
             );
             // Only an ALIVE base is a VIEWER — a destroyed base stops watching its surroundings.
             if (health > 0f)
-                _inBaseViewers.Add(
-                    new BaseSnap
+                _inViewers.Add(
+                    new ViewerSnap
                     {
                         Team = b.Team,
                         Sector = b.SectorId,
                         Pos = b.Pos,
-                        SphereRadius = baseSphere * TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
+                        Fwd = Scanner.AllRound,
+                        Range =
+                            (bdef?.ScannerRange ?? 0f) * TeamAttr(b.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
+                        Radius = radius,
                     }
                 );
         }
 
-        // Recon probes (WP5, Simulation.Probes.cs): each alive probe is just another unoccluded
-        // sphere viewer (ConeLength/EyeballRadius 0 — no cone, no eyeball tier for a probe), reusing
-        // this exact ViewerSnap path so the worker needs zero new code to classify against them.
+        // Recon probes (WP5, Simulation.Probes.cs): each alive probe is one more viewer.
         foreach (var p in _probes)
         {
             if (!WeaponDefs.TryGetValue(p.WeaponId, out var pw))
@@ -747,11 +730,9 @@ public sealed partial class Simulation
                     Team = p.Team,
                     Sector = p.SectorId,
                     Pos = p.Pos,
-                    Fwd = default,
-                    ConeLength = 0f,
-                    ConeCos = 1f,
-                    SphereRadius = pw.ProbeSightRadius * TeamAttr(p.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
-                    EyeballRadius = 0f,
+                    Fwd = Scanner.AllRound,
+                    Range = pw.ProbeSightRadius * TeamAttr(p.Team, Allegiance.Factions.Model.GameAttribute.ScanRange),
+                    Radius = pw.HitRadius,
                 }
             );
             // ...and a destructible probe is ALSO an enemy-visibility target: a non-owning team that
@@ -767,6 +748,7 @@ public sealed partial class Simulation
                     Sig = p.Exposed
                         ? ExposedProbeSignature
                         : TeamSignature(p.Team, pw.ProbeSignature > 0f ? pw.ProbeSignature : 1f),
+                    Radius = pw.HitRadius,
                 }
             );
         }
@@ -787,10 +769,8 @@ public sealed partial class Simulation
                     Team = f.Team,
                     Sector = f.SectorId,
                     Pos = f.Center,
-                    Sig = TeamSignature(
-                        f.Team,
-                        WeaponDefs.TryGetValue(f.WeaponId, out var mw) && mw.MineSignature > 0f ? mw.MineSignature : 1f
-                    ),
+                    Sig = MinefieldSignature(f),
+                    Radius = MinefieldRadius(f),
                 }
             );
         }
@@ -811,7 +791,7 @@ public sealed partial class Simulation
             {
                 if (tgt.Team == team)
                     continue;
-                ClassifyTarget(team, tgt.Sector, tgt.Pos, tgt.Sig, 0UL, out bool radar, out bool eyeball);
+                ClassifyTarget(team, tgt.Sector, tgt.Pos, tgt.Sig, World.ShipRadius, 0UL, out bool radar, out bool eyeball);
                 if (!radar && !eyeball)
                     continue;
                 var gi = new GhostContact
@@ -832,11 +812,11 @@ public sealed partial class Simulation
 
             // --- Static discovery + base-health refresh (radar tier only; sig 1.0 except bases) ---
             // Iterate the captured base-target snapshot (worker reads no live World state). A destroyed
-            // base is NOT a viewer (excluded from _inBaseViewers at capture) but IS still a re-scoutable
+            // base is NOT a viewer (left out of _inViewers at capture) but IS still a re-scoutable
             // target: re-scouting it records the captured health (0), so stale memory shows it destroyed.
             foreach (var bt in _inBaseTargets)
             {
-                ClassifyTarget(team, bt.Sector, bt.Pos, bt.Sig, 0UL, out bool baseRadar, out _);
+                ClassifyTarget(team, bt.Sector, bt.Pos, bt.Sig, bt.Radius, 0UL, out bool baseRadar, out _);
                 if (!baseRadar)
                     continue;
                 tr.BaseHealth.Add((bt.Id, bt.Health, bt.Shield));
@@ -848,18 +828,18 @@ public sealed partial class Simulation
             {
                 if (tv.DiscoveredAlephs.Contains(a.Id))
                     continue;
-                ClassifyTarget(team, a.SectorId, a.Pos, _alephSig, 0UL, out bool alephRadar, out _);
+                ClassifyTarget(team, a.SectorId, a.Pos, _alephSig, AlephShape.OuterRadius, 0UL, out bool alephRadar, out _);
                 if (alephRadar)
                     tr.NewAlephs.Add(a.Id);
             }
 
             // Enemy probes: radar-detected ones this team can see + shoot. Radar tier only (a probe
-            // has no cone/eyeball/ghost — it either shows or it doesn't). Signature is the probe's own.
+            // has no eyeball tier or ghost — it either shows or it doesn't). Signature is the probe's own.
             foreach (var pt in _inProbeTargets)
             {
                 if (pt.Team == team)
                     continue; // your own probes always stream (unconditional, hub side)
-                ClassifyTarget(team, pt.Sector, pt.Pos, pt.Sig, 0UL, out bool probeRadar, out _);
+                ClassifyTarget(team, pt.Sector, pt.Pos, pt.Sig, pt.Radius, 0UL, out bool probeRadar, out _);
                 if (probeRadar)
                     tr.VisibleEnemyProbes.Add(pt.Id);
             }
@@ -870,7 +850,7 @@ public sealed partial class Simulation
             {
                 if (mt.Team == team)
                     continue; // your own fields always stream (unconditional, hub side)
-                ClassifyTarget(team, mt.Sector, mt.Pos, mt.Sig, 0UL, out bool mineRadar, out _);
+                ClassifyTarget(team, mt.Sector, mt.Pos, mt.Sig, mt.Radius, 0UL, out bool mineRadar, out _);
                 if (mineRadar)
                     tr.VisibleEnemyMines.Add(mt.Id);
             }
@@ -955,19 +935,19 @@ public sealed partial class Simulation
         return t1 > t0 ? t1 - t0 : 0f;
     }
 
-    // Classify a point (a ship or static target) against team `viewer` volumes, scaled by the target's
-    // signature `sig`. `excludeRock` is skipped in the occlusion scan (a rock never occludes itself).
+    // Classify a point (a ship or static target, `radius` big) against what `team`'s viewers see (Scanner), scaled by
+    // the target's signature `sig`. `excludeRock` is skipped in the occlusion scan (a rock never occludes itself).
     // EVERY tier is rock-occluded: an asteroid between viewer and target hides it on radar AND visually
-    // (a ship can truly hide behind a rock). radar = any sphere / cone(LoS) / base-sphere hit with clear
-    // LoS; eyeball = a SHIP eyeball-sphere hit with clear LoS when radar is false (mesh streams, no radar
-    // lock; bases have no eyeball tier, cone has none). One LoS scan per viewer, shared by all its
-    // volumes since they share the viewer→target segment. Runs on the worker —
-    // reads only the value-copy snapshot + the immutable rock grid, with its own cell-walk buffer.
+    // (a ship can truly hide behind a rock). radar = within a viewer's reach with clear LoS; eyeball = within a
+    // SHIP's reach x _eyeballMult with clear LoS when radar is false (mesh streams, no radar lock). One LoS scan per
+    // viewer, shared by both tiers. Runs on the worker — reads only the value-copy snapshot + the immutable rock
+    // grid, with its own cell-walk buffer.
     private void ClassifyTarget(
         byte team,
         uint sector,
         Vec3 pos,
         float sig,
+        float radius,
         ulong excludeRock,
         out bool radar,
         out bool eyeball
@@ -979,72 +959,29 @@ public sealed partial class Simulation
         {
             if (v.Team != team || v.Sector != sector)
                 continue;
-            float d2 = (pos - v.Pos).LengthSquared();
-
-            // Un-attenuated tier radii. Dust only SHRINKS range, so a target beyond the largest of these
-            // can never be pulled into view — skip the dust scan for it entirely (cheap common case).
-            float srMax = v.SphereRadius * sig;
-            float erMax = v.EyeballRadius * sig;
-            float clMax = v.ConeLength * sig;
-            float rMax = MathF.Max(srMax, MathF.Max(erMax, clMax));
-            if (rMax <= 0f || d2 > rMax * rMax)
+            Vec3 offset = pos - v.Pos;
+            float radii = v.Radius + radius;
+            float eyes = v.HasEyes ? MathF.Max(1f, _eyeballMult) : 1f;
+            // Dust only SHRINKS range, so what is out of reach in clear air needs no dust scan (cheap common case).
+            if (!Scanner.Covers(offset, v.Fwd, Scanner.Reach(v.Range, sig, radii, eyes)))
                 continue;
 
-            // Dust between viewer and target contracts every tier by the same factor (1 when no dust).
+            // Dust between viewer and target contracts both tiers by the same factor (1 when no dust).
             float dust = DustVisionMult(sector, v.Pos, pos);
-
-            // Which volumes contain the target (cheap distance/angle tests first — no rock scan yet).
-            float sr = srMax * dust;
-            bool inSphere = sr > 0f && d2 <= sr * sr;
-
-            float er = erMax * dust;
-            bool inEyeball = er > 0f && d2 <= er * er;
-
-            bool inCone = false;
-            float cl = clMax * dust;
-            if (cl > 0f && d2 <= cl * cl)
-            {
-                float len = MathF.Sqrt(d2);
-                if (len > 1e-4f)
-                {
-                    float cosang = Dot(v.Fwd, pos - v.Pos) / len;
-                    inCone = cosang >= v.ConeCos;
-                }
-            }
-
-            if (!inSphere && !inEyeball && !inCone)
+            bool inRadar = Scanner.Covers(offset, v.Fwd, Scanner.Reach(v.Range, sig, radii, dust));
+            if (!inRadar && !Scanner.Covers(offset, v.Fwd, Scanner.Reach(v.Range, sig, radii, eyes * dust)))
                 continue;
 
-            // A rock on the line of sight casts a shadow over EVERY tier (radar AND eyeball) — one scan
-            // per viewer, shared by all volumes since they share the viewer→target segment.
+            // A rock on the line of sight casts a shadow over both tiers.
             if (SegmentBlockedByRock(sector, v.Pos, pos, excludeRock, _workerCellBuf))
                 continue;
 
-            if (inSphere || inCone)
+            if (inRadar)
             {
                 radar = true;
                 return; // radar implies streamed — nothing more to learn
             }
-            eyeball = true; // inEyeball only, LoS clear: mesh streams, no radar lock
-        }
-
-        // Base viewers: rock-occluded sphere, radar tier only (no eyeball, no cone).
-        foreach (var b in _inBaseViewers)
-        {
-            if (b.Team != team || b.Sector != sector)
-                continue;
-            float brMax = b.SphereRadius * sig;
-            if (brMax <= 0f)
-                continue;
-            float d2b = (pos - b.Pos).LengthSquared();
-            if (d2b > brMax * brMax)
-                continue; // outside even the un-attenuated sphere
-            float br = brMax * DustVisionMult(sector, b.Pos, pos);
-            if (d2b <= br * br && !SegmentBlockedByRock(sector, b.Pos, pos, excludeRock, _workerCellBuf))
-            {
-                radar = true;
-                return;
-            }
+            eyeball = true; // LoS clear: mesh streams, no radar lock
         }
     }
 
@@ -1076,7 +1013,7 @@ public sealed partial class Simulation
                 {
                     if (tv.DiscoveredRocks.Contains(r.Id) || tr.NewRocks.Contains(r.Id))
                         continue;
-                    ClassifyTarget(team, r.SectorId, r.Pos, _rockSig, r.Id, out bool radar, out _);
+                    ClassifyTarget(team, r.SectorId, r.Pos, _rockSig, r.Radius, r.Id, out bool radar, out _);
                     if (radar)
                         tr.NewRocks.Add(r.Id);
                 }
@@ -1087,14 +1024,7 @@ public sealed partial class Simulation
         {
             if (v.Team != team)
                 continue;
-            float range = MathF.Max(v.SphereRadius, v.ConeLength);
-            ScanVolume(v.Sector, v.Pos, range);
-        }
-        foreach (var b in _inBaseViewers)
-        {
-            if (b.Team != team)
-                continue;
-            ScanVolume(b.Sector, b.Pos, b.SphereRadius);
+            ScanVolume(v.Sector, v.Pos, v.Range);
         }
     }
 
@@ -1360,8 +1290,8 @@ public sealed partial class Simulation
 
     // True if `team` can currently SEE enemy ship `shipId` — by the lagged streamed sets OR, to close
     // the one-interval lag between those sets and live viewer poses, by a LIVE test of the ship's actual
-    // position against this team's viewers including the eyeball tier (radar sphere × _eyeballMult) and
-    // the radar/cone/probe/base volumes (IsPointVisibleToTeam). Used only to guard ghost invalidation:
+    // position against this team's viewers including the eyeball tier (scanner range × _eyeballMult) and
+    // every viewer's radar (IsPointVisibleToTeam). Used only to guard ghost invalidation:
     // a ship we still see must never have its ghost scouted "empty" out from under the eyeball soft-track.
     private bool TeamStillSeesShipLive(byte team, TeamVision tv, ulong shipId)
     {
@@ -1369,32 +1299,45 @@ public sealed partial class Simulation
             return true;
         if (!_ships.TryGetValue(shipId, out var s) || !s.Alive)
             return false;
-        // Radar / cone / probe / base coverage of the ship's live position.
+        // Radar coverage of the ship's live position.
         if (IsPointVisibleToTeam(team, s.SectorId, s.State.Pos))
             return true;
-        // Eyeball tier: the live ship inside any team SHIP-viewer's eyeball sphere (bases/probes have none), at the
+        // Eyeball tier: the live ship within any team SHIP-viewer's eyeball tier (bases/probes have none), at the
         // signature the last sweep gave it.
         float sig = s.RadarSignature > 0f ? s.RadarSignature : 1f;
         foreach (var vw in _order)
         {
             if (!vw.Alive || vw.Team != team || vw.SectorId != s.SectorId)
                 continue;
-            float er =
-                VisionDefFor(vw).VisionSphereRadius
-                * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange)
-                * _eyeballMult
-                * sig
-                * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
-            if (er > 0f && (s.State.Pos - vw.State.Pos).LengthSquared() <= er * er)
+            float reach = Scanner.Reach(
+                VisionDefFor(vw).ScannerRange * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange),
+                sig,
+                2f * World.ShipRadius,
+                _eyeballMult * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos)
+            );
+            if (Scanner.Covers(s.State.Pos - vw.State.Pos, vw.State.Rot.Rotate(new Vec3(0f, 0f, 1f)), reach))
                 return true;
         }
         return false;
     }
 
     // ---- Public point-visibility test (sim thread; sig 1.0) --------------------------------------
-    // Used now for ghost invalidation and later (WP3) for chaff/minefield gating. Reads live sim state
+    // Used for ghost invalidation and to gate what the streams send. Reads live sim state
     // so it must be called on the sim thread; uses its OWN cell-walk buffer (never the bolt scratch).
-    public bool IsPointVisibleToTeam(byte team, uint sector, Vec3 pos)
+    public bool IsPointVisibleToTeam(byte team, uint sector, Vec3 pos) => SeesNow(team, sector, pos, 1f, 0f);
+
+    // Whether `team` sees this minefield right now, without waiting for the next sweep: a field is hard to see, so
+    // the warning is short as it is.
+    public bool IsMinefieldVisibleToTeam(byte team, MineFieldSim f) =>
+        SeesNow(team, f.SectorId, f.Center, MinefieldSignature(f), MinefieldRadius(f));
+
+    // As in Allegiance, the size of the whole field counts toward how far away it is seen.
+    private float MinefieldRadius(MineFieldSim f) => WeaponDefs.TryGetValue(f.WeaponId, out var w) ? w.MineCloudRadius : 0f;
+
+    private float MinefieldSignature(MineFieldSim f) =>
+        TeamSignature(f.Team, WeaponDefs.TryGetValue(f.WeaponId, out var w) && w.MineSignature > 0f ? w.MineSignature : 1f);
+
+    private bool SeesNow(byte team, uint sector, Vec3 pos, float sig, float targetRadius)
     {
         if (!FogEnabled)
             return true; // fog off → everything is visible
@@ -1404,78 +1347,52 @@ public sealed partial class Simulation
         {
             if (!s.Alive || s.Team != team || s.SectorId != sector)
                 continue;
-            var def = VisionDefFor(s);
-            float d2 = (pos - s.State.Pos).LengthSquared();
-
-            // Dust between this viewer and the point contracts its sphere + cone (1 when no dust).
-            float dust = DustVisionMult(sector, s.State.Pos, pos);
-
-            float sr = def.VisionSphereRadius * scan * dust;
-            if (sr > 0f && d2 <= sr * sr && !SegmentBlockedByRock(sector, s.State.Pos, pos, 0UL, _pointCellBuf))
+            Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
+            if (Sees(s.State.Pos, fwd, VisionDefFor(s).ScannerRange, World.ShipRadius))
                 return true;
-
-            float cl = def.VisionConeLength * scan * dust;
-            if (cl > 0f && d2 <= cl * cl)
-            {
-                float len = MathF.Sqrt(d2);
-                if (len > 1e-4f)
-                {
-                    Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-                    Vec3 dir = pos - s.State.Pos;
-                    float cosang = Dot(fwd, dir) / len;
-                    float coneCos = ConeCosFor(def);
-                    if (cosang >= coneCos && !SegmentBlockedByRock(sector, s.State.Pos, pos, 0UL, _pointCellBuf))
-                        return true;
-                }
-            }
         }
 
-        // Recon probes: rock-occluded sphere viewers of their owner team (sig 1.0), matching
-        // CaptureVisionInput's probe treatment — a point covered by a team's probe is visible to it (F6).
+        // Recon probes (sig 1.0), as in CaptureVisionInput — a point covered by a team's probe is visible to it (F6).
         foreach (var p in _probes)
-        {
-            if (p.Team != team || p.SectorId != sector)
-                continue;
-            if (!WeaponDefs.TryGetValue(p.WeaponId, out var pw))
-                continue;
-            float pr = pw.ProbeSightRadius * scan * DustVisionMult(sector, p.Pos, pos);
             if (
-                pr > 0f
-                && (pos - p.Pos).LengthSquared() <= pr * pr
-                && !SegmentBlockedByRock(sector, p.Pos, pos, 0UL, _pointCellBuf)
+                p.Team == team
+                && p.SectorId == sector
+                && WeaponDefs.TryGetValue(p.WeaponId, out var pw)
+                && Sees(p.Pos, Scanner.AllRound, pw.ProbeSightRadius, pw.HitRadius)
             )
                 return true;
-        }
 
-        var bdef = BaseDef0();
-        float baseR = (bdef?.VisionSphereRadius ?? 0f) * scan;
-        if (baseR > 0f)
-            for (int i = 0; i < World.Bases.Count; i++)
-            {
-                if (World.BaseHealth[i] <= 0f)
-                    continue;
-                var b = World.Bases[i];
-                if (b.Team != team || b.SectorId != sector)
-                    continue;
-                float br = baseR * DustVisionMult(sector, b.Pos, pos);
-                if (
-                    (pos - b.Pos).LengthSquared() <= br * br
-                    && !SegmentBlockedByRock(sector, b.Pos, pos, 0UL, _pointCellBuf)
-                )
-                    return true;
-            }
+        for (int i = 0; i < World.Bases.Count; i++)
+        {
+            var b = World.Bases[i];
+            if (b.Team != team || b.SectorId != sector || World.BaseHealth[i] <= 0f)
+                continue;
+            float range = BaseDefForType(b.BaseTypeId)?.ScannerRange ?? 0f;
+            if (Sees(b.Pos, Scanner.AllRound, range, World.BaseRadiusOf(b.BaseTypeId)))
+                return true;
+        }
         return false;
+
+        bool Sees(Vec3 from, Vec3 fwd, float range, float radius)
+        {
+            // Clear air first: dust only shrinks the range.
+            if (!Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, sig, radius + targetRadius)))
+                return false;
+            float dust = DustVisionMult(sector, from, pos);
+            return Scanner.Covers(pos - from, fwd, Scanner.Reach(range * scan, sig, radius + targetRadius, dust))
+                && !SegmentBlockedByRock(sector, from, pos, 0UL, _pointCellBuf);
+        }
     }
 
     // ---- Warp discovery (F8; sim thread, called from TryWarp) ------------------------------------
-    // A ship that just warped into `sector` at `pos` runs an IMMEDIATE, sphere-only, single-viewer
+    // A ship that just warped into `sector` at `pos` runs an IMMEDIATE, single-viewer
     // rock discovery around its arrival point, so the gate-exit surroundings reveal THIS tick instead
-    // of up to 500 ms later at the next vision boundary. Cheap: sphere-only (no cone/occlusion), one
+    // of up to 500 ms later at the next vision boundary. Cheap: no occlusion, one
     // viewer, over the per-sector rock grid. Newly-found rocks are appended to the reveal LOG right now
     // (under DiscoverLock, for immediate streaming) and staged in _warpRevealPending; their
     // DiscoveredRocks insert is deferred to the next boundary (MergeWarpDiscoveries) because the vision
     // worker reads DiscoveredRocks lock-free and must never see a concurrent write from the sim thread.
-    // Residual (intended fog gameplay): rocks OUTSIDE this arrival sphere stay unscouted, so a ship can
+    // Residual (intended fog gameplay): rocks OUT OF REACH on arrival stay unscouted, so a ship can
     // still fly blind into a distant rock right after a warp — see the Welcome collision-parity note.
     private void WarpDiscoverRocks(ShipSim s)
     {
@@ -1483,8 +1400,7 @@ public sealed partial class Simulation
             return;
         if (!_teamVisions.TryGetValue(s.Team, out var tv))
             return;
-        float range =
-            VisionDefFor(s).VisionSphereRadius * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
+        float range = VisionDefFor(s).ScannerRange * TeamAttr(s.Team, Allegiance.Factions.Model.GameAttribute.ScanRange);
         if (range <= 0f)
             return;
         var grid = World.RockGrid(s.SectorId);
@@ -1501,7 +1417,7 @@ public sealed partial class Simulation
             y1 = World.CellOf(center.Y + range);
         int z0 = World.CellOf(center.Z - range),
             z1 = World.CellOf(center.Z + range);
-        float r2 = range * range;
+        Vec3 fwd = s.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
         // Append under DiscoverLock so a concurrent off-thread BuildWelcome (a join) sees a consistent
         // discovered-set / reveal-log-length pair (its cursor seed). The lock is uncontended in steady state.
         lock (tv.DiscoverLock)
@@ -1516,8 +1432,8 @@ public sealed partial class Simulation
                 {
                     if (tv.DiscoveredRocks.Contains(rk.Id))
                         continue; // already known (persisted)
-                    if ((rk.Pos - center).LengthSquared() > r2)
-                        continue; // sphere-only
+                    if (!Scanner.Covers(rk.Pos - center, fwd, range))
+                        continue;
                     // Dedupe against rocks already staged this interval (a second nearby warp):
                     // a rock in the reveal log but NOT yet in DiscoveredRocks is exactly `pending`
                     // (the apply appends to the log and DiscoveredRocks atomically), so this O(1)
@@ -1628,18 +1544,6 @@ public sealed partial class Simulation
 
     // The class def whose vision fields a ship reads (pods fly the Pod def) — the hull def.
     private ShipClassDef VisionDefFor(ShipSim s) => HullDefFor(s);
-
-    // cos(VisionConeAngleDeg) for `def`, memoized in _coneCosCache so IsPointVisibleToTeam's
-    // per-viewer loop pays the transcendental once per distinct def instead of once per call.
-    private float ConeCosFor(ShipClassDef def)
-    {
-        if (!_coneCosCache.TryGetValue(def, out var cos))
-            _coneCosCache[def] = cos = MathF.Cos(def.VisionConeAngleDeg * (MathF.PI / 180f));
-        return cos;
-    }
-
-    // The single base type's def (all bases are type 0 today), or null if content authored none.
-    private BaseDef? BaseDef0() => Content.Bases.Count > 0 ? Content.Bases[0] : null;
 
     private static (float yaw, float pitch) YawPitch(Vec3 fwd)
     {

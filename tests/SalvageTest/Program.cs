@@ -109,7 +109,7 @@ Simulation BootSim(
     int? hold = null
 )
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     foreach (var t in techs ?? Array.Empty<string>())
         content.Start.BaseTechs.Add(t);
     if (hold is int h)
@@ -131,7 +131,7 @@ Simulation BootSim(
 // scenario needs an actual baked hull, which the bare 2-home test world's procedural bases lack.
 (Simulation sim, World world) BootMappedSim(ulong seed, Action<WorldSalvageTuning>? tune = null)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     MapLoader.ApplyTo(MapLoader.Resolve(MapLoader.LoadAvailable(mapsDir, null), "Kestrel Cross"), content.World);
     content.World.Salvage.DropChance = 1f;
     tune?.Invoke(content.World.Salvage);
@@ -1206,7 +1206,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     // A sim wired the way the real server drives it, with salvage forced on so a kill is a full dump.
     Simulation BootHubSim(ulong seed, bool fog)
     {
-        var content = ContentLoader.Load(stockPath, worldPath);
+        var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
         content.World.Salvage.DropChance = 1f;
         var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
         return new Simulation(world, content, rngSeed: 1)

@@ -9,6 +9,7 @@ using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
+using TestKit;
 
 int failures = 0;
 void Check(bool cond, string pass, string fail)
@@ -40,7 +41,7 @@ const uint AmmoCargo = 6;
 
 Simulation BootSim(float mountSeconds = 5f)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("tactical-1");
     content.World.Mechanics.MountSeconds = mountSeconds;
@@ -538,7 +539,7 @@ string Show(Simulation.ShipSim s) =>
 
     // What the team hasn't researched stays home.
     {
-        var content = ContentLoader.Load(stockPath, worldPath);
+        var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
         var poor = new Simulation(
             new World(1, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships),
             content,

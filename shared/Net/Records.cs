@@ -165,7 +165,7 @@ public partial struct ShipRecord
     }
 }
 
-// One in-flight guided missile (35 bytes).
+// One in-flight guided missile (41 bytes).
 [WireRecord]
 public partial struct MissileRecord
 {
@@ -179,6 +179,9 @@ public partial struct MissileRecord
 
     [Wire(WireEnc.Half)]
     public Vec3 Vel;
+
+    [Wire(WireEnc.Half)]
+    public Vec3 Nose; // where it points and its engine pushes: not where it is going while it turns or drifts
 
     public ulong TargetShipId; // the ship it is homing on (0 = coasting)
 }
@@ -202,7 +205,7 @@ public partial struct MinefieldRecord
     public ulong AliveMask;
 }
 
-// One deployed recon probe (30 bytes). Full-precision position: probes are stationary and rare.
+// One deployed recon probe (32 bytes). Full-precision position: probes are stationary and rare.
 [WireRecord]
 public partial struct ProbeRecord
 {
@@ -211,8 +214,8 @@ public partial struct ProbeRecord
     public uint WeaponId;
     public ushort Sector;
     public Vec3 Pos;
-    public ushort TicksLeft;
-    public byte RipcordCharge; // ripcord energy left, in whole percent (100 = full, or a probe that needs none)
+    public uint TicksLeft; // an EWS Probe's hour doesn't fit 16 bits
+    public byte RipcordCharge; // ripcord energy left, in whole percent (100 = full, or a probe that needs none; 0 while it warms up)
 }
 
 // One shot of an armed probe (37 bytes).

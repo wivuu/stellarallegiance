@@ -35,7 +35,11 @@ public record Hull : Buildable
     /// <summary>Fraction of forward thrust available when reversing (1.0 = full thrust).</summary>
     public double ReverseThrustMultiplier { get; set; } = 1.0;
 
-    /// <summary>Legacy Core sensor-range stat; fog-of-war instead uses the vision-cone/vision-sphere fields below.</summary>
+    /// <summary>
+    /// How far this hull sees on radar, in world units: that far ahead and to the sides, a quarter as far straight
+    /// behind. Asteroids hide what is behind them, and the range is multiplied by the target's
+    /// <see cref="RadarSignature"/>.
+    /// </summary>
     public double ScannerRange { get; set; }
 
     /// <summary>
@@ -45,7 +49,7 @@ public record Hull : Buildable
     /// </summary>
     public double MaxFuel { get; set; }
 
-    /// <summary>Legacy Core electronic-countermeasures stat (not currently used by the runtime).</summary>
+    /// <summary>What the time a missile needs to lock onto this hull is multiplied by. 0/omitted = 1. Projected onto <c>ShipClassDef.Ecm</c>.</summary>
     public double Ecm { get; set; }
 
     /// <summary>Legacy Core hull length stat; model-length below sizes the runtime GLB instead.</summary>
@@ -206,11 +210,18 @@ public record Hull : Buildable
     public int OrderTimeSeconds { get; set; }
 
     /// <summary>
-    /// Mass of missiles this hull's racks have room for (IGC <c>capacityMagazine</c>): a rack launches with as many
-    /// rounds as fit, up to its own <c>amount</c>. 0/omitted = no limit. Projected onto
+    /// The room in this hull's missile rack (IGC <c>capacityMagazine</c>): it holds this ÷ the missile's <c>size</c>
+    /// rounds, and at least one. 0/omitted = every rack holds its own <c>amount</c>. Projected onto
     /// <c>ShipClassDef.MagazineCapacity</c>.
     /// </summary>
     public double MagazineCapacity { get; set; }
+
+    /// <summary>
+    /// How many full racks of its default missile the hull launches with in its hold, one a <c>cargo-capacity</c> slot, when
+    /// the pilot hasn't packed it. They weigh, but cost no payload. 0/omitted = none. Projected onto
+    /// <c>ShipClassDef.SpareRacks</c>.
+    /// </summary>
+    public int SpareRacks { get; set; }
 
     /// <summary>Drift (turn-rate slop) knobs the game's flight model needs; no clean Core source.</summary>
     public double DriftYawDeg { get; set; }
@@ -224,22 +235,6 @@ public record Hull : Buildable
     /// fuel-consumption of every afterburner the hull allows — else the gauge never net-drains.
     /// </summary>
     public double AbFuelRecharge { get; set; }
-
-    /// <summary>
-    /// Long-range directional sensor cone: <see cref="VisionConeLength"/> is its max range (u),
-    /// <see cref="VisionConeAngleDeg"/> its half-angle (degrees); asteroids occlude it. Paired with
-    /// an omnidirectional <see cref="VisionSphereRadius"/> proximity sensor (unoccluded, shorter
-    /// range). <see cref="RadarSignature"/> is a detection-range multiplier applied to every
-    /// viewer's range against THIS hull (0/omitted -&gt; 1.0 at projection; &lt;1 stealthier, &gt;1
-    /// easier to spot). All omit-when-default; projected onto the ShipClassDef vision fields.
-    /// </summary>
-    public double VisionConeLength { get; set; }
-
-    /// <summary>Half-angle of the forward vision cone, in degrees.</summary>
-    public double VisionConeAngleDeg { get; set; }
-
-    /// <summary>Radius of the unoccluded omnidirectional proximity sensor, in world units.</summary>
-    public double VisionSphereRadius { get; set; }
 
     /// <summary>Detection-range multiplier applied to every viewer's range against this hull (omitted/0 resolves to 1.0; below 1 is stealthier, above 1 easier to spot).</summary>
     public double RadarSignature { get; set; }

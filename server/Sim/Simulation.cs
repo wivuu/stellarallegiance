@@ -161,7 +161,8 @@ public sealed partial class Simulation
             dmg,
             by?.VsShield(s.ShieldPart) ?? 1f,
             by?.Against(HullDefFor(s).DefenseType) ?? 1f,
-            ref shield
+            ref shield,
+            ShieldDownAt(s)
         );
         if (shield != before)
         {
@@ -267,6 +268,7 @@ public sealed partial class Simulation
         // shield. Set full at spawn (players); recharged in the Step sweep.
         public float Shield;
         public uint ShieldDamageTick;
+        public uint PodEndTick; // an escape pod's life support runs out on this tick; 0 = never
 
         // Additive radar-signature bias (SignatureModel.Bias) — the per-ship ability seam. Seeded at spawn by
         // ApplyEquipment with the hull's projected SignatureBias; 0 = neutral. The parts add theirs live.
@@ -462,8 +464,8 @@ public sealed partial class Simulation
         public byte MissileAmmo; // rounds left in the rack (init = mount MagazineSize at spawn)
         public uint LastMissileTick; // last tick a missile launched (fire-cadence gate)
         public ulong LockTargetId; // the ship this ship is trying to lock (from input)
-        public uint LockProgress; // consecutive ticks the target held a valid lock (vs LockTicks)
-        public bool Locked; // LockProgress reached LockTicks — a missile may launch
+        public float Lock; // how far the lock has got, 0..1: how well a missile fired now would lead its target
+        public bool Locked => Lock >= 1f;
         public byte LockState; // wire byte: bit7 = Locked, bits0-6 = progress 0..100 (computed in UpdateLock)
 
         // ---- Chaff / mine dispenser state (0 on hulls carrying no matching cargo) ----
@@ -536,7 +538,7 @@ public sealed partial class Simulation
     public const int InputRingSize = 96;
 
     // An in-flight guided missile. A separate entity from ShipSim (own list, no flight-model
-    // integration): turn-rate-limited pure pursuit in StepMissiles, direct-Power damage on impact.
+    // integration): flown by MissileGuidance in StepMissiles, direct-Power damage on impact.
     // Ids come from the shared _nextShipId counter (unique across ships + missiles).
     public sealed class MissileSim
     {
@@ -552,14 +554,17 @@ public sealed partial class Simulation
         public uint SectorId;
         public Vec3 Pos;
         public Vec3 Vel;
-        public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → coast)
+        public Vec3 Nose; // where it points and its engine pushes; Vel is where it is going
+        public float Lead; // the lock it was fired with, 0..1 (MissileGuidance.Fly)
+        public float TImpact; // seconds to its target, by the last step's reckoning
+        public float CoastLeft; // seconds before it steers and its engine lights
+        public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → flies on straight)
         public uint ExpireAtTick; // launch tick + ProjectileLifeTicks
 
         public float Health; // damage it still takes before it blows up (WeaponDef.HitPoints; 0 = can't be shot)
         public bool Gone; // blew up earlier this step; StepMissiles takes it off the list at its end
 
-        // Chaff substitution latch (D5): once a chaff puff wins the decoy roll, the seeker breaks its
-        // ship lock (TargetShipId=0) and homes on this puff instead. 0 = not decoyed. Track A fills.
+        // The puff that drew it off the ship it was after (TargetShipId is then 0). 0 = not decoyed.
         public ulong DecoyChaffId;
     }
 
@@ -1259,6 +1264,26 @@ public sealed partial class Simulation
             }
     }
 
+    private const float PodWarningSeconds = 60f;
+
+    // An escape pod nobody has picked up in time is lost with its pilot, who hears of it a minute ahead.
+    private void StepLifeSupport(ShipSim pod, uint tick)
+    {
+        if (tick >= pod.PodEndTick)
+        {
+            pod.Health = 0f; // the death pass does the rest
+            Notify("Your escape pod's life support ran out.");
+        }
+        else if (pod.PodEndTick - tick == SecondsToTicks(PodWarningSeconds))
+            Notify($"Your escape pod has {PodWarningSeconds:0} seconds of life support left.");
+
+        void Notify(string text)
+        {
+            if (pod.OwnerClientId >= 0)
+                Events.PilotNotices.Add((pod.OwnerClientId, text));
+        }
+    }
+
     // Per-ship boundary erosion, asteroid/base-sphere/deployable collisions, and enemy-bounce /
     // own-base dock-face-or-solid-shell resolution — the Pass-C-adjacent structural pass in Step().
     // Structural changes (pod ejection, despawn, dock) are deferred via _toRemove/_toAdd so the
@@ -1272,6 +1297,9 @@ public sealed partial class Simulation
                 MathF.Min(_combat.BoundaryBaseDps + over * _combat.BoundaryRampDps, _combat.BoundaryMaxDps) * dt,
                 tick
             );
+
+        if (s.PodEndTick != 0)
+            StepLifeSupport(s, tick);
 
         ResolveAsteroidCollisions(s);
         ResolveBuildSphereCollisions(s); // solid, growing base-construction shells
@@ -1845,6 +1873,8 @@ public sealed partial class Simulation
 
         if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
             s.MissileAmmo = MagazineOf(s, mw);
+        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
+            s.Hold = DefaultSpares(s);
         // D7: remember what the team paid for this hull (TryReserveSpawn just deducted it) so a
         // voluntary dock can refund it. PIGs/pods never go through here, so they keep PaidCost 0.
         s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
@@ -3222,6 +3252,7 @@ public sealed partial class Simulation
             IsPig = dead.IsPig,
             Alive = true,
             LastInputTick = tick,
+            PodEndTick = _mech.PodLifetimeSeconds > 0f ? tick + SecondsToTicks(_mech.PodLifetimeSeconds) : 0,
             State = new ShipState
             {
                 Pos = dead.State.Pos,

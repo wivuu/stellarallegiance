@@ -43,7 +43,7 @@ stations:
     defense-type-armor: station
     defense-type-shield: station-shield
     # Fog-of-war vision: an unoccluded sphere the garrison contributes to its team from tick 0.
-    vision-sphere-radius: 3600
+    scanner-range: 3600
     radar-signature: 2.5   # a base is seen from far away
     abilities: [start, restart, land, repair, capture, flag]
     research-slots: 1      # concurrent research orders this base can run (0 => 1 at projection)
@@ -69,7 +69,7 @@ stations:
     shield-regen: 15
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 4500
+    scanner-range: 4500
     radar-signature: 2.5
     abilities: [start, restart, land, repair, capture, flag]
     research-slots: 1
@@ -94,8 +94,8 @@ stations:
     shield-regen: 10
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 2400
-    radar-signature: 1.8
+    scanner-range: 2400
+    radar-signature: 1
     price: 5000
     align-time-seconds: 5     # constructor dwell at the standoff shell before creeping into the rock
     build-time-seconds: 45    # how long the build sphere runs once the drone is embedded
@@ -123,8 +123,8 @@ stations:
     shield-regen: 6.6
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 2400
-    radar-signature: 2.0
+    scanner-range: 2400
+    radar-signature: 2.5
     price: 10000
     income: 0
     align-time-seconds: 5
@@ -153,8 +153,8 @@ stations:
     shield-regen: 10
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 3000
-    radar-signature: 2.0
+    scanner-range: 3000
+    radar-signature: 2.5
     research-slots: 2
     abilities: [restart, land, repair, capture, flag]
     required-techs: [supremacy-adv]
@@ -175,8 +175,8 @@ stations:
     shield-regen: 6.6
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 2400
-    radar-signature: 2.0
+    scanner-range: 2400
+    radar-signature: 2.5
     price: 10000
     income: 0
     align-time-seconds: 5
@@ -205,8 +205,8 @@ stations:
     shield-regen: 10
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 3000
-    radar-signature: 2.0
+    scanner-range: 3000
+    radar-signature: 2.5
     research-slots: 1
     abilities: [restart, land, repair, capture, flag]
     required-techs: [shipyard-dry]
@@ -229,8 +229,8 @@ stations:
     shield-regen: 3.3
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 1800
-    radar-signature: 1.8
+    scanner-range: 2400
+    radar-signature: 0.5
     price: 3000
     align-time-seconds: 5
     build-time-seconds: 60
@@ -254,8 +254,8 @@ stations:
     shield-regen: 6.6
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 2400
-    radar-signature: 2.0
+    scanner-range: 2400
+    radar-signature: 2.5
     price: 10000
     income: 0
     align-time-seconds: 5
@@ -281,8 +281,8 @@ stations:
     shield-regen: 10
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 3000
-    radar-signature: 2.0
+    scanner-range: 3000
+    radar-signature: 2.5
     research-slots: 2
     abilities: [restart, land, repair, capture, flag]
     required-techs: [expansion-adv]
@@ -302,8 +302,8 @@ stations:
     shield-regen: 6.6
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 2400
-    radar-signature: 2.0
+    scanner-range: 2400
+    radar-signature: 2.5
     price: 10000
     income: 0
     align-time-seconds: 5
@@ -327,8 +327,8 @@ stations:
     shield-regen: 10
     defense-type-armor: station
     defense-type-shield: station-shield
-    vision-sphere-radius: 3000
-    radar-signature: 2.0
+    scanner-range: 3000
+    radar-signature: 2.5
     research-slots: 2
     abilities: [restart, land, repair, capture, flag]
     required-techs: [tactical-adv]

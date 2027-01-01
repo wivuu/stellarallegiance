@@ -152,13 +152,15 @@ The jump (**Ctrl+R**, in the Stellar layout **R**, or right-click a sector on th
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier, or a friendly receiver ship. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
-(a base 1, a probe 1.5 unless it authors its own, a ship `ship-multiplier`, 1) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
+(1 for a base, probe or ship unless it authors its own) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
+- **Warm-up:** a ripcord probe takes nobody for its first `ripcord-time` seconds (30; the second tier 15), half of the
+  minute it lasts, so its side has to hold it (`WeaponDef.ProbeArmTicks`).
 - **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
   for bigger ships (scout 25 … devastator 100), and it refills by `ripcord-recharge` a second. A probe without enough is
   passed over, or refused with the wait. A running countdown reserves its share, so a later ship can't take it. Bases need none.
-  `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker;
+  `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker (0 while it warms up);
   `ProbeView` dims the lens of `ripcord-probe.glb` (its `Charge` material) with it.
 - **Ships as receivers:** a hull with `is-ripcord-target` (the Assault Ship) takes every ship that can ripcord; one with
   `is-light-ripcord-target` (the [[Carrier]]s) only hulls with `can-light-ripcord`: scouts, fighters and stealth ships
@@ -348,16 +350,21 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 ## Weapons & Combat
 
 ### Missile
-Guided projectile with seekers, can lock targets, detonate via proximity or time-out. Enemy fire can shoot one
-down: it has `hit-points` (Allegiance's: 1 for the Quickfire to 40 for the Anti-Base), a `hit-radius` and a `defense-type`, and one that
-runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
+Guided projectile that flies as in Allegiance (`MissileGuidance`). Its nose and its momentum are separate: it coasts for
+`ready-time`, then turns its nose toward its target and pushes that way for the rest of its life, with no top speed. So it has to
+burn off the sideways speed its ship gave it, and can drift wide or fly past. It goes for its pilot's target with or without a
+[[Target Lock]]; the lock decides how well it leads one that moves. It hurts only what it hits: no splash. Enemy fire can shoot one
+down: it has `hit-points` (Allegiance's ×12/35, like all weapon damage), a `hit-radius` and a `defense-type`, and one that
+runs out of them goes off where it is. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
-`dispersion` (Killer Swarm 5, Torpedo 2). `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
+`dispersion` (Killer Swarm 5, Torpedo 2). How many a full rack holds goes by the ship: its `magazine-capacity` ÷ the
+missile's `size` (`ShipClassDef.MagazineOf`, both raw ac_20), at least one. A Scout holds 2 Seekers, a Gunship 8. `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
   - `server/Sim/Simulation.Missiles.cs` — `LaunchMissile` (salvo), `DamageMissile`, `Detonate`, `ApplyBlast`; `tests/MissileTest`
-  - `client/scripts/MissileView.cs` — client-side missile rendering; `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
+  - `server/Sim/MissileGuidance.cs` — the steering, held to flights recorded from the original's own code by `tests/MissileTest` §0
+  - `client/scripts/MissileView.cs` — client-side missile rendering (it points along its nose, not its path); `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
   - `server/Net/Protocol.cs` — MsgMissiles message separate from ship snapshots
 - **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]], [[Damage Table]]
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
@@ -383,35 +390,38 @@ label of each mouth that will blow up counts down.
   the limit is a rack of one. Chaff can't draw it away.
 
 ### Seeker
-Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
+The MRM Seeker line, and loosely what any missile is after: `ResolveSeekerTarget` (the ship) or `DecoyOf` (the puff that
+drew it off).
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — seeker behavior/accuracy
-  - `server/Sim/Simulation.cs` — ResolveSeekerTarget logic (chaff substitution seam)
+  - `server/Sim/Simulation.Missiles.cs` — `TryMissileTarget` at launch, `ResolveSeekerTarget` in flight
 - **Related:** [[Missile]], [[Chaff]], [[Target Lock]]
-- **Notes:** ResolveSeekerTarget checks chaff clouds; seekers can be spoofed
 
 ### Chaff
-Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`); a seeker rolls a stateless hash
-(`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff. **Hvy Counters** are
+Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`). Dropping one gives it a single chance at every
+missile that is after the ship at that moment, at any distance (`Simulation.DecoyChance`: `ChaffStrength` against the
+missile's `ChaffResistance`, as in Allegiance; a Counter 1 draws off 2 in 3 Seeker 1s). One it wins follows the puff
+instead, flies through it and on. **Hvy Counters** are
 stronger and only for capital ships: their dispenser names a [[Mount Family]] (`hvy-counter`), so only a hull that
 `accepts` it can stock them. A ship has one chaff bay: it holds Counters or Hvy Counters, never both.
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Chaff.cs` — chaff model (ChaffStrength, DecoyRadius)
-  - `server/Sim/Simulation.Chaff.cs` — ChaffSim + TryDropChaff/StepChaff/TryChaffAim (Track A fills)
+  - `factions/src/Allegiance.Factions/Model/Expendables/Chaff.cs` — chaff model (ChaffStrength)
+  - `server/Sim/Simulation.Chaff.cs` — ChaffSim + TryDropChaff/DecoyChance/StepChaff/DecoyOf
   - `server/Net/Protocol.cs` — `MsgChaff=15` one-shot spawn broadcast (28 B); dispenser WeaponDef (Chaff kind)
   - `client/scripts/ChaffFx.cs` — client puff sprites (Track A fills)
 - **Related:** [[Missile]], [[Seeker]], [[Expendables]], [[Minefield]]
 - **Notes:** Proto v18: chaff is a launcher-projected `WeaponKind.Chaff` WeaponDef linked to its cargo item
-  by `CargoId`; ammo comes from spawn cargo counts, not a rack; TryChaffAim is the D5 substitution seam. Which kind is
+  by `CargoId`; ammo comes from spawn cargo counts, not a rack. Which kind is
   aboard rides `ShipLoadoutRecord.ChaffCargoId`. The puff comes out behind the hull, however long it is
 
 ### Minefield
 A deployed cloud of proximity mines (`drop_mine`, `C`): one deploy scatters `MineCloudCount` mines within
 `MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
-`BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
-in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
+damage that grows with the square of its own speed and length (`Simulation.MineDamageRate`, Allegiance's rule; world.yaml
+`mine-speed-ref`, `mine-ship-length-ref`, `mine-radius-ref`), so a slow ship hardly feels it and a fast or big one can't
+cross it. What it gives **wears it out**: `endurance` is all the damage it has
+in it (686/857/1029 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
 disappear in step, nearest the victim first. A spent field is gone before its time (15/18/21 s). Explosions of
 either side wear it too, and break up one that is down to a quarter. Two lines share the ONE mine bay, the Prox Mine
 and the Mine Pack (smaller fields, two to a pack); `ShipSim.MineCargoId` / `ShipLoadoutRecord.MineCargoId` says which,
@@ -423,7 +433,7 @@ by the same rules as the probe bay ([[Recon Probe]]).
   - `server/Sim/Simulation.Mines.cs` — MineFieldSim + TryDeployMine/StepMines, `SpendMinefield` (THE wear rule), `WearMinefields` (explosions); `tests/MineTest`
   - `server/Net/Protocol.cs` — `MsgMinefields=13` (41-B seed records, per anchor sector) + `MsgMineGone=14`
   - `client/scripts/MinefieldViews.cs` — client sprite clouds (Track B fills) + deploy expand animation
-  - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, per-def `MineSignature`)
+  - `server/Sim/Simulation.Vision.cs` — armed fields as radar targets (`VisibleEnemyMines`, `IsMinefieldVisibleToTeam`): faint as in Allegiance (`signature` 0.15, Caltrop 0.25), plus the field's own radius
 - **Related:** [[Chaff]], [[Blast Radius]], [[Expendables]], [[Fog of War (Team Vision)]]
 - **Notes:** Proto v18: seed-based wire (client regenerates offsets); `aliveMask` (CloudCount ≤ 64) is which mines are left.
   Fog on: own fields always stream; an enemy field streams once ARMED and radar-detected (signature-scaled,
@@ -446,13 +456,16 @@ every drone, the ripcord comparisons and the AI commander. Fog off: the whole ma
 
 ### Fog of War (Team Vision)
 Server-authoritative per-team vision: undiscovered map data never reaches the client. Ships/bases/
-probes contribute a directional cone (occluded by asteroids) and/or an omnidirectional proximity
-sphere, both scaled by the target's `RadarSignature`; an outer "eyeball" tier streams a ship's mesh
+probes see as in Allegiance (`Scanner`): `scanner-range` × the target's `RadarSignature` + both radii, unless an
+asteroid is in between. A ship sees that far ahead and to the sides and only a quarter as far straight behind; stations
+and probes see it all round. Ranges and signatures are raw ac_20 numbers, so fighters lean on Scouts, probes and bases to
+find targets. An outer "eyeball" tier (ours: × `fog-eyeball-multiplier`, ships only) streams a ship's mesh
 without radar/HUD detection. Computed at 2 Hz on a dedicated worker thread, pipelined one interval
 deep so the applied timeline is tick-deterministic regardless of worker speed. Enemy ships lost from
 view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or re-spotted.
 - **Frequency:** Core (fog-of-war on by default)
 - **Key Files:**
+  - `server/Sim/Scanner.cs` — the range and its shape, used by every vision check
   - `server/Sim/Simulation.Vision.cs` — `TeamVision`, the 2 Hz snapshot-in/apply-at-boundary worker, `IsPointVisibleToTeam`
   - `server/Net/Protocol.cs` — `MsgReveal=16` (newly-scouted statics), `MsgContacts=17` (ghosts + radar-id list)
   - `client/scripts/WorldRenderer.cs` — `GhostContacts`, `NetSetContacts`; `TargetMarkers.cs` — dim ghost glyphs
@@ -502,7 +515,7 @@ shafts and only amplifies already-bright pixels, so it never flat-tints geometry
 `sun.god-rays`.
 - **Frequency:** Core (map-authored; stock map "Brimstone Gambit" ships env blocks)
 - **Gameplay:** A dust cloud on the viewer→target sightline **shrinks radar/vision range** via
-  `dust.vision-mult` — the effective sphere/cone/eyeball radius is multiplied by an optical-depth factor
+  `dust.vision-mult` — the effective radar/eyeball range is multiplied by an optical-depth factor
   in `ClassifyTarget` + `IsPointVisibleToTeam` + `TeamStillSeesShipLive`. Fog-off never runs this path
   (byte-identical). New vision-range modifiers must fold into all three, like signature.
 - **Key Files:**
@@ -604,8 +617,8 @@ the gas and stars around it; its brightness times its apparent size decides how 
 
 ### Recon Probe
 Deployable, stationary sensor buoy (`drop_probe`, `3`): one deploy spends a probe-cargo charge
-and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
-(`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
+and drops a probe just ahead of the ship, which sees all round for its team
+(`scanner-range`, `ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
 An **armed probe** (one that authors a `projectile-id`: Tower AC and Tower SC, set down by a [[Layer Drone (Tower & Caltrop)]]) also shoots: from `arm-delay` on, every
 `burst-time`, at the closest enemy its team sees within reach. Its `shoot-ships` / `shoot-missiles` /
 `shoot-stations` abilities say what at (stations first, and an exploding shot prefers missiles to ships), and
@@ -673,7 +686,9 @@ A hull's SLOTS for loose items: spares packed in the hangar, parts taken off in 
 for. Authored per hull as `cargo-capacity` in
 `hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, the capital ships 5-6; miner,
 constructor and pod 0 = no hold). Distinct from `payload-capacity` (the MASS budget of what is
-mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). The pilot mounts, loads and drops
+mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). A ship launches with `spare-racks` full
+racks of its default missile in it, as Allegiance fills the slots its other supplies leave free (a Scout 2, a Bomber 3); the
+pilot can pack something else in the hangar. An emptied rack reloads from them by itself. The pilot mounts, loads and drops
 them in flight ([[In-flight inventory]]). They
 re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
 lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
@@ -805,6 +820,17 @@ above any allowed booster's drain).
   and the tank stays at 0 until `FuelLoadEndTick`, so the afterburner really does cut out and relight;
   releasing boost mid-load does not abort the spent charge. `SetAfterburner` no longer keeps the plume
   lit on `pods > 0` (a 0-tick load still shows no flicker).
+
+### Target Lock
+How far a ship's lock on its target has got, 0 to 1 (`ShipSim.Lock`), as in Allegiance: it builds in the missile's `lock-time` × the target's `ecm`
+with the target dead ahead, slower toward the edge of the `lock-angle` cone, drains outside it, and starts over when the
+target changes, gets out of range or a missile is fired. It decides how well the missile leads, not whether it can be fired.
+A missile without a `max-lock` (Dumbfire, Killer, all siege missiles) needs none: its row in the weapons panel says `In range` instead of `Locked`.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Simulation.Missiles.cs` — `UpdateLock`; on the wire `LockState` (bit 7 locked, the rest the percentage; locked at 0 = needs none)
+  - `client/scripts/WeaponsPanel.cs` — `DecodeLockState`, `TargetPane.cs`, `ui/MarkerDraw.cs` `LockRing`
+- **Related:** [[Missile]], [[Threat Lock (being-locked warning)]]
 
 ### Threat Lock (being-locked warning)
 Warning that an enemy missile-armed ship is locking you: `ShipSim.ThreatLockState` (0 none / 1 locking /
@@ -993,8 +1019,10 @@ and regen are the part's `max-strength` / `regen-rate` × the team's `MaxShieldS
 `ShieldRegenerationShip` attributes ([[Team Attribute Vector (`TeamStateRecord.Attributes`)]]), read
 LIVE every tick — a research change or a dropped multiplier applies at once, clamping the pool down if
 the new maximum is smaller. Absorbs incoming damage before the hull; overflow from a shield-popping hit
-spills into the hull the same tick; regen resumes the part's `recharge-delay` seconds after the last
-hit (3 on every stock part; 0 = Allegiance's CONTINUOUS regen, which recovers even under fire). No shield
+spills into the hull the same tick. As in Allegiance a shield recharges even under fire, and at a tenth of its
+strength or less (world.yaml `shield-down-fraction`, the stations' number too) it is DOWN: it stops nothing, and every hit
+still takes charge off it, so steady fire keeps it down. A part may author a `recharge-delay` (quiet seconds after a
+hit before regen; ours, no stock part has one). No shield
 part equipped (an emptied slot, or a hull with no shield slot at all, like the Lt Interceptor) = no
 shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Table]]'s number for the shield's
 `defense-type`, times the weapon's own `shield-damage-multiplier` (default 1.0, unused in stock).
@@ -1007,10 +1035,10 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
   - `server/Net/Protocol.cs` — shield f16 rides the ship record + `EquipmentDef`'s shield fields in `MsgDefs`
   - `client/scripts/DefRegistry.cs` — `MaxShield(team, classId, isPod, equipIds, teams)`, the client mirror of `ShieldCapacityFor`
   - `client/scripts/SystemRing.cs` — the shield arc; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
-- **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
+- **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
-  is the determinism guard (the stock `recharge-delay`, plus a separate zero-delay continuous-regen check).
+  is the determinism guard (continuous regen, a shield that is down, and a part with a `recharge-delay`).
 
 ### Damage Table
 What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,
@@ -1220,32 +1248,24 @@ same live team-attribute function [[Shield]] uses.
 
 ### Blast Radius
 How far an explosion reaches: every enemy ship, probe and missile inside takes its `blast-power`, and any minefield
-wears. Rocks, stations, friends and pods take nothing. Two rules for how it fades:
-a **missile**'s is full inside its fuse radius, then falls with the inverse square, measured from the target's middle; a
-**gun shot**'s (`blast-power`/`blast-radius` on the projectile, no stock gun yet) is Allegiance's (1 − d/r)², measured
-from the target's surface (`WeaponRules.BlastLeft`). What the shot hits takes the hit and the full blast, and a shot that
+wears. Rocks, stations, friends and pods take nothing. It fades by (1 − d/r)², measured from the target's surface
+(`WeaponRules.BlastLeft`), as in Allegiance. Some guns have one (`blast-power`/`blast-radius` on the projectile), and of the missiles only
+the [[Aleph Resonator]]. What the shot hits takes the hit and the full blast, and a shot that
 hits nothing explodes at the end of its flight.
 - **Frequency:** Common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` and `Model/Projectile.cs` — the two numbers
   - `server/Sim/Simulation.Missiles.cs` — `ApplyBlast`, for both; `Simulation.Firing.cs` `ResolveDueShots` for guns
   - `client/scripts/world/BoltRenderer.cs` — `EndBolt` draws a gun shot's explosion; `tests/OrdnanceTest` §1
-- **Related:** [[Missile]], [[Direct Hit Multiplier]], [[Projectile]]
-
-### Direct Hit Multiplier
-Damage multiplier for projectiles striking target hull directly (vs. proximity detonation).
-- **Frequency:** Domain-specific
-- **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — direct_hit_multiplier field
-  - `server/Sim/Simulation.cs` — impact detection and damage scaling
-- **Related:** [[Blast Radius]], [[Missile]]
-- **Notes:** Scales all projectile damage (ballistic + guided); tuned in YAML
+- **Related:** [[Missile]], [[Projectile]]
 
 ### Projectile
 Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
 carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
 `absoluteF`: no stock gun yet, the Sniper to come). Whatever fires, predicts or aims one asks
-`WeaponRules.ShotVelocity` / `CarriedVelocity`.
+`WeaponRules.ShotVelocity` / `CarriedVelocity`. A shot hits a ship when it passes within `CollisionConfig.ShotShipMargin`
+(2.25 u) of its hull: our ships are a third of Allegiance's size at the original's gun ranges. Everything else it must
+come within 1 u of.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/world/BoltField.cs` — moves and draws every bolt, one draw call per look
@@ -1376,8 +1396,32 @@ Allegiance's station rules, all in `Simulation.Stations.cs`. A station's **shiel
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Shield]], [[Match Finale]], [[Scoreboard]], [[Fog of War]]
 - **Notes:** Ownership needs no message of its own: the station's row is sent again through the reveal path with its new team, to both sides whatever the fog. Shields ride `MsgBases` beside the hull. The team attributes `max-shield-station`, `shield-regeneration-station`, `armor-regeneration-station` and `max-armor-station` all work.
 
+### Crash Damage
+What a collision does to a ship, by Allegiance's formula (shipIGC.cpp): `collision-damage-scale` × the square of the speed
+it changes, (1 + `collision-elasticity`) × the closing speed. A ship takes twice that off a rock, station or probe; two
+ships take it by mass, the light one more. Nothing takes more than what it hit had left in it. So a scrape is nothing, and
+flying straight into a rock at full speed kills a Scout or a fighter unless its shield saves it, and takes a tenth of a
+Devastator's hull. Escape pods bounce unharmed off
+everything that doesn't move, and off their own side. Drones and bots are hurt like anybody.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Collisions.cs` — `CollisionDamage`, `CrashIntoStatic`, `CrashShips`, `Cushioned`; the bounce itself is the shared `Collide`
+  - `server/Content/core/world.yaml` — `combat:`; `tests/DamageTest` §5
+- **Related:** [[Damage Table]], [[World Tuning Blocks]]
+
+### Kill Bonus
+Every enemy ship a pilot shoots down since they last lost an escape pod makes the damage and repairs they do stronger:
+`kill-bonus-max` × kills ÷ (kills + `kill-bonus-half-kills`), so 10% after the first, 25% after four, never over 50%. Pods
+don't count. Ejecting keeps it, losing the pod ends it, and a reconnect keeps it. The pilot is told at each kill. Drones
+have none.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Scoring.cs` — `KillBonus`, `AddToStreak`; applied where shots, missiles, blasts and mines land
+  - `server/Content/core/world.yaml` — `combat:`; `tests/ScoreboardTest` §2b
+- **Related:** [[Kill Credit]]
+
 ### Kill Credit
-Who a death is scored to. Every hit that reaches a ship's HULL through the single `ApplyDamage` seam stamps `ShipSim.LastHitByClient`/`LastHitTick` with the attacking PILOT's client id; when the ship dies, the killer is that pilot if the stamp is younger than `scoring.credit-window-seconds`, else nobody. Unowned damage (a PIG, a collision, the sector boundary, an ownerless mine) deliberately does NOT clear the stamp — shoving a wounded foe into a rock still credits the shooter — and a shield-only hit doesn't stamp at all. Allegiance loss semantics: destroying a pilot's COMBAT SHIP is an EJECTION for them (they fly out in a pod), destroying the POD is a DEATH, so EJ ≥ D; a pod that docks or is rescued is neither. Scoring runs only while `Phase == Active`.
+Who a death is scored to. Every hit that reaches a ship's HULL through the single `ApplyDamage` seam stamps `ShipSim.LastHitByClient`/`LastHitTick` with the attacking PILOT's client id; when the ship dies, the killer is that pilot if the stamp is younger than `scoring.credit-window-seconds`, else nobody. Unowned damage (a PIG, a collision, the sector boundary, an ownerless mine) deliberately does NOT clear the stamp — shoving a wounded foe into a rock still credits the shooter — and a shield-only hit doesn't stamp at all. Allegiance loss semantics: destroying a pilot's COMBAT SHIP is an EJECTION for them (they fly out in a pod), destroying the POD is a DEATH, so EJ ≥ D; a pod that docks or is rescued is neither. A pod nobody picks up within `pod-lifetime-seconds` (200) is lost too (`Simulation.StepLifeSupport`), and its pilot is warned a minute ahead. Scoring runs only while `Phase == Active`.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.cs` — `ApplyDamage` stamp seam, `PendingShot.AttackerClientId`, `MissileSim/MineFieldSim.OwnerClientId`, `ApplyBaseDamage` base-kill credit
@@ -1405,7 +1449,7 @@ Server-driven content authoring: gameplay/balance values (hulls, weapons, techs,
 - **Notes:** Patchless runtime streaming; no client fallback (client holds authority until defs load)
 
 ### World Tuning Blocks
-Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (collision damage + boundary hazard), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `ripcord:` (countdown, target multipliers, arrival spacing, drift; its `min-distance` is the one value here that IS streamed), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). Not streamed (except `ripcord.min-distance`) — no protocol impact.
+Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (crash and mine damage, kill bonus, boundary hazard, breakable rocks), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `ripcord:` (countdown, target multipliers, arrival spacing, drift; its `min-distance` is the one value here that IS streamed), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). Not streamed (except `ripcord.min-distance`) — no protocol impact.
 - **Frequency:** Common (any sim-balance sweep)
 - **Key Files:**
   - `server/Content/core/world.yaml` — authored values (stock = documented defaults); standalone, not a manifest fragment
@@ -1894,7 +1938,7 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 ### Shield Skin
 What a [[Shield]] looks like: a second skin over the hull's own meshes, invisible until a bolt strikes it. Each hit
 ripples across the hull from the point of impact, with arcs that grow as the charge drops; when the
-charge runs out the skin burns away from the last hit outward. Client visual only.
+shield goes down the skin burns away from the last hit outward. Client visual only.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/ShieldSkin.cs` — skin, hits and break: shaders, impact point on the hull, light
@@ -1902,8 +1946,8 @@ charge runs out the skin burns away from the last hit outward. Client visual onl
   - `client/scripts/world/ShipRenderer.cs` — `TryHitShield`, `ObserveShield` (break + sound)
   - `client/scripts/world/BoltRenderer.cs` — `CheckBoltImpacts`, which bolt strikes which ship
 - **Related:** [[Shield]], [[Client-Side Hit Sparks]], [[VFX]]
-- **Notes:** A broken shield stays broken until it is back to a tenth of its charge; until then hits spark on the
-  hull. Stock shields recharge under fire, so without that gap every hit would break it again. Tune the look with
+- **Notes:** A shield breaks at a tenth of its charge, where it stops nothing any more, and counts as back at 0.15; until
+  then hits spark on the hull. Shields recharge under fire, so without that gap it could break again at every hit. Tune the look with
   `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
   the ripples run over a faint ellipsoid around the pilot instead).
 

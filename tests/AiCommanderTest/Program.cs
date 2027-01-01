@@ -251,7 +251,7 @@ if (trace)
 
 // ---- 3. A whole match, fog on ----
 {
-    const float attackAfter = 1200; // on Allegiance's income the Bomber takes this side some 18 minutes
+    const float attackAfter = 2000; // after Gat Gun 2: on Allegiance's income the Bomber alone takes this side some 18 minutes
     // Seed 2's map holds a Carbonaceous rock, which the Supremacy needs, and the match outlasts the research.
     var (sim, _) = Boot(2, tune: w => w.AiCommander.AttackAfterSeconds = attackAfter);
     JoinIdleHuman(sim);

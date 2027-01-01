@@ -57,6 +57,7 @@ public static class Frames
             Sector = (ushort)m.SectorId,
             Pos = m.Pos,
             Vel = m.Vel,
+            Nose = m.Nose,
             TargetShipId = m.TargetShipId,
         };
 
@@ -89,8 +90,11 @@ public static class Frames
             WeaponId = p.WeaponId,
             Sector = (ushort)p.SectorId,
             Pos = p.Pos,
-            TicksLeft = TicksLeft(p.ExpireAtTick, tick),
-            RipcordCharge = capacity > 0f ? (byte)Math.Clamp(100f * p.RipcordEnergy / capacity, 0f, 100f) : (byte)100,
+            TicksLeft = p.ExpireAtTick > tick ? p.ExpireAtTick - tick : 0u,
+            RipcordCharge =
+                capacity <= 0f ? (byte)100
+                : tick < p.NextFireTick ? (byte)0 // still warming up
+                : (byte)Math.Clamp(100f * p.RipcordEnergy / capacity, 0f, 100f),
         };
 
     public static SalvageRecord SalvageRecordOf(Simulation.SalvageSim it, uint tick) =>

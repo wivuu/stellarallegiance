@@ -18,7 +18,7 @@ public record Station : Buildable
     /// <summary>Shield points per second, once the hull is whole.</summary>
     public double ShieldRegen { get; set; }
 
-    /// <summary>Legacy Core sensor-range stat; fog-of-war instead uses vision-sphere-radius below.</summary>
+    /// <summary>How far this station sees on radar, all round, in world units (times the target's signature).</summary>
     public double ScannerRange { get; set; }
 
     /// <summary>Passive income this station generates.</summary>
@@ -77,14 +77,6 @@ public record Station : Buildable
 
     /// <summary>Local-space mount points (docking entrance/exit, nav lights) the client renders from.</summary>
     public List<Hardpoint> Hardpoints { get; set; } = new();
-
-    /// <summary>
-    /// Omnidirectional, unoccluded vision sphere this base contributes to its owning team (the
-    /// garrison watches its surroundings from tick 0). <see cref="RadarSignature"/> is a
-    /// detection-range multiplier applied to every viewer's range against this base (0/omitted
-    /// -&gt; 1.0 at projection). Both omit-when-default; projected onto BaseDef.
-    /// </summary>
-    public double VisionSphereRadius { get; set; }
 
     /// <summary>Detection-range multiplier applied to every viewer's range against this base (omitted/0 resolves to 1.0).</summary>
     public double RadarSignature { get; set; }

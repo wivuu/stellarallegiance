@@ -386,24 +386,19 @@ Vec3 AtAngle(float dist, float angleDeg)
 }
 
 // ================================================================================================
-// 1. Cone — length + angle edges (scout viewer facing +Z; fighter target, sig 1.0, beyond the
-//    sphere so ONLY the cone can detect it).
+// 1. The shape of what a ship sees (Scanner): its whole scanner range ahead and to the sides, a quarter of it
+//    straight behind, each × the target's signature + both radii.
 // ================================================================================================
 {
     var sim = BootSim(1);
-    var scout = Def(sim, FlightModel.ClassScout);
-    float coneLen = scout.VisionConeLength; // 2400
-    float coneAng = scout.VisionConeAngleDeg; // 30
-    float sphere = scout.VisionSphereRadius; // 900
-
     var viewer = Join(sim, 1, 0, FlightModel.ClassScout);
     var target = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sig = EffSig(sim.Content, FlightModel.ClassFighter); // at-rest effective signature
-    float beyondSphere = sphere * sig + 200f; // outside the omni sphere so the cone is the only sensor
+    float reach =
+        Def(sim, FlightModel.ClassScout).ScannerRange * EffSig(sim.Content, FlightModel.ClassFighter)
+        + 2f * World.ShipRadius;
 
-    bool InCone(float dist, float ang)
+    bool SeenAt(float dist, float ang)
     {
-        Park(viewer, EmptySector, new Vec3(0, 0, 0));
         Run(
             sim,
             () =>
@@ -416,56 +411,46 @@ Vec3 AtAngle(float dist, float angleDeg)
         return Vision(sim, 0).VisibleEnemyShips.Contains(target.ShipId);
     }
 
-    Check(
-        InCone(beyondSphere, coneAng - 5f),
-        $"target on-axis within cone length ({beyondSphere:F0} ≤ {coneLen}×{sig}) and inside the half-angle is detected",
-        "cone failed to detect an in-length, in-angle target"
-    );
-    Check(
-        !InCone(coneLen * sig + 300f, 0f),
-        $"target past cone length ({coneLen}×{sig}) on-axis is NOT detected",
-        "cone detected a target beyond its length"
-    );
-    Check(
-        InCone(beyondSphere, coneAng - 3f),
-        $"target just inside the {coneAng}° half-angle is detected",
-        "cone missed a target just inside the half-angle"
-    );
-    Check(
-        !InCone(beyondSphere, coneAng + 5f),
-        $"target just outside the {coneAng}° half-angle is NOT detected",
-        "cone detected a target outside its half-angle"
-    );
+    // Off the nose by `ang`, and how much of the reach is left there: all of it up to 90 degrees, then an ellipse.
+    foreach (float ang in new[] { 0f, 45f, 89f, 120f, 150f, 180f })
+    {
+        float back = MathF.Min(0f, MathF.Cos(ang * MathF.PI / 180f));
+        float edge = reach / MathF.Sqrt(1f + 15f * back * back);
+        Check(
+            SeenAt(edge - 5f, ang) && !SeenAt(edge + 5f, ang),
+            $"a target {ang:F0} degrees off the nose is seen up to {edge:F0} u and no further",
+            $"the edge of sight {ang:F0} degrees off the nose is not at {edge:F0} u"
+        );
+    }
 }
 
 // ================================================================================================
-// 2. Sphere — omnidirectional but rock-occluded (with a clear line of sight the sphere sees in every
-//    direction, incl. behind the viewer; a rock straddling the line of sight casts a radar shadow —
-//    move the same rock off the line and the in-sphere target is detected again).
+// 2. Rocks — a rock straddling the line of sight casts a radar shadow; move the same rock off the line and
+//    the target is detected again. With nothing in between a ship sees a little behind itself too.
 // ================================================================================================
 {
     var sim = BootSim(2);
     var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
     var target = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
 
-    // Behind the viewer (−Z), well inside the sphere, clear LoS → omnidirectional detection.
+    // Behind the viewer (−Z), within a quarter of the range, clear LoS.
     Run(
         sim,
         () =>
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
-            Park(target, EmptySector, new Vec3(0, 0, -sphere * 0.4f));
+            Park(target, EmptySector, new Vec3(0, 0, -sphere * 0.2f));
         },
         Settle
     );
     Check(
         Vision(sim, 0).VisibleEnemyShips.Contains(target.ShipId),
-        "the proximity sphere is omnidirectional (target behind the viewer, clear LoS, is detected)",
-        "sphere missed a target behind the viewer"
+        "a target close behind the viewer is detected",
+        "missed a target close behind the viewer"
     );
 
-    // A rock straddling the line of sight casts a radar shadow — an in-sphere target is NOT detected.
+    // A rock straddling the line of sight casts a radar shadow — a target in range is NOT detected.
     var sim2 = BootSim(22);
     sim2.World.AddRockForTest(EmptySector, new Vec3(0, 0, 200f), 120f);
     var v2 = Join(sim2, 1, 0, FlightModel.ClassFighter);
@@ -481,8 +466,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
     Check(
         !Vision(sim2, 0).VisibleEnemyShips.Contains(t2.ShipId),
-        "the proximity sphere is rock-occluded (a rock between viewer and target blocks the in-sphere radar return)",
-        "a rock between viewer and target failed to occlude the sphere"
+        "a rock between viewer and target hides a target in range",
+        "a rock between viewer and target failed to hide it"
     );
 
     // Same viewer/target/range with the rock moved off the line of sight → detected again (proves the
@@ -502,26 +487,23 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
     Check(
         Vision(sim3, 0).VisibleEnemyShips.Contains(t3.ShipId),
-        "the same in-sphere target with the rock moved off-axis is detected (clear LoS)",
-        "the sphere missed a target with an unobstructed line of sight"
+        "the same target with the rock moved off-axis is detected (clear LoS)",
+        "missed a target with an unobstructed line of sight"
     );
 }
 
 // ================================================================================================
-// 3. Cone occlusion — a rock on the line of sight blocks the cone; the same target with the rock
-//    moved off-axis is detected (target beyond the sphere so only the cone applies).
+// 3. The same far out: a big rock halfway to a distant target hides it; moved off the line, it doesn't.
 // ================================================================================================
 {
-    float coneLen,
-        sphere,
+    float sphere,
         sig;
     {
         var probe = BootSim(3);
-        coneLen = Def(probe, FlightModel.ClassScout).VisionConeLength;
-        sphere = Def(probe, FlightModel.ClassScout).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassScout).ScannerRange;
         sig = EffSig(probe.Content, FlightModel.ClassFighter);
     }
-    float targetDist = sphere * sig + 600f; // outside the sphere, inside the cone
+    float targetDist = sphere * sig * 0.6f;
 
     bool DetectedWithRock(Vec3 rockPos)
     {
@@ -543,24 +525,24 @@ Vec3 AtAngle(float dist, float angleDeg)
 
     Check(
         !DetectedWithRock(new Vec3(0, 0, targetDist * 0.5f)),
-        "a rock on the line of sight occludes the cone (target NOT detected)",
-        "cone saw through an occluding rock"
+        "a rock on the line of sight hides a distant target",
+        "saw through an occluding rock"
     );
     Check(
         DetectedWithRock(new Vec3(700, 0, targetDist * 0.5f)),
         "the same target with the rock moved off-axis is detected (clear LoS)",
-        "cone missed a target with an unobstructed line of sight"
+        "missed a target with an unobstructed line of sight"
     );
 }
 
 // ================================================================================================
 // 4. Radar signature — exact ×sig sphere boundary. A fighter viewer's sphere against a bomber
-//    vs a scout (the quieter of the two) at the same spot; target placed perpendicular to forward so the
-//    cone never fires and the sphere×sig boundary is isolated.
+//    vs a scout (the quieter of the two) at the same spot; target placed beside the viewer (+X),
+//    where it sees its full range.
 // ================================================================================================
 {
     var sim = BootSim(4);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
     float bomberSig = EffSig(sim.Content, FlightModel.ClassBomber);
     float scoutSig = EffSig(sim.Content, FlightModel.ClassScout);
 
@@ -595,8 +577,8 @@ Vec3 AtAngle(float dist, float angleDeg)
         "scout detected beyond its signature-scaled sphere"
     );
 
-    // Exact boundary: scout is seen just inside 450×0.5 and unseen just outside.
-    float scoutBoundary = sphere * scoutSig; // 225
+    // Exact boundary: range × signature, plus both ships' radii.
+    float scoutBoundary = sphere * scoutSig + 2f * World.ShipRadius;
     Check(
         DetectedAt(FlightModel.ClassScout, scoutBoundary - 2f),
         $"scout just inside the ×sig boundary ({scoutBoundary:F0}) is detected",
@@ -619,11 +601,11 @@ Vec3 AtAngle(float dist, float angleDeg)
         sig;
     {
         var probe = BootSim(5);
-        sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassFighter).ScannerRange;
         sig = EffSig(probe.Content, FlightModel.ClassFighter);
         eyeMult = probe.Content.World.FogEyeballMultiplier;
     }
-    float bandDist = (sphere * sig + sphere * eyeMult * sig) * 0.5f; // mid eyeball band, +X (out of cone)
+    float bandDist = (sphere * sig + sphere * eyeMult * sig) * 0.5f; // mid eyeball band, +X
     float farDist = sphere * eyeMult * sig + 2000f;
 
     // Eyeball-only classification.
@@ -777,13 +759,13 @@ Vec3 AtAngle(float dist, float angleDeg)
 }
 
 // ================================================================================================
-// 6. Base vision sphere — a garrison base detects an enemy with no ship viewer; zeroing base health
+// 6. Base vision — a garrison base detects an enemy with no ship viewer; zeroing base health
 //    stops the base from seeing.
 // ================================================================================================
 {
     var sim = BootSim(6);
     var baseSite = sim.World.Bases[0]; // team 0 base in sector 0
-    float baseSphere = sim.Content.Bases[0].VisionSphereRadius; // 1500
+    float baseSphere = sim.Content.Bases[0].ScannerRange;
     float sig = EffSig(sim.Content, FlightModel.ClassFighter);
 
     // Enemy (team 1) parked near the team-0 base, well inside baseSphere×sig. No team-0 ship exists.
@@ -792,8 +774,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     Run(sim, () => Park(enemy, baseSite.SectorId, nearBase), Settle);
     Check(
         Vision(sim, 0).VisibleEnemyShips.Contains(enemy.ShipId),
-        "a garrison base detects an enemy in its vision sphere with no ship viewer present",
-        "base vision sphere failed to detect a nearby enemy"
+        "a garrison base detects an enemy in range with no ship viewer present",
+        "the base failed to detect a nearby enemy"
     );
 
     // Destroy the base (directly zero its health — does NOT end the match, that only fires via
@@ -1054,7 +1036,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         sig;
     {
         var probe = BootSim(9);
-        sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassFighter).ScannerRange;
         sig = EffSig(probe.Content, FlightModel.ClassFighter);
     }
     float radarDist = sphere * sig * 0.5f;
@@ -1233,11 +1215,11 @@ Vec3 AtAngle(float dist, float angleDeg)
         eyeMult;
     {
         var probe = BootSim(96);
-        sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassFighter).ScannerRange;
         sig = EffSig(probe.Content, FlightModel.ClassFighter);
         eyeMult = probe.Content.World.FogEyeballMultiplier;
     }
-    float radarDist = sphere * sig * 0.5f; // well inside the radar sphere
+    float radarDist = sphere * sig * 0.5f; // well inside radar range
     float eyeDist = sphere * sig * (1f + eyeMult) * 0.5f; // mid eyeball band: > sphere, < sphere×eyeMult
     Vec3 origin = new Vec3(0, 0, 0);
     Vec3 spotA = new Vec3(radarDist, 0, 0); // first radar fix (also the ghost's frozen spot)
@@ -1277,7 +1259,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     );
 
     // Return the viewer while the target sits at B in the EYEBALL band (not radar). The old ghost spot
-    // A is now inside the viewer's radar sphere — pre-fix that "empty re-scout" would delete the ghost.
+    // A is now inside the viewer's radar range — pre-fix that "empty re-scout" would delete the ghost.
     Run(
         sim,
         () =>
@@ -1332,7 +1314,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         sig;
     {
         var probe = BootSim(97);
-        sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassFighter).ScannerRange;
         sig = EffSig(probe.Content, FlightModel.ClassFighter);
     }
     float radarDist = sphere * sig * 0.5f;
@@ -1431,7 +1413,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         var sim = BootSim(42424242, sync);
         var v = Join(sim, 1, 0, FlightModel.ClassFighter);
         var t = Join(sim, 2, 1, FlightModel.ClassFighter);
-        float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius;
+        float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
         float sig = EffSig(sim.Content, FlightModel.ClassFighter);
         var samples = new List<string>();
         Vec3 spot = new Vec3(sphere * sig * 0.5f, 0, 0);
@@ -1665,8 +1647,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     Park(layer, EmptySector, new Vec3(90000f, 0, 0)); // deployer far away — only the enemy's own sensors matter
 
     var enemy = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
-    Run(sim, () => Park(enemy, EmptySector, probe.Pos + new Vec3(sphere * 0.5f, 0, 0)), Settle);
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
+    Run(sim, () => Park(enemy, EmptySector, probe.Pos + new Vec3(sphere * probeW.ProbeSignature * 0.5f, 0, 0)), Settle);
     Check(
         sim.VisionFor(1)!.VisibleEnemyProbes.Contains(probe.ProbeId),
         "an enemy within sensor range detects a deployed probe (it can see what it may shoot)",
@@ -1736,10 +1718,11 @@ Vec3 AtAngle(float dist, float angleDeg)
     Park(layer, EmptySector, new Vec3(90000f, 0, 0)); // deployer far away — only the enemy's own sensors matter
 
     var enemy = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
     float mineSig = mineW.MineSignature;
-    // In radar range of the center but well outside the lethal cloud sphere (parked = ~0 damage anyway).
-    Vec3 nearField = field.Center + new Vec3(sphere * mineSig * 0.6f, 0, 0);
+    // The field's own size counts toward how far away it is seen.
+    float mineReach = sphere * mineSig + World.ShipRadius + mineW.MineCloudRadius;
+    Vec3 nearField = field.Center + new Vec3(mineReach - 5f, 0, 0);
 
     // Still arming: every capture inside the arm window skips the field, and an apply lags its capture
     // by a boundary — so with a margin before ArmAtTick no applied result can contain it yet.
@@ -1757,8 +1740,15 @@ Vec3 AtAngle(float dist, float angleDeg)
     Run(sim, () => Park(enemy, EmptySector, nearField), Settle);
     Check(
         Vision(sim, 1).VisibleEnemyMines.Contains(field.FieldId),
-        $"an enemy within sphere×MineSignature ({sphere:F0}×{mineSig}) radar-detects an armed field without direct LOS gating",
+        $"an enemy {mineReach:F0} u away detects an armed field ({sphere:F0}×{mineSig} + its radius)",
         "an enemy in sensor range did not detect the armed field"
+    );
+    bool liveNear = sim.IsMinefieldVisibleToTeam(1, field);
+    Run(sim, () => Park(enemy, EmptySector, field.Center + new Vec3(mineReach + 5f, 0, 0)), Settle);
+    Check(
+        liveNear && !sim.IsMinefieldVisibleToTeam(1, field) && !Vision(sim, 1).VisibleEnemyMines.Contains(field.FieldId),
+        "a little farther out neither the sweep nor the live check finds it",
+        $"the edge of sight is wrong: live inside {liveNear}, live outside {sim.IsMinefieldVisibleToTeam(1, field)}"
     );
 
     Run(sim, () => Park(enemy, EmptySector, field.Center + new Vec3(90000f, 0, 0)), Settle);
@@ -1780,8 +1770,8 @@ Vec3 AtAngle(float dist, float angleDeg)
     layer2.HeldInput = new ShipInputState();
     var field2 = sim2.Minefields[^1];
     Park(layer2, EmptySector, new Vec3(90000f, 0, 0));
-    Vec3 near2 = field2.Center + new Vec3(sphere * mineSig * 0.6f, 0, 0);
-    sim2.World.AddRockForTest(EmptySector, (field2.Center + near2) * 0.5f, 120f); // midpoint of the sightline
+    Vec3 near2 = field2.Center + new Vec3(mineReach - 5f, 0, 0);
+    sim2.World.AddRockForTest(EmptySector, (field2.Center + near2) * 0.5f, 40f); // midpoint of the sightline
     var enemy2 = Join(sim2, 2, 1, FlightModel.ClassFighter);
     Run(sim2, () => Park(enemy2, EmptySector, near2), Settle);
     Check(
@@ -2083,19 +2073,18 @@ Vec3 AtAngle(float dist, float angleDeg)
 
     var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
     var target = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
-    // Place the target BEHIND the viewer (−Z) so the forward cone never applies — only the
-    // omnidirectional sphere/eyeball. Distance sits between the resting reach and the firing reach:
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
+    // Distance sits between the resting reach and the firing reach:
     // undetected at rest, radar-detected only while firing.
     float dist = sphere * (resting + firing) / 2f;
-    Vec3 behind = new Vec3(0, 0, -dist);
+    Vec3 beside = new Vec3(dist, 0, 0);
 
     Run(
         sim,
         () =>
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
-            Park(target, EmptySector, behind);
+            Park(target, EmptySector, beside);
         },
         Settle
     );
@@ -2112,7 +2101,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         () =>
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
-            Park(target, EmptySector, behind);
+            Park(target, EmptySector, beside);
         },
         Settle
     );
@@ -2130,7 +2119,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         () =>
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
-            Park(target, EmptySector, behind);
+            Park(target, EmptySector, beside);
         },
         decayTicks
     );
@@ -2821,7 +2810,7 @@ Vec3 AtAngle(float dist, float angleDeg)
 {
     var probe = ContentLoader.Load(stockPath, worldPath);
     var fighter = probe.Ships.First(d => d.ClassId == FlightModel.ClassFighter);
-    float baseR = fighter.VisionSphereRadius * EffSig(probe, FlightModel.ClassFighter); // effective clear-air sphere
+    float baseR = fighter.ScannerRange * EffSig(probe, FlightModel.ClassFighter); // effective clear-air sphere
     float cloudR = baseR * 0.3f; // viewer & target sit on opposite edges → D = 2·cloudR = 0.6·baseR
 
     // Dust is a "feel" knob now: amount drives BOTH coverage and the radar/vision floor, all relative
@@ -2836,7 +2825,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         c.World.SectorScale = 1f;
         c.World.SectorRadius = baseR; // sector 0 (no explicit radius) → radius baseR, dust ~0.9·baseR
         foreach (var bd in c.Bases)
-            bd.VisionSphereRadius = 0f; // silence the home base so only the ship viewer detects
+            bd.ScannerRange = 0f; // silence the home base so only the ship viewer detects
         c.World.Sectors = new List<WorldSectorConfig>
         {
             new()
@@ -2866,7 +2855,7 @@ Vec3 AtAngle(float dist, float angleDeg)
     {
         var sim = MkDustSim(amount, opacity, out var w);
         // Straddle the dusty sector center along +X (perpendicular to the viewer's +Z forward) so the
-        // omnidirectional sphere — not the cone — is under test; the segment passes through the dust.
+        // full range applies; the segment passes through the dust.
         var vpos = new Vec3(-cloudR, 0f, 0f);
         var tpos = new Vec3(cloudR, 0f, 0f);
         var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
@@ -2966,10 +2955,10 @@ Vec3 AtAngle(float dist, float angleDeg)
     {
         var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
         var target = Join(sim, 2, 1, FlightModel.ClassFighter);
-        float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius;
+        float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
         float eff = EffSig(sim.Content, FlightModel.ClassFighter);
         // Mid between the at-rest radar reach and the full-afterburner reach, placed +X
-        // (perpendicular to forward) so the cone never applies. Radar tier only — the eyeball
+        // (perpendicular to forward) so the full range applies. Radar tier only — the eyeball
         // band may stream the mesh either way, VisibleEnemyShips is what's asserted.
         float dist = sphere * (eff + boosted) / 2f;
         Vec3 spot = new Vec3(dist, 0, 0);
@@ -3024,7 +3013,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         effBare;
     {
         var probe = BootSim(211);
-        sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
+        sphere = Def(probe, FlightModel.ClassFighter).ScannerRange;
         effShielded = EffSig(probe.Content, FlightModel.ClassFighter);
         var d = Def(probe, FlightModel.ClassFighter);
         effBare = SignatureModel.Compute(
@@ -3104,7 +3093,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         c.World.AsteroidDensity = 0f; // no rocks — isolate dust from occlusion (env-3 idiom)
         c.World.SectorScale = 1f;
         foreach (var bd in c.Bases)
-            bd.VisionSphereRadius = 0f; // silence base vision so only the two ships classify
+            bd.ScannerRange = 0f; // silence base vision so only the two ships classify
         c.World.Sectors = new List<WorldSectorConfig>
         {
             new()
@@ -3130,7 +3119,7 @@ Vec3 AtAngle(float dist, float angleDeg)
 
         var buried = Join(sim, 1, 0, FlightModel.ClassFighter); // parks at the cloud center
         var clear = Join(sim, 2, 1, FlightModel.ClassFighter); // parks in clear space at `dist`
-        float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius;
+        float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
         float eff = EffSig(sim.Content, FlightModel.ClassFighter);
         // Sightline attenuation is symmetric: the center→outside segment crosses half the cloud
         // (chord = cloudR), so τ = density·cloudR/(2·cloudR) = 0.5 and the range multiplier is
@@ -3173,9 +3162,9 @@ Vec3 AtAngle(float dist, float angleDeg)
     var sim = BootSim(213);
     var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
     var target = Join(sim, 2, 1, FlightModel.ClassFighter);
-    float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius;
+    float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange;
     float eff = EffSig(sim.Content, FlightModel.ClassFighter);
-    float dist = sphere * eff * 1.2f; // outside the at-rest radar reach, +X (out of cone)
+    float dist = sphere * eff * 1.2f; // outside the at-rest radar reach, +X
     Vec3 spot = new Vec3(dist, 0, 0);
 
     Run(
@@ -3238,7 +3227,7 @@ Vec3 AtAngle(float dist, float angleDeg)
             "the cloak pick did not reach the ships"
         );
 
-        float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // the VIEWER's sphere
+        float sphere = Def(sim, FlightModel.ClassFighter).ScannerRange; // the VIEWER's sphere
         float eyeMult = sim.Content.World.FogEyeballMultiplier;
         float eff = EffSig(sim.Content, FlightModel.ClassScout); // the twin, at rest
         float hidden = 1f - cloak.MaxCloaking; // what a full cloak leaves
@@ -3262,7 +3251,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
             Park(cloaked, EmptySector, new Vec3(dist, 0, 0));
-            Park(twin, EmptySector, new Vec3(-dist, 0, 0)); // the mirror spot: same range, out of the cone
+            Park(twin, EmptySector, new Vec3(-dist, 0, 0)); // the mirror spot: same range
             cloaked.HeldInput = new ShipInputState { Cloak = true };
             twin.HeldInput = new ShipInputState();
         }
