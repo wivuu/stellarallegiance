@@ -727,7 +727,7 @@
           },
           "signature": {
             "type": "number",
-            "description": "Additive radar-signature bias (radar-signature units) this part gives the ship while equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies them (a ship\u0027s signature is its hull\u0027s \u00D7 (1 \u2212 cloaking), shipIGC.h:270)."
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
           },
           "slot": {
             "enum": [
@@ -904,7 +904,7 @@
           },
           "signature": {
             "type": "number",
-            "description": "Additive radar-signature bias (radar-signature units) this part gives the ship while equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies them (a ship\u0027s signature is its hull\u0027s \u00D7 (1 \u2212 cloaking), shipIGC.h:270)."
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
           },
           "slot": {
             "enum": [
@@ -1078,7 +1078,7 @@
           },
           "signature": {
             "type": "number",
-            "description": "Additive radar-signature bias (radar-signature units) this part gives the ship while equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies them (a ship\u0027s signature is its hull\u0027s \u00D7 (1 \u2212 cloaking), shipIGC.h:270)."
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
           },
           "slot": {
             "enum": [
@@ -1252,7 +1252,7 @@
           },
           "signature": {
             "type": "number",
-            "description": "Additive radar-signature bias (radar-signature units) this part gives the ship while equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies them (a ship\u0027s signature is its hull\u0027s \u00D7 (1 \u2212 cloaking), shipIGC.h:270)."
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
           },
           "slot": {
             "enum": [
@@ -1436,7 +1436,7 @@
           },
           "signature": {
             "type": "number",
-            "description": "Additive radar-signature bias (radar-signature units) this part gives the ship while equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies them (a ship\u0027s signature is its hull\u0027s \u00D7 (1 \u2212 cloaking), shipIGC.h:270)."
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
           },
           "slot": {
             "enum": [
@@ -3215,7 +3215,26 @@
           },
           "income-money": {
             "type": "number",
-            "description": "Passive income rate."
+            "description": "What the whole side earns each payday, split equally among its pilots."
+          },
+          "pay": {
+            "type": "object",
+            "properties": {
+              "interval-seconds": {
+                "type": "number",
+                "description": "Seconds from one payday to the next."
+              },
+              "auto-donate": {
+                "type": "boolean",
+                "description": "Whether a pilot who has not chosen leaves their share to the side."
+              },
+              "allow-keep": {
+                "type": "boolean",
+                "description": "Whether pilots may keep their share. When false, all of it goes to the side."
+              }
+            },
+            "description": "When the side is paid, and whether its pilots may keep their share.",
+            "additionalProperties": false
           },
           "bonus-money": {
             "type": "number",

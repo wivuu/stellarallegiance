@@ -38,7 +38,7 @@ public partial struct HelloMessage
     public const int MaxJoinTokenBytes = 4096;
 }
 
-// 38 bytes. Tick-stamped stick state; the server replays the held input on ticks without one.
+// 39 bytes with every gun on. Tick-stamped stick state; the server replays the held input on ticks without one.
 [WireMessage(2)]
 public partial struct InputMessage
 {
@@ -51,6 +51,7 @@ public partial struct InputMessage
     public float Roll;
     public byte Flags; // InputFlags bits
     public ulong LockTargetId; // Tab-target for server-authoritative missile lock
+    public byte[] GunsOff; // the barrels whose guns are switched off
 
     public static InputMessage From(uint tick, in ShipInputState s) =>
         new()
@@ -73,6 +74,7 @@ public partial struct InputMessage
                 | (s.VectorLock ? InputFlags.VectorLock : 0)
             ),
             LockTargetId = s.LockTargetId,
+            GunsOff = s.GunsOff ?? System.Array.Empty<byte>(),
         };
 
     public ShipInputState ToInput() =>
@@ -93,6 +95,7 @@ public partial struct InputMessage
             Cloak = (Flags & InputFlags.Cloak) != 0,
             VectorLock = (Flags & InputFlags.VectorLock) != 0,
             LockTargetId = LockTargetId,
+            GunsOff = GunsOff is { Length: > 0 } ? GunsOff : null,
         };
 }
 
@@ -106,7 +109,7 @@ public partial struct PingMessage
     public bool Away; // no key, mouse or stick for a while
 }
 
-// Request to spawn a hull (honored only while Active). All three tails are optional: a bare frame
+// Request to spawn a hull (honored only while Active). All tails are optional: a bare frame
 // carries the hull default hold, the authored loadout and the hull's default equipment; a malformed
 // tail parses as absent.
 [WireMessage(4)]
@@ -123,6 +126,9 @@ public partial struct SpawnMessage
 
     [WireOptional]
     public EquipmentOverrideRecord[] Equipment; // only OVERRIDDEN equipment slots; absent = the hull default
+
+    [WireOptional]
+    public HoldItemRecord[] Spares; // packed in the hold, one a slot: Count is 1, a rack or a pack comes full
 }
 
 [WireMessage(5)]
@@ -140,7 +146,8 @@ public partial struct SetReadyMessage
 [WireMessage(7)]
 public partial struct ChatMessage
 {
-    public byte Scope; // 0 all, 1 team
+    public byte Scope; // ChatScope
+    public int To; // the pilot a whisper is for; otherwise 0
     public string Text;
 }
 
@@ -171,7 +178,7 @@ public partial struct SetAutopilotMessage
     public Vec3 Pos; // waypoint position
 }
 
-// 34 bytes. Command a friendly ship (F3 map right-click); the server infers the verb.
+// 35 bytes. Command a friendly ship (F3 map right-click).
 [WireMessage(12)]
 public partial struct OrderMessage
 {
@@ -180,6 +187,7 @@ public partial struct OrderMessage
     public ulong TargetId;
     public uint Sector;
     public Vec3 Pos;
+    public byte Verb; // OrderVerb; Auto = the one that suits the target
 }
 
 // 12 bytes. Commander research order at a friendly base.
@@ -283,6 +291,23 @@ public partial struct ShieldSwitchMessage
     public bool Down;
 }
 
+// Work the inventory in flight (Simulation.Inventory.cs). The server checks everything and answers a refusal with a
+// pilot notice; the ship's loadout row shows the outcome.
+[WireMessage(23)]
+public partial struct LoadoutActionMessage
+{
+    public byte Action;
+    public byte Mount; // ActionSwap, ActionLoadPack: a MountKind...
+    public byte Index; // ...and which one of it
+    public byte HoldIndex; // ActionSwap, ActionDrop: the selected hold item; Inventory.NoHoldItem = none
+    public uint ItemId; // what the pilot saw there. If it is something else by now, nothing happens
+
+    public const byte ActionSwap = 0; // with the selected item or the next that fits; else into the hold
+    public const byte ActionDrop = 1;
+    public const byte ActionReload = 2; // the rack and every bay
+    public const byte ActionLoadPack = 3;
+}
+
 // Hand command of a side to another pilot on it: from its commander or the host.
 [WireMessage(21)]
 public partial struct MakeCommanderMessage
@@ -295,6 +320,64 @@ public partial struct MakeCommanderMessage
 public partial struct RemovePilotMessage
 {
     public int ClientId;
+}
+
+// A call from the quick chat menu (QuickCalls), and what it points at.
+[WireMessage(28)]
+public partial struct QuickCallMessage
+{
+    public byte Scope; // ChatScope: everyone, the team or the wing
+    public ushort Call;
+    public byte TargetKind; // PilotOrderMessage.Kind*: ship, base or rock; KindClear = at nothing
+    public ulong TargetId;
+}
+
+// This pilot's answer to the order they were given (PilotOrderMessage.OrderId).
+[WireMessage(24)]
+public partial struct OrderReplyMessage
+{
+    public ushort OrderId;
+    public byte Reply;
+
+    public const byte Decline = 0;
+    public const byte Accept = 1;
+    public const byte Drop = 2; // accepted it first
+}
+
+// Call a vote on this pilot's side, or vote in the one that is on.
+[WireMessage(25)]
+public partial struct VoteMessage
+{
+    public byte Op;
+    public ushort BallotId; // for a vote; otherwise 0
+
+    public const byte ProposeMutiny = 0;
+    public const byte ProposeResign = 1;
+    public const byte Yes = 2;
+    public const byte No = 3;
+}
+
+// Put a pilot in a wing: yourself, or as commander anyone on your side.
+[WireMessage(26)]
+public partial struct SetWingMessage
+{
+    public int ClientId;
+    public byte Wing; // Wings
+}
+
+// A pilot's own money (WalletMessage).
+[WireMessage(27)]
+public partial struct PayMessage
+{
+    public byte Op;
+    public int To; // OpGive: the teammate it is for, or Team
+    public int Amount; // credits; for OpDonate 1 = my pay goes to the team, 0 = I keep it
+
+    public const byte OpDonate = 0;
+    public const byte OpGive = 1;
+    public const byte OpAsk = 2;
+
+    public const int Team = -1;
 }
 
 // ---- server -> client -------------------------------------------------------------------------
@@ -417,10 +500,14 @@ public partial struct LobbyStateMessage
 [WireMessage(9)]
 public partial struct ChatRelayMessage
 {
-    public byte Scope; // 0 all, 1 team, 2 commander order directive
+    public byte Scope; // ChatScope
     public byte FromTeam;
+    public int From; // the pilot who said it; Server = nobody did
+    public int To; // who a whisper is for (its sender gets a copy too); otherwise 0
     public string Name;
     public string Text;
+
+    public const int Server = -1;
 }
 
 [WireMessage(10)]
@@ -726,6 +813,9 @@ public partial struct PilotOrderMessage
     public uint Sector; // where that is; 0 for a ship, which moves
     public Vec3 Pos;
     public string Text; // the order in words, as in the chat line
+    public byte Verb; // OrderVerb
+    public ushort OrderId; // for the answer (OrderReplyMessage)
+    public string From; // the pilot who gave it
 
     public const byte KindShip = 0;
     public const byte KindBase = 1;
@@ -771,6 +861,7 @@ public partial struct MatchDecidedMessage
     public ulong BaseId;
     public bool Destroyed; // else it was captured, or raised in a conquest game
     public bool Conquest; // won by share of the major stations, the loser still has bases
+    public bool Resigned; // the losing side gave up: the base still stands
 }
 
 // Somebody shot down a pilot, or a pilot shot something down: one line on everybody's screen. AI ships among themselves
@@ -786,4 +877,56 @@ public partial struct KillMessage
     public byte KillerClass;
 
     public const int Nobody = -1;
+}
+
+// Something a side should know about, wherever its pilots are. A chat line says the same. Reliable.
+[WireMessage(54)]
+public partial struct AlertMessage
+{
+    public byte Kind; // AlertKind
+    public ushort Sector;
+    public byte TargetKind; // PilotOrderMessage.KindShip or KindBase, or KindClear = nothing to point at
+    public ulong TargetId;
+    public string Text;
+}
+
+// Somebody's quick call. Names its target only to pilots on the caller's own side. Reliable.
+[WireMessage(55)]
+public partial struct CallRelayMessage
+{
+    public byte Scope; // ChatScope
+    public byte FromTeam;
+    public int From;
+    public string Name;
+    public ushort Call; // QuickCalls
+    public byte TargetKind; // as in QuickCallMessage
+    public ulong TargetId;
+    public ushort Sector; // where the target is; 0 = nothing to point at
+}
+
+// The vote on this pilot's side: sent when it starts, when somebody votes and when it is over. A commander who is to be
+// replaced isn't shown it. Reliable.
+[WireMessage(56)]
+public partial struct BallotMessage
+{
+    public ushort Id; // 0 = no vote is on
+    public byte Kind;
+    public string Proposer;
+    public byte SecondsLeft;
+    public byte Yes;
+    public byte No;
+    public byte Waiting; // pilots who haven't voted
+    public bool Voted; // this pilot has
+
+    public const byte KindMutiny = 0;
+    public const byte KindResign = 1;
+}
+
+// This pilot's own money, told to nobody else. Reliable, sent when something in it changed.
+[WireMessage(57)]
+public partial struct WalletMessage
+{
+    public int Balance;
+    public bool Donates; // their share of a payday goes to the team
+    public bool MayKeep; // the faction lets its pilots keep their pay
 }

@@ -8,7 +8,7 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // ── THE LOADOUT ──────────────────────────────────────────────────────────────
-// What the picked ship carries, on the hangar page: guns, missiles and turret stations on the left, equipment and cargo on
+// What the picked ship carries, on the hangar page: guns, missiles, turret stations and spares on the left, equipment and cargo on
 // the right, the ship's statistics under it, and along the bottom the picked slot with all that fits there. A part the side
 // can't have yet is left out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
 public partial class ShipLoadout
@@ -23,33 +23,46 @@ public partial class ShipLoadout
         Turret,
         Equipment,
         Cargo,
+        Spare,
     }
 
-    // A hardpoint's index, an equipment slot, or a cargo id.
+    // A hardpoint's index, an equipment slot, a cargo id, or a slot of the hold.
     private readonly record struct Slot(SlotKind Kind, uint Id);
 
-    // A line of the statistics. A value is read off a hull with three parts in it; the side's research multiplies it.
+    // What a hull carries, as far as the statistics go: the parts by equipment slot, the weight of everything on board, and
+    // what its racks and dispensers add to its signature.
+    private readonly record struct Fit(EquipmentDef?[] Parts, float Load, float Launchers);
+
+    // A line of the statistics. A value is read off a hull and what it carries; the side's research multiplies it, but
+    // divides the signature.
     private readonly record struct Stat(
         string Name,
         Color Color,
         string Format,
-        byte? Research,
-        Func<ShipClassDef, EquipmentDef?[], float> Of
+        byte Research,
+        Func<ShipClassDef, Fit, float> Of
     );
 
     private static readonly Stat[] Stats =
     [
         new("Max speed", DesignTokens.GaugeFuel, "{0:0} u/s", TeamStateStore.AttrMaxSpeed, (h, _) => h.MaxSpeed),
-        new("Acceleration", DesignTokens.GaugeFuel, "{0:0} u/s²", TeamStateStore.AttrThrust, (h, _) => h.Accel),
+        new("Acceleration", DesignTokens.GaugeFuel, "{0:0} u/s²", TeamStateStore.AttrThrust, (h, fit) =>
+            h.Mass > 0f ? h.Accel * h.Mass / (h.Mass + fit.Load) : h.Accel
+        ),
         new("Turn rate", DesignTokens.GaugeFuel, "{0:0} °/s", TeamStateStore.AttrTurnRate, (h, _) => h.RateYawDeg),
         new("Armor", DesignTokens.GaugeArmor, "{0:0}", TeamStateStore.AttrMaxArmorShip, (h, _) => h.MaxHull),
-        new("Shield", DesignTokens.GaugeShield, "{0:0}", TeamStateStore.AttrMaxShieldShip, (_, parts) =>
-            parts[EquipmentDef.SlotShield]?.MaxStrength ?? 0f
+        new("Shield", DesignTokens.GaugeShield, "{0:0}", TeamStateStore.AttrMaxShieldShip, (_, fit) =>
+            fit.Parts[EquipmentDef.SlotShield]?.MaxStrength ?? 0f
         ),
         new("Energy", DesignTokens.GaugeEnergy, "{0:0}", TeamStateStore.AttrMaxEnergy, (h, _) => h.MaxEnergy),
         new("Scan range", DesignTokens.GaugeAmmo, "{0:0} u", TeamStateStore.AttrScanRange, (h, _) => h.VisionConeLength),
-        new("Signature", DesignTokens.GaugeAmmo, "{0:0%}", null, (h, parts) =>
-            h.RadarSignature + h.SignatureBias + parts.Sum(p => p?.Signature ?? 0f)
+        new("Signature", DesignTokens.GaugeAmmo, "{0:0%}", TeamStateStore.AttrSignature, (h, fit) =>
+            // At rest: a booster's counts while it burns and a gun's while it fires.
+            h.RadarSignature
+            + h.SignatureBias
+            + (fit.Parts[EquipmentDef.SlotShield]?.Signature ?? 0f)
+            + (fit.Parts[EquipmentDef.SlotCloak]?.Signature ?? 0f)
+            + fit.Launchers
         ),
     ];
 
@@ -70,6 +83,8 @@ public partial class ShipLoadout
     private readonly VBoxContainer _turretList = Rows();
     private readonly VBoxContainer _equipList = Rows();
     private readonly VBoxContainer _cargoList = Rows();
+    private readonly VBoxContainer _spareList = Rows();
+    private Control _spareSection = null!;
     private Control _gunSection = null!;
     private Control _missileSection = null!;
     private Control _turretSection = null!;
@@ -157,7 +172,8 @@ public partial class ShipLoadout
         _gunSection = Section("Guns", _gunList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
         _missileSection = Section("Missiles", _missileList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
         _turretSection = Section("Turret stations", _turretList, _turretCount);
-        return _weaponsColumn = SideColumn(_gunSection, _missileSection, _turretSection);
+        _spareSection = Section("Spares, to mount in flight", _spareList);
+        return _weaponsColumn = SideColumn(_gunSection, _missileSection, _turretSection, _spareSection);
     }
 
     private Control BuildEquipColumn()
@@ -245,7 +261,7 @@ public partial class ShipLoadout
     // Write out the picked hull anew: another hull, another part, a reset, research.
     private void RefreshLoadoutViews()
     {
-        foreach (var list in new[] { _gunList, _missileList, _turretList, _equipList, _cargoList })
+        foreach (var list in new[] { _gunList, _missileList, _turretList, _equipList, _cargoList, _spareList })
             Empty(list);
         _slotRows.Clear();
         if (_hangarContent == null || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
@@ -329,6 +345,23 @@ public partial class ShipLoadout
             row.More.Pressed += () => StepCargo(id, +1);
             Add(_cargoList, new Slot(SlotKind.Cargo, id), row);
         }
+
+        for (uint i = 0; i < def.CargoCapacity; i++)
+        {
+            var spare = SpareIn(classId, i);
+            Add(
+                _spareList,
+                new Slot(SlotKind.Spare, i),
+                new PartRow(
+                    spare is { } item ? _defs.ItemName(item.Kind, item.ItemId) : "Empty",
+                    $"Slot {i + 1}",
+                    pictured: true,
+                    picture: spare is { } s ? PartPicture.OfItem(_defs, s.Kind, s.ItemId) : null,
+                    dim: spare is null
+                )
+            );
+        }
+        _spareSection.Visible = def.CargoCapacity > 0;
 
         if (_picked is not { } picked || !_slotRows.ContainsKey(picked))
             _picked = _slotRows.Count > 0 ? _slotRows.First().Key : null;
@@ -469,6 +502,7 @@ public partial class ShipLoadout
                 cargo.Count = _state.GetCargoCount(classId, slot.Id);
         PickSlot(new Slot(SlotKind.Cargo, itemId));
         RefreshPayload();
+        RefreshStatistics(def);
     }
 
     private void RefreshPayload()
@@ -491,24 +525,54 @@ public partial class ShipLoadout
     {
         byte team = Team;
         var teams = _world.TeamState;
-        var parts = new EquipmentDef?[EquipmentDef.SlotCount];
-        for (byte slot = 0; slot < parts.Length; slot++)
-            parts[slot] = EquipmentIn(def.ClassId, def, slot);
+        Fit own = FitOf(_state, def);
         var rivals = _defs.BuildableShips().Where(s => _defs.Offered(team, s.ClassId, teams)).Append(def).ToList();
         for (int i = 0; i < Stats.Length; i++)
         {
             Stat stat = Stats[i];
-            float boost = stat.Research is byte attr ? teams.TeamAttr(team, attr) : 1f;
-            float now = stat.Of(def, parts) * boost;
-            float factory = stat.Of(def, FactoryParts(def));
-            float most = Mathf.Max(Mathf.Max(now, factory), rivals.Max(s => stat.Of(s, FactoryParts(s)) * boost));
+            float boost = teams.TeamAttr(team, stat.Research);
+            if (stat.Research == TeamStateStore.AttrSignature)
+                boost = 1f / boost;
+            float now = stat.Of(def, own) * boost;
+            float factory = stat.Of(def, FitOf(_factory, def));
+            float most = Mathf.Max(Mathf.Max(now, factory), rivals.Max(s => stat.Of(s, FitOf(_factory, s)) * boost));
             string text = string.Format(System.Globalization.CultureInfo.InvariantCulture, stat.Format, now);
             _statLines[i].Set(text, most > 0f ? now / most : 0f, most > 0f ? factory / most : 0f);
         }
-
-        EquipmentDef?[] FactoryParts(ShipClassDef s) =>
-            Array.ConvertAll(EquipmentSlots, e => _defs.GetEquipment(s.DefaultEquipmentFor(e.Slot)));
     }
+
+    // Nobody edits it: every hull as it leaves the factory.
+    private readonly LoadoutState _factory = new();
+
+    private Fit FitOf(LoadoutState state, ShipClassDef def)
+    {
+        byte classId = def.ClassId;
+        state.SeedDefaults(classId, def);
+        var parts = new EquipmentDef?[EquipmentDef.SlotCount];
+        for (byte slot = 0; slot < parts.Length; slot++)
+            parts[slot] =
+                state == _state ? EquipmentIn(classId, def, slot) : _defs.GetEquipment(def.DefaultEquipmentFor(slot));
+        float load =
+            state.PayloadUsed(classId, def.Hardpoints, _defs.GetWeapon, _defs.GetCargoItem) + parts.Sum(p => p?.Mass ?? 0f);
+        for (int i = 0; i < def.CargoCapacity; i++)
+            if (state.SpareIn(classId, i) is { } spare)
+                load += SpareMass(spare.Kind, spare.ItemId);
+        float launchers = 0f;
+        foreach (HardpointDef hp in def.Hardpoints.Where(hp => hp.Kind == HardpointKind.Weapon))
+            if (state.AssignedWeapon(classId, hp) is uint id && _defs.GetWeapon(id) is { Kind: WeaponKind.Missile } rack)
+                launchers += rack.Signature;
+        foreach ((uint cargoId, _) in state.CargoFor(classId))
+            launchers += _defs.DispenserForCargo(cargoId)?.Signature ?? 0f;
+        return new Fit(parts, load * _defs.LoadMassScale, launchers);
+    }
+
+    private float SpareMass(byte kind, uint itemId) =>
+        kind switch
+        {
+            ItemKind.Cargo => _defs.GetCargoItem(itemId)?.Mass ?? 0f,
+            ItemKind.Equipment => _defs.GetEquipment((ushort)itemId)?.Mass ?? 0f,
+            _ => _defs.GetWeapon(itemId)?.Mass ?? 0f,
+        };
 
     // ---- the picked slot -----------------------------------------------------
 
@@ -533,6 +597,9 @@ public partial class ShipLoadout
                 break;
             case SlotKind.Equipment:
                 ShowEquipment(classId, def, (byte)slot.Id);
+                break;
+            case SlotKind.Spare:
+                ShowSpare(classId, def, slot.Id);
                 break;
             case SlotKind.Cargo when _defs.GetCargoItem(slot.Id) is { } item:
                 Show(
@@ -658,6 +725,74 @@ public partial class ShipLoadout
         Offer("Nothing", "Leave the slot empty", part is null, () => _state.AssignEquipment(classId, slot, null));
     }
 
+    // A slot of the hold, and everything this ship can use.
+    private void ShowSpare(byte classId, ShipClassDef def, uint slot)
+    {
+        var spare = SpareIn(classId, slot);
+        string where = $"Spares, slot {slot + 1}";
+        if (spare is not { } packed)
+            Show(
+                where,
+                "Empty",
+                "What you pack here you can mount or load in flight. It adds weight, but no payload.",
+                null,
+                []
+            );
+        else
+            Show(
+                where,
+                _defs.ItemName(packed.Kind, packed.ItemId),
+                packed.Kind switch
+                {
+                    ItemKind.Cargo => _defs.GetCargoItem(packed.ItemId)?.Description ?? "",
+                    ItemKind.Equipment => _defs.GetEquipment((ushort)packed.ItemId)?.Description ?? "",
+                    _ => _defs.GetWeapon(packed.ItemId) is { } w ? TraitsOf(w) : "",
+                },
+                PartPicture.OfItem(_defs, packed.Kind, packed.ItemId),
+                (
+                    packed.Kind switch
+                    {
+                        ItemKind.Cargo => FiguresOf(_defs.GetCargoItem(packed.ItemId)!).Skip(1), // the payload
+                        ItemKind.Equipment => FiguresOf(_defs.GetEquipment((ushort)packed.ItemId)!),
+                        _ => FiguresOf(_defs.GetWeapon(packed.ItemId)!),
+                    }
+                ).Append(("Weight", $"{SpareMass(packed.Kind, packed.ItemId):0.#}"))
+            );
+
+        foreach (WeaponDef w in _defs.AllWeapons())
+            if (def.Hardpoints.Any(hp => LoadoutState.Compatible(hp, w)) && ArsenalVisible(w, Team))
+                OfferSpare(w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun, w.WeaponId, WeaponStatLine(w));
+        foreach ((byte part, _, string kind) in EquipmentSlots)
+        foreach (EquipmentDef e in _defs.AllowedEquipment(classId, part))
+            if (_defs.EquipmentVisible(e, Team, _world.TeamState))
+                OfferSpare(ItemKind.Equipment, e.EquipmentId, kind);
+        foreach (CargoItemDef item in VisibleCargo().Where(i => CarriedBy(def, i)))
+            OfferSpare(
+                ItemKind.Cargo,
+                item.CargoId,
+                item.ChargesPerPack > 1 ? $"A pack of {item.ChargesPerPack}" : "One pack"
+            );
+        Offer("Nothing", "Leave the slot empty", spare is null, () => _state.SetSpare(classId, (int)slot, null));
+
+        void OfferSpare(byte kind, uint id, string line) =>
+            Offer(_defs.ItemName(kind, id), line, spare == (kind, id), () =>
+                _state.SetSpare(classId, (int)slot, (kind, id))
+            );
+    }
+
+    // At the tier the side has now, like everything else on the ship.
+    private (byte Kind, uint ItemId)? SpareIn(byte classId, uint slot) =>
+        _state.SpareIn(classId, (int)slot) switch
+        {
+            null => null,
+            { Kind: ItemKind.Cargo } cargo => cargo,
+            { Kind: ItemKind.Equipment } part => (
+                part.Kind,
+                _defs.MigrateEquipmentTier((ushort)part.ItemId, Team, _world.TeamState)
+            ),
+            { } weapon => (weapon.Kind, MigrateTier(weapon.ItemId, Team)),
+        };
+
     // ---- what a part does ----------------------------------------------------
 
     private static float Seconds(uint ticks) => ticks / FlightModel.TickRate;
@@ -710,6 +845,8 @@ public partial class ShipLoadout
             if (w.EnergyPerShot > 0f)
                 yield return ("Energy per shot", $"{w.EnergyPerShot:0.#}");
         }
+        if (w.Signature != 0f)
+            yield return (w.Kind.IsGun() ? "Signature, firing" : "Signature", $"{w.Signature:+0%;−0%}");
     }
 
     private IEnumerable<(string Name, string Value)> FiguresOf(EquipmentDef e)
@@ -738,7 +875,10 @@ public partial class ShipLoadout
                 break;
         }
         if (e.Signature != 0f)
-            yield return ("Signature", $"{e.Signature:+0%;−0%}");
+            yield return (
+                e.Slot == EquipmentDef.SlotAfterburner ? "Signature, burning" : "Signature",
+                $"{e.Signature:+0%;−0%}"
+            );
     }
 
     private IEnumerable<(string Name, string Value)> FiguresOf(CargoItemDef item)

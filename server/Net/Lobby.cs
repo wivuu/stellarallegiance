@@ -1,3 +1,5 @@
+using StellarAllegiance.Shared;
+
 namespace SimServer.Net;
 
 // One roster row on the wire (Protocol.BuildLobbyState) and the unit the matchmaker reasons
@@ -16,7 +18,8 @@ public readonly record struct LobbyEntry(
     Guid? PlayerId = null,
     ushort PingMs = 0,
     bool Away = false,
-    int? LadderPoints = null // null = joined without an account
+    int? LadderPoints = null, // null = joined without an account
+    byte Wing = Wings.None
 );
 
 // The pre-match lobby: who's connected, which side they picked, and whether they're ready.
@@ -30,6 +33,7 @@ public sealed class Lobby
         public string Name = "";
         public byte Team;
         public bool Ready;
+        public byte Wing = Wings.None;
     }
 
     private readonly object _lock = new();
@@ -94,8 +98,11 @@ public sealed class Lobby
             return;
         lock (_lock)
         {
-            if (_players.TryGetValue(clientId, out var r))
+            if (_players.TryGetValue(clientId, out var r) && r.Team != team)
+            {
                 r.Team = team;
+                r.Wing = Wings.None; // a wing is part of a side
+            }
             FixAllCommandersLocked();
         }
     }
@@ -105,6 +112,23 @@ public sealed class Lobby
         lock (_lock)
             if (_players.TryGetValue(clientId, out var r))
                 r.Ready = ready;
+    }
+
+    public bool SetWing(int clientId, byte wing)
+    {
+        lock (_lock)
+        {
+            if (!_players.TryGetValue(clientId, out var r) || r.Wing == wing)
+                return false;
+            r.Wing = wing;
+            return true;
+        }
+    }
+
+    public bool Has(int clientId)
+    {
+        lock (_lock)
+            return _players.ContainsKey(clientId);
     }
 
     public byte TeamOf(int clientId)
@@ -205,7 +229,8 @@ public sealed class Lobby
             {
                 ulong sid = shipIdOf is null ? 0UL : shipIdOf(kv.Key);
                 Guid? pid = playerIdOf?.Invoke(kv.Key);
-                list.Add(new LobbyEntry(kv.Key, kv.Value.Name, kv.Value.Team, kv.Value.Ready, sid != 0UL, sid, pid));
+                var r = kv.Value;
+                list.Add(new LobbyEntry(kv.Key, r.Name, r.Team, r.Ready, sid != 0UL, sid, pid, Wing: r.Wing));
             }
             return list;
         }

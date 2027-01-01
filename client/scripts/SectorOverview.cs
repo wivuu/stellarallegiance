@@ -265,8 +265,42 @@ public partial class SectorOverview : Node3D
             GrowVertical = Control.GrowDirection.Begin,
         };
         _bar.Picked += PickShips;
+        _bar.VerbPicked += PickVerb;
         _bar.Released += ReleaseShips;
+        PickVerb(OrderVerb.Auto);
         _screen.AddChild(_bar);
+    }
+
+    private OrderVerb _verb; // for the next order only
+
+    // ... for a place or a sector.
+    private OrderVerb PlaceVerb => OrderVerbs.Resolve(_verb, PilotOrderMessage.KindPoint, friendly: false, pod: false);
+
+    private void PickVerb(OrderVerb verb)
+    {
+        _verb = verb;
+        _bar.SetVerb(verb);
+        _untilWords = 0;
+    }
+
+    // The verb for an order about this entity: the one picked, if it makes sense there. The server can't tell a
+    // teammate's AI ship from an enemy when it words an order to a pilot, so it is settled here.
+    private OrderVerb VerbFor(ulong encoded)
+    {
+        if (GameContent.IsAsteroidFocus(encoded))
+            return OrderVerbs.Resolve(_verb, PilotOrderMessage.KindRock, friendly: false, pod: false);
+        if (GameContent.IsBaseLock(encoded))
+            return OrderVerbs.Resolve(
+                _verb,
+                PilotOrderMessage.KindBase,
+                _world.Bases.Info(GameContent.BaseIdOf(encoded)) is { } b && b.Team == _net!.MyTeam,
+                pod: false
+            );
+        var mate = _world.Ships.FriendlyShipById(encoded);
+        bool pod = mate?.IsPod
+            ?? _world.Ships.Nodes.TryGetValue(encoded, out var node) && node is RemoteShip { IsPod: true };
+        bool ours = mate is not null || encoded == _world.Ships.LocalShip?.ShipId;
+        return OrderVerbs.Resolve(_verb, PilotOrderMessage.KindShip, ours, pod);
     }
 
     private void PickShips(OrderBar.Pick pick)
@@ -335,6 +369,7 @@ public partial class SectorOverview : Node3D
             subjects,
             _world.Ships.LocalShip is { } own && _selection.Contains(own.ShipId),
             aim,
+            aim.Entity != 0 ? VerbFor(aim.Entity) : PlaceVerb,
             aim.Sector is { } sector && Pilot?.CanRipcordTo(sector) == true
         );
 
@@ -814,6 +849,7 @@ public partial class SectorOverview : Node3D
     private void Close()
     {
         Active = false;
+        PickVerb(OrderVerb.Auto); // orders from the cockpit have no bar to show another
         _selection.Clear();
         _selMarker.Visible = false;
         _selBox.Visible = false;
@@ -1138,7 +1174,15 @@ public partial class SectorOverview : Node3D
             _net ??= GetNodeOrNull<GameNetClient>("../GameNetClient");
             if (_net != null)
                 foreach (ulong subject in group)
-                    SendAndSupersede(subject, targetKind: 4, targetId: 0, sector: mapSector, pos: Vector3.Zero);
+                    SendAndSupersede(
+                        subject,
+                        targetKind: 4,
+                        targetId: 0,
+                        sector: mapSector,
+                        pos: Vector3.Zero,
+                        verb: PlaceVerb
+                    );
+            PickVerb(OrderVerb.Auto);
             if (ownSelected)
                 OrderOwnShipToSector(mapSector);
             return true;
@@ -1179,6 +1223,7 @@ public partial class SectorOverview : Node3D
                 GameContent.IsBaseLock(encoded) ? ((byte)1, GameContent.BaseIdOf(encoded))
                 : GameContent.IsAsteroidFocus(encoded) ? ((byte)2, GameContent.AsteroidIdOf(encoded))
                 : ((byte)0, encoded);
+            var verb = VerbFor(encoded);
             foreach (ulong subject in subjects)
             {
                 // A rock order on a constructor ("build here") or miner ("mine here"): remember the
@@ -1188,7 +1233,7 @@ public partial class SectorOverview : Node3D
                     kind == 2 && _world.Ships.FriendlyShipById(subject) is { IsConstructor: true } or { IsMiner: true }
                         ? id
                         : null;
-                SendAndSupersede(subject, kind, id, sector: 0, pos: Vector3.Zero, newRock: rock);
+                SendAndSupersede(subject, kind, id, sector: 0, pos: Vector3.Zero, newRock: rock, verb: verb);
             }
         }
         else
@@ -1205,9 +1250,11 @@ public partial class SectorOverview : Node3D
                         targetId: 0,
                         sector: _world.ViewSector,
                         pos: to,
-                        newPoint: (_world.ViewSector, to)
+                        newPoint: (_world.ViewSector, to),
+                        verb: PlaceVerb
                     );
         }
+        PickVerb(OrderVerb.Auto);
         return true;
     }
 
@@ -1244,10 +1291,11 @@ public partial class SectorOverview : Node3D
         uint sector,
         Vector3 pos,
         (uint Sector, Vector3 Pos)? newPoint = null,
-        ulong? newRock = null
+        ulong? newRock = null,
+        OrderVerb verb = OrderVerb.Auto
     )
     {
-        _net!.SendOrder(subject, targetKind, targetId, sector, pos);
+        _net!.SendOrder(subject, targetKind, targetId, sector, pos, verb);
         if (newPoint is { } point)
             _orderedPoints[subject] = point;
         else

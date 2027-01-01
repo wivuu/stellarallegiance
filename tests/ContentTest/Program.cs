@@ -973,13 +973,13 @@ Check(
     worldDef is { Id: 0, SectorScale: 2.25, AsteroidDensity: 1.0 }
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
         && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.012 }
-        && worldDef.Mechanics is { PaycheckSeconds: 60, ReconnectGraceSeconds: 5 }
+        && worldDef.Mechanics is { ReconnectGraceSeconds: 5 }
         && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
     "world.yaml tuning blocks (ai/combat/mechanics/seeding) parse from kebab-case keys",
     $"world.yaml parse wrong (brain-hz {worldDef.Ai?.BrainHz}, dmg-scale {worldDef.Combat?.CollisionDamageScale}, "
-        + $"paycheck {worldDef.Mechanics?.PaycheckSeconds}, field-density {worldDef.Seeding?.FieldAreaDensity}, "
+        + $"field-density {worldDef.Seeding?.FieldAreaDensity}, "
         + $"aleph-sig {worldDef.AlephRadarSignature})"
 );
 
@@ -1447,9 +1447,37 @@ Check(
     $"cloak stats wrong (drain {sigCloak.EnergyDrain}, max {sigCloak.MaxCloaking}, on/off {sigCloak.OnRate}/{sigCloak.OffRate})"
 );
 Check(
-    eq.All(e => e.Signature == 0f),
-    "no stock equipment authors a signature (Allegiance authors part signatures but never applies them)",
-    $"stock equipment signature leaked ([{string.Join(",", eq.Where(e => e.Signature != 0f).Select(e => e.Name))}])"
+    eq.All(e =>
+        e.Signature
+        == e.Slot switch
+        {
+            EquipmentDef.SlotShield => e.Name.StartsWith("Sm") ? 0.5f
+            : e.Name.StartsWith("Med") ? 0.75f
+            : 1f,
+            EquipmentDef.SlotCloak => 0f,
+            _ => e.Name switch
+            {
+                "Booster 1" or "Hvy Booster" => 2f,
+                "Booster 2" or "Booster 3" or "Crs Booster" => 1.5f,
+                "Lt Booster 1" or "Lt Booster 2" => 1f,
+                _ => 0.5f, // the Retro Boosters
+            },
+        }
+    ),
+    "every shield and booster authors its ac_20 signature, and the cloaks none",
+    $"equipment signatures wrong ([{string.Join(",", eq.Select(e => $"{e.Name} {e.Signature}"))}])"
+);
+WeaponDef SigGun(string name) => stock.Weapons.First(w => w.Name == name);
+Check(
+    SigGun("PW Gat Gun 1").Signature == 2f
+        && SigGun("ER Nanite 1").Signature == 0.05f
+        && SigGun("MRM Seeker 1").Signature == 0.5f
+        && SigGun("SRM Anti-Base 1").Signature == 1f
+        && stock
+            .Weapons.Where(w => w.Kind is WeaponKind.Chaff or WeaponKind.Mine or WeaponKind.Probe)
+            .All(w => w.Signature == 0f),
+    "guns and racks author their ac_20 signature, dispensers none",
+    "weapon signatures wrong"
 );
 
 // Tier chains + tech gates resolve to ids / indices (a saved tier migrates to SucceededById once any

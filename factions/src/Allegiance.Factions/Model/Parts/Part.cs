@@ -15,9 +15,8 @@ public abstract record Part : Buildable
     public double Mass { get; set; }
 
     /// <summary>
-    /// Additive radar-signature bias (radar-signature units) this part gives the ship while
-    /// equipped. Stock content leaves it unset: Allegiance authors part signatures but never applies
-    /// them (a ship's signature is its hull's × (1 − cloaking), shipIGC.h:270).
+    /// Radar signature (radar-signature units) this part adds to the ship's: a shield, cloak, missile rack or
+    /// dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn.
     /// </summary>
     public double Signature { get; set; }
 

@@ -60,6 +60,9 @@ public partial class ShipLoadout : Control
     private readonly InvestmentView?[] _investmentViews = new InvestmentView?[2]; // building, research
 
     private Label _credits = null!;
+    private Label _own = null!;
+    private Label _ownWord = null!;
+    private CheckBox _keepPay = null!;
     private Label _ping = null!;
     private readonly StatReadout _costReadout = new();
     private readonly StatReadout _payloadReadout = new();
@@ -214,8 +217,18 @@ public partial class ShipLoadout : Control
         _ping = UiKit.MakeLabel("", UiKit.TextStyle.Label);
         row.AddChild(_ping);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(20, 0) });
+        // Our own credits pay for the ship before the team's do.
+        _keepPay = UiKit.MakeCheckbox("Keep my pay", false, on => _net.SetDonates(!on));
+        _keepPay.FocusMode = FocusModeEnum.None;
+        row.AddChild(_keepPay);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
+        _own = UiKit.MakeLabel("", UiKit.TextStyle.Title);
+        row.AddChild(_own);
+        _ownWord = UiKit.MakeLabel("yours", UiKit.TextStyle.Label);
+        row.AddChild(_ownWord);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
         row.AddChild(_credits);
-        row.AddChild(UiKit.MakeLabel("credits", UiKit.TextStyle.Label));
+        row.AddChild(UiKit.MakeLabel("credits of the team", UiKit.TextStyle.Label));
         return bar;
     }
 
@@ -456,6 +469,11 @@ public partial class ShipLoadout : Control
         // Live telemetry + spawn gating.
         byte team = Team;
         _credits.Text = Investments.Credits(_world.TeamState.Credits(team));
+        var purse = _world.TeamState.Purse;
+        _own.Text = Investments.Credits(purse.Balance);
+        _own.Visible = _ownWord.Visible = purse.Balance > 0 || !purse.Donates;
+        _keepPay.Visible = purse.MayKeep;
+        _keepPay.SetPressedNoSignal(!purse.Donates);
         _ping.Text = $"{_ship.PingMs:0} ms";
         RefreshLaunchGate(team);
         RefreshShipTiles(team);

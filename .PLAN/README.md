@@ -201,18 +201,11 @@ YAML, so it lands in the existing seams without rework.
   - Not done: no hangar part-mesh preview yet (`ui/LoadoutPreview.cs` covers hulls/guns, not
     equipment); PIGs/miners/constructors keep spawning with `Shield = 0` (unchanged — MiningTest
     §29 depends on it); equipment doesn't drop as salvage (see *Salvage follow-ups* below).
-- ☐ **In-flight loadout management** — equip and dequip slots, manage inventory, etc. while flying.
-  - Some equipped items should have a signature modifier (e.g. shields add to the ship's signature)
-    and can be dequipped.
-  - Some equipped items can have special in-flight effects when activated (cloak).
-  - ✅ Ship 'energy' concept; cloak uses energy (2026-09-27, branch equipment-energy-ammo — shipped
-    as part of *Ammo & energy* below: `max-energy`/`energy-recharge-rate` per hull, the cloak's own
-    drain/ramp). Still open here: EQUIPPING/DEQUIPPING a slot mid-flight — a pick is resolved once at
-    spawn; the cloak's in-flight TOGGLE shipped, but swapping which shield/afterburner/cloak is
-    mounted still means a re-dock.
-  - *Half-plumbed already: `ShipSim.SigBias` exists as the live per-ship equipment/loadout/ability
-    seam and already feeds fog/vision (now re-seeded live on every equip/re-equip), so the
-    signature-modifier half has a home.*
+- ✅ **In-flight loadout management** (2027-01-01, issue #144) — swap, drop and reload in flight, single guns on and off,
+  an inventory panel, spares packed in the hangar, and part signatures as in ac_20. Detail:
+  [`GLOSSARY.md` → *In-flight inventory*, *Radar Signature*](../GLOSSARY.md).
+  - Not done: default spares per hull as in Allegiance (our racks already hold its spare magazines), and turret guns
+    can't be swapped in flight.
 - ✅ **[L] Ammo & energy** (2026-09-27, branch equipment-energy-ammo). The resource pressure behind
   Allegiance's sortie → dock → rearm rhythm: PW guns (Gat/Mini-Gun/AutoCan) spend ammo from a shared
   hull magazine (`max-ammo`), the ER Nanite and an engaged cloak drain a recharging energy pool
@@ -272,7 +265,7 @@ YAML, so it lands in the existing seams without rework.
   [`GLOSSARY.md` → *Bolt Look*, *Beam Weapon*](../GLOSSARY.md).
 - ☐ **Salvage follow-ups** — hangar fold of salvaged guns into `LoadoutState` (keep-on-dock; today
   the hangar re-equips from `LoadoutState` and salvage is lost on dock); partial stack pickup;
-  magazine cap + auto-reload from stowed same-rack stacks; PIG pickup; shootable items; salvage
+  PIG pickup; shootable items; salvage
   economy (sell stowed rounds at dock); a `missile-pickup-match: rack|line` knob; promote the
   stow-only authored-id derivation (now the `AuthoredIds` local function in `server/Net/Frames.cs:637`,
   not `Protocol.BuildShipLoadouts`) to a `Simulation` seam; equipment (shields/afterburners/cloaks)
@@ -346,35 +339,6 @@ Slice 1 is shipped (see above). Open, in plan-§1.6 order:
   than one replica (both are per-process today; a 2-replica scale test passed only on IPv6
   advertising and was scaled back to 1); Apple login; loadout persistence (needs a per-server content
   fingerprint — separate design).
-
-### Team comms
-
-In-game communication beyond free-text chat, which today is all or team only (`ChatMessage.Scope`,
-`shared/Net/Messages.cs:131`). Independent of the stages.
-
-- ☐ **[M] Quick-chat macros** — Allegiance's quick-chat: a hotkey opens a menu tree of canned calls
-  (cover me, need rescue, defend base, found enemy miner, base under attack …) that sends the line
-  plus its radio voice clip and can attach a target — the sender's current target, the enemy
-  damaging them most, or the sender themself — so a call doubles as a ping or a light order
-  (`Allegiance/src/WinTrek/console.cpp:1534`, `SendQuickChat`).
-  - A new client→server frame (macro id + attached target) relayed to the team or everyone; the
-    server checks the attached target against the sender's team fog, as `MsgOrder` does (no
-    wallhack).
-  - Shown as a chat line plus a short-lived HUD / F3 marker on the attached target; a `quick_chat`
-    action in `InputBindings.cs`.
-  - Voice second: the clips are catalogued (`audio-index.md` → *Player & comms voice-over (radio
-    callouts)*, 236 of them), but shipping them waits on #105's voice-line decision and the LICENSE
-    item under *Cross-cutting*. Text + marker first.
-- ☐ **[S] `@user` direct messages (whispers)** — `@name text` in the chat box reaches one pilot
-  (Allegiance's `CHAT_INDIVIDUAL`, `Allegiance/src/Igc/igc.h:2733`), with name completion from the
-  roster (`GameNetClient.LobbyPlayers`), a distinct whisper style, and `/r` to reply to the last
-  sender.
-  - Server: parse the `@` prefix beside the existing `/` intercept (`server/Net/ClientHub.cs:901`),
-    resolve the name against the roster (unknown or ambiguous → a system notice), then deliver to
-    the target and echo to the sender. `ChatRelayMessage.Scope` gains a direct value (today 0 all /
-    1 team / 2 commander directive, `shared/Net/Messages.cs:351`): one protocol bump.
-  - Decide whether whispers may cross teams, and whether NOAT pilots can whisper players.
-  - The same addressing later serves fireteam channels (deep backlog, *Fireteam support*).
 
 ### Engineering safety net
 
@@ -481,8 +445,5 @@ Not stage-bound — done when convenient or when a stage needs them.
 - ☐ **[M] Spectator mode** — follow players with Tab (camera orbits target); pick sectors from the
   lobby.
 - ☐ **[L] Replay system** — tick log or time-travel query playback.
-- ☐ **[M] Fireteam support** — sub-teams of 2-6 players that can privately chat. Commanders can
-  assign players to fireteams and issue orders to specific fireteams.
-- ☐ **[M] Mutinies** — a player can stage a mutiny on a team; all other players (except the
-  commander) can vote to depose the commander. If the vote passes, the mutineer becomes the new
-  commander.
+- ☐ **[S] Orders to a whole wing** — wings exist (*Wings* in `GLOSSARY.md`), but the F3 order bar can't
+  pick one yet.

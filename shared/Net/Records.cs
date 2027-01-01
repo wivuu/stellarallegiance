@@ -231,7 +231,7 @@ public partial struct ProbeShotRecord
 public partial struct SalvageRecord
 {
     public ulong Id;
-    public byte Kind; // 0 part (gun WeaponDef), 1 cargo (CargoItemDef), 2 loose rounds (rack WeaponDef)
+    public byte Kind; // ItemKind
     public uint ItemId;
     public byte Count; // charges (kind 1) / rounds (kind 2); 0 for a part
     public byte Team; // the WRECK's team — HUD tint only
@@ -334,11 +334,11 @@ public partial struct BaseResearchRecord
     public ushort? OnDeck;
 }
 
-// One item in a ship's inert cargo hold (6 bytes).
+// One item in a ship's cargo hold (6 bytes).
 [WireRecord]
 public partial struct HoldItemRecord
 {
-    public byte Kind; // salvage kind: 0 part / 1 cargo / 2 missiles
+    public byte Kind; // ItemKind
     public uint ItemId;
     public byte Count;
 }
@@ -371,6 +371,12 @@ public partial struct ShipLoadoutRecord
 
     // And for its one chaff dispenser (Counter or Hvy Counter).
     public uint ChaffCargoId;
+
+    // The sim tick each part is armed at, laid out as MountReady says; empty = nothing was mounted in flight.
+    public uint[] ReadyTicks;
+
+    // The barrels whose guns the pilot has switched off.
+    public byte[] GunsOff;
 }
 
 // One team's low-rate economy / research state.
@@ -417,6 +423,7 @@ public partial struct LobbyRowRecord
     public ushort PingMs; // round trip; 0 = not measured yet
     public bool Away; // no key, mouse or stick for a while
     public int LadderPoints; // from the public lobby's ladder; NoPoints = joined without an account
+    public byte Wing; // Wings; Wings.None = in none
 
     public const int NoPoints = int.MinValue;
 }
@@ -757,4 +764,5 @@ public partial struct WorldConfigWire
     public float RipcordMinDistance; // u, WorldRipcordTuning.MinDistance; negative = ripcord is off on this server
     public float RipcordShipEnergyPerCost; // WorldRipcordTuning.ShipEnergyPerCost
     public float StationShieldDown; // WorldStationTuning.ShieldDownFraction: below it a station can be captured
+    public float LoadMassScale; // MechanicsTuning.LoadMassScale
 }

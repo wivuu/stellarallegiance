@@ -23,9 +23,9 @@
 #     too). Signature × (1 − cloaking) at full cloak.
 # Values are the exact parsed IGC floats through those rules, rounded to 4 decimals.
 #
-# `signature` is deliberately left out of every part. Allegiance authors part signatures (Booster 1
-# 2.0, Sm Shield 0.5, …) but never applies them — a ship's signature is its hull's × (1 − cloaking),
-# shipIGC.h:270. Authoring one here would make it live (an additive per-ship bias).
+# `signature` is the raw ac_20 value, added to the hull's radar-signature: a shield's while it is mounted
+# (shieldIGC.h), a booster's in step with how hard it burns (afterburnerIGC.h). The cloaks' are 0. The cloak then
+# hides its share of the sum (shipIGC.h:270). Guns and racks: weapons.yaml, launchers.yaml.
 #
 # As in ac_20, only the stealth hulls, the Frigate and the Assault Ship can cloak.
 #
@@ -40,6 +40,7 @@ shields:
     description: "A small-ship mounted shield protection system."
     model-name: sm-shield
     mass: 2
+    signature: 0.5
     max-strength: 51.4286   # IGC 150 × 0.342857
     defense-type: ship-shield
     regen-rate: 0.6857      # IGC 2 × 0.342857 (~75 s empty → full)
@@ -52,6 +53,7 @@ shields:
     description: "A small-ship mounted shield protection system."
     model-name: sm-shield
     mass: 2
+    signature: 0.5
     max-strength: 61.7143   # IGC 180 × 0.342857
     defense-type: ship-shield
     regen-rate: 1.0286      # IGC 3 × 0.342857
@@ -65,6 +67,7 @@ shields:
     description: "A small-ship mounted shield protection system."
     model-name: sm-shield
     mass: 2
+    signature: 0.5
     max-strength: 77.1429   # IGC 225 × 0.342857
     defense-type: ship-shield
     regen-rate: 1.2857      # IGC 3.75 × 0.342857
@@ -79,6 +82,7 @@ shields:
     description: "A medium-ship mounted shield protection system."
     model-name: med-shield
     mass: 4
+    signature: 0.75
     max-strength: 102.8571  # IGC 300 × 0.342857
     defense-type: ship-shield
     regen-rate: 1.7143      # IGC 5 × 0.342857
@@ -91,6 +95,7 @@ shields:
     description: "A medium-ship mounted shield protection system."
     model-name: med-shield
     mass: 4
+    signature: 0.75
     max-strength: 137.1429  # IGC 400 × 0.342857
     defense-type: ship-shield
     regen-rate: 2.4         # IGC 7 × 0.342857
@@ -104,6 +109,7 @@ shields:
     description: "A medium-ship mounted shield protection system."
     model-name: med-shield
     mass: 4
+    signature: 0.75
     max-strength: 171.4286  # IGC 500 × 0.342857
     defense-type: ship-shield
     regen-rate: 3.4286      # IGC 10 × 0.342857
@@ -118,6 +124,7 @@ shields:
     description: "A large-ship mounted shield protection system."
     model-name: lrg-shield
     mass: 50
+    signature: 1.0
     max-strength: 1028.5714 # IGC 3000 × 0.342857
     defense-type: large-shield
     regen-rate: 10.2857     # IGC 30 × 0.342857
@@ -131,6 +138,7 @@ shields:
     description: "A large-ship mounted shield protection system."
     model-name: lrg-shield
     mass: 50
+    signature: 1.0
     max-strength: 1285.7143 # IGC 3750 × 0.342857
     defense-type: large-shield
     regen-rate: 12          # IGC 35 × 0.342857
@@ -144,6 +152,7 @@ shields:
     description: "A large-ship mounted shield protection system."
     model-name: lrg-shield
     mass: 50
+    signature: 1.0
     max-strength: 1606.9714 # IGC 4687 × 0.342857
     defense-type: large-shield
     regen-rate: 13.7143     # IGC 40 × 0.342857
@@ -161,6 +170,7 @@ afterburners:
     description: "A fuel based booster rocket with medium efficiency and medium thrust."
     model-name: booster
     mass: 2
+    signature: 2.0
     max-thrust: 1080           # IGC 900 × 1.2
     fuel-consumption: 0.9999   # 0.001111 × 900 fuel/s
     on-rate: 0.5
@@ -173,6 +183,7 @@ afterburners:
     description: "A fuel based booster rocket 20% more efficient than Booster 1."
     model-name: booster
     mass: 2
+    signature: 1.5
     max-thrust: 1080           # IGC 900 × 1.2
     fuel-consumption: 0.7999   # 0.0008888 × 900 fuel/s
     on-rate: 0.5
@@ -186,6 +197,7 @@ afterburners:
     description: "A fuel based booster rocket 35% more efficient than Booster 1."
     model-name: booster
     mass: 2
+    signature: 1.5
     max-thrust: 1080           # IGC 900 × 1.2
     fuel-consumption: 0.6499   # 0.00072215 × 900 fuel/s
     on-rate: 0.5
@@ -200,6 +212,7 @@ afterburners:
     description: "A fuel based booster rocket with high efficiency, medium acceleration and low thrust."
     model-name: lt-booster
     mass: 2
+    signature: 1.0
     max-thrust: 660            # IGC 550 × 1.2
     fuel-consumption: 0.22     # 0.0004 × 550 fuel/s
     on-rate: 0.5
@@ -213,6 +226,7 @@ afterburners:
     description: "A fuel based booster rocket with more efficiency and thrust than the Lt Booster 1."
     model-name: lt-booster
     mass: 2
+    signature: 1.0
     max-thrust: 780            # IGC 650 × 1.2
     fuel-consumption: 0.195    # 0.0003 × 650 fuel/s
     on-rate: 0.5
@@ -227,6 +241,7 @@ afterburners:
     description: "A fuel based booster rocket with high efficiency, low acceleration and medium thrust."
     model-name: crs-booster
     mass: 2
+    signature: 1.5
     max-thrust: 900            # IGC 750 × 1.2
     fuel-consumption: 0.3      # 0.0004 × 750 fuel/s
     on-rate: 0.25
@@ -242,6 +257,7 @@ afterburners:
     description: "A fuel based booster rocket with 50% more thrust than Booster 1."
     model-name: hvy-booster
     mass: 2
+    signature: 2.0
     max-thrust: 1620           # IGC 1350 × 1.2
     fuel-consumption: 0.945    # 0.0007 × 1350 fuel/s
     on-rate: 0.5
@@ -257,6 +273,7 @@ afterburners:
     description: "A reverse booster: brakes hard, then backs the ship away while it still faces the enemy."
     model-name: retro-booster
     mass: 1
+    signature: 0.5
     max-thrust: -2100          # IGC -1750 × 1.2; negative = pushes backward
     fuel-consumption: 0.875    # 0.0005 × 1750 fuel/s
     on-rate: 0.25
@@ -271,6 +288,7 @@ afterburners:
     description: "A stronger reverse booster, for the Hvy Scout."
     model-name: retro-booster
     mass: 1
+    signature: 0.5
     max-thrust: -2406          # IGC -2005 × 1.2
     fuel-consumption: 1.0025   # 0.0005 × 2005 fuel/s
     on-rate: 0.25

@@ -10,7 +10,7 @@ namespace SimServer.Sim;
 // cargo kind — as physical items that drift on the wreck's velocity, bounce off asteroids, bases
 // and build shells while they move, and are collected by any player-flown hull that can EQUIP them
 // (a free mount + payload room, the same rack, a dispenser/tank) or, failing that, has a free slot
-// in its cargo hold (ShipClassDef.CargoCapacity) to carry them inert. Only a hull that can neither
+// in its cargo hold (ShipClassDef.CargoCapacity) to carry them. Only a hull that can neither
 // use nor hold an item makes it ricochet.
 //
 // The whole loop is SERVER-AUTHORITATIVE: the client never simulates an item (it renders the rows
@@ -23,11 +23,11 @@ namespace SimServer.Sim;
 // `_salvage` in list order with a removal-safe index loop for the same reason.
 public sealed partial class Simulation
 {
-    // Item flavours (the wire `kind` byte in protocol 39). Kind decides what ItemId names and what
-    // Count means, so every consumer switches on exactly these three.
-    public const byte SalvageKindPart = 0; // a mounted gun: ItemId = its WeaponDef id, Count 0
-    public const byte SalvageKindCargo = 1; // a dispenser/fuel pack: ItemId = CargoItemDef id, Count = charges
-    public const byte SalvageKindMissiles = 2; // loose rounds: ItemId = the RACK's WeaponDef id, Count = rounds
+    // Item flavours: ItemKind's. A single part (a gun, a piece of equipment) has Count 0 as a loose item.
+    public const byte SalvageKindPart = ItemKind.Gun;
+    public const byte SalvageKindCargo = ItemKind.Cargo;
+    public const byte SalvageKindMissiles = ItemKind.Missiles;
+    public const byte SalvageKindEquipment = ItemKind.Equipment;
 
     // Gone reasons (mirrored on the wire in phase 3). 2 is the only one that carries a picker.
     public const byte SalvageGoneExpired = 0;
@@ -43,13 +43,17 @@ public sealed partial class Simulation
         public uint SectorId;
         public Vec3 Pos;
         public Vec3 Vel;
-        public byte Kind; // SalvageKind* above
-        public uint ItemId; // WeaponDef id (Part/Missiles) or CargoItemDef id (Cargo)
+        public byte Kind; // ItemKind
+        public uint ItemId;
         public byte Count; // charges (Cargo) / rounds (Missiles); 0 for a Part
         public byte Team; // the WRECK's team — HUD tint only, never a pickup gate (both teams loot)
         public uint ExpireAtTick;
         public bool AtRest; // parked: stops integrating, still collectable (a ship can drive into it)
         public uint SpawnTick; // drop tick — the sector cap expires the OLDEST item first
+
+        // A pilot threw it out of the hold: that ship passes through it until then, instead of collecting it again.
+        public ulong DroppedByShip;
+        public uint DropperBarredUntil;
     }
 
     // Live items (appended by DropSalvage, stepped in StepSalvage). Exposed for the hub's per-sector
@@ -83,6 +87,7 @@ public sealed partial class Simulation
 
     // Cargo display names for the pilot notices (the other cargo facts already have ctor maps).
     private readonly Dictionary<uint, string> _cargoNameById = new();
+    private readonly Dictionary<uint, CargoItemDef> _cargoDefs = new();
 
     // Build the salvage-only content indexes. Runs in the ctor AFTER the dispenser/cargo loops that
     // populate _dispenserByCargo / _fuelPerCharge. Iterates content.Weapons (an ordered list) rather
@@ -101,7 +106,10 @@ public sealed partial class Simulation
                 _firstProbeCargoId = w.CargoId;
         }
         foreach (var c in content.CargoItems)
+        {
             _cargoNameById[c.CargoId] = c.Name;
+            _cargoDefs[c.CargoId] = c;
+        }
         foreach (var (cargoId, _) in _fuelPerCharge)
             return cargoId; // exactly one fuel line today; the first is THE fuel cargo
         return 0;
@@ -137,14 +145,14 @@ public sealed partial class Simulation
         if (MissileMountFor(dead) is { } rack && dead.MissileAmmo > 0 && Roll())
             SpawnSalvage(dead, tick, SalvageKindMissiles, rack.w.WeaponId, dead.MissileAmmo);
 
-        // The hold (salvage collected inert earlier this sortie) re-drops exactly as it came aboard:
-        // a stowed gun is a Part item again (Count 0 on the wire), a stack keeps its count.
+        // The hold re-drops exactly as it came aboard:
+        // a stowed part is a single item again (Count 0 on the wire), a stack keeps its count.
         if (dead.Hold is { } hold)
             for (int i = 0; i < hold.Count; i++)
             {
                 var (kind, itemId, count) = hold[i];
-                if ((kind == SalvageKindPart || count > 0) && Roll())
-                    SpawnSalvage(dead, tick, kind, itemId, kind == SalvageKindPart ? (byte)0 : count);
+                if (Roll())
+                    SpawnSalvage(dead, tick, kind, itemId, count);
             }
 
         DropCargo(dead.ChaffAmmo, dead.ChaffCargoId);
@@ -172,27 +180,41 @@ public sealed partial class Simulation
     // the RNG stream untouched.
     private void SpawnSalvage(ShipSim dead, uint tick, byte kind, uint itemId, byte count)
     {
-        EnforceSalvageSectorCap(dead.SectorId);
         Vec3 dir = RandomUnitVec();
         float speed = _salvageCfg.EjectSpeed + (float)(_rng.NextDouble() * 2.0 - 1.0) * _salvageCfg.EjectSpeedJitter;
-        _salvage.Add(
-            new SalvageSim
-            {
-                Id = _nextShipId++,
-                SectorId = dead.SectorId,
-                Pos = dead.State.Pos,
-                Vel = dead.State.Vel + dir * speed,
-                Kind = kind,
-                ItemId = itemId,
-                Count = count,
-                Team = dead.Team,
-                ExpireAtTick = tick + _salvageLifetimeTicks,
-                SpawnTick = tick,
-                AtRest = false,
-            }
-        );
-        Events.SalvageChangedSectors.Add(dead.SectorId);
-        Log.SalvageDropped(_log, dead.ShipId, dead.SectorId, kind, itemId, count);
+        AddSalvage(dead, tick, dead.State.Pos, dead.State.Vel + dir * speed, kind, itemId, count, _salvageLifetimeTicks);
+    }
+
+    private SalvageSim AddSalvage(
+        ShipSim from,
+        uint tick,
+        Vec3 pos,
+        Vec3 vel,
+        byte kind,
+        uint itemId,
+        byte count,
+        uint lifetimeTicks
+    )
+    {
+        EnforceSalvageSectorCap(from.SectorId);
+        var item = new SalvageSim
+        {
+            Id = _nextShipId++,
+            SectorId = from.SectorId,
+            Pos = pos,
+            Vel = vel,
+            Kind = kind,
+            ItemId = itemId,
+            Count = ItemKind.IsPart(kind) ? (byte)0 : count,
+            Team = from.Team,
+            ExpireAtTick = tick + lifetimeTicks,
+            SpawnTick = tick,
+            AtRest = false,
+        };
+        _salvage.Add(item);
+        Events.SalvageChangedSectors.Add(from.SectorId);
+        Log.SalvageDropped(_log, from.ShipId, from.SectorId, kind, itemId, item.Count);
+        return item;
     }
 
     // Keep a sector at or under MaxItemsPerSector by expiring its OLDEST item (lowest SpawnTick,
@@ -381,7 +403,7 @@ public sealed partial class Simulation
                 continue;
             foreach (var s in shipsInCell)
             {
-                if (!s.Alive)
+                if (!s.Alive || (s.ShipId == it.DroppedByShip && Tick < it.DropperBarredUntil))
                     continue;
 
                 // Ship hulls are stored ALREADY world-scaled (Collide.ShipShipContact passes 1f), so
@@ -457,8 +479,8 @@ public sealed partial class Simulation
     // Can this ship take this item, and if so, take it. THE pickup authority. Two tiers, in order:
     //   1. EQUIP — the item goes where the spawn path would have seeded it (a free compatible mount,
     //      the magazine, the dispenser/tank hold), payload budget enforced exactly as ResolveLoadout.
-    //   2. HOLD — anything the equip tier refused is carried INERT in a cargo slot when the hull has
-    //      one free (ShipClassDef.CargoCapacity). Hold contents cost no payload and do nothing.
+    //   2. HOLD — anything the equip tier refused is carried in a cargo slot when the hull has
+    //      one free (ShipClassDef.CargoCapacity). Hold contents cost no payload, only weight.
     // Only when BOTH fail does the item ricochet, and the pilot is told once why. Returns true only
     // when the item was consumed.
     private bool TryAcceptSalvage(ShipSim s, SalvageSim it)
@@ -474,6 +496,7 @@ public sealed partial class Simulation
         bool took = it.Kind switch
         {
             SalvageKindPart => EquipSalvagePart(s, def, it, out reason),
+            SalvageKindEquipment => EquipSalvageEquipment(s, def, it, out reason),
             SalvageKindMissiles => EquipSalvageMissiles(s, it, out reason),
             SalvageKindCargo => EquipSalvageCargo(s, def, it, out reason),
             _ => Refuse(out reason),
@@ -525,19 +548,35 @@ public sealed partial class Simulation
             return false;
         }
 
-        // Materialize the effective mount array before writing into it: a ship flying the authored
-        // loadout carries no override row, and a salvaged gun is exactly what makes one necessary.
-        s.MountWeaponIds ??= EffectiveMountIds(s);
-        s.MountWeaponIds[barrel] = w.WeaponId;
-        RefreshMinAmmoPerShot(s); // a new gun may be the magazine's cheapest — the pack trigger follows it
-        Events.LoadoutsChanged = true;
+        Mount(s, MountKind.Barrel, barrel, (ItemKind.Gun, w.WeaponId, 1), Tick);
         Events.PilotNotices.Add((s.OwnerClientId, $"Salvaged: {w.Name}"));
+        return true;
+    }
+
+    // Kind 3 — a shield, afterburner or cloak goes into its own slot if that is empty and the hull takes it.
+    private bool EquipSalvageEquipment(ShipSim s, ShipClassDef def, SalvageSim it, out string? reason)
+    {
+        reason = null;
+        if (EquipmentDefOf((ushort)it.ItemId) is not { } part)
+            return false;
+        if (!def.AllowsEquipment(part.EquipmentId))
+        {
+            reason = "doesn't fit this ship";
+            return false;
+        }
+        if (EffectiveEquipmentIds(s)[part.Slot] != EquipmentDef.NoEquipment)
+        {
+            reason = "slot in use";
+            return false;
+        }
+        Mount(s, MountKind.Equipment, part.Slot, (ItemKind.Equipment, part.EquipmentId, 1), Tick);
+        Events.PilotNotices.Add((s.OwnerClientId, $"Salvaged: {part.Name}"));
         return true;
     }
 
     // Kind 2 — loose rounds. They are FIREABLE only out of the same rack that dropped them (tier
     // included), because MissileAmmo is one pool tied to the ship's first effective rack. Any other
-    // rack — or no rack at all — hands them to the hold tier as an inert stack.
+    // rack — or no rack at all — hands them to the hold tier as a stack.
     private bool EquipSalvageMissiles(ShipSim s, SalvageSim it, out string? reason)
     {
         reason = null;
@@ -649,54 +688,20 @@ public sealed partial class Simulation
             return false;
         }
 
-        World.TeamStates.TryGetValue(s.Team, out var teamState);
-        uint upgraded = MigrateWeaponTier(teamState, w.WeaponId);
-        if (upgraded != w.WeaponId && WeaponDefs.TryGetValue(upgraded, out var uw))
-            w = uw;
-
-        if (w.Kind == WeaponKind.Chaff)
-        {
-            s.ChaffAmmo = (byte)Math.Min(255, s.ChaffAmmo + it.Count);
-            if (s.ChaffCargoId != cargoId)
-            {
-                s.ChaffWeaponId = w.WeaponId;
-                s.ChaffCargoId = cargoId;
-                Events.LoadoutsChanged = true;
-            }
-        }
-        else if (w.Kind == WeaponKind.Mine)
-        {
-            s.MineAmmo = (byte)Math.Min(255, s.MineAmmo + it.Count);
-            if (s.MineCargoId != cargoId)
-            {
-                s.MineWeaponId = w.WeaponId;
-                s.MineCargoId = cargoId;
-                Events.LoadoutsChanged = true;
-            }
-        }
-        else if (w.Kind == WeaponKind.Probe)
-        {
-            s.ProbeAmmo = (byte)Math.Min(255, s.ProbeAmmo + it.Count);
-            if (s.ProbeCargoId != cargoId) // an empty bay takes whichever line comes aboard
-            {
-                s.ProbeWeaponId = w.WeaponId;
-                s.ProbeCargoId = cargoId;
-                Events.LoadoutsChanged = true; // the loadout row names the line for the owner's HUD
-            }
-        }
-        else
-        {
-            reason = "nothing uses it";
-            return false;
-        }
+        byte bay = MountKind.BayOf(w.Kind);
+        byte aboard = Bay(s, bay).Ammo;
+        LoadBay(s, bay, cargoId, (byte)Math.Min(255, aboard + it.Count));
+        if (aboard == 0)
+            Arm(s, MountKind.Bay, bay, Tick); // an empty bay takes whichever line comes aboard
+        Events.LoadoutsChanged = true; // the loadout row names the line for the owner's HUD
 
         Events.PilotNotices.Add((s.OwnerClientId, $"Salvaged: {SalvageName(it)} ×{it.Count}"));
         return true;
     }
 
-    // The hold tier: carry an item the equip tier refused (for `reason`) INERT in a cargo slot.
+    // The hold tier: carry an item the equip tier refused (for `reason`) in a cargo slot, for the pilot to mount later.
     // A consumable stack merges into a same-id stack already aboard without spending a slot (capped
-    // at 255 — the overflow is simply lost, the item is small litter); a gun is always its own slot.
+    // at 255 — the overflow is simply lost, the item is small litter); a part is always its own slot.
     // A hull with no hold hears the equip reason; one whose hold is full hears "hold full". Either
     // way the item ricochets.
     private bool StowSalvage(ShipSim s, ShipClassDef def, SalvageSim it, string reason)
@@ -707,33 +712,18 @@ public sealed partial class Simulation
             return false;
         }
 
-        var hold = s.Hold;
-        string name = SalvageName(it);
-        if (it.Kind != SalvageKindPart && hold is not null)
-        {
-            for (int i = 0; i < hold.Count; i++)
-            {
-                if (hold[i].Kind != it.Kind || hold[i].ItemId != it.ItemId)
-                    continue;
-                hold[i] = (it.Kind, it.ItemId, (byte)Math.Min(255, hold[i].Count + it.Count));
-                Events.LoadoutsChanged = true; // the hold rides the loadout echo, so the owner sees it
-                Events.PilotNotices.Add((s.OwnerClientId, $"Stowed: {name} ×{it.Count} (inert — {reason})"));
-                return true;
-            }
-        }
-        if ((hold?.Count ?? 0) >= def.CargoCapacity)
+        bool part = ItemKind.IsPart(it.Kind);
+        var hold = s.Hold ?? new List<(byte Kind, uint ItemId, byte Count)>();
+        if (!Stow(hold, def.CargoCapacity, (it.Kind, it.ItemId, part ? (byte)1 : it.Count)))
         {
             NotifyReject(s, it, "hold full");
             return false;
         }
-
-        hold ??= s.Hold = new List<(byte Kind, uint ItemId, byte Count)>();
-        byte count = it.Kind == SalvageKindPart ? (byte)1 : it.Count;
-        hold.Add((it.Kind, it.ItemId, count));
-        Events.LoadoutsChanged = true;
-        string qty = it.Kind == SalvageKindPart ? "" : $" ×{it.Count}";
+        s.Hold = hold;
+        Events.LoadoutsChanged = true; // the hold rides the loadout echo, so the owner sees it
+        string qty = part ? "" : $" ×{it.Count}";
         Events.PilotNotices.Add(
-            (s.OwnerClientId, $"Stowed: {name}{qty} (inert — {reason}; hold {hold.Count}/{def.CargoCapacity})")
+            (s.OwnerClientId, $"Stowed: {SalvageName(it)}{qty} ({reason}; hold {hold.Count}/{def.CargoCapacity})")
         );
         return true;
     }
@@ -767,7 +757,20 @@ public sealed partial class Simulation
         float HoldMass(byte charges, uint cargoId) => charges > 0 && cargoId != 0 ? PackMass(cargoId, charges) : 0f;
     }
 
-    // The mass a ship flies with: its hull plus the parts, missiles and packs it still carries, on the
+    // What one item in the hold weighs: as much as it does mounted, so moving a part between the two never changes the
+    // ship's weight.
+    private float ItemMass(ShipSim s, byte kind, uint itemId, byte count) =>
+        kind switch
+        {
+            SalvageKindCargo => PackMass(itemId, count),
+            SalvageKindMissiles when WeaponDefOrNull(itemId) is { } rack => MagazineOf(s, rack) is > 0 and byte full
+                ? rack.Mass * count / full
+                : rack.RoundMass * count,
+            SalvageKindEquipment => EquipmentDefOf((ushort)itemId)?.Mass ?? 0f,
+            _ => WeaponDefOrNull(itemId)?.Mass ?? 0f,
+        };
+
+    // The mass a ship flies with: its hull plus the parts, missiles and packs it still carries, mounted or in the hold, on the
     // hull mass scale (world.yaml load-mass-scale; 0 = the bare hull). Rounded to the wire's half
     // precision, so the server integrates the very number the record sends.
     private float FlightMass(ShipSim s)
@@ -777,6 +780,9 @@ public sealed partial class Simulation
             return hull;
         float load =
             PayloadUsed(s) + (s.ShieldPart?.Mass ?? 0f) + (s.AfterburnerPart?.Mass ?? 0f) + (s.CloakPart?.Mass ?? 0f);
+        if (s.Hold is { } hold)
+            foreach (var (kind, itemId, count) in hold)
+                load += ItemMass(s, kind, itemId, count);
         // PayloadUsed counts a whole rack; its missiles are the weight, and fired ones are gone.
         if (MissileMountFor(s) is (_, WeaponDef rack) && MagazineOf(s, rack) is > 0 and byte full)
             load -= rack.Mass * (1f - Math.Min(1f, (float)s.MissileAmmo / full));
@@ -826,6 +832,8 @@ public sealed partial class Simulation
     {
         if (it.Kind == SalvageKindCargo)
             return _cargoNameById.TryGetValue(it.ItemId, out var cn) ? cn : $"item {it.ItemId}";
+        if (it.Kind == SalvageKindEquipment)
+            return EquipmentDefOf((ushort)it.ItemId)?.Name ?? $"item {it.ItemId}";
         return WeaponDefs.TryGetValue(it.ItemId, out var w) ? w.Name : $"item {it.ItemId}";
     }
 }

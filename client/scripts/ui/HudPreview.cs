@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
@@ -16,6 +17,7 @@ public sealed partial class HudPreview : Control
         ("18:40", new ChatLine(0, 1, "Talon", "where did you all go")),
         ("18:41", new ChatLine(2, 0, "Pike", "Lark, defend the miner in Cinder Spur")),
         ("18:41", new ChatLine(1, 0, "Rook", "on my way")),
+        ("18:41", new ChatLine(ChatScope.Whisper, 1, "Talon", "no hard feelings?")),
         ("18:42", new ChatLine(0, 1, "Quill", "nice shot")),
         ("18:42", new ChatLine(0, 0, "★", "Miner 2 unloaded 240 credits")),
         ("18:42", new ChatLine(1, 0, "Vega", "ripcord is up at the outpost")),

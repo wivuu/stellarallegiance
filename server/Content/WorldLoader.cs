@@ -50,14 +50,14 @@ public sealed class WorldDef
 
     /// <summary>
     /// Radar-signature multiplier applied to a ship the instant it fires (guns or missiles),
-    /// decaying linearly back to 1x over <see cref="FireSignatureWindow"/>. 0/omitted -&gt; 2.5 at
-    /// projection; author 1.0 to disable. Server-side only — does NOT ride the wire.
+    /// decaying linearly back to 1x over <see cref="FireSignatureWindow"/>. 0/omitted -&gt; 1 at
+    /// projection (off: the parts' own signatures make a firing ship louder). Server-side only — does NOT ride the wire.
     /// </summary>
     public double FireSignatureBoost { get; set; }
 
     /// <summary>
-    /// Seconds after the last shot over which <see cref="FireSignatureBoost"/> decays back to 1x.
-    /// 0/omitted -&gt; 4.0 at projection. Server-side only — does NOT ride the wire.
+    /// Seconds a gun's own signature counts after a shot, and over which <see cref="FireSignatureBoost"/> decays
+    /// back to 1x. 0/omitted -&gt; 0.5 at projection. Server-side only — does NOT ride the wire.
     /// </summary>
     public double FireSignatureWindow { get; set; }
 
@@ -456,9 +456,6 @@ public sealed class WorldMechanicsDef
     /// <summary>Per-axis random spread on the warp-exit cone.</summary>
     public double? WarpExitJitter { get; set; }
 
-    /// <summary>Seconds between flat per-team credit paychecks.</summary>
-    public double? PaycheckSeconds { get; set; }
-
     /// <summary>Dock when within this fraction of your OWN base radius.</summary>
     public double? DockRadiusFrac { get; set; }
 
@@ -467,6 +464,9 @@ public sealed class WorldMechanicsDef
     /// packs × this, added to the hull's mass. 0 = every ship flies at its bare hull mass.
     /// </summary>
     public double? LoadMassScale { get; set; }
+
+    /// <summary>Seconds a part mounted or reloaded in flight takes to arm. 0 = at once.</summary>
+    public double? MountSeconds { get; set; }
 
     /// <summary>Catapult speed out of the docking-exit hardpoint on spawn, u/s.</summary>
     public double? LaunchSpeed { get; set; }
@@ -541,6 +541,15 @@ public sealed class WorldSalvageDef
 
     /// <summary>Seconds an uncollected item survives before it expires — must be positive.</summary>
     public double? LifetimeSeconds { get; set; }
+
+    /// <summary>Speed (u/s) an item dropped out of the hold leaves astern with.</summary>
+    public double? DropSpeed { get; set; }
+
+    /// <summary>Seconds a dropped item survives before it expires — must be positive.</summary>
+    public double? DropLifetimeSeconds { get; set; }
+
+    /// <summary>Seconds before the ship that dropped an item can pick it up again.</summary>
+    public double? DropPickupDelaySeconds { get; set; }
 
     /// <summary>Per-sector item cap (1..255); the oldest item in a full sector expires to make room.</summary>
     public int? MaxItemsPerSector { get; set; }
@@ -880,10 +889,9 @@ public static class WorldLoader
             // Protocol.BuildDefs deliberately skips it).
             FogOfWar = w.FogOfWar ?? true,
             FogEyeballMultiplier = w.FogEyeballMultiplier <= 0 ? 1.5f : (float)w.FogEyeballMultiplier,
-            // Fire-boost knobs are server-side only too (never streamed). 0/omitted resolve
-            // to the stock 2.5x over 4 s; author fire-signature-boost: 1.0 to disable.
-            FireSignatureBoost = w.FireSignatureBoost <= 0 ? 2.5f : (float)w.FireSignatureBoost,
-            FireSignatureWindow = w.FireSignatureWindow <= 0 ? 4f : (float)w.FireSignatureWindow,
+            // Fire-boost knobs are server-side only too (never streamed).
+            FireSignatureBoost = w.FireSignatureBoost <= 0 ? 1f : (float)w.FireSignatureBoost,
+            FireSignatureWindow = w.FireSignatureWindow <= 0 ? 0.5f : (float)w.FireSignatureWindow,
             // Ghost lifetime is server-side only too. 0/omitted -> stock 120 s.
             FogGhostTimeout = w.FogGhostTimeout <= 0 ? 120f : (float)w.FogGhostTimeout,
         };
@@ -997,9 +1005,9 @@ public static class WorldLoader
             t.AlephTriggerRadius = F(me.AlephTriggerRadius, t.AlephTriggerRadius);
             t.WarpExitOffset = F(me.WarpExitOffset, t.WarpExitOffset);
             t.WarpExitJitter = F(me.WarpExitJitter, t.WarpExitJitter);
-            t.PaycheckSeconds = F(me.PaycheckSeconds, t.PaycheckSeconds);
             t.DockRadiusFrac = F(me.DockRadiusFrac, t.DockRadiusFrac);
             t.LoadMassScale = F(me.LoadMassScale, t.LoadMassScale);
+            t.MountSeconds = MathF.Max(0f, F(me.MountSeconds, t.MountSeconds));
             t.LaunchSpeed = F(me.LaunchSpeed, t.LaunchSpeed);
             t.RescueRadiusMult = F(me.RescueRadiusMult, t.RescueRadiusMult);
             t.PodEjectSpeed = F(me.PodEjectSpeed, t.PodEjectSpeed);
@@ -1025,6 +1033,9 @@ public static class WorldLoader
             t.PickupRadius = F(sv.PickupRadius, t.PickupRadius);
             t.Restitution = F(sv.Restitution, t.Restitution);
             t.LifetimeSeconds = F(sv.LifetimeSeconds, t.LifetimeSeconds);
+            t.DropSpeed = F(sv.DropSpeed, t.DropSpeed);
+            t.DropLifetimeSeconds = F(sv.DropLifetimeSeconds, t.DropLifetimeSeconds);
+            t.DropPickupDelaySeconds = F(sv.DropPickupDelaySeconds, t.DropPickupDelaySeconds);
             t.MaxItemsPerSector = sv.MaxItemsPerSector ?? t.MaxItemsPerSector;
         }
         // Unconditional, like ValidateAi: the stock initializers satisfy every rule, so an omitted
@@ -1252,6 +1263,7 @@ public static class WorldLoader
         Positive(t.ItemRadius, "item-radius");
         Positive(t.PickupRadius, "pickup-radius");
         Positive(t.LifetimeSeconds, "lifetime-seconds");
+        Positive(t.DropLifetimeSeconds, "drop-lifetime-seconds");
         Positive(t.RestSpeed, "rest-speed");
 
         // Drag is the fraction of velocity KEPT per second: 0 would freeze an item the tick it

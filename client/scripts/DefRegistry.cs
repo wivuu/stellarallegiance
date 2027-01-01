@@ -74,6 +74,9 @@ public partial class DefRegistry : Node, IShipCostSource
     public float RipcordMinDistance => _world.Ripcord.MinDistance;
     public float RipcordShipEnergyPerCost => _world.Ripcord.ShipEnergyPerCost;
 
+    // How heavy what a ship carries is, next to its hull.
+    public float LoadMassScale => _world.Mechanics.LoadMassScale;
+
     // A station whose shield holds less than this fraction can be captured.
     public float StationShieldDown => _world.Stations.ShieldDownFraction;
 
@@ -606,6 +609,18 @@ public partial class DefRegistry : Node, IShipCostSource
         var list = new List<WeaponDef>(_weapons.Values);
         list.Sort((a, b) => a.WeaponId.CompareTo(b.WeaponId));
         return list;
+    }
+
+    // What a loose item is called, in the hold or adrift (ItemKind).
+    public string ItemName(byte kind, uint itemId)
+    {
+        string? name = kind switch
+        {
+            ItemKind.Cargo => GetCargoItem(itemId)?.Name,
+            ItemKind.Equipment => GetEquipment((ushort)itemId)?.Name,
+            _ => GetWeapon(itemId)?.Name,
+        };
+        return string.IsNullOrEmpty(name) ? "Salvage" : name;
     }
 
     public CargoItemDef? GetCargoItem(uint cargoId) => _cargo.TryGetValue(cargoId, out var c) ? c : null;

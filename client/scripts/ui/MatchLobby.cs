@@ -63,6 +63,8 @@ public interface ILobbyActions
     void MakeCommander(LobbyPilot pilot);
     void Remove(LobbyPilot pilot);
     void Say(string text, bool teamOnly);
+    IReadOnlyList<ChatSuggestion> Suggest(string text); // ways to go on with a slash command
+    string? CompleteName(string text, bool again); // the line with the name after its @ filled in; `again` = the next one
     void ShowScores();
     void ShowMenu();
     void ShowSettings();
@@ -89,6 +91,7 @@ public sealed partial class MatchLobby : MarginContainer
     private Label _facts = null!;
     private Label _need = null!;
     private Label _notice = null!;
+    private string _vote = "";
     private StarChart _chart = null!;
     private FlatButton _map = null!;
     private FlatButton _before = null!;
@@ -102,6 +105,8 @@ public sealed partial class MatchLobby : MarginContainer
     private FlatButton _toAll = null!;
     private FlatButton _toTeam = null!;
     private LineEdit _input = null!;
+    private ChatSuggestions _suggestions = null!;
+    private string? _completed; // the line as Tab left it
     private FlatButton _scores = null!;
     private FlatButton _launch = null!;
 
@@ -124,7 +129,7 @@ public sealed partial class MatchLobby : MarginContainer
         columns.AddThemeConstantOverride("separation", 36);
         root.AddChild(columns);
         for (int i = 0; i < _sides.Length; i++)
-            _sides[i] = new TeamSide(i, _actions, Pick);
+            _sides[i] = new TeamSide(i, _actions, Pick, WhisperTo);
         columns.AddChild(BuildLeft());
         columns.AddChild(BuildMiddle());
         columns.AddChild(BuildRight());
@@ -153,7 +158,7 @@ public sealed partial class MatchLobby : MarginContainer
         _server = Top(column, UiKit.TextStyle.Hero);
         column.AddChild(_stacks[0] = Stack());
         _undecided = new Undecided(Pick);
-        column.AddChild(_undecidedPicked = new PilotActions(_actions));
+        column.AddChild(_undecidedPicked = new PilotActions(_actions, WhisperTo));
         column.AddChild(_undecided);
         column.AddChild(BuildChat());
         return column;
@@ -286,8 +291,9 @@ public sealed partial class MatchLobby : MarginContainer
         _toAll = Channel("All", false);
         _toTeam = Channel("Team", true);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
-        _input = new LineEdit { MaxLength = 240, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _input = new LineEdit { MaxLength = ChatScope.MaxText, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(_input);
+        chat.AddChild(_suggestions = new ChatSuggestions(_input, _actions.Suggest, above: true));
         var hang = new MarginContainer();
         hang.AddThemeConstantOverride("margin_left", -14);
         hang.AddChild(row);
@@ -370,8 +376,7 @@ public sealed partial class MatchLobby : MarginContainer
         _server.Text = info.Server;
         _online.Text = info.Pilots.Count == 1 ? "1 pilot here" : $"{info.Pilots.Count} pilots here";
         ShowTime(info.Seconds, info.StartsIn);
-        _notice.Text = info.Notice;
-        _notice.Visible = info.Notice.Length > 0;
+        ShowVote(_vote);
 
         _chart.SetMap(info.Chart);
         _map.Text = info.Map;
@@ -390,6 +395,14 @@ public sealed partial class MatchLobby : MarginContainer
         _scores.Text = info.Phase == MatchPhase.Active ? "Scores" : "Last match";
         ShowLaunch();
         ShowChannel();
+    }
+
+    // The vote on our side takes the place of the server's notice while it lasts. "" = none is on.
+    public void ShowVote(string line)
+    {
+        _vote = line;
+        _notice.Text = line.Length > 0 ? line : _info.Notice;
+        _notice.Visible = _notice.Text.Length > 0;
     }
 
     // The clock and the countdown run on between two rosters.
@@ -550,7 +563,15 @@ public sealed partial class MatchLobby : MarginContainer
 
         if (_input.HasFocus())
         {
+            if (_suggestions.HandleKey(key))
+                return true;
             string text = _input.Text.Trim();
+            if (key == Key.Tab && text.StartsWith('@'))
+            {
+                if (_actions.CompleteName(_input.Text, _input.Text == _completed) is { } line)
+                    Write(_completed = line);
+                return true;
+            }
             if (!enter && key != Key.Escape)
                 return false;
             _input.ReleaseFocus(); // as in flight: Enter again to say more, and the other keys work meanwhile
@@ -558,6 +579,7 @@ public sealed partial class MatchLobby : MarginContainer
             {
                 SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick); // like a click on a button
                 _input.Clear();
+                _suggestions.Refresh();
                 _actions.Say(text, TeamChat);
             }
             return true;
@@ -579,6 +601,22 @@ public sealed partial class MatchLobby : MarginContainer
         }
     }
 
+    // Start a whisper to this pilot.
+    private void WhisperTo(LobbyPilot pilot) => WhisperTo(pilot.Id, pilot.Name);
+
+    public void WhisperTo(int id, string name)
+    {
+        _input.GrabFocus();
+        Write(ChatEntry.To(id, name));
+    }
+
+    private void Write(string text)
+    {
+        _input.Text = text;
+        _input.CaretColumn = text.Length;
+        _suggestions.Refresh();
+    }
+
     // ---- parts -------------------------------------------------------------------------------------------------------
 
     // What can be done with the pilot who is picked.
@@ -586,9 +624,11 @@ public sealed partial class MatchLobby : MarginContainer
     {
         private readonly ILobbyActions _actions;
 
-        public PilotActions(ILobbyActions actions)
+        private readonly Action<LobbyPilot> _whisper;
+
+        public PilotActions(ILobbyActions actions, Action<LobbyPilot> whisper)
         {
-            _actions = actions;
+            (_actions, _whisper) = (actions, whisper);
             CustomMinimumSize = new Vector2(0, 44);
             AddThemeConstantOverride("separation", 0);
         }
@@ -603,6 +643,7 @@ public sealed partial class MatchLobby : MarginContainer
             name.CustomMinimumSize = new Vector2(66, 0);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             AddChild(name);
+            Add("Whisper", () => _whisper(pilot));
             Add(pilot.Muted ? "Unmute" : "Mute", () => _actions.SetMuted(pilot, !pilot.Muted));
             var me = info.Pilots.FirstOrDefault(p => p.Me);
             bool may = pilot.Team >= 0 && (info.Host || me is { Commander: true } && me.Team == pilot.Team);
@@ -621,7 +662,7 @@ public sealed partial class MatchLobby : MarginContainer
         }
     }
 
-    // The pilots who haven't picked a side, in one line. Any of them can be picked, to mute them.
+    // The pilots who haven't picked a side, in one line. Any of them can be picked, to whisper to them or to mute them.
     private sealed partial class Undecided : HFlowContainer
     {
         private readonly Action<int> _pick;
@@ -683,10 +724,10 @@ public sealed partial class MatchLobby : MarginContainer
         // Several sides share a column: what a side takes up beside its pilots goes into its first line.
         private bool Compact => _info.Teams.Length > 2;
 
-        public TeamSide(int team, ILobbyActions actions, Action<int> pick)
+        public TeamSide(int team, ILobbyActions actions, Action<int> pick, Action<LobbyPilot> whisper)
         {
             (_team, _actions, _pick) = (team, actions, pick);
-            _picked = new PilotActions(actions);
+            _picked = new PilotActions(actions, whisper);
             SizeFlagsVertical = SizeFlags.ExpandFill;
             CustomMinimumSize = new Vector2(0, 260);
             // The rows reach over the edges, so that their text starts where the headings do.

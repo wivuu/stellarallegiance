@@ -1,0 +1,1499 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "description": "Always 0 (singleton)."
+    },
+    "sector-scale": {
+      "type": "number",
+      "description": "Multiplier on authored per-sector radii."
+    },
+    "sector-radius": {
+      "type": "number",
+      "description": "The single default sector radius (\u00D7 SectorScale) for any sector that omits its own radius. One shared default for every sector (no per-sector-id defaults). 0/omitted -\u003E the sim\u0027s World.DefaultSectorRadius fallback; a map may override via its top-level \u0060sector-radius\u0060."
+    },
+    "asteroid-density": {
+      "type": "number",
+      "description": "Asteroids per unit of normalized sector volume."
+    },
+    "debug-freeze-brain": {
+      "type": "boolean",
+      "description": "Skip the per-drone AI decision loop (benchmarking)."
+    },
+    "debug-no-fire": {
+      "type": "boolean",
+      "description": "Force every ship\u0027s firing input false (benchmarking)."
+    },
+    "fog-of-war": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Per-server fog-of-war toggle. Null/omitted -\u003E on at projection (default true); when off, behavior/bytes are identical to no-fog. Rides the wire (WorldConfig.FogOfWar)."
+    },
+    "fog-eyeball-multiplier": {
+      "type": "number",
+      "description": "Outer \u0022eyeball\u0022 tier multiplier on a ship\u0027s vision-sphere radius (mesh streams but isn\u0027t radar-detected). 0/omitted -\u003E 1.5 at projection. Server-side only \u2014 does NOT ride the wire."
+    },
+    "fire-signature-boost": {
+      "type": "number",
+      "description": "Radar-signature multiplier applied to a ship the instant it fires (guns or missiles), decaying linearly back to 1x over FireSignatureWindow. 0/omitted -\u003E 1 at projection (off: the parts\u0027 own signatures make a firing ship louder). Server-side only \u2014 does NOT ride the wire."
+    },
+    "fire-signature-window": {
+      "type": "number",
+      "description": "Seconds a gun\u0027s own signature counts after a shot, and over which FireSignatureBoost decays back to 1x. 0/omitted -\u003E 0.5 at projection. Server-side only \u2014 does NOT ride the wire."
+    },
+    "boost-signature-mult": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Radar-signature multiplier at full afterburner, ramped by the ship\u0027s live AbPower (0..1). Null/omitted -\u003E 1.0 (neutral). Server-side only \u2014 does NOT ride the wire."
+    },
+    "shield-signature-mult": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Radar-signature multiplier while a ship has a shield part EQUIPPED (effective capacity \u003E 0), regardless of the current pool. Null/omitted -\u003E 1.0 (neutral). Server-side only."
+    },
+    "dust-signature-mult": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Radar-signature multiplier inside a dust cloud, scaled by local density (\u003C1 = hiding in dust makes a ship quieter; stacks with the sightline attenuation). Null/omitted -\u003E 1.0 (neutral). Server-side only."
+    },
+    "signature-min-mult": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Clamp rails on the composed signature: the effective value never leaves [(base\u002Bbias)\u00D7min, (base\u002Bbias)\u00D7max]. Null/omitted -\u003E 0.1 / 8.0. Server-side only."
+    },
+    "signature-max-mult": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Clamp rails on the composed signature: the effective value never leaves [(base\u002Bbias)\u00D7min, (base\u002Bbias)\u00D7max]. Null/omitted -\u003E 0.1 / 8.0. Server-side only."
+    },
+    "fog-ghost-timeout": {
+      "type": "number",
+      "description": "Seconds a lost-contact ship ghost lingers before expiring on its own (re-scout / radar re-detection still clear it earlier; an eyeball glimpse re-stamps it). 0/omitted -\u003E 120 at projection. Server-side only \u2014 does NOT ride the wire."
+    },
+    "aleph-radar-signature": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Radar signature of a warp gate (aleph) for fog-of-war discovery. Null/omitted -\u003E 1.4 at projection. Server-side only \u2014 never streamed."
+    },
+    "rock-radar-signature": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Radar signature of an asteroid for fog-of-war discovery. Null/omitted -\u003E 2.0 at projection. Server-side only \u2014 never streamed."
+    },
+    "ai": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "brain-hz": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "AI decisions per second (steering still re-runs every sim tick)."
+        },
+        "max-pigs-per-team": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Maximum number of PIG drones alive per team at once."
+        },
+        "squad-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds after a squad wipe before the next squad launches."
+        },
+        "aggro-window-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Aggression memory, seconds."
+        },
+        "spawn-stagger-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Gap between squad-mate launches, seconds."
+        },
+        "patrol-reach-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Patrol waypoints stay within this fraction of the sector radius."
+        },
+        "patrol-arrive": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Re-roll a patrol waypoint once within this distance of it."
+        },
+        "radar-range": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Detection range at which a pig acquires targets, world units."
+        },
+        "fire-range": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum distance at which a pig opens fire, world units."
+        },
+        "standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Preferred stand-off distance from a bombing target, world units."
+        },
+        "aim-deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Half-angle aim cone (degrees) inside which a pig opens fire."
+        },
+        "turn-gain": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Baseline steering turn-rate gain, before the per-slot aiming-skill spread."
+        },
+        "avoid-lookahead": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Lookahead distance used by obstacle-avoidance steering, world units."
+        },
+        "avoid-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra clearance margin kept around obstacles during avoidance, world units."
+        },
+        "threat-aim-weight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Weight on aim-cone alignment in the target-priority threat score."
+        },
+        "threat-close-weight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Weight on proximity in the target-priority threat score."
+        },
+        "threat-dmg-weight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Weight on incoming damage dealt in the target-priority threat score."
+        },
+        "threat-switch-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Score margin a new target must beat the current one by before a pig switches."
+        },
+        "threat-base-weight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Weight on threat to the home base in the target-priority threat score."
+        },
+        "base-threat-radius": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radius around the base within which an enemy counts as threatening it, world units."
+        },
+        "threat-bomber-bonus": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra threat score added for Bomber-class enemies."
+        },
+        "wander-period-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before a pig re-rolls its wander sector."
+        },
+        "bomber-respawn-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Cooldown before a team\u0027s bomber relaunches, seconds."
+        },
+        "boost-close-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A chasing drone holds its afterburner while reaching gun range would take longer than this, seconds. Lower = it burns harder and later, and overshoots more."
+        },
+        "probe-gate-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How far from every gate a scout drone must be before it drops its probe, world units."
+        },
+        "turn-gain-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum per-pig turn-rate gain in the aiming-skill spread."
+        },
+        "turn-gain-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum per-pig turn-rate gain in the aiming-skill spread."
+        },
+        "lead-frac-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum fraction of full firing-solution lead a pig applies, in the aiming-skill spread."
+        },
+        "lead-frac-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum fraction of full firing-solution lead a pig applies, in the aiming-skill spread."
+        },
+        "aim-wobble-max-rad": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum random aim-wobble amplitude, radians."
+        },
+        "aim-wobble-rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Rate at which the aim-wobble oscillates."
+        },
+        "missile-hold-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra spacing between a pig\u0027s missile launches (on top of the rack), seconds."
+        },
+        "juke-range": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Enemy distance within which a pig starts evasive juking, world units."
+        },
+        "juke-period-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds between juke direction changes."
+        },
+        "juke-amp-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum juke side-thrust amplitude fraction."
+        },
+        "juke-amp-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum juke side-thrust amplitude fraction."
+        },
+        "brake-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Cushion between the flight model\u0027s stopping distance and the brake commit point, world units."
+        },
+        "arrival-band-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Arrival-band generosity multiplier applied to a point destination\u0027s standoff distance."
+        },
+        "dock-standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Standoff-point distance outside a docking door\u0027s plane, world units."
+        },
+        "dock-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Detour ring radius past BaseRadius when routing around the base to a far-side door."
+        },
+        "dock-creep-throttle": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Throttle fraction while creeping down the docking corridor."
+        },
+        "dock-hull-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Padding added to the base radius for the docking line-of-sight / detour sphere, world units."
+        },
+        "dock-los-slack": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Trailing slack excused by the docking line-of-sight test (the terminal door pocket), world units."
+        },
+        "dock-detour-step-rad": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Per-tick azimuth advance of the detour orbit carrot, radians."
+        },
+        "dock-capture": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Capture radius around the standoff point that promotes Transit to Align \u2014 must exceed brake-margin."
+        },
+        "dock-outer-standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Outer axis-acquire distance outside the door plane \u2014 must exceed dock-standoff."
+        },
+        "dock-axis-slop": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Lateral slack past the door half-extents still counted as \u0022on the corridor axis\u0022, world units."
+        },
+        "dock-descent-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Arrest cushion on the on-axis docking descent, world units."
+        },
+        "dock-descent-max-throttle": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Cap on the docking descent throttle, as a fraction of max speed (0..1]."
+        },
+        "dock-capture-speed-sq": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Squared speed below which a ship at the standoff point counts as settled, (world units/s)\u00B2."
+        },
+        "dock-roll-gain": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Proportional roll gain used by the docking face-and-roll steering."
+        },
+        "dock-facing-dot": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Nose-onto-door facing dot required to promote Align to Creep (0..1]."
+        },
+        "dock-roll-tol": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Roll-alignment tolerance required to promote Align to Creep \u2014 must be positive."
+        }
+      },
+      "description": "PIG drone AI \u002B server-side navigation/docking tuning (never streamed). Null -\u003E stock values.",
+      "additionalProperties": false
+    },
+    "ai-commander": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "think-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds between decisions; it makes at most one purchase per decision. Must be \u003E 0."
+        },
+        "takeover-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a side must stay empty before the AI runs it, so a brief disconnect keeps its credits."
+        },
+        "target-miners": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Miners it works up to (mining.max-miners-per-team still caps the fleet)."
+        },
+        "max-outposts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Forward bases (garrison-class stations a constructor can build) it raises. 0 = none."
+        },
+        "reinforce-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before a lost drone relaunches on an AI-run side."
+        },
+        "attack-after-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Match time in seconds before its first attack wave; its bomber stays home until then."
+        },
+        "attack-min-drones": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Live scouts and fighters needed to start an attack wave."
+        },
+        "attack-cooldown-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds it regroups after a wave loses its bomber."
+        }
+      },
+      "description": "AI commander tuning: how a side with no pilots is run while PIGs are on (never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "combat": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "collision-damage-scale": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Damage scale for ship collisions with static geometry (asteroids, bases)."
+        },
+        "ship-ship-damage-scale": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Damage scale for ship-vs-ship collisions."
+        },
+        "max-collision-damage": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum damage a single collision can deal, capped regardless of closing speed."
+        },
+        "collision-damage-min-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Below this closing speed a collision is a harmless kiss (bounce, no damage)."
+        },
+        "boundary-base-dps": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Base damage-per-second applied to a ship outside the sector boundary."
+        },
+        "boundary-ramp-dps": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Additional damage-per-second added per world unit beyond the sector boundary."
+        },
+        "boundary-max-dps": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum damage-per-second the boundary erosion can ever deal."
+        },
+        "mine-speed-ref": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Closing speed (u/s) at which a minefield deals its full authored DPS; damage scales speed/ref."
+        },
+        "mine-max-speed-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Cap on the minefield speed multiplier \u2014 a fast pass can\u0027t exceed this \u00D7 the authored DPS."
+        },
+        "rock-defense-type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one."
+        },
+        "rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Damage an asteroid takes before it breaks up, per unit of its spawn radius."
+        },
+        "he3-rock-hit-points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The same for a helium-3 asteroid, which is worth more to both sides."
+        }
+      },
+      "description": "Collision-damage / boundary-hazard tuning (server-side only). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "mechanics": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "aleph-trigger-radius": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radius of a gate\u0027s middle, which absorbs bolts and missiles. A warping ship appears this far out from the other gate, plus warp-exit-offset. Ships warp at the plane of the mouth, whatever this is."
+        },
+        "warp-exit-offset": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How far beyond the destination mouth a warping ship exits."
+        },
+        "warp-exit-jitter": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Per-axis random spread on the warp-exit cone."
+        },
+        "dock-radius-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Dock when within this fraction of your OWN base radius."
+        },
+        "load-mass-scale": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How much a ship\u0027s load weighs in flight: the authored mass of its guns, missiles, equipment and cargo packs \u00D7 this, added to the hull\u0027s mass. 0 = every ship flies at its bare hull mass."
+        },
+        "mount-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a part mounted or reloaded in flight takes to arm. 0 = at once."
+        },
+        "launch-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Catapult speed out of the docking-exit hardpoint on spawn, u/s."
+        },
+        "rescue-radius-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Pod pickup distance as a multiple of the ship collision radius."
+        },
+        "pod-eject-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Escape-pod initial fling speed, u/s."
+        },
+        "pod-eject-spin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Escape-pod initial tumble, rad/s."
+        },
+        "chaff-eject-offset": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Chaff puff eject distance aft of the hull, world units."
+        },
+        "chaff-eject-vel-inherit": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Fraction of the ejecting ship\u0027s velocity a chaff puff inherits."
+        },
+        "chaff-eject-kick": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra aft kick given to an ejected chaff puff, u/s."
+        },
+        "mine-eject-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Clearance past the field\u0027s cloud-radius where a minefield centre is laid, world units."
+        },
+        "probe-eject-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Clearance past (ship radius \u002B probe hit radius) where a probe is dropped, world units."
+        },
+        "reconnect-grace-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a dropped client\u0027s ship is held for reconnect reclaim."
+        },
+        "ended-to-lobby-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds after match end before the server returns to the lobby."
+        }
+      },
+      "description": "Gate/docking/pod/economy/match-flow tuning (server-side only). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "salvage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "drop-chance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Chance (0..1) each individual item survives the wreck \u2014 every gun, the magazine and each cargo kind rolls on its own."
+        },
+        "drop-from-drones": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether PIG (AI) combat hulls drop salvage too; false = player wrecks only."
+        },
+        "eject-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Eject speed (u/s) added to the wreck\u0027s velocity along a random unit vector \u2014 must be positive."
+        },
+        "eject-speed-jitter": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Random \u00B1 spread (u/s) on the eject speed, so a kill scatters its loot."
+        },
+        "drag-per-second": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Velocity FRACTION an item retains per second \u2014 must be in (0, 1); lower parks it sooner."
+        },
+        "rest-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Speed (u/s) below which a drifting item parks and stops integrating \u2014 must be positive."
+        },
+        "item-radius": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Item collision-sphere radius (world units) against asteroids and bases \u2014 must be positive."
+        },
+        "pickup-radius": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Item contact-sphere radius (world units) against ships \u2014 must be positive and at least item-radius."
+        },
+        "restitution": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Bounciness (0..1-ish) of an item off rocks, bases and ships that can\u0027t carry it."
+        },
+        "lifetime-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds an uncollected item survives before it expires \u2014 must be positive."
+        },
+        "drop-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Speed (u/s) an item dropped out of the hold leaves astern with."
+        },
+        "drop-lifetime-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a dropped item survives before it expires \u2014 must be positive."
+        },
+        "drop-pickup-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before the ship that dropped an item can pick it up again."
+        },
+        "max-items-per-sector": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Per-sector item cap (1..255); the oldest item in a full sector expires to make room."
+        }
+      },
+      "description": "Wreck-salvage drop/physics/pickup tuning (server-side only). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "ripcord": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether ships can ripcord at all; false refuses every request."
+        },
+        "base-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown in seconds, before the target\u0027s multiplier and the team\u0027s ripcord-time attribute \u2014 must be positive."
+        },
+        "station-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver station that authors no ripcord-multiplier \u2014 must be positive."
+        },
+        "probe-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver probe that authors no ripcord-multiplier \u2014 must be positive."
+        },
+        "ship-multiplier": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Countdown multiplier for a receiver ship (a hull with the is-ripcord-target or is-light-ripcord-target ability) \u2014 must be positive."
+        },
+        "ship-energy-per-cost": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Energy a receiver ship pays for each point of the jumping hull\u0027s ripcord-cost \u2014 at least 0."
+        },
+        "min-distance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A same-sector receiver nearer than this (world units) is not a target; 0 = no limit."
+        },
+        "arrival-standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Distance (world units) from a receiver probe at which the ship appears \u2014 must be positive."
+        },
+        "arrival-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Room (world units) an arrival point needs around it, clear of rocks, bases and ships."
+        },
+        "arrival-candidates": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Arrival points tried before the least-bad one is taken (1..64)."
+        },
+        "arrival-signature-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radar-signature multiplier on a ship that has just arrived, for the half second of one vision sweep (1 = no spike; signature-max-mult caps it) \u2014 at least 1."
+        },
+        "spin-yaw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Yaw stick input (-1..1) forced on the ship during the countdown."
+        },
+        "spin-roll": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Roll stick input (-1..1) forced on the ship during the countdown."
+        }
+      },
+      "description": "Ripcord (emergency jump to a team receiver) tuning; only min-distance is streamed. Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "seeding": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "field-fill-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Field disc radius as a fraction of the sector radius."
+        },
+        "field-flatten": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Field disc half-thickness as a fraction of its radius (shallow)."
+        },
+        "field-area-density": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Field rocks per unit\u00B2 of disc footprint (at asteroid-density 1)."
+        },
+        "field-rock-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum size of a field asteroid, world units."
+        },
+        "field-rock-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum size of a field asteroid, world units."
+        },
+        "belt-inner-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Belt inner radius / sector radius."
+        },
+        "belt-outer-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Belt outer radius / sector radius."
+        },
+        "belt-flatten": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Belt half-thickness / sector radius (shallow)."
+        },
+        "belt-area-density": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Belt rocks per unit\u00B2 of annulus (at asteroid-density 1)."
+        },
+        "belt-rock-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum size of a belt asteroid, world units."
+        },
+        "belt-rock-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum size of a belt asteroid, world units."
+        },
+        "rock-size-skew": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Rock size power-law skew (\u003E 1 biases toward the small end)."
+        },
+        "base-inner-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Inner radius of the garrison placement band, as a fraction of the sector radius."
+        },
+        "base-outer-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Outer radius of the garrison placement band, as a fraction of the sector radius."
+        },
+        "base-y-jitter": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Vertical (Y-axis) random jitter applied to garrison placement, world units."
+        },
+        "rock-min-gap": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum surface-to-surface gap between any two rocks, world units (0 = allow overlap)."
+        },
+        "base-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum gap between a rock\u0027s surface and a base\u0027s collision sphere, world units (0 = off)."
+        },
+        "aleph-min-gap": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum centre-to-centre gap between two aleph gate mouths in the same sector, world units (0 = allow overlap)."
+        },
+        "aleph-rock-clearance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum gap between a rock\u0027s surface and an aleph gate mouth, world units (0 = off)."
+        },
+        "he3-per-sector": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Guaranteed He3 rocks per ordinary sector (clamped to the sector\u0027s actual rock count). A map\u0027s per-sector he3-count override wins."
+        },
+        "he3-per-home-sector": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Guaranteed He3 rocks in a team\u0027s HOME sector (garrison sector); stamped by MapLoader onto garrison sectors that omit their own he3-count, so home fields stay leaner than contested space."
+        },
+        "special-per-sector": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Count of RARE special rocks (Carbonaceous/Silicon/Uranium) per sector; the rest are common Regolith."
+        },
+        "home-special-chance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Chance (0..1) that a HOME (garrison) sector receives its special rocks at all; default 0 = home fields hold none. Deterministic per world seed; a map-authored per-sector special-count bypasses the roll."
+        },
+        "special-weights": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "carbonaceous": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Relative share for the Carbonaceous class (default 0 when the block is authored but this key omitted)."
+            },
+            "silicon": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Relative share for the Silicon class."
+            },
+            "uranium": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Relative share for the Uranium class."
+            }
+          },
+          "description": "Default relative weights for which special CLASS (carbonaceous/silicon/uranium) each special rock becomes; omitted \u2192 uniform. A map may override per sector. See SpecialWeightsDef.",
+          "additionalProperties": false
+        },
+        "special-rock-radius-mult": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Radius multiplier for the rare special rocks (Carbonaceous/Silicon/Uranium); 1 = no change, 1.6 = 60% bigger."
+        },
+        "special-edge-margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum clearance (world units) between a special rock\u0027s oversized surface and the sector boundary; 0 = specials may land anywhere. Keeps landmark rocks from spawning half-outside a sector."
+        }
+      },
+      "description": "Map-seeding shape tuning: asteroid fields/belts \u002B base placement. Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "mining": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "max-miners-per-team": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Cap on live AI miners a team may field at once."
+        },
+        "harvest-rate-per-second": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Ore units a miner pulls from a rock per second."
+        },
+        "credits-per-ore-unit": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Team credits granted per ore unit offloaded at a base."
+        },
+        "ore-per-team": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "He3 on the map for every team it seats, shared out over the He3 rocks (0 = no total, the capacity band is the ore itself)."
+        },
+        "ore-regrowth-per-minute": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Part of the ore missing from a rock that grows back each minute (0 = never)."
+        },
+        "offload-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Dwell after an offload before the miner relaunches, seconds."
+        },
+        "ore-capacity-min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Minimum per-He3-rock ore capacity, before the radius/richness scaling."
+        },
+        "ore-capacity-max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Maximum per-He3-rock ore capacity, before the radius/richness scaling."
+        },
+        "shrink-floor-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Fraction of its spawn radius a fully-mined rock shrinks toward (never below)."
+        },
+        "miner-standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Distance from a target rock\u0027s surface within which a miner harvests, world units."
+        },
+        "retreat-health-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Hull fraction below which a miner abandons mining and returns to base (0 disables)."
+        }
+      },
+      "description": "Mining/ore economy tuning (server-side only \u2014 never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "constructor": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "production-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Garrison production dwell after purchase, before the drone launches, seconds."
+        },
+        "approach-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Creep speed from the standoff shell to surface contact, world units/second."
+        },
+        "sink-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Creep speed from surface contact to the embed depth, world units/second."
+        },
+        "standoff": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra reach past the rock surface where the travel leg \u0022arrives\u0022 (the align shell), world units."
+        },
+        "sink-depth-frac": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How deep the drone embeds: fraction of the rock radius it descends below the surface."
+        },
+        "sink-backstop-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Backstop: force the build to start after this long in the Sinking phase, seconds."
+        }
+      },
+      "description": "Constructor/base-building tuning (server-side only \u2014 never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "build": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "parallel-limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Ordered items a garrison builds at once (1 = strictly one at a time)."
+        },
+        "queue-limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Total ordered (building \u002B queued) a garrison may hold before the Build tab locks."
+        }
+      },
+      "description": "Build-pipeline tuning: the per-garrison order queue (parallel \u002B queue limits). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "scoring": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "credit-window-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a hull hit keeps kill credit alive; past this the death credits nobody."
+        },
+        "kill-ship": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for destroying an enemy player\u0027s combat hull."
+        },
+        "kill-pod": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for destroying an enemy escape pod (player or PIG)."
+        },
+        "kill-drone": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for destroying an enemy miner / constructor drone."
+        },
+        "kill-pig": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for destroying an enemy AI combat drone (PIG)."
+        },
+        "kill-garrison": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for the killing blow on an enemy garrison."
+        },
+        "kill-outpost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for the killing blow on an enemy forward base (outpost)."
+        },
+        "capture-base": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points for capturing an enemy base."
+        },
+        "ejection": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points awarded when YOUR combat ship is destroyed and you eject (negative = penalty)."
+        },
+        "death": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Points awarded when YOUR escape pod is destroyed (negative = penalty)."
+        }
+      },
+      "description": "Per-pilot scoreboard weights (server-side only \u2014 never streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "stations": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "shield-down-fraction": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A station whose shield is below this fraction of its maximum can be captured. 0..1."
+        },
+        "capture-hull-fraction": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The share of its hull a station keeps when it is captured. Above 0, at most 1."
+        },
+        "capture-shield-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "A captured station starts with this many seconds of its own shield regeneration. Must be \u003E= 0."
+        },
+        "conquest-percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "A conquest game: a side also wins by holding this percentage of all major stations (those with the flag ability). 51..100, or 0 for off."
+        }
+      },
+      "description": "Station capture and the conquest win (only shield-down-fraction is streamed). Null -\u003E stock.",
+      "additionalProperties": false
+    },
+    "turret": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "default-slew-deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Sustained slew rate, in degrees per second, of every turret station that authors no slew-deg of its own (hulls.yaml). Must be \u003E= 0; 0 leaves such stations unlimited. A motion smaller than ~0.15 s of traverse is never limited on any mount."
+        }
+      },
+      "description": "Crew-served turret tuning (feeds the streamed per-station slew). Null -\u003E stock.",
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

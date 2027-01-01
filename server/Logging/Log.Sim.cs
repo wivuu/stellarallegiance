@@ -55,6 +55,20 @@ internal static partial class Log
     public static partial void SpawnLoadoutPayloadExceeds(ILogger logger, float used, float capacity);
 
     [LoggerMessage(
+        EventId = 1416,
+        Level = LogLevel.Warning,
+        Message = "spawn with {Count} spares, more than hull {Cls} has room for — using authored loadout"
+    )]
+    public static partial void SpawnTooManySpares(ILogger logger, int count, byte cls);
+
+    [LoggerMessage(
+        EventId = 1417,
+        Level = LogLevel.Warning,
+        Message = "spawn spare invalid (kind={Kind} item={ItemId} on hull {Cls}) — using authored loadout"
+    )]
+    public static partial void SpawnSpareInvalid(ILogger logger, byte kind, uint itemId, byte cls);
+
+    [LoggerMessage(
         EventId = 1409,
         Level = LogLevel.Warning,
         Message = "spawn cargo {CargoId} is fuel but class {Cls} has no fuel model — using authored loadout"

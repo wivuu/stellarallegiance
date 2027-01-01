@@ -2,6 +2,7 @@
 # referenced projectile. weapon-id (referenced by hull hardpoints) and the tick-domain ballistics
 # (fire-interval-ticks / projectile-life-ticks) are explicit runtime extensions.
 # mass = payload units the weapon occupies when mounted (counts against the hull's payload-capacity).
+# signature = the raw ac_20 value, added to the ship's radar signature while the gun is firing (weaponIGC.h).
 #
 # Guns have NO reload of their own: fire-interval-ticks is their cadence, and each shot draws on the
 # SHIP's pools — `ammo-per-shot` from the hull's magazine (max-ammo), `energy-per-shot` from its energy
@@ -44,6 +45,7 @@ weapons:
     name: PW Gat Gun 1
     weapon-id: 0
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
@@ -58,6 +60,7 @@ weapons:
     name: PW Gat Gun 2
     weapon-id: 1
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
@@ -73,6 +76,7 @@ weapons:
     name: PW Gat Gun 3
     weapon-id: 2
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     ammo-per-shot: 2      # IGC 1 × 6 ÷ (30 × 0.100) = 2 — 10 rounds/s
     dispersion: 0.005
@@ -88,6 +92,7 @@ weapons:
     name: PW Mini-Gun 1
     weapon-id: 9
     mass: 1
+    signature: 2.0
     mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
@@ -102,6 +107,7 @@ weapons:
     name: PW Mini-Gun 2
     weapon-id: 10
     mass: 1
+    signature: 2.0
     mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
@@ -117,6 +123,7 @@ weapons:
     name: PW Mini-Gun 3
     weapon-id: 11
     mass: 1
+    signature: 2.0
     mount-family: mini-gun
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.080) = 2.08, rounded
     dispersion: 0.010
@@ -132,6 +139,7 @@ weapons:
     name: PW AutoCan 1
     weapon-id: 12
     mass: 1
+    signature: 2.0
     mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
@@ -146,6 +154,7 @@ weapons:
     name: PW AutoCan 2
     weapon-id: 13
     mass: 1
+    signature: 2.0
     mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
@@ -161,6 +170,7 @@ weapons:
     name: PW AutoCan 3
     weapon-id: 14
     mass: 1
+    signature: 2.0
     mount-family: autocan
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
@@ -179,6 +189,7 @@ weapons:
     name: ER Nanite 1
     weapon-id: 15
     mass: 2
+    signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
     dispersion: 0.005
@@ -194,6 +205,7 @@ weapons:
     name: ER Nanite 2
     weapon-id: 16
     mass: 2
+    signature: 0.05
     mount-family: nanite
     energy-per-shot: 62.2 # IGC 30 × 14 ÷ (30 × 0.225) — 133 energy/s
     dispersion: 0.005
@@ -210,6 +222,7 @@ weapons:
     name: ER Nanite 3
     weapon-id: 17
     mass: 2
+    signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 12 ÷ (30 × 0.20) — 150 energy/s
     dispersion: 0.005
@@ -225,13 +238,14 @@ weapons:
   # kind: beam: the shot arrives at once, in a straight line, whatever the ship's own speed, and stops at the first
   # rock, station or enemy within beam-range, or goes on through an enemy it destroys. How long it stays visible is after-image on its projectile.
   - id: rail-gun-1
-    name: Rail Gun
+    name: Rail Gun        # signature: as the loudest gun in ac_20 (EW Gauss Gun)
     weapon-id: 33
     kind: beam
     beam-range: 1000      # the Devastator's own vision cone
     can-damage-base: true # a siege gun: with the Anti-Base missiles, the only weapons that hurt stations
     beam-full-range: 600  # full damage up to here, then evenly down to nothing at beam-range; the light fades with it
     mass: 4               # what the four AutoCans it replaced weighed
+    signature: 4.0
     mount-family: rail-gun
     energy-per-shot: 250  # 100 energy/s, exactly the Devastator's recharge
     fire-interval-ticks: 75
@@ -246,6 +260,7 @@ weapons:
     name: EW Disruptor 1
     weapon-id: 35
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
     dispersion: 0
@@ -260,6 +275,7 @@ weapons:
     name: EW Disruptor 2
     weapon-id: 36
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
     dispersion: 0
@@ -275,6 +291,7 @@ weapons:
     name: EW Disruptor 3
     weapon-id: 37
     mass: 1
+    signature: 2.0
     mount-family: standard-gun
     energy-per-shot: 16   # IGC 7.5 × 8 ÷ (30 × 0.125) — 60 energy/s
     dispersion: 0
@@ -290,6 +307,7 @@ weapons:
     name: EW Galvonic Blaster
     weapon-id: 38
     mass: 4
+    signature: 2.0
     mount-family: galvonic
     energy-per-shot: 25.6   # IGC 12 × 8 ÷ (30 × 0.125) — 96 energy/s
     dispersion: 0
@@ -306,6 +324,7 @@ weapons:
     name: PW Mini-AC 1
     weapon-id: 39
     mass: 1
+    signature: 2.0
     mount-family: mini-autocan
     ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
@@ -320,6 +339,7 @@ weapons:
     name: PW Mini-AC 2
     weapon-id: 40
     mass: 1
+    signature: 2.0
     mount-family: mini-autocan
     ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
@@ -335,6 +355,7 @@ weapons:
     name: PW Mini-AC 3
     weapon-id: 41
     mass: 1
+    signature: 2.0
     mount-family: mini-autocan
     ammo-per-shot: 4      # IGC 2 × 5 ÷ (30 × 0.083) = 4.02, rounded
     dispersion: 0.005
@@ -351,6 +372,7 @@ weapons:
     name: PW EMP Cannon 1
     weapon-id: 52
     mass: 1
+    signature: 2.0
     mount-family: emp-cannon
     ammo-per-shot: 2      # IGC 1 × 15 ÷ (30 × 0.25) = 2
     dispersion: 0.010
@@ -366,6 +388,7 @@ weapons:
     name: PW EMP Cannon 2
     weapon-id: 53
     mass: 1
+    signature: 2.0
     mount-family: emp-cannon
     ammo-per-shot: 2      # IGC 1 × 15 ÷ (30 × 0.25) = 2
     dispersion: 0.010
@@ -384,6 +407,7 @@ weapons:
     name: EW Sniper 1
     weapon-id: 66
     mass: 1
+    signature: 1.0
     mount-family: stealth-gun
     energy-per-shot: 17.1   # IGC 9 × 8 ÷ (30 × 0.14) — 64 energy/s
     dispersion: 0
@@ -399,6 +423,7 @@ weapons:
     name: EW Sniper 2
     weapon-id: 67
     mass: 1
+    signature: 1.0
     mount-family: stealth-gun
     energy-per-shot: 17.1
     dispersion: 0
@@ -413,6 +438,7 @@ weapons:
     name: EW Utl Cannon 1
     weapon-id: 68
     mass: 1
+    signature: 0.5
     mount-family: stealth-gun
     energy-per-shot: 39.9   # IGC 20 × 10 ÷ (30 × 0.167) — 120 energy/s
     dispersion: 0
@@ -427,6 +453,7 @@ weapons:
     name: EW Utl Cannon 2
     weapon-id: 69
     mass: 1
+    signature: 0.5
     mount-family: stealth-gun
     energy-per-shot: 35.9   # IGC 18
     dispersion: 0
@@ -442,6 +469,7 @@ weapons:
     name: EW Utl Cannon 3
     weapon-id: 70
     mass: 1
+    signature: 0.5
     mount-family: stealth-gun
     energy-per-shot: 33.9   # IGC 17
     dispersion: 0
@@ -460,6 +488,7 @@ weapons:
     name: SkyCap 1
     weapon-id: 80
     mass: 1
+    signature: 2.0
     mount-family: skycap
     ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
     dispersion: 0.010
@@ -474,6 +503,7 @@ weapons:
     name: SkyCap 2
     weapon-id: 81
     mass: 1
+    signature: 2.0
     mount-family: skycap
     ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
     dispersion: 0.010
@@ -489,6 +519,7 @@ weapons:
     name: SkyCap 3
     weapon-id: 82
     mass: 1
+    signature: 2.0
     mount-family: skycap
     ammo-per-shot: 8      # IGC 4 × 15 ÷ (30 × 0.25)
     dispersion: 0.010
@@ -502,6 +533,7 @@ weapons:
     name: LongTom
     weapon-id: 83
     mass: 2
+    signature: 3.0
     mount-family: skycap
     ammo-per-shot: 32     # IGC 16 × 60 ÷ (30 × 1)
     dispersion: 0
@@ -517,6 +549,7 @@ weapons:
     name: SkyRip
     weapon-id: 84
     mass: 2
+    signature: 2.0
     mount-family: skyrip
     can-damage-base: true # a tenth of its damage (damage.yaml), as in Allegiance
     energy-per-shot: 16   # IGC 8 × 4 ÷ (30 × 0.067) = 15.9

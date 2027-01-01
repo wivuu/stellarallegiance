@@ -1,0 +1,597 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Required human-facing map name (also the selection key, case-insensitive)."
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Optional game-mode label shown in the lobby\u0027s map picker (e.g. \u0022Conquest\u0022); purely descriptive, defaults to \u0022Conquest\u0022 when omitted."
+    },
+    "sector-scale": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Optional map-level override of the world\u0027s sector-scale multiplier; omitted inherits the loaded world.yaml value."
+    },
+    "asteroid-density": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Optional map-level override of the world\u0027s asteroid density; omitted inherits the loaded world.yaml value."
+    },
+    "sector-radius": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Default sector radius (\u00D7 sector-scale) for any sector that omits its own radius; omitted inherits the world\u0027s sector-radius."
+    },
+    "ore-capacity-min": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Map-wide default for the per-He3-rock ore-capacity band floor; any sector may override it, and omitting it inherits the world\u0027s ore-capacity-min."
+    },
+    "ore-capacity-max": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Map-wide default for the per-He3-rock ore-capacity band ceiling; any sector may override it, and omitting it inherits the world\u0027s ore-capacity-max."
+    },
+    "links": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        }
+      },
+      "description": "Gate (aleph) topology as bidirectional sector-id pairs, e.g. [[0, 1], [1, 2]]; omitted links sectors in a ring by id."
+    },
+    "sectors": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "This sector\u0027s numeric id, referenced by garrison and links."
+          },
+          "radius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Absolute radius in world units; omitted falls back to the map or world sector-radius \u00D7 scale."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional display name shown in the sector overview and lobby preview."
+          },
+          "garrison": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "team": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The team id (0-based) that owns this garrison / home base."
+              }
+            },
+            "description": "Optional team garrison (home base) in this sector; the set of garrisons across the map decides how many teams it supports.",
+            "additionalProperties": false
+          },
+          "asteroids": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asteroid distribution shape: \u0022field\u0022 (disc), \u0022belt\u0022 (ring), or \u0022none\u0022; omitted defaults to \u0022field\u0022."
+          },
+          "asteroid-density": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Optional per-sector multiplier on the world asteroid density."
+          },
+          "he3-count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Optional per-sector pin of the guaranteed He3 rock count (replaces the retired he3-min/he3-max/he3-fraction-mult trio; world seeding default otherwise)."
+          },
+          "special-count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Optional per-sector override of the count of RARE special rocks (Carbonaceous/Silicon/Uranium); 0 \u2192 none, and an authored value bypasses the home-special-chance roll. World seeding default otherwise."
+          },
+          "special-weights": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "carbonaceous": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Relative share for the Carbonaceous class (default 0 when the block is authored but this key omitted)."
+              },
+              "silicon": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Relative share for the Silicon class."
+              },
+              "uranium": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Relative share for the Uranium class."
+              }
+            },
+            "description": "Optional per-sector override of the special-class weights \u2014 which class each special rock becomes (e.g. carbonaceous 1 / silicon 0 / uranium 0 guarantees Carbonaceous here). Omitted inherits the world seeding default. Composes with special-count (count = how many, weights = which class).",
+            "additionalProperties": false
+          },
+          "special-spawn-chance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "carbonaceous": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Carbonaceous rock in this sector each match; omitted = 0."
+              },
+              "silicon": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Silicon rock in this sector each match; omitted = 0."
+              },
+              "uranium": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Chance (0 to 1) of a Uranium rock in this sector each match; omitted = 0."
+              }
+            },
+            "description": "Optional chance for each special rock class to spawn here, 0 (never) to 1 (every match). Each class rolls on its own and brings one rock, so the sector can hold none, some or all three. Replaces special-count and special-weights: a sector may not author both.",
+            "additionalProperties": false
+          },
+          "ore-richness-mult": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Optional per-sector multiplier on the per-He3-rock ore capacity here."
+          },
+          "ore-capacity-min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Optional per-sector override of the per-He3-rock ore-capacity band floor (wins over the map/world ore-capacity-min)."
+          },
+          "ore-capacity-max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Optional per-sector override of the per-He3-rock ore-capacity band ceiling (wins over the map/world ore-capacity-max)."
+          },
+          "map-pos": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "description": "2D map-diagram position [x, y], normalized roughly -1..1, where this sector\u0027s node draws on the minimap/lobby preview; omitted auto-lays out in a ring."
+          },
+          "environment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sun": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "azimuth": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Sun direction azimuth, degrees."
+                  },
+                  "elevation": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Sun direction elevation above the horizon, degrees."
+                  },
+                  "color": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Sun light color as [r, g, b]."
+                  },
+                  "energy": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Sun directional-light intensity/energy."
+                  },
+                  "ambient": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Ambient/fill light energy for the sector; omitted uses the client default."
+                  },
+                  "planet-light": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How much the sector\u0027s planets add to the ambient light, in their own color, 0 to 4: 1 is natural; omitted defaults to 0 (nothing). A large, bright, fully lit planet adds the most."
+                  },
+                  "bloom": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Multiplier on the client\u0027s bloom (glow) strength in this sector; omitted defaults to 1."
+                  },
+                  "specular": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Strength of the sun\u0027s highlights on hulls and rocks, 0 to 1; omitted uses the client default (0.3). High values make metal glare."
+                  },
+                  "size": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Visible sun-disc width in world units; omitted defaults to 900."
+                  },
+                  "god-rays": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "God-ray (volumetric light shaft) intensity from the sun."
+                  }
+                },
+                "description": "Directional sunlight settings for this sector.",
+                "additionalProperties": false
+              },
+              "nebula": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "color-a": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "First nebula gradient color as [r, g, b]."
+                  },
+                  "color-b": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Second nebula gradient color as [r, g, b]."
+                  },
+                  "style": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Kind of sky: \u0022emission\u0022 (glowing cloud with dust lanes), \u0022reflection\u0022 (thin strands around bright stars) or \u0022dark-cloud\u0022 (black dust in front of dense starlight); omitted defaults to \u0022emission\u0022."
+                  },
+                  "intensity": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Strength: how bright the gas is. Typical values are 0.04 to 0.10; 0 leaves only stars and dark dust."
+                  },
+                  "seed": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Optional random seed for the nebula\u0027s procedural pattern; omitted derives it from the sector id."
+                  },
+                  "azimuth": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Direction of the main cloud, degrees, same convention as the sun\u0027s azimuth; omit both angles to let the seed place it away from the sun."
+                  },
+                  "elevation": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Elevation of the main cloud above the sector plane, degrees (-90 to 90)."
+                  },
+                  "size": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Cloud size multiplier, 0.5 to 1.5; omitted defaults to 1. Has no effect on \u0022dark-cloud\u0022, which spans the sky."
+                  },
+                  "stars": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Star brightness multiplier, 0 to 3; omitted defaults to 1."
+                  }
+                },
+                "description": "Background nebula backdrop settings for this sector.",
+                "additionalProperties": false
+              },
+              "planets": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Kind of planet: \u0022gas-giant\u0022, \u0022rocky\u0022, \u0022terran\u0022, \u0022ice\u0022 or \u0022lava\u0022."
+                    },
+                    "style": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Which look of its type: gas-giant \u0022calm\u0022 or \u0022stormy\u0022, rocky \u0022cratered\u0022 or \u0022basin\u0022, terran \u0022temperate\u0022 or \u0022violet\u0022, ice \u0022pale\u0022 or \u0022dark\u0022, lava \u0022molten\u0022 or \u0022embers\u0022; omitted lets the seed decide."
+                    },
+                    "seed": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Optional random seed for the surface and for everything left out here; omitted derives it from the sector id."
+                    },
+                    "azimuth": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Direction azimuth, degrees, same convention as the sun\u0027s; omitted puts it well away from the sun."
+                    },
+                    "elevation": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Elevation above the sector plane, degrees (-90 to 90)."
+                    },
+                    "distance": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "How far away it is, in the same units as radius. Only the ratio shows: radius over distance may be at most 0.7. With rings, more than 0.45 puts the viewer among them."
+                    },
+                    "radius": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Its size, in the same units as distance; omitted uses about 2.6 for a gas giant and 1.1 for the others."
+                    },
+                    "color-a": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Main color as [r, g, b]: most of the surface (land on \u0022terran\u0022, the crust on \u0022lava\u0022)."
+                    },
+                    "color-b": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Second color as [r, g, b]: the other bands, the plains, the sea on \u0022terran\u0022, the cracks on \u0022ice\u0022, the glow on \u0022lava\u0022."
+                    },
+                    "atmosphere": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Thickness of the air, 0 to 1: the haze over the surface and the glow along its edge."
+                    },
+                    "rings": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "tilt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "How far the rings are tipped toward the viewer, degrees (-90 to 90): 0 = edge-on, 90 = face-on."
+                        },
+                        "color": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "number"
+                          },
+                          "description": "Ring color as [r, g, b]."
+                        }
+                      },
+                      "description": "Rings around it; omitted means none. Write \u0022rings: {}\u0022 to let the seed decide their look.",
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Planets in this sector\u0027s background, up to 4. Scenery only: nobody can reach one, and radar ignores them."
+              },
+              "dust": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "0..1 how dusty the cloud looks (visual coverage/count/thickness)."
+                  },
+                  "opacity": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "0..1 how heavily the dust cuts radar/vision sightlines; omitted defaults to 1."
+                  },
+                  "density": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How thick the dust is drawn, 0.1 to 3; omitted defaults to 1. Visual only: radar ignores it."
+                  },
+                  "brightness": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "How brightly the dust is lit, 0 to 3; omitted defaults to 1. Visual only."
+                  },
+                  "color": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Dust particle color as [r, g, b]."
+                  },
+                  "seed": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Optional random seed for the dust cloud\u0027s procedural pattern."
+                  }
+                },
+                "description": "Dust-cloud \u0022feel\u0022 settings for this sector.",
+                "additionalProperties": false
+              },
+              "aleph": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Colour of the warp gates (alephs) standing in this sector: \u0022blue\u0022 or \u0022brown\u0022; omitted defaults to \u0022blue\u0022. Visual only."
+              }
+            },
+            "description": "Optional per-sector environment (sun, nebula, planets, dust, aleph); omitted keeps the sector\u0027s legacy default look.",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "The map\u0027s sectors, each declaring its geometry (radius, garrison, asteroids, map-pos) and environment; anything omitted falls back to one shared default."
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

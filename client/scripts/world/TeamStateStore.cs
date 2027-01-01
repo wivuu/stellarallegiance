@@ -174,6 +174,7 @@ public sealed class TeamStateStore
     public const byte AttrMaxShieldShip = 9;
     public const byte AttrShieldRegenerationShip = 10;
     public const byte AttrScanRange = 11;
+    public const byte AttrSignature = 12; // divides
     public const byte AttrMaxEnergy = 13;
     public const byte AttrAmmoSpeed = 14;
     public const byte AttrEnergyLifespan = 15;
@@ -300,6 +301,14 @@ public sealed class TeamStateStore
         return null;
     }
 
+    // ---- Our own money (MsgWallet) -----------------------------------------------------------
+
+    public readonly record struct Wallet(int Balance, bool Donates, bool MayKeep);
+
+    public static readonly Wallet NoWallet = new(0, Donates: true, MayKeep: false);
+
+    public Wallet Purse { get; set; } = NoWallet;
+
     // Items in a garrison's build pipeline (queued + producing), mirroring the server's
     // BuildPipelineCountForBase — the divisor for the Build-tab queue-full gray-out.
     public int BuildPipelineCountForBase(ulong launchBaseId)
@@ -357,8 +366,9 @@ public sealed class TeamStateStore
             return SpawnGate.Locked;
         if (wrongBase)
             return SpawnGate.WrongBase;
+        // A ship is paid for out of our own wallet first, and the team adds the rest.
         int cost = _costs.ShipCost(cls);
-        if (Credits(team) < cost)
+        if (Credits(team) + Purse.Balance < cost)
             return SpawnGate.TooPoor;
         return SpawnGate.Allow;
     }

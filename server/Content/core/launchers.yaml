@@ -3,6 +3,8 @@
 # the referenced missile expendable (expendables.yaml); the launcher itself supplies the magazine
 # (amount → MagazineSize), the launch cadence (fire-interval-ticks, tick domain to avoid rounding
 # drift) and the mounted mass (counts against the hull's payload-capacity, like a gun's mass).
+# signature = the raw ac_20 value, added to the ship's radar signature for as long as the rack is mounted, fired or
+# not (magazineigc.h). LRM Killer and every chaff, mine and probe dispenser have none.
 # The RELOAD (time to pull the next charge out of the hold) is NOT authored here — it rides the
 # carried expendable's `load-time` (seconds) and widens this cadence into one window:
 # max(fire-interval-ticks, round(load-time*30)). Raising fire-interval-ticks alone still works
@@ -32,6 +34,7 @@ launchers:
     name: MRM Seeker 1
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-1
@@ -44,6 +47,7 @@ launchers:
     name: MRM Seeker 2
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-2
@@ -57,6 +61,7 @@ launchers:
     name: MRM Seeker 3
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-seeker-3
@@ -70,6 +75,7 @@ launchers:
     name: SRM Quickfire 1
     slot: magazine
     mass: 2
+    signature: 0.75
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-1
@@ -82,6 +88,7 @@ launchers:
     name: SRM Quickfire 2
     slot: magazine
     mass: 2
+    signature: 0.75
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-2
@@ -95,6 +102,7 @@ launchers:
     name: SRM Quickfire 3
     slot: magazine
     mass: 2
+    signature: 0.75
     mount-family: mrm-rack
     amount: 6
     expendable-id: mrm-quickfire-3
@@ -122,6 +130,7 @@ launchers:
     name: SRM Anti-Base 1
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-1
@@ -134,6 +143,7 @@ launchers:
     name: SRM Anti-Base 2
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-2
@@ -147,6 +157,7 @@ launchers:
     name: SRM Anti-Base 3
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: anti-base-rack
     amount: 8
     expendable-id: srm-anti-base-3
@@ -160,6 +171,7 @@ launchers:
     name: SRM Dumbfire 1
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-1
@@ -172,6 +184,7 @@ launchers:
     name: SRM Dumbfire 2
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-2
@@ -185,6 +198,7 @@ launchers:
     name: SRM Dumbfire 3
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: dumbfire-rack
     amount: 6
     expendable-id: srm-dumbfire-3
@@ -198,6 +212,7 @@ launchers:
     name: XRM Anti-Base 1
     slot: magazine
     mass: 4
+    signature: 1.5
     mount-family: xrm-anti-base-rack
     amount: 8
     expendable-id: xrm-anti-base-1
@@ -211,6 +226,7 @@ launchers:
     name: XRM Anti-Base 2
     slot: magazine
     mass: 4
+    signature: 1.5
     mount-family: xrm-anti-base-rack
     amount: 8
     expendable-id: xrm-anti-base-2
@@ -223,6 +239,7 @@ launchers:
     name: SRM Seismic
     slot: magazine
     mass: 4
+    signature: 2.0
     mount-family: anti-base-rack
     amount: 2
     expendable-id: srm-seismic
@@ -237,6 +254,7 @@ launchers:
     name: LRM 2-Side Resonator
     slot: magazine
     mass: 10
+    signature: 2.0
     mount-family: resonator-rack
     amount: 1
     expendable-id: lrm-resonator-1
@@ -248,6 +266,7 @@ launchers:
     name: LRM 1-Side Resonator
     slot: magazine
     mass: 10
+    signature: 2.0
     mount-family: resonator-rack
     amount: 1
     expendable-id: lrm-resonator-2
@@ -440,6 +459,7 @@ launchers:
     name: SRM EMP
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: emp-rack
     amount: 3
     expendable-id: srm-emp
@@ -453,6 +473,7 @@ launchers:
     name: MRM Seeker 1 QL
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: quick-load-rack
     amount: 6
     expendable-id: mrm-seeker-ql-1
@@ -466,6 +487,7 @@ launchers:
     name: MRM Seeker 2 QL
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: quick-load-rack
     amount: 6
     expendable-id: mrm-seeker-ql-2
@@ -479,6 +501,7 @@ launchers:
     name: MRM Seeker 3 QL
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: quick-load-rack
     amount: 6
     expendable-id: mrm-seeker-ql-3
@@ -490,6 +513,7 @@ launchers:
     name: SRM Dumbfire 1 QL
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: quick-load-rack
     amount: 6
     expendable-id: srm-dumbfire-ql-1
@@ -503,6 +527,7 @@ launchers:
     name: SRM Dumbfire 2 QL
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: quick-load-rack
     amount: 6
     expendable-id: srm-dumbfire-ql-2
@@ -516,6 +541,7 @@ launchers:
     name: SRM Dumbfire 3 QL
     slot: magazine
     mass: 4
+    signature: 0.25
     mount-family: quick-load-rack
     amount: 6
     expendable-id: srm-dumbfire-ql-3
@@ -556,6 +582,7 @@ launchers:
     name: LRM Hunter 1
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: hunter-rack
     amount: 6
     expendable-id: lrm-hunter-1
@@ -568,6 +595,7 @@ launchers:
     name: LRM Hunter 2
     slot: magazine
     mass: 4
+    signature: 0.4
     mount-family: hunter-rack
     amount: 6
     expendable-id: lrm-hunter-2
@@ -581,6 +609,7 @@ launchers:
     name: LRM Hunter 3
     slot: magazine
     mass: 4
+    signature: 0.3
     mount-family: hunter-rack
     amount: 6
     expendable-id: lrm-hunter-3
@@ -676,6 +705,7 @@ launchers:
     name: LRM Killer Swarm 1
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: heavy-rack
     amount: 50
     launch-count: 5
@@ -690,6 +720,7 @@ launchers:
     name: LRM Killer Swarm 2
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: heavy-rack
     amount: 50
     launch-count: 5
@@ -702,6 +733,7 @@ launchers:
     name: XRM Hunter Killer 1
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: heavy-rack
     amount: 10
     expendable-id: xrm-hunter-killer-1
@@ -715,6 +747,7 @@ launchers:
     name: XRM Hunter Killer 2
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: heavy-rack
     amount: 10
     expendable-id: xrm-hunter-killer-2
@@ -728,6 +761,7 @@ launchers:
     name: XRM Hunter Killer 3
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: heavy-rack
     amount: 10
     expendable-id: xrm-hunter-killer-3
@@ -739,6 +773,7 @@ launchers:
     name: XRM Cruise Missile 1
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: cruise-rack
     amount: 8
     expendable-id: xrm-cruise-1
@@ -752,6 +787,7 @@ launchers:
     name: XRM Cruise Missile 2
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: cruise-rack
     amount: 8
     expendable-id: xrm-cruise-2
@@ -763,6 +799,7 @@ launchers:
     name: XRM Torpedo 1
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: heavy-rack
     amount: 10
     launch-count: 2
@@ -777,6 +814,7 @@ launchers:
     name: XRM Torpedo 2
     slot: magazine
     mass: 4
+    signature: 0.5
     mount-family: heavy-rack
     amount: 10
     launch-count: 2
@@ -789,6 +827,7 @@ launchers:
     name: MRM Seismic
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: heavy-rack
     amount: 16
     expendable-id: mrm-seismic
@@ -800,6 +839,7 @@ launchers:
     name: SRM Tactical Nuke 1
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: cruise-rack
     amount: 8
     expendable-id: srm-tactical-nuke-1
@@ -813,6 +853,7 @@ launchers:
     name: SRM Tactical Nuke 2
     slot: magazine
     mass: 4
+    signature: 1.0
     mount-family: cruise-rack
     amount: 8
     expendable-id: srm-tactical-nuke-2

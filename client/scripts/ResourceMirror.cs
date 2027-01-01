@@ -108,6 +108,7 @@ public sealed class ResourceMirror
         public ShipPools PreFire;
         public bool Firing;
         public bool Cloak;
+        public byte[]? GunsOff;
         public bool Fired;
     }
 
@@ -127,6 +128,9 @@ public sealed class ResourceMirror
     // The rule's inputs for this ship (DefRegistry.TryResourceStats), refreshed by the owner before
     // every tick and every reconcile — never stamped at spawn, so a research change applies live.
     public ShipResourceStats Stats;
+
+    // When each part mounted in flight is armed (the loadout row's ready ticks; null = all are). Kept like Stats.
+    public uint[]? ReadyTicks;
 
     // The predicted pools ENTERING the next tick, and the pending pack load (0 = none).
     public ShipPools Pools;
@@ -176,7 +180,7 @@ public sealed class ResourceMirror
 
     // (a) + (b): the ammo step, then record this tick's pre-fire snapshot. `stamps` are the pilot
     // mounts' cadence stamps (one per weapon hardpoint), read here and written by FireStep.
-    public void BeginTick(uint tick, bool firing, bool cloakHeld, uint[] stamps)
+    public void BeginTick(uint tick, bool firing, bool cloakHeld, uint[] stamps, byte[]? gunsOff = null)
     {
         // A prediction clock that stepped BACKWARD (a re-anchor) makes every recorded tick ahead of
         // it meaningless — start the history over from here.
@@ -199,6 +203,7 @@ public sealed class ResourceMirror
             PreFire = Pools,
             Firing = firing,
             Cloak = cloakHeld,
+            GunsOff = gunsOff,
         };
         Array.Copy(stamps, 0, _stampRing, _cur * _mounts, _mounts);
         if (_first == 0)
@@ -232,7 +237,9 @@ public sealed class ResourceMirror
             cadence: true,
             resources: true,
             loading: LoadEndTick != 0,
-            out GateBlock block
+            out GateBlock block,
+            ReadyTicks,
+            e.GunsOff
         );
         e.Fired = n > 0;
         if (block != GateBlock.None)
@@ -326,7 +333,7 @@ public sealed class ResourceMirror
         // lost) stamped them. So retry on the stamps from before that shot — the previous recorded
         // tick's — and only if those show nothing ready either, fire every mount the pools allow
         // (which would put a still-cycling mount of a mixed-cadence loadout out of phase).
-        if (authFired && SelectBarrels(slots, _scratch, tick, ref pools, null, true, true, loadEnd != 0, out _) == 0)
+        if (authFired && Select(tick, e.GunsOff) == 0)
         {
             bool derived = false;
             uint prevTick = tick - 1;
@@ -334,7 +341,7 @@ public sealed class ResourceMirror
             if (prevTick >= _first && _ring[prevSlot].Tick == prevTick)
             {
                 Array.Copy(_stampRing, prevSlot * _mounts, _scratch, 0, _mounts);
-                derived = SelectBarrels(slots, _scratch, tick, ref pools, null, true, true, loadEnd != 0, out _) > 0;
+                derived = Select(tick, _ring[prevSlot].GunsOff) > 0;
                 if (!derived)
                     Array.Copy(_stampRing, slot * _mounts, _scratch, 0, _mounts); // back to this tick's
             }
@@ -354,13 +361,16 @@ public sealed class ResourceMirror
             ShipResources.AmmoStep(ref pools, ref loadEnd, t, in Stats, ammoEnabled: true);
             ej.PreFire = pools;
             Array.Copy(_scratch, 0, _stampRing, s * _mounts, _mounts);
-            ej.Fired = ej.Firing && SelectBarrels(slots, _scratch, t, ref pools, null, true, true, loadEnd != 0, out _) > 0;
+            ej.Fired = ej.Firing && Select(t, ej.GunsOff) > 0;
             ShipResources.EnergyStep(ref pools, in Stats, ej.Cloak, energyEnabled: true);
         }
 
         Pools = pools;
         LoadEndTick = loadEnd;
         Array.Copy(_scratch, stamps, Math.Min(_mounts, stamps.Length));
+
+        int Select(uint at, byte[]? off) =>
+            SelectBarrels(slots, _scratch, at, ref pools, null, true, true, loadEnd != 0, out _, ReadyTicks, off);
     }
 
     // The pending pack load's end tick, read off authoritative pools taken after `atTick`'s ammo step
@@ -370,7 +380,8 @@ public sealed class ResourceMirror
     // THE fire gate over one ship's pilot barrels — shared by this mirror (own ship), its replay and
     // BoltRenderer's remote replay, so every client derives the same fired set from the same row.
     // Visits every weapon hardpoint in declaration order (skipped slots still consume their index,
-    // the per-barrel spread seed); `cadence` gates on FireCadence.MountFires against `stamps`,
+    // the per-barrel spread seed); `cadence` gates on FireCadence.GunLive with the ship's `ready` ticks and the guns
+    // that are `off`, and on FireCadence.MountFires against `stamps`,
     // `resources` on ShipResources.TrySpendShot against `pools` (deducting what fires). A fired mount
     // is stamped with `tick` and appended to `fired`; a resource-blocked mount is NOT stamped and
     // reports why through `block` (the first one, `loading` = an ammo pack is loading).
@@ -383,7 +394,9 @@ public sealed class ResourceMirror
         bool cadence,
         bool resources,
         bool loading,
-        out GateBlock block
+        out GateBlock block,
+        uint[]? ready = null,
+        byte[]? off = null
     )
     {
         block = GateBlock.None;
@@ -393,7 +406,13 @@ public sealed class ResourceMirror
         {
             if (slots[b].weapon is not { } w || !w.Kind.IsGun())
                 continue; // empty/unbound mount, or a rack (fired by Firing2, not primary fire)
-            if (cadence && !FireCadence.MountFires(tick, stamps[b], w.FireIntervalTicks))
+            if (
+                cadence
+                && (
+                    !FireCadence.GunLive(ready, off, b, tick)
+                    || !FireCadence.MountFires(tick, stamps[b], w.FireIntervalTicks)
+                )
+            )
                 continue;
             if (resources && !ShipResources.TrySpendShot(ref pools, w.EnergyPerShot, w.AmmoPerShot))
             {

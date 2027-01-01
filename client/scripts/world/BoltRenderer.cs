@@ -158,7 +158,9 @@ public sealed class BoltRenderer
             cadence: true,
             resources: row.LastFireTick == row.LastInputTick,
             loading: false,
-            out _
+            out _,
+            _ships.ReadyTicksOf(row.ShipId),
+            _ships.GunsOffOf(row.ShipId)
         );
 
         // One bolt per FIRING weapon slot, each from its own muzzle offset and with its own barrel-seeded

@@ -289,6 +289,7 @@ public sealed partial class Simulation
             return;
         if (_pilotStats.Remove(oldClientId, out var st))
             _pilotStats[newClientId] = st;
+        Wallets.Move(oldClientId, newClientId);
         Events.Reclaims.Add((oldClientId, newClientId));
         Events.StatsChanged = true;
 

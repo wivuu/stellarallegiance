@@ -5,8 +5,8 @@ namespace SimServer.Sim;
 // ================================================================================================
 // Commander orders (proto 34). The hub authorizes (commander-only for AI subjects — see
 // ClientHub.HandleOrder) and enqueues; the sim thread validates against authoritative state,
-// infers the VERB from the target's kind+team (enemy ship → attack, enemy base → attack, anything
-// else → go to and idle near), and stores the order. Combat drones consume orders through
+// settles the VERB (OrderVerbs: the one asked for, or what suits the target: attack an enemy, defend a
+// friend, pick up a pod, go anywhere else), and stores the order. Combat drones consume orders through
 // TryObeyOrder — a top-priority goal in the PigDecide chain that emits only EXISTING plan kinds
 // (Chase / AttackPoint / SteerPoint / Patrol), so PigExecute and the deterministic AutoSteer
 // steering stay untouched. Miner subjects translate immediately into the existing MinerSlot /
@@ -32,12 +32,17 @@ public sealed partial class Simulation
     private const byte OrderAttackShip = 1;
     private const byte OrderAttackBase = 2;
     private const byte OrderGoto = 3;
+    private const byte OrderDefendShip = 4;
+    private const byte OrderDefendBase = 5;
+    private const byte OrderPickUp = 6;
+
+    private const float DefendStandoff = 60f; // how far from a ship its defender flies
 
     private struct PigOrder
     {
         public byte Kind;
-        public ulong TargetShipId; // OrderAttackShip
-        public ulong TargetBaseId; // OrderAttackBase (raw base id, not BaseLockId)
+        public ulong TargetShipId; // OrderAttackShip, OrderDefendShip, OrderPickUp
+        public ulong TargetBaseId; // OrderAttackBase, OrderDefendBase (raw base id, not BaseLockId)
         public uint Sector; // OrderGoto destination sector
         public Vec3 Pos; // OrderGoto hold point (sector-local)
         public bool Holding; // OrderGoto: arrived — station-keep + defend the point
@@ -56,7 +61,8 @@ public sealed partial class Simulation
         byte TargetKind,
         ulong TargetId,
         uint Sector,
-        Vec3 Pos
+        Vec3 Pos,
+        OrderVerb Verb
     )> _orderQueue = new();
 
     // Resolves a client id to a pilot name for directive text (attack targets that are player
@@ -71,11 +77,12 @@ public sealed partial class Simulation
         byte targetKind,
         ulong targetId,
         uint sector,
-        Vec3 pos
+        Vec3 pos,
+        OrderVerb verb = OrderVerb.Auto
     )
     {
         lock (_qLock)
-            _orderQueue.Enqueue((clientId, issuerName, team, subjectShipId, targetKind, targetId, sector, pos));
+            _orderQueue.Enqueue((clientId, issuerName, team, subjectShipId, targetKind, targetId, sector, pos, verb));
     }
 
     // Read-only order view for tests/diagnostics (sim thread only).
@@ -111,7 +118,7 @@ public sealed partial class Simulation
         while (_orderQueue.Count > 0)
         {
             var o = _orderQueue.Dequeue();
-            ApplyCommandOrder(o.ClientId, o.Issuer, o.Team, o.Subject, o.TargetKind, o.TargetId, o.Sector, o.Pos);
+            ApplyCommandOrder(o.ClientId, o.Issuer, o.Team, o.Subject, o.TargetKind, o.TargetId, o.Sector, o.Pos, o.Verb);
         }
     }
 
@@ -123,7 +130,8 @@ public sealed partial class Simulation
         byte targetKind,
         ulong targetId,
         uint sector,
-        Vec3 pos
+        Vec3 pos,
+        OrderVerb verb
     )
     {
         void Notice(string text) => Events.OrderNotices.Add((cid, text));
@@ -196,12 +204,12 @@ public sealed partial class Simulation
             return;
         }
 
-        ApplyPigCommandOrder(cid, issuer, team, subject, ship, targetKind, targetId, sector, pos);
+        ApplyPigCommandOrder(cid, issuer, team, subject, ship, targetKind, targetId, sector, pos, verb);
     }
 
     // Combat-drone subjects (ordinary AI pigs — not miners/constructors): builds/updates the
-    // _pigOrders entry TryObeyOrder consumes. Ship/Base infer attack-vs-escort from team+alive;
-    // Rock/Point/Sector are plain goto-and-hold orders.
+    // _pigOrders entry TryObeyOrder consumes. Rock/Point/Sector are goto-and-hold orders whatever the
+    // verb: a drone that holds a place defends it.
     private void ApplyPigCommandOrder(
         int cid,
         string issuer,
@@ -211,7 +219,8 @@ public sealed partial class Simulation
         byte targetKind,
         ulong targetId,
         uint sector,
-        Vec3 pos
+        Vec3 pos,
+        OrderVerb verb
     )
     {
         void Notice(string text) => Events.OrderNotices.Add((cid, text));
@@ -231,21 +240,43 @@ public sealed partial class Simulation
                     Notice("No contact on that target.");
                     return;
                 }
-                if (tgt.Team != team && !tgt.IsPod)
+                bool friendly = tgt.Team == team;
+                // Fog gate at ISSUE time, whatever the verb (TryObeyOrder re-checks an attack every brain tick): the
+                // order channel must not become a wallhack.
+                if (!friendly && !TeamRadarSees(team, targetId))
                 {
-                    // Fog gate at ISSUE time (TryObeyOrder re-checks every brain tick): the order
-                    // channel must not become a wallhack.
-                    if (!TeamRadarSees(team, targetId))
-                    {
-                        Notice("No radar contact on that target.");
-                        return;
-                    }
+                    Notice("No radar contact on that target.");
+                    return;
+                }
+                if (targetId == subject)
+                {
+                    Notice($"{subjectName} needs another target than itself.");
+                    return;
+                }
+                verb = OrderVerbs.Resolve(verb, targetKind, friendly, tgt.IsPod);
+                if (verb == OrderVerb.Repair)
+                {
+                    Notice($"{subjectName} has no nanite gun. It can't repair anything.");
+                    return;
+                }
+                if (verb == OrderVerb.PickUp)
+                {
+                    _pigOrders[subject] = new PigOrder { Kind = OrderPickUp, TargetShipId = targetId };
+                    Directive($"{subjectName}: pick up {DescribeShipTarget(tgt)}");
+                }
+                else if (verb == OrderVerb.Defend)
+                {
+                    _pigOrders[subject] = new PigOrder { Kind = OrderDefendShip, TargetShipId = targetId };
+                    Directive($"{subjectName}: defend {DescribeShipTarget(tgt)}");
+                }
+                else if (verb == OrderVerb.Attack && !tgt.IsPod)
+                {
                     _pigOrders[subject] = new PigOrder { Kind = OrderAttackShip, TargetShipId = targetId };
                     Directive($"{subjectName}: attack {DescribeShipTarget(tgt)}");
                 }
                 else
                 {
-                    // Friendly ship (or a pod): escort-lite — go to and idle near its position now.
+                    // Join, go to, or an enemy pod: go to and idle near its position now.
                     _pigOrders[subject] = new PigOrder
                     {
                         Kind = OrderGoto,
@@ -258,12 +289,36 @@ public sealed partial class Simulation
             }
             case OrderTargetBase:
             {
-                if (World.BaseById(targetId) is not World.BaseSite b)
+                // One the side hasn't found is as good as none.
+                if (World.BaseById(targetId) is not World.BaseSite b || (b.Team != team && !TeamKnowsBase(team, targetId)))
                 {
                     Notice("No such base.");
                     return;
                 }
-                if (b.Team != team && BaseIsAlive(targetId))
+                bool standing = BaseIsAlive(targetId);
+                verb = OrderVerbs.Resolve(verb, targetKind, b.Team == team, pod: false);
+                if (verb == OrderVerb.Capture)
+                {
+                    Notice($"{subjectName} carries no troops. Only a transport can capture a station.");
+                    return;
+                }
+                if (verb == OrderVerb.Repair)
+                {
+                    Notice($"{subjectName} has no nanite gun. It can't repair anything.");
+                    return;
+                }
+                if (verb == OrderVerb.Defend && standing)
+                {
+                    _pigOrders[subject] = new PigOrder
+                    {
+                        Kind = OrderDefendBase,
+                        TargetBaseId = targetId,
+                        Sector = b.SectorId,
+                        Pos = StandoffNear(b.Pos, ship, World.BaseRadiusOf(b.BaseTypeId) * 1.5f),
+                    };
+                    Directive($"{subjectName}: defend the {World.SectorName(b.SectorId)} base");
+                }
+                else if (verb == OrderVerb.Attack && standing)
                 {
                     _pigOrders[subject] = new PigOrder { Kind = OrderAttackBase, TargetBaseId = targetId };
                     // Accepted regardless of loadout, but tell the commander when the hull can't
@@ -533,7 +588,7 @@ public sealed partial class Simulation
         return center + dir * standoff;
     }
 
-    private string ClassNameOf(byte cls) =>
+    public string ClassNameOf(byte cls) =>
         ShipDefs.TryGetValue(cls, out var d) && d.Name.Length > 0 ? d.Name : $"class {cls}";
 
     // "Miner 2" / "Scout 3" — how directives name an AI subject (drones have no pilot name).
@@ -610,6 +665,51 @@ public sealed partial class Simulation
                     TargetBaseLockId = GameContent.BaseLockId(b.Id),
                 };
             }
+            case OrderPickUp:
+            {
+                // Rescued, or lost: done. Whoever reaches it first brings it in.
+                if (!_ships.TryGetValue(o.TargetShipId, out var pod) || !pod.Alive || !pod.IsPod || pod.Team != me.Team)
+                    return CompleteOrder(me.ShipId);
+                if (pod.SectorId != me.SectorId)
+                    return OrderJumpPlan(in ctx, pod.SectorId)
+                        ?? OrderGatePlan(in ctx, pod.SectorId)
+                        ?? CompleteOrder(me.ShipId);
+                return new PigPlan
+                {
+                    Kind = PigKindSteerShip,
+                    PigId = ctx.PigId,
+                    TargetShipId = pod.ShipId,
+                };
+            }
+            case OrderDefendShip:
+            {
+                if (!_ships.TryGetValue(o.TargetShipId, out var ward) || !ward.Alive || ward.IsPod || ward.Team != me.Team)
+                    return CompleteOrder(me.ShipId); // gone, docked or shot down
+                if (ward.SectorId != me.SectorId)
+                    return OrderJumpPlan(in ctx, ward.SectorId)
+                        ?? OrderGatePlan(in ctx, ward.SectorId)
+                        ?? CompleteOrder(me.ShipId);
+                if (ThreatTo(in ctx, ward.State.Pos, PigFireRange * 2f) is ShipSim attacker)
+                    return MakeChasePlan(in ctx, attacker);
+                return KeepStation(in ctx, StandoffNear(ward.State.Pos, me, DefendStandoff), PigPatrolArrive);
+            }
+            case OrderDefendBase:
+            {
+                if (
+                    World.BaseById(o.TargetBaseId) is not World.BaseSite home
+                    || home.Team != me.Team
+                    || !BaseIsAlive(home.Id)
+                )
+                    return CompleteOrder(me.ShipId);
+                if (home.SectorId != me.SectorId)
+                    return OrderJumpPlan(in ctx, home.SectorId)
+                        ?? OrderGatePlan(in ctx, home.SectorId)
+                        ?? CompleteOrder(me.ShipId);
+                float airspace = World.BaseRadiusOf(home.BaseTypeId) + PigFireRange * 3f;
+                if (ThreatTo(in ctx, home.Pos, airspace) is ShipSim raider)
+                    return MakeChasePlan(in ctx, raider);
+                return KeepStation(in ctx, o.Pos, PigPatrolArrive);
+            }
             case OrderGoto:
             {
                 if (me.SectorId != o.Sector)
@@ -652,6 +752,34 @@ public sealed partial class Simulation
             default:
                 return CompleteOrder(me.ShipId);
         }
+    }
+
+    // Who to fight when guarding a place: whoever shoots there, else a bomber on its way in.
+    private static ShipSim? ThreatTo(in PigContext ctx, Vec3 place, float within)
+    {
+        bool Near(ShipSim s) => (s.State.Pos - place).LengthSquared() <= within * within;
+        return ctx.BestAggr is ShipSim a && Near(a) ? a
+            : ctx.BestEnemyBomber is ShipSim b && Near(b) ? b
+            : null;
+    }
+
+    // Fly straight to a post, and idle there.
+    private static PigPlan KeepStation(in PigContext ctx, Vec3 post, float arrive)
+    {
+        bool there = (post - ctx.MyPos).LengthSquared() <= arrive * arrive;
+        if (ctx.Slot is PigSlot slot)
+        {
+            slot.State = there ? PigState.Idle : PigState.Seek;
+            slot.TargetShipId = null;
+        }
+        return new PigPlan
+        {
+            Kind = there ? PigKindPatrol : PigKindSteerPoint,
+            PigId = ctx.PigId,
+            Px = post.X,
+            Py = post.Y,
+            Pz = post.Z,
+        };
     }
 
     private PigPlan? CompleteOrder(ulong shipId)

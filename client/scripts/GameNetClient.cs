@@ -80,10 +80,32 @@ public partial class GameNetClient : Node, INetClientHost
     public double SinceHitBy(ulong shipId) =>
         _frames.HitBy.TryGetValue(shipId, out ulong at) ? (Time.GetTicksMsec() - at) / 1000.0 : double.PositiveInfinity;
 
-    // The order we are under, or null.
-    public PilotOrderMessage? Order => _frames.Order;
+    // Our order, the vote on our side, the last quick call and the sectors with news.
+    public TeamLink Link => _frames.Link;
 
-    public void DropOrder() => _frames.DropOrder();
+    // Yes or no to the order we were just given. The pilot who gave it is told.
+    public void AnswerOrder(bool accept)
+    {
+        if (Link.Order is not { } order || Link.OrderAccepted)
+            return;
+        Reply(order.OrderId, accept ? OrderReplyMessage.Accept : OrderReplyMessage.Decline);
+        if (accept)
+            Link.AcceptOrder();
+        else
+            Link.EndOrder();
+    }
+
+    // Our order is no longer ours to carry out, by our own wish.
+    public void DropOrder()
+    {
+        if (Link.Order is not { } order)
+            return;
+        Reply(order.OrderId, Link.OrderAccepted ? OrderReplyMessage.Drop : OrderReplyMessage.Decline);
+        Link.EndOrder();
+    }
+
+    private void Reply(ushort orderId, byte reply) =>
+        _tx.Writer.TryWrite(new OrderReplyMessage { OrderId = orderId, Reply = reply }.ToBytes());
 
     public bool IsHost => HostId >= 0 && HostId == LocalClientId;
     public string SelectedMap => _frames.SelectedMap;
@@ -159,6 +181,7 @@ public partial class GameNetClient : Node, INetClientHost
     public event Action? ServerNoticeChanged;
     public event Action<ChatLine>? ChatReceived;
     public event Action<KillMessage>? Killed;
+    public event Action<AlertMessage>? Alerted;
     public event Action<uint>? Pong;
 
     // Single source: shared/Net/Wire.cs (the server's Protocol.Version aliases the same
@@ -197,6 +220,8 @@ public partial class GameNetClient : Node, INetClientHost
     void INetClientHost.RaiseChat(ChatLine line) => ChatReceived?.Invoke(line);
 
     void INetClientHost.RaiseKill(KillMessage kill) => Killed?.Invoke(kill);
+
+    void INetClientHost.RaiseAlert(AlertMessage alert) => Alerted?.Invoke(alert);
 
     void INetClientHost.RaisePong(uint nonce) => Pong?.Invoke(nonce);
 
@@ -486,7 +511,8 @@ public partial class GameNetClient : Node, INetClientHost
         (uint cargoId, byte count)[]? cargo = null,
         ulong launchBaseId = 0,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        HoldItemRecord[]? spares = null
     )
     {
         cargo ??= Array.Empty<(uint, byte)>();
@@ -499,6 +525,7 @@ public partial class GameNetClient : Node, INetClientHost
             Cargo = new CargoLoadDef[cargo.Length],
             Mounts = new MountOverrideRecord[mounts.Length],
             Equipment = new EquipmentOverrideRecord[equipment.Length],
+            Spares = spares ?? Array.Empty<HoldItemRecord>(),
         };
         for (int i = 0; i < cargo.Length; i++)
             spawn.Cargo[i] = new CargoLoadDef { CargoId = cargo[i].cargoId, Count = cargo[i].count };
@@ -550,8 +577,65 @@ public partial class GameNetClient : Node, INetClientHost
 
     public void SetReady(bool ready) => _tx.Writer.TryWrite(new SetReadyMessage { Ready = ready }.ToBytes());
 
-    public void SendChat(string text, bool teamOnly) =>
-        _tx.Writer.TryWrite(new ChatMessage { Scope = (byte)(teamOnly ? 1 : 0), Text = text ?? "" }.ToBytes());
+    // `scope` is a ChatScope; `to` the pilot a whisper is for. ChatEntry is what reads a typed line.
+    public void SendChat(string text, byte scope, int to = 0) =>
+        _tx.Writer.TryWrite(
+            new ChatMessage
+            {
+                Scope = scope,
+                To = to,
+                Text = text ?? "",
+            }.ToBytes()
+        );
+
+    // A call from the quick chat menu, with what it points at (a PilotOrderMessage.Kind*, KindClear = nothing).
+    public void SendCall(byte scope, ushort call, byte targetKind, ulong targetId) =>
+        _tx.Writer.TryWrite(
+            new QuickCallMessage
+            {
+                Scope = scope,
+                Call = call,
+                TargetKind = targetKind,
+                TargetId = targetId,
+            }.ToBytes()
+        );
+
+    // Put ourselves in a wing, or as the commander somebody else.
+    public void SetWing(int clientId, byte wing) =>
+        _tx.Writer.TryWrite(new SetWingMessage { ClientId = clientId, Wing = wing }.ToBytes());
+
+    // Call for another commander (us), or for our side to give up.
+    public void Propose(bool resign) =>
+        _tx.Writer.TryWrite(
+            new VoteMessage { Op = resign ? VoteMessage.ProposeResign : VoteMessage.ProposeMutiny }.ToBytes()
+        );
+
+    // Yes or no in the vote that is on.
+    public void Vote(bool yes)
+    {
+        if (Link.Ballot is { Vote: { Voted: false } vote })
+            _tx.Writer.TryWrite(
+                new VoteMessage { Op = yes ? VoteMessage.Yes : VoteMessage.No, BallotId = vote.Id }.ToBytes()
+            );
+    }
+
+    // Whether our share of a payday goes to the team.
+    public void SetDonates(bool on) =>
+        _tx.Writer.TryWrite(new PayMessage { Op = PayMessage.OpDonate, Amount = on ? 1 : 0 }.ToBytes());
+
+    // Out of our own wallet, to a teammate or PayMessage.Team.
+    public void Give(int to, int amount) =>
+        _tx.Writer.TryWrite(
+            new PayMessage
+            {
+                Op = PayMessage.OpGive,
+                To = to,
+                Amount = amount,
+            }.ToBytes()
+        );
+
+    public void AskForMoney(int amount) =>
+        _tx.Writer.TryWrite(new PayMessage { Op = PayMessage.OpAsk, Amount = amount }.ToBytes());
 
     // Hand command to another pilot, or take one off their side: for a commander on their own side, and for the host. The
     // server checks, and answers in the chat when it won't.
@@ -595,6 +679,9 @@ public partial class GameNetClient : Node, INetClientHost
 
     // Lower a carrier's shield, which opens its bay, or raise it again.
     public void SendShieldSwitch(bool down) => _tx.Writer.TryWrite(new ShieldSwitchMessage { Down = down }.ToBytes());
+
+    // Work the inventory in flight.
+    public void SendLoadoutAction(in LoadoutActionMessage action) => _tx.Writer.TryWrite(action.ToBytes());
 
     // Seconds since our ship last landed on a carrier; endless when it hasn't.
     public double SinceLanding =>
@@ -647,9 +734,16 @@ public partial class GameNetClient : Node, INetClientHost
     // targetKind: 0 ship, 1 base, 2 rock, 3 point, 4 sector (pos ignored — pigs hold just inside
     // the entry aleph, miners prospect-patrol), 255 clear (release to autonomy). targetId is
     // the UNENCODED entity id (strip BaseLock/AsteroidFocus flags before calling; 0 for a point).
-    // The server infers the verb (attack vs go-to-idle) from the target's kind+team, gates AI
+    // The server picks the verb that suits the target when `verb` is Auto or makes no sense there, gates AI
     // subjects on commander status, and turns human subjects into advisory chat directives.
-    public void SendOrder(ulong subjectShipId, byte targetKind, ulong targetId, uint sector, Vector3 pos) =>
+    public void SendOrder(
+        ulong subjectShipId,
+        byte targetKind,
+        ulong targetId,
+        uint sector,
+        Vector3 pos,
+        OrderVerb verb = OrderVerb.Auto
+    ) =>
         _tx.Writer.TryWrite(
             new OrderMessage
             {
@@ -658,6 +752,7 @@ public partial class GameNetClient : Node, INetClientHost
                 TargetId = targetId,
                 Sector = sector,
                 Pos = new Vec3(pos.X, pos.Y, pos.Z),
+                Verb = (byte)verb,
             }.ToBytes()
         );
 

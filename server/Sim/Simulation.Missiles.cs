@@ -25,6 +25,8 @@ public sealed partial class Simulation
     {
         if (MissileMountFor(ship) is not (_, WeaponDef w))
             return; // no effective launcher on this ship (none authored, or rack emptied) — never locks
+        if (!IsArmed(ship, MountKind.Barrel, RackBarrel(ship), tick))
+            return; // nor does one that is still arming (mounting it cleared the lock)
 
         if (w.GateFuseTicks > 0)
         {
@@ -167,6 +169,8 @@ public sealed partial class Simulation
     {
         if (MissileMountFor(ship) is not (Muzzle mount, WeaponDef w))
             return; // no effective rack (none authored, or emptied in the hangar)
+        if (!IsArmed(ship, MountKind.Barrel, RackBarrel(ship), tick))
+            return;
         if (!ConsumeCargoCharge(ref ship.MissileAmmo, ref ship.LastMissileTick, tick, w))
             return; // empty rack, or still cycling/reloading
 

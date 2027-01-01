@@ -169,10 +169,7 @@ namespace StellarAllegiance.Shared
         public float RadarSignature;
 
         // Additive radar-signature bias of the HULL alone (Hull.Signature), in RadarSignature units
-        // (default 0 = neutral). The server adds each equipped part's EquipmentDef.Signature per
-        // ship. Server-side fog input only — Protocol.BuildDefs deliberately does NOT write it (the
-        // client never reads signatures; FogEyeballMultiplier precedent).
-        [WireIgnore]
+        // (default 0 = neutral). The server adds each mounted part's own; the hangar shows the sum.
         public float SignatureBias;
 
         public int Cost; // credits to build this hull (Buildable.Price); default 0 = free
@@ -201,7 +198,7 @@ namespace StellarAllegiance.Shared
         // (DockRules). Streamed LAST in the ship block.
         public ushort LaunchClassMask;
 
-        // Cargo hold (2026-09-12, salvage): how many LOOSE items this hull can carry inert — salvage
+        // Cargo hold (2026-09-12, salvage): how many LOOSE items this hull can carry — spares and salvage
         // it flew over but could not equip (a gun with no free mount, rounds for a rack it doesn't
         // fly, a fuel pack with no tank, anything past the payload budget). One slot per part or per
         // consumable stack; slot contents cost NO payload (they are not equipped). 0 = no hold
@@ -473,6 +470,9 @@ namespace StellarAllegiance.Shared
         public float Mass; // payload units this weapon occupies when mounted (Part.Mass)
         public bool CanDamageBase; // this weapon's shots/warheads apply damage to bases
 
+        // Radar signature it adds to the ship's: a gun while it fires, a rack or dispenser while mounted.
+        public float Signature;
+
         // Behavior dispatch, consumed SERVER-SIDE (Simulation.TryFire) and — now that missiles render
         // differently — sent over the wire (Protocol.MsgDefs) so the client can tell a missile launcher
         // from a bolt gun. Defaults to Bolt.
@@ -511,8 +511,8 @@ namespace StellarAllegiance.Shared
         public float MineTriggerRadius; // mine: u proximity radius each armed mine triggers within
 
         // Radar signature of the deployed field (0 authored -> 1.0 at projection). SERVER-ONLY —
-        // BuildDefs skips it (detection is server-authoritative; the client never reads signatures;
-        // FogEyeballMultiplier / ProbeSignature precedent).
+        // BuildDefs skips it (detection is server-authoritative; FogEyeballMultiplier / ProbeSignature
+        // precedent).
         [WireIgnore]
         public float MineSignature; // mine: radar signature of the deployed field (0 authored -> 1.0 at projection)
         public uint CargoId; // dispenser: the cargo item (Chaff/Mine/Probe expendable) this launcher consumes
@@ -574,7 +574,7 @@ namespace StellarAllegiance.Shared
 
         // Payload mass of ONE round this launcher fires, taken from its referenced missile
         // expendable at projection (0 for a gun/dispenser — nothing to carry loose). Salvage stows a
-        // foreign rack's rounds as inert cargo and charges the hold RoundMass × count, so the mass a
+        // foreign rack's rounds in the hold and charges the hold RoundMass × count, so the mass a
         // magazine represents has to be knowable without the expendable catalog. Server-side today;
         // it starts streaming (appended LAST in the weapon record) in protocol 39 (salvage phase 3).
         public float RoundMass;
@@ -734,7 +734,7 @@ namespace StellarAllegiance.Shared
         public string Name = "";
         public string Description = "";
         public string ModelName = ""; // part GLB basename (assets/parts/<name>.glb); display only
-        public float Mass; // display only: equipment costs no payload and no flight mass
+        public float Mass; // flight mass only: equipment costs no payload
 
         // Tech gating + succession, same shape as WeaponDef: RequiredTechIdx locks the part until
         // owned, owning any ObsoletedByTechIdx retires it and a loadout migrates to SucceededById
@@ -766,9 +766,7 @@ namespace StellarAllegiance.Shared
         public float OnRate;
         public float OffRate;
 
-        // Additive radar-signature bias while equipped (Part.Signature; stock leaves it 0). SERVER-
-        // ONLY and last — the client never reads signatures (ShipClassDef.SignatureBias precedent).
-        [WireIgnore]
+        // Radar signature it adds to the ship's while equipped; an afterburner's goes with how hard it burns.
         public float Signature;
     }
 
@@ -1270,10 +1268,9 @@ namespace StellarAllegiance.Shared
         public float FogEyeballMultiplier;
 
         // Radar-signature multiplier applied to a ship the instant it fires (guns or missiles),
-        // decaying linearly back to 1x over FireSignatureWindow seconds. Defaults at projection:
-        // boost 2.5, window 4.0 (authored boost 1.0 disables). Server-side only — deliberately
-        // NOT written to the wire (the client never reads signatures; FogEyeballMultiplier
-        // precedent).
+        // decaying linearly back to 1x over FireSignatureWindow seconds, which is also how long a gun's own
+        // Signature counts after a shot. Defaults at projection: boost 1 (off), window 0.5. Server-side only — deliberately
+        // NOT written to the wire (FogEyeballMultiplier precedent).
         public float FireSignatureBoost;
         public float FireSignatureWindow;
 
@@ -1291,7 +1288,7 @@ namespace StellarAllegiance.Shared
         public float DustSignatureMult = 1f;
 
         // Safety rails on the multiplicative stack: the effective signature is clamped to
-        // [(base+bias)×Min, (base+bias)×Max] so extreme knob stacking can't make a ship invisible
+        // [sum×Min, sum×Max] so extreme knob stacking can't make a ship invisible
         // or beacon-loud beyond tuning intent.
         public float SignatureMinMult = 0.1f;
         public float SignatureMaxMult = 8f;
@@ -1487,9 +1484,9 @@ namespace StellarAllegiance.Shared
         // (also the radius of the solid gate-mouth sphere that absorbs bolts/missiles — see FireBolt)
         public float WarpExitOffset = 60f; // how far beyond the destination mouth a ship exits
         public float WarpExitJitter = 0.12f; // per-axis random spread on the exit cone
-        public float PaycheckSeconds = 60f; // between flat per-team credit paychecks
         public float DockRadiusFrac = 0.9f; // dock when within this fraction of your OWN base radius
         public float LoadMassScale = 1.2f; // flight mass per unit of authored part/missile/pack mass; 0 = bare hull
+        public float MountSeconds = 5f; // how long a part mounted in flight takes to arm
         public float LaunchSpeed = 80f; // u/s catapult out of the docking-exit hardpoint on spawn
         public float RescueRadiusMult = 4f; // pod pickup distance, × ship collision radius
         public float PodEjectSpeed = 90f; // u/s initial fling (decays to Pod.MaxSpeed)
@@ -1527,6 +1524,11 @@ namespace StellarAllegiance.Shared
         public float PickupRadius = 3.0f; // u, its contact sphere vs ships (>= ItemRadius)
         public float Restitution = 0.6f; // bounciness off rocks/bases/ships
         public float LifetimeSeconds = 180f; // sortie-scale litter: an uncollected item expires
+
+        // What a pilot drops out of the hold leaves astern, and isn't picked up again at once.
+        public float DropSpeed = 25f; // u/s
+        public float DropLifetimeSeconds = 120f;
+        public float DropPickupDelaySeconds = 2f; // for the ship that dropped it
 
         // Per-sector item cap; the OLDEST item in a full sector expires to make room. Keeps a
         // massacre from flooding one sector and keeps the frame's u8 count honest.

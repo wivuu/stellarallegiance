@@ -44,7 +44,7 @@ public sealed partial class Simulation
     // fire boost + afterburner/shield/dust multipliers + clamp rails, consumed by
     // SignatureModel.Compute at capture time. Target-side only — never a vision SOURCE change,
     // so IsPointVisibleToTeam is deliberately untouched.
-    private SignatureKnobs _sigKnobs = new(2.5f, 80f, 1f, 1f, 1f, 0.1f, 8f);
+    private SignatureKnobs _sigKnobs = new(1f, 15f, 1f, 1f, 1f, 0.1f, 8f);
 
     // Ticks a lost-contact ghost survives before self-expiring (FogGhostTimeout seconds × TickHz),
     // cached in InitVision like _eyeballMult. Re-scout / radar re-detection still clear it earlier;
@@ -84,6 +84,41 @@ public sealed partial class Simulation
     // huntable). Own-team ids are never in VisibleEnemyShips, so callers must own-team-check first.
     public bool TeamRadarSees(byte team, ulong shipId) =>
         !FogEnabled || (_teamVisions.TryGetValue(team, out var tv) && tv.VisibleEnemyShips.Contains(shipId));
+
+    // Whether the team has found this station. Fog off: everyone has found everything.
+    public bool TeamKnowsBase(byte team, ulong baseId)
+    {
+        if (!FogEnabled)
+            return true;
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredBases.Contains(baseId);
+    }
+
+    // ... and hasn't seen it fall, which may have happened out of its sight.
+    public bool TeamThinksBaseStands(byte team, ulong baseId)
+    {
+        if (!FogEnabled)
+            return BaseIsAlive(baseId);
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredBases.Contains(baseId)
+                && (!tv.LastKnownBaseHealth.TryGetValue(baseId, out float hp) || hp > 0f);
+    }
+
+    public bool TeamKnowsRock(byte team, ulong rockId)
+    {
+        if (!FogEnabled)
+            return true;
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredRocks.Contains(rockId);
+    }
+
+    public byte RolesOf(ShipSim s) => HullDefFor(s).Roles;
 
     // Whether any other team has radar contact on this ship (what its pilot's SEEN cue shows). Fog off ⇒ everyone
     // sees everyone.
@@ -333,6 +368,49 @@ public sealed partial class Simulation
 
     // ---- Init / reset ---------------------------------------------------------------------------
 
+    // What a ship's parts add to its signature for as long as they are mounted: shield, cloak, racks and loaded
+    // dispensers.
+    private float MountedSignature(ShipSim s)
+    {
+        if (s.IsPod)
+            return 0f;
+        float sum = (s.ShieldPart?.Signature ?? 0f) + (s.CloakPart?.Signature ?? 0f);
+        for (int b = 0; b < MountCount(s); b++)
+            if (WeaponDefOrNull(WeaponIdAt(s, b)) is { Kind: WeaponKind.Missile } rack)
+                sum += rack.Signature;
+        return sum
+            + Dispenser(s.ChaffAmmo, s.ChaffWeaponId)
+            + Dispenser(s.MineAmmo, s.MineWeaponId)
+            + Dispenser(s.ProbeAmmo, s.ProbeWeaponId);
+
+        float Dispenser(byte ammo, uint weaponId) => ammo > 0 ? WeaponDefOrNull(weaponId)?.Signature ?? 0f : 0f;
+    }
+
+    // And its guns, while they fire: each counts for the fire window after a shot, or its own fire interval if that
+    // is longer, so a slow gun held down counts throughout.
+    private float FiringSignature(ShipSim s, uint tick)
+    {
+        float sum = 0f;
+        if (s.MountLastFire is { } stamps)
+            for (int b = 0; b < stamps.Length; b++)
+                Add(stamps[b], WeaponIdAt(s, b));
+        if (s.TurretLastFire is { } turrets)
+        {
+            var ids = s.TurretWeaponIds ?? AuthoredTurretIds(s.Class);
+            for (int i = 0; i < Math.Min(turrets.Length, ids.Length); i++)
+                Add(turrets[i], ids[i]);
+        }
+        return sum;
+
+        void Add(uint lastFire, uint weaponId)
+        {
+            if (lastFire == 0 || tick < lastFire || WeaponDefOrNull(weaponId) is not { } w || !w.Kind.IsGun())
+                return;
+            if (tick - lastFire < Math.Max(_sigKnobs.FireWindowTicks, w.FireIntervalTicks))
+                sum += w.Signature;
+        }
+    }
+
     // Called from the ctor (after Content is set) to wire the fog switch + eyeball tier from content
     // and build an (empty) TeamVision per team. Kept separate so the ctor stays readable.
     private void InitVision()
@@ -340,8 +418,8 @@ public sealed partial class Simulation
         FogEnabled = Content.World.FogOfWar;
         _eyeballMult = Content.World.FogEyeballMultiplier > 0f ? Content.World.FogEyeballMultiplier : 1.5f;
         _sigKnobs = new SignatureKnobs(
-            FireBoost: Content.World.FireSignatureBoost > 0f ? Content.World.FireSignatureBoost : 2.5f,
-            FireWindowTicks: (Content.World.FireSignatureWindow > 0f ? Content.World.FireSignatureWindow : 4f)
+            FireBoost: Content.World.FireSignatureBoost > 0f ? Content.World.FireSignatureBoost : 1f,
+            FireWindowTicks: (Content.World.FireSignatureWindow > 0f ? Content.World.FireSignatureWindow : 0.5f)
                 * FlightModel.TickRate,
             BoostMult: Content.World.BoostSignatureMult,
             ShieldMult: Content.World.ShieldSignatureMult,
@@ -579,9 +657,8 @@ public sealed partial class Simulation
                     EyeballRadius = sphere * _eyeballMult,
                 }
             );
-            // Effective per-tick signature — the composable pipeline (SignatureModel): authored
-            // base + per-ship equipment bias, boosted by recent fire / afterburner / an equipped
-            // shield part, quieted by dust cover, then hidden by the cloak's live level (after the
+            // Effective per-tick signature — the composable pipeline (SignatureModel): the hull's plus
+            // its parts', quieted by dust cover, then hidden by the cloak's live level (after the
             // clamp). Captured on the sim thread from the live ShipSim, so none of the inputs need
             // extra plumbing; a change reaches enemy radar at the next vision boundary (<= 500 ms,
             // by design).
@@ -600,7 +677,10 @@ public sealed partial class Simulation
                     ShipResources.CloakFraction(s.Pools.Cloak), // the pools entering this tick
                     // Vision runs before the tick's jumps, so exactly one sweep falls in this window.
                     s.RipArriveTick != 0
-                        && tick - s.RipArriveTick <= VisionEvery
+                        && tick - s.RipArriveTick <= VisionEvery,
+                    MountedSignature(s),
+                    FiringSignature(s, tick),
+                    s.AfterburnerPart?.Signature ?? 0f
                 ),
                 _sigKnobs
             );
@@ -1292,7 +1372,9 @@ public sealed partial class Simulation
         // Radar / cone / probe / base coverage of the ship's live position.
         if (IsPointVisibleToTeam(team, s.SectorId, s.State.Pos))
             return true;
-        // Eyeball tier: the live ship inside any team SHIP-viewer's eyeball sphere (bases/probes have none).
+        // Eyeball tier: the live ship inside any team SHIP-viewer's eyeball sphere (bases/probes have none), at the
+        // signature the last sweep gave it.
+        float sig = s.RadarSignature > 0f ? s.RadarSignature : 1f;
         foreach (var vw in _order)
         {
             if (!vw.Alive || vw.Team != team || vw.SectorId != s.SectorId)
@@ -1301,6 +1383,7 @@ public sealed partial class Simulation
                 VisionDefFor(vw).VisionSphereRadius
                 * TeamAttr(team, Allegiance.Factions.Model.GameAttribute.ScanRange)
                 * _eyeballMult
+                * sig
                 * DustVisionMult(s.SectorId, vw.State.Pos, s.State.Pos);
             if (er > 0f && (s.State.Pos - vw.State.Pos).LengthSquared() <= er * er)
                 return true;

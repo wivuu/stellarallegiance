@@ -78,6 +78,9 @@ public partial class Hud : CanvasLayer
 
     // The floating chat overlay (created in _Ready). Kept as a field so OpenHangar can raise it
     // above the full-screen hangar, which is added as a later Hud child and would otherwise cover it.
+    private AnswerPrompt? _prompt;
+    private Lobby? _lobby;
+    private QuickChat? _quickChat;
     private Chat? _chat;
 
     // The marks and gauges, which the brightness setting dims, and the words beside them. All of it steps aside for the
@@ -163,7 +166,7 @@ public partial class Hud : CanvasLayer
         // Always-on sector minimap, bottom-left.
         var minimap = new Minimap { Name = "Minimap" };
         AddChild(minimap);
-        minimap.Init(_cm, _world);
+        minimap.Init(_cm, _world, _net);
 
         // The target display, bottom center: a zoomed 3D render of the focused target and what is known about it.
         _targetPane = new TargetPane { Name = "TargetPane" };
@@ -175,6 +178,9 @@ public partial class Hud : CanvasLayer
         var weapons = new WeaponsPanel { Name = "WeaponsPanel" };
         AddChild(weapons);
         weapons.Init(_world, _net, _defs);
+        var inventory = new InventoryPanel { Name = "InventoryPanel" };
+        AddChild(inventory);
+        inventory.Init(_world, _net, _defs);
 
         // Crew gunner strip, top right: shown only while riding a captain's turret station. The ONE
         // gunner-only piece of chrome — every other readout above is the pilot's, re-pointed at the
@@ -190,7 +196,7 @@ public partial class Hud : CanvasLayer
         zoom.Init(_world);
 
         AddChild(_alerts);
-        _alerts.Init(_world, _net, markers);
+        _alerts.Init(_world, _net);
 
         // One small line in the top left corner: the framerate, always, and in flight the connection beside it.
         var corner = _corner = new HBoxContainer
@@ -234,17 +240,24 @@ public partial class Hud : CanvasLayer
 
         // Lobby / pre-match / post-match overlay. Owns the team picker, ready-up, and
         // end screen. Only shows once actually connected (see Lobby._Process).
-        var lobby = new Lobby { Name = "Lobby" };
-        AddChild(lobby);
-        lobby.Init(_cm, _world);
+        _lobby = new Lobby { Name = "Lobby" };
+        AddChild(_lobby);
+        _lobby.Init(_cm, _world);
 
         // Chat overlay (added after the lobby so its log/input draw above the lobby
         // backdrop). Owns Enter-to-type, the team/all channel, and dev commands.
         _chat = new Chat { Name = "Chat" };
         AddChild(_chat);
         _chat.Init(_cm, _world);
+        // The order we were given and the vote on our side, over the hangar too.
+        _prompt = new AnswerPrompt { Name = "AnswerPrompt" };
+        AddChild(_prompt);
+        _prompt.Init(_net, markers);
+        _quickChat = new QuickChat { Name = "QuickChat" };
+        AddChild(_quickChat);
+        _quickChat.Init(_world, _net);
         _instruments = [markers, velo, systemRing, minimap, _targetPane, weapons, gunner, zoom];
-        _words = [_shade, _alerts, _chat, _corner];
+        _words = [_shade, _alerts, _chat, _prompt, _quickChat, _corner];
         AddFeed();
 
         // Connecting modal on its own high CanvasLayer so it draws above the server
@@ -476,9 +489,19 @@ public partial class Hud : CanvasLayer
         if (Scoreboard.Active)
             _scoreboard!.Close();
         else if (_world.Phase == MatchPhase.Active)
-            SidePanel.Toggle(this, () => new TeamPanel(_world, _net, _defs));
+            SidePanel.Toggle(this, () => new TeamPanel(_world, _net, _defs, WhisperTo));
         else if (_scoreboard is { HasResult: true })
             _scoreboard.Open();
+    }
+
+    // The lobby has a chat of its own, behind the list of pilots.
+    private void WhisperTo(int id, string name)
+    {
+        SidePanel.Dismiss(); // it would dim the line we type
+        if (Lobby.Active)
+            _lobby?.WhisperTo(id, name);
+        else
+            _chat?.WhisperTo(id, name);
     }
 
     // The marks at the top right.
@@ -530,6 +553,7 @@ public partial class Hud : CanvasLayer
         // The hangar is a later Hud sibling than Chat, so it draws on top by default. Raise the
         // chat overlay back to the front so Enter-to-talk stays visible/usable over the hangar.
         _chat?.MoveToFront();
+        _prompt?.MoveToFront();
     }
 
     // The Lobby's LAUNCH expresses intent to deploy. While a match is Active this promotes the
@@ -759,7 +783,10 @@ public partial class Hud : CanvasLayer
             _matchCues.Forget();
         else if (_world.ServerTick > 0)
         {
-            int? balance = inMatch && _world.TeamState.HasState(creditTeam) ? _world.TeamState.Credits(creditTeam) : null;
+            int? balance =
+                inMatch && _world.TeamState.HasState(creditTeam)
+                    ? _world.TeamState.Credits(creditTeam) + _world.TeamState.Purse.Balance // our share of a payday may be ours
+                    : null;
             var cue =
                 _matchCues.Phase(_world.Phase == MatchPhase.Active)
                 | _matchCues.Credits(Time.GetTicksMsec() / 1000.0, creditTeam, balance);
@@ -775,17 +802,11 @@ public partial class Hud : CanvasLayer
         WeaponDef? missileMount = flying && !ship!.IsPod ? _defs.MissileMount((byte)ship.Class, ship.LoadoutIds) : null;
 
         // Empty-rack click: a "no rounds" blip on the pressed edge of the secondary-fire keys when
-        // the launcher is dry. Mirrors ShipController's Firing2 gate (F, or RMB while the cursor is
-        // captured) and stays silent while chat/menus own the keyboard so typing F never blips.
+        // the launcher is dry. Mirrors ShipController's Firing2 gate and stays silent while chat/menus own the keyboard so typing F never blips.
         if (_emptyClickCd > 0)
             _emptyClickCd -= delta;
         bool inputFree = InputGate.FlightInputFree;
-        bool firing2 =
-            inputFree
-            && (
-                Input.IsActionPressed(InputNames.FireSecondary)
-                || (Input.MouseMode == Input.MouseModeEnum.Captured && Input.IsMouseButtonPressed(MouseButton.Right))
-            );
+        bool firing2 = inputFree && InputGate.Pressed(InputNames.FireSecondary);
         // One rising-edge blip rule for every consumable key. `pressed` is this frame's key state,
         // `dry` says the press will be swallowed, and `slot` indexes the held-state shadow — the
         // dispensers (C chaff / B mine / G probe) differ from the rack only in those three, and an
@@ -802,9 +823,9 @@ public partial class Hud : CanvasLayer
             _consumableHeld[slot] = pressed;
         }
         EmptyBlip(0, firing2, missileMount != null && _net.LocalMissileAmmo == 0);
-        EmptyBlip(1, inputFree && Input.IsActionPressed(InputNames.DropChaff), dispensersLive && _net.LocalChaffAmmo == 0);
-        EmptyBlip(2, inputFree && Input.IsActionPressed(InputNames.DropMine), dispensersLive && _net.LocalMineAmmo == 0);
-        EmptyBlip(3, inputFree && Input.IsActionPressed(InputNames.DropProbe), dispensersLive && _net.LocalProbeAmmo == 0);
+        EmptyBlip(1, inputFree && InputGate.Pressed(InputNames.DropChaff), dispensersLive && _net.LocalChaffAmmo == 0);
+        EmptyBlip(2, inputFree && InputGate.Pressed(InputNames.DropMine), dispensersLive && _net.LocalMineAmmo == 0);
+        EmptyBlip(3, inputFree && InputGate.Pressed(InputNames.DropProbe), dispensersLive && _net.LocalProbeAmmo == 0);
 
         // Fuel-pod auto-load: the tank runs dry mid-boost, a pod is committed, and the afterburner
         // stays dead for the pod's load time. SystemRing draws the sweep; this is the cue that the
@@ -861,7 +882,7 @@ public partial class Hud : CanvasLayer
         _shade.Visible = _feed.Visible = Flying || SectorOverview.Active;
         _shade.TargetRect = _targetPane.ShownRect;
         _shade.MapShown = SectorOverview.Active;
-        _shade.TopShown = _chat!.LogShown || _alerts.OrderShown;
+        _shade.TopShown = _chat!.LogShown || _prompt!.Shown;
         PerfBuckets.Add(PerfBuckets.Hud, hudT0);
     }
 

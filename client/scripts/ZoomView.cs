@@ -148,7 +148,7 @@ public partial class ZoomView : Control
             return;
 
         // scope_zoom_in / scope_zoom_out are rebindable InputMap actions (InputBindings), so accept
-        // any bound event type, not just the default '='/'−' keys.
+        // any bound event type, not just the default keys.
         if (@event.IsActionPressed(InputNames.ScopeZoomIn))
         {
             if (!Active)
@@ -256,28 +256,28 @@ public partial class ZoomView : Control
                 Snap("01-flight");
                 break;
             case 1:
-                Tap(Key.Equal);
+                Tap(Key.Apostrophe);
                 break; // open at 5x
             case 2:
                 Snap("02-open-5x");
                 break;
             case 3:
-                Tap(Key.Equal);
+                Tap(Key.Apostrophe);
                 break; // 10x
             case 4:
                 Snap("03-10x");
                 break;
             case 5:
-                Tap(Key.Equal);
+                Tap(Key.Apostrophe);
                 break; // 20x
             case 6:
-                Tap(Key.Equal);
+                Tap(Key.Apostrophe);
                 break; // capped — must stay 20x
             case 7:
                 Snap("04-20x-capped");
                 break;
             case 8:
-                Tap(Key.Minus);
+                Tap(Key.Semicolon);
                 break; // back down to 10x
             case 9:
                 Snap("05-minus-10x");

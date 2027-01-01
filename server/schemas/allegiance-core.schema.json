@@ -1,0 +1,3302 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Free-form schema/content version tag for this dataset."
+    },
+    "techs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-hulls\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name shown in the tech tree."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for this tech."
+          }
+        },
+        "description": "A named tech-tree node. The original encoded these as bit positions in a 400-bit mask with a parallel name table; here a tech is simply an id plus display metadata, and membership is expressed by TechSet.",
+        "additionalProperties": false
+      },
+      "description": "The tech-tree node catalog."
+    },
+    "hulls": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "mass": {
+            "type": "number",
+            "description": "Ship mass; affects acceleration/inertia in the flight model."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Additive radar-signature bias on top of radar-signature below (radar-signature units, default 0 = neutral). Projected onto ShipClassDef.SignatureBias; the parts a ship has equipped add their own Signature per ship at runtime."
+          },
+          "speed": {
+            "type": "number",
+            "description": "Maximum forward flight speed, in world units/second."
+          },
+          "max-turn-rates": {
+            "type": "object",
+            "properties": {
+              "yaw": {
+                "type": "number",
+                "description": "Rotation about the vertical axis (nose left/right), in degrees/second."
+              },
+              "pitch": {
+                "type": "number",
+                "description": "Rotation about the lateral axis (nose up/down), in degrees/second."
+              },
+              "roll": {
+                "type": "number",
+                "description": "Rotation about the longitudinal axis (barrel roll), in degrees/second."
+              }
+            },
+            "description": "Peak yaw/pitch/roll turn rates this hull can reach, in degrees/second.",
+            "additionalProperties": false
+          },
+          "turn-torques": {
+            "type": "object",
+            "properties": {
+              "yaw": {
+                "type": "number",
+                "description": "Rotation about the vertical axis (nose left/right), in degrees/second."
+              },
+              "pitch": {
+                "type": "number",
+                "description": "Rotation about the lateral axis (nose up/down), in degrees/second."
+              },
+              "roll": {
+                "type": "number",
+                "description": "Rotation about the longitudinal axis (barrel roll), in degrees/second."
+              }
+            },
+            "description": "Legacy Core turn-acceleration stat (not currently used by the flight model); drift-*-deg below governs runtime turn feel instead.",
+            "additionalProperties": false
+          },
+          "thrust": {
+            "type": "number",
+            "description": "Forward thrust acceleration."
+          },
+          "strafe-thrust-multiplier": {
+            "type": "number",
+            "description": "Fraction of forward thrust available when strafing sideways (1.0 = full thrust)."
+          },
+          "reverse-thrust-multiplier": {
+            "type": "number",
+            "description": "Fraction of forward thrust available when reversing (1.0 = full thrust)."
+          },
+          "scanner-range": {
+            "type": "number",
+            "description": "Legacy Core sensor-range stat; fog-of-war instead uses the vision-cone/vision-sphere fields below."
+          },
+          "max-fuel": {
+            "type": "number",
+            "description": "Afterburner fuel tank the equipped afterburner burns (IGC maxFuel, untranslated). A hull with an afterburner slot must author it (\u003E 0); a hull without one must not (0 = no fuel model \u2014 dead data otherwise). Refilled at dock and by fuel pods from the hold."
+          },
+          "ecm": {
+            "type": "number",
+            "description": "Legacy Core electronic-countermeasures stat (not currently used by the runtime)."
+          },
+          "length": {
+            "type": "number",
+            "description": "Legacy Core hull length stat; model-length below sizes the runtime GLB instead."
+          },
+          "max-energy": {
+            "type": "number",
+            "description": "Energy pool (IGC maxEnergy, untranslated) that energy guns (energy-per-shot) and the cloak draw from; full at launch and refilled at dock. Scaled by the team MaxEnergy multiplier. 0 = no pool: energy guns can\u0027t fire and a cloak slot is refused. Must be \u003E= 0."
+          },
+          "energy-recharge-rate": {
+            "type": "number",
+            "description": "Energy regained per second, clamped to the pool (IGC rechargeRate, untranslated). Must be \u003E= 0."
+          },
+          "ripcord-speed": {
+            "type": "number",
+            "description": "Legacy Core ripcord (emergency warp) departure speed (not currently used by the runtime)."
+          },
+          "ripcord-cost": {
+            "type": "number",
+            "description": "Energy this hull takes out of a ripcord probe when it jumps to one (Probe.RipcordEnergy); bigger hulls take more. 0/omitted = none. Projected onto ShipClassDef.RipcordCost."
+          },
+          "max-ammo": {
+            "type": "integer",
+            "description": "Magazine shared by every ammo-costing gun the ship mounts (ammo-per-shot; IGC maxAmmo, untranslated). Full at launch, refilled at dock and by ammo packs loaded out of the hold. 0 = no magazine: ammo guns can\u0027t fire and ammo packs are refused as cargo. Must be in 0..65535 (the runtime carries it as a u16)."
+          },
+          "armor-hit-points": {
+            "type": "number",
+            "description": "Hull points before the ship is destroyed."
+          },
+          "max-weapons": {
+            "type": "integer",
+            "description": "Legacy Core cap on mountable weapons (not currently enforced by the runtime, which derives loadout from hardpoints)."
+          },
+          "max-fixed-weapons": {
+            "type": "integer",
+            "description": "Legacy Core cap on fixed (forward-firing) weapons (not currently enforced by the runtime)."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor this hull has: one of DefenseTypes. Weapons scale their damage by it (DamageType). Omitted = every weapon does its plain damage."
+          },
+          "successor-hull-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model that takes this one\u0027s place once the team can build it; references another hull id. Miners and constructors launch as it, and the hangar lists it instead of this one. Projected onto ShipClassDef.SuccessorClassId."
+          },
+          "preferred-parts": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The suggested default loadout by part id, in IGC order (Allegiance\u0027s preferredPartsTypes). The runtime reads its EQUIPMENT entries: per slot, the default part is the first entry the slot allows whose required-techs and required-capabilities the hull itself already requires, so a default is always buildable whenever the hull is (the rule Allegiance\u0027s TryToBuyParts applies, clintlib.h:1341); research tier succession then upgrades it. No such entry = the slot starts empty. Every shield/afterburner/cloak listed here must be allowed by AllowedParts. Default guns come from the hardpoints\u0027 weapon-id instead."
+          },
+          "allowed-parts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "Per-slot whitelist of mountable parts: for each EquipmentSlot key (kebab-case, e.g. shield), the part ids that may be mounted there. Replaces the C\u002B\u002B pmEquipment[ET_MAX] part-mask array. The runtime enforces the EQUIPMENT keys (shield / afterburner / cloak): a hull HAS an equipment slot only if it lists that key, and each listed part implicitly allows its whole successor chain (a hull allowed Sm Shield 1 may carry Sm Shield 2/3 once researched). Every listed part must be of the slot\u0027s kind, and the pack key is refused (packs are cargo). Weapon/launcher keys are catalog data; guns and racks go by Accepts and the hardpoint\u0027s mount type."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "can-board",
+                "can-rescue",
+                "is-lifepod",
+                "can-capture",
+                "can-land-on-carrier",
+                "no-ripcord",
+                "is-ripcord-target",
+                "is-fighter",
+                "remote-lead-indicator",
+                "threat-to-station",
+                "is-carrier",
+                "lead-indicator",
+                "is-light-ripcord-target",
+                "can-light-ripcord",
+                "is-miner",
+                "is-builder"
+              ],
+              "description": "Capability flags a hull can carry. Modeled as a collection rather than a bitfield. Mirrors HullAbilityBitMask (igc.h:725-741)."
+            },
+            "description": "Capability/role flags this hull carries (e.g. is-fighter, is-lifepod, no-ripcord)."
+          },
+          "class-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire class id for this hull as a playable ship (Scout 0 / Fighter 1 / Bomber 2 / Pod 255). Null = not a runtime-playable hull. The game\u0027s ShipClass enum \u002B content id constants depend on these exact bytes, so they are authored explicitly (not derived)."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hangar presentation flavor (projected onto the ShipClassDef; Description supplies the blurb). Glyph is the UI icon glyph, Role the short role tag (e.g. RECON). Both omit-when-null; empty falls back to a generic client default."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short hangar role tag (e.g. RECON, INTERCEPT, ASSAULT); empty falls back to a generic client default."
+          },
+          "model-length": {
+            "type": "number",
+            "description": "Longest local axis (world units) the client uniform-scales the loaded hull GLB to (its silhouette length). Also sizes the engine glow and the loadout preview camera. Projected onto ShipClassDef.ModelLength."
+          },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the hull\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/ships/paint/\u003Cpaint\u003E.png, alpha = coverage). Lets two hulls share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto ShipClassDef.Paint."
+          },
+          "model-pose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the hull\u0027s GLB is posed: the name of an entry in shared/ModelPoses.cs that moves some of the mesh\u0027s named parts, so two hulls can share one model-name with a different silhouette. Hardpoints on a moved part need authored positions. Null = as modelled. Projected onto ShipClassDef.ModelPose."
+          },
+          "turret-model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mesh drawn at each of the hull\u0027s MANNED turret stations: the basename of a common turret GLB (client/assets/parts/\u003Cturret-model\u003E.glb). Required on a hull that authors kind: turret stations. Projected onto ShipClassDef.TurretModel."
+          },
+          "payload-capacity": {
+            "type": "number",
+            "description": "Total payload budget the hull can carry: the summed Mass of mounted weapons plus the cargo hold (expendable Mass \u00D7 count). 0 = no hold (e.g. the pod). Runtime hulls with weapon hardpoints must author enough capacity for their default loadout \u2014 CoreValidator enforces this at load."
+          },
+          "ore-capacity": {
+            "type": "number",
+            "description": "Ore hold size (helium-3 units) for a mining hull: the harvest capacity a miner fills at a rock and offloads at a friendly base. 0 = not a miner (no ore hold). Independent of PayloadCapacity (weapons/cargo budget) \u2014 an ore hull is typically unarmed. Omit-when-default; projected onto ShipClassDef.OreCapacity."
+          },
+          "cargo-capacity": {
+            "type": "integer",
+            "description": "Cargo hold: the number of loose salvaged items (one slot per part or per consumable stack) this hull can carry INERT when it cannot equip them \u2014 a gun with no free mount, rounds for a rack it doesn\u0027t fly, a pack past the payload budget. Hold contents cost no payload; they re-drop on death and are lost on dock. 0 (default) = no hold, the hull ricochets what it can\u0027t use. Independent of PayloadCapacity. Omit-when-default; projected onto ShipClassDef.CargoCapacity (0\u2013255)."
+          },
+          "order-time-seconds": {
+            "type": "integer",
+            "description": "Production delay (seconds) between ORDERING this hull and it actually launching \u2014 the miner\u0027s analogue of a constructor\u0027s Producing phase. When a team buys a miner it is charged \u002B counted immediately but does not fly until this many seconds elapse (0 = launches at once). Sits next to Price as the other faction-tunable cost of a miner. Omit-when-default; projected onto ShipClassDef.OrderTimeSeconds."
+          },
+          "magazine-capacity": {
+            "type": "number",
+            "description": "Mass of missiles this hull\u0027s racks have room for (IGC capacityMagazine): a rack launches with as many rounds as fit, up to its own amount. 0/omitted = no limit. Projected onto ShipClassDef.MagazineCapacity."
+          },
+          "drift-yaw-deg": {
+            "type": "number",
+            "description": "Drift (turn-rate slop) knobs the game\u0027s flight model needs; no clean Core source."
+          },
+          "drift-pitch-deg": {
+            "type": "number",
+            "description": "Pitch-axis drift (turn-rate slop) knob, in degrees; pairs with drift-yaw-deg above."
+          },
+          "ab-fuel-recharge": {
+            "type": "number",
+            "description": "Afterburner fuel regained per second while the boost is released. 0 = dock-only refill (Allegiance never refuels in flight; the stock value). Must be \u003E= 0 and below the fuel-consumption of every afterburner the hull allows \u2014 else the gauge never net-drains."
+          },
+          "vision-cone-length": {
+            "type": "number",
+            "description": "Long-range directional sensor cone: VisionConeLength is its max range (u), VisionConeAngleDeg its half-angle (degrees); asteroids occlude it. Paired with an omnidirectional VisionSphereRadius proximity sensor (unoccluded, shorter range). RadarSignature is a detection-range multiplier applied to every viewer\u0027s range against THIS hull (0/omitted -\u003E 1.0 at projection; \u003C1 stealthier, \u003E1 easier to spot). All omit-when-default; projected onto the ShipClassDef vision fields."
+          },
+          "vision-cone-angle-deg": {
+            "type": "number",
+            "description": "Half-angle of the forward vision cone, in degrees."
+          },
+          "vision-sphere-radius": {
+            "type": "number",
+            "description": "Radius of the unoccluded omnidirectional proximity sensor, in world units."
+          },
+          "radar-signature": {
+            "type": "number",
+            "description": "Detection-range multiplier applied to every viewer\u0027s range against this hull (omitted/0 resolves to 1.0; below 1 is stealthier, above 1 easier to spot)."
+          },
+          "hardpoints": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "weapon",
+                    "main-engine",
+                    "booster",
+                    "thruster",
+                    "turret",
+                    "light",
+                    "docking-entrance",
+                    "docking-exit",
+                    "cockpit"
+                  ],
+                  "description": "What this hardpoint attaches (weapon muzzle, engine nozzle, light, docking marker, etc.)."
+                },
+                "index": {
+                  "type": "integer",
+                  "description": "Disambiguates multiples of one kind (e.g. two boosters)."
+                },
+                "off-x": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space X offset from the hull origin. Null = inherit the mesh node\u0027s position."
+                },
+                "off-y": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space Y offset from the hull origin. Null = inherit the mesh node\u0027s position."
+                },
+                "off-z": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space Z offset from the hull origin. Null = inherit the mesh node\u0027s position."
+                },
+                "dir-x": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space X component of the hardpoint\u0027s facing direction. Null = inherit the mesh node\u0027s forward."
+                },
+                "dir-y": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space Y component of the hardpoint\u0027s facing direction. Null = inherit the mesh node\u0027s forward."
+                },
+                "dir-z": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Local-space Z component of the hardpoint\u0027s facing direction. Null = inherit the mesh node\u0027s forward."
+                },
+                "weapon-id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Meaningful only for Weapon; references a runtime weapon id. Null = an EMPTY mount (exists on the hull, fires nothing, assignable via loadout) \u2014 authored to type or place a mount without binding a default weapon."
+                },
+                "mount": {
+                  "enum": [
+                    "any",
+                    "gun",
+                    "missile",
+                    null
+                  ],
+                  "description": "Which weapon category a pilot may assign to this Weapon mount (mount: gun|missile|any). Null = derive from the bound weapon: a gun stays a gun mount, a missile rack stays a missile mount, an EMPTY mount accepts either. Authored mainly to type an empty mount (the mesh HP_ node carries no gun/missile distinction) or to opt a bound mount out of the restriction (any)."
+                },
+                "accepts": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "Weapon and Turret only: the mount families this one mount takes, instead of the hull\u0027s own list (Accepts). Null = the hull\u0027s list."
+                },
+                "slew-deg": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Turret only: the station\u0027s slew speed in degrees per second \u2014 the cap the gunner\u0027s client puts on how fast its look, and so the gun, may turn (turret aim is client-authoritative; the server only arc-clamps it). Null = the runtime default (a nimble light mount); author lower on a heavy capital station."
+                },
+                "turret-size": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Turret only: visual size multiplier on the gun the client draws at this station (1 = the stock size for the hull\u0027s length). Bolts are drawn leaving the barrel tip, so their visible start moves with it; the server\u0027s shot does not. Null = 1."
+                }
+              },
+              "description": "A mount point on a hull/station, in LOCAL space \u2014 mirrors the game\u0027s HardpointDef. Carries what a loader needs to attach a weapon muzzle, engine nozzle, light or docking marker without any hard-coded offset. Declaration order of RuntimeHardpointKind fixes the wire byte, so it is APPEND-ONLY.",
+              "additionalProperties": false
+            },
+            "description": "Local-space mount points (weapon muzzles, engine nozzles, lights) the client renders from."
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The mount families (MountFamily) this hull\u0027s guns, racks and turret stations may be swapped for, e.g. [standard-gun, nanite, mrm-rack]. A hardpoint\u0027s own accepts replaces it for that mount. Omitted = no restriction: anything of the mount\u0027s type fits. A dispenser with a family is loaded only on a hull that lists it here."
+          },
+          "default-cargo": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "description": "References an Id that carries a cargo-id."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many units of that expendable the hull spawns with."
+                }
+              },
+              "description": "One entry in a hull\u0027s default consumable hold: an expendable id \u002B a count.",
+              "additionalProperties": false
+            },
+            "description": "Default consumable hold this hull spawns with: each entry names an expendable (by id) and a count. Consumes payload-capacity alongside mounted weapon mass \u2014 CoreValidator proves the summed loadout fits at load. Omit-when-empty. Projected onto ShipClassDef.DefaultCargo (resolving each expendable id to its cargo-id)."
+          },
+          "launch-station-classes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "starbase",
+                "garrison",
+                "shipyard",
+                "ripcord",
+                "mining",
+                "research",
+                "ordnance",
+                "electronics"
+              ],
+              "description": "Functional category of a station. Mirrors StationClassID (igc.h:625-633)."
+            },
+            "description": "Station classes (kebab-case keywords, e.g. shipyard) this hull may LAUNCH from and DOCK at. Empty/omitted = any friendly base (stock behavior). Non-empty = the hull launches only from bases whose station Class is listed, docks only at such bases (every other friendly base is solid, like an enemy base), and must use the base\u0027s LARGEST docking door \u2014 side doors stay small-ship-only. Omit-when-empty. Projected onto ShipClassDef.LaunchClassMask."
+          },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for this hull (2 = twice as long), on top of the target\u0027s own multiplier. 0/omitted = 1. A hull that can\u0027t ripcord carries the no-ripcord ability instead. Projected onto ShipClassDef.RipcordMult."
+          },
+          "ab-accel": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 boost moved to the afterburner part\u0027s max-thrust (equipment.yaml). Refused when set."
+          },
+          "ab-on-rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the afterburner part\u0027s on-rate (equipment.yaml). Refused when set."
+          },
+          "ab-off-rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the afterburner part\u0027s off-rate (equipment.yaml). Refused when set."
+          },
+          "ab-fuel-drain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the afterburner part\u0027s fuel-consumption (equipment.yaml). Refused when set."
+          },
+          "shield-capacity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the shield part\u0027s max-strength (equipment.yaml). Refused when set."
+          },
+          "shield-recharge": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the shield part\u0027s regen-rate (equipment.yaml). Refused when set."
+          },
+          "shield-delay": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "REMOVED \u2014 moved to the shield part\u0027s recharge-delay (equipment.yaml). Refused when set."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A ship chassis. Mirrors the C\u002B\u002B DataHullTypeIGC (igc.h:1767). Sound ids and the trailing hardpoint data from the original struct are intentionally omitted here \u2014 model geometry / hardpoints are covered separately (GLB-AND-HARDPOINT-FORMAT.md).",
+        "additionalProperties": false
+      },
+      "description": "The ship chassis catalog."
+    },
+    "weapons": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "reload-time": {
+            "type": "number",
+            "description": "Cooldown between shots/bursts, in seconds (dtimeReady)."
+          },
+          "burst-time": {
+            "type": "number",
+            "description": "Duration of a burst, in seconds (dtimeBurst)."
+          },
+          "energy-per-shot": {
+            "type": "number",
+            "description": "Energy drawn from the ship\u0027s MaxEnergy pool per shot; a shot the pool can\u0027t cover doesn\u0027t fire. 0 = free. Our guns fire at their own cadence, so the stock value keeps Allegiance\u0027s drain per SECOND: IGC energyPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 IGC dtimeBurst). Must be \u003E= 0 and fit the pool of every hull that mounts it."
+          },
+          "dispersion": {
+            "type": "number",
+            "description": "Random aiming spread applied to each shot, in radians."
+          },
+          "ammo-per-shot": {
+            "type": "integer",
+            "description": "Rounds drawn from the ship\u0027s MaxAmmo magazine per shot; a shot the magazine can\u0027t cover doesn\u0027t fire. 0 = no ammo. Same per-second rule as EnergyPerShot (IGC cAmmoPerShot \u00D7 fire-interval-ticks \u00F7 (30 \u00D7 dtimeBurst), rounded up to a whole round). Must be in 0..65535 and fit the magazine of every hull that mounts it."
+          },
+          "projectile-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The projectile this weapon fires; references a projectile id."
+          },
+          "weapon-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire weapon id a hull hardpoint references (Scout 0 / Fighter 1 / Bomber 2). Null = not a runtime-fired weapon. Authored explicitly (the game\u0027s content id constants depend on it)."
+          },
+          "kind": {
+            "enum": [
+              "bolt",
+              "missile",
+              "mine",
+              "chaff",
+              "probe",
+              "beam"
+            ],
+            "description": "How a shot travels: Bolt flies, Beam arrives at once."
+          },
+          "beam-range": {
+            "type": "number",
+            "description": "How far a beam reaches, in world units. Beam guns only; a bolt\u0027s reach is its speed times its life."
+          },
+          "beam-full-range": {
+            "type": "number",
+            "description": "How far a beam keeps its full damage, in world units; from there it drops evenly to nothing at BeamRange, and its light with it. Equal to the range = no drop."
+          },
+          "fire-interval-ticks": {
+            "type": "integer",
+            "description": "Tick-domain ballistics, authored directly to avoid seconds\u2192tick rounding drift."
+          },
+          "projectile-life-ticks": {
+            "type": "integer",
+            "description": "How many ticks a fired projectile survives before expiring."
+          },
+          "can-damage-base": {
+            "type": "boolean",
+            "description": "True if this weapon\u0027s shots/warheads apply damage to bases (station siege ordnance)."
+          },
+          "is-healing": {
+            "type": "boolean",
+            "description": "True if this weapon\u0027s shots HEAL rather than damage: a bolt striking a same-team ship restores hull (clamped to max, shields untouched); an enemy hit does nothing. The ER Nanite gun line. Mutually exclusive with CanDamageBase (a healing shot never sieges a base)."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
+          },
+          "slot": {
+            "enum": [
+              "chaff-launcher",
+              "weapon",
+              "magazine",
+              "dispenser",
+              "shield",
+              "cloak",
+              "pack",
+              "afterburner"
+            ],
+            "description": "Which hull slot this part occupies. Informational: the runtime decides a part\u0027s slot by its catalog (a shields: entry fills the shield slot), and allowed-parts checks the part\u0027s kind, not this field."
+          },
+          "successor-part-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part upgrade target; references another part id of the same kind (no cycles). A tier whose ObsoletedByTechs is owned migrates to it; a hull that allows a part implicitly allows its whole successor chain."
+          },
+          "shield-damage-multiplier": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A gun. Mirrors the C\u002B\u002B DataWeaponTypeIGC (igc.h:1833).",
+        "additionalProperties": false
+      },
+      "description": "The mountable weapon (gun) catalog."
+    },
+    "shields": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "regen-rate": {
+            "type": "number",
+            "description": "Shield points regenerated per second (IGC regeneration). Must be \u003E 0 \u2014 a shield that never regenerates is refused."
+          },
+          "max-strength": {
+            "type": "number",
+            "description": "Maximum shield strength this generator holds (IGC maxStrength). Incoming damage depletes the shield before the hull; the overflow of a hit that pops it spills into the hull. Must be \u003E 0."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of shield this is: one of DefenseTypes. Weapons scale their damage to it (DamageType). Omitted = plain damage."
+          },
+          "recharge-delay": {
+            "type": "number",
+            "description": "Seconds after the last shield hit before regeneration resumes. 0 (the default, omitted) is Allegiance\u0027s continuous regen: the shield recovers even while it is being shot. Must be \u003E= 0. No IGC field; projected onto EquipmentDef.RechargeDelaySec."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
+          },
+          "slot": {
+            "enum": [
+              "chaff-launcher",
+              "weapon",
+              "magazine",
+              "dispenser",
+              "shield",
+              "cloak",
+              "pack",
+              "afterburner"
+            ],
+            "description": "Which hull slot this part occupies. Informational: the runtime decides a part\u0027s slot by its catalog (a shields: entry fills the shield slot), and allowed-parts checks the part\u0027s kind, not this field."
+          },
+          "successor-part-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part upgrade target; references another part id of the same kind (no cycles). A tier whose ObsoletedByTechs is owned migrates to it; a hull that allows a part implicitly allows its whole successor chain."
+          },
+          "shield-damage-multiplier": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A shield generator \u2014 per-ship EQUIPMENT: one part fills a hull\u0027s shield slot (see AllowedParts), and the equipped part IS the ship\u0027s shield (no part = no shield). Mirrors the C\u002B\u002B DataShieldTypeIGC (igc.h:1846). The team MaxShieldShip / ShieldRegenerationShip multipliers scale MaxStrength / RegenRate at runtime.",
+        "additionalProperties": false
+      },
+      "description": "The shield generator catalog (shield-slot equipment)."
+    },
+    "cloaks": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "energy-consumption": {
+            "type": "number",
+            "description": "Energy drained per second while the cloak is engaged (or still ramping down). Must be \u003E= 0."
+          },
+          "max-cloaking": {
+            "type": "number",
+            "description": "Fraction of the ship\u0027s signature hidden at full cloak: detection signature \u00D7 (1 \u2212 cloaking). Must be strictly between 0 and 1 \u2014 a full (1.0) cloak would make the ship permanently undetectable."
+          },
+          "on-rate": {
+            "type": "number",
+            "description": "Cloak level ramp per second while engaged. Must be \u003E 0."
+          },
+          "off-rate": {
+            "type": "number",
+            "description": "Cloak level ramp per second back down once disengaged. Must be \u003E 0."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
+          },
+          "slot": {
+            "enum": [
+              "chaff-launcher",
+              "weapon",
+              "magazine",
+              "dispenser",
+              "shield",
+              "cloak",
+              "pack",
+              "afterburner"
+            ],
+            "description": "Which hull slot this part occupies. Informational: the runtime decides a part\u0027s slot by its catalog (a shields: entry fills the shield slot), and allowed-parts checks the part\u0027s kind, not this field."
+          },
+          "successor-part-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part upgrade target; references another part id of the same kind (no cycles). A tier whose ObsoletedByTechs is owned migrates to it; a hull that allows a part implicitly allows its whole successor chain."
+          },
+          "shield-damage-multiplier": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A cloaking device \u2014 per-ship EQUIPMENT: one part fills a hull\u0027s cloak slot (see AllowedParts) and runs off the hull\u0027s MaxEnergy pool, so a cloak slot needs an energy pool. Mirrors the C\u002B\u002B DataCloakTypeIGC (igc.h:1855).",
+        "additionalProperties": false
+      },
+      "description": "The cloaking device catalog (cloak-slot equipment)."
+    },
+    "afterburners": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "fuel-consumption": {
+            "type": "number",
+            "description": "Fuel burned per second while the afterburner is engaged (a flat drain \u2014 it does not scale with the spooled power). The IGC stores a coefficient; the stock value is that coefficient \u00D7 IGC maxThrust, Allegiance\u0027s fuel/second at full burn. Must be \u003E 0."
+          },
+          "max-thrust": {
+            "type": "number",
+            "description": "Extra forward FORCE at full power (IGC maxThrust \u00D7 1.2, the hull mass scale): it adds max-thrust \u00F7 mass to the hull\u0027s acceleration, Thrust. Boosted top speed = speed \u00D7 (1 \u002B max-thrust \u00F7 (mass \u00D7 thrust)), Allegiance\u0027s ratio (shipIGC.cpp:2940-2990). Negative = a Retro Booster, which pushes backward; never 0."
+          },
+          "on-rate": {
+            "type": "number",
+            "description": "Power ramp per second while engaged (0 \u2192 full power in 1 \u00F7 on-rate seconds). Must be \u003E 0."
+          },
+          "off-rate": {
+            "type": "number",
+            "description": "Power ramp per second back down once the boost is released. Must be \u003E 0."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
+          },
+          "slot": {
+            "enum": [
+              "chaff-launcher",
+              "weapon",
+              "magazine",
+              "dispenser",
+              "shield",
+              "cloak",
+              "pack",
+              "afterburner"
+            ],
+            "description": "Which hull slot this part occupies. Informational: the runtime decides a part\u0027s slot by its catalog (a shields: entry fills the shield slot), and allowed-parts checks the part\u0027s kind, not this field."
+          },
+          "successor-part-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part upgrade target; references another part id of the same kind (no cycles). A tier whose ObsoletedByTechs is owned migrates to it; a hull that allows a part implicitly allows its whole successor chain."
+          },
+          "shield-damage-multiplier": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "An afterburner (booster) \u2014 per-ship EQUIPMENT: one part fills a hull\u0027s afterburner slot (see AllowedParts) and burns the hull\u0027s MaxFuel tank; a hull with no afterburner equipped cannot boost. Mirrors the C\u002B\u002B DataAfterburnerTypeIGC (igc.h:1865).",
+        "additionalProperties": false
+      },
+      "description": "The afterburner catalog (afterburner-slot equipment)."
+    },
+    "launchers": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "description": "How many rounds the launcher holds."
+          },
+          "launch-count": {
+            "type": "integer",
+            "description": "How many rounds one pull of a missile rack\u0027s trigger fires, spread out by the missile\u0027s Dispersion; each comes out of the magazine. 0/omitted = 1. Missile racks only."
+          },
+          "expendable-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The expendable this launcher fires; references an expendable id."
+          },
+          "weapon-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire weapon id a hull hardpoint references. Null = not a runtime-fired launcher. A launcher with a weapon id projects to a Missile WeaponDef whose ballistics come from the referenced ExpendableId missile. Authored explicitly (the game\u0027s content id constants depend on it), sharing the weapon-id namespace."
+          },
+          "fire-interval-ticks": {
+            "type": "integer",
+            "description": "Tick-domain launch cadence, authored directly to avoid seconds\u2192tick rounding drift."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature (radar-signature units) this part adds to the ship\u0027s: a shield, cloak, missile rack or dispenser for as long as it is mounted, a gun while it fires, an afterburner in step with its burn."
+          },
+          "slot": {
+            "enum": [
+              "chaff-launcher",
+              "weapon",
+              "magazine",
+              "dispenser",
+              "shield",
+              "cloak",
+              "pack",
+              "afterburner"
+            ],
+            "description": "Which hull slot this part occupies. Informational: the runtime decides a part\u0027s slot by its catalog (a shields: entry fills the shield slot), and allowed-parts checks the part\u0027s kind, not this field."
+          },
+          "successor-part-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part upgrade target; references another part id of the same kind (no cycles). A tier whose ObsoletedByTechs is owned migrates to it; a hull that allows a part implicitly allows its whole successor chain."
+          },
+          "shield-damage-multiplier": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "For a runtime WEAPON (a Weapon gun or a Launcher missile/mine): extra multiplier on the damage this weapon deals to an energy SHIELD, on top of its damage type\u0027s (DamageType). Null = default 1.0 (omit-when-default). Projected onto WeaponDef.ShieldMult; ignored for non-weapon parts."
+          },
+          "mount-family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gun or a missile rack: the kind of mount it needs (kebab-case, e.g. standard-gun), as in Allegiance\u0027s part masks. A hull that lists what its mounts take (Accepts) takes it only if the family is listed; a hull that lists nothing takes everything. Every tier of a line shares one. On a dispenser (chaff / mine / probe launcher) it names who may carry its cargo: only hulls whose own list has it. A dispenser without one fits every hull."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A launcher that carries and fires expendables (a magazine, dispenser, or chaff launcher). Mirrors the C\u002B\u002B DataLauncherTypeIGC (igc.h:1881); its Slot selects which kind it is (Magazine / Dispenser / ChaffLauncher).",
+        "additionalProperties": false
+      },
+      "description": "The mountable expendable-launcher catalog."
+    },
+    "stations": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "signature": {
+            "type": "number",
+            "description": "Base radar cross-section (detectability) stat; the fog-of-war vision system instead uses radar-signature below."
+          },
+          "max-armor": {
+            "type": "number",
+            "description": "Hull points before the station\u0027s armor is depleted."
+          },
+          "max-shield": {
+            "type": "number",
+            "description": "Size of the station\u0027s regenerating shield pool (0 = no shield)."
+          },
+          "armor-regen": {
+            "type": "number",
+            "description": "Hull points the station mends per second."
+          },
+          "shield-regen": {
+            "type": "number",
+            "description": "Shield points per second, once the hull is whole."
+          },
+          "scanner-range": {
+            "type": "number",
+            "description": "Legacy Core sensor-range stat; fog-of-war instead uses vision-sphere-radius below."
+          },
+          "income": {
+            "type": "integer",
+            "description": "Passive income this station generates."
+          },
+          "radius": {
+            "type": "number",
+            "description": "Physical collision/docking radius of the station, in world units."
+          },
+          "class": {
+            "enum": [
+              "starbase",
+              "garrison",
+              "shipyard",
+              "ripcord",
+              "mining",
+              "research",
+              "ordnance",
+              "electronics"
+            ],
+            "description": "Functional category of this station (garrison, shipyard, mining, etc)."
+          },
+          "local-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Techs granted only locally (while/where this station exists), distinct from the global GrantedTechs. Mirrors the C\u002B\u002B ttbmLocal."
+          },
+          "paint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paint layer over the station\u0027s GLB: the basename of an RGBA texture in the mesh\u0027s own UV layout (client/assets/bases/paint/\u003Cpaint\u003E.png, or \u003Cpaint\u003E.\u003Cmaterial\u003E.png per material; alpha = coverage). Lets upgrade tiers share one model-name and still look different. Null = the mesh\u0027s own materials. Projected onto BaseDef.Paint."
+          },
+          "successor-station-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Station upgrade target; references another station id."
+          },
+          "defense-type-armor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor this station has: one of DefenseTypes. Weapons that can damage bases scale by it (DamageType). Omitted = plain damage."
+          },
+          "defense-type-shield": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of shield this station has: one of DefenseTypes. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "unload",
+                "start",
+                "restart",
+                "ripcord",
+                "capture",
+                "land",
+                "repair",
+                "remote-lead-indicator",
+                "reload",
+                "flag",
+                "pedestal",
+                "teleport-unload",
+                "capital-ship-land",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags a station can carry. Mirrors StationAbilityBitMask (igc.h:743-758)."
+            },
+            "description": "Capability flags this station carries. The runtime reads start, flag, capture and ripcord (stations.yaml says what each does)."
+          },
+          "buildable-on": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "mine-he3",
+                "mine-lots-he3",
+                "mine-ice",
+                "mine-gold",
+                "buildable",
+                "special-expansion",
+                "special-tactical",
+                "special-supremacy"
+              ],
+              "description": "What can be done with / built on an asteroid. Mirrors the C\u002B\u002B c_aabm* flags (AGCIDL.idl:389-393)."
+            },
+            "description": "Which asteroid kinds this station may be built on. Mirrors aabmBuild."
+          },
+          "construction-drone-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The construction drone this station produces; references a drone id."
+          },
+          "base-type-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire base-type id for this station as a runtime base (Garrison 0). Null = not a runtime base. Authored explicitly (the game\u0027s content id constants depend on it)."
+          },
+          "hardpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/hulls/items/properties/hardpoints/items",
+              "description": "A mount point on a hull/station, in LOCAL space \u2014 mirrors the game\u0027s HardpointDef. Carries what a loader needs to attach a weapon muzzle, engine nozzle, light or docking marker without any hard-coded offset. Declaration order of RuntimeHardpointKind fixes the wire byte, so it is APPEND-ONLY."
+            },
+            "description": "Local-space mount points (docking entrance/exit, nav lights) the client renders from."
+          },
+          "vision-sphere-radius": {
+            "type": "number",
+            "description": "Omnidirectional, unoccluded vision sphere this base contributes to its owning team (the garrison watches its surroundings from tick 0). RadarSignature is a detection-range multiplier applied to every viewer\u0027s range against this base (0/omitted -\u003E 1.0 at projection). Both omit-when-default; projected onto BaseDef."
+          },
+          "radar-signature": {
+            "type": "number",
+            "description": "Detection-range multiplier applied to every viewer\u0027s range against this base (omitted/0 resolves to 1.0)."
+          },
+          "research-slots": {
+            "type": "integer",
+            "description": "How many research orders this station may run concurrently. Omit-when-default (serialized kebab-case as research-slots); 0 means \u0022default (1)\u0022 and is resolved to a single slot at projection. Only meaningful for stations that project to a runtime base."
+          },
+          "build-on-rock-class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Runtime extension: the asteroid resource-class name (kebab-case, e.g. regolith, matching StellarAllegiance\u0027s RockClass) a constructor drone may build this station on. Null/empty = not constructor-buildable (e.g. the garrison, placed at match start). Distinct from BuildableOn (the Core AsteroidAbility model, unused by the runtime). Serialized kebab-case as build-on-rock-class; projected onto BaseDef/StationCatalogDef.BuildRockClass."
+          },
+          "align-time-seconds": {
+            "type": "integer",
+            "description": "Runtime extension: how long a constructor drone holds nose-locked at the rock\u0027s standoff shell before creeping in to build THIS station, in seconds. Omit-when-default (serialized kebab-case as align-time-seconds); 0 resolves to the stock default at projection. Pairs with the inherited BuildTimeSeconds (how long the build sphere runs)."
+          },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for ships jumping to this station (0.5 = twice as fast). Only valid with the ripcord ability; 0/omitted takes the world\u0027s ripcord.station-multiplier. Projected onto BaseDef.RipcordMult."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A building / station. Mirrors the C\u002B\u002B DataStationTypeIGC (igc.h:2649).",
+        "additionalProperties": false
+      },
+      "description": "The buildable station/building catalog."
+    },
+    "developments": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Multiplicative stat modifiers granted to the team while this is owned."
+          },
+          "tech-only": {
+            "type": "boolean",
+            "description": "When true this development exists only to grant techs (no lasting effect of its own), so it becomes obsolete once its GrantedTechs are already owned. Mirrors the C\u002B\u002B tech-only / IsObsolete behaviour (developmentigc.h:110)."
+          },
+          "upgrade-scope": {
+            "enum": [
+              "all",
+              "single"
+            ],
+            "description": "For a development whose granted techs unlock a station\u0027s successor tier (a \u0022station upgrade\u0022), which of the team\u0027s matching bases physically upgrade on completion. Serialized kebab-case as upgrade-scope (all | single); defaults to All. A development that triggers no station upgrade ignores this field."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "A research / tech purchase. Mirrors the C\u002B\u002B DataDevelopmentIGC (igc.h:2691). Besides flipping GrantedTechs, it can apply team-wide stat modifiers.",
+        "additionalProperties": false
+      },
+      "description": "The research/tech-purchase catalog."
+    },
+    "drones": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "shoot-skill": {
+            "type": "number",
+            "description": "AI aiming accuracy/skill, from 0 (worst) to 1 (best)."
+          },
+          "move-skill": {
+            "type": "number",
+            "description": "AI piloting/maneuvering skill, from 0 (worst) to 1 (best)."
+          },
+          "bravery": {
+            "type": "number",
+            "description": "AI willingness to engage/hold in combat, from 0 (timid) to 1 (fearless)."
+          },
+          "pilot": {
+            "enum": [
+              "miner",
+              "wingman",
+              "layer",
+              "builder",
+              "carrier"
+            ],
+            "description": "Behaviour profile this drone\u0027s AI follows (miner, wingman, layer, builder)."
+          },
+          "hull-id": {
+            "type": "string",
+            "description": "The hull this drone flies; references a hull id."
+          },
+          "deployed-expendable-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What this drone lays/deploys (e.g. mines); references an expendable id."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022heavy-fighter\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/blurb text shown for this item in the build UI."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the 3D model (see GLB-AND-HARDPOINT-FORMAT.md)."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the build-UI/HUD icon."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Cost in team money to build/buy this item."
+          },
+          "build-time-seconds": {
+            "type": "integer",
+            "description": "Time to build/complete, in seconds."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional grouping id used to bucket related items in the build UI."
+          },
+          "required-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates that must all be enabled before this can be built/bought."
+          },
+          "granted-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates enabled for the team once this is owned/completed."
+          },
+          "required-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs that must all be owned before this can be built/bought."
+          },
+          "granted-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs granted to the team once this is owned/completed."
+          },
+          "obsoleted-by-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Successor semantics: once the owning team possesses ANY of these techs, this item is no longer offered (e.g. a tier-2 gun\u0027s granted tech retires the tier-1 gun). Distinct from RequiredTechs (which gate availability) \u2014 this is a \u0022made obsolete by\u0022 retirement set. Serialized kebab-case as obsoleted-by-techs; omitted when empty."
+          }
+        },
+        "description": "An AI-piloted ship (miner, constructor, turret, bot). Mirrors DataDroneTypeIGC (igc.h:2698). The game server runs the Layer and Carrier pilots from this catalog; its miner and constructor are hulls of their own.",
+        "additionalProperties": false
+      },
+      "description": "The AI-piloted drone type catalog."
+    },
+    "missiles": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "acceleration": {
+            "type": "number",
+            "description": "Thrust acceleration once fired, in u/s\u00B2."
+          },
+          "turn-rate": {
+            "type": "number",
+            "description": "Guidance turn-rate limit, in degrees/second."
+          },
+          "initial-speed": {
+            "type": "number",
+            "description": "Speed the missile launches at, in u/s."
+          },
+          "lock-time": {
+            "type": "number",
+            "description": "Seconds the target must stay in-cone before the missile achieves lock."
+          },
+          "ready-time": {
+            "type": "number",
+            "description": "Cooldown after firing before the launcher can lock another missile, in seconds."
+          },
+          "max-lock": {
+            "type": "number",
+            "description": "Maximum lock range, in u."
+          },
+          "chaff-resistance": {
+            "type": "number",
+            "description": "How strongly the missile resists being decoyed by chaff (compared against chaff strength)."
+          },
+          "dispersion": {
+            "type": "number",
+            "description": "How far a rack that fires several at once spreads them out: the angle of the outermost ones off the ship\u0027s nose, in radians. One missile alone always leaves straight ahead."
+          },
+          "lock-angle": {
+            "type": "number",
+            "description": "Lock-on cone half-angle, in radians."
+          },
+          "power": {
+            "type": "number",
+            "description": "Damage dealt by a direct (fuse-triggering) hit, before the direct-hit multiplier."
+          },
+          "blast-power": {
+            "type": "number",
+            "description": "Splash damage dealt to other ships within the blast radius of the detonation."
+          },
+          "blast-radius": {
+            "type": "number",
+            "description": "Splash-damage cutoff radius around the detonation point, in u; serializes as blast-radius."
+          },
+          "width": {
+            "type": "number",
+            "description": "Proximity-fuse trigger margin, in u."
+          },
+          "damage-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The kind of damage the warhead does, direct hit and splash; references a DamageType. Omitted = plain damage, the same against everything."
+          },
+          "directional": {
+            "type": "boolean",
+            "description": "True if the warhead is directional (shaped) rather than radial."
+          },
+          "hit-radius": {
+            "type": "number",
+            "description": "Radius of the sphere shots and blasts hit the missile by, in u (projected onto WeaponDef.HitRadius). Required when hit-points \u003E 0 lets it be shot down."
+          },
+          "max-speed": {
+            "type": "number",
+            "description": "Speed cap once boosted, in u/s; 0 = uncapped (projected onto WeaponDef.MissileMaxSpeed)."
+          },
+          "direct-hit-multiplier": {
+            "type": "number",
+            "description": "Damage multiplier applied to Power on a direct (fuse-triggering) hit."
+          },
+          "trail-lifetime": {
+            "type": "number",
+            "description": "Smoke-trail plume lifetime, in seconds (client EngineGlow tuning)."
+          },
+          "trail-scale": {
+            "type": "number",
+            "description": "Smoke-trail plume size scale (client EngineGlow tuning)."
+          },
+          "trail-color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Smoke-trail tint as a 6- or 8-digit hex string (RRGGBB[AA]); parsed to u32 at projection."
+          },
+          "model-size": {
+            "type": "number",
+            "description": "Client visual normalization length of the missile model, in u (projected onto WeaponDef.ModelSize). 0/omitted keeps the client\u0027s default."
+          },
+          "fuse-delay": {
+            "type": "number",
+            "description": "Gate bombs only (the warp-bomb-dual and warp-bomb-single abilities): seconds from flying into a gate to the blast (projected onto WeaponDef.GateFuseTicks)."
+          },
+          "can-damage-base": {
+            "type": "boolean",
+            "description": "True if this missile\u0027s warhead applies damage to bases (station siege ordnance)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "A guided missile. Mirrors the C\u002B\u002B DataMissileTypeIGC (igc.h:1960).",
+        "additionalProperties": false
+      },
+      "description": "The missile expendable catalog."
+    },
+    "mines": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "radius": {
+            "type": "number",
+            "description": "Trigger/blast radius of a single deployed mine, in u."
+          },
+          "power": {
+            "type": "number",
+            "description": "Damage per second dealt to an enemy inside the mine field, scaled by the victim\u0027s speed."
+          },
+          "endurance": {
+            "type": "number",
+            "description": "Total damage a field can give before it is used up. What it gives weakens it: a field that has given half its endurance does only half its power. 0/omitted = it never wears out."
+          },
+          "damage-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The kind of damage this mine does; references a DamageType. Omitted = plain damage, the same against everything."
+          },
+          "cloud-radius": {
+            "type": "number",
+            "description": "Radius of the pseudo-random cloud the field scatters its mines within, in u (projected onto WeaponDef.MineCloudRadius)."
+          },
+          "cloud-count": {
+            "type": "integer",
+            "description": "How many mines a single deploy scatters into the field (projected onto WeaponDef.MineCloudCount; capped at 64 by the seed-based aliveMask wire)."
+          },
+          "arm-delay": {
+            "type": "number",
+            "description": "Field arm delay, in seconds \u2014 mines are inert until this elapses (projected onto WeaponDef.MineArmTicks after \u00D7TickRate tick conversion)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "A deployable mine. Mirrors the C\u002B\u002B DataMineTypeIGC (igc.h:1990).",
+        "additionalProperties": false
+      },
+      "description": "The mine expendable catalog."
+    },
+    "chaffs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "chaff-strength": {
+            "type": "number",
+            "description": "How strongly it decoys missile locks."
+          },
+          "decoy-radius": {
+            "type": "number",
+            "description": "Radius, in u, within which a missile can be decoyed onto this puff (projected onto WeaponDef.DecoyRadius)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "Countermeasure chaff. Mirrors the C\u002B\u002B DataChaffTypeIGC (igc.h:1998).",
+        "additionalProperties": false
+      },
+      "description": "The chaff/decoy expendable catalog."
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "scanner-range": {
+            "type": "number",
+            "description": "Detection range of the probe\u0027s onboard scanner, in u."
+          },
+          "burst-time": {
+            "type": "number",
+            "description": "Seconds between an armed probe\u0027s shots."
+          },
+          "dispersion": {
+            "type": "number",
+            "description": "Half-angle of the cone an armed probe\u0027s shots scatter in, in radians."
+          },
+          "accuracy": {
+            "type": "number",
+            "description": "How much of its target\u0027s motion an armed probe leads by: 1 = all of it, 0 = it shoots at where the target is."
+          },
+          "ammo": {
+            "type": "integer",
+            "description": "Shots an armed probe carries; it dies with the last one. -1 = endless."
+          },
+          "projectile-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Projectile fired by an armed probe; references a projectile id. What it fires at is set by its shoot-ships, shoot-missiles and shoot-stations abilities: the closest one its own team sees inside its scanner range (SightRadius)."
+          },
+          "ripcord-time": {
+            "type": "number",
+            "description": "Ripcord (teleport-to) charge time, in seconds."
+          },
+          "sight-radius": {
+            "type": "number",
+            "description": "Radius of the team vision sphere this deployed probe grants while alive, in u (projected onto WeaponDef.ProbeSightRadius)."
+          },
+          "hit-radius": {
+            "type": "number",
+            "description": "Server hit-sphere radius for bolts/blasts against the deployed probe, in u (projected onto WeaponDef.HitRadius). Required when hit-points \u003E 0 makes the probe destructible. HitPoints and Signature live on the Expendable base."
+          },
+          "arm-delay": {
+            "type": "number",
+            "description": "Seconds after deployment before an armed probe may shoot."
+          },
+          "model-size": {
+            "type": "number",
+            "description": "Client visual normalization length for the probe model, in u (projected onto WeaponDef.ModelSize). 0/omitted keeps the client\u0027s guard default."
+          },
+          "ripcord-multiplier": {
+            "type": "number",
+            "description": "Ripcord-countdown multiplier for ships jumping to this probe. Only valid with the ripcord ability; 0/omitted takes the world\u0027s ripcord.probe-multiplier (projected onto WeaponDef.ProbeRipcordMult)."
+          },
+          "ripcord-energy": {
+            "type": "number",
+            "description": "Energy the probe holds for ripcords; each arriving ship takes its hull\u0027s ripcord-cost. It deploys full. 0/omitted = it never runs out (projected onto WeaponDef.ProbeRipcordEnergy)."
+          },
+          "ripcord-recharge": {
+            "type": "number",
+            "description": "Ripcord energy regained per second (projected onto WeaponDef.ProbeRipcordRecharge)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "A deployable sensor / turret probe. Mirrors the C\u002B\u002B DataProbeTypeIGC (igc.h:2003).",
+        "additionalProperties": false
+      },
+      "description": "The probe expendable catalog."
+    },
+    "fuels": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "fuel-per-charge": {
+            "type": "number",
+            "description": "Afterburner fuel restored per consumed charge, clamped to the hull\u0027s max-fuel (overshoot is wasted \u2014 author a value \u2265 every tank for \u0022full refill\u0022 semantics)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "Auxiliary afterburner fuel carried in the hold. Pure cargo \u2014 nothing is fired or deployed: when a fuel-modeled hull\u0027s tank hits 0 while boost is held, one charge auto-loads and the tank refills by FuelPerCharge. No C\u002B\u002B IGC equivalent (StellarAllegiance-only).",
+        "additionalProperties": false
+      },
+      "description": "The fuel-pod expendable catalog (reserve afterburner fuel carried as cargo)."
+    },
+    "ammo-packs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "ammo-per-charge": {
+            "type": "integer",
+            "description": "Ammo restored per consumed charge, clamped to the hull\u0027s MaxAmmo (overshoot is wasted \u2014 Allegiance\u0027s CpackIGC::SetAmount clamp, packigc.h:102-120). Must be in 1..65535 (the runtime carries ammo as a u16)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022seeker-missile\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the HUD/cargo-list icon."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Flavor/UI text shown for the expendable."
+          },
+          "mass": {
+            "type": "number",
+            "description": "Payload units one carried unit occupies in a hull\u0027s hold (see PayloadCapacity)."
+          },
+          "load-time": {
+            "type": "number",
+            "description": "Time to load/ready the expendable, in seconds."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "How long it lives once released, in seconds."
+          },
+          "signature": {
+            "type": "number",
+            "description": "Radar signature the expendable presents to enemy detection while active."
+          },
+          "hit-points": {
+            "type": "number",
+            "description": "Damage the released expendable takes before it is destroyed; 0 = it can\u0027t be shot. Read for missiles and probes."
+          },
+          "defense-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "capture",
+                "warp-bomb-dual",
+                "warp-bomb-single",
+                "quick-ready",
+                "ripcord",
+                "shoot-stations",
+                "shoot-ships",
+                "shoot-missiles",
+                "shoot-only-target",
+                "rescue",
+                "rescue-any"
+              ],
+              "description": "Capability flags for consumables (missiles, mines, etc.). Mirrors ExpendableAbilityBitMask (igc.h:770-782)."
+            },
+            "description": "Special capability flags granted to this expendable."
+          },
+          "cargo-id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Stable wire id for this expendable as a runtime cargo item the hangar can stock. Null = not a runtime cargo item. Authored explicitly, like ClassId / weapon ids."
+          },
+          "glyph": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-character UI glyph the hangar cargo list renders."
+          },
+          "charges-per-pack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Charges dispensed from one loaded pack; the hangar loads a number of PACKS (each costing one Mass) and every press distributes one charge. Total charges = packs \u00D7 charges-per-pack. Null \u2192 1 (a pack is a single charge \u2014 legacy one-for-one behavior)."
+          },
+          "model-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GLB model basename the client loads/instances from its per-kind assets folder (e.g. assets/missiles/, assets/mines/, assets/chaff/, assets/probes/; no extension); projected onto WeaponDef.ModelName. Shared by every expendable kind \u2014 the pure-cargo packs (FuelPod, AmmoPack) are never fired, so theirs is the mesh a DROPPED pack is drawn as (assets/parts/, projected onto CargoItemDef.ModelName)."
+          }
+        },
+        "description": "A spare ammo magazine carried in the hold \u2014 the FuelPod\u0027s twin. Pure cargo: nothing is fired or deployed and no slot mounts it. When a ship\u0027s ammo runs below what its guns need per shot, one charge loads out of the hold and refills the magazine by AmmoPerCharge. Mirrors the ammo case of the C\u002B\u002B DataPackTypeIGC (igc.h:1875; packType 0), which Allegiance models as a part \u2014 here it lives in the expendables catalog (ammo-packs:) because a pack is carried, not mounted.",
+        "additionalProperties": false
+      },
+      "description": "The ammo-pack expendable catalog (a spare gun magazine carried as cargo)."
+    },
+    "projectiles": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022scout-bolt\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "power": {
+            "type": "number",
+            "description": "Damage dealt on impact; projects onto the owning weapon\u0027s damage."
+          },
+          "speed": {
+            "type": "number",
+            "description": "Bolt travel speed, in world units/second."
+          },
+          "lifespan": {
+            "type": "number",
+            "description": "Legacy Core seconds-before-expiry stat; the owning weapon\u0027s tick-domain projectile-life-ticks governs runtime lifespan instead."
+          },
+          "width": {
+            "type": "number",
+            "description": "Collision radius of the bolt, in world units; projects onto the weapon\u0027s projectile radius."
+          },
+          "damage-type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The kind of damage a shot does; references a DamageType. Omitted = plain damage, the same against everything."
+          },
+          "blast-power": {
+            "type": "number",
+            "description": "Splash damage a shot does where it ends, on top of Power, to every enemy within BlastRadius: all of it at a target\u0027s surface, none at the edge. The thing it hits always takes the full amount. 0 = the shot doesn\u0027t explode."
+          },
+          "blast-radius": {
+            "type": "number",
+            "description": "Reach of the splash, in world units; needs BlastPower."
+          },
+          "ignore-ship-velocity": {
+            "type": "boolean",
+            "description": "True if the shot flies at its own speed along the aim, without the motion of the ship that fired it (Allegiance\u0027s absoluteF)."
+          },
+          "bolt": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "shape": {
+                "enum": [
+                  "bolt",
+                  "twist",
+                  "drill",
+                  "rings",
+                  "star",
+                  "beam"
+                ],
+                "description": "The kind of shot."
+              },
+              "radius": {
+                "type": "number",
+                "description": "Radius of the body in world units (for rings: of the largest ring)."
+              },
+              "length": {
+                "type": "number",
+                "description": "Length from tail to nose in world units (for rings: from the last ring to the first)."
+              },
+              "color": {
+                "type": "string",
+                "description": "Color of the glow, strands and ridges, as RRGGBB hex without \u0027#\u0027."
+              },
+              "core-color": {
+                "type": "string",
+                "description": "Color of the hot middle of the body, as RRGGBB hex without \u0027#\u0027."
+              },
+              "glow": {
+                "type": "number",
+                "description": "Brightness multiplier; above 1 blooms more."
+              },
+              "halo": {
+                "type": "number",
+                "description": "Radius of the soft glow around the body, as a multiple of the body\u0027s radius (for rings: of each ring\u0027s thickness)."
+              },
+              "opacity": {
+                "type": "number",
+                "description": "How much of what is behind the body it hides: 1 = solid, 0 = pure light."
+              },
+              "spin": {
+                "type": "number",
+                "description": "Turns per second around the line of flight; negative turns the other way."
+              },
+              "count": {
+                "type": "integer",
+                "description": "Number of strands, ridges, rings or points (unused by a plain bolt)."
+              },
+              "thickness": {
+                "type": "number",
+                "description": "Thickness of a strand or ring, as a fraction of the radius (unused by the other shapes)."
+              },
+              "after-image": {
+                "type": "number",
+                "description": "For a beam: how long it stays where it was fired, fading out, in seconds."
+              }
+            },
+            "description": "What a shot looks like in flight; folded into WeaponDef and streamed. Visual only: hits are resolved from speed and width. Null = a plain gold bolt.",
+            "additionalProperties": false
+          }
+        },
+        "description": "A gun/probe projectile definition. Mirrors the C\u002B\u002B DataProjectileTypeIGC (igc.h:1924). Referenced by ProjectileId and ProjectileId.",
+        "additionalProperties": false
+      },
+      "description": "The weapon-bolt/projectile definition catalog."
+    },
+    "defense-types": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "The kinds of armor and shield there are: what a defense-type can name, and the columns of the damage table (DamageTypes). At most 255; the position is the runtime id."
+    },
+    "damage-types": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id a damage-type refers to (kebab-case, e.g. \u0022gat\u0022)."
+          },
+          "versus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Damage multiplier by defense type (e.g. { heavy: 0.5, station: 0 }); 0 = no effect. A defense type left out takes the plain damage (1). A healing gun\u0027s repairs scale the same way."
+          }
+        },
+        "description": "One row of the damage table: how much a kind of damage does to each kind of target. Projectiles, missiles and mines name one as their damage-type; hulls, shields, stations and probes name one of DefenseTypes. Mirrors the C\u002B\u002B damage constants (GetDamageConstant, igc.h:2751).",
+        "additionalProperties": false
+      },
+      "description": "The damage table, one row per kind of damage."
+    },
+    "factions": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id used for references (kebab-case by convention, e.g. \u0022ucn\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable display name."
+          },
+          "icon-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Art asset id for the faction\u0027s icon/crest shown in faction-select UI."
+          },
+          "hud-name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HUD theme/skin id for this faction."
+          },
+          "income-money": {
+            "type": "number",
+            "description": "What the whole side earns each payday, split equally among its pilots."
+          },
+          "pay": {
+            "type": "object",
+            "properties": {
+              "interval-seconds": {
+                "type": "number",
+                "description": "Seconds from one payday to the next."
+              },
+              "auto-donate": {
+                "type": "boolean",
+                "description": "Whether a pilot who has not chosen leaves their share to the side."
+              },
+              "allow-keep": {
+                "type": "boolean",
+                "description": "Whether pilots may keep their share. When false, all of it goes to the side."
+              }
+            },
+            "description": "When the side is paid, and whether its pilots may keep their share.",
+            "additionalProperties": false
+          },
+          "bonus-money": {
+            "type": "number",
+            "description": "Starting / bonus money."
+          },
+          "base-capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "base",
+                "shipyard-allowed",
+                "expansion-allowed",
+                "tactical-allowed",
+                "supremacy-allowed"
+              ],
+              "description": "A coarse, engine-checked permission gate. Unlike free-form research techs (see TechSet), capabilities are switched on by game logic \u2014 code asks \u0022is this enabled?\u0022 (e.g. may this team build shipyards, expand, or research tactical doctrine). Because code branches on them they are a closed, strongly-typed enum rather than authorable strings."
+            },
+            "description": "Capability gates the faction starts the match with \u2014 the seed of its tech tree."
+          },
+          "base-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Research techs the faction starts the match with."
+          },
+          "no-dev-techs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Techs available even without buying developments."
+          },
+          "base-attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Baseline team-wide stat multipliers before any research."
+          },
+          "lifepod-hull-id": {
+            "type": "string",
+            "description": "The hull a pilot ejects into; references a hull id."
+          },
+          "initial-station-id": {
+            "type": "string",
+            "description": "The faction\u0027s starting base; references a station id."
+          }
+        },
+        "description": "A playable faction template. Mirrors the C\u002B\u002B DataCivilizationIGC (igc.h:2071). A faction does not own ships/parts directly \u2014 it connects to the shared catalog indirectly through its starting techs (BaseTechs), which unlock a subset of the catalog.",
+        "additionalProperties": false
+      },
+      "description": "The playable faction template catalog."
+    }
+  },
+  "description": "A complete static data set: the shared catalog of buyables/expendables plus the factions that draw on it. Equivalent to the contents of a C\u002B\u002B \u0022static core\u0022 (.igc) file, but represented as clean object lists. Loaded from / saved to YAML (split across files via a manifest).",
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -339,6 +339,7 @@ public static class FactionsContentProjection
         return new FactionStart(
             startingCredits: (int)f.BonusMoney,
             incomePerPaycheck: (int)f.IncomeMoney,
+            pay: f.Pay,
             baseTechs: f.BaseTechs.Clone(),
             baseCapabilities: f.BaseCapabilities.Clone(),
             lifepodHullId: f.LifepodHullId,
@@ -373,7 +374,7 @@ public static class FactionsContentProjection
                 p.SuccessorPartId is { } sid && equipIdByPartId.TryGetValue(sid, out ushort sEq)
                     ? sEq
                     : EquipmentDef.NoEquipment,
-            // Additive per-ship signature bias while equipped (server-only; stock leaves it 0).
+            // Radar signature the part adds to the ship's (server-only).
             Signature = (float)p.Signature,
         };
         switch (p)
@@ -564,6 +565,7 @@ public static class FactionsContentProjection
             Name = w.Name,
             SpreadRad = (float)w.Dispersion,
             Mass = (float)w.Mass,
+            Signature = (float)w.Signature,
             FireIntervalTicks = w.FireIntervalTicks,
             ProjectileLifeTicks = w.ProjectileLifeTicks,
             Kind = (WeaponKind)(byte)w.Kind,
@@ -652,6 +654,7 @@ public static class FactionsContentProjection
                 ObsoletedByTechIdx = obsTechs,
                 SucceededByWeaponId = succWid,
                 Mass = (float)l.Mass,
+                Signature = (float)l.Signature,
                 FireIntervalTicks = l.FireIntervalTicks,
                 MagazineSize = (byte)l.Amount,
                 FamilyBit = combat.Family(l.MountFamily),

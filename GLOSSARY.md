@@ -30,9 +30,10 @@ Core deterministic physics system shared between server and client for ship move
 - **Notes:** Server is single source of truth; client predicts and reconciles against server snapshots
 
 ### Flight Mass
-What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries.
+What a ship weighs in flight: its hull plus the guns, remaining missiles, equipment and packs it carries,
+mounted or in the [[Cargo hold (cargo-capacity)]].
 More weight means slower acceleration and turning, never a lower top speed (drag follows the same mass).
-Firing or dropping something makes the ship lighter from the next tick.
+Firing or dropping something makes the ship lighter from the next tick; moving a part into the hold does not.
 - **Key Files:**
   - `server/Sim/Simulation.Salvage.cs` — `FlightMass`; `Simulation.cs` — recomputed at the end of Pass A
   - `server/Content/core/world.yaml` — `mechanics.load-mass-scale` (0 = every ship flies at its bare hull mass)
@@ -43,13 +44,13 @@ Firing or dropping something makes the ship lighter from the next tick.
   brakes with `AccelNow(ship)`, not `Stats.Accel`.
 
 ### Held Throttle / Vector Lock
-Allegiance's engine controls, beside W/S (full / reverse while held). The held throttle keeps a set share of
-top speed (10% notches, presets, match target speed); vector lock coasts, keeping the ship's velocity while it
+Allegiance's engine controls, beside Tab/S (full / reverse while held). The held throttle keeps a set share of
+top speed (10% notches, presets, match target speed) and stands at full at launch; vector lock coasts, keeping the ship's velocity while it
 turns. Side-on above about half speed the engine can't cancel all the drag, so the speed bleeds down to that.
 - **Key Files:**
   - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
   - `shared/FlightModel.cs` — `ShipInputState.VectorLock` (`InputFlags` bit 128); the throttle is plain `Thrust`
-  - `client/scripts/InputBindings.cs` — `ApplyAllegianceKeys`, the Allegiance key layout
+  - `client/scripts/KeyLayouts.cs` — what each [[Key Layout]] binds
   - `server/Sim/Simulation.cs` — `ApAwaitNeutral`: a throttle held while engaging autopilot is not an override
 - **Related:** [[Flight Model]], [[Autopilot / AutoSteer]], [[Ripcord]]
 
@@ -147,7 +148,7 @@ Server-side hands-off navigation for player ships (protocol v30), reusing the PI
 - **Notes:** Follow-authority (not client-replicated steering) because bit-identical target/fog/rock state client-side is impossible; input latency is irrelevant hands-off, only smoothness matters. The engaged flag broadcasts to all viewers (shared record scratch — accepted v1 leak). *Deferred: enemy-ghost tracking through fog; reuse for constructors.*
 
 ### Ripcord
-The jump (default **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
+The jump (**Ctrl+R**, in the Stellar layout **R**, or right-click a sector on the minimap). The pilot names a sector, or "nearest" (fewest
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier, or a friendly receiver ship. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
@@ -391,7 +392,7 @@ Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
 - **Notes:** ResolveSeekerTarget checks chaff clouds; seekers can be spoofed
 
 ### Chaff
-Expendable decoy puff (the Counter line) a ship ejects (key `C`); a seeker rolls a stateless hash
+Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`); a seeker rolls a stateless hash
 (`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff. **Hvy Counters** are
 stronger and only for capital ships: their dispenser names a [[Mount Family]] (`hvy-counter`), so only a hull that
 `accepts` it can stock them. A ship has one chaff bay: it holds Counters or Hvy Counters, never both.
@@ -407,7 +408,7 @@ stronger and only for capital ships: their dispenser names a [[Mount Family]] (`
   aboard rides `ShipLoadoutRecord.ChaffCargoId`. The puff comes out behind the hull, however long it is
 
 ### Minefield
-A deployed cloud of proximity mines (key `B`): one deploy scatters `MineCloudCount` mines within
+A deployed cloud of proximity mines (`drop_mine`, `C`): one deploy scatters `MineCloudCount` mines within
 `MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
 `BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
 in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
@@ -460,29 +461,27 @@ view persist as last-known "ghost" contacts (HUD/radar only) until re-scouted or
 - **Notes:** Per-server world-YAML knob `fog-of-war` (default on); off ⇒ behavior/bytes identical to pre-fog
 
 ### Radar Signature (dynamic pipeline)
-A ship's effective radar signature — what scales every viewer's fog detection range against it — is a
-composable per-tick value, not the hull constant: `clamp((RadarSignature + SigBias) × fireMult ×
-boostMult × shieldMult × dustMult × ripcordMult, rails) × (1 − cloaking) ÷ team Signature`. The team attribute
-divides, as in Allegiance (Iron's 0.85 = seen from 18% farther), and also applies to the team's stations, probes and
-minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]). Firing (guns/missiles, decaying window)
-and the afterburner (ramped by live `AbPower`) make a ship louder; an EQUIPPED shield PART radiates
-(regardless of its current pool — see [[Shield]]); sitting inside a dust cloud quiets it (stacking with
-the sightline dust attenuation — hiding in dust beats being seen through it); a [[Cloak]] hides a
-fraction of whatever's left AFTER the clamp (deliberately outside the min/max rails — the rails bound
-the loudness terms, not the cloak — and firing does not break it). `ShipSim.SigBias` is the per-ship
-additive equipment seam: `Simulation.Equipment.cs`'s `ApplyEquipment` re-seeds it on every
-equip/re-equip as `Hull.Signature + ShieldPart.Signature + AfterburnerPart.Signature +
-CloakPart.Signature` (stock parts all author 0 — Allegiance never actually applies part signatures,
-see [[Equipment (per-ship slots)]]'s Notes). Computed on the sim thread at vision capture
-(`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is told their own ship's value
-and nobody else's (see [[Awareness (Spotted / Signature)]]). All world knobs default
-neutral (1.0, no cloak) ⇒ byte-identical to fire-boost-only fog.
-- **Frequency:** Core (fog-only; stock world.yaml authors boost 1.4 / shield 1.15 / dust 0.5)
+A ship's effective radar signature — what scales every viewer's fog detection range against it — is worked out
+every tick, not a hull constant: `clamp(sum × fireMult × boostMult × shieldMult × dustMult × ripcordMult, rails)
+× (1 − cloaking) ÷ team Signature`. The sum is Allegiance's (`ChangeSignature` in its source), with every part's value
+from ac_20:
+- the hull's `radar-signature` + `signature`, always;
+- the shield, the cloak, each missile rack and each loaded dispenser, while mounted (`MountedSignature`);
+- each gun, a turret's too, for the fire window after a shot (`FiringSignature`);
+- the booster's × how hard it burns (`AbPower`).
+
+The multipliers are ours and stand at 1, except dust: sitting in a cloud quiets the ship, on top of the sightline
+attenuation. A [[Cloak]] hides a fraction of whatever is left AFTER the clamp (the rails bound the loudness, not the
+cloak), and firing does not break it. The team attribute divides, as in Allegiance (Iron's 0.85 = seen from 18% farther),
+and also applies to the team's stations, probes and minefields (`Simulation.TeamSignature`; see [[Team Attribute Vector]]).
+Computed on the sim thread at vision capture (`SignatureModel.Compute`) and kept on `ShipSim.RadarSignature`; a pilot is
+told their own ship's value and nobody else's (see [[Awareness (Spotted / Signature)]]). The hangar shows the sum at rest.
+- **Frequency:** Core (fog-only)
 - **Key Files:**
   - `server/Sim/SignatureModel.cs` — the pure pipeline (`SignatureKnobs`/`SignatureInputs`/`Compute`), `SignatureInputs.Cloaking`
-  - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `DustCoverageAt`, `_sigKnobs` cache
+  - `server/Sim/Simulation.Vision.cs` — capture-time call (passes the live cloak level), `MountedSignature`, `FiringSignature`, `DustCoverageAt`, `_sigKnobs` cache
   - `server/Content/core/world.yaml` — `boost/shield/dust-signature-mult`, `signature-min/max-mult` rails
-  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment`'s `SigBias` re-seed (hull + equipped parts)
+  - `server/Content/core/weapons.yaml`, `launchers.yaml`, `equipment.yaml` — each part's `signature`
 - **Related:** [[Cloak]], [[Equipment (per-ship slots)]], [[Fog of War (Team Vision)]], [[Awareness (Spotted / Signature)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 - **Notes:** tests/FogTest section 0 (unit) + 21 (live-sim boost/shield/dust/bias) guard the pipeline;
   new cloak-after-clamp and cloaked-hull-undetected cases were added alongside (equipment PR).
@@ -604,7 +603,7 @@ the gas and stars around it; its brightness times its apparent size decides how 
 - **Related:** [[Sector Sky (Nebula Styles)]], [[Per-Sector Environment (God Rays / Nebula / Dust Clouds)]]
 
 ### Recon Probe
-Deployable, stationary sensor buoy (key `G`): one deploy spends a probe-cargo charge
+Deployable, stationary sensor buoy (`drop_probe`, `3`): one deploy spends a probe-cargo charge
 and drops a probe just ahead of the ship, granting its team an unoccluded vision sphere
 (`ProbeSightRadius`) until it expires after `ProbeLifespanSec`. Enemy fire can destroy it.
 An **armed probe** (one that authors a `projectile-id`: Tower AC and Tower SC, set down by a [[Layer Drone (Tower & Caltrop)]]) also shoots: from `arm-delay` on, every
@@ -638,15 +637,17 @@ server-authoritative items that fly out on a random vector off the wreck's veloc
 bounce off asteroids, bases, constructor build shells and ships that can't carry them, stay bound to
 their sector, never dock, expire after `lifetime-seconds`, and are capped per sector (oldest expires
 first). Any PLAYER hull — either team, no tech gate — collects by touch, in two tiers. EQUIP first: a
-gun needs an empty type-compatible mount plus payload headroom; loose rounds join the magazine when
+gun needs an empty type-compatible mount plus payload headroom; a shield, booster or cloak needs its slot
+empty; either then has to arm ([[In-flight inventory]]); loose rounds join the magazine when
 the item's rack id equals the picker's first effective rack; cargo packs mirror `SeedDispenserAmmo`
 (fuel needs a tank, an ammo pack needs a magazine — `MaxAmmo > 0`, [[Ammo Pool & Ammo Pack]]).
 Whatever the equip tier refuses goes to the CARGO HOLD second
-(see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item inert — a gun with no mount, foreign-rack
+(see [[Cargo hold (cargo-capacity)]]): a hull with a free slot carries ANY item — a gun with no mount, foreign-rack
 rounds, a pack past the payload budget — and only a hull that can neither use nor hold it makes it
 ricochet ("Can't carry …: hold full", or the equip reason when the hull has no hold at all). Salvage
 lives for the sortie only — docking despawns the ship and the hangar re-equips from `LoadoutState`,
-so nothing is kept across a dock.
+so nothing is kept across a dock. What a pilot drops ([[In-flight inventory]]) is the same kind of item. The equipment
+a wreck had mounted does not drop, only what it had in its hold.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.Salvage.cs` — `SalvageSim` + `DropSalvage`/`StepSalvage`/`TryAcceptSalvage` (`EquipSalvage*` → `StowSalvage`)/`PayloadUsed`
@@ -655,7 +656,7 @@ so nothing is kept across a dock.
   - `server/Net/ClientHub.cs` — `BuildSalvageFor`, `SalvageVisFor` (fog), `Client.LastSalvageAnchor` sentinel
   - `client/scripts/world/SalvageRenderer.cs` / `client/scripts/SalvageView.cs` — item views, dead-reckoned drift, pickup FX
   - `client/scripts/TargetMarkers.cs` — `DrawSalvagePass` crate glyph + labels + the `SALVAGED …` banner
-  - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the inert cargo hold
+  - `client/scripts/WeaponsPanel.cs` — the `HOLD n/cap` rows for the cargo hold
   - `client/assets/parts/` — IGC part meshes (`gat-gun`/`mini-gun`/`autocan`/`nanite` guns, `fuel-pod`, `ammo-pack`)
   - `server/Content/core/world.yaml` — the `salvage:` tuning block
   - `tests/SalvageTest` — drops, physics, pickup/reject, wire + hub streaming
@@ -668,12 +669,14 @@ so nothing is kept across a dock.
 
 
 ### Cargo hold (cargo-capacity)
-A hull's SLOT budget for loose salvage it cannot equip, authored per hull as `cargo-capacity` in
+A hull's SLOTS for loose items: spares packed in the hangar, parts taken off in flight, and salvage it has no place
+for. Authored per hull as `cargo-capacity` in
 `hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, the capital ships 5-6; miner,
 constructor and pod 0 = no hold). Distinct from `payload-capacity` (the MASS budget of what is
-mounted/loaded): hold contents are inert — they cost no payload, nothing fires or loads them, they
+mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). The pilot mounts, loads and drops
+them in flight ([[In-flight inventory]]). They
 re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
-lost on dock. One entry per slot: a Part (gun) is one slot and never merges; a Missiles/Cargo stack
+lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack
 merges into a same-id entry already aboard WITHOUT spending a slot (count capped at 255). Lives on
 `ShipSim.Hold` as `(Kind, ItemId, Count)` in the salvage kind encoding; streamed on the
 `MsgShipLoadout` tail (`u8 nHold`, `u8 kind | u32 itemId | u8 count`), and `ShipClassDef.CargoCapacity`
@@ -688,9 +691,36 @@ fixed cargo bay; we author it per hull so bigger hulls scavenge more.
   - `client/scripts/WeaponsPanel.cs` / `client/scripts/PredictionController.cs` — the hold's rows / `Hold` mirror
   - `client/scripts/ui/ShipLoadout.cs` — the hangar's `n SLOTS · HOLD c` caption
   - `tests/SalvageTest` — scenario 15 + the hold variants of 7/8/9
-- **Related:** [[Salvage (dropped items)]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
+- **Related:** [[Salvage (dropped items)]], [[In-flight inventory]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Hull]]
 - **Notes:** Protocol 40. Pickups try EQUIP first and the hold second, so a usable pack still loads on
   a hull whose hold is full. Test worlds pass `hold: 0` to `BootSim` to reproduce the no-hold rules.
+### In-flight inventory
+What a pilot does with the ship's parts while flying, as in Allegiance. Every action is a `LoadoutActionMessage` that
+names the item it expects, so a late request does nothing instead of hitting the wrong one; the server decides and the
+client shows the result when the next `MsgShipLoadout` arrives. Only the pilot, never a pod, and never a turret's gun.
+- **Swap:** a gun, rack, shield, booster, cloak or dispenser bay against a hold item that fits (`Inventory.Fits`, the
+  hangar's own rules; no tech check, as with salvage). With nothing that fits it goes into the hold. Refused with a
+  notice when the hold is full or the payload would be too much.
+- **Arming:** a part mounted in flight takes `mechanics.mount-seconds` (5 s) before it works: guns and racks don't fire,
+  a shield stands at 0, a booster or cloak counts as absent. `ShipSim.ReadyTicks` holds the tick per mount (`MountReady`).
+- **Reload:** tops up the rack and the dispenser bays from the hold, and happens by itself when one runs empty. An ammo or
+  fuel pack can be loaded early; it is used whole.
+- **Drop:** the item leaves astern at `mechanics.drop-speed` as [[Salvage (dropped items)]] for `drop-lifetime-seconds`; the
+  ship that dropped it can't scoop it up for `drop-pickup-delay-seconds`.
+- **Guns on and off:** each gun by itself, any number at once. It is the pilot's choice and never a cap on how many fire.
+  `InputMessage.GunsOff` carries it with the input, so prediction and the server switch on the same tick.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `shared/Inventory.cs` — `ItemKind`, `MountKind`, `MountReady`, `Inventory.Fits` / `UsableOn` / `NextFit`
+  - `server/Sim/Simulation.Inventory.cs` — the actions, arming, spares
+  - `shared/FireCadence.cs` — `SwitchedOn` / `GunLive`, asked by the server, prediction and the bolts of other ships
+  - `client/scripts/InventoryPanel.cs` — the panel and its keys: bound ones in Allegiance Original, as there; in Stellar `InputBindings.Lend` lets it borrow some while open
+  - `client/scripts/ui/ShipLoadout.Parts.cs` — the hangar's Spares list
+  - `server/Content/core/world.yaml` — the `mechanics:` knobs
+  - `tests/InventoryTest`, `tests/ResourcePredictTest` (a swap or a switch in mid-burst)
+- **Related:** [[Cargo hold (cargo-capacity)]], [[Salvage (dropped items)]], [[Per-Ship Weapon Loadout (mount overrides)]], [[Flight Mass]], [[Equipment (per-ship slots)]]
+- **Notes:** A swap in mid-burst costs one correction on the pilot's screen, a switch none.
+
 ### Reload (load-from-hold)
 The time it takes to pull the next charge out of the cargo hold. Authored per expendable as
 `load-time` (SECONDS, the core Allegiance field) in `expendables.yaml`, projected to ticks onto the
@@ -806,8 +836,18 @@ attacker): a red arc outside the ring points at the attacker, whose marker flash
   Only an attacker in sight gets an arc or a flash, so a hit from the dark doesn't give its place away. Damage from
   leaving the sector or from a collision has no attacker.
 
+### Key Layout
+The set of default keys a player picks in Settings > Controls: **Allegiance Original** (the old game's own map, its mouse buttons and key combinations too, for everybody who hasn't chosen) or **Stellar** (W throttle, Space fires, Shift boosts). Rebound keys are changes on top of the layout, saved for each one apart, so switching loses nothing.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/KeyLayouts.cs` — what each binds; the gamepad is the same in both
+  - `client/scripts/InputBindings.cs` — `UseLayout`, rebinding; `client/scripts/UserPrefs.cs` — `KeyLayout`, `Binding`
+- **Related:** [[Target Keys]]
+- **Combinations:** a binding may have Ctrl, Shift or Alt with it. While that is down, the plain key's own action doesn't count (`InputBindings.Refresh`, told by `ModifierKeys`). A mouse button that is bound counts only in flight with the mouse steering (`InputGate`).
+- **Notes:** Settings saved before there were layouts hold changes to Stellar's keys, so a player who has some starts on Stellar (`SettleKeyLayout`). A new action needs a key free in both; look in Allegiance's `defaultinputmap.mdl` first.
+
 ### Target Keys
-One key per kind of target, beside the Tab cycle: enemy or friendly ship, fighter, bomber, miner, constructor, base,
+One key per kind of target, beside the cycle through all (`1`): enemy or friendly ship, fighter, bomber, miner, constructor, base,
 and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
 them for that instead. Single keys: whoever hurts us most (else the nearest enemy), what is under the reticle, the
 target of our order, and clear. Settings → Controls → Targeting lists and rebinds them all.
@@ -815,7 +855,7 @@ target of our order, and clear. Settings → Controls → Targeting lists and re
 - **Key Files:**
   - `client/scripts/TargetPicker.cs` — which contact a key picks (no Godot types; `tests/TargetPickerTest`)
   - `client/scripts/TargetMarkers.cs` — `HandleTargetKeys`, `GatherContacts`, `TargetMyOrder`
-  - `client/scripts/InputBindings.cs` — `Category.Targeting` and both sets of default keys
+  - `client/scripts/InputBindings.cs` — `Category.Targeting`; `client/scripts/KeyLayouts.cs` — their keys
   - `server/Content/core/hulls.yaml` — `abilities: is-fighter / threat-to-station` → `ShipClassDef.Roles` (`HullRoles`)
 - **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (Spotted / Signature)]], [[Commander Order]]
 - **Notes:** the fighter keys leave out bombers, miners and pods. Only what the team can see in the viewed sector is
@@ -919,8 +959,8 @@ also carry Sm Shield 2/3 once researched. `preferred-parts` (Allegiance's `prefe
 each slot's STATIC default: the first listed part the slot allows whose `required-techs` the hull
 ITSELF already requires (`EquipmentResolver.StaticDefault`, Allegiance's `TryToBuyParts` — a
 research-locked part is never handed out free); a researched tier then migrates the default live (see
-[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but does add to the [[Flight Mass]] —
-`mass` is purely a hangar display number. Equipment ids are the part's position in the streamed
+[[Weapon Tier Migration]]'s equipment twin). Equipment costs NO payload but its `mass` does add to the [[Flight Mass]],
+and its `signature` to the [[Radar Signature (dynamic pipeline)]]. Parts can be swapped in flight ([[In-flight inventory]]). Equipment ids are the part's position in the streamed
 catalog, grouped shields → afterburners → cloaks (stock 0-8, 9-16, 17-19); append within a section, never
 reorder. **Wire omission rule:** a ship with no `MsgShipLoadout` row flies its hull's literal
 `DefaultEquipment` — the server sends a row whenever the effective equipment differs from that
@@ -932,8 +972,8 @@ brakes the ship and then backs it away. The Scouts carry it.
   - `factions/src/Allegiance.Factions/Model/Hull.cs` — `AllowedParts` / `PreferredParts`; `Model/Parts/Shield.cs` / `Afterburner.cs` / `Cloak.cs` — the three part kinds
   - `factions/src/Allegiance.Factions/Resolution/EquipmentResolver.cs` — `SlotOf` / `SlotAccepts` / `AllowedClosure` / `StaticDefault`, shared by `CoreValidator` and the projection
   - `shared/Defs.cs` — `EquipmentDef` (catalog entry) + `ShipClassDef.AllowedEquipment` / `DefaultEquipment` / `DefaultEquipmentFor` / `AllowsEquipment`
-  - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment has no flight mass)
-  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats/signature bias), `TryResolveEquipment` (hangar request validation + tier migration)
+  - `shared/EquipmentTier.cs` — the succession rule (WeaponTier's twin; no mass guard — equipment costs no payload)
+  - `server/Sim/Simulation.Equipment.cs` — `ApplyEquipment` (resolves the 3 parts + derives flight stats), `TryResolveEquipment` (hangar request validation + tier migration)
   - `client/scripts/DefRegistry.cs` (`AllowedEquipment`/`HasEquipmentSlot`/`DefaultEquipmentId`/`EffectiveEquipment`), `ui/LoadoutState.cs`, `ui/ShipLoadout.Hangar.cs` — the hangar's E1 SHIELD / E2 AFTERBURNER / E3 CLOAK rows
   - `client/scripts/ui/PartPicture.cs` — the picture of each part's model (`EquipmentDef.ModelName`, `client/assets/parts/`) on those rows
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord` (the `MsgSpawn` tail)
@@ -944,9 +984,7 @@ brakes the ship and then backs it away. The Scouts carry it.
   equipment parts, see equipment.yaml"), because the YAML deserializer otherwise silently ignores
   unknown keys and a custom bundle would lose its shields and boost with no warning. The hull keeps
   `max-fuel` (the tank) and `ab-fuel-recharge` (0 on every stock hull: dock-only refuel — see
-  [[Fuel Pod]]). Stock parts author no `signature` — Allegiance authors part signatures but never
-  applies them (`shipIGC.h:270`); authoring one here would make it live (see
-  [[Radar Signature (dynamic pipeline)]]).
+  [[Fuel Pod]]).
 
 ### Shield
 Regenerating energy layer over the raw-health model — now an EQUIPPED PART (`EquipmentDef.SlotShield`,
@@ -1271,7 +1309,8 @@ In-memory, server-only ballistic hit record (target ship ID, impact position, ti
 The hangar's weapon-slot assignments (swap or leave-empty per Weapon hardpoint) AND — since the
 equipment PR — its EQUIPMENT-slot picks (shield/afterburner/cloak, [[Equipment (per-ship slots)]]),
 carried on MsgSpawn (`Mounts` tail + `Equipment` tail: `EquipmentOverrideRecord[]`, overridden slots
-only, `0xFFFF` = explicitly empty), validated + stored per-ship in the sim, and echoed to every client
+only, `0xFFFF` = explicitly empty; `Spares` tail: one item a slot of the
+[[Cargo hold (cargo-capacity)]], racks and packs full), validated + stored per-ship in the sim, and echoed to every client
 via MsgShipLoadout=28 (full table, reconcile-by-omission: an omitted ship flies its authored class
 loadout AND its hull's `DefaultEquipment`).
 - **Frequency:** Domain-specific
@@ -1279,6 +1318,7 @@ loadout AND its hull's `DefaultEquipment`).
   - `client/scripts/ui/LoadoutState.cs` — hangar model; WeaponOverridesFor / ExpectedEffectiveIds / `EquipmentPicksFor` / `ExpectedEquipment`
   - `server/Sim/Simulation.cs` — ResolveLoadout (joint mount+cargo validation: mountable kind, team tech, PayloadCapacity), ShipSim.MountWeaponIds/MountLastFire, WeaponIdAt
   - `server/Sim/Simulation.Equipment.cs` — `TryResolveEquipment` (the loadout's equipment half: slot/kind/tech validation + tier migration)
+  - `server/Sim/Simulation.Inventory.cs` — `TryResolveSpares` (each something this hull can use and the team has)
   - `shared/FireCadence.cs` — THE per-mount gun-cadence rule shared by server TryFire, PredictionController, and WorldRenderer.SpawnBoltFor
   - `shared/Net/Records.cs` — `ShipLoadoutRecord.EquipmentIds`, `EquipmentOverrideRecord`
   - `client/scripts/DefRegistry.cs` — WeaponSlots (positional, empties kept); SlotsForShip loadout overlay; MissileMount
@@ -1598,7 +1638,8 @@ pickup from an expiry (reason 0) or match cleanup (reason 1); an unknown id no-o
 - **Related:** [[Salvage (dropped items)]], [[Minefield]], [[Fog of War (Team Vision)]], [[Protocol]]
 - **Notes:** Per-SECTOR change set — a wreck in sector A must not re-stream sector B every tick. Fog on,
   an item streams only while `IsPointVisibleToTeam` holds for its point (no owner privilege). `MsgShipLoadout`
-  (28) also carries the hold tail (v40: `u8 nHold`, then `u8 kind | u32 itemId | u8 count`) so the owner sees inert cargo.
+  (28) also carries the hold tail (v40: `u8 nHold`, then `u8 kind | u32 itemId | u8 count`) so the owner sees what is in it, then the ready ticks
+  and the guns that are off ([[In-flight inventory]]).
 
 ### MsgMatchStats
 The match scoreboard ledger (id 29, proto v37): `u8 nPilots`, then per pilot `i32 clientId | str name | u8 team | u8 flags (bit0 = connected) | u16 kills | u16 deaths | u16 ejects | i32 points`, then `u8 nTeams` × `u8 team | u8 garrisonsDestroyed | u8 outpostsDestroyed | u8 basesCaptured`. Full table keyed by client id (never reconcile-by-omission), broadcast RELIABLE and only when the ledger changes. Name+team ride the frame rather than being joined against the lobby roster because a disconnect drops both server-side and a leaver must stay on the board. PTS is signed (a penalty weight can push a pilot negative); a team's SCORE is deliberately absent — it is exactly Σ its pilots' points and already rides MsgTeamState.
@@ -2041,7 +2082,7 @@ Circular picture-in-picture magnifier centred on screen: a second Camera3D rende
 - **Notes:** Scope FOV = 2·atan(tan(75°/2)/M); shares the main World3D (split-screen idiom), never OwnWorld3D (that's the hangar preview)
 
 ### First-Person View (Cockpit Camera)
-The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; winding the wheel IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
+The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; with the wheel free (the Stellar layout; in Allegiance Original it is the throttle) winding it IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
@@ -2207,16 +2248,86 @@ The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM
 - **Notes:** Opening: ripcord research and a Teleport Receiver in the garrison's sector (so scouts can jump home to defend it), then an Outpost in the nearest empty sector, then the economy; `AiSpend` holds the order. At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a hull its drones fly (`AiUnlocksDroneHull`, bought ahead of further miners and outposts, since no attack starts without the Bomber), a tier of what those hulls launch with and use (guns, racks, shields, boosters, probes), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering. Its drone orders are not announced in chat (they change every few seconds); its pilots get a gold line when an attack starts or ends (`AiTellTeam`)
 
 ### Commander Order
-An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the top left of the HUD, and the order key in [[Target Keys]] targets them.
+An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target, and the verb (`OrderVerb`: attack, capture, defend, pick up, go to, repair, join) is the one picked in the order bar or else the one that fits the target (`OrderVerbs.Default`: enemy → attack, friendly ship or base → defend, pod → pick up, a place → go to); targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the top left of the HUD until the pilot accepts or declines them (`answer_yes` / `answer_no`, Page Up / Page Down), and the order key in [[Target Keys]] targets them. The sender is told the answer.
 - **Frequency:** Common
 - **Key Files:**
-  - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder` verb inference, `TryObeyOrder`
+  - `shared/OrderVerbs.cs` — the verbs, which fit which target, and the default for each
+  - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder`, `TryObeyOrder`
   - `server/Net/ClientHub.cs` — `HandleOrder` routing/authorization
   - `client/scripts/SectorOverview.cs` — selection + right-click dispatch
-  - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `HudAlerts`), `EndFinishedOrder`
+  - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `ui/AnswerPrompt.cs`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
-- **Related:** [[Commander]], [[PigBrain]], [[Fog of War]]
-- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the commander is not told. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+- **Related:** [[Commander]], [[PigBrain]], [[Fog of War]], [[Quick Call]], [[Wings]]
+- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, ] or Delete), which the sender is told. A drone refuses to capture or repair with a hull that can't, and says why. The client always sends an explicit verb: the server can't always tell a teammate's AI ship from an enemy. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+
+### Chat Commands (`ChatCommands`)
+The lines that start with `/`, in flight and in the lobby: `/help`, `/wing`, `/pigs`, `/aicommanders` and the others. Typing `/` lists them with what they do, Tab fills in a command and then its argument. Host commands are only listed for the host.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/ChatCommands.cs` — the one list (also what `/help` prints), the suggestions, and the commands answered on the client
+  - `client/scripts/ui/ChatSuggestions.cs` — the list at the chat field
+  - `server/Net/ClientHub.cs` — `HandleCommand`, the commands the server carries out
+- **Related:** [[Wings]], [[AI Commander]]
+- **Notes:** A new command needs a row in `ChatCommands.All`; the client refuses what isn't there.
+
+### Alert (`AlertWatch`)
+News of a side: a base, miner or constructor under attack, a bomber, capital ship, carrier or transport spotted, a sector secured or lost, research done, a constructor or base lost. Follows Allegiance's `GetClusterWarning`: one threat level per side and sector, told only when it rises. The client shows a HUD note and a chat line, plays a sound and lets the sector pulse on the minimap and F3 map.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/AlertWatch.cs` — when each one is raised, after every vision sweep
+  - `shared/AlertKind.cs` — the kinds, and which are good news
+  - `client/scripts/HudAlerts.cs`, `client/scripts/Minimap.cs`, `client/scripts/net/TeamLink.cs` (`News`)
+  - `tests/AlertTest/`
+- **Related:** [[Fog of War]], [[Commander]]
+- **Notes:** "Under attack" needs a real hit and is told again only after 30 quiet seconds. Spotted = the side's radar has it, so an alert never says more than the map does.
+
+### Chat Scopes and Whispers
+Who reads a chat line (`ChatScope`): all, the team, a wing, one pilot (`@name text`, `/r` answers the last one), or the gold line of an order, which only the server may send. A whisper reaches any pilot on the server.
+- **Frequency:** Common
+- **Key Files:**
+  - `shared/ChatScope.cs` — the scopes and the longest text
+  - `server/Net/Comms.cs` — who gets what; refuses scopes a client may not use
+  - `client/scripts/Chat.cs`, `client/scripts/ChatEntry.cs` — typing, name completion with Tab, `/r`
+  - `client/scripts/ChatMutes.cs` — a muted pilot's whispers are hidden too
+  - `tests/CommsTest/`
+- **Related:** [[Wings]], [[Quick Call]]
+
+### Wings
+Allegiance's ten named groups within a side (command, attack, defend, escort, search, alpha to echo; `Wings` in `shared/ChatScope.cs`). A pilot picks their own in the Pilots screen or with `/wing`, and the commander may assign others. A wing has its own chat channel and quick calls. Nobody is in one at first.
+- **Frequency:** Occasional
+- **Key Files:** `shared/ChatScope.cs`, `server/Net/Lobby.cs`, `client/scripts/ui/TeamTools.cs`
+- **Related:** [[Chat Scopes and Whispers]], [[Commander Order]]
+
+### Quick Call
+A canned line from the quick chat menu (`quick_chat`, default the backtick key as in Allegiance, then digits; the ship keeps flying), such as "Cover me!". It can carry a target: the sender's, whoever hurts them most, or themselves. Team and wing see it marked for 8 seconds, and the order key picks it when there is no order.
+- **Frequency:** Common
+- **Key Files:**
+  - `shared/QuickCalls.cs` — the menus and lines
+  - `server/Net/Comms.cs` — checks the target against the sender's team radar, drops it from calls to everyone, limits the rate
+  - `client/scripts/QuickChat.cs`, `client/scripts/TargetMarkers.cs` (`DrawCall`)
+- **Related:** [[Target Keys]], [[Fog of War]]
+
+### Ballot (Mutiny and Resign)
+A vote on one side: make the proposer the commander, or give up the match. Lasts 30 seconds or until everyone voted, and passes with more yes than no; the proposer counts as yes. One at a time per side, and a pilot waits 60 seconds before the next. Started from the Pilots screen, `/mutiny` or `/resign`; answered with Page Up / Page Down.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Net/Ballots.cs` — the rules, without sockets
+  - `client/scripts/ui/AnswerPrompt.cs` — the prompt; `client/scripts/Lobby.cs` shows it there
+  - `tests/CommsTest/`
+- **Related:** [[Commander]], [[Match Finale]]
+- **Notes:** The commander isn't shown a mutiny, so on a side of two it passes at once, as in Allegiance. A side that resigned keeps its bases standing, but they no longer count for conquest (`MatchDecidedMessage.Resigned`).
+
+### Wallet / Payday
+A faction's `income-money` is paid every `pay: interval-seconds`, split equally among the side's pilots. A pilot's share goes to the team's pool while they donate (`auto-donate`, the default), else into their own wallet, if the faction allows it (`allow-keep`). A ship is paid from the wallet first, then the pool, and a dock refund goes back the same way; research, bases and drones use the pool only.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Wallets.cs`, `server/Sim/Simulation.Pay.cs`
+  - `server/Content/core/factions/*.yaml` — `income-money`, `pay:`
+  - `client/scripts/world/TeamStateStore.cs` — `Purse`, counted by `CheckSpawnGate`
+  - `client/scripts/ui/TeamTools.cs` — donate switch, gifts, asking for money
+  - `tests/PayTest/`
+- **Related:** [[Investments]], [[Dock Refund]], [[Reconnect Grace]]
+- **Notes:** Leaving a side returns the wallet to its pool. Only its owner is sent a balance.
 
 ### NativeAOT Server (static contexts)
 How the sim server ships: `dotnet publish` compiles it ahead-of-time into one native executable (no JIT, no .NET runtime in the container), while `dotnet run`/`build` and every test suite stay on the JIT. The consequence that shapes server code: **no runtime reflection over our own types** — serialization is source-generated, and the trim/AOT warnings are build errors.

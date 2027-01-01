@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using Godot;
+using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
@@ -28,6 +30,14 @@ public sealed partial class OrderBar : VBoxContainer
     private double _sent; // seconds the last order still stands there
 
     public event Action<Pick>? Picked;
+    private readonly HBoxContainer _verbRow = new()
+    {
+        Alignment = AlignmentMode.Center,
+        MouseFilter = MouseFilterEnum.Ignore,
+    };
+    private readonly (OrderVerb Verb, FlatButton Button)[] _verbs;
+
+    public event Action<OrderVerb>? VerbPicked; // what the next order is to say
     public event Action? Released; // they are to do as they like again
 
     public OrderBar()
@@ -46,6 +56,18 @@ public sealed partial class OrderBar : VBoxContainer
         AddChild(line);
 
         var row = new HBoxContainer { Alignment = AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
+        _verbRow.AddThemeConstantOverride("separation", 4);
+        AddChild(_verbRow);
+        _verbRow.AddChild(UiKit.MakeLabel("Order them to", UiKit.TextStyle.Label));
+        _verbs =
+        [
+            .. new[] { OrderVerb.Auto }
+                .Concat(OrderVerbs.Choices)
+                .Select(v =>
+                    (v, Button(OrderVerbs.NameOf(v).ToLowerInvariant(), () => VerbPicked?.Invoke(v), onto: _verbRow))
+                ),
+        ];
+
         row.AddThemeConstantOverride("separation", 4);
         AddChild(row);
         row.AddChild(UiKit.MakeLabel("Pick", UiKit.TextStyle.Label));
@@ -55,6 +77,8 @@ public sealed partial class OrderBar : VBoxContainer
         _nobody = Button("nobody", () => Picked?.Invoke(Pick.Nobody), ButtonVariant.Ghost);
         _release = Button("Cancel their orders", () => Released?.Invoke(), ButtonVariant.Ghost);
 
+        SetVerb(OrderVerb.Auto);
+
         var keys = UiKit.MakeLabel(
             "Drag to pick several, hold Shift to add. Right-drag turns the map, middle-drag moves it, the wheel zooms.",
             UiKit.TextStyle.Micro
@@ -62,12 +86,17 @@ public sealed partial class OrderBar : VBoxContainer
         keys.HorizontalAlignment = HorizontalAlignment.Center;
         AddChild(keys);
 
-        FlatButton Button(string text, Action does, ButtonVariant variant = ButtonVariant.Secondary)
+        FlatButton Button(
+            string text,
+            Action does,
+            ButtonVariant variant = ButtonVariant.Secondary,
+            HBoxContainer? onto = null
+        )
         {
             var button = UiKit.MakeButton(text, does, variant);
             button.TextSize = DesignTokens.LabelSize;
             button.FocusMode = FocusModeEnum.None; // Enter opens the chat here
-            row.AddChild(button);
+            (onto ?? row).AddChild(button);
             return button;
         }
     }
@@ -83,8 +112,15 @@ public sealed partial class OrderBar : VBoxContainer
         _sector.Disabled = inSector == 0;
         _team.Text = $"the whole team ({inTeam})";
         _team.Disabled = inTeam == 0;
-        _release.Visible = ordered;
+        _release.Visible = _verbRow.Visible = ordered;
         _nobody.Visible = picked;
+    }
+
+    // Which verb the next order has. Best fit = whatever suits the target.
+    public void SetVerb(OrderVerb verb)
+    {
+        foreach (var (v, button) in _verbs)
+            button.Selected = v == verb;
     }
 
     public void SetOrder(string who, string what, bool refused)
