@@ -57,6 +57,10 @@ public static class InputNames
     public static readonly StringName TargetOrder = "target_order";
     public static readonly StringName TargetClear = "target_clear";
     public static readonly StringName DropOrder = "drop_order";
+    public static readonly StringName QuickChat = "quick_chat";
+    public static readonly StringName AcceptOrder = "accept_order";
+    public static readonly StringName VoteYes = "vote_yes";
+    public static readonly StringName VoteNo = "vote_no";
     public static readonly StringName CycleLabels = "cycle_labels";
     public static readonly StringName ToggleView = "toggle_view";
     public static readonly StringName LookLeft = "look_left";
@@ -79,6 +83,9 @@ public static class InputNames
     public static readonly StringName HoldDrop = "hold_drop";
     public static readonly StringName GunsAll = "guns_all";
     public static readonly StringName[] Guns = ["gun_1", "gun_2", "gun_3", "gun_4"];
+    public static readonly StringName ToggleMouse = "toggle_mouse";
+    public static readonly StringName ChatUp = "chat_up";
+    public static readonly StringName ChatDown = "chat_down";
     public static readonly StringName ScopeZoomIn = "scope_zoom_in";
     public static readonly StringName ScopeZoomOut = "scope_zoom_out";
 }

@@ -132,7 +132,13 @@ internal sealed class MapWords(WorldRenderer world, GameNetClient net, DefRegist
     // ---- The orders ---------------------------------------------------------
 
     // Who gets it, what a right-click at `aim` tells them, and whether they would refuse.
-    public (string Who, string What, bool Refused) Order(IReadOnlyList<ulong> ids, bool me, in MapAim aim, bool ripcord)
+    public (string Who, string What, bool Refused) Order(
+        IReadOnlyList<ulong> ids,
+        bool me,
+        in MapAim aim,
+        OrderVerb verb,
+        bool ripcord
+    )
     {
         var ships = ids.Select(world.Ships.FriendlyShipById).OfType<RemoteShip>().ToList();
         if (ships.Count == 0)
@@ -146,7 +152,7 @@ internal sealed class MapWords(WorldRenderer world, GameNetClient net, DefRegist
         if (!net.IsCommander && ships.Any(s => RoleOf(s) != Role.Pilot))
             return (who, "Only your commander gives orders to AI ships", true);
         var roles = ships.Select(RoleOf).Distinct().ToList();
-        var (what, refused) = ToThem(roles.Count == 1 ? roles[0] : Role.Pilot, ships[0], aim);
+        var (what, refused) = ToThem(roles.Count == 1 ? roles[0] : Role.Pilot, ships[0], aim, verb);
         return (who, what, refused);
     }
 
@@ -176,21 +182,28 @@ internal sealed class MapWords(WorldRenderer world, GameNetClient net, DefRegist
         return GameContent.IsAsteroidFocus(aim.Entity) ? $"fly to {RockName(aim.Entity)}" : $"follow {ShipName(aim.Entity)}";
     }
 
-    private (string Text, bool Refused) ToThem(Role role, RemoteShip first, in MapAim aim)
+    private (string Text, bool Refused) ToThem(Role role, RemoteShip first, in MapAim aim, OrderVerb verb)
     {
+        if (role is not (Role.Pilot or Role.Fighter) && verb == OrderVerb.Defend)
+            verb = OrderVerb.GoTo; // the others only go there
         if (aim.Sector is { } sector)
-            return ($"{(role == Role.Miner ? "mine in" : "go to")} {world.SectorName(sector)}", false);
+            return (
+                role == Role.Miner ? $"mine in {world.SectorName(sector)}"
+                : verb == OrderVerb.Defend ? $"defend {world.SectorName(sector)}"
+                : $"go to {world.SectorName(sector)}",
+                false
+            );
         if (aim.Entity == 0)
             return (
                 !aim.Place ? ""
                 : role == Role.Miner ? "fly here and mine what is near"
-                : role != Role.Layer ? "go here"
+                : role != Role.Layer ? (verb == OrderVerb.Defend ? "defend this place" : "go here")
                 : aim.Gate ? "set up at this gate"
                 : "set up here",
                 false
             );
         if (GameContent.IsAsteroidFocus(aim.Entity))
-            return ToRock(role, first, aim.Entity);
+            return ToRock(role, first, aim.Entity, verb);
 
         bool isBase = GameContent.IsBaseLock(aim.Entity);
         var site = isBase ? world.Bases.Info(GameContent.BaseIdOf(aim.Entity)) : null;
@@ -203,13 +216,15 @@ internal sealed class MapWords(WorldRenderer world, GameNetClient net, DefRegist
             (Role.Miner, _, _) => ("Miners only mine and unload", true),
             (Role.Constructor or Role.Layer, _, _) => ("Constructors only build and move", true),
             (Role.Carrier, _, false) => ("Carriers don't attack", true),
-            (_, true, true) => ($"hold at {name}", false),
-            (_, false, true) => ($"form up on {name}", false),
-            _ => ($"attack {name}", false),
+            (Role.Carrier, true, true) => ($"hold at {name}", false),
+            (Role.Carrier, _, _) => ($"form up on {name}", false),
+            (Role.Fighter, _, _) when verb == OrderVerb.Capture => ("Only a transport can capture a station", true),
+            (Role.Fighter, _, _) when verb == OrderVerb.Repair => ("AI fighters have no nanite gun to repair with", true),
+            _ => ($"{OrderVerbs.NameOf(verb).ToLowerInvariant()} {name}", false),
         };
     }
 
-    private (string Text, bool Refused) ToRock(Role role, RemoteShip first, ulong entity)
+    private (string Text, bool Refused) ToRock(Role role, RemoteShip first, ulong entity, OrderVerb verb)
     {
         var rock = world.Asteroids.GetAsteroid(GameContent.AsteroidIdOf(entity));
         string name = RockName(entity);
@@ -218,7 +233,12 @@ internal sealed class MapWords(WorldRenderer world, GameNetClient net, DefRegist
                 : rock.OreCapacity > 0f && rock.OrePct <= 0 ? ("This asteroid is mined out", true)
                 : ($"mine {name}", false);
         if (role != Role.Constructor)
-            return ($"hold near {name}", false);
+            return (
+                verb == OrderVerb.Defend ? $"defend {name}"
+                : role == Role.Pilot ? $"go to {name}"
+                : $"hold near {name}",
+                false
+            );
         var station = world
             .TeamState.ConstructorStates()
             .Where(c => c.ShipId == first.ShipId)

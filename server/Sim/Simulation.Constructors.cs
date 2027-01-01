@@ -586,7 +586,9 @@ public sealed partial class Simulation
         for (int i = 0; i < _constructors.Count; i++)
             if (ReferenceEquals(_constructors[i].Ship, s))
             {
-                Events.ConstructorNotices.Add((s.Team, $"{DroneOf(_constructors[i])?.Name ?? "Constructor"} destroyed."));
+                string name = DroneOf(_constructors[i])?.Name ?? "Constructor";
+                Events.ConstructorNotices.Add((s.Team, $"{name} destroyed."));
+                Alerts.ConstructorLost(s, name);
                 _constructors.RemoveAt(i);
                 Events.ConstructorChanged = true;
                 break;

@@ -25,6 +25,7 @@ public partial class Lobby : Control, ILobbyActions
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
     private MatchLobby _screen = null!;
+    private ChatCommands _commands = null!;
 
     private readonly List<(ChatLine Line, string Time)> _messages = [];
     private bool _dirty = true;
@@ -38,6 +39,8 @@ public partial class Lobby : Control, ILobbyActions
         _cm = cm;
         _world = world;
         _net = GetNode<GameNetClient>("../../GameNetClient");
+
+        _commands = new ChatCommands(_net, _world, _cm);
 
         // Anchors AND offsets: anchors alone leave the control at 0×0.
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -202,7 +205,19 @@ public partial class Lobby : Control, ILobbyActions
         // and the server's lines.
         bool Shows(ChatLine line) =>
             !ChatMutes.Mutes(line, _net.MyTeam)
-            && (!_screen.TeamChat || line.Scope is 1 or 2 || ChatFormat.FromServer(line));
+            && (!_screen.TeamChat || line.Scope != ChatScope.All || ChatFormat.FromServer(line));
+    }
+
+    // The vote on our side, which the HUD shows everywhere else (AnswerPrompt, which also has its keys).
+    private string VoteLine()
+    {
+        if (_net.Link.Ballot is not var (vote, left))
+            return "";
+        string what = vote.Kind == BallotMessage.KindResign ? "to give up the match" : "to be the commander";
+        string keys = vote.Voted
+            ? $"{vote.Yes} yes, {vote.No} no"
+            : $"{InputBindings.KeyOf("vote_yes")}: yes, {InputBindings.KeyOf("vote_no")}: no";
+        return $"{vote.Proposer} calls a vote {what}. {keys} ({Mathf.CeilToInt((float)left)} s)";
     }
 
     // ---- what the pilot does -----------------------------------------------------------------------------------------
@@ -258,7 +273,18 @@ public partial class Lobby : Control, ILobbyActions
     void ILobbyActions.Remove(LobbyPilot pilot) => _net.RemovePilot(pilot.Id);
 
     // To our side, which is the others without one while we have none, or to everybody.
-    void ILobbyActions.Say(string text, bool teamOnly) => _net.SendChat(text, teamOnly);
+    void ILobbyActions.Say(string text, bool teamOnly)
+    {
+        byte scope = teamOnly ? ChatScope.Team : ChatScope.All;
+        if ((text.StartsWith('/') ? _commands.Run(text, scope) : ChatEntry.Send(_net, text, scope)) is { } answer)
+            OnChat(new ChatLine(ChatScope.All, Wire.NoTeam, "", answer));
+    }
+
+    IReadOnlyList<ChatSuggestion> ILobbyActions.Suggest(string text) => _commands.Suggest(text);
+
+    public void WhisperTo(int id, string name) => _screen.WhisperTo(id, name);
+
+    string? ILobbyActions.CompleteName(string text, bool again) => ChatEntry.Complete(_net, text, again);
 
     void ILobbyActions.ShowScores() => GetParent<Hud>()?.ToggleTeam();
 
@@ -344,5 +370,6 @@ public partial class Lobby : Control, ILobbyActions
             _screen.Show(Gather());
         }
         _screen.ShowTime(_net.MatchSeconds, _net.StartsInSeconds);
+        _screen.ShowVote(VoteLine());
     }
 }

@@ -456,9 +456,6 @@ public sealed class WorldMechanicsDef
     /// <summary>Per-axis random spread on the warp-exit cone.</summary>
     public double? WarpExitJitter { get; set; }
 
-    /// <summary>Seconds between flat per-team credit paychecks.</summary>
-    public double? PaycheckSeconds { get; set; }
-
     /// <summary>Dock when within this fraction of your OWN base radius.</summary>
     public double? DockRadiusFrac { get; set; }
 
@@ -1008,7 +1005,6 @@ public static class WorldLoader
             t.AlephTriggerRadius = F(me.AlephTriggerRadius, t.AlephTriggerRadius);
             t.WarpExitOffset = F(me.WarpExitOffset, t.WarpExitOffset);
             t.WarpExitJitter = F(me.WarpExitJitter, t.WarpExitJitter);
-            t.PaycheckSeconds = F(me.PaycheckSeconds, t.PaycheckSeconds);
             t.DockRadiusFrac = F(me.DockRadiusFrac, t.DockRadiusFrac);
             t.LoadMassScale = F(me.LoadMassScale, t.LoadMassScale);
             t.MountSeconds = MathF.Max(0f, F(me.MountSeconds, t.MountSeconds));

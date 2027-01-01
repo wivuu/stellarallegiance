@@ -152,7 +152,6 @@ mechanics:
   aleph-trigger-radius: 18   # middle of a gate: bolts/missiles are absorbed within this radius (ships warp at the plane of the mouth, AlephShape)
   warp-exit-offset: 10       # how far beyond the destination mouth a warping ship exits
   warp-exit-jitter: 0.02     # per-axis random spread on the exit cone
-  paycheck-seconds: 60       # between flat per-team credit paychecks (amount = faction income)
   dock-radius-frac: 0.9      # dock when within this fraction of your OWN base radius
   load-mass-scale: 1.2       # how much guns, missiles, equipment and packs weigh in flight, × their authored mass (hull mass is IGC × 1.2 too); 0 = every ship flies at its bare hull mass
   mount-seconds: 5           # how long a part mounted or reloaded in flight takes to arm (c_fcidMountRate 0.2/s in ac_20)

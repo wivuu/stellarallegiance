@@ -339,6 +339,7 @@ public static class FactionsContentProjection
         return new FactionStart(
             startingCredits: (int)f.BonusMoney,
             incomePerPaycheck: (int)f.IncomeMoney,
+            pay: f.Pay,
             baseTechs: f.BaseTechs.Clone(),
             baseCapabilities: f.BaseCapabilities.Clone(),
             lifepodHullId: f.LifepodHullId,

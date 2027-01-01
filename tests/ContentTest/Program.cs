@@ -973,13 +973,13 @@ Check(
     worldDef is { Id: 0, SectorScale: 2.25, AsteroidDensity: 1.0 }
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
         && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.012 }
-        && worldDef.Mechanics is { PaycheckSeconds: 60, ReconnectGraceSeconds: 5 }
+        && worldDef.Mechanics is { ReconnectGraceSeconds: 5 }
         && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
     "world.yaml tuning blocks (ai/combat/mechanics/seeding) parse from kebab-case keys",
     $"world.yaml parse wrong (brain-hz {worldDef.Ai?.BrainHz}, dmg-scale {worldDef.Combat?.CollisionDamageScale}, "
-        + $"paycheck {worldDef.Mechanics?.PaycheckSeconds}, field-density {worldDef.Seeding?.FieldAreaDensity}, "
+        + $"field-density {worldDef.Seeding?.FieldAreaDensity}, "
         + $"aleph-sig {worldDef.AlephRadarSignature})"
 );
 

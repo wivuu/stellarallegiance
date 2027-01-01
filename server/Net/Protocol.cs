@@ -58,6 +58,11 @@ public static class Protocol
     public const byte MsgRipcord = RipcordMessage.MsgId;
     public const byte MsgLoadoutAction = LoadoutActionMessage.MsgId;
     public const byte MsgShieldSwitch = ShieldSwitchMessage.MsgId;
+    public const byte MsgQuickCall = QuickCallMessage.MsgId;
+    public const byte MsgOrderReply = OrderReplyMessage.MsgId;
+    public const byte MsgVote = VoteMessage.MsgId;
+    public const byte MsgSetWing = SetWingMessage.MsgId;
+    public const byte MsgPay = PayMessage.MsgId;
 
     // ---- server -> client ----
     public const byte MsgWelcome = WelcomeMessage.MsgId;
@@ -220,9 +225,21 @@ public static class Protocol
 
     public static byte[] BuildYouAre(ulong shipId) => new YouAreMessage { ShipId = shipId }.ToBytes();
 
-    public static byte[] BuildPilotOrder(byte targetKind, ulong targetId, uint sector, Vec3 pos, string text) =>
+    public static byte[] BuildPilotOrder(
+        byte targetKind,
+        ulong targetId,
+        uint sector,
+        Vec3 pos,
+        string text,
+        OrderVerb verb,
+        ushort orderId,
+        string from
+    ) =>
         new PilotOrderMessage
         {
+            Verb = (byte)verb,
+            OrderId = orderId,
+            From = from,
             TargetKind = targetKind,
             TargetId = targetId,
             Sector = sector,

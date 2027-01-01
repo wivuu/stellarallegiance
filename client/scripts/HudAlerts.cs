@@ -2,22 +2,23 @@ using System.Collections.Generic;
 using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
 using StellarAllegiance.Ui;
 
 // What the flight HUD says in words, each kind in its own place (HudLayout): warnings stacked over the gauge ring, a
-// ripcord's countdown under the crosshair, one short note under the ring, and our order at the top left. Also sounds
+// ripcord's countdown under the crosshair, and one short note under the ring, which also carries the news of our side. Also sounds
 // the missile and out-of-bounds alarms, which belong to the same states. Drawn over the zoom scope, so a warning is
 // seen there too.
 public partial class HudAlerts : Control
 {
     private const double NoteSec = 2.0;
+    private const double AlertSec = 4.0;
     private const int MaxWarnings = 3; // what fits under the chat
     private const double AlarmSec = 3.0; // a missile alarm repeats this often while its reason lasts
     private const double BoundsAlarmSec = 2.2; // Allegiance looped this one: the clip's length
 
     private WorldRenderer _world = null!;
     private GameNetClient _net = null!;
-    private TargetMarkers _markers = null!;
     private SalvageRenderer? _salvage; // the one subscribed to; the world may be rebuilt since
 
     // The short note. The latest one counts.
@@ -36,8 +37,6 @@ public partial class HudAlerts : Control
     // The nearest missile homing on us, for the marker arrow.
     public Vector3? Inbound { get; private set; }
 
-    public bool OrderShown => _markers.OrderLine() is not null;
-
     public static void Say(string text, Color? color = null, double seconds = NoteSec)
     {
         _note = text;
@@ -47,13 +46,13 @@ public partial class HudAlerts : Control
 
     private static double Now => Time.GetTicksMsec() / 1000.0;
 
-    public void Init(WorldRenderer world, GameNetClient net, TargetMarkers markers)
+    public void Init(WorldRenderer world, GameNetClient net)
     {
         _world = world;
         _net = net;
-        _markers = markers;
         _salvage = world.Salvage;
         _salvage.PickedUp += OnSalvage;
+        _net.Alerted += OnAlert;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         UiFonts.EnsureLoaded();
@@ -64,6 +63,17 @@ public partial class HudAlerts : Control
         if (_salvage is not null)
             _salvage.PickedUp -= OnSalvage;
         _salvage = null;
+        if (_net is not null)
+            _net.Alerted -= OnAlert;
+    }
+
+    // Something happened to our side, maybe far away. The chat has the line too, and the sector map flashes (Minimap).
+    private static void OnAlert(AlertMessage alert)
+    {
+        if (Lobby.Active)
+            return;
+        Say(alert.Text, AlertKind.IsGood(alert.Kind) ? DesignTokens.Ok : DesignTokens.Warn, AlertSec);
+        SfxManager.Instance?.PlayUi(SfxManager.SfxId.Alert);
     }
 
     private static void OnSalvage(string label) => Say($"Salvaged {label}", DesignTokens.Ok);
@@ -178,7 +188,6 @@ public partial class HudAlerts : Control
                 new Color(_noteColor, Mathf.Min(1f, (float)(_noteUntil - Now) * 1.5f)),
                 align: HorizontalAlignment.Center
             );
-        DrawOrder();
     }
 
     private void DrawWarning(Vector2 at, (string Text, Color Color, float Hz) w)
@@ -229,15 +238,5 @@ public partial class HudAlerts : Control
                 new Color(DesignTokens.Warn, 1f - age / (float)NoteSec),
                 align: HorizontalAlignment.Center
             );
-    }
-
-    private void DrawOrder()
-    {
-        if (_markers.OrderLine() is not { } order)
-            return;
-        var at = new Vector2(HudLayout.Side, HudLayout.Top + 22f);
-        HudDraw.Text(this, at, "Your order", DesignTokens.Text2, HudDraw.SmallSize);
-        HudDraw.Text(this, at + new Vector2(0f, 19f), order.Text, DesignTokens.TextHi, HudDraw.NameSize);
-        HudDraw.Text(this, at + new Vector2(0f, 36f), order.Where, DesignTokens.Text2, HudDraw.SmallSize);
     }
 }

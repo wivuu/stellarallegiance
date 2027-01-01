@@ -122,7 +122,13 @@ var sizePins = new (string, int, int)[]
     ("AttrMod", AttrMod.Size, 5),
     ("WorldConfigWire", WorldConfigWire.Size, 28),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
-    ("OrderMessage", OrderMessage.Size, 34),
+    ("OrderMessage", OrderMessage.Size, 35),
+    ("QuickCallMessage", QuickCallMessage.Size, 13),
+    ("OrderReplyMessage", OrderReplyMessage.Size, 4),
+    ("VoteMessage", VoteMessage.Size, 4),
+    ("SetWingMessage", SetWingMessage.Size, 6),
+    ("PayMessage", PayMessage.Size, 10),
+    ("WalletMessage", WalletMessage.Size, 7),
     ("ResearchMessage", ResearchMessage.Size, 12),
     ("BuildConstructorMessage", BuildConstructorMessage.Size, 10),
     ("ConstructorCancelMessage", ConstructorCancelMessage.Size, 9),
@@ -141,7 +147,7 @@ var sizePins = new (string, int, int)[]
     ("RipcordFxMessage", RipcordFxMessage.Size, 19),
     ("SalvageGoneMessage", SalvageGoneMessage.Size, 26),
     ("GateBlastMessage", GateBlastMessage.Size, 12),
-    ("MatchDecidedMessage", MatchDecidedMessage.Size, 11),
+    ("MatchDecidedMessage", MatchDecidedMessage.Size, 12),
     ("KillMessage", KillMessage.Size, 13),
     ("YouAreMessage", YouAreMessage.Size, 9),
     ("ShipGoneMessage", ShipGoneMessage.Size, 10),
@@ -186,6 +192,11 @@ var idPairs = new (string, byte, byte)[]
     ("TurretInput", TurretInputMessage.MsgId, 19),
     ("Ripcord", RipcordMessage.MsgId, 20),
     ("ShieldSwitch", ShieldSwitchMessage.MsgId, 51),
+    ("QuickCall", QuickCallMessage.MsgId, 28),
+    ("OrderReply", OrderReplyMessage.MsgId, 24),
+    ("Vote", VoteMessage.MsgId, 25),
+    ("SetWing", SetWingMessage.MsgId, 26),
+    ("Pay", PayMessage.MsgId, 27),
     ("LoadoutAction", LoadoutActionMessage.MsgId, 23),
     ("Welcome", WelcomeMessage.MsgId, 1),
     ("YouAre", YouAreMessage.MsgId, 2),
@@ -230,6 +241,10 @@ var idPairs = new (string, byte, byte)[]
     ("CarrierLanding", CarrierLandingMessage.MsgId, 52),
     ("MatchDecided", MatchDecidedMessage.MsgId, 41),
     ("Kill", KillMessage.MsgId, 53),
+    ("Alert", AlertMessage.MsgId, 54),
+    ("CallRelay", CallRelayMessage.MsgId, 55),
+    ("Ballot", BallotMessage.MsgId, 56),
+    ("Wallet", WalletMessage.MsgId, 57),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1902,8 +1917,9 @@ Console.WriteLine("---- 5. client->server layouts ----");
             Pos = pos,
         }.ToBytes()
     );
-    var g = new byte[34];
+    var g = new byte[35];
     g[0] = 12;
+    g[34] = 3; // defend
     BitConverter.TryWriteBytes(g.AsSpan(1), 0xAAUL);
     g[9] = 4;
     BitConverter.TryWriteBytes(g.AsSpan(10), 0xBBUL);
@@ -1921,6 +1937,7 @@ Console.WriteLine("---- 5. client->server layouts ----");
             TargetId = 0xBB,
             Sector = 2,
             Pos = pos,
+            Verb = (byte)OrderVerb.Defend,
         }.ToBytes()
     );
     var r = new byte[12];
@@ -1980,12 +1997,22 @@ Console.WriteLine("---- 5. client->server layouts ----");
     promote[0] = 22;
     Same("RemovePilot (client layout)", promote, new RemovePilotMessage { ClientId = 77 }.ToBytes());
     var t = Encoding.UTF8.GetBytes("gg wp ✈");
-    var chat = new byte[4 + t.Length];
+    var chat = new byte[8 + t.Length];
     chat[0] = 7;
     chat[1] = 1;
-    BitConverter.TryWriteBytes(chat.AsSpan(2), (ushort)t.Length);
-    t.CopyTo(chat, 4);
-    Same("Chat (client layout)", chat, new ChatMessage { Scope = 1, Text = "gg wp ✈" }.ToBytes());
+    BitConverter.TryWriteBytes(chat.AsSpan(2), 77);
+    BitConverter.TryWriteBytes(chat.AsSpan(6), (ushort)t.Length);
+    t.CopyTo(chat, 8);
+    Same(
+        "Chat (client layout)",
+        chat,
+        new ChatMessage
+        {
+            Scope = 1,
+            To = 77,
+            Text = "gg wp ✈",
+        }.ToBytes()
+    );
     var n = Encoding.UTF8.GetBytes("IRON COALITION");
     var tn = new byte[4 + n.Length];
     tn[0] = 9;
@@ -2731,6 +2758,9 @@ var synthPilotOrder = new PilotOrderMessage
     Sector = 3,
     Pos = new Vec3(100f, -250f, 1000f),
     Text = "attack the Rust base",
+    Verb = (byte)OrderVerb.Attack,
+    OrderId = 0x1234,
+    From = "Zoë",
 };
 RoundTrip("PilotOrder", synthPilotOrder.ToBytes(), b => PilotOrderMessage.Parse(b), v => v.ToBytes());
 var synthHitBy = new HitByMessage { AttackerId = 0x1122334455667788 };
@@ -2748,6 +2778,7 @@ var synthMatchDecided = new MatchDecidedMessage
     BaseId = 0x1122334455667788,
     Destroyed = true,
     Conquest = true,
+    Resigned = true,
 };
 RoundTrip("MatchDecided", synthMatchDecided.ToBytes(), b => MatchDecidedMessage.Parse(b), v => v.ToBytes());
 var synthKill = new KillMessage
@@ -2760,6 +2791,46 @@ var synthKill = new KillMessage
     KillerClass = 3,
 };
 RoundTrip("Kill", synthKill.ToBytes(), b => KillMessage.Parse(b), v => v.ToBytes());
+var synthAlert = new AlertMessage
+{
+    Kind = AlertKind.ThreatSpotted,
+    Sector = 3,
+    TargetKind = PilotOrderMessage.KindShip,
+    TargetId = 0x1122334455667788,
+    Text = "Enemy Bomber spotted in Rust.",
+};
+RoundTrip("Alert", synthAlert.ToBytes(), b => AlertMessage.Parse(b), v => v.ToBytes());
+var synthCall = new CallRelayMessage
+{
+    Scope = ChatScope.Wing,
+    FromTeam = 1,
+    From = 77,
+    Name = "Zoë",
+    Call = 41,
+    TargetKind = PilotOrderMessage.KindShip,
+    TargetId = 0x1122334455667788,
+    Sector = 3,
+};
+RoundTrip("CallRelay", synthCall.ToBytes(), b => CallRelayMessage.Parse(b), v => v.ToBytes());
+var synthBallot = new BallotMessage
+{
+    Id = 0x1234,
+    Kind = BallotMessage.KindResign,
+    Proposer = "Zoë",
+    SecondsLeft = 30,
+    Yes = 3,
+    No = 2,
+    Waiting = 1,
+    Voted = true,
+};
+RoundTrip("Ballot", synthBallot.ToBytes(), b => BallotMessage.Parse(b), v => v.ToBytes());
+var synthWallet = new WalletMessage
+{
+    Balance = 1234,
+    Donates = true,
+    MayKeep = true,
+};
+RoundTrip("Wallet", synthWallet.ToBytes(), b => WalletMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -3191,6 +3262,9 @@ Console.WriteLine("---- 7. hostile input ----");
         ("LobbyState", synthLobby, b => LobbyStateMessage.TryParse(b, out _)),
         ("Input", InputMessage.From(1, default).ToBytes(), b => InputMessage.TryParse(b, out _)),
         ("Order", new OrderMessage().ToBytes(), b => OrderMessage.TryParse(b, out _)),
+        ("Chat", new ChatMessage { Text = "gg" }.ToBytes(), b => ChatMessage.TryParse(b, out _)),
+        ("QuickCall", new QuickCallMessage().ToBytes(), b => QuickCallMessage.TryParse(b, out _)),
+        ("Pay", new PayMessage().ToBytes(), b => PayMessage.TryParse(b, out _)),
     };
     foreach (var (name, full, parse) in frames)
     {
@@ -3365,6 +3439,10 @@ Golden("HitBy.hex", synthHitBy.ToBytes(), hash: false);
 Golden("GateBlast.hex", synthGateBlast.ToBytes(), hash: false);
 Golden("MatchDecided.hex", synthMatchDecided.ToBytes(), hash: false);
 Golden("Kill.hex", synthKill.ToBytes(), hash: false);
+Golden("Alert.hex", synthAlert.ToBytes(), hash: false);
+Golden("CallRelay.hex", synthCall.ToBytes(), hash: false);
+Golden("Ballot.hex", synthBallot.ToBytes(), hash: false);
+Golden("Wallet.hex", synthWallet.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
 Golden(
@@ -3468,7 +3546,7 @@ static class Goldens
         ["Defs.sha"] = "106F0F48BE8CB562ED89F746F0CAE86B1E348219A737BA4717C6C533A8AA2F02",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
-        ["LobbyState.sha"] = "C876BAC5390996535F243109D81519F94E6943E904E4A2F3676B3F7F7DA7BE3E", // team rows (MsgLobbyState)
+        ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)
         ["MatchStats.sha"] = "99651A6C4F0E547BB0A4C5C12500343B6420A04ECEFCECB784C95C4D2A754CAF",
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
@@ -3480,11 +3558,15 @@ static class Goldens
         ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",
         ["Awareness.hex"] = "25887766554433221101003D2A000000000000002B000000000000002C00000000000000",
         ["PilotOrder.hex"] =
-            "26010700000000000000030000000000C84200007AC300007A44140061747461636B2074686520527573742062617365",
+            "26010700000000000000030000000000C84200007AC300007A44140061747461636B207468652052757374206261736501341204005A6FC3AB",
         ["HitBy.hex"] = "278877665544332211",
         ["GateBlast.hex"] = "280300900118FCA00F84030F",
-        ["MatchDecided.hex"] = "2988776655443322110101",
+        ["MatchDecided.hex"] = "298877665544332211010101",
         ["Kill.hex"] = "35443322110102FFFFFFFF0003",
+        ["Alert.hex"] = "360303000088776655443322111D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
+        ["CallRelay.hex"] = "3703014D00000004005A6FC3AB29000088776655443322110300",
+        ["Ballot.hex"] = "3834120104005A6FC3AB1E03020101",
+        ["Wallet.hex"] = "39D20400000101",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",
         ["ConstructorState.sha"] = "5C9343E66F44F0303D3F519D85F8A7D5A873EF0AB3B147798745503BED27AAA9",

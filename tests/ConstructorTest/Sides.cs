@@ -80,7 +80,11 @@ static class SidesTests
                 "a side with only an Outpost left is out, and the others play on",
                 $"phase {sim.Phase}, winner {sim.Winner}, out: {sim.IsOut(0)} {sim.IsOut(1)} {sim.IsOut(2)}"
             );
-            check(sim.Events.SidesOut.SequenceEqual([(byte)1]), "that is told once", string.Join(",", sim.Events.SidesOut));
+            check(
+                sim.Events.SidesOut.SequenceEqual([((byte)1, false)]),
+                "that is told once",
+                string.Join(",", sim.Events.SidesOut)
+            );
             sim.Step();
             check(
                 sim.Ships.All(s => s.Team != 1) && !Flying(sim, 11) && sim.ConstructorCount(1) == 0,
@@ -123,6 +127,38 @@ static class SidesTests
 
             sim.StartMatch();
             check(!sim.IsOut(1) && !sim.IsOut(2), "everybody is back in the next match", "a side is still out");
+        }
+
+        // ---- Giving up
+        {
+            var sim = Boot("Tricorne");
+            Add(sim, 1, Supremacy);
+            sim.EnqueueResign(1);
+            sim.Step();
+            check(
+                sim.Phase == Simulation.PhaseActive && sim.IsOut(1) && sim.Events.SidesOut.SequenceEqual([((byte)1, true)]),
+                "a side that resigns is out with its stations standing, and the others play on",
+                $"phase {sim.Phase}, out {sim.IsOut(1)}"
+            );
+            sim.ConquestPercent = 40;
+            Take(sim, 1, 0, Home(sim, 2));
+            check(
+                sim is { Phase: Simulation.PhaseEnded, Winner: 0 },
+                "what it left standing wins it nothing",
+                $"phase {sim.Phase}, winner {sim.Winner}"
+            );
+
+            sim.StartMatch();
+            sim.EnqueueResign(0);
+            sim.EnqueueResign(1);
+            sim.EnqueueResign(2);
+            sim.Step();
+            check(
+                sim is { Phase: Simulation.PhaseEnded, Winner: 2 }
+                    && sim.Events.MatchDecided is { Resigned: true, Destroyed: false },
+                "the last side that hasn't wins",
+                $"phase {sim.Phase}, winner {sim.Winner}"
+            );
         }
 
         // ---- The third side can win a fight it only watched

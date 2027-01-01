@@ -72,12 +72,19 @@ public sealed class StepEvents
     public readonly List<KillMessage> Kills = new();
 
     // The station whose fall, capture or completion ended the match this step.
-    public (ulong BaseId, bool Destroyed, bool Conquest)? MatchDecided;
+    public (ulong BaseId, bool Destroyed, bool Conquest, bool Resigned)? MatchDecided;
     public bool TeamStateChanged;
     public bool LoadoutsChanged;
 
+    // What a side is told wherever its pilots are (AlertWatch), and whether the chat says it too.
+    public readonly List<(byte Team, AlertMessage Alert, bool Chat)> Alerts = new();
+
+    // Pilots whose wallet changed, and the gifts that went through (To below 0 = to the side).
+    public readonly HashSet<int> WalletsChanged = new();
+    public readonly List<(int From, int To, int Amount)> Gifts = new();
+
     // Sides that lost their last major station this step: announced to everyone.
-    public readonly List<byte> SidesOut = new();
+    public readonly List<(byte Team, bool Resigned)> SidesOut = new();
 
     // Hangar crews: a captain advertised/retracted a crewable hull, a seat changed hands, a crew
     // launched or dissolved (Simulation.Crew.cs). Gates the per-team MsgCrew stream.
@@ -131,6 +138,9 @@ public sealed class StepEvents
         BasesChanged = false;
         MatchDecided = null;
         SidesOut.Clear();
+        Alerts.Clear();
+        WalletsChanged.Clear();
+        Gifts.Clear();
         Kills.Clear();
         TeamStateChanged = false;
         LoadoutsChanged = false;

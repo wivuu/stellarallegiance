@@ -30,6 +30,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AiCommanderTest/AiCommanderTest.csproj" />
     <Project Path="tests/AlephTest/AlephTest.csproj" />
+    <Project Path="tests/AlertTest/AlertTest.csproj" />
     <Project Path="tests/AmmoEnergyTest/AmmoEnergyTest.csproj" />
     <Project Path="tests/BeamTest/BeamTest.csproj" />
     <Project Path="tests/AutopilotTest/AutopilotTest.csproj" />
@@ -38,6 +39,7 @@
     <Project Path="tests/CarrierTest/CarrierTest.csproj" />
     <Project Path="tests/CollisionTest/CollisionTest.csproj" />
     <Project Path="tests/CommanderTest/CommanderTest.csproj" />
+    <Project Path="tests/CommsTest/CommsTest.csproj" />
     <Project Path="tests/ConstructorTest/ConstructorTest.csproj" />
     <Project Path="tests/ContentTest/ContentTest.csproj" />
     <Project Path="tests/CrewTest/CrewTest.csproj" />
@@ -58,6 +60,7 @@
     <Project Path="tests/MiningTest/MiningTest.csproj" />
     <Project Path="tests/MissileTest/MissileTest.csproj" />
     <Project Path="tests/OrdnanceTest/OrdnanceTest.csproj" />
+    <Project Path="tests/PayTest/PayTest.csproj" />
     <Project Path="tests/PublicLobbyTest/PublicLobbyTest.csproj" />
     <Project Path="tests/ReloadTest/ReloadTest.csproj" />
     <Project Path="tests/RescueTest/RescueTest.csproj" />

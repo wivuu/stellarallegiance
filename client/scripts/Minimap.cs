@@ -29,6 +29,7 @@ public partial class Minimap : Control
 
     private ConnectionManager _cm = null!;
     private WorldRenderer _world = null!;
+    private GameNetClient _net = null!;
 
     // Screen-space node centers from the last draw, so the F3 overview can hit-test
     // clicks against the sector nodes (see TryClickSector).
@@ -56,9 +57,10 @@ public partial class Minimap : Control
         return false;
     }
 
-    public void Init(ConnectionManager cm, WorldRenderer world)
+    public void Init(ConnectionManager cm, WorldRenderer world, GameNetClient net)
     {
         _cm = cm;
+        _net = net;
         _world = world;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // never eat clicks meant for the game/menu
@@ -157,6 +159,16 @@ public partial class Minimap : Control
             bool hover = hovered == s.SectorId;
             if (current)
                 DrawArc(p, HaloRadius, 0f, Mathf.Tau, 28, HaloColor, 1.5f, true); // current-sector ring
+            // News about this sector: a ring that swells twice a second and fades.
+            if (_net.Link.News(s.SectorId) is var (strength, good))
+            {
+                float beat = Mathf.PosMod(Time.GetTicksMsec() / 500f, 1f);
+                var color = new Color(
+                    good ? DesignTokens.Ok : DesignTokens.Warn,
+                    Mathf.Min(1f, strength * 2f) * (1f - beat)
+                );
+                DrawArc(p, NodeRadius + 2f + beat * 14f, 0f, Mathf.Tau, 32, color, 2.5f, true);
+            }
             if (hover)
                 DrawArc(p, HaloRadius + 2f, 0f, Mathf.Tau, 28, HoverColor, 1.5f, true); // hovered-sector ring
 

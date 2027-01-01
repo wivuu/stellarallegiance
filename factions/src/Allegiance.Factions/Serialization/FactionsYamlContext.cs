@@ -26,6 +26,7 @@ namespace Allegiance.Factions.Serialization;
 [YamlSerializable(typeof(Manifest))]
 [YamlSerializable(typeof(Core))]
 [YamlSerializable(typeof(Faction))]
+[YamlSerializable(typeof(FactionPay))]
 // ---- catalog ----
 [YamlSerializable(typeof(Tech))]
 [YamlSerializable(typeof(Hull))]

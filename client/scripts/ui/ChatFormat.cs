@@ -19,13 +19,16 @@ public static class ChatFormat
 
         bool sided = line.FromTeam < Wire.MaxTeams;
         string name = Colored(sided ? DesignTokens.FactionText(line.FromTeam) : DesignTokens.Text2, Escape(line.Name));
-        if (line.Scope == 2)
+        if (line.Scope == ChatScope.Order)
             return $"{stamp}  {Colored(DesignTokens.Warn, "Order")}  {name}  {Colored(DesignTokens.Warn, Escape(line.Text))}";
+        bool whisper = line.Scope == ChatScope.Whisper;
         string to =
-            line.Scope != 1 ? "All"
+            line.Scope == ChatScope.Wing ? "Wing"
+            : whisper ? (line.Sent ? "Whisper to" : "Whisper")
+            : line.Scope != ChatScope.Team ? "All"
             : sided ? "Team"
             : "No side";
-        return $"{stamp}  {Colored(DesignTokens.Text2, to)}  {name}  {Escape(line.Text)}";
+        return $"{stamp}  {Colored(whisper ? DesignTokens.TextHi : DesignTokens.Text2, to)}  {name}  {Escape(line.Text)}";
     }
 
     private static string Colored(Color color, string text) => $"[color=#{color.ToHtml(false)}]{text}[/color]";

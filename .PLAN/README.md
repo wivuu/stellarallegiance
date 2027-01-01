@@ -340,35 +340,6 @@ Slice 1 is shipped (see above). Open, in plan-§1.6 order:
   advertising and was scaled back to 1); Apple login; loadout persistence (needs a per-server content
   fingerprint — separate design).
 
-### Team comms
-
-In-game communication beyond free-text chat, which today is all or team only (`ChatMessage.Scope`,
-`shared/Net/Messages.cs:131`). Independent of the stages.
-
-- ☐ **[M] Quick-chat macros** — Allegiance's quick-chat: a hotkey opens a menu tree of canned calls
-  (cover me, need rescue, defend base, found enemy miner, base under attack …) that sends the line
-  plus its radio voice clip and can attach a target — the sender's current target, the enemy
-  damaging them most, or the sender themself — so a call doubles as a ping or a light order
-  (`Allegiance/src/WinTrek/console.cpp:1534`, `SendQuickChat`).
-  - A new client→server frame (macro id + attached target) relayed to the team or everyone; the
-    server checks the attached target against the sender's team fog, as `MsgOrder` does (no
-    wallhack).
-  - Shown as a chat line plus a short-lived HUD / F3 marker on the attached target; a `quick_chat`
-    action in `InputBindings.cs`.
-  - Voice second: the clips are catalogued (`audio-index.md` → *Player & comms voice-over (radio
-    callouts)*, 236 of them), but shipping them waits on #105's voice-line decision and the LICENSE
-    item under *Cross-cutting*. Text + marker first.
-- ☐ **[S] `@user` direct messages (whispers)** — `@name text` in the chat box reaches one pilot
-  (Allegiance's `CHAT_INDIVIDUAL`, `Allegiance/src/Igc/igc.h:2733`), with name completion from the
-  roster (`GameNetClient.LobbyPlayers`), a distinct whisper style, and `/r` to reply to the last
-  sender.
-  - Server: parse the `@` prefix beside the existing `/` intercept (`server/Net/ClientHub.cs:901`),
-    resolve the name against the roster (unknown or ambiguous → a system notice), then deliver to
-    the target and echo to the sender. `ChatRelayMessage.Scope` gains a direct value (today 0 all /
-    1 team / 2 commander directive, `shared/Net/Messages.cs:351`): one protocol bump.
-  - Decide whether whispers may cross teams, and whether NOAT pilots can whisper players.
-  - The same addressing later serves fireteam channels (deep backlog, *Fireteam support*).
-
 ### Engineering safety net
 
 **CI is deliberately minimal** (decided 2026-12-21). The three workflows are a tag-only release pipeline
@@ -474,8 +445,5 @@ Not stage-bound — done when convenient or when a stage needs them.
 - ☐ **[M] Spectator mode** — follow players with Tab (camera orbits target); pick sectors from the
   lobby.
 - ☐ **[L] Replay system** — tick log or time-travel query playback.
-- ☐ **[M] Fireteam support** — sub-teams of 2-6 players that can privately chat. Commanders can
-  assign players to fireteams and issue orders to specific fireteams.
-- ☐ **[M] Mutinies** — a player can stage a mutiny on a team; all other players (except the
-  commander) can vote to depose the commander. If the vote passes, the mutineer becomes the new
-  commander.
+- ☐ **[S] Orders to a whole wing** — wings exist (*Wings* in `GLOSSARY.md`), but the F3 order bar can't
+  pick one yet.

@@ -288,7 +288,7 @@ public partial class TargetMarkers : Control
     {
         // While the chat box is open, Tab switches chat channel — swallow it here so it
         // doesn't also cycle the target focus (and mark it held so releasing won't fire).
-        if (Chat.Capturing)
+        if (Chat.Capturing || QuickChat.Active)
         {
             _tabHeld = true;
             return;
@@ -431,27 +431,27 @@ public partial class TargetMarkers : Control
     // The keys that go straight to a kind of target. A key that finds nobody leaves the target alone.
     private void HandleTargetKeys(in HudSubject shooter, List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
     {
-        if (!InputGate.TargetInputFree)
+        if (!InputGate.TargetInputFree || !InputGate.DigitsFree)
             return;
         ulong current = _focused ?? 0;
-        if (Input.IsActionJustPressed(InputNames.TargetClear))
+        if (InputGate.JustPressed(InputNames.TargetClear))
             SetFocus(0);
-        else if (Input.IsActionJustPressed(InputNames.TargetOrder))
+        else if (InputGate.JustPressed(InputNames.TargetOrder))
             TargetMyOrder(enemies, bases);
-        else if (Input.IsActionJustPressed(InputNames.TargetAttacker))
+        else if (InputGate.JustPressed(InputNames.TargetAttacker))
         {
             GatherContacts(shooter, enemies, bases);
             var seen = _net.Awareness;
             Take(TargetPicker.Attacker(_contacts, seen.WorstAttacker, seen.NextAttacker, current));
         }
-        else if (Input.IsActionJustPressed(InputNames.TargetReticle))
+        else if (InputGate.JustPressed(InputNames.TargetReticle))
         {
             GatherContacts(shooter, enemies, bases);
             Take(TargetPicker.UnderReticle(_contacts));
         }
         else
             foreach (var (action, family) in FamilyKeys)
-                if (Input.IsActionJustPressed(action))
+                if (InputGate.JustPressed(action))
                 {
                     GatherContacts(shooter, enemies, bases);
                     var step =
@@ -565,11 +565,6 @@ public partial class TargetMarkers : Control
                 $"{(map ? "Map labels" : "Labels")}: {(next == UserPrefs.LabelMode.Default ? "normal" : next.ToString().ToLowerInvariant())}"
             );
         }
-        if (Input.IsActionJustPressed(InputNames.DropOrder))
-        {
-            HudAlerts.Say(_net.Order is null ? "You have no order" : "Order dropped");
-            _net.DropOrder();
-        }
     }
 
     // Whether the label mode leaves a ship its marker and name. Our target, our order's target and whoever is
@@ -584,14 +579,14 @@ public partial class TargetMarkers : Control
             _ => true,
         }
         || s.ShipId == _focused
-        || (_net.Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == s.ShipId)
+        || (_net.Link.Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == s.ShipId)
         || _net.SinceHitBy(s.ShipId) < HitMarkSec;
 
     // An order is over when its base has fallen, when we are where it sent us, or with the match. (One about a ship
     // ends with that ship: FrameApplier.)
     private void EndFinishedOrder()
     {
-        if (_net.Order is not { } order)
+        if (_net.Link.Order is not { } order)
             return;
         bool there = _world.Ships.LocalShip is not null && _world.LocalSector == order.Sector;
         bool done = order.TargetKind switch
@@ -603,7 +598,7 @@ public partial class TargetMarkers : Control
             _ => false,
         };
         if (done || _world.Phase != MatchPhase.Active)
-            _net.DropOrder();
+            _net.Link.EndOrder();
     }
 
     // Where our order's target is, as far as we know. A place in the order itself is the commander's word, but the
@@ -631,7 +626,7 @@ public partial class TargetMarkers : Control
     // Our order until it is done, withdrawn or dropped, and where that is.
     public (string Text, string Where)? OrderLine()
     {
-        if (_net.Order is not { Text.Length: > 0 } order || _world.Ships.LocalShip is not { } ship)
+        if (_net.Link.Order is not { Text.Length: > 0 } order || _world.Ships.LocalShip is not { } ship)
             return null;
         string where = "Out of sight";
         if (OrderPlace(order) is { } place)
@@ -649,9 +644,9 @@ public partial class TargetMarkers : Control
     // instead; a ship we can't see is nowhere we know of.
     private void TargetMyOrder(List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
     {
-        if (_net.Order is not { } order)
+        if (_net.Link.Order is not { } order)
         {
-            HudAlerts.Say("You have no order");
+            TargetLastCall(enemies, bases);
             return;
         }
         ulong id = order.TargetKind switch
@@ -671,6 +666,71 @@ public partial class TargetMarkers : Control
             SetWaypoint(place.Sector, place.Pos);
             HudAlerts.Say("Waypoint set to your order");
         }
+    }
+
+    // Without an order, what the last quick call pointed at.
+    private void TargetLastCall(List<RemoteShip> enemies, List<(ulong Id, Vector3 Pos)> bases)
+    {
+        if (_net.Link.Call is not var (call, _))
+        {
+            HudAlerts.Say("You have no order");
+            return;
+        }
+        ulong id = EncodedTarget(call);
+        if (InSight(id, enemies, bases))
+            SetFocus(id);
+        else if ((CallPlace(call) ?? (call.Sector, Vector3.Zero)) is var (sector, pos) && _world.LocalSector != sector)
+        {
+            SetFocus(0);
+            SetWaypoint(sector, pos);
+            HudAlerts.Say($"Waypoint set: {_world.SectorName(sector)}");
+        }
+        else
+            HudAlerts.Say("The call's target is out of sight", DesignTokens.Warn);
+    }
+
+    private static ulong EncodedTarget(in CallRelayMessage call) =>
+        call.TargetKind switch
+        {
+            PilotOrderMessage.KindBase => GameContent.BaseLockId(call.TargetId),
+            PilotOrderMessage.KindRock => GameContent.AsteroidFocusId(call.TargetId),
+            _ => call.TargetId,
+        };
+
+    // Where a call's target is now, as far as we see it. A ship may have left the sector it was called from.
+    private (uint Sector, Vector3 Pos)? CallPlace(in CallRelayMessage call)
+    {
+        ulong id = call.TargetId;
+        switch (call.TargetKind)
+        {
+            case PilotOrderMessage.KindBase:
+                return _world.Bases.Info(id) is { } b ? (call.Sector, b.Node.GlobalPosition) : null;
+            case PilotOrderMessage.KindRock:
+                return _world.Asteroids.Nodes.TryGetValue(id, out var rock) ? (call.Sector, rock.GlobalPosition) : null;
+            default:
+                if (_world.Ships.LocalShip is { } own && own.ShipId == id)
+                    return (_world.LocalSector, own.GlobalPosition);
+                if (_world.Ships.FriendlyShipById(id) is { } mate) // in any sector
+                    return (SectorView.SectorOf(mate), mate.GlobalPosition);
+                foreach (var e in _world.Ships.EnemyShips())
+                    if (e.ShipId == id)
+                        return (_world.ViewSector, e.GlobalPosition);
+                return null;
+        }
+    }
+
+    // The target of a teammate's call, for a few seconds: a ring that closes in on it, with who called.
+    private void DrawCall(Vector2 view)
+    {
+        if (
+            _net.Link.Call is not var (call, age)
+            || age > TeamLink.CallMarkSec
+            || CallPlace(call) is not var (sector, at)
+            || sector != _world.ViewSector
+        )
+            return;
+        float fade = Mathf.Min(1f, (float)(TeamLink.CallMarkSec - age));
+        _mk.CallMarker(Cam, view, at, call.Name, (float)age, new Color(DesignTokens.Warn, fade));
     }
 
     // Index of a ShipId within the aim-distance-sorted _visible list, or -1.
@@ -809,6 +869,7 @@ public partial class TargetMarkers : Control
         var (focusedFriendly, focusedShip) = DrawShipsPass(view);
 
         DrawFocusTagsPass(view, focusedShip, focusedFriendly, rangeFrom);
+        DrawCall(view);
 
         // The firing-line reticule (aim reticle + lead crosshair) is meaningless in the F3 orbit view or while
         // looking away from the nose, and impossible with nothing to shoot with — skip it there and pre-launch.
@@ -852,7 +913,7 @@ public partial class TargetMarkers : Control
     // The focused base is skipped here — it's drawn bright/bracketed below instead.
     private void DrawBasesPass(Vector2 view, Vector3? focusedBasePos)
     {
-        ulong orderBase = _net.Order is { TargetKind: PilotOrderMessage.KindBase } order ? order.TargetId : 0;
+        ulong orderBase = _net.Link.Order is { TargetKind: PilotOrderMessage.KindBase } order ? order.TargetId : 0;
         bool none = Labels == UserPrefs.LabelMode.None;
         foreach (var (pos, team, dead, id) in _world.Bases.Visible())
             if (none && id != orderBase)

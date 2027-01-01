@@ -105,9 +105,27 @@ public partial class WeaponsPanel : Control
             // Each kind comes in several lines sharing one bay, so the loadout row names the one aboard. The class's
             // default hold or live ammo stands in until that row lands.
             (uint probe, uint mine, uint chaff) = _world.Ships.BaysOf(pilot.ShipId);
-            AddDispenser("C", WeaponKind.Chaff, chaff, _net.LocalChaffAmmo, _net.LocalChaffLoadTick);
-            AddDispenser("B", WeaponKind.Mine, mine, _net.LocalMineAmmo, _net.LocalMineLoadTick);
-            AddDispenser("G", WeaponKind.Probe, probe, _net.LocalProbeAmmo, _net.LocalProbeLoadTick);
+            AddDispenser(
+                InputBindings.KeyOf("drop_chaff"),
+                WeaponKind.Chaff,
+                chaff,
+                _net.LocalChaffAmmo,
+                _net.LocalChaffLoadTick
+            );
+            AddDispenser(
+                InputBindings.KeyOf("drop_mine"),
+                WeaponKind.Mine,
+                mine,
+                _net.LocalMineAmmo,
+                _net.LocalMineLoadTick
+            );
+            AddDispenser(
+                InputBindings.KeyOf("drop_probe"),
+                WeaponKind.Probe,
+                probe,
+                _net.LocalProbeAmmo,
+                _net.LocalProbeLoadTick
+            );
             AddHold(pilot);
         }
 

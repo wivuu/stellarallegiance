@@ -230,6 +230,19 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
         "no rejection notice reached the issuer"
     );
     Check(sim.Events.OrderDirectives.Count == 0, "no team directive for a rejected order", "rejected order still announced");
+
+    // No other verb, and no station the side hasn't found, tells more.
+    ulong station = sim.World.Bases.First(b => b.Team == 1).Id;
+    foreach (var (kind, target) in new[] { ((byte)0, enemy.ShipId), ((byte)1, station) })
+    {
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, pig.ShipId, kind, target, sector: 0, pos: default, OrderVerb.GoTo);
+        StepQuiet(sim, pig.ShipId);
+        Check(
+            sim.PigOrdersView().Count == 0 && sim.Events.OrderDirectives.Count == 0 && sim.Events.OrderNotices.Count == 1,
+            $"nor does an order to go to an unseen {(kind == 0 ? "ship" : "station")}",
+            $"{sim.PigOrdersView().Count} orders, {sim.Events.OrderDirectives.Count} told"
+        );
+    }
 }
 
 // ---- 4 + 5 + 6. Goto-idle: arrive + hold, defend the point, explicit clear -----------------------
@@ -751,6 +764,103 @@ float Dist(Vec3 a, Vec3 b) => (a - b).Length();
             "patrol never landed on an He3 rock in the ordered sector"
         );
     }
+}
+
+// ---- 15. The verbs: defend a ship or a base, pick up a pod, and what a drone can't do -----------
+{
+    var sim = BootSim(seed: 22, pigs: true);
+    var ward = SpawnPlayer(sim, 1, team: 0, cls: FlightModel.ClassScout);
+    var enemy = SpawnPlayer(sim, 2, team: 1, cls: FlightModel.ClassScout);
+    var pig = WaitForPig(sim);
+    uint sector = pig.SectorId;
+    void Give(byte kind, ulong target, OrderVerb verb) =>
+        sim.EnqueueCommandOrder(1, "Cmdr", 0, pig.ShipId, kind, target, sector: 0, pos: default, verb);
+
+    // Defend is what a right-click on a friendly ship means. It follows one that flies on.
+    PlaceAt(pig, sector, new Vec3(0f, 500f, -700f));
+    ParkOutOfRadar(sim, enemy, sector, new Vec3(0f, 500f, 0f));
+    Give(0, ward.ShipId, OrderVerb.Auto);
+    float apart = 0f;
+    for (int i = 0; i < 900; i++)
+    {
+        PlaceAt(ward, sector, new Vec3(MathF.Min(i, 600), 500f, 0f));
+        StepQuiet(sim, pig.ShipId);
+        apart = Dist(pig.State.Pos, ward.State.Pos);
+    }
+    Check(
+        apart < ArriveSlack + 100f && sim.Events.OrderDirectives.Count == 0 && sim.PigOrdersView().Count == 1,
+        $"a drone told to defend a ship stays with it ({apart:F0} away)",
+        $"{apart:F0} away, {sim.PigOrdersView().Count} orders"
+    );
+    float toEnemy = float.MaxValue;
+    for (int i = 0; i < 250; i++)
+    {
+        PlaceAt(ward, sector, new Vec3(600f, 500f, 0f));
+        PlaceAt(enemy, sector, new Vec3(600f, 500f, 450f));
+        enemy.Health = ward.Health = 1000f;
+        sim.EnqueueInput(2, 0, new ShipInputState { Firing = true });
+        StepQuiet(sim, pig.ShipId);
+        toEnemy = MathF.Min(toEnemy, Dist(pig.State.Pos, enemy.State.Pos));
+    }
+    Check(
+        toEnemy <= FireRange,
+        $"and goes for whoever shoots near it ({toEnemy:F0} away)",
+        $"never got closer than {toEnemy:F0}"
+    );
+    sim.EnqueueInput(2, 0, default);
+
+    // A base.
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    ParkOutOfRadar(sim, enemy, sector, home.Pos);
+    Give(1, home.Id, OrderVerb.Auto);
+    StepQuiet(sim, pig.ShipId);
+    Check(
+        sim.Events.OrderDirectives.Any(d => d.Text.Contains("defend the")) && sim.PigOrdersView()[0].TargetBaseId == home.Id,
+        "a friendly base is defended too",
+        "no such order"
+    );
+
+    // What no drone can do is refused with the reason, and the order it had stands.
+    foreach (
+        var (kind, target, verb, why) in new[]
+        {
+            ((byte)1, home.Id, OrderVerb.Repair, "nanite"),
+            ((byte)0, ward.ShipId, OrderVerb.Repair, "nanite"),
+            ((byte)1, sim.World.Bases.First(b => b.Team == 1).Id, OrderVerb.Capture, "transport"),
+        }
+    )
+    {
+        Give(kind, target, verb);
+        StepQuiet(sim, pig.ShipId);
+        Check(
+            sim.Events.OrderNotices.Any(n => n.ClientId == 1 && n.Text.Contains(why)) && sim.PigOrdersView().Count == 1,
+            $"{verb} is refused, and says why",
+            $"{verb}: {string.Join(" | ", sim.Events.OrderNotices.Select(n => n.Text))}"
+        );
+    }
+
+    // A pod: fetched, and then the order is done.
+    ward.Health = 0f;
+    StepQuiet(sim, pig.ShipId);
+    var pod = sim.Ships.First(s => s.IsPod && s.OwnerClientId == 1);
+    PlaceAt(pig, sector, new Vec3(0f, 500f, -700f));
+    PlaceAt(pod, sector, new Vec3(0f, 500f, 300f));
+    pod.Health = 1000f;
+    Give(0, pod.ShipId, OrderVerb.PickUp);
+    StepQuiet(sim, pig.ShipId);
+    Check(sim.Events.OrderDirectives.Any(d => d.Text.Contains("pick up")), "a drone can be sent for a pod", "no such order");
+    bool fetched = false;
+    for (int i = 0; i < 1500 && !fetched; i++)
+    {
+        StepQuiet(sim, pig.ShipId);
+        fetched = !sim.Ships.Any(s => s.ShipId == pod.ShipId);
+    }
+    StepQuiet(sim, pig.ShipId, 8);
+    Check(
+        fetched && sim.PigOrdersView().Count == 0,
+        "it brings the pod in, and is free again",
+        $"fetched {fetched}, {sim.PigOrdersView().Count} orders"
+    );
 }
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILURE(S)");

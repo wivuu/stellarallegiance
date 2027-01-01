@@ -1,0 +1,38 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Content bundle version string (freeform, e.g. a date-stamped tag)."
+    },
+    "catalog": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "Shared-catalog files (tech, hulls, parts, stations, developments, drones, expendables)."
+    },
+    "factions": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "One file per faction."
+    }
+  },
+  "description": "Ties a data set together from several YAML files. Analogous to the original cores.txt: a version plus the list of shared-catalog files and per-faction files that compose one Core. Paths are resolved relative to the manifest file\u0027s directory.",
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

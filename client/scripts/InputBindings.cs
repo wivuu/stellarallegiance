@@ -6,10 +6,9 @@ using Godot;
 // Godot's InputMap (Input.GetAxis / Input.IsActionPressed / InputEvent.IsActionPressed) instead
 // of hardcoded Key.X polls, so players can remap them (and use a gamepad) from Settings → Controls.
 //
-// Defaults are single-sourced HERE, built from the Key/JoyButton/JoyAxis enums and registered into
-// the InputMap at runtime — no fragile project.godot literals. Overrides persist in UserPrefs'
-// [bindings] section as compact event strings and are re-applied on top of the defaults at boot
-// (Apply). Bindings are purely a local input concern (no wire/sim/server involvement), so the
+// Defaults come from the chosen layout (KeyLayouts) and are registered into the InputMap at runtime — no
+// fragile project.godot literals. The player's changes persist in UserPrefs, apart for each layout, as compact
+// event strings and are re-applied on top of it at boot (Apply). Bindings are purely a local input concern (no wire/sim/server involvement), so the
 // headless AutoInput() path, determinism, and the dotnet suites are untouched.
 public static class InputBindings
 {
@@ -17,8 +16,10 @@ public static class InputBindings
     {
         Flight,
         Combat,
+        Inventory,
         Targeting,
         View,
+        Team,
         Screens,
     }
 
@@ -61,15 +62,28 @@ public static class InputBindings
         new("toggle_shield", "Carrier shield", Category.Combat, "Shield"),
         new("engage_autopilot", "Autopilot", Category.Combat, "Autopilot"),
         new("ripcord", "Ripcord, or cancel it", Category.Combat, "Ripcord"),
-        // InventoryPanel does these on keys of its own while it is open; keys set here work without it.
-        new("reload", "Reload from the hold", Category.Combat, "Reload"),
-        new("hold_next", "Next item in the hold", Category.Combat, "Next item"),
-        new("hold_drop", "Drop the picked item", Category.Combat, "Drop item"),
-        new("gun_1", "Gun 1 on or off", Category.Combat, "Gun 1"),
-        new("gun_2", "Gun 2 on or off", Category.Combat, "Gun 2"),
-        new("gun_3", "Gun 3 on or off", Category.Combat, "Gun 3"),
-        new("gun_4", "Gun 4 on or off", Category.Combat, "Gun 4"),
-        new("guns_all", "All guns on", Category.Combat, "All guns"),
+        // InventoryPanel. They work with it closed too.
+        new("reload", "Reload from the hold", Category.Inventory, "Reload"),
+        new("hold_next", "Next item in the hold", Category.Inventory, "Next item"),
+        new("hold_drop", "Drop the picked item", Category.Inventory, "Drop item"),
+        new("gun_1", "Gun 1 on or off", Category.Inventory, "Gun 1"),
+        new("gun_2", "Gun 2 on or off", Category.Inventory, "Gun 2"),
+        new("gun_3", "Gun 3 on or off", Category.Inventory, "Gun 3"),
+        new("gun_4", "Gun 4 on or off", Category.Inventory, "Gun 4"),
+        new("guns_all", "All guns on", Category.Inventory, "All guns"),
+        new("swap_gun_1", "Swap gun 1", Category.Inventory, "Swap gun 1"),
+        new("swap_gun_2", "Swap gun 2", Category.Inventory, "Swap gun 2"),
+        new("swap_gun_3", "Swap gun 3", Category.Inventory, "Swap gun 3"),
+        new("swap_gun_4", "Swap gun 4", Category.Inventory, "Swap gun 4"),
+        new("swap_missile", "Swap missiles", Category.Inventory, "Swap missiles"),
+        new("swap_chaff", "Swap chaff", Category.Inventory, "Swap chaff"),
+        new("swap_shield", "Swap shield", Category.Inventory, "Swap shield"),
+        new("swap_cloak", "Swap cloak", Category.Inventory, "Swap cloak"),
+        new("swap_booster", "Swap booster", Category.Inventory, "Swap booster"),
+        new("swap_mine", "Swap mines", Category.Inventory, "Swap mines"),
+        new("swap_probe", "Swap probes", Category.Inventory, "Swap probes"),
+        new("load_ammo", "Load an ammo pack", Category.Inventory, "Load ammo"),
+        new("load_fuel", "Load a fuel pod", Category.Inventory, "Load fuel"),
         // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
         new("cycle_target", "Next target", Category.Targeting, "Next"),
         new("target_nearest", "Nearest instead (hold)", Category.Targeting, "Nearest"),
@@ -89,11 +103,11 @@ public static class InputBindings
         new("target_friendly_base", "Friendly base", Category.Targeting, "Our base"),
         new("target_attacker", "Who is hurting me most", Category.Targeting, "Attacker"),
         new("target_reticle", "Under my crosshair", Category.Targeting, "Aimed at"),
-        new("target_order", "Target of my order", Category.Targeting, "Ordered"),
+        new("target_order", "Target of my order, or of the last call", Category.Targeting, "Ordered"),
         new("target_clear", "Clear target", Category.Targeting, "Clear"),
-        new("drop_order", "Drop my order", Category.Targeting, "Drop order"),
         new("cycle_labels", "Labels: all, normal, target, none", Category.Targeting, "Labels"),
         new("toggle_view", "Cockpit or outside", Category.View, "View"),
+        new("toggle_mouse", "Mouse steers, or is free", Category.View, "Mouse"),
         new("look_left", "Look left (hold)", Category.View, "Look left"),
         new("look_right", "Look right (hold)", Category.View, "Look right"),
         new("look_back", "Look back (hold)", Category.View, "Look back"),
@@ -104,6 +118,13 @@ public static class InputBindings
         new("view_track", "Tracking camera", Category.View, "Tracking"),
         new("scope_zoom_in", "Scope, zoom in", Category.View, "Zoom in"),
         new("scope_zoom_out", "Scope, zoom out", Category.View, "Zoom out"),
+        new("quick_chat", "Quick chat menu", Category.Team, "Quick chat"),
+        new("chat_up", "Older chat", Category.Team, "Older chat"),
+        new("chat_down", "Newer chat", Category.Team, "Newer chat"),
+        new("accept_order", "Accept an order", Category.Team, "Accept"),
+        new("drop_order", "Decline an order, or drop it", Category.Team, "Decline"),
+        new("vote_yes", "Vote yes", Category.Team, "Vote yes"),
+        new("vote_no", "Vote no", Category.Team, "Vote no"),
         new("screen_keys", "Key card", Category.Screens, "Keys"),
         new("screen_map", "Map", Category.Screens, "Map"),
         new("screen_hangar", "Hangar", Category.Screens, "Hangar"),
@@ -113,41 +134,89 @@ public static class InputBindings
         new("screen_inventory", "Inventory in flight", Category.Screens, "Inventory"),
     };
 
-    // What can't be changed: the keys of the menus, and the mouse in flight.
+    // What can't be changed: the keys of the menus. (Nor can the left mouse button in flight, which fires.)
     public static readonly (Key Key, string Display, string Short)[] Fixed =
     [
         (Key.Escape, "Free the mouse, then the menu", "Menu"),
         (Key.Enter, "Talk", "Talk"),
     ];
 
-    // ---- Lent keys -----------------------------------------------------------
+    // ---- Keys that don't count right now --------------------------------------
 
-    // The actions that gave up a key for now, with everything they are bound to.
-    private static readonly Dictionary<string, List<InputEvent>> _lent = new();
+    private const KeyModifierMask Modifiers = KeyModifierMask.MaskCtrl | KeyModifierMask.MaskShift | KeyModifierMask.MaskAlt;
+
+    // Everything each action is bound to. Of it the InputMap gets what counts at the moment: nothing on a lent key, and
+    // no R while Ctrl is down and Ctrl+R does something else (Godot would do both).
+    private static readonly Dictionary<string, List<InputEvent>> Bound = [];
+    private static readonly HashSet<(Key Key, KeyModifierMask With)> Chords = [];
+    private static IReadOnlySet<Key> _lent = new HashSet<Key>();
+    private static KeyModifierMask _held;
 
     // Take these keys away from whatever they do, until TakeBack. The bindings shown and saved don't change.
     public static void Lend(IReadOnlySet<Key> keys)
     {
         EnsureInit();
-        TakeBack();
-        foreach (Action a in All)
+        _lent = keys;
+        Refresh();
+    }
+
+    public static void TakeBack() => Lend(new HashSet<Key>());
+
+    // Which of Ctrl, Shift and Alt are down now (ModifierKeys).
+    public static void Hold(KeyModifierMask held)
+    {
+        if (held == _held)
+            return;
+        _held = held;
+        Refresh();
+    }
+
+    private static void Refresh()
+    {
+        Chords.Clear();
+        foreach (var events in Bound.Values)
+        foreach (var e in events)
+            if (e is InputEventKey key && With(key) != 0)
+                Chords.Add((key.PhysicalKeycode, With(key)));
+        foreach (var (action, events) in Bound)
         {
-            var events = CurrentEvents(a.Id);
-            var left = events.FindAll(e => e is not InputEventKey k || !keys.Contains(k.PhysicalKeycode));
-            if (left.Count == events.Count)
-                continue;
-            if (Input.IsActionPressed(a.Id))
-                Input.ActionRelease(a.Id); // its key going up won't be seen
-            RegisterEvents(a.Id, left);
-            _lent[a.Id] = events;
+            var now = events.FindAll(Counts);
+            var then = InputMap.ActionGetEvents(action);
+            if (now.Count == then.Count && now.TrueForAll(then.Contains))
+                continue; // untouched, or a key held down for it would be let go
+            if (Input.IsActionPressed(action))
+                Input.ActionRelease(action); // its key going up won't be seen
+            InputMap.ActionEraseEvents(action);
+            foreach (InputEvent e in now)
+                InputMap.ActionAddEvent(action, e);
+        }
+
+        static bool Counts(InputEvent e)
+        {
+            if (e is not InputEventKey key)
+                return true;
+            if (_lent.Contains(key.PhysicalKeycode))
+                return false;
+            var own = With(key);
+            foreach (var (other, with) in Chords)
+                if (other == key.PhysicalKeycode && with != own && (with & own) == own && (with & _held) == with)
+                    return false;
+            return true;
         }
     }
 
-    public static void TakeBack()
-    {
-        foreach (var (action, events) in new Dictionary<string, List<InputEvent>>(_lent))
-            RegisterEvents(action, events);
-    }
+    private static KeyModifierMask With(InputEventKey key) => key.GetModifiersMask() & Modifiers;
+
+    public static InputEventKey KeyWith(KeyModifierMask with, Key key) =>
+        new()
+        {
+            PhysicalKeycode = key,
+            CtrlPressed = (with & KeyModifierMask.MaskCtrl) != 0,
+            ShiftPressed = (with & KeyModifierMask.MaskShift) != 0,
+            AltPressed = (with & KeyModifierMask.MaskAlt) != 0,
+        };
+
+    public static bool IsChord(InputEvent e) => e is InputEventKey key && With(key) != 0;
 
     private static Dictionary<string, List<InputEvent>>? _defaults;
     private static bool _initialized;
@@ -157,30 +226,50 @@ public static class InputBindings
     // Register the actions + apply persisted overrides. Called at boot (SfxManager._Ready) before
     // any frame reads input; also self-heals via EnsureInit so the settings dialog works in the
     // --ui-showcase boot where SfxManager isn't in the scene.
-    public static void Apply() => EnsureInit();
+    public static void Apply(Node parent)
+    {
+        EnsureInit();
+        parent.AddChild(new ModifierKeys { Name = "ModifierKeys" });
+    }
 
     private static void EnsureInit()
     {
         if (_initialized)
             return;
-        _defaults = BuildDefaults();
+        _initialized = true;
+        UserPrefs.SettleKeyLayout();
+        Load();
+    }
+
+    // Registers the chosen layout with the player's changes to it.
+    private static void Load()
+    {
+        var layout = UserPrefs.KeyLayout;
+        _defaults = KeyLayouts.Build(layout);
         // A key the player bound themselves is theirs: a default (one of a later version, say) gives way to it.
         var taken = new HashSet<string>();
         foreach (Action a in All)
-            if (UserPrefs.HasBinding(a.Id))
-                taken.UnionWith(UserPrefs.GetBinding(a.Id));
+            if (UserPrefs.Binding(layout, a.Id) is { } own)
+                taken.UnionWith(own);
         foreach (Action a in All)
-            RegisterEvents(a.Id, LoadOrDefault(a.Id));
-        _initialized = true;
+            SetEvents(a.Id, LoadOrDefault(a.Id));
+        Refresh();
 
         List<InputEvent> LoadOrDefault(string action)
         {
-            if (UserPrefs.HasBinding(action))
-                return DecodeEvents(UserPrefs.GetBinding(action));
+            if (UserPrefs.Binding(layout, action) is { } own)
+                return DecodeEvents(own);
             var events = CloneDefaults(action);
             events.RemoveAll(e => Encode(e) is { } key && taken.Contains(key));
             return events;
         }
+    }
+
+    public static void UseLayout(KeyLayout layout)
+    {
+        EnsureInit();
+        UserPrefs.SetKeyLayout(layout);
+        Load();
     }
 
     // ---- Query / describe ----------------------------------------------------
@@ -189,13 +278,7 @@ public static class InputBindings
     public static List<InputEvent> CurrentEvents(string action)
     {
         EnsureInit();
-        if (_lent.TryGetValue(action, out var lent))
-            return [.. lent];
-        var list = new List<InputEvent>();
-        if (InputMap.HasAction(action))
-            foreach (InputEvent e in InputMap.ActionGetEvents(action))
-                list.Add(e);
-        return list;
+        return Bound.TryGetValue(action, out var events) ? [.. events] : [];
     }
 
     // Short human label for the UI, e.g. "W", "Space", "Left mouse", "Pad A".
@@ -216,7 +299,15 @@ public static class InputBindings
     }
 
     // The one to show on a button; "" when the action has no key.
-    public static string KeyOf(string action) => Labels(action) is [var first, ..] ? first : "";
+    public static string KeyOf(string action)
+    {
+        EnsureInit();
+        if (!KeyNames.TryGetValue(action, out string? name))
+            KeyNames[action] = name = Labels(action) is [var first, ..] ? first : "";
+        return name;
+    }
+
+    private static readonly Dictionary<string, string> KeyNames = []; // the HUD asks with every redraw
 
     // ---- Rebind / reset ------------------------------------------------------
 
@@ -237,7 +328,7 @@ public static class InputBindings
             var evs = CurrentEvents(a.Id);
             if (evs.RemoveAll(e => Encode(e) == enc) > 0)
             {
-                RegisterEvents(a.Id, evs);
+                SetEvents(a.Id, evs);
                 Persist(a.Id, evs);
                 conflict = a.Id;
             }
@@ -246,22 +337,19 @@ public static class InputBindings
         var cur = CurrentEvents(action);
         cur.RemoveAll(e => DeviceClass(e) == cls);
         cur.Add(ev);
-        RegisterEvents(action, cur);
+        SetEvents(action, cur);
+        Refresh();
         Persist(action, cur);
         return conflict;
     }
 
-    public static void ResetToDefault(string action)
-    {
-        EnsureInit();
-        RegisterEvents(action, CloneDefaults(action));
-        UserPrefs.ClearBinding(action);
-    }
-
+    // The keys of the chosen layout as it comes, without the player's changes to it.
     public static void ResetAll()
     {
+        EnsureInit();
         foreach (Action a in All)
-            ResetToDefault(a.Id);
+            UserPrefs.SetBinding(UserPrefs.KeyLayout, a.Id, null);
+        Load();
     }
 
     // The gamepad dead zone setting changed: every action carries its own copy.
@@ -272,79 +360,28 @@ public static class InputBindings
             InputMap.ActionSetDeadzone(a.Id, UserPrefs.PadDeadzone);
     }
 
-    // Allegiance's keyboard and mouse layout; gamepad bindings go back to the defaults. Its Shift and Ctrl on a
-    // target key are our two held keys. Its other chords and the keys our menus own have no counterpart here, so
-    // ripcord is plain R, the probe sits on N and our own target cycle on Y. The primary trigger has no key: the
-    // left button always fires in flight.
-    public static void ApplyAllegianceKeys()
-    {
-        EnsureInit();
-        var keys = new Dictionary<string, InputEvent[]>
-        {
-            ["thrust_forward"] = [K(Key.Tab)],
-            ["throttle_up"] = [K(Key.Equal), Wheel(MouseButton.WheelUp)],
-            ["throttle_down"] = [K(Key.Minus), Wheel(MouseButton.WheelDown)],
-            ["strafe_up"] = [K(Key.W)],
-            ["strafe_down"] = [K(Key.X)],
-            ["fire_primary"] = [],
-            ["fire_secondary"] = [],
-            ["afterburner"] = [K(Key.Space)],
-            ["drop_chaff"] = [K(Key.Z)],
-            ["drop_mine"] = [K(Key.C)],
-            ["drop_probe"] = [K(Key.N)],
-            ["toggle_cloak"] = [K(Key.G)],
-            ["toggle_shield"] = [K(Key.Bracketleft)],
-            ["cycle_target"] = [K(Key.Y)],
-            ["target_nearest"] = [K(Key.Shift)],
-            ["target_previous"] = [K(Key.Ctrl)],
-            ["target_enemy"] = [K(Key.F)],
-            ["target_friendly"] = [K(Key.T)],
-            ["target_friendly_base"] = [K(Key.B)],
-            ["target_friendly_bomber"] = [K(Key.K)],
-            ["engage_autopilot"] = [K(Key.P)],
-            ["scope_zoom_in"] = [K(Key.KpAdd), K(Key.Apostrophe)],
-            ["scope_zoom_out"] = [K(Key.KpSubtract), K(Key.Semicolon)],
-            ["throttle_third"] = [],
-            ["throttle_two_thirds"] = [],
-        };
-        foreach (Action a in All)
-        {
-            var events = CloneDefaults(a.Id);
-            if (keys.TryGetValue(a.Id, out var own))
-            {
-                events.RemoveAll(e => DeviceClass(e) == "kbm");
-                events.InsertRange(0, own);
-            }
-            RegisterEvents(a.Id, events);
-            Persist(a.Id, events);
-        }
-
-        static InputEvent K(Key k) => new InputEventKey { PhysicalKeycode = k };
-        static InputEvent Wheel(MouseButton b) => new InputEventMouseButton { ButtonIndex = b };
-    }
-
     // ---- Snapshot / revert (for the settings dialog CANCEL) ------------------
 
-    public static Dictionary<string, string[]> SnapshotOverrides()
+    // The layout, and the changes to each of them.
+    public sealed record Saved(KeyLayout Layout, Dictionary<(KeyLayout Layout, string Action), string[]> Changes);
+
+    public static Saved Snapshot()
     {
         EnsureInit();
-        var d = new Dictionary<string, string[]>();
+        var changes = new Dictionary<(KeyLayout, string), string[]>();
+        foreach (var layout in Enum.GetValues<KeyLayout>())
         foreach (Action a in All)
-            d[a.Id] = EncodeEvents(CurrentEvents(a.Id));
-        return d;
+            if (UserPrefs.Binding(layout, a.Id) is { } own)
+                changes[(layout, a.Id)] = own;
+        return new Saved(UserPrefs.KeyLayout, changes);
     }
 
-    public static void RestoreOverrides(Dictionary<string, string[]> snapshot)
+    public static void Restore(Saved saved)
     {
-        EnsureInit();
+        foreach (var layout in Enum.GetValues<KeyLayout>())
         foreach (Action a in All)
-        {
-            if (!snapshot.TryGetValue(a.Id, out string[]? enc))
-                continue;
-            var evs = DecodeEvents(enc);
-            RegisterEvents(a.Id, evs);
-            Persist(a.Id, evs);
-        }
+            UserPrefs.SetBinding(layout, a.Id, saved.Changes.GetValueOrDefault((layout, a.Id)));
+        UseLayout(saved.Layout);
     }
 
     // Turn a raw captured event into the canonical event to bind, or null if it isn't a valid
@@ -354,9 +391,11 @@ public static class InputBindings
     {
         switch (e)
         {
-            case InputEventKey { Pressed: true, Echo: false } k:
+            case InputEventKey { Echo: false } k:
                 Key pk = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-                return pk == Key.None ? null : new InputEventKey { PhysicalKeycode = pk };
+                // Ctrl, Shift and Alt may be the start of a combination: alone they count when they go up.
+                bool modifier = pk is Key.Ctrl or Key.Shift or Key.Alt;
+                return pk == Key.None || k.Pressed == modifier ? null : KeyWith(modifier ? 0 : With(k), pk);
             case InputEventMouseButton { Pressed: true } m
                 when m.ButtonIndex
                     is not (MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight):
@@ -372,26 +411,20 @@ public static class InputBindings
 
     // ---- Internals -----------------------------------------------------------
 
-    private static void RegisterEvents(string action, List<InputEvent> events)
+    private static void SetEvents(string action, List<InputEvent> events)
     {
-        _lent.Remove(action);
+        KeyNames.Remove(action);
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action, UserPrefs.PadDeadzone); // keys and buttons ignore it
-        InputMap.ActionEraseEvents(action);
-        foreach (InputEvent e in events)
-            InputMap.ActionAddEvent(action, e);
+        Bound[action] = events;
     }
 
-    // Persist an action's events, but drop the row entirely when it matches the default so
-    // RESTORE DEFAULTS (and rebinding back to default) leaves a clean settings.cfg.
+    // Persist an action's events as a change to the chosen layout, or drop the row when they are the layout's own.
     private static void Persist(string action, List<InputEvent> events)
     {
         string[] enc = EncodeEvents(events);
         string[] def = EncodeEvents(CloneDefaults(action));
-        if (SequenceEqual(enc, def))
-            UserPrefs.ClearBinding(action);
-        else
-            UserPrefs.SetBinding(action, enc);
+        UserPrefs.SetBinding(UserPrefs.KeyLayout, action, SequenceEqual(enc, def) ? null : enc);
     }
 
     private static List<InputEvent> CloneDefaults(string action)
@@ -443,6 +476,7 @@ public static class InputBindings
     private static string? Encode(InputEvent e) =>
         e switch
         {
+            InputEventKey k when With(k) != 0 => $"k:{(int)k.PhysicalKeycode}:{(long)With(k)}",
             InputEventKey k => $"k:{(int)(k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode)}",
             InputEventMouseButton m => $"m:{(int)m.ButtonIndex}",
             InputEventJoypadButton jb => $"jb:{(int)jb.ButtonIndex}",
@@ -456,7 +490,7 @@ public static class InputBindings
         switch (p[0])
         {
             case "k":
-                return new InputEventKey { PhysicalKeycode = (Key)int.Parse(p[1]) };
+                return KeyWith(p.Length > 2 ? (KeyModifierMask)long.Parse(p[2]) : 0, (Key)int.Parse(p[1]));
             case "m":
                 return new InputEventMouseButton { ButtonIndex = (MouseButton)int.Parse(p[1]) };
             case "jb":
@@ -487,9 +521,23 @@ public static class InputBindings
                     Key.Period => ".",
                     Key.Slash => "/",
                     Key.Quoteleft => "`",
+                    Key.Pageup => "Page Up",
+                    Key.Pagedown => "Page Down",
                     _ => OS.GetKeycodeString(pk),
                 };
-                return string.IsNullOrEmpty(s) ? null : s;
+                if (string.IsNullOrEmpty(s))
+                    return null;
+                foreach (
+                    var (mask, key) in new[]
+                    {
+                        (KeyModifierMask.MaskAlt, Key.Alt),
+                        (KeyModifierMask.MaskShift, Key.Shift),
+                        (KeyModifierMask.MaskCtrl, Key.Ctrl),
+                    }
+                )
+                    if ((With(k) & mask) != 0)
+                        s = $"{OS.GetKeycodeString(key)}+{s}";
+                return s;
             case InputEventMouseButton m:
                 return m.ButtonIndex switch
                 {
@@ -530,135 +578,4 @@ public static class InputBindings
             "DpadRight" => "D-pad right",
             _ => $"Pad {name}",
         };
-
-    // ---- Default bindings (single source of truth) ---------------------------
-
-    private static Dictionary<string, List<InputEvent>> BuildDefaults()
-    {
-        var d = new Dictionary<string, List<InputEvent>>();
-
-        void Add(string a, InputEvent e)
-        {
-            if (!d.TryGetValue(a, out var list))
-                d[a] = list = new List<InputEvent>();
-            list.Add(e);
-        }
-        void K(string a, Key k) => Add(a, new InputEventKey { PhysicalKeycode = k });
-        void Pad(string a, JoyButton b) => Add(a, new InputEventJoypadButton { ButtonIndex = b });
-        void Ax(string a, JoyAxis ax, float sign) => Add(a, new InputEventJoypadMotion { Axis = ax, AxisValue = sign });
-
-        // Flight (keyboard defaults preserve today's ShipController.Axis() layout; joypad = a
-        // conventional flight-stick starter mapping, easy to retune here).
-        K("thrust_forward", Key.W);
-        Ax("thrust_forward", JoyAxis.TriggerRight, 1f);
-        K("thrust_back", Key.S);
-        Ax("thrust_back", JoyAxis.TriggerLeft, 1f);
-        K("strafe_left", Key.A);
-        Pad("strafe_right", JoyButton.DpadRight);
-        K("strafe_right", Key.D);
-        Pad("strafe_left", JoyButton.DpadLeft);
-        K("strafe_up", Key.X);
-        K("strafe_down", Key.Z);
-        K("yaw_left", Key.Left);
-        Ax("yaw_left", JoyAxis.LeftX, -1f);
-        K("yaw_right", Key.Right);
-        Ax("yaw_right", JoyAxis.LeftX, 1f);
-        K("pitch_up", Key.Up);
-        Ax("pitch_up", JoyAxis.LeftY, -1f);
-        K("pitch_down", Key.Down);
-        Ax("pitch_down", JoyAxis.LeftY, 1f);
-        K("roll_right", Key.E);
-        Ax("roll_right", JoyAxis.RightX, 1f);
-        K("roll_left", Key.Q);
-        Ax("roll_left", JoyAxis.RightX, -1f);
-
-        // The held throttle and its companions. No pad defaults: every button is taken.
-        K("throttle_up", Key.Bracketright);
-        K("throttle_down", Key.Bracketleft);
-        K("throttle_zero", Key.Backspace);
-        K("throttle_third", Key.Semicolon);
-        K("throttle_two_thirds", Key.Apostrophe);
-        K("throttle_full", Key.Backslash);
-        K("match_speed", Key.M);
-        K("vector_lock", Key.L);
-        K("roll_modifier", Key.Alt);
-
-        // Combat.
-        K("fire_primary", Key.Space);
-        Pad("fire_primary", JoyButton.RightShoulder);
-        K("fire_secondary", Key.F);
-        Pad("fire_secondary", JoyButton.LeftShoulder);
-        K("afterburner", Key.Shift);
-        Pad("afterburner", JoyButton.A);
-        K("drop_chaff", Key.C);
-        Pad("drop_chaff", JoyButton.B);
-        K("drop_mine", Key.B);
-        Pad("drop_mine", JoyButton.X);
-        K("drop_probe", Key.G);
-        Pad("drop_probe", JoyButton.Y);
-        // Cloak: a TOGGLE (ShipController latches it and sends the level every tick). K and the left
-        // stick click (L3) were both unbound.
-        K("toggle_cloak", Key.K);
-        Pad("toggle_cloak", JoyButton.LeftStick);
-        // A carrier's shield closes its bay. No pad default: every button is taken.
-        K("toggle_shield", Key.P);
-        // Targeting: Allegiance's letters where ours are free (U O I H J). Friendly fighters, bombers and
-        // constructors have no key. P stays out of it: Ctrl+P is a debug key, and Ctrl is held for Previous.
-        K("cycle_target", Key.Tab);
-        Pad("cycle_target", JoyButton.RightStick);
-        K("target_nearest", Key.Quoteleft);
-        K("target_previous", Key.Ctrl);
-        K("target_enemy", Key.N);
-        K("target_enemy_fighter", Key.Comma);
-        K("target_enemy_bomber", Key.O);
-        K("target_enemy_miner", Key.I);
-        K("target_enemy_constructor", Key.Key4);
-        K("target_enemy_base", Key.U);
-        K("target_friendly", Key.Y);
-        K("target_friendly_miner", Key.H);
-        K("target_friendly_pod", Key.J);
-        K("target_friendly_base", Key.Period);
-        K("target_attacker", Key.Key5);
-        K("target_reticle", Key.Key6);
-        K("target_order", Key.Key7);
-        K("target_clear", Key.Key2);
-        K("drop_order", Key.Delete);
-        K("cycle_labels", Key.F2);
-        // Autopilot toggle: T on keyboard; D-pad Down on the pad (D-pad Up is Toggle View, the
-        // other D-pad directions strafe, so Down is the one unused D-pad button).
-        K("engage_autopilot", Key.T);
-        Pad("engage_autopilot", JoyButton.DpadDown);
-        // Ripcord: R jumps to the nearest receiver, R again cancels. No pad default: every button is taken.
-        K("ripcord", Key.R);
-
-        // View (scope zoom stays keyboard-only by default — a niche control).
-        K("toggle_view", Key.V);
-        Pad("toggle_view", JoyButton.DpadUp);
-        K("look_left", Key.Key8);
-        K("look_left", Key.Kp4);
-        K("look_back", Key.Key9);
-        K("look_back", Key.Kp2);
-        K("look_right", Key.Key0);
-        K("look_right", Key.Kp6);
-        K("view_target", Key.Key1);
-        K("view_missile", Key.F7);
-        K("view_flyby", Key.F8);
-        K("view_orbit", Key.F10);
-        K("view_track", Key.F12); // F11 is macOS's Show Desktop
-
-        // Screens: all on Allegiance's keys.
-        K("screen_keys", Key.F1);
-        K("screen_map", Key.F3);
-        K("screen_hangar", Key.F4);
-        K("screen_investment", Key.F5);
-        K("screen_team", Key.F6);
-        K("screen_game", Key.Slash);
-        K("screen_inventory", Key.Key3); // closed with Esc: a 3 is its third line
-        K("scope_zoom_in", Key.Equal);
-        Add("scope_zoom_in", new InputEventKey { PhysicalKeycode = Key.KpAdd });
-        K("scope_zoom_out", Key.Minus);
-        Add("scope_zoom_out", new InputEventKey { PhysicalKeycode = Key.KpSubtract });
-
-        return d;
-    }
 }

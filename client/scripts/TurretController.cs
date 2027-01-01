@@ -405,7 +405,7 @@ public partial class TurretController : Node
         bool look = Input.MouseMode == Input.MouseModeEnum.Captured && InputGate.FlightInputFree;
         _firing =
             look
-            && (Input.IsActionPressed(InputNames.FirePrimary) || Input.IsMouseButtonPressed(MouseButton.Left))
+            && (InputGate.Pressed(InputNames.FirePrimary) || Input.IsMouseButtonPressed(MouseButton.Left))
             && !Scoreboard.Active;
         if (DemoDrive)
         {

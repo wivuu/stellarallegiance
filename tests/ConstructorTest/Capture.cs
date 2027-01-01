@@ -152,7 +152,7 @@ static class CaptureTests
             Take(sim, 1, 0, lab);
             check(
                 sim is { Phase: Simulation.PhaseEnded, Winner: 0 }
-                    && sim.Events.MatchDecided == (sim.World.Bases[lab].Id, false, false),
+                    && sim.Events.MatchDecided == (sim.World.Bases[lab].Id, false, false, false),
                 "one with only an Outpost left is out",
                 $"phase {sim.Phase}, winner {sim.Winner}, decided {sim.Events.MatchDecided}"
             );

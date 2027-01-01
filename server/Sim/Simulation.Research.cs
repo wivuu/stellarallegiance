@@ -284,6 +284,8 @@ public partial class Simulation
         RecomputeTeamAttributes(); // a completed dev may carry team-wide stat multipliers
         Events.TeamStateChanged = true;
         Events.ResearchTeamNotices.Add((team, $"RESEARCH COMPLETE: {dev.Name}."));
+        var host = hostingBaseIndex >= 0 ? World.Bases[hostingBaseIndex] : default;
+        Alerts.ResearchDone(team, dev.Name, host.SectorId, host.Id);
 
         // Station upgrades (v39): if this dev's granted techs unlock a station successor tier, swap the
         // matching base(s) in place. single scope → only the hosting base; all → every live matching base.

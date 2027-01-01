@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 // Local, persistent player preferences — the project's first use of user:// storage. Backed by a
@@ -17,6 +18,7 @@ public static class UserPrefs
     private const string InvertYKey = "invert_y";
     private const string StickHoldKey = "stick_hold";
     private const string StickCurveKey = "stick_curve";
+    private const string KeyLayoutKey = "key_layout";
     private const string PadDeadzoneKey = "pad_deadzone";
     private const string RumbleKey = "rumble";
     private const string ViewSection = "view";
@@ -34,7 +36,6 @@ public static class UserPrefs
     private const string UiScaleKey = "ui_scale";
     private const string GaugeRingKey = "gauge_ring";
     private const string JumpDistortionKey = "jump_distortion";
-    private const string BindingsSection = "bindings";
 
     // The audio buses the settings sliders drive, mirroring the buses SfxManager/EngineGlow use.
     // Each stores a 0..1 linear volume (1 = full); applied as dB to the matching Godot bus.
@@ -788,47 +789,64 @@ public static class UserPrefs
     }
 
     // ---- Control bindings ----------------------------------------------------
-    // Per-action keybinding overrides for the InputMap actions, stored as a list of compact
-    // event strings (encoding owned by InputBindings, which is the only caller). A row exists
-    // only for an action the player has changed away from its default — the InputMap itself is
-    // the live source of truth, this is just the persistence layer (no Changed event needed:
-    // InputBindings applies edits to the InputMap directly).
+    // The key layout, and the player's changes to each layout: an action's events as compact strings (InputBindings,
+    // the only caller, encodes them and applies them to the InputMap). No row = as the layout has it.
 
-    // The saved override for an action, or an empty array if the action uses its default.
-    public static string[] GetBinding(string action)
+    public static KeyLayout KeyLayout =>
+        System.Enum.TryParse((string)Cfg.GetValue(InputSection, KeyLayoutKey, ""), out KeyLayout layout)
+        && System.Enum.IsDefined(layout)
+            ? layout
+            : KeyLayout.AllegianceOriginal;
+
+    public static void SetKeyLayout(KeyLayout layout)
     {
-        Variant v = Cfg.GetValue(BindingsSection, action, new Godot.Collections.Array());
-        if (v.VariantType != Variant.Type.Array)
-            return System.Array.Empty<string>();
-        var arr = v.AsGodotArray();
-        var res = new string[arr.Count];
-        for (int i = 0; i < arr.Count; i++)
-            res[i] = arr[i].AsString();
-        return res;
+        if (layout != KeyLayout)
+            SetInput(KeyLayoutKey, layout.ToString());
     }
 
-    public static bool HasBinding(string action) => Cfg.HasSectionKey(BindingsSection, action);
-
-    // Persist an action's override event list. Writes through immediately like the other setters.
-    public static void SetBinding(string action, string[] encoded)
+    // Before there were layouts everybody had Stellar's keys, and the changes saved back then are changes to those. Who
+    // made some stays with what they know.
+    public static void SettleKeyLayout()
     {
-        var arr = new Godot.Collections.Array();
-        foreach (string s in encoded)
-            arr.Add(s);
-        Cfg.SetValue(BindingsSection, action, arr);
-        SaveBindings();
-    }
-
-    // Drop an action's override (it reverts to the compiled-in default). No-op if none stored.
-    public static void ClearBinding(string action)
-    {
-        if (!Cfg.HasSectionKey(BindingsSection, action))
+        if (Cfg.HasSectionKey(InputSection, KeyLayoutKey) || !Cfg.HasSection(ChangesTo(KeyLayout.Stellar)))
             return;
-        Cfg.EraseSectionKey(BindingsSection, action);
-        SaveBindings();
+        SetKeyLayout(KeyLayout.Stellar);
+        // The right mouse button fired missiles whatever key they had.
+        if (Binding(KeyLayout.Stellar, "fire_secondary") is { } missile && !missile.Any(e => e.StartsWith("m:")))
+            SetBinding(KeyLayout.Stellar, "fire_secondary", [.. missile, $"m:{(int)MouseButton.Right}"]);
     }
 
-    private static void SaveBindings() => Save();
+    private static string ChangesTo(KeyLayout layout) => layout == KeyLayout.Stellar ? "bindings" : "bindings_original";
+
+    // The player's own events for an action, or null when they left it alone. Empty = they took its keys away.
+    public static string[]? Binding(KeyLayout layout, string action)
+    {
+        if (!Cfg.HasSectionKey(ChangesTo(layout), action))
+            return null;
+        var saved = Cfg.GetValue(ChangesTo(layout), action).AsGodotArray();
+        var events = new string[saved.Count];
+        for (int i = 0; i < events.Length; i++)
+            events[i] = (string)saved[i];
+        return events;
+    }
+
+    public static void SetBinding(KeyLayout layout, string action, string[]? events)
+    {
+        if (events is null)
+        {
+            if (!Cfg.HasSectionKey(ChangesTo(layout), action))
+                return;
+            Cfg.EraseSectionKey(ChangesTo(layout), action);
+        }
+        else
+        {
+            var saved = new Godot.Collections.Array();
+            foreach (string e in events)
+                saved.Add(e);
+            Cfg.SetValue(ChangesTo(layout), action, saved);
+        }
+        Save();
+    }
 
     // NOTE: hangar loadouts are deliberately NOT persisted here — they are per-match and live only in
     // LoadoutState.Shared for the current process, reset at each match boundary (see LoadoutState).

@@ -71,6 +71,8 @@ public sealed partial class Simulation
             Events.BasesChanged = true;
             _matchDirty = true;
         }
+        if ((shield != before || hullDamage > 0f) && attackerTeam != World.Bases[baseIndex].Team)
+            Alerts.BaseHit(World.Bases[baseIndex], tick);
         if (hullDamage <= 0f)
             return; // the shield held, or this weapon does nothing to this kind of station
         float health = MathF.Max(0f, World.BaseHealth[baseIndex] - hullDamage);
@@ -86,6 +88,7 @@ public sealed partial class Simulation
         World.BaseShield[baseIndex] = 0f;
         // Score the killing blow BEFORE the match can end: ScoreBaseKill guards on Phase == PhaseActive.
         ScoreBaseKill(baseIndex, attackerTeam, tick);
+        Alerts.BaseLost(World.Bases[baseIndex], captured: false);
         SettleMatch(baseIndex, World.Bases[baseIndex].Team, tick);
     }
 
@@ -192,6 +195,7 @@ public sealed partial class Simulation
         foreach (byte team in World.TeamStates.Keys)
             RestreamBase(team, site.Id);
         Events.BasesCaptured.Add((site.Id, loser, taker, by.OwnerClientId));
+        Alerts.BaseLost(site, captured: true);
         ScoreBaseCapture(by);
         SettleMatch(baseIndex, loser, tick);
     }
@@ -285,19 +289,21 @@ public sealed partial class Simulation
         if (Phase != PhaseActive)
             return;
         if (loser is byte team && !IsOut(team) && MajorStationsOf(team) == 0)
-        {
-            _out[team] = true;
-            _outTeardownPending = true;
-            Events.SidesOut.Add(team);
-            byte[] left = [.. World.TeamStates.Keys.Where(t => !IsOut(t))];
-            if (left.Length <= 1)
-            {
-                EndMatch(left.Length == 1 ? left[0] : NoWinner, baseIndex, conquest: false, tick);
-                return;
-            }
-        }
-        if (ConquestWinner() is byte winner)
-            EndMatch(winner, baseIndex, conquest: true, tick);
+            PutOut(team, baseIndex, resigned: false, tick);
+        if (Phase == PhaseActive && ConquestWinner() is byte winner)
+            EndMatch(winner, baseIndex, conquest: true, resigned: false, tick);
+    }
+
+    // The side is out for the rest of the match, which ends here if that leaves one.
+    private void PutOut(byte team, int baseIndex, bool resigned, uint tick)
+    {
+        _out[team] = true;
+        _outTeardownPending = true;
+        Events.TeamStateChanged = true;
+        Events.SidesOut.Add((team, resigned));
+        byte[] left = [.. World.TeamStates.Keys.Where(t => !IsOut(t))];
+        if (left.Length <= 1)
+            EndMatch(left.Length == 1 ? left[0] : NoWinner, baseIndex, conquest: false, resigned, tick);
     }
 
     private void ResetSidesOut()
@@ -349,7 +355,8 @@ public sealed partial class Simulation
             if (World.BaseHealth[i] > 0f && BaseDefOf(i) is { Major: true })
             {
                 all++;
-                held[World.Bases[i].Team]++;
+                if (!IsOut(World.Bases[i].Team)) // a side that resigned leaves its stations standing
+                    held[World.Bases[i].Team]++;
             }
         // Several sides can reach a goal of half or less at once: the largest share wins, and a tie plays on.
         int most = held.Max();
@@ -358,9 +365,9 @@ public sealed partial class Simulation
         return (byte)Array.IndexOf(held, most);
     }
 
-    private void EndMatch(byte winner, int decidedBy, bool conquest, uint tick)
+    private void EndMatch(byte winner, int decidedBy, bool conquest, bool resigned, uint tick)
     {
-        Events.MatchDecided = (World.Bases[decidedBy].Id, World.BaseHealth[decidedBy] <= 0f, conquest);
+        Events.MatchDecided = (World.Bases[decidedBy].Id, World.BaseHealth[decidedBy] <= 0f, conquest, resigned);
         Winner = winner;
         Phase = PhaseEnded;
         JustEnded = true;
