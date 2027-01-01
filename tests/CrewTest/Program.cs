@@ -661,6 +661,30 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
         "the gunner's spawn was refused or left the seat occupied"
     );
     Check(CrewOf(sim, 1) is not null, "...and the captain's crew record survives it", "the gunner's spawn killed the crew");
+
+    // The same once the captain is out there: the server still lets the gunner go.
+    Seat(sim, 3, 0, 1, 1, 0);
+    var captains = Launch(sim, 1, 0, Bomber);
+    var late = Launch(sim, 3, 0, Scout);
+    Check(
+        SeatsOf(sim, 3).Count == 0 && sim.ShipIdOf(3) == late.ShipId && sim.ShipIdOf(1) == captains.ShipId,
+        "a gunner riding a launched ship who sends MsgSpawn leaves it, and the captain flies on",
+        "the riding gunner's spawn was refused, left the seat occupied or took the captain's ship"
+    );
+
+    // The client's "Launch my …" leaves the seat, then launches as any pilot does: intent first, so the turret guns
+    // picked for the gunner's own ship go with it.
+    Seat(sim, 4, 0, 1, 1, 0);
+    Intent(sim, 5, 0, Bomber);
+    Seat(sim, 4, 0, 1, 5, 0);
+    Seat(sim, 4, 0, 0, 5, 0);
+    Intent(sim, 4, 0, Bomber, (0, GatGun1));
+    var mine = Launch(sim, 4, 0, Bomber);
+    Check(
+        mine.TurretWeaponIds is { } guns && guns[0] == GatGun1,
+        "leaving the seat, advertising and launching binds the pilot's own turret picks",
+        "the turret picks of a pilot who came out of a seat were lost"
+    );
 }
 
 // ---- 12. Frame shapes ---------------------------------------------------------------------------

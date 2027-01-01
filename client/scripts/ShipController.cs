@@ -62,7 +62,7 @@ public partial class ShipController : Node
     private const uint InputKeepaliveTicks = (uint)FlightModel.TickRate; // ~1 s; also paces PingMs samples
     private ShipInputState _lastSentInput;
     private uint _lastSentTick;
-    private ShipClass? _spawnRequest; // class chosen via HUD menu / 1-2 keys; cleared once flying
+    private ShipClass? _spawnRequest; // class the hangar's Launch asked for; cleared once flying
     private bool _spawnPending;
     private double _spawnRetry;
 
@@ -639,12 +639,12 @@ public partial class ShipController : Node
         _stickCurve = UserPrefs.StickCurve;
     }
 
-    // Called by the HUD spawn menu. Picks the class to spawn; the actual reducer
+    // Called by the hangar's Launch. Picks the class to spawn; the actual reducer
     // call happens in _Process once the connection is live (with retry).
     public void RequestSpawn(ShipClass cls)
     {
         // Riding a teammate's turret station is a deliberate no-ship state: launching would vacate the
-        // seat server-side, so the hangar must be left through LEAVE CREW, never a stray spawn.
+        // seat server-side. A gunner in a docked ship leaves the seat first (ShipLoadout.LaunchFromSeat).
         if (_world.Ships.LocalShip == null && !_world.Ships.Riding)
             _spawnRequest = cls;
     }
@@ -764,8 +764,7 @@ public partial class ShipController : Node
     {
         _input = SampleInput(delta);
 
-        // Spawn handling. The class comes from the HUD spawn menu (RequestSpawn) or
-        // the 1/2 keyboard shortcuts (handy alongside the menu). We only call the
+        // Spawn handling. The class comes from the hangar's Launch (RequestSpawn). We only call the
         // reducer once the connection is live (LocalIdentity is set on connect),
         // retry after a short delay so an early/lost request recovers, and clear the
         // request once the ship actually exists.
@@ -888,26 +887,8 @@ public partial class ShipController : Node
 
     private void TickSpawn(bool connected, bool hasShip, double delta)
     {
-        // Riding counts as "not shipless" for every spawn seam: the 1/2/3 hull hotkeys are dead while
-        // crewing (they'd launch the gunner out of their seat) and a queued request never fires.
+        // Riding counts as "not shipless" for every spawn seam: a queued request never fires while crewing.
         bool riding = _world.Ships.Riding;
-        if (
-            !hasShip
-            && !riding
-            && !Chat.Capturing
-            && !ShipLoadout.Active
-            && InputGate.DigitsFree // a call that was being picked as the ship went
-            && !_world.Ships.DeathCamActive
-        )
-        {
-            if (Input.IsPhysicalKeyPressed(Key.Key1))
-                _spawnRequest = ShipClass.Scout;
-            if (Input.IsPhysicalKeyPressed(Key.Key2))
-                _spawnRequest = ShipClass.Fighter;
-            if (Input.IsPhysicalKeyPressed(Key.Key3))
-                _spawnRequest = ShipClass.Bomber;
-        }
-
         if (_captureTest && !hasShip && _captureTestStep > 0)
             _spawnRequest ??= ShipClass.Scout; // docked at the station it took
         if (_receiverTest && !hasShip && _receiverTestStep > 0)
