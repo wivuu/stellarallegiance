@@ -188,10 +188,14 @@ public partial class RemoteShip : Node3D
     private Label3D? _nameplate;
     private bool _nameplateHidden; // the local gunner sits inside this hull's turret (no floating captain name)
 
-    // Hide/show this hull's nameplate independently of the sector pass — set by ShipRenderer while
-    // the local gunner is INSIDE one of its turrets (the hull is hidden too; a name floating in the
-    // gun sight would be the only thing left of it). Survives a later rename.
-    public void SetNameplateHidden(bool hidden) => _nameplateHidden = hidden;
+    // Set by ShipRenderer while the local gunner looks out of one of its turrets: it sounds like the inside of a ship
+    // then, and its nameplate hides (the hull is hidden too; a name floating in the gun sight would be the only thing
+    // left of it). Survives a later rename.
+    public void SetInside(bool inside)
+    {
+        _nameplateHidden = inside;
+        _engine?.SetInside(inside);
+    }
 
     private string _pilotName = "";
 
@@ -317,6 +321,8 @@ public partial class RemoteShip : Node3D
                 : IsPig ? PigBoost((float)delta)
                 : Mathf.SmoothStep(0.92f, 1f, throttle);
             _engine.SetThrottle(throttle, boost);
+            if (boost > 0f)
+                _engine.SetBooster(_defs?.EffectiveEquipment((byte)Class, IsPod, _equipIds).Afterburner);
         }
 
         UpdateCloak(delta);

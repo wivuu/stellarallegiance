@@ -897,6 +897,16 @@ public partial struct AlertMessage
     public const byte NoBase = byte.MaxValue;
 }
 
+// A line for the client to say aloud, to a whole side or one pilot. Reliable.
+[WireMessage(58)]
+public partial struct SpokenMessage
+{
+    public byte Line; // SpokenLine, which says what About is
+    public byte About;
+
+    public const byte AnyRock = byte.MaxValue;
+}
+
 // Somebody's quick call. Names its target only to pilots on the caller's own side. Reliable.
 [WireMessage(55)]
 public partial struct CallRelayMessage

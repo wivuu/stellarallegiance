@@ -79,6 +79,9 @@ public sealed class StepEvents
     // What a side is told wherever its pilots are (AlertWatch), and whether the chat says it too.
     public readonly List<(byte Team, AlertMessage Alert, bool Chat)> Alerts = new();
 
+    // Lines to say aloud: to one pilot, or to the whole side (To = null).
+    public readonly List<(byte Team, int? To, SpokenMessage Line)> Spoken = new();
+
     // Pilots whose wallet changed, and the gifts that went through (To below 0 = to the side).
     public readonly HashSet<int> WalletsChanged = new();
     public readonly List<(int From, int To, int Amount)> Gifts = new();
@@ -139,6 +142,7 @@ public sealed class StepEvents
         MatchDecided = null;
         SidesOut.Clear();
         Alerts.Clear();
+        Spoken.Clear();
         WalletsChanged.Clear();
         Gifts.Clear();
         Kills.Clear();

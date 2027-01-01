@@ -37,7 +37,11 @@ public partial class HudAlerts : Control
     private bool _autopilot;
     private bool _outside;
     private bool _noFuel;
-    private readonly EnergyCue _energy = new();
+    private readonly LowCue _energy = LowCue.Energy(),
+        _fuel = LowCue.Fuel();
+    private readonly RosterCue _roster = new();
+    private int _gunners; // aboard the ship we command
+    private int _counted; // the last second of a ripcord's countdown
     private readonly LoadCue _missiles = new(),
         _chaff = new(),
         _mines = new(),
@@ -63,6 +67,7 @@ public partial class HudAlerts : Control
         _salvage = world.Salvage;
         _salvage.PickedUp += OnSalvage;
         _net.Alerted += OnAlert;
+        _net.Spoken += OnSpoken;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         UiFonts.EnsureLoaded();
@@ -74,7 +79,10 @@ public partial class HudAlerts : Control
             _salvage.PickedUp -= OnSalvage;
         _salvage = null;
         if (_net is not null)
+        {
             _net.Alerted -= OnAlert;
+            _net.Spoken -= OnSpoken;
+        }
     }
 
     // Something happened to our side, maybe far away. The chat has the line too, and the sector map flashes (Minimap).
@@ -85,6 +93,12 @@ public partial class HudAlerts : Control
         Say(alert.Text, AlertKind.IsGood(alert.Kind) ? DesignTokens.Ok : DesignTokens.Warn, AlertSec);
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.Alert);
         foreach (string line in VoiceLines.Of(alert, _defs.GetBaseDef(alert.About)?.ModelName))
+            Voice.News(line);
+    }
+
+    private void OnSpoken(SpokenMessage said)
+    {
+        if (!Lobby.Active && VoiceLines.Of(said, _defs.GetBaseDef(said.About)?.ModelName) is { } line)
             Voice.News(line);
     }
 
@@ -123,7 +137,47 @@ public partial class HudAlerts : Control
         }
         _autopilot = autopilot;
         WatchStores(landed);
+        WatchCountdown();
+        WatchPilots();
         QueueRedraw();
+    }
+
+    private void WatchCountdown()
+    {
+        int seconds = Mathf.CeilToInt(ShipController.RipcordLeft * 0.2f);
+        if (seconds != _counted && seconds is > 0 and <= 10)
+            Voice.Count(seconds);
+        _counted = seconds;
+    }
+
+    private void WatchPilots()
+    {
+        byte? side = _world.Phase == MatchPhase.Active && _net.MyTeam < _net.TeamCount ? _net.MyTeam : null;
+        int ours = 0,
+            enemies = 0;
+        foreach (var p in _net.LobbyPlayers)
+            if (p.Team == side)
+                ours++;
+            else if (p.Team < _net.TeamCount)
+                enemies++;
+        var news = _roster.Observe(side, ours, enemies, _net.IsCommander);
+        if (news.HasFlag(RosterCue.Cue.MadeCommander))
+            Voice.News("alert_made_commander");
+        if (news.HasFlag(RosterCue.Cue.Recruits))
+            Voice.News("alert_recruits_arrived");
+        if (news.HasFlag(RosterCue.Cue.EnemyJoined))
+            Voice.News("alert_enemy_joined");
+        if (news.HasFlag(RosterCue.Cue.EnemyLeft))
+            Voice.News("alert_enemy_left");
+
+        int gunners = 0;
+        foreach (var ship in _world.Crew.Ships)
+            if (ship.CaptainId == _net.LocalClientId)
+                foreach (var seat in ship.Seats)
+                    gunners += seat.IsOpen ? 0 : 1;
+        if (gunners > _gunners)
+            Voice.News("alert_gunner_aboard");
+        _gunners = gunners;
     }
 
     // What our own ship runs out of, and what it loads from the hold.
@@ -132,6 +186,8 @@ public partial class HudAlerts : Control
         var ship = _world.Ships.LocalShip;
         if (_energy.Observe(ship, ship?.Energy ?? 0f, ship?.MaxEnergy ?? 0f))
             Voice.Ship("energy_low");
+        if (_fuel.Observe(ship, ship?.Fuel ?? 0f, ship?.MaxFuel ?? 0f))
+            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.FuelLow);
         Load(_missiles, _net.LocalMissileAmmo, "missiles");
         Load(_chaff, _net.LocalChaffAmmo, "chaff");
         Load(_mines, _net.LocalMineAmmo, "dispenser");
@@ -142,7 +198,10 @@ public partial class HudAlerts : Control
             && InputGate.FlightInputFree
             && InputGate.Pressed(InputNames.Afterburner);
         if (noFuel && !_noFuel)
+        {
+            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.FuelEmpty);
             Voice.Ship("fuel_empty");
+        }
         _noFuel = noFuel;
 
         void Load(LoadCue cue, int left, string what)

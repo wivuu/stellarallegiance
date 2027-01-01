@@ -40,7 +40,7 @@ public partial class ShipController
         else if (e.IsActionPressed(InputNames.VectorLock) && !ApEngagedLocal && RipcordLeft == 0)
         {
             VectorLockOn = !VectorLockOn;
-            SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.VectorLock);
         }
 
         // From the autopilot, step from the speed it left us at.

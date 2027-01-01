@@ -54,6 +54,7 @@ public partial class TurretController : Node
     // True while the gunner is pushing the look past the station's firing arc — the mount cannot go
     // there, so the aim reticle warns rather than letting the input silently vanish.
     public static bool Clamped { get; private set; }
+    private double _limitQuietUntil; // the stop is felt again and again while the hand pushes along it
 
     // The live ship-local aim — where the look points, where the gun points and therefore where the
     // bolts go — and the station's zenith (its outward normal). `Aim` and `DesiredAim` are now the SAME
@@ -444,7 +445,14 @@ public partial class TurretController : Node
             RecordStats(m.Length(), turn, turn * k, slewRad, dt);
         _look.Yaw(yaw);
         _look.Pitch(pitch);
+        bool was = Clamped;
         Clamped = _look.ClampToArc(zenith);
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (Clamped && !was && now > _limitQuietUntil)
+        {
+            SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.TurretLimit);
+            _limitQuietUntil = now + 0.5;
+        }
     }
 
     // --turret-test readout: what the hand asked for against what the mount gave, once a second.

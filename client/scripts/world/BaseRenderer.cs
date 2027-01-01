@@ -211,6 +211,7 @@ public sealed class BaseRenderer
         node.Name = $"Base_{row.BaseId}";
         node.Position = new Vector3(row.PosX, row.PosY, row.PosZ);
         node.Quaternion = ShipMath.ToGodot(row.Rot).Normalized();
+        node.AddChild(new StationSounds());
         _container.AddChild(node);
         _list.Add((node, row.Team, row.BaseId, row.SectorId));
         _type[row.BaseId] = row.BaseTypeId;
@@ -361,7 +362,7 @@ public sealed class BaseRenderer
     private static void PutOutLights(Node3D node)
     {
         foreach (var child in node.GetChildren())
-            if (child is BaseBeacon)
+            if (child is BaseBeacon or StationSounds)
                 child.QueueFree();
     }
 

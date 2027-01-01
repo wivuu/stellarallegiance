@@ -93,7 +93,12 @@ public partial class Chat : Control
         };
         _entry.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _entry.TextSubmitted += OnSubmit;
-        _entry.TextChanged += _ => UpdateChip();
+        _entry.TextChanged += text =>
+        {
+            if (text.Length > 0) // clearing the line says so too
+                SfxManager.Instance?.PlayUi(SfxManager.SfxId.ChatKey);
+            UpdateChip();
+        };
         _inputRow.AddChild(_entry);
         _commands = new ChatCommands(_net, _world, _cm);
         _suggestions = new ChatSuggestions(_entry, _commands.Suggest, above: false);
@@ -118,7 +123,9 @@ public partial class Chat : Control
         bool ours = line.From == _net.LocalClientId || (line.Scope == ChatScope.Order && line.Name == OwnName);
         if (line.Name != ServerSender && !ours)
             SfxManager.Instance?.PlayUi(
-                line.Scope == ChatScope.Whisper ? SfxManager.SfxId.WhisperReceived : SfxManager.SfxId.ChatReceived
+                line.Scope == ChatScope.Whisper ? SfxManager.SfxId.WhisperReceived
+                : line.From == _net.CommanderIdOf(_net.MyTeam) ? SfxManager.SfxId.CommanderChat
+                : SfxManager.SfxId.ChatReceived
             );
     }
 
@@ -238,7 +245,7 @@ public partial class Chat : Control
             _channel = ChatScope.Team; // left the wing since
         UpdateChip();
         _inputRow.Visible = true;
-        SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
+        SfxManager.Instance?.PlayUi(SfxManager.SfxId.ChatOpen);
         _entry.Clear();
         _suggestions.Refresh();
         _entry.GrabFocus();
@@ -247,8 +254,7 @@ public partial class Chat : Control
         Capturing = true;
     }
 
-    // sfx = the sound to play on close. Sending a message (Enter) uses the UI-click sound to match
-    // buttons/tabs; an Escape cancel keeps the distinct menu-close sound.
+    // sfx = the sound to play on close: one for a message sent, one for Escape.
     private void CloseInput(SfxManager.SfxId sfx = SfxManager.SfxId.MenuClose)
     {
         _inputRow.Visible = false;
@@ -264,7 +270,7 @@ public partial class Chat : Control
         text = text.Trim();
         if ((text.StartsWith('/') ? _commands.Run(text, _channel) : ChatEntry.Send(_net, text, _channel)) is { } answer)
             AddSystemLine(answer);
-        CloseInput(SfxManager.SfxId.UiClick);
+        CloseInput(SfxManager.SfxId.ChatSend);
     }
 
     // An order we gave comes from the server, with our name on it.

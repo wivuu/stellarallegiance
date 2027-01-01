@@ -246,6 +246,12 @@ public static class ShipModelLoader
             if (!isPod && engines.Count > 0)
             {
                 EngineGlow glow = CreateEngineGlow(engines, TargetLength(defs, cls, isPod), team);
+                if (defs.TryGetShipDef((byte)cls, out ShipClassDef hull))
+                {
+                    glow.Hull =
+                        (hull.Roles & HullRoles.Fighter) != 0 ? EngineGlow.HullSound.Small : EngineGlow.HullSound.Capital;
+                    glow.TurnRateDeg = Mathf.Max(hull.RateYawDeg, hull.RatePitchDeg);
+                }
                 visuals.AddChild(glow);
                 switch (shipNode)
                 {

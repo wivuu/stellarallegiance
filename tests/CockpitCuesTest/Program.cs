@@ -228,9 +228,9 @@ const float MaxHull = 100f,
     );
 }
 
-// ---- EnergyCue: once on the way down, again only after a refill ------------------------------------------
+// ---- LowCue: once on the way down, again only after a refill ------------------------------------------
 {
-    var c = new EnergyCue();
+    var c = LowCue.Energy();
     object ship = new();
     Check(!c.Observe(ship, 2f, 100f), "a hull first seen nearly empty: quiet");
     Check(!c.Observe(ship, 100f, 100f), "full: quiet");
@@ -242,6 +242,20 @@ const float MaxHull = 100f,
     );
     Check(!c.Observe(ship, 30f, 100f) && c.Observe(ship, 4f, 100f), "filled up some and low again");
     Check(!c.Observe(new object(), 0f, 100f) && !c.Observe(null, 0f, 0f), "another hull, or none: quiet");
+}
+
+// ---- RosterCue: who comes and goes ------------------------------------------------------------------------
+{
+    var c = new RosterCue();
+    Check(c.Observe(null, 0, 0, false) == RosterCue.Cue.None, "no match: quiet");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.None, "joining a match, even as its commander: quiet");
+    Check(c.Observe(0, 3, 1, true) == RosterCue.Cue.Recruits, "one more on our side");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.None, "one of ours left: quiet");
+    Check(c.Observe(0, 2, 2, true) == RosterCue.Cue.EnemyJoined, "one more against us");
+    Check(c.Observe(0, 2, 1, true) == RosterCue.Cue.EnemyLeft, "one fewer against us");
+    Check(c.Observe(1, 1, 3, false) == RosterCue.Cue.None, "we changed sides: quiet");
+    Check(c.Observe(1, 1, 3, true) == RosterCue.Cue.MadeCommander, "the command is ours");
+    Check(c.Observe(1, 1, 3, true) == RosterCue.Cue.None, "once");
 }
 
 // ---- LoadCue: the last round, and a fresh load from the hold ---------------------------------------------

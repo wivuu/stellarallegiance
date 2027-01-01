@@ -274,7 +274,9 @@ public sealed partial class SettingsDialog : Control
         foot.OffsetTop = foot.OffsetBottom = -28f;
         AddChild(foot);
         foot.AddChild(Button("Done", "Enter", Done, ButtonVariant.Primary));
-        foot.AddChild(Button("Cancel", "Esc", Cancel, ButtonVariant.Secondary));
+        var cancel = Button("Cancel", "Esc", Cancel, ButtonVariant.Secondary);
+        cancel.PressSound = SfxManager.SfxId.UiCancel;
+        foot.AddChild(cancel);
         foot.AddChild(Button("Restore this page", "X", RestorePage, ButtonVariant.Secondary));
 
         static FlatButton Button(string text, string key, Action onPressed, ButtonVariant variant)

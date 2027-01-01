@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
 
-// Which spoken lines belong to an alert or a quick call, as file names in client/assets/audio without "voice_" and ".ogg".
+// Which spoken lines belong to an alert, a SpokenMessage or a quick call, as file names in client/assets/audio without "voice_" and ".ogg".
 // A line there is no recording of is simply not said. Pure (no Godot): tests/VoiceTest checks it against the files.
 public static class VoiceLines
 {
@@ -38,6 +38,36 @@ public static class VoiceLines
             _ => [],
         };
     }
+
+    // `baseModel` as above, for a base that stands. Null = nothing to say. A "ship_" line is the pilot's own ship speaking.
+    public static string? Of(in SpokenMessage said, string? baseModel) =>
+        (SpokenLine)said.Line switch
+        {
+            SpokenLine.HoldFull => "ship_hold_full",
+            SpokenLine.NoRipcord => "ship_no_ripcord",
+            SpokenLine.DroneUnderstood => "drone_understood",
+            SpokenLine.DroneOnItsWay => "drone_on_its_way",
+            SpokenLine.DroneCannot => "drone_cannot",
+            SpokenLine.ConstructorWrongRock => "drone_constructor_wrong_rock",
+            SpokenLine.MinerReady => "drone_miner_ready",
+            SpokenLine.MinerWantsRock => "drone_miner_wants_rock",
+            SpokenLine.MinerDamaged => "drone_miner_damaged",
+            SpokenLine.ConstructorWantsRock => (RockClass)said.About switch
+            {
+                RockClass.Carbonaceous => "drone_constructor_wants_carbonaceous",
+                RockClass.Silicon => "drone_constructor_wants_silicon",
+                RockClass.Uranium => "drone_constructor_wants_uranium",
+                RockClass.Helium3 => "drone_constructor_wants_helium",
+                _ => "drone_constructor_wants_rock",
+            },
+            SpokenLine.ConstructorNoSite => "drone_constructor_no_site",
+            SpokenLine.LayerWantsPlace => (WeaponKind)said.About == WeaponKind.Mine
+                ? "drone_layer_wants_minefield"
+                : "drone_layer_wants_tower",
+            SpokenLine.BaseBuilt when baseModel is not null => $"alert_{baseModel[(baseModel.IndexOf('_') + 1)..]}_built",
+            SpokenLine.MinefieldLaid => "drone_minefield_laid",
+            _ => null,
+        };
 
     // By QuickCalls id; null = never recorded.
     public static string? OfCall(ushort call) => Calls.GetValueOrDefault(call);

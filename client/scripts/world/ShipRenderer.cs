@@ -956,13 +956,13 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         if (_hiddenRideModel is { } old && GodotObject.IsInstanceValid(old))
         {
             old.Visible = true;
-            (old.GetParent() as RemoteShip)?.SetNameplateHidden(false);
+            (old.GetParent() as RemoteShip)?.SetInside(false);
         }
         _hiddenRideModel = model;
         if (model is not null)
         {
             model.Visible = false;
-            (model.GetParent() as RemoteShip)?.SetNameplateHidden(true);
+            (model.GetParent() as RemoteShip)?.SetInside(true);
         }
     }
 
@@ -1456,23 +1456,19 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             // the player was watching (not the lagging authoritative row coords) so the blast — and the
             // death-cam framed on it below — line up. Remote ships have no prediction; use row coords.
             Vector3 deathPos = local ? node.GlobalPosition : new Vector3(row.PosX, row.PosY, row.PosZ);
-            var boom = ExplosionEffect.CreateShipDeath(
-                ShipModelLoader.TargetLength(_defs, row.Class, row.IsPod),
-                new Vector3(row.VelX, row.VelY, row.VelZ)
-            );
+            float length = ShipModelLoader.TargetLength(_defs, row.Class, row.IsPod);
+            var boom = ExplosionEffect.CreateShipDeath(length, new Vector3(row.VelX, row.VelY, row.VelZ));
             _effects.SpawnEffect(boom, deathPos, row.SectorId);
-            // Bigger hulls boom lower/longer; nudge pitch down for Fighters/Bombers.
-            float boomPitch =
-                row.Class == ShipClass.Scout ? 1.05f
-                : row.Class == ShipClass.Bomber ? 0.8f
-                : 0.9f;
-            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, deathPos, pitch: boomPitch);
+            SfxManager.Instance?.PlayAt(SfxManager.BlastOf(length * 0.5f), deathPos, pitch: 0.95f + GD.Randf() * 0.1f);
         }
 
         // Home: our hull docked, our pod was rescued (which lands us back at base just the same), or the
         // captain's hull we ride docked with its crew still seated.
         if (reason == GoneClean && (local || _ridingShipId == row.ShipId))
+        {
             SfxManager.Instance?.PlayCockpit(SfxManager.SfxId.Dock);
+            Voice.Ship("welcome_home");
+        }
 
         if (local)
         {

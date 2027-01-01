@@ -29,6 +29,7 @@ public interface INetClientHost
     void RaiseChat(ChatLine line);
     void RaiseKill(KillMessage kill);
     void RaiseAlert(AlertMessage alert);
+    void RaiseSpoken(SpokenMessage line);
     void RaisePong(uint nonce);
 }
 
@@ -369,6 +370,9 @@ public sealed class FrameApplier
                 _host.RaiseAlert(m);
                 break;
             }
+            case SpokenMessage.MsgId:
+                _host.RaiseSpoken(SpokenMessage.Parse(f));
+                break;
             case CallRelayMessage.MsgId:
                 ApplyCall(CallRelayMessage.Parse(f));
                 break;

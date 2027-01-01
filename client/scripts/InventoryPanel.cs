@@ -229,7 +229,8 @@ public sealed partial class InventoryPanel : Control
                 ItemId = picked ? picksFrom!.Hold[_picked].ItemId : 0,
             }
         );
-        return Click();
+        SfxManager.Instance?.PlayUi(SfxManager.SfxId.PartUnmount);
+        return true;
     }
 
     private bool PickNext(PredictionController pilot)

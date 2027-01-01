@@ -12,7 +12,7 @@ public enum ButtonVariant
 }
 
 // The system button. It draws itself, so that a key cap, the text and the fill sit where the design has them. It stays
-// a real Button (hit test, focus, Disabled, Pressed) and plays the UI click.
+// a real Button (hit test, focus, Disabled, Pressed) and plays the UI sounds.
 //
 // The script's _Draw paints ON TOP of the stock Button's own rendering, so the stock styleboxes are emptied and the
 // stock label is hidden (transparent font colors).
@@ -60,6 +60,9 @@ public partial class FlatButton : Button
     // Another text color, such as a team's.
     public Color? AccentOverride;
 
+    // What a press sounds like, when it is not what the variant says.
+    public SfxManager.SfxId? PressSound;
+
     // A drawn symbol (UiIcons) in place of, or before, the text.
     public Texture2D? Symbol;
 
@@ -92,7 +95,15 @@ public partial class FlatButton : Button
         foreach (string s in new[] { "normal", "hover", "pressed", "focus", "disabled" })
             AddThemeStyleboxOverride(s, new StyleBoxEmpty());
         UiKit.BlankStockLabel(this);
-        Pressed += () => SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
+        Pressed += () =>
+            SfxManager.Instance?.PlayUi(
+                PressSound ?? (_variant == ButtonVariant.Primary ? SfxManager.SfxId.UiAccept : SfxManager.SfxId.UiClick)
+            );
+        MouseEntered += () =>
+        {
+            if (!Disabled)
+                SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiHover);
+        };
         FocusEntered += QueueRedraw;
         FocusExited += QueueRedraw;
         _floor = CustomMinimumSize;

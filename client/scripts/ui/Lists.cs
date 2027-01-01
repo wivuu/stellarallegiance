@@ -61,6 +61,8 @@ public partial class ListRow : MarginContainer
     private void SetHover(bool on)
     {
         _hover = on;
+        if (on)
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiHover);
         QueueRedraw();
     }
 
@@ -187,6 +189,8 @@ public partial class SortHeader : Control
     private void SetHover(bool on)
     {
         _hover = on;
+        if (on)
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiHover);
         QueueRedraw();
     }
 

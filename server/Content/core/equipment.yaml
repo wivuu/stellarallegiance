@@ -19,6 +19,7 @@
 #     mass × 1.2), so the same booster pushes a light hull harder. Boosted top speed = speed × (1 +
 #     max-thrust ÷ (mass × thrust)), Allegiance's ratio (shipIGC.cpp:2940-2990). fuel-consumption = the IGC fuelConsumption coefficient × IGC
 #     maxThrust = fuel/second at full burn; tanks (hulls.yaml max-fuel) are raw IGC values.
+#     interior-sound (heard in the cockpit) and exterior-sound are files in client/assets/audio, those its ac_20 record plays.
 #   - cloak: energy-consumption and max-cloaking are raw IGC values (the hull energy pools are raw
 #     too). Signature × (1 − cloaking) at full cloak.
 # Values are the exact parsed IGC floats through those rules, rounded to 4 decimals.
@@ -166,6 +167,8 @@ afterburners:
     fuel-consumption: 0.9999   # 0.001111 × 900 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     obsoleted-by-techs: [booster-2]
     successor-part-id: booster-2
@@ -179,6 +182,8 @@ afterburners:
     fuel-consumption: 0.7999   # 0.0008888 × 900 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [booster-2]
     obsoleted-by-techs: [booster-3]
@@ -193,6 +198,8 @@ afterburners:
     fuel-consumption: 0.6499   # 0.00072215 × 900 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [booster-3]
 
@@ -208,6 +215,8 @@ afterburners:
     fuel-consumption: 0.22     # 0.0004 × 550 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_light_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [lt-booster-1]
     obsoleted-by-techs: [lt-booster-2]
@@ -222,6 +231,8 @@ afterburners:
     fuel-consumption: 0.195    # 0.0003 × 650 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_light_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [lt-booster-2]
 
@@ -237,6 +248,8 @@ afterburners:
     fuel-consumption: 0.3      # 0.0004 × 750 fuel/s
     on-rate: 0.25
     off-rate: 2
+    interior-sound: ship_booster_cruise_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [crs-booster]
 
@@ -253,6 +266,8 @@ afterburners:
     fuel-consumption: 0.945    # 0.0007 × 1350 fuel/s
     on-rate: 0.5
     off-rate: 2
+    interior-sound: ship_booster_heavy_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [hvy-booster]
 
@@ -269,6 +284,8 @@ afterburners:
     fuel-consumption: 0.875    # 0.0005 × 1750 fuel/s
     on-rate: 0.25
     off-rate: 1
+    interior-sound: ship_booster_retro_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [retro-booster]
 
@@ -284,6 +301,8 @@ afterburners:
     fuel-consumption: 1.0025   # 0.0005 × 2005 fuel/s
     on-rate: 0.25
     off-rate: 1
+    interior-sound: ship_booster_retro_interior_loop
+    exterior-sound: ship_booster_exterior_loop
     required-capabilities: [base]
     required-techs: [retro-booster, hvy-scout]
 

@@ -1491,6 +1491,7 @@ probes:
     signature: 0.75
     abilities: [shoot-ships]
     projectile-id: tower-ac-bolt
+    fire-sound: weapon_autocan_1_fire
     burst-time: 0.2
     accuracy: 1
     dispersion: 0.01
@@ -1511,6 +1512,7 @@ probes:
     signature: 0.75
     abilities: [shoot-ships]
     projectile-id: tower-sc-bolt
+    fire-sound: weapon_skycap_1_fire
     burst-time: 0.5
     accuracy: 1
     dispersion: 0

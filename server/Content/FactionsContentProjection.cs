@@ -392,6 +392,8 @@ public static class FactionsContentProjection
                 def.AbOnRate = (float)booster.OnRate;
                 def.AbOffRate = (float)booster.OffRate;
                 def.FuelDrain = (float)booster.FuelConsumption; // fuel/s while engaged
+                def.InteriorSound = booster.InteriorSound ?? "";
+                def.ExteriorSound = booster.ExteriorSound ?? "";
                 break;
             case Factions.Cloak cloak:
                 def.Slot = EquipmentDef.SlotCloak;
@@ -589,6 +591,8 @@ public static class FactionsContentProjection
             BeamRange = (float)w.BeamRange,
             BeamFullRange = (float)w.BeamFullRange,
             FamilyBit = combat.Family(w.MountFamily),
+            FireSound = w.FireSound ?? "",
+            SpinUpSound = w.SpinUpSound ?? "",
         };
         combat.Arm(def, proj);
         return def;
@@ -760,6 +764,7 @@ public static class FactionsContentProjection
                 def.ProbeArmTicks = (uint)Math.Round(pr.ArmDelay * FlightModel.TickRate);
                 def.ProbeAccuracy = (float)pr.Accuracy;
                 def.ProbeAmmo = pr.Ammo;
+                def.FireSound = pr.FireSound ?? "";
                 def.ProbeTargets =
                     Flag(Factions.ExpendableAbility.ShootShips, ProbeTargets.Ships)
                     | Flag(Factions.ExpendableAbility.ShootMissiles, ProbeTargets.Missiles)

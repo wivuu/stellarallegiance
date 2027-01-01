@@ -23,4 +23,8 @@
       CopyToOutputDirectory="PreserveNewest"
     />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The sounds that guns and boosters name. -->
+    <Content Include="../../client/assets/audio/weapon_*.ogg;../../client/assets/audio/ship_*.ogg" Link="audio/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

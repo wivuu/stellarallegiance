@@ -655,6 +655,7 @@ public partial class ShipLoadout
             row.Picked += () =>
             {
                 use();
+                SfxManager.Instance?.PlayUi(SfxManager.SfxId.LoadoutChange);
                 RefreshLoadoutViews();
             };
         _options.AddChild(row);

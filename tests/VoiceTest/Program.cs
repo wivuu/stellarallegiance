@@ -80,14 +80,41 @@ Check(
     "no two calls share a line"
 );
 
+// ---- what the server has said aloud ----
+foreach (var line in Enum.GetValues<SpokenLine>())
+foreach (
+    byte about in line switch
+    {
+        SpokenLine.ConstructorWantsRock => [.. Enum.GetValues<RockClass>().Select(r => (byte)r), SpokenMessage.AnyRock],
+        SpokenLine.LayerWantsPlace => [(byte)WeaponKind.Mine, (byte)WeaponKind.Probe],
+        _ => new byte[] { 0 },
+    }
+)
+foreach (string? model in line == SpokenLine.BaseBuilt ? models : new string?[] { null })
+{
+    string? spoken = VoiceLines.Of(new SpokenMessage { Line = (byte)line, About = about }, model);
+    Check(spoken is not null && files.Contains(spoken), $"spoken {line} {about} {model}", spoken ?? "no line");
+    said.Add(spoken ?? "");
+}
+Check(
+    VoiceLines.Of(new SpokenMessage { Line = byte.MaxValue }, null) is null,
+    "a line this client does not know is not said"
+);
+
+// ---- the countdown and the station's announcements, by number ----
+said.UnionWith(Enumerable.Range(1, 10).Select(n => $"ship_countdown_{n}"));
+said.UnionWith(Enumerable.Range(1, 13).Select(n => $"hangar_{n}"));
+
 // ---- the ship's own lines, which the HUD names in place ----
 string code = string.Join(
     "\n",
-    Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "scripts"), "*.cs").Select(File.ReadAllText)
+    Directory
+        .GetFiles(Path.Combine(AppContext.BaseDirectory, "scripts"), "*.cs", SearchOption.AllDirectories)
+        .Select(File.ReadAllText)
 );
-foreach (Match m in Regex.Matches(code, @"Voice\.Ship\(([^;]*)\);"))
-foreach (Match name in Regex.Matches(m.Groups[1].Value, "(?<!\\$)\"([a-z_]+)\""))
-    said.Add("ship_" + name.Groups[1].Value);
+foreach (Match m in Regex.Matches(code, @"Voice\.(Ship|News)\(([^;]*)\);"))
+foreach (Match name in Regex.Matches(m.Groups[2].Value, "(?<!\\$)\"([a-z_]+)\""))
+    said.Add((m.Groups[1].Value == "Ship" ? "ship_" : "") + name.Groups[1].Value);
 foreach (string what in new[] { "missiles", "chaff", "dispenser" }) // HudAlerts.WatchStores puts these together
     said.UnionWith([$"ship_{what}_empty", $"ship_{what}_reload"]);
 string[] unheard = [.. files.Except(said)],

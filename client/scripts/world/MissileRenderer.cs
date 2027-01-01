@@ -78,7 +78,7 @@ public sealed class MissileRenderer : IMissileQuery
             // Blast scaled to the warhead.
             var boom = ExplosionEffect.CreateBlast(view.BlastSize);
             _fx.SpawnEffect(boom, p, sector);
-            SfxManager.Instance?.PlayAt(SfxManager.SfxId.Explosion, p, pitch: 1.25f);
+            SfxManager.Instance?.PlayAt(SfxManager.BlastOf(view.BlastSize), p);
         }
         view.QueueFree();
     }

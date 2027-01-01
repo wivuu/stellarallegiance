@@ -410,6 +410,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
     Vec3 mouth = gate.Pos * (-1f / gate.Pos.Length()); // toward the sector's centre
     WeaponDef Load(uint id) => sim.Content.Weapons.Single(w => w.WeaponId == id);
     var said = new List<string>();
+    var aloud = new List<(int? To, SpokenLine Line, byte About)>();
     var gone = new List<(ulong Id, byte Reason)>();
     void Step()
     {
@@ -418,6 +419,7 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         gone.AddRange(sim.Events.Deaths);
         said.AddRange(sim.Events.ConstructorNotices.Select(n => n.Text));
         said.AddRange(sim.Events.OrderNotices.Select(n => n.Text));
+        aloud.AddRange(sim.Events.Spoken.Select(s => (s.To, (SpokenLine)s.Line.Line, s.Line.About)));
     }
     Simulation.ShipSim Launch(string id)
     {
@@ -455,6 +457,15 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
         "a layer refuses an asteroid",
         $"layer took a rock order ({ConstructorState(sim)})"
     );
+    Check(
+        aloud.SequenceEqual([
+            (null, SpokenLine.LayerWantsPlace, (byte)WeaponKind.Mine),
+            (50, SpokenLine.DroneCannot, (byte)0),
+        ]),
+        "it asks the side where to lay, and tells who gave the wrong order that it can't",
+        $"said aloud [{string.Join(", ", aloud)}]"
+    );
+    aloud.Clear();
     Order(caltrop, 4, caltrop.SectorId, default);
     for (int i = 0; i < 300; i++)
         Step();
@@ -466,6 +477,15 @@ int outpostPriceConst = content.StationCatalog.First(s => s.BaseTypeId == Outpos
 
     Order(caltrop, 3, gate.SectorId, gate.Pos + new Vec3(20f, 0f, 0f));
     int took = StepsToLay();
+    Check(
+        aloud.SequenceEqual([
+            (50, SpokenLine.DroneOnItsWay, (byte)0),
+            (50, SpokenLine.DroneOnItsWay, (byte)0),
+            (null, SpokenLine.MinefieldLaid, (byte)0),
+        ]),
+        "it answers each order, and the side hears that the field is laid",
+        $"said aloud [{string.Join(", ", aloud)}]"
+    );
     var field = sim.Minefields.SingleOrDefault();
     var mine = Load(106);
     Check(
