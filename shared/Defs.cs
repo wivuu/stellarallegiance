@@ -198,7 +198,7 @@ namespace StellarAllegiance.Shared
         // (DockRules). Streamed LAST in the ship block.
         public ushort LaunchClassMask;
 
-        // Cargo hold (2026-09-12, salvage): how many LOOSE items this hull can carry inert — salvage
+        // Cargo hold (2026-09-12, salvage): how many LOOSE items this hull can carry — spares and salvage
         // it flew over but could not equip (a gun with no free mount, rounds for a rack it doesn't
         // fly, a fuel pack with no tank, anything past the payload budget). One slot per part or per
         // consumable stack; slot contents cost NO payload (they are not equipped). 0 = no hold
@@ -574,7 +574,7 @@ namespace StellarAllegiance.Shared
 
         // Payload mass of ONE round this launcher fires, taken from its referenced missile
         // expendable at projection (0 for a gun/dispenser — nothing to carry loose). Salvage stows a
-        // foreign rack's rounds as inert cargo and charges the hold RoundMass × count, so the mass a
+        // foreign rack's rounds in the hold and charges the hold RoundMass × count, so the mass a
         // magazine represents has to be knowable without the expendable catalog. Server-side today;
         // it starts streaming (appended LAST in the weapon record) in protocol 39 (salvage phase 3).
         public float RoundMass;

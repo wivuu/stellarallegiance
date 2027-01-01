@@ -10,7 +10,7 @@ namespace SimServer.Sim;
 // cargo kind — as physical items that drift on the wreck's velocity, bounce off asteroids, bases
 // and build shells while they move, and are collected by any player-flown hull that can EQUIP them
 // (a free mount + payload room, the same rack, a dispenser/tank) or, failing that, has a free slot
-// in its cargo hold (ShipClassDef.CargoCapacity) to carry them inert. Only a hull that can neither
+// in its cargo hold (ShipClassDef.CargoCapacity) to carry them. Only a hull that can neither
 // use nor hold an item makes it ricochet.
 //
 // The whole loop is SERVER-AUTHORITATIVE: the client never simulates an item (it renders the rows
@@ -145,7 +145,7 @@ public sealed partial class Simulation
         if (MissileMountFor(dead) is { } rack && dead.MissileAmmo > 0 && Roll())
             SpawnSalvage(dead, tick, SalvageKindMissiles, rack.w.WeaponId, dead.MissileAmmo);
 
-        // The hold (salvage collected inert earlier this sortie) re-drops exactly as it came aboard:
+        // The hold re-drops exactly as it came aboard:
         // a stowed part is a single item again (Count 0 on the wire), a stack keeps its count.
         if (dead.Hold is { } hold)
             for (int i = 0; i < hold.Count; i++)
@@ -576,7 +576,7 @@ public sealed partial class Simulation
 
     // Kind 2 — loose rounds. They are FIREABLE only out of the same rack that dropped them (tier
     // included), because MissileAmmo is one pool tied to the ship's first effective rack. Any other
-    // rack — or no rack at all — hands them to the hold tier as an inert stack.
+    // rack — or no rack at all — hands them to the hold tier as a stack.
     private bool EquipSalvageMissiles(ShipSim s, SalvageSim it, out string? reason)
     {
         reason = null;

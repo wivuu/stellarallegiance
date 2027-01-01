@@ -16,9 +16,9 @@
 #
 #   payload-capacity = the hull's payload budget (mounted weapon mass + cargo hold). Every armed
 #   hull MUST author enough for its default hardpoint weapons — CoreValidator refuses to boot otherwise.
-#   cargo-capacity = hold SLOTS for loose salvage the hull can't equip (a gun with no free mount,
-#   rounds for a rack it doesn't fly, a fuel pack with no tank, anything past the payload budget):
-#   one slot per part or per consumable stack, inert, no payload cost, re-drops on death, lost on
+#   cargo-capacity = hold SLOTS for loose items: spares packed in the hangar, parts taken off in flight,
+#   and salvage the hull has no place for (a gun with no free mount, anything past the payload budget):
+#   one slot per part or per consumable stack, no payload cost but it weighs, re-drops on death, lost on
 #   dock. 0/omitted = no hold — the hull ricochets what it can't use. IGC gives every hull the same
 #   fixed cargo bay; we author it per hull so bigger hulls scavenge more.
 #   Turret stations are CREW-SERVED: a `kind: turret` entry binds a mesh HP_Turret_N node as a gun
@@ -71,14 +71,15 @@
 #   relaunch and from fuel pods — any in-flight recharge at or above the Lt Booster's 0.195/s drain
 #   would be free boost, and CoreValidator refuses one at or above an allowed booster's drain).
 #   Default loadouts are Allegiance's own (ac_20.igc preferredPartsTypes, then BuyDefaultLoadout's fill of the five hold
-#   slots). A mount binds the hull's preferred gun or missile. Our hold has no spare missiles or guns: a rack's six rounds
-#   stand for IGC's loaded rounds plus its spare magazines (a Scout: 2 + 2 x 2), and the spare ER Nanite is left out.
+#   slots). A mount binds the hull's preferred gun or missile. No hull comes with spares in its hold: a rack's six rounds
+#   stand for IGC's loaded rounds plus its spare magazines (a Scout: 2 + 2 x 2), and the spare ER Nanite is left to the pilot
+#   to pack.
 #   Counters are one pack, mines and probes the same number of charges, ammo and fuel the same number of packs. Ours on
 #   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
 #   Booster, XRM Anti-Base) is picked in the hangar.
 #   Signature (optional): radar-signature scales every viewer's fog detection range against this
-#   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). An
-#   equipped part's own signature would add per ship; stock parts author none.
+#   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). Each
+#   part adds its own on top (weapons.yaml, equipment.yaml).
 #   Ripcord: ripcord-multiplier scales this hull's countdown, on top of the target's own multiplier (a
 #   probe takes longer than a base) and world.yaml's base-delay-seconds; 0/omitted = 1. The values are
 #   IGC's per-hull ripcord time ÷ our 10 s base. The no-ripcord ability forbids it outright.
@@ -130,7 +131,7 @@ hulls:
     radar-signature: 0.5   # small + quiet — must be approached closer before being seen
     price: 0
     payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
-    cargo-capacity: 2     # hold slots for loose salvage (see header)
+    cargo-capacity: 2     # hold slots (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -182,7 +183,7 @@ hulls:
     radar-signature: 1.0
     price: 0
     payload-capacity: 12 # 2x mini-gun 2 + counter 1 + fuel 3 + ammo 2 = 8 -> 4 free
-    cargo-capacity: 2     # hold slots for loose salvage (see header)
+    cargo-capacity: 2     # hold slots (see header)
     abilities: [is-fighter, no-ripcord, can-land-on-carrier]   # a home-defense hull: it can't jump (IGC lets it, 10 s)
     successor-hull-id: interceptor
     required-capabilities: [base]
@@ -234,7 +235,7 @@ hulls:
     radar-signature: 1.0   # baseline detectability
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
-    cargo-capacity: 3     # hold slots for loose salvage (see header)
+    cargo-capacity: 3     # hold slots (see header)
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -293,7 +294,7 @@ hulls:
     radar-signature: 1.0
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
-    cargo-capacity: 3     # hold slots for loose salvage (see header)
+    cargo-capacity: 3     # hold slots (see header)
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -348,7 +349,7 @@ hulls:
     radar-signature: 1.75  # big and loud — seen from much further away than a scout
     price: 400
     payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
-    cargo-capacity: 4     # hold slots for loose salvage (see header)
+    cargo-capacity: 4     # hold slots (see header)
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -419,7 +420,7 @@ hulls:
     radar-signature: 3.5   # IGC sig 3.5 — a capital hull is seen from a very long way off
     price: 2000
     payload-capacity: 14 # rail gun 4 + counter 1 + ammo 5 = 10 -> 4 free
-    cargo-capacity: 5     # hold slots for loose salvage (see header)
+    cargo-capacity: 5     # hold slots (see header)
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
     ripcord-cost: 100         # a full ripcord probe
     abilities: [threat-to-station]
