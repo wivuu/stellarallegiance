@@ -27,6 +27,9 @@ public partial class ListRow : MarginContainer
     public event Action? Picked;
     public event Action? Opened;
 
+    // The mouse came onto the row, or left it.
+    public event Action<bool>? Pointed;
+
     public bool Selected
     {
         get => _selected;
@@ -64,6 +67,7 @@ public partial class ListRow : MarginContainer
         if (on)
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiHover);
         QueueRedraw();
+        Pointed?.Invoke(on);
     }
 
     public override void _Draw()

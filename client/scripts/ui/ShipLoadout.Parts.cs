@@ -9,12 +9,16 @@ namespace StellarAllegiance.Ui;
 
 // ── THE LOADOUT ──────────────────────────────────────────────────────────────
 // What the picked ship carries, on the hangar page: guns, missiles, turret stations and spares on the left, equipment and cargo on
-// the right, the ship's statistics under it, and along the bottom the picked slot with all that fits there. A part the side
-// can't have yet is left out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
+// the right, the ship's statistics under it, and along the bottom the picked slot with all that fits there. Pointing at a part there
+// tries it on: its details and the ship's statistics with it, until the mouse leaves. A part the side can't have yet is left
+// out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
 public partial class ShipLoadout
 {
     private const int StripHeight = 164;
     private const int MostPacks = 12; // of one kind of cargo
+    private const int TextWidth = 330;
+    private const int FigureWidth = 122;
+    private const int FigureGap = 12;
     private static readonly Vector2 BigPicture = new(170, 118);
 
     private enum SlotKind
@@ -39,9 +43,48 @@ public partial class ShipLoadout
         string Name,
         Color Color,
         string Format,
-        byte Research,
+        byte? Research,
         Func<ShipClassDef, Fit, float> Of
     );
+
+    // A figure of a part. `Better` says which way is good news: 1 = more, -1 = less, 0 = the pilot's call. A word instead of
+    // the value is compared with nothing.
+    private readonly record struct Figure(
+        string Name,
+        float Value,
+        string Format = "0",
+        string Unit = "",
+        int Better = 0,
+        string? Word = null
+    )
+    {
+        public string Text => Word ?? Number(Value, Format) + Unit;
+
+        // How far it is from the same figure of another part; null = nothing to say.
+        public (string Text, Color Color)? Against(IEnumerable<Figure> others)
+        {
+            foreach (Figure other in others)
+            {
+                if (other.Name != Name || other.Unit != Unit || Word != null || other.Word != null)
+                    continue;
+                float more = Value - other.Value;
+                string text = Number(more, Format.Contains(';') ? Format : $"+{Format};−{Format}");
+                if (!text.Any(c => c is >= '1' and <= '9'))
+                    return null;
+                int good = MathF.Sign(more) * Better;
+                return (
+                    text,
+                    good > 0 ? DesignTokens.Ok
+                    : good < 0 ? DesignTokens.Danger
+                    : DesignTokens.Text2
+                );
+            }
+            return null;
+        }
+
+        private static string Number(float value, string format) =>
+            value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static readonly Stat[] Stats =
     [
@@ -64,6 +107,7 @@ public partial class ShipLoadout
             + (fit.Parts[EquipmentDef.SlotCloak]?.Signature ?? 0f)
             + fit.Launchers
         ),
+        new("Mass", DesignTokens.GaugeFuel, "{0:0}", null, (h, fit) => h.Mass + fit.Load),
     ];
 
     private static readonly (byte Slot, string Tag, string Kind)[] EquipmentSlots =
@@ -99,6 +143,7 @@ public partial class ShipLoadout
 
     private Control _statsBox = null!;
     private readonly StatLine[] _statLines = Array.ConvertAll(Stats, s => new StatLine(s.Name, s.Color));
+    private readonly StatLine _armorClass = new("Armor class", DesignTokens.GaugeArmor);
     private readonly Label _factoryNote = UiKit.MakeLabel(
         "The white tick marks the ship as it comes from the factory.",
         UiKit.TextStyle.Caption
@@ -112,6 +157,11 @@ public partial class ShipLoadout
     private readonly GridContainer _partFigures = new() { Columns = 3 };
     private readonly GridContainer _options = new() { Columns = 2 };
     private Control _optionsBox = null!;
+
+    // What the strip is about: where the picked slot is, what is in it, and the part in the list under the mouse.
+    private string _partPlace = "";
+    private (byte Kind, uint ItemId)? _partIn;
+    private PartRow? _pointed;
 
     // Cached for the launch button, which asks every frame.
     private bool _payloadOverCap;
@@ -198,6 +248,7 @@ public partial class ShipLoadout
         grid.AddThemeConstantOverride("v_separation", 0);
         foreach (StatLine line in _statLines)
             grid.AddChild(line);
+        grid.AddChild(_armorClass);
         box.AddChild(grid);
         box.AddChild(_factoryNote);
         return _statsBox = box;
@@ -219,18 +270,23 @@ public partial class ShipLoadout
 
         var about = Rows();
         about.SizeFlagsHorizontal = SizeFlags.Fill;
-        about.CustomMinimumSize = new Vector2(330, 0);
+        about.CustomMinimumSize = new Vector2(TextWidth, 0);
         about.AddThemeConstantOverride("separation", 2);
         _partText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _partText.CustomMinimumSize = new Vector2(330, 0);
+        _partText.CustomMinimumSize = new Vector2(TextWidth, 0);
+        _partText.MaxLinesVisible = 4; // as many as fit under the name
+        _partText.AddThemeConstantOverride("line_spacing", 0);
+        PartRow.Clipped(_partWhere);
+        PartRow.Clipped(_partName);
         about.AddChild(_partWhere);
         about.AddChild(_partName);
         about.AddChild(_partText);
         row.AddChild(about);
 
-        _partFigures.CustomMinimumSize = new Vector2(330, 0);
+        // As wide without figures, or the list beside it would move under the mouse.
+        _partFigures.CustomMinimumSize = new Vector2(3 * FigureWidth + 2 * FigureGap, 0);
         _partFigures.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        _partFigures.AddThemeConstantOverride("h_separation", 18);
+        _partFigures.AddThemeConstantOverride("h_separation", FigureGap);
         _partFigures.AddThemeConstantOverride("v_separation", 8);
         row.AddChild(_partFigures);
 
@@ -410,8 +466,8 @@ public partial class ShipLoadout
     private WeaponDef? TurretGun(byte classId, HardpointDef hp) =>
         _defs.GetWeapon(MigrateTier(_state.AssignedTurretWeapon(classId, hp), Team));
 
-    private EquipmentDef? EquipmentIn(byte classId, ShipClassDef def, byte slot) =>
-        _state.AssignedEquipment(classId, slot, def) is ushort id
+    private EquipmentDef? EquipmentIn(byte classId, ShipClassDef def, byte slot, LoadoutState? state = null) =>
+        (state ?? _state).AssignedEquipment(classId, slot, def) is ushort id
             ? _defs.GetEquipment(_defs.MigrateEquipmentTier(id, Team, _world.TeamState))
             : null;
 
@@ -521,16 +577,17 @@ public partial class ShipLoadout
     // ---- statistics ----------------------------------------------------------
 
     // Each bar compares the ship with the best of all hulls the side can fly now, and with itself as it left the factory.
-    private void RefreshStatistics(ShipClassDef def)
+    // `trial` = the loadout with the part under the mouse.
+    private void RefreshStatistics(ShipClassDef def, LoadoutState? trial = null)
     {
         byte team = Team;
         var teams = _world.TeamState;
-        Fit own = FitOf(_state, def);
+        Fit own = FitOf(trial ?? _state, def);
         var rivals = _defs.BuildableShips().Where(s => _defs.Offered(team, s.ClassId, teams)).Append(def).ToList();
         for (int i = 0; i < Stats.Length; i++)
         {
             Stat stat = Stats[i];
-            float boost = teams.TeamAttr(team, stat.Research);
+            float boost = stat.Research is { } attribute ? teams.TeamAttr(team, attribute) : 1f;
             if (stat.Research == TeamStateStore.AttrSignature)
                 boost = 1f / boost;
             float now = stat.Of(def, own) * boost;
@@ -539,6 +596,7 @@ public partial class ShipLoadout
             string text = string.Format(System.Globalization.CultureInfo.InvariantCulture, stat.Format, now);
             _statLines[i].Set(text, most > 0f ? now / most : 0f, most > 0f ? factory / most : 0f);
         }
+        _armorClass.Set(_defs.DefenseName(def.DefenseType), null);
     }
 
     // Nobody edits it: every hull as it leaves the factory.
@@ -551,7 +609,9 @@ public partial class ShipLoadout
         var parts = new EquipmentDef?[EquipmentDef.SlotCount];
         for (byte slot = 0; slot < parts.Length; slot++)
             parts[slot] =
-                state == _state ? EquipmentIn(classId, def, slot) : _defs.GetEquipment(def.DefaultEquipmentFor(slot));
+                state == _factory
+                    ? _defs.GetEquipment(def.DefaultEquipmentFor(slot))
+                    : EquipmentIn(classId, def, slot, state);
         float load =
             state.PayloadUsed(classId, def.Hardpoints, _defs.GetWeapon, _defs.GetCargoItem) + parts.Sum(p => p?.Mass ?? 0f);
         for (int i = 0; i < def.CargoCapacity; i++)
@@ -586,13 +646,14 @@ public partial class ShipLoadout
     private void RefreshPart()
     {
         Empty(_options);
-        Empty(_partFigures);
-        Empty(_partPicture);
-        RefreshCloakPreview();
         _optionsBox.Visible = false;
+        _pointed = null;
+        RefreshCloakPreview();
         if (_picked is not { } slot || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
         {
-            Show("", "", "", null, []);
+            Empty(_partFigures);
+            Empty(_partPicture);
+            _partWhere.Text = _partName.Text = _partText.Text = "";
             return;
         }
         switch (slot.Kind)
@@ -608,45 +669,97 @@ public partial class ShipLoadout
             case SlotKind.Spare:
                 ShowSpare(classId, def, slot.Id);
                 break;
-            case SlotKind.Cargo when _defs.GetCargoItem(slot.Id) is { } item:
-                Show(
-                    "Cargo hold",
-                    CargoName(item),
-                    item.Description,
-                    PartPicture.OfCargo(_defs, item.CargoId),
-                    FiguresOf(item)
-                );
+            case SlotKind.Cargo:
+                Show(def, "Cargo hold", (ItemKind.Cargo, slot.Id));
                 break;
         }
     }
 
-    private void Show(
-        string where,
-        string name,
-        string text,
-        string? picture,
-        IEnumerable<(string Name, string Value)> figures
-    )
+    // The picked slot and what is in it.
+    private void Show(ShipClassDef def, string where, (byte Kind, uint ItemId)? part)
     {
-        _partWhere.Text = where;
-        _partName.Text = name;
-        _partText.Text = text;
-        if (picture != null)
+        (_partPlace, _partIn) = (where, part);
+        ShowPart(def, part);
+    }
+
+    // A part in the picked slot, really or to try it, next to the one it would replace. A spare replaces nothing, so it is
+    // compared with what does its job now.
+    private void ShowPart(ShipClassDef def, (byte Kind, uint ItemId)? part)
+    {
+        Empty(_partFigures);
+        Empty(_partPicture);
+        bool spare = _picked is { Kind: SlotKind.Spare };
+        var other = spare && part is { } packed ? MountedLike(def, packed) : _partIn;
+        if (other == part)
+            other = null;
+        _partWhere.Text = other is { } replaced
+            ? $"{_partPlace}, {(spare ? "next to" : "instead of")} {NameOf(replaced)}"
+            : _partPlace;
+        _partName.Text = part is { } named ? NameOf(named) : "Empty";
+        _partText.Text =
+            part is { } described ? TextOf(described)
+            : spare ? "What you pack here you can mount or load in flight. It adds weight, but no payload."
+            : "Nothing is mounted here.";
+        if (part is not { } shown)
+            return;
+        if (PartPicture.OfItem(_defs, shown.Kind, shown.ItemId) is { } picture)
             _partPicture.AddChild(new PartPicture(picture) { CustomMinimumSize = BigPicture });
-        foreach ((string caption, string value) in figures)
+        List<Figure> others = other is { } o ? FiguresOf(def, o).ToList() : [];
+        foreach (Figure figure in FiguresOf(def, shown))
         {
-            var cell = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            var cell = new VBoxContainer { CustomMinimumSize = new Vector2(FigureWidth, 0) };
             cell.AddThemeConstantOverride("separation", -2);
-            cell.AddChild(UiKit.MakeLabel(caption, UiKit.TextStyle.Caption));
-            cell.AddChild(UiKit.MakeLabel(value));
+            cell.AddChild(UiKit.MakeLabel(figure.Name, UiKit.TextStyle.Caption));
+            var line = new HBoxContainer();
+            line.AddThemeConstantOverride("separation", 6);
+            line.AddChild(UiKit.MakeLabel(figure.Text, UiKit.TextStyle.Data));
+            if (figure.Against(others) is { } difference)
+            {
+                Label more = PartRow.Clipped(UiKit.MakeLabel(difference.Text, UiKit.TextStyle.Caption, difference.Color));
+                more.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                line.AddChild(more);
+            }
+            cell.AddChild(line);
             _partFigures.AddChild(cell);
         }
     }
 
-    // A part to put in the picked slot.
-    private void Offer(string name, string line, bool inUse, Action use)
+    // What is mounted now that does the same job as a spare; null = nothing, or it is cargo.
+    private (byte Kind, uint ItemId)? MountedLike(ShipClassDef def, (byte Kind, uint ItemId) spare)
     {
-        var row = new PartRow(name, line, inUse ? "In use" : "")
+        if (spare.Kind == ItemKind.Equipment)
+            return _defs.GetEquipment((ushort)spare.ItemId) is { } e ? ItemOf(EquipmentIn(def.ClassId, def, e.Slot)) : null;
+        if (spare.Kind == ItemKind.Cargo || _defs.GetWeapon(spare.ItemId) is not { } w)
+            return null;
+        return def
+            .Hardpoints.Where(hp => LoadoutState.Compatible(hp, w))
+            .Select(hp => ItemOf(WeaponIn(def.ClassId, hp)))
+            .FirstOrDefault(mounted => mounted?.Kind == spare.Kind);
+    }
+
+    private static (byte Kind, uint ItemId)? ItemOf(WeaponDef? w) =>
+        w is null ? null : (w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun, w.WeaponId);
+
+    private static (byte Kind, uint ItemId)? ItemOf(EquipmentDef? e) =>
+        e is null ? null : (ItemKind.Equipment, (uint)e.EquipmentId);
+
+    // A part to put in the picked slot, or null to empty it. `assign` writes it into a loadout: the real one on a click, a
+    // copy while the mouse is on it. The list itself stays as it is then, or the rows would change under the mouse.
+    private void Offer(
+        ShipClassDef def,
+        (byte Kind, uint ItemId)? part,
+        string right,
+        bool inUse,
+        Action<LoadoutState> assign,
+        Action? after = null
+    )
+    {
+        var row = new PartRow(
+            part is { } named ? NameOf(named) : "Nothing",
+            part is { } offered ? GistOf(def, offered) : "Leave the slot empty",
+            inUse ? "In use" : right,
+            wide: true
+        )
         {
             Selected = inUse,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -654,10 +767,28 @@ public partial class ShipLoadout
         if (!inUse)
             row.Picked += () =>
             {
-                use();
+                assign(_state);
+                after?.Invoke();
                 SfxManager.Instance?.PlayUi(SfxManager.SfxId.LoadoutChange);
                 RefreshLoadoutViews();
             };
+        row.Pointed += on =>
+        {
+            if (on)
+            {
+                _pointed = row;
+                LoadoutState trial = _state.CopyOf(def.ClassId);
+                assign(trial);
+                ShowPart(def, part);
+                RefreshStatistics(def, trial);
+            }
+            else if (_pointed == row) // not when the next row already has the mouse, or the list is written anew
+            {
+                _pointed = null;
+                ShowPart(def, _partIn);
+                RefreshStatistics(def);
+            }
+        };
         _options.AddChild(row);
         _optionsBox.Visible = true;
     }
@@ -673,10 +804,7 @@ public partial class ShipLoadout
             (bool manned, string by) = SeatOccupancy(classId, hp.Index);
             where = $"{CrewStore.SeatId(hp.Index)}, turret station, {(manned ? $"manned by {by}" : "needs a gunner")}";
         }
-        if (w is null)
-            Show(where, "Empty", "Nothing is mounted here.", null, []);
-        else
-            Show(where, w.Name, TraitsOf(w), PartPicture.OfWeapon(w), FiguresOf(def, w));
+        Show(def, where, ItemOf(w));
 
         foreach (WeaponDef fits in _defs.AllWeapons())
         {
@@ -686,109 +814,57 @@ public partial class ShipLoadout
             )
                 continue;
             uint id = fits.WeaponId;
-            string payload = turret ? "" : $", payload {fits.Mass:0}";
-            Offer(fits.Name, WeaponStatLine(def, fits) + payload, w?.WeaponId == id, () =>
-            {
-                if (turret)
-                {
-                    // The gunner in that seat sees the new gun at once.
-                    _state.AssignTurret(classId, hp.Index, id);
-                    SendHangarIntent();
-                }
-                else
-                    _state.Assign(classId, hp.Index, id);
-            });
+            if (turret) // the gunner in that seat sees the new gun at once
+                Offer(
+                    def,
+                    ItemOf(fits),
+                    "",
+                    w?.WeaponId == id,
+                    s => s.AssignTurret(classId, hp.Index, id),
+                    after: () => SendHangarIntent()
+                );
+            else
+                Offer(def, ItemOf(fits), $"Payload {fits.Mass:0}", w?.WeaponId == id, s => s.Assign(classId, hp.Index, id));
         }
         if (!turret)
-            Offer("Nothing", "Leave the slot empty", w is null, () => _state.Assign(classId, hp.Index, null));
+            Offer(def, null, "", w is null, s => s.Assign(classId, hp.Index, null));
     }
 
     private void ShowEquipment(byte classId, ShipClassDef def, byte slot)
     {
         (_, string tag, string kind) = EquipmentSlots.First(e => e.Slot == slot);
         EquipmentDef? part = EquipmentIn(classId, def, slot);
-        if (part is null)
-            Show($"{tag}, {kind.ToLowerInvariant()}", "Empty", "Nothing is mounted here.", null, []);
-        else
-            Show(
-                $"{tag}, {kind.ToLowerInvariant()}",
-                part.Name,
-                part.Description,
-                PartPicture.PathOf(part.ModelName),
-                FiguresOf(part)
-            );
+        Show(def, $"{tag}, {kind.ToLowerInvariant()}", ItemOf(part));
         foreach (EquipmentDef fits in _defs.AllowedEquipment(classId, slot))
         {
             if (!_defs.EquipmentVisible(fits, Team, _world.TeamState))
                 continue;
             ushort id = fits.EquipmentId;
-            string line = string.Join(", ", FiguresOf(fits).Take(2).Select(f => $"{f.Name.ToLowerInvariant()} {f.Value}"));
-            Offer(
-                fits.Name,
-                line.Length > 0 ? char.ToUpperInvariant(line[0]) + line[1..] : "",
-                part?.EquipmentId == id,
-                () => _state.AssignEquipment(classId, slot, id)
-            );
+            Offer(def, ItemOf(fits), "", part?.EquipmentId == id, s => s.AssignEquipment(classId, slot, id));
         }
-        Offer("Nothing", "Leave the slot empty", part is null, () => _state.AssignEquipment(classId, slot, null));
+        Offer(def, null, "", part is null, s => s.AssignEquipment(classId, slot, null));
     }
 
     // A slot of the hold, and everything this ship can use.
     private void ShowSpare(byte classId, ShipClassDef def, uint slot)
     {
         var spare = SpareIn(classId, slot);
-        string where = $"Spares, slot {slot + 1}";
-        if (spare is not { } packed)
-            Show(
-                where,
-                "Empty",
-                "What you pack here you can mount or load in flight. It adds weight, but no payload.",
-                null,
-                []
-            );
-        else
-            Show(
-                where,
-                _defs.ItemName(packed.Kind, packed.ItemId),
-                packed.Kind switch
-                {
-                    ItemKind.Cargo => _defs.GetCargoItem(packed.ItemId)?.Description ?? "",
-                    ItemKind.Equipment => _defs.GetEquipment((ushort)packed.ItemId)?.Description ?? "",
-                    _ => _defs.GetWeapon(packed.ItemId) is { } w ? TraitsOf(w) : "",
-                },
-                PartPicture.OfItem(_defs, packed.Kind, packed.ItemId),
-                (
-                    packed.Kind switch
-                    {
-                        ItemKind.Cargo => FiguresOf(_defs.GetCargoItem(packed.ItemId)!).Skip(1), // the payload
-                        ItemKind.Equipment => FiguresOf(_defs.GetEquipment((ushort)packed.ItemId)!),
-                        _ => FiguresOf(def, _defs.GetWeapon(packed.ItemId)!),
-                    }
-                ).Append(("Weight", $"{SpareMass(def, packed.Kind, packed.ItemId):0.#}"))
-            );
+        Show(def, $"Spares, slot {slot + 1}", spare);
 
         foreach (WeaponDef w in _defs.AllWeapons())
             if (def.Hardpoints.Any(hp => LoadoutState.Compatible(hp, w)) && ArsenalVisible(w, Team))
-                OfferSpare(
-                    w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun,
-                    w.WeaponId,
-                    WeaponStatLine(def, w)
-                );
-        foreach ((byte part, _, string kind) in EquipmentSlots)
+                OfferSpare(w.Kind == WeaponKind.Missile ? ItemKind.Missiles : ItemKind.Gun, w.WeaponId);
+        foreach ((byte part, _, _) in EquipmentSlots)
         foreach (EquipmentDef e in _defs.AllowedEquipment(classId, part))
             if (_defs.EquipmentVisible(e, Team, _world.TeamState))
-                OfferSpare(ItemKind.Equipment, e.EquipmentId, kind);
+                OfferSpare(ItemKind.Equipment, e.EquipmentId);
         foreach (CargoItemDef item in VisibleCargo().Where(i => CarriedBy(def, i)))
-            OfferSpare(
-                ItemKind.Cargo,
-                item.CargoId,
-                item.ChargesPerPack > 1 ? $"A pack of {item.ChargesPerPack}" : "One pack"
-            );
-        Offer("Nothing", "Leave the slot empty", spare is null, () => _state.SetSpare(classId, (int)slot, null));
+            OfferSpare(ItemKind.Cargo, item.CargoId);
+        Offer(def, null, "", spare is null, s => s.SetSpare(classId, (int)slot, null));
 
-        void OfferSpare(byte kind, uint id, string line) =>
-            Offer(_defs.ItemName(kind, id), line, spare == (kind, id), () =>
-                _state.SetSpare(classId, (int)slot, (kind, id))
+        void OfferSpare(byte kind, uint id) =>
+            Offer(def, (kind, id), $"Weight {SpareMass(def, kind, id):0.#}", spare == (kind, id), s =>
+                s.SetSpare(classId, (int)slot, (kind, id))
             );
     }
 
@@ -809,6 +885,19 @@ public partial class ShipLoadout
 
     private static float Seconds(uint ticks) => ticks / FlightModel.TickRate;
 
+    private string NameOf((byte Kind, uint ItemId) part) =>
+        part.Kind == ItemKind.Cargo && _defs.GetCargoItem(part.ItemId) is { } item
+            ? CargoName(item)
+            : _defs.ItemName(part.Kind, part.ItemId);
+
+    private string TextOf((byte Kind, uint ItemId) part) =>
+        part.Kind switch
+        {
+            ItemKind.Cargo => $"{_defs.GetCargoItem(part.ItemId)?.Description} {TargetsOf(DispenserOf(part.ItemId))}".Trim(),
+            ItemKind.Equipment => _defs.GetEquipment((ushort)part.ItemId)?.Description ?? "",
+            _ => _defs.GetWeapon(part.ItemId) is { } w ? $"{TraitsOf(w)} {TargetsOf(w)}".Trim() : "",
+        };
+
     // What sets a weapon apart from the others.
     private static string TraitsOf(WeaponDef w)
     {
@@ -819,121 +908,170 @@ public partial class ShipLoadout
             traits.Add("Hits at once, however fast the target moves.");
         if (w.IsHealing)
             traits.Add("Repairs instead of damaging.");
-        if (w.CanDamageBase)
+        if (w.CanDamageBase && w.DamageVs.Length == 0) // the others say how good they are at it
             traits.Add("Damages bases too.");
-        if (w.Kind.IsGun() && w.AmmoPerShot > 0)
-            traits.Add("Uses ammunition.");
-        else if (w.Kind.IsGun() && w.EnergyPerShot > 0f)
-            traits.Add("Uses the ship's energy.");
         return string.Join(" ", traits);
     }
 
-    private IEnumerable<(string Name, string Value)> FiguresOf(ShipClassDef def, WeaponDef w)
+    // What it is good and bad against, if it does any damage.
+    private string TargetsOf(WeaponDef? w) =>
+        w != null && (w.Kind.IsGun() || w.Kind is WeaponKind.Missile or WeaponKind.Mine || w.IsArmedProbe())
+            ? DamageWords.Describe(w, _defs.DefenseTypes)
+            : "";
+
+    // What drops this cargo, at the tier the side has now; null for fuel and ammunition.
+    private WeaponDef? DispenserOf(uint cargoId) =>
+        _defs.DispenserForCargo(cargoId) is { } first ? _defs.GetWeapon(MigrateTier(first.WeaponId, Team)) : null;
+
+    private float Boost(byte attribute) => _world.TeamState.TeamAttr(Team, attribute);
+
+    // The gist of a part in one line, for the list of what fits: its first two figures.
+    private string GistOf(ShipClassDef def, (byte Kind, uint ItemId) part)
+    {
+        string line = string.Join(", ", FiguresOf(def, part).Take(2).Select(f => $"{f.Name.ToLowerInvariant()} {f.Text}"));
+        return line.Length > 0 ? char.ToUpperInvariant(line[0]) + line[1..] : "";
+    }
+
+    // All figures of a part on this ship, with the side's research. The two that matter most come first. At most nine: the
+    // strip has three rows.
+    private IEnumerable<Figure> FiguresOf(ShipClassDef def, (byte Kind, uint ItemId) part)
+    {
+        var figures = part.Kind switch
+        {
+            ItemKind.Cargo => _defs.GetCargoItem(part.ItemId) is { } item ? FiguresOf(def, item) : [],
+            ItemKind.Equipment => _defs.GetEquipment((ushort)part.ItemId) is { } e ? FiguresOf(def, e) : [],
+            _ => _defs.GetWeapon(part.ItemId) is { } w ? FiguresOf(def, w) : [],
+        };
+        // A spare takes no payload, and neither do equipment and a gunner's gun.
+        if (_picked is { Kind: SlotKind.Spare } || part.Kind == ItemKind.Equipment)
+            return figures.Append(new("Weight", SpareMass(def, part.Kind, part.ItemId), "0.#", Better: -1));
+        if (_picked is { Kind: SlotKind.Turret })
+            return figures;
+        float payload =
+            part.Kind == ItemKind.Cargo
+                ? _defs.GetCargoItem(part.ItemId)?.Mass ?? 0f
+                : _defs.GetWeapon(part.ItemId)?.Mass ?? 0f;
+        return figures.Append(new("Payload", payload, Better: -1));
+    }
+
+    private IEnumerable<Figure> FiguresOf(ShipClassDef def, WeaponDef w)
     {
         w = _defs.TeamGun(Team, w, _world.TeamState);
-        // A shot that explodes does its blast on top of the hit itself.
-        float damage = w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage;
-        yield return (w.IsHealing ? "Repairs" : "Damage", $"{damage:0.#}");
+        string does = w.IsHealing ? "Repairs" : "Damage";
         if (w.Kind == WeaponKind.Missile)
         {
+            yield return new(does, w.Damage * Boost(TeamStateStore.AttrMissileDamage), "0.#", Better: 1);
+            yield return new("Range", w.LockRange, Unit: " u", Better: 1);
+            yield return new("Locks in", w.LockTime, "0.##", " s", -1, w.MaxLock > 0f ? null : "No lock");
             if (w.MaxLock > 0f)
-                yield return ("Locks in", $"{w.LockTime:0.##} s");
-            yield return ("Range", $"{w.LockRange:0} u");
-            yield return ("Top speed", $"{w.ProjectileSpeed + w.MissileAccel * Seconds(w.ProjectileLifeTicks):0} u/s");
-            yield return ("In the rack", $"{def.MagazineOf(w)}");
+                yield return new("Maximum lock", w.MaxLock, "0%", Better: 1);
+            yield return new("Top speed", w.ProjectileSpeed + w.MissileAccel * Seconds(w.ProjectileLifeTicks), Unit: " u/s");
+            yield return new("In the rack", def.MagazineOf(w), Better: 1);
         }
         else
         {
-            if (w.FireIntervalTicks > 0)
-                yield return ("Rate", $"{FlightModel.TickRate / w.FireIntervalTicks:0.#} per s");
-            yield return (
-                "Range",
-                $"{(w.Kind == WeaponKind.Beam ? w.BeamRange : w.ProjectileSpeed * Seconds(w.ProjectileLifeTicks)):0} u"
-            );
+            // A shot that explodes does its blast on top of the hit itself.
+            float shot =
+                (w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage) * Boost(TeamStateStore.AttrGunDamage);
+            float rate = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
+            yield return new(does, shot * rate, "0.#", " per s", 1);
+            yield return new("Range", w.Reach(), Unit: " u", Better: 1);
+            yield return new(w.IsHealing ? "One repair" : "One shot", shot, "0.#", Better: 1);
+            yield return new("Rate", rate, "0.#", " per s");
             if (w.Kind == WeaponKind.Bolt)
-                yield return ("Shot speed", $"{w.ProjectileSpeed:0} u/s");
+                yield return new("Shot speed", w.ProjectileSpeed, Unit: " u/s");
             if (w.AmmoPerShot > 0)
-                yield return ("Ammo per shot", $"{w.AmmoPerShot}");
+                yield return new("Ammo per shot", w.AmmoPerShot, Better: -1);
             if (w.EnergyPerShot > 0f)
-                yield return ("Energy per shot", $"{w.EnergyPerShot:0.#}");
+                yield return new("Energy per shot", w.EnergyPerShot, "0.#", Better: -1);
         }
         if (w.Signature != 0f)
-            yield return (w.Kind.IsGun() ? "Signature, firing" : "Signature", $"{w.Signature:+0%;−0%}");
+            yield return new(w.Kind.IsGun() ? "Signature, firing" : "Signature", w.Signature, "+0%;−0%");
     }
 
-    private IEnumerable<(string Name, string Value)> FiguresOf(EquipmentDef e)
+    private IEnumerable<Figure> FiguresOf(ShipClassDef def, EquipmentDef e)
     {
         switch (e.Slot)
         {
             case EquipmentDef.SlotShield:
-                yield return (
-                    "Strength",
-                    $"{e.MaxStrength * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrMaxShieldShip):0}"
-                );
-                yield return (
+                yield return new("Strength", e.MaxStrength * Boost(TeamStateStore.AttrMaxShieldShip), Better: 1);
+                yield return new(
                     "Recharge",
-                    $"{e.RegenRate * _world.TeamState.TeamAttr(Team, TeamStateStore.AttrShieldRegenerationShip):0.##} per s"
+                    e.RegenRate * Boost(TeamStateStore.AttrShieldRegenerationShip),
+                    "0.##",
+                    " per s",
+                    1
                 );
                 if (e.RechargeDelaySec > 0f)
-                    yield return ("Delay after a hit", $"{e.RechargeDelaySec:0.#} s");
+                    yield return new("Delay after a hit", e.RechargeDelaySec, "0.#", " s", -1);
+                if (_defs.DefenseName(e.DefenseType) is { Length: > 0 } shieldClass)
+                    yield return new("Class", 0f, Word: shieldClass);
                 break;
             case EquipmentDef.SlotAfterburner:
-                yield return ("Thrust", $"{e.AbThrust:0}");
-                yield return ("Fuel use", $"{e.FuelDrain:0.##} per s");
+                FlightBoost research = _world.TeamState.FlightBoostOf(Team);
+                if (e.AbThrust < 0f) // a retro booster
+                    yield return new("Brakes by", -e.AbThrust * research.Thrust / def.Mass, Unit: " u/s²", Better: 1);
+                else
+                    yield return new("Top speed", ShipStats.FromDef(def, e, research).BoostedSpeed, Unit: " u/s", Better: 1);
+                bool burnsFuel = def.MaxFuel > 0f && e.FuelDrain > 0f;
+                yield return new(
+                    "Full tank",
+                    burnsFuel ? def.MaxFuel / e.FuelDrain : 0f,
+                    Unit: " s",
+                    Better: 1,
+                    Word: burnsFuel ? null : "No limit"
+                );
                 break;
             case EquipmentDef.SlotCloak:
-                yield return ("Hides", $"{e.MaxCloaking:0%}");
-                yield return ("Energy use", $"{e.EnergyDrain:0} per s");
+                yield return new("Hides", e.MaxCloaking, "0%", Better: 1);
+                float lasts = ShipResources.CloakSeconds(
+                    ShipResources.StatsFor(def, e, Boost(TeamStateStore.AttrMaxEnergy), 0, null)
+                );
+                yield return new(
+                    "Full energy",
+                    lasts,
+                    Unit: " s",
+                    Better: 1,
+                    Word: float.IsFinite(lasts) ? null : "No limit"
+                );
                 break;
         }
         if (e.Signature != 0f)
-            yield return (
+            yield return new(
                 e.Slot == EquipmentDef.SlotAfterburner ? "Signature, burning" : "Signature",
-                $"{e.Signature:+0%;−0%}"
+                e.Signature,
+                "+0%;−0%"
             );
     }
 
-    private IEnumerable<(string Name, string Value)> FiguresOf(CargoItemDef item)
+    private IEnumerable<Figure> FiguresOf(ShipClassDef def, CargoItemDef item)
     {
-        yield return ("Payload", $"{item.Mass:0}");
-        yield return ("In a pack", $"{item.ChargesPerPack}");
-        if (item.FuelPerCharge > 0f)
-            yield return ("Fuel", $"{item.FuelPerCharge:0}");
-        if (item.AmmoPerCharge > 0)
-            yield return ("Rounds", $"{item.AmmoPerCharge}");
-        if (item.ReloadTicks > 0)
-            yield return ("Loads in", $"{Seconds(item.ReloadTicks):0.#} s");
-        if (
-            _defs.DispenserForCargo(item.CargoId) is not { } first
-            || _defs.GetWeapon(MigrateTier(first.WeaponId, Team)) is not { } w
-        )
-            yield break;
-        if (w.Kind == WeaponKind.Mine)
+        WeaponDef? w = DispenserOf(item.CargoId);
+        if (w?.Kind == WeaponKind.Mine)
         {
-            yield return ("Damage", $"up to {w.MineEndurance:0}"); // all a field has in it
-            yield return ("Field", $"{w.MineCloudRadius:0} u");
+            if (w.MineEndurance > 0f) // all a field has in it
+                yield return new("Damage", 0f, Word: $"up to {w.MineEndurance:0}");
+            yield return new("Lasts", Seconds(w.ProjectileLifeTicks), Unit: " s");
+            yield return new("Field", w.MineCloudRadius, Unit: " u");
+            yield return new("Signature", w.MineSignature / Boost(TeamStateStore.AttrSignature), "0%");
         }
-        if (w.Kind == WeaponKind.Chaff)
-            yield return ("Strength", $"{w.ChaffStrength:0.##}");
-        if (w.Kind == WeaponKind.Probe && w.ProbeSightRadius > 0f)
-            yield return ("Sees", $"{w.ProbeSightRadius:0} u");
-        if (w.Kind == WeaponKind.Probe && w.ProbeLifespanSec > 0f)
-            yield return ("Lasts", $"{w.ProbeLifespanSec:0} s");
-    }
-
-    // The gist of a weapon in one line, for the list of what fits.
-    private string WeaponStatLine(ShipClassDef def, WeaponDef w)
-    {
-        w = _defs.TeamGun(Team, w, _world.TeamState);
-        float rate = w.FireIntervalTicks > 0 ? FlightModel.TickRate / w.FireIntervalTicks : 0f;
-        float damage = w.Kind == WeaponKind.Bolt ? w.Damage + w.BlastPower : w.Damage;
-        string line = $"{(w.IsHealing ? "Repairs" : "Damage")} {damage:0.#}";
-        return w.Kind switch
+        if (w?.Kind == WeaponKind.Chaff)
+            yield return new("Strength", w.ChaffStrength, "0.##");
+        if (w?.Kind == WeaponKind.Probe)
         {
-            WeaponKind.Missile => $"{line}, {def.MagazineOf(w)} in the rack",
-            WeaponKind.Beam => $"{line}, {rate:0.#} per s, range {w.BeamRange:0} u",
-            _ => $"{line}, {rate:0.#} per s, {w.ProjectileSpeed:0} u/s",
-        };
+            if (w.ProbeSightRadius > 0f)
+                yield return new("Sees", w.ProbeSightRadius * Boost(TeamStateStore.AttrScanRange), Unit: " u");
+            yield return new("Lasts", w.ProbeLifespanSec, Unit: " s");
+            yield return new("Hit points", w.HitPoints, "0.#", Word: w.HitPoints > 0f ? null : "Can't be hit");
+            yield return new("Signature", w.ProbeSignature / Boost(TeamStateStore.AttrSignature), "0%");
+        }
+        if (item.FuelPerCharge > 0f)
+            yield return new("Fuel", item.FuelPerCharge, Word: item.FuelPerCharge >= def.MaxFuel ? "a full tank" : null);
+        if (item.AmmoPerCharge > 0)
+            yield return new("Rounds", item.AmmoPerCharge);
+        yield return new("In a pack", item.ChargesPerPack);
+        if (item.ReloadTicks > 0 || w?.ReloadTicks > 0)
+            yield return new("Loads in", Seconds(item.ReloadTicks > 0 ? item.ReloadTicks : w!.ReloadTicks), "0.#", " s");
     }
 
     // The ship on show shimmers while its cloak is picked.

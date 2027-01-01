@@ -1048,9 +1048,12 @@ target that names no type, is 1. The numbers are Allegiance's own (ac_20), excep
 match our station armor. The Rail Gun is ours and names no type. A shield and the hull behind it are looked up
 apart: the shield takes the hit at its number, and what it can't hold goes on to the hull at the hull's. A
 healing gun's repairs scale by the hull's number too. Collisions and the sector boundary have no type.
+The hangar says it in words ("Good against heavy ships. No effect on stations."): each defense type has its `name` (a ship's
+armor class, a shield's class), its `targets` and its `group` in `damage.yaml`, sent once with the definitions.
 - **Frequency:** Domain-specific
 - **Key Files:**
-  - `server/Content/core/damage.yaml` — `defense-types` + `damage-types`, with the rows for weapons still to come
+  - `server/Content/core/damage.yaml` — `defense-types` with their words + `damage-types`, with the rows for weapons still to come
+  - `shared/DamageWords.cs` — the sentences; `DefenseTypeDef` in `shared/Defs.cs` (`DefsMessage.DefenseTypes`, index = defense type)
   - `shared/Defs.cs` — `WeaponDef.DamageVs` (the weapon's own row, streamed) and the `DefenseType` on hull, shield, base and probe; `WeaponRules`: `Against`, `VsShield`, `Hit` (THE hit rule) and `Kills`
   - `server/Sim/Simulation.cs` `ApplyDamage` / `ApplyHeal`, `Simulation.Firing.cs` `ApplyBaseDamage`, `Simulation.Probes.cs` `DamageProbe`
   - `client/scripts/world/ShipRenderer.cs` `WouldKill` — the beam's kill forecast runs the same rule

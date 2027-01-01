@@ -430,6 +430,17 @@ namespace StellarAllegiance.Shared
         }
     }
 
+    // One kind of armor or shield (damage.yaml), for the words the hangar uses: see DamageWords.
+    [WireRecord]
+    public sealed partial class DefenseTypeDef
+    {
+        public string Name = ""; // on its own: "Heavy"
+        public string Targets = ""; // in a sentence: "heavy ships"
+        public string Group = ""; // all of its kind: "ships"; "" = only said by weapons that are good against it
+        public bool Shield; // a ship's or a station's shield has it
+        public bool Station; // a station's hull or shield has it
+    }
+
     // What an armed probe shoots at (WeaponDef.ProbeTargets).
     [System.Flags]
     public enum ProbeTargets : byte
@@ -524,11 +535,8 @@ namespace StellarAllegiance.Shared
         public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*TickRate))
         public float MineTriggerRadius; // mine: u proximity radius each armed mine triggers within
 
-        // Radar signature of the deployed field (0 authored -> 1.0 at projection). SERVER-ONLY —
-        // BuildDefs skips it (detection is server-authoritative; FogEyeballMultiplier / ProbeSignature
-        // precedent).
-        [WireIgnore]
-        public float MineSignature; // mine: radar signature of the deployed field (0 authored -> 1.0 at projection)
+        // Radar signature of the deployed field (0 authored -> 1.0 at projection). The client only shows it.
+        public float MineSignature;
         public uint CargoId; // dispenser: the cargo item (Chaff/Mine/Probe expendable) this launcher consumes
 
         // --- Probe dispenser fields (all zero for other weapon kinds); streamed after the
@@ -545,12 +553,8 @@ namespace StellarAllegiance.Shared
         public BoltLookDef Look;
 
         // --- What this launcher releases, as a target: a missile or a deployed probe (zero for other kinds) ---
-        // HitPoints/Signature are SERVER-ONLY (BuildDefs skips them, FogEyeballMultiplier
-        // precedent).
-        [WireIgnore]
+        // The client only shows HitPoints and ProbeSignature.
         public float HitPoints; // damage it takes before it dies; 0 = can't be shot
-
-        [WireIgnore]
         public float ProbeSignature; // radar signature of the deployed probe (0 authored -> 1.0 at projection)
         public float HitRadius; // the sphere shots and blasts hit it by, u
         public float ModelSize; // client visual normalization length, u (0 = client guard default)
@@ -652,7 +656,6 @@ namespace StellarAllegiance.Shared
 
         // Mine dispensers: the damage a field can give before it is used up; every bit it gives weakens the rest.
         // 0 = it never wears out.
-        [WireIgnore]
         public float MineEndurance;
 
         // Armed probe dispensers (WeaponRules.IsArmedProbe). The gun's shot is this def's own Damage,

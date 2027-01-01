@@ -96,7 +96,8 @@ public partial class DefRegistry : Node, IShipCostSource
         string factionName = "",
         AttrMod[]? factionAttributes = null,
         IReadOnlyList<EquipmentDef>? equipment = null,
-        IReadOnlyList<DroneDef>? drones = null
+        IReadOnlyList<DroneDef>? drones = null,
+        IReadOnlyList<DefenseTypeDef>? defenseTypes = null
     )
     {
         _world = world;
@@ -140,6 +141,7 @@ public partial class DefRegistry : Node, IShipCostSource
         _developments = developments ?? System.Array.Empty<DevelopmentDef>();
         _stationCatalog = stationCatalog ?? System.Array.Empty<StationCatalogDef>();
         _drones = drones ?? System.Array.Empty<DroneDef>();
+        DefenseTypes = defenseTypes ?? System.Array.Empty<DefenseTypeDef>();
         // Faction identity + team-wide stat multipliers (v41).
         FactionName = factionName;
         _factionAttributes = factionAttributes ?? System.Array.Empty<AttrMod>();
@@ -228,6 +230,12 @@ public partial class DefRegistry : Node, IShipCostSource
     public IReadOnlyList<DroneDef> AllDrones() => _drones;
 
     public DroneDef? GetDrone(byte index) => index < _drones.Count ? _drones[index] : null;
+
+    // The kinds of armor and shield; a DefenseType is a position in it.
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes { get; private set; } = System.Array.Empty<DefenseTypeDef>();
+
+    // What one is called; "" for WeaponRules.PlainDefense.
+    public string DefenseName(byte type) => type < DefenseTypes.Count ? DefenseTypes[type].Name : "";
 
     public bool IsDroneHull(byte classId) => _drones.Any(d => d.ClassId == classId);
 
