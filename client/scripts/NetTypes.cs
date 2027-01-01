@@ -332,6 +332,7 @@ namespace StellarAllegiance.Net
         public readonly int PingMs; // round trip; 0 = not measured yet
         public readonly bool Away; // no key, mouse or stick for a while
         public readonly int? LadderPoints; // null = joined without an account
+        public readonly byte Wing; // Wings; Wings.None = in none
 
         public LobbyPlayer(
             int id,
@@ -342,9 +343,11 @@ namespace StellarAllegiance.Net
             ulong shipId,
             int pingMs = 0,
             bool away = false,
-            int? ladderPoints = null
+            int? ladderPoints = null,
+            byte wing = StellarAllegiance.Shared.Wings.None
         )
         {
+            Wing = wing;
             PingMs = pingMs;
             Away = away;
             LadderPoints = ladderPoints;
@@ -385,16 +388,29 @@ namespace StellarAllegiance.Net
         public const byte UpdatePending = StellarAllegiance.Shared.Net.ServerNoticeMessage.KindUpdatePending;
     }
 
-    // One chat line, decoded from MsgChatRelay (scope 0 = all, 1 = team).
+    // One chat line, decoded from MsgChatRelay. Scope is a ChatScope.
     public readonly struct ChatLine
     {
         public readonly byte Scope;
         public readonly byte FromTeam;
         public readonly string Name;
         public readonly string Text;
+        public readonly int From; // the pilot who said it; ChatRelayMessage.Server = nobody did
 
-        public ChatLine(byte scope, byte fromTeam, string name, string text)
+        // Our own whisper come back to us: Name and FromTeam are then those of the pilot it went to.
+        public readonly bool Sent;
+
+        public ChatLine(
+            byte scope,
+            byte fromTeam,
+            string name,
+            string text,
+            int from = StellarAllegiance.Shared.Net.ChatRelayMessage.Server,
+            bool sent = false
+        )
         {
+            From = from;
+            Sent = sent;
             Scope = scope;
             FromTeam = fromTeam;
             Name = name;

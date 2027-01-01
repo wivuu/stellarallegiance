@@ -78,6 +78,9 @@ public partial class SfxManager : Node
         CloakOn,
         CloakOff,
         OutOfAmmo,
+        Alert,
+        OrderReceived,
+        WhisperReceived,
     }
 
     private static readonly Dictionary<SfxId, string> Files = new()
@@ -137,6 +140,10 @@ public partial class SfxManager : Node
         { SfxId.CloakOff, "cloak_off.ogg" },
         // Ammo-gate dry-fire (equipment PR): outofammo.ogg (Allegiance's vo_sal_noammo without the line).
         { SfxId.OutOfAmmo, "out_of_ammo.ogg" },
+        // The team (issue #143), without Allegiance's voice lines so far (#105).
+        { SfxId.Alert, "alert.ogg" }, // noncriticalmessage = newNonCriticalMsgSound
+        { SfxId.OrderReceived, "order_received.ogg" }, // receivedobjective = newCommandMsgSound
+        { SfxId.WhisperReceived, "whisper_received.ogg" }, // receivepersonalchat = newPersonalMsgSound
     };
 
     // Streams that should play as seamless loops (engine bed, ambience).

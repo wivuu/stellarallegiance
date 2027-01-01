@@ -28,6 +28,7 @@ public interface INetClientHost
     void RaiseServerNoticeChanged();
     void RaiseChat(ChatLine line);
     void RaiseKill(KillMessage kill);
+    void RaiseAlert(AlertMessage alert);
     void RaisePong(uint nonce);
 }
 
@@ -102,13 +103,11 @@ public sealed class FrameApplier
 
     public int HostId { get; private set; } = -1;
 
-    // What the server last told us about the ship we are on (its ShipId says which), and the order we were given.
+    // What the server last told us about the ship we are on (its ShipId says which).
     public AwarenessMessage Awareness { get; private set; }
-    public PilotOrderMessage? Order { get; private set; }
+    public TeamLink Link { get; } = new();
     public ulong LandedAt { get; private set; } // when our ship last landed on a carrier (Time.GetTicksMsec), 0 = never
     public Dictionary<ulong, ulong> HitBy { get; } = new(); // ship → when it last hit ours (Time.GetTicksMsec)
-
-    public void DropOrder() => Order = null;
 
     // The server's standing notice (MsgServerNotice). Per CONNECTION, not per Welcome: the server
     // re-Welcomes mid-session (match start, a fog team change) without re-sending it, so it must survive
@@ -242,7 +241,7 @@ public sealed class FrameApplier
         _lastSalvageLogCount = -1;
         _localMissileLoadTick = _localChaffLoadTick = _localMineLoadTick = _localProbeLoadTick = 0;
         Awareness = default;
-        Order = null;
+        Link.Clear();
         HitBy.Clear();
     }
 
@@ -264,6 +263,7 @@ public sealed class FrameApplier
         ReconnectToken = "";
         _worldLoaded = false;
         ClearEntityCaches();
+        _world.TeamState.Purse = TeamStateStore.NoWallet;
         LobbyPlayers = Array.Empty<LobbyPlayer>();
         HostId = -1;
         PlayedMap = "";
@@ -351,11 +351,27 @@ public sealed class FrameApplier
                 Awareness = AwarenessMessage.Parse(f);
                 break;
             case PilotOrderMessage.MsgId:
+                Link.Take(PilotOrderMessage.Parse(f));
+                break;
+            case BallotMessage.MsgId:
+                Link.Take(BallotMessage.Parse(f));
+                break;
+            case WalletMessage.MsgId:
             {
-                var m = PilotOrderMessage.Parse(f);
-                Order = m.TargetKind == PilotOrderMessage.KindClear ? null : m;
+                var m = WalletMessage.Parse(f);
+                _world.TeamState.Purse = new TeamStateStore.Wallet(m.Balance, m.Donates, m.MayKeep);
                 break;
             }
+            case AlertMessage.MsgId:
+            {
+                var m = AlertMessage.Parse(f);
+                Link.Take(m);
+                _host.RaiseAlert(m);
+                break;
+            }
+            case CallRelayMessage.MsgId:
+                ApplyCall(CallRelayMessage.Parse(f));
+                break;
             case HitByMessage.MsgId:
                 HitBy[HitByMessage.Parse(f).AttackerId] = Time.GetTicksMsec();
                 break;
@@ -370,11 +386,8 @@ public sealed class FrameApplier
                 break;
             }
             case ChatRelayMessage.MsgId:
-            {
-                var m = ChatRelayMessage.Parse(f);
-                _host.RaiseChat(new ChatLine(m.Scope, m.FromTeam, m.Name, m.Text));
+                ApplyChat(ChatRelayMessage.Parse(f));
                 break;
-            }
             case TeamStateMessage.MsgId:
                 ApplyTeamState(TeamStateMessage.Parse(f));
                 break;
@@ -877,7 +890,8 @@ public sealed class FrameApplier
         // and any ships that died/left while we were away (whose ShipGone we missed) don't linger
         // as ghosts. During the dead window itself no Welcome arrives, so the frozen world stays
         // up behind the reconnecting overlay. The first connect has nothing to reset.
-        Order = null; // it named things in the world this Welcome replaces
+        Link.ForgetNews();
+        Link.EndOrder(); // it named things in the world this Welcome replaces
         if (_worldLoaded)
         {
             _world.Reset();
@@ -1110,6 +1124,31 @@ public sealed class FrameApplier
         _world.Fog.NetSetContacts(_ghostScratch, _radarScratch);
     }
 
+    private void ApplyChat(in ChatRelayMessage m)
+    {
+        if (m.Scope != ChatScope.Whisper || m.From != LocalClientId)
+        {
+            var line = new ChatLine(m.Scope, m.FromTeam, m.Name, m.Text, m.From);
+            if (m.Scope == ChatScope.Whisper && !ChatMutes.Mutes(line, MyTeam))
+                Link.LastWhisperer = m.From;
+            _host.RaiseChat(line);
+            return;
+        }
+        foreach (var p in LobbyPlayers)
+            if (p.Id == m.To)
+                _host.RaiseChat(new ChatLine(m.Scope, p.Team, p.Name, m.Text, m.From, sent: true));
+    }
+
+    private void ApplyCall(in CallRelayMessage m)
+    {
+        if (QuickCalls.Find(m.Call) is not { } call)
+            return;
+        var line = new ChatLine(m.Scope, m.FromTeam, m.Name, call.Text, m.From);
+        if (m.From != LocalClientId && !ChatMutes.Mutes(line, MyTeam))
+            Link.Take(m);
+        _host.RaiseChat(line);
+    }
+
     private void ApplyLobbyState(LobbyStateMessage m)
     {
         // Phase/winner ride the frame too, but the snapshot clock drives WorldRenderer.Phase.
@@ -1125,7 +1164,8 @@ public sealed class FrameApplier
                     p.ShipId,
                     p.PingMs,
                     p.Away,
-                    p.LadderPoints == LobbyRowRecord.NoPoints ? null : p.LadderPoints
+                    p.LadderPoints == LobbyRowRecord.NoPoints ? null : p.LadderPoints,
+                    p.Wing
                 )
             );
         Teams = m.Teams;
@@ -1147,6 +1187,8 @@ public sealed class FrameApplier
         foreach (var p in list)
             if (p.Id == LocalClientId)
             {
+                if (MyTeam != p.Team)
+                    Link.ForgetNews();
                 MyTeam = p.Team;
                 if (p.Team != GameNetClient.NoTeam)
                     myTeam = p.Team;
@@ -1369,8 +1411,8 @@ public sealed class FrameApplier
         if (reason != ShipRenderer.GoneLostContact)
         {
             HitBy.Remove(shipId);
-            if (Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == shipId)
-                Order = null;
+            if (Link.Order is { TargetKind: PilotOrderMessage.KindShip } order && order.TargetId == shipId)
+                Link.EndOrder();
         }
         _spareRows.Remove(shipId);
         _waiting.Remove(shipId);

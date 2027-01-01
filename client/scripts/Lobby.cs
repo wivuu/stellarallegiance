@@ -202,7 +202,19 @@ public partial class Lobby : Control, ILobbyActions
         // and the server's lines.
         bool Shows(ChatLine line) =>
             !ChatMutes.Mutes(line, _net.MyTeam)
-            && (!_screen.TeamChat || line.Scope is 1 or 2 || ChatFormat.FromServer(line));
+            && (!_screen.TeamChat || line.Scope != ChatScope.All || ChatFormat.FromServer(line));
+    }
+
+    // The vote on our side, which the HUD shows everywhere else (AnswerPrompt, which also has its keys).
+    private string VoteLine()
+    {
+        if (_net.Link.Ballot is not var (vote, left))
+            return "";
+        string what = vote.Kind == BallotMessage.KindResign ? "to give up the match" : "to be the commander";
+        string keys = vote.Voted
+            ? $"{vote.Yes} yes, {vote.No} no"
+            : $"{InputBindings.KeyOf("answer_yes")}: yes, {InputBindings.KeyOf("answer_no")}: no";
+        return $"{vote.Proposer} calls a vote {what}. {keys} ({Mathf.CeilToInt((float)left)} s)";
     }
 
     // ---- what the pilot does -----------------------------------------------------------------------------------------
@@ -258,7 +270,15 @@ public partial class Lobby : Control, ILobbyActions
     void ILobbyActions.Remove(LobbyPilot pilot) => _net.RemovePilot(pilot.Id);
 
     // To our side, which is the others without one while we have none, or to everybody.
-    void ILobbyActions.Say(string text, bool teamOnly) => _net.SendChat(text, teamOnly);
+    void ILobbyActions.Say(string text, bool teamOnly)
+    {
+        if (ChatEntry.Send(_net, text, teamOnly ? ChatScope.Team : ChatScope.All) is { } trouble)
+            OnChat(new ChatLine(ChatScope.All, Wire.NoTeam, "", trouble));
+    }
+
+    public void WhisperTo(int id, string name) => _screen.WhisperTo(id, name);
+
+    string? ILobbyActions.CompleteName(string text, bool again) => ChatEntry.Complete(_net, text, again);
 
     void ILobbyActions.ShowScores() => GetParent<Hud>()?.ToggleTeam();
 
@@ -344,5 +364,6 @@ public partial class Lobby : Control, ILobbyActions
             _screen.Show(Gather());
         }
         _screen.ShowTime(_net.MatchSeconds, _net.StartsInSeconds);
+        _screen.ShowVote(VoteLine());
     }
 }

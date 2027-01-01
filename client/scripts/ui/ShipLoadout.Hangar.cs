@@ -125,7 +125,11 @@ public partial class ShipLoadout
     {
         byte selBaseType = _sidebar.SelectedBaseType;
         bool haveBase = _sidebar.SelectedBaseId != 0;
-        long sig = team + 1L + (long)_world.TeamState.Credits(team) * 131L + (haveBase ? (selBaseType + 2L) * 65537L : 0L);
+        long sig =
+            team
+            + 1L
+            + (long)(_world.TeamState.Credits(team) + _world.TeamState.Purse.Balance) * 131L
+            + (haveBase ? (selBaseType + 2L) * 65537L : 0L);
         foreach (var (classId, _) in _shipTiles)
             if (_world.TeamState.CheckSpawnGate(team, classId) == TeamStateStore.SpawnGate.Locked)
                 sig ^= (long)(classId + 1) * 1000003L;

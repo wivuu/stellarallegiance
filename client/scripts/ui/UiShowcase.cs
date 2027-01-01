@@ -4,6 +4,7 @@ using Godot;
 using StellarAllegiance.Net;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Lobby;
+using StellarAllegiance.Shared.Net;
 
 namespace StellarAllegiance.Ui;
 
@@ -48,6 +49,7 @@ public partial class UiShowcase : Control
         GameElements(col);
         Investing(col);
         CommandMap(col);
+        Team(col);
         Modals(col);
         Backgrounds(col);
         Results(col);
@@ -1079,6 +1081,8 @@ public partial class UiShowcase : Control
 
         public void Say(string text, bool teamOnly) { }
 
+        public string? CompleteName(string text, bool again) => null;
+
         public void ShowScores() { }
 
         public void ShowMenu() => screen.QueueFree();
@@ -1124,6 +1128,69 @@ public partial class UiShowcase : Control
         refused.SetShips(flying: false, inSector: 0, inTeam: 1, picked: true, ordered: false);
         refused.SetOrder("Miner 1", "A miner can't attack", refused: true);
         s.AddChild(refused);
+    }
+
+    // What a pilot gets from their side and gives it: the tools under the list of pilots, as the commander and as a pilot
+    // whose pay always goes to the team, and what the flight HUD asks at its top left and offers at the left edge.
+    private static void Team(VBoxContainer parent)
+    {
+        var s = Section(parent, "Team");
+        foreach (
+            var info in new[]
+            {
+                new TeamToolsInfo(
+                    new PickedPilot(3, "Vega", Muted: false, OnOurSide: true, Wing: 1),
+                    Commander: true,
+                    Wing: 0,
+                    Balance: 1240,
+                    Donates: false,
+                    MayKeep: true,
+                    MayMutiny: false,
+                    MayResign: true
+                ),
+                new TeamToolsInfo(null, false, Wings.None, 0, true, MayKeep: false, MayMutiny: true, MayResign: true),
+            }
+        )
+        {
+            var tools = new TeamTools(new NoTeamActions()) { CustomMinimumSize = new Vector2(1000, 0) };
+            tools.Show(info);
+            s.AddChild(tools);
+        }
+        var hud = new Control { CustomMinimumSize = new Vector2(1000, 330), MouseFilter = MouseFilterEnum.Ignore };
+        hud.Draw += () =>
+        {
+            var vote = new BallotMessage
+            {
+                Id = 1,
+                Kind = BallotMessage.KindMutiny,
+                Proposer = "Vega",
+                Yes = 1,
+                Waiting = 3,
+            };
+            Vector2 at = AnswerPrompt.DrawVote(hud, new Vector2(0f, 20f), vote, 24);
+            at = AnswerPrompt.DrawOrder(hud, at, "Pike", "Defend the Cinder Spur base", "Cinder Spur, 2 jumps", false);
+            AnswerPrompt.DrawOrder(hud, at, "Pike", "Attack Talon", "Cinder Spur, 1,204 u", accepted: true);
+            QuickChat.DrawMenu(hud, new Vector2(380f, 20f), null, "the team", "team, wing or all");
+            QuickChat.DrawMenu(hud, new Vector2(640f, 20f), QuickCalls.Menu.Need, "Alpha wing", "team, wing or all");
+        };
+        s.AddChild(hud);
+    }
+
+    private sealed class NoTeamActions : ITeamToolActions
+    {
+        public void Whisper(PickedPilot pilot) { }
+
+        public void SetMuted(string name, bool muted) { }
+
+        public void SetWing(int? pilot, byte wing) { }
+
+        public void Give(int? pilot, int amount) { }
+
+        public void AskForMoney(int amount) { }
+
+        public void SetDonates(bool on) { }
+
+        public void Propose(bool resign) { }
     }
 
     private static void OpenPilots(Node context)

@@ -277,6 +277,19 @@ internal sealed class MarkerDraw
         Arrow(edge, dir, WaypointColor);
     }
 
+    // What a teammate's call is about: a ring that closes in on it once and then stays, with the caller's name.
+    public void CallMarker(Camera3D cam, Vector2 view, Vector3 worldPos, string caller, float age, Color color)
+    {
+        if (!TryProject(cam, worldPos, view, out Vector2 sp))
+        {
+            EdgeArrowTo(cam, view, worldPos, color);
+            return;
+        }
+        float closing = Mathf.Max(0f, 1f - age / 0.5f);
+        _ci.DrawArc(sp, FocusHalf + 8f + closing * 40f, 0f, Mathf.Tau, 40, color, 1.75f, true);
+        CenteredText(sp, -FocusHalf - 15f, caller, color);
+    }
+
     // An edge-clamped arrow pointing at a world point, reusing the off-screen clamp path — it points
     // the way to turn even when the point is on screen (a threat indicator, not just an off-screen
     // marker). Used by the incoming-missile warning.

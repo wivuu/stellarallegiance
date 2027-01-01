@@ -57,6 +57,9 @@ public static class InputNames
     public static readonly StringName TargetOrder = "target_order";
     public static readonly StringName TargetClear = "target_clear";
     public static readonly StringName DropOrder = "drop_order";
+    public static readonly StringName QuickChat = "quick_chat";
+    public static readonly StringName AnswerYes = "answer_yes";
+    public static readonly StringName AnswerNo = "answer_no";
     public static readonly StringName CycleLabels = "cycle_labels";
     public static readonly StringName ToggleView = "toggle_view";
     public static readonly StringName LookLeft = "look_left";

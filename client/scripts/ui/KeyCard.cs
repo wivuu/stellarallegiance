@@ -18,6 +18,7 @@ public sealed partial class KeyCard : SidePanel
         (InputBindings.Category.Combat, "Fight"),
         (InputBindings.Category.Targeting, "Target"),
         (InputBindings.Category.View, "Look"),
+        (InputBindings.Category.Team, "Team"),
         (InputBindings.Category.Screens, "Screens"),
     ];
 
@@ -170,7 +171,7 @@ public sealed partial class KeyCard : SidePanel
 
         var lists = new HBoxContainer();
         lists.AddThemeConstantOverride("separation", 40);
-        lists.AddChild(List("Mouse and number pad", mouse, 1));
+        lists.AddChild(List("Mouse and other keys", mouse, 1));
         lists.AddChild(
             List(
                 "On the command map",
@@ -218,6 +219,7 @@ public sealed partial class KeyCard : SidePanel
             InputBindings.Category.Combat => DesignTokens.Danger,
             InputBindings.Category.Targeting => DesignTokens.Warn,
             InputBindings.Category.View => DesignTokens.GaugeShield,
+            InputBindings.Category.Team => DesignTokens.Ok,
             _ => DesignTokens.TextDim,
         };
 

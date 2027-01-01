@@ -19,6 +19,7 @@ public static class InputBindings
         Combat,
         Targeting,
         View,
+        Team,
         Screens,
     }
 
@@ -80,7 +81,7 @@ public static class InputBindings
         new("target_friendly_base", "Friendly base", Category.Targeting, "Our base"),
         new("target_attacker", "Who is hurting me most", Category.Targeting, "Attacker"),
         new("target_reticle", "Under my crosshair", Category.Targeting, "Aimed at"),
-        new("target_order", "Target of my order", Category.Targeting, "Ordered"),
+        new("target_order", "Target of my order, or of the last call", Category.Targeting, "Ordered"),
         new("target_clear", "Clear target", Category.Targeting, "Clear"),
         new("drop_order", "Drop my order", Category.Targeting, "Drop order"),
         new("cycle_labels", "Labels: all, normal, target, none", Category.Targeting, "Labels"),
@@ -95,6 +96,9 @@ public static class InputBindings
         new("view_track", "Tracking camera", Category.View, "Tracking"),
         new("scope_zoom_in", "Scope, zoom in", Category.View, "Zoom in"),
         new("scope_zoom_out", "Scope, zoom out", Category.View, "Zoom out"),
+        new("quick_chat", "Quick chat menu", Category.Team, "Quick chat"),
+        new("answer_yes", "Accept an order, or vote yes", Category.Team, "Yes"),
+        new("answer_no", "Decline an order, or vote no", Category.Team, "No"),
         new("screen_keys", "Key card", Category.Screens, "Keys"),
         new("screen_map", "Map", Category.Screens, "Map"),
         new("screen_hangar", "Hangar", Category.Screens, "Hangar"),
@@ -445,6 +449,8 @@ public static class InputBindings
                     Key.Period => ".",
                     Key.Slash => "/",
                     Key.Quoteleft => "`",
+                    Key.Pageup => "Page Up",
+                    Key.Pagedown => "Page Down",
                     _ => OS.GetKeycodeString(pk),
                 };
                 return string.IsNullOrEmpty(s) ? null : s;
@@ -603,6 +609,11 @@ public static class InputBindings
         K("view_flyby", Key.F8);
         K("view_orbit", Key.F10);
         K("view_track", Key.F12); // F11 is macOS's Show Desktop
+
+        // The team. The prompts for an order and a vote name their keys on the HUD (AnswerPrompt).
+        K("quick_chat", Key.Key3);
+        K("answer_yes", Key.Pageup);
+        K("answer_no", Key.Pagedown);
 
         // Screens: all on Allegiance's keys.
         K("screen_keys", Key.F1);

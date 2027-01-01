@@ -35,6 +35,7 @@ public sealed partial class Scoreboard : Control
     private int _resultVersion = -1; // of the live figures it was copied from
     private byte? _winner;
     private bool _conquest;
+    private bool _resigned;
     private double? _seconds; // how long the match has been on
     private double? _length; // how long the finished one was
 
@@ -157,6 +158,7 @@ public sealed partial class Scoreboard : Control
         _teams = [.. Enumerable.Range(0, _net.TeamCount).Select(t => _net.TeamNameOf((byte)t))];
         _side = MatchStatsStore.AllTeams;
         _conquest = _world.WonByConquest;
+        _resigned = _world.WonByResigning;
         _length = _seconds; // a server that plays on counts the next match's time soon
         _dirty = true;
     }
@@ -277,6 +279,8 @@ public sealed partial class Scoreboard : Control
         string map = _net.PlayedMap.Length > 0 ? _net.PlayedMap : _net.CurrentMap?.Name ?? "";
         string how =
             !won ? ""
+            : _resigned && _teams.Length == 2 ? $"{_teams[1 - _winner!.Value]} gave up. "
+            : _resigned ? "The last other side gave up. "
             : _conquest ? "It holds enough of the main bases. "
             : _teams.Length == 2 ? $"{_teams[1 - _winner!.Value]} has no main base left. "
             : "No other side has a main base left. ";

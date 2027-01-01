@@ -4,10 +4,11 @@ using System.Linq;
 using System.Text;
 using Godot;
 using StellarAllegiance.Net;
+using StellarAllegiance.Shared;
 using StellarAllegiance.Ui;
 
 // Lobby + in-game chat overlay. Top-center message log with a hidden input box that opens on
-// Enter; Tab switches the team/all channel, Esc cancels, Enter sends. The server relays chat
+// Enter; Tab steps through all, team and wing (or fills in a name after @), Esc cancels, Enter sends. The server relays chat
 // (and enforces team scope), so this just renders whatever GameNetClient delivers. Created and
 // wired by the Hud, like the Lobby.
 //
@@ -37,7 +38,8 @@ public partial class Chat : Control
     // System lines (slash-command output) are rendered locally and never sent to the server.
     private readonly List<(ChatLine Line, string Time, bool System)> _messages = new();
     private (int Lines, int TextSize) _shown; // what the settings ask for, as far as it fits this screen
-    private bool _teamChannel;
+    private byte _channel = ChatScope.All;
+    private string? _completed; // the line as Tab left it
     private double _sinceLastMsg = double.MaxValue / 2;
     private Input.MouseModeEnum _savedMouseMode = Input.MouseModeEnum.Visible;
 
@@ -82,11 +84,12 @@ public partial class Chat : Control
         _entry = new LineEdit
         {
             CustomMinimumSize = new Vector2(680, 0),
-            PlaceholderText = "Message (Tab: team or all, Esc: cancel)",
-            MaxLength = 240,
+            PlaceholderText = "Message (Tab: to whom, @name: whisper, Esc: cancel)",
+            MaxLength = ChatScope.MaxText,
         };
         _entry.AddThemeFontSizeOverride("font_size", HudDraw.TextSize);
         _entry.TextSubmitted += OnSubmit;
+        _entry.TextChanged += _ => UpdateChip();
         _inputRow.AddChild(_entry);
 
         _net.ChatReceived += OnChat;
@@ -102,21 +105,15 @@ public partial class Chat : Control
         // comms panel renders the same line silently). Our own lines echo back through the relay, and the
         // server's "★" lines are mostly the fallout of our own commands or routine traffic (every miner
         // offload posts one), so neither sounds.
-        if (line.Name != ServerSender && line.Name != OwnName())
-            SfxManager.Instance?.PlayUi(SfxManager.SfxId.ChatReceived);
+        bool ours = line.From == _net.LocalClientId || (line.Scope == ChatScope.Order && line.Name == OwnName);
+        if (line.Name != ServerSender && !ours)
+            SfxManager.Instance?.PlayUi(
+                line.Scope == ChatScope.Whisper ? SfxManager.SfxId.WhisperReceived : SfxManager.SfxId.ChatReceived
+            );
     }
 
     // The sender name the server's system lines carry (ClientHub.SystemTo / SystemToTeam).
     private const string ServerSender = "★";
-
-    // Our name as the relay stamps it: the roster and the relay both read the server's player table.
-    private string? OwnName()
-    {
-        foreach (var p in _net.LobbyPlayers)
-            if (p.Id == _net.LocalClientId)
-                return p.Name;
-        return null;
-    }
 
     // A locally-generated system line (slash-command output, never relayed to the server).
     private void AddSystemLine(string text) => Push(new ChatLine(0, 0, "", text), system: true);
@@ -173,7 +170,10 @@ public partial class Chat : Control
         {
             if (k.Keycode == Key.Tab)
             {
-                ToggleChannel();
+                if (_entry.Text.StartsWith('@'))
+                    CompleteName();
+                else
+                    NextChannel();
                 GetViewport().SetInputAsHandled();
             }
             else if (k.Keycode == Key.Escape)
@@ -184,9 +184,30 @@ public partial class Chat : Control
         }
     }
 
+    // Start a whisper, from a list of pilots. The lobby has its own (MatchLobby).
+    public void WhisperTo(int id, string name)
+    {
+        if (!_inputRow.Visible)
+            OpenInput();
+        Write(ChatEntry.To(id, name));
+    }
+
+    private void CompleteName()
+    {
+        if (ChatEntry.Complete(_net, _entry.Text, _entry.Text == _completed) is { } line)
+            Write(_completed = line);
+    }
+
+    private void Write(string text)
+    {
+        _entry.Text = text;
+        _entry.CaretColumn = text.Length;
+        UpdateChip();
+    }
+
     private void OpenInput()
     {
-        _teamChannel = false;
+        _channel = ChatScope.All;
         UpdateChip();
         _inputRow.Visible = true;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
@@ -213,13 +234,9 @@ public partial class Chat : Control
     {
         text = text.Trim();
         if (text.StartsWith("/"))
-        {
             HandleCommand(text);
-            CloseInput(SfxManager.SfxId.UiClick);
-            return;
-        }
-        if (text.Length > 0)
-            _net.SendChat(text, _teamChannel);
+        else if (ChatEntry.Send(_net, text, _channel) is { } trouble)
+            AddSystemLine(trouble);
         CloseInput(SfxManager.SfxId.UiClick);
     }
 
@@ -234,7 +251,12 @@ public partial class Chat : Control
                 AddSystemLine(
                     "Commands:\n"
                         + "  /help — this list\n"
-                        + "  /money (/credits) — your team's credit balance\n"
+                        + "  @name text — whisper to one pilot (Tab fills in the name)\n"
+                        + "  /r text — answer the last whisper\n"
+                        + "  /wing name|none — join a wing of your team, or leave it\n"
+                        + "  /mutiny — call a vote to make you the commander\n"
+                        + "  /resign — call a vote to give up the match\n"
+                        + "  /money (/credits) — your own credits and your team's\n"
                         + "  /score — both teams' scores\n"
                         + "  /team — which team you're on\n"
                         + "  /server — server address & connection info\n"
@@ -248,14 +270,23 @@ public partial class Chat : Control
             case "/aicommanders":
             case "/conquest":
             case "/commander":
+            case "/wing":
+            case "/mutiny":
+            case "/resign":
                 // Server-side commands: relay the raw text so the sim acts on it and answers
                 // via system chat. Scope is irrelevant — the server intercepts '/'-prefixed
                 // chat before any relay.
-                _net.SendChat(text, false);
+                _net.SendChat(text, ChatScope.All);
+                break;
+            case "/r":
+                if (ChatEntry.Send(_net, text, _channel) is { } trouble)
+                    AddSystemLine(trouble);
                 break;
             case "/money":
             case "/credits":
-                AddSystemLine($"Credits: {_world.TeamState.Credits(_net.MyTeam)}");
+                AddSystemLine(
+                    $"Credits: {_world.TeamState.Purse.Balance} of your own, {_world.TeamState.Credits(_net.MyTeam)} of the team"
+                );
                 break;
             case "/score":
                 AddSystemLine(
@@ -284,16 +315,38 @@ public partial class Chat : Control
         }
     }
 
-    private void ToggleChannel()
+    // An order we gave comes from the server, with our name on it.
+    private string? OwnName => _net.LobbyPlayers.FirstOrDefault(p => p.Id == _net.LocalClientId).Name;
+
+    private byte OwnWing =>
+        _net.LobbyPlayers.FirstOrDefault(p => p.Id == _net.LocalClientId) is { Name: not null } me ? me.Wing : Wings.None;
+
+    private void NextChannel()
     {
-        _teamChannel = !_teamChannel;
+        _channel = _channel switch
+        {
+            ChatScope.All => ChatScope.Team,
+            ChatScope.Team when OwnWing != Wings.None => ChatScope.Wing,
+            _ => ChatScope.All,
+        };
         UpdateChip();
     }
 
     private void UpdateChip()
     {
-        _chip.Text = _teamChannel ? "To the team" : "To all";
-        _chip.AddThemeColorOverride("font_color", _teamChannel ? DesignTokens.FactionText(_net.MyTeam) : AllColor);
+        // "@name" and "/r" go to one pilot, whatever the channel is.
+        bool whisper = _entry.Text.StartsWith('@') || _entry.Text.StartsWith("/r ", StringComparison.OrdinalIgnoreCase);
+        _chip.Text = _channel switch
+        {
+            _ when whisper => "Whisper",
+            ChatScope.Team => "To the team",
+            ChatScope.Wing => $"To {Wings.NameOf(OwnWing)} wing",
+            _ => "To all",
+        };
+        _chip.AddThemeColorOverride(
+            "font_color",
+            whisper || _channel == ChatScope.All ? AllColor : DesignTokens.FactionText(_net.MyTeam)
+        );
     }
 
     // ---- rendering & fade ---------------------------------------------

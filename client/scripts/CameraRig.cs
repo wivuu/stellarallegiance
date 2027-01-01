@@ -206,7 +206,7 @@ public partial class CameraRig : Camera3D
             : @event.IsActionPressed(InputNames.ViewOrbit) ? OutsideCamera.Orbit
             : @event.IsActionPressed(InputNames.ViewTrack) ? OutsideCamera.Track
             : OutsideCamera.None;
-        if (camera != OutsideCamera.None && !riding)
+        if (camera != OutsideCamera.None && !riding && InputGate.DigitsFree)
         {
             SetOutside(camera == _outside ? OutsideCamera.None : camera);
             GetViewport().SetInputAsHandled();
@@ -539,7 +539,7 @@ public partial class CameraRig : Camera3D
     // The look the held keys ask for, as a turn from the nose.
     private float HeldLook()
     {
-        if (_outside != OutsideCamera.None || !InputGate.FlightInputFree)
+        if (_outside != OutsideCamera.None || !InputGate.FlightInputFree || !InputGate.DigitsFree)
             return 0f;
         int side =
             (Input.IsActionPressed(InputNames.LookLeft) ? 1 : 0) - (Input.IsActionPressed(InputNames.LookRight) ? 1 : 0);

@@ -348,6 +348,9 @@ public partial class WorldRenderer
     // How the last match was won: by holding enough major stations, else because a side had none left.
     public bool WonByConquest { get; private set; }
 
+    // ... and because the last other side gave up.
+    public bool WonByResigning { get; private set; }
+
     // The local player's team, set when their ship spawns (null until then). Read by
     // TargetMarkers to tell friend from foe.
     public byte? LocalTeam => _player.LocalTeam;
@@ -586,7 +589,7 @@ public partial class WorldRenderer
                 Finale.Wait(_sectorView.ViewSector);
         }
         else if (newPhase == MatchPhase.Active && Phase != MatchPhase.Active)
-            MatchOver = false; // a NEW match — not a stale Active snapshot behind an early latch
+            MatchOver = WonByConquest = WonByResigning = false; // a NEW match — not a stale Active snapshot behind an early latch
         _clock.Phase = newPhase;
         _clock.Winner = winner == 255 ? (byte?)null : winner;
     }
@@ -608,6 +611,15 @@ public partial class WorldRenderer
         ulong baseId = m.BaseId;
         MatchOver = true;
         WonByConquest = m.Conquest;
+        WonByResigning = m.Resigned;
+        if (m.Resigned)
+        {
+            // Every base still stands: there is nothing to show. An Ended snapshot may have held the view already.
+            if (MatchFinale.Active)
+                SetViewSector(null);
+            Finale.Stop();
+            return;
+        }
         if (_base.Info(baseId) is not { } b || _base.SectorOf(baseId) is not { } sector)
             return; // never discovered: there is nothing to show, so the board opens at once
         if (m.Destroyed)
