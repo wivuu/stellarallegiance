@@ -51,7 +51,7 @@ public sealed partial class SettingsDialog : Control
     private readonly List<SectionPanel> _bindGroups = [];
     private readonly SearchField _search = new() { Hint = "Find a control or a key" };
     private readonly Label _keyNote = UiKit.MakeLabel("", UiKit.TextStyle.Label);
-    private Dictionary<string, string[]> _bindsBefore = [];
+    private InputBindings.Saved _bindsBefore = null!;
     private KeybindRow? _listening;
 
     private StepRow _uiScale = null!;
@@ -84,7 +84,7 @@ public sealed partial class SettingsDialog : Control
         MouseFilter = MouseFilterEnum.Stop;
         UiTheme.Apply(this);
         UiFonts.EnsureLoaded();
-        _bindsBefore = InputBindings.SnapshotOverrides();
+        _bindsBefore = InputBindings.Snapshot();
         _nameBefore = UserPrefs.PilotName;
 
         BuildBackdrop();
@@ -632,6 +632,16 @@ public sealed partial class SettingsDialog : Control
                     UserPrefs.DefaultRumble
                 )
             );
+            Add(
+                new StepRow(
+                    "Key layout",
+                    "Each keeps the changes you make to it",
+                    KeyLayouts.Names,
+                    () => (int)UserPrefs.KeyLayout,
+                    i => UseKeys(() => InputBindings.UseLayout((KeyLayout)i)),
+                    (int)KeyLayout.AllegianceOriginal
+                )
+            );
             FillKeys();
         }
 
@@ -642,8 +652,7 @@ public sealed partial class SettingsDialog : Control
             _search.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _search.Changed += Search;
             find.AddChild(_search);
-            find.AddChild(UiKit.MakeButton("Allegiance keys", () => UseKeys(InputBindings.ResetAll)));
-            find.AddChild(UiKit.MakeButton("WASD keys", () => UseKeys(InputBindings.ApplyWasdKeys)));
+            find.AddChild(UiKit.MakeButton("Undo my key changes", () => UseKeys(InputBindings.ResetAll)));
             var pad = new MarginContainer();
             pad.AddThemeConstantOverride("margin_left", ListRow.Side);
             pad.AddThemeConstantOverride("margin_top", 20);
@@ -835,7 +844,7 @@ public sealed partial class SettingsDialog : Control
         StopListening();
         foreach (var row in _rows.SelectMany(r => r))
             row.Revert();
-        InputBindings.RestoreOverrides(_bindsBefore);
+        InputBindings.Restore(_bindsBefore);
         Close();
     }
 

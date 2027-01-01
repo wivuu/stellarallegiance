@@ -49,7 +49,7 @@ turns. Side-on above about half speed the engine can't cancel all the drag, so t
 - **Key Files:**
   - `client/scripts/ShipController.Throttle.cs` — both latches, match speed, stick shaping, rumble, `--throttle-test`
   - `shared/FlightModel.cs` — `ShipInputState.VectorLock` (`InputFlags` bit 128); the throttle is plain `Thrust`
-  - `client/scripts/InputBindings.cs` — the default keys (Allegiance's) and `ApplyWasdKeys`, the other layout
+  - `client/scripts/KeyLayouts.cs` — what each [[Key Layout]] binds
   - `server/Sim/Simulation.cs` — `ApAwaitNeutral`: a throttle held while engaging autopilot is not an override
 - **Related:** [[Flight Model]], [[Autopilot / AutoSteer]], [[Ripcord]]
 
@@ -806,6 +806,15 @@ attacker): a red arc outside the ring points at the attacker, whose marker flash
   Only an attacker in sight gets an arc or a flash, so a hit from the dark doesn't give its place away. Damage from
   leaving the sector or from a collision has no attacker.
 
+### Key Layout
+The set of default keys a player picks in Settings > Controls: **Allegiance Original** (the old game's own map, for everybody who hasn't chosen) or **Stellar** (W throttle, Space fires, Shift boosts). Rebound keys are changes on top of the layout, saved for each one apart, so switching loses nothing.
+- **Frequency:** Common
+- **Key Files:**
+  - `client/scripts/KeyLayouts.cs` — what each binds; the gamepad is the same in both
+  - `client/scripts/InputBindings.cs` — `UseLayout`, rebinding; `client/scripts/UserPrefs.cs` — `KeyLayout`, `Binding`
+- **Related:** [[Target Keys]]
+- **Notes:** Settings saved before there were layouts hold changes to Stellar's keys, so a player who has some starts on Stellar (`SettleKeyLayout`). A new action needs a key free in both; look in Allegiance's `defaultinputmap.mdl` first.
+
 ### Target Keys
 One key per kind of target, beside the cycle through all (`1`): enemy or friendly ship, fighter, bomber, miner, constructor, base,
 and friendly escape pod. A press takes the nearest; pressing again steps outward. Hold NEAREST or PREVIOUS with any of
@@ -815,7 +824,7 @@ target of our order, and clear. Settings → Controls → Targeting lists and re
 - **Key Files:**
   - `client/scripts/TargetPicker.cs` — which contact a key picks (no Godot types; `tests/TargetPickerTest`)
   - `client/scripts/TargetMarkers.cs` — `HandleTargetKeys`, `GatherContacts`, `TargetMyOrder`
-  - `client/scripts/InputBindings.cs` — `Category.Targeting` and both sets of default keys
+  - `client/scripts/InputBindings.cs` — `Category.Targeting`; `client/scripts/KeyLayouts.cs` — their keys
   - `server/Content/core/hulls.yaml` — `abilities: is-fighter / threat-to-station` → `ShipClassDef.Roles` (`HullRoles`)
 - **Related:** [[Target Lock]], [[Target Pane]], [[Awareness (Spotted / Signature)]], [[Commander Order]]
 - **Notes:** the fighter keys leave out bombers, miners and pods. Only what the team can see in the viewed sector is
@@ -2041,7 +2050,7 @@ Circular picture-in-picture magnifier centred on screen: a second Camera3D rende
 - **Notes:** Scope FOV = 2·atan(tan(75°/2)/M); shares the main World3D (split-screen idiom), never OwnWorld3D (that's the hangar preview)
 
 ### First-Person View (Cockpit Camera)
-The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; with the wheel free (the WASD keys; by default it is the throttle, as in Allegiance) winding it IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
+The chase camera's two-mode state machine: THIRD PERSON (the behind-the-ship chase shot) and FIRST PERSON (the pilot's eye, parked at the hull's `Cockpit` hardpoint). Both framings share the ship's basis, so switching is a purely positional, smoothstep-eased dolly (~0.3 s) between the chase offset and the cockpit offset — never a hard cut. First person is the DEFAULT, persisted per player (`UserPrefs.FirstPersonView`, default true). `V` toggles modes without touching the zoom; with the wheel free (the Stellar layout; in Allegiance Original it is the throttle) winding it IN past the closest chase shot dives into the cockpit, winding OUT of the cockpit pulls back to the tightest chase framing. The own hull / team-trail / engine-glow / own-nameplate hide only once the transition completes (`CameraRig.FirstPersonActive`), so the ship stays visible throughout the dolly.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/CameraRig.cs` — the view-mode state machine, `V` toggle, wheel transitions, cockpit-offset lookup, `FirstPersonActive`/`ViewLabel` statics, `--view-demo=<dir>` self-drive (`--view-demo-delay=<s>` waits first)
