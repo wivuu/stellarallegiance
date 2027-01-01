@@ -290,6 +290,10 @@ namespace StellarAllegiance.Shared
         // its velocity while the pilot turns; turned side-on above about half speed (SideMult) it can't cancel
         // all of it, and the speed bleeds down to that, as in Allegiance. Strafe, reverse and a burning afterburner override it.
         public bool VectorLock;
+
+        // The barrels whose guns the pilot has switched off (null = none), a held LEVEL like Cloak. Never written to
+        // after it is set, so copies of the input may share it.
+        public byte[]? GunsOff;
     }
 
     // A hull's flight feel: the human-authored "nine knobs + afterburner" (top block)

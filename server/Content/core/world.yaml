@@ -8,20 +8,20 @@
 # fog-of-war toggles per-team vision filtering server-wide (off = behavior/bytes identical to no
 # fog); fog-eyeball-multiplier scales a ship's vision-sphere radius for the outer "mesh renders but
 # isn't radar-detected" tier (server-side only — never streamed). Reproduces stock.yaml's world block.
-# fire-signature-boost multiplies a ship's radar signature the instant it fires (guns or missiles),
-# decaying linearly back to 1x over fire-signature-window seconds (server-side only — never
-# streamed); author 1.0 to disable.
+# A ship's radar signature is a SUM, as in Allegiance: the hull's, its mounted shield's and racks', each gun's while
+# it fires and the booster's while it burns (`signature` in equipment.yaml, launchers.yaml and weapons.yaml). A gun
+# counts as firing for fire-signature-window seconds after a shot, or its own fire interval if that is longer. The
+# window spans one vision sweep, so a single shot is always noticed.
 #
-# The remaining signature-pipeline knobs compose with the fire boost into one effective per-tick
-# signature (SignatureModel): boost-signature-mult is the full-afterburner loudness (ramped by the
-# live afterburner power), shield-signature-mult applies while a hull has an EQUIPPED shield
-# (capacity > 0, regardless of the current pool), and dust-signature-mult applies scaled by the
+# The knobs below MULTIPLY that sum (SignatureModel, server-side only). The first three stood in for the parts'
+# own signatures before those were authored and are neutral now; raise one to make the whole ship louder:
+# fire-signature-boost the instant it fires (guns or missiles), decaying to 1x over fire-signature-window;
+# boost-signature-mult at full afterburner; shield-signature-mult while a shield is EQUIPPED
+# (capacity > 0, regardless of the current pool). dust-signature-mult applies scaled by the
 # dust density at the ship's position (< 1 = hiding inside a cloud makes you QUIETER — this stacks
 # with the sightline dust attenuation, so a ship in dust is doubly hard to see). signature-min/
-# max-mult are safety rails: the composed value is clamped to [(base+bias)×min, (base+bias)×max].
-# All server-side only (never streamed) and safe to sweep per-server — but they SHIFT fog
-# detection ranges, so retune with the fog tests in mind. Authoring every mult at 1.0 restores
-# the fire-boost-only behavior exactly.
+# max-mult are safety rails: the composed value is clamped to [sum×min, sum×max].
+# All safe to sweep per-server, but they SHIFT fog detection ranges, so retune with the fog tests in mind.
 #
 # The ai/combat/mechanics/salvage/seeding blocks below are SERVER-SIDE sim tuning (never
 # streamed): every key is optional and an omitted key keeps its stock value (the values written
@@ -37,12 +37,12 @@ debug-freeze-brain: false
 debug-no-fire: false
 fog-of-war: true
 fog-eyeball-multiplier: 1.5
-fire-signature-boost: 5
-fire-signature-window: 3.0
-boost-signature-mult: 1.4   # full afterburner is ~40% louder (scaled by live boost power)
-shield-signature-mult: 1.15 # an equipped shield radiates — shielded hulls are seen slightly farther
+fire-signature-boost: 1     # the guns' own signatures do this
+fire-signature-window: 0.5
+boost-signature-mult: 1     # the booster's own signature does this
+shield-signature-mult: 1    # the shield's own signature does this
 dust-signature-mult: 0.5    # buried in dust = half as loud (stacks with sightline attenuation)
-signature-min-mult: 0.1     # clamp rails on the composed signature, × (base + equipment bias)
+signature-min-mult: 0.1     # clamp rails on the composed signature, × the sum of signatures
 signature-max-mult: 8.0
 # Fog radar signatures of the static landmarks (ships/bases author theirs on their own defs).
 aleph-radar-signature: 1.4
@@ -155,6 +155,7 @@ mechanics:
   paycheck-seconds: 60       # between flat per-team credit paychecks (amount = faction income)
   dock-radius-frac: 0.9      # dock when within this fraction of your OWN base radius
   load-mass-scale: 1.2       # how much guns, missiles, equipment and packs weigh in flight, × their authored mass (hull mass is IGC × 1.2 too); 0 = every ship flies at its bare hull mass
+  mount-seconds: 5           # how long a part mounted or reloaded in flight takes to arm (c_fcidMountRate 0.2/s in ac_20)
   launch-speed: 64           # u/s catapult out of the docking-exit hardpoint on spawn
   rescue-radius-mult: 4      # pod pickup distance, × ship collision radius
   pod-eject-speed: 90        # u/s initial fling (decays to the pod's max speed)
@@ -186,6 +187,9 @@ salvage:
   pickup-radius: 3.0         # u, its contact sphere vs ships (must be >= item-radius)
   restitution: 0.6           # bounciness off rocks/bases/ships that can't carry it
   lifetime-seconds: 180      # an uncollected item expires (sortie-scale litter, not permanent)
+  drop-speed: 25             # u/s astern, for what a pilot drops out of the hold (Allegiance: 25 u/s, 120 s)
+  drop-lifetime-seconds: 120
+  drop-pickup-delay-seconds: 2 # before the ship that dropped it can pick it up again
   max-items-per-sector: 64   # oldest expires first; keeps the per-sector frame's u8 count honest
 
 # Ripcord: the emergency jump. A pilot picks a sector, the server picks a receiver there (a station or

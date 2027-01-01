@@ -12,7 +12,7 @@ using StellarAllegiance.Shared;
 public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 {
     // One MsgShipLoadout row, decoded (FrameApplier.ApplyShipLoadout): the ship's effective per-barrel
-    // weapon ids, its inert hold, the gun at each crew-served turret station, its effective
+    // weapon ids, its hold, the gun at each crew-served turret station, its effective
     // equipment by slot (EquipmentDef.Slot*; NoEquipment = an empty slot) and the cargo lines in its
     // probe, mine and chaff bays (0 = none).
     public readonly record struct LoadoutRow(
@@ -23,11 +23,16 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         ushort[] EquipmentIds,
         uint ProbeCargoId,
         uint MineCargoId,
-        uint ChaffCargoId
+        uint ChaffCargoId,
+        uint[]? ReadyTicks,
+        byte[]? GunsOff
     );
 
     // Ship id -> the cargo lines in its probe, mine and chaff bays, rebuilt from every loadout table.
     private readonly Dictionary<ulong, (uint Probe, uint Mine, uint Chaff)> _bays = new();
+
+    // Likewise: when the parts a ship mounted in flight are armed, and which of its guns are switched off.
+    private readonly Dictionary<ulong, (uint[]? ReadyTicks, byte[]? GunsOff)> _gunState = new();
 
     private readonly Node3D _container;
     private readonly DefRegistry _defs;
@@ -114,11 +119,11 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
 
     // Per-remote-ship derived MountLastFire shadow (FireCadence): which tick each gun barrel last fired,
     // reconstructed from observed LastFireTick changes so SpawnBoltFor knows WHICH mounts fired a given
-    // volley. Reset when that ship's loadout changes; pruned with the ship.
+    // volley. Pruned with the ship.
     private readonly Dictionary<ulong, uint[]> _mountShadow = new();
     private static readonly List<ulong> _loadoutScratch = new(); // stale-key sweep, reused
 
-    // Salvaged INERT missile stacks per ship (v39), from the same MsgShipLoadout row. Only the LOCAL
+    // What each ship has in its hold, from the same MsgShipLoadout row. Only the LOCAL
     // ship's copy is consumed (the owner's hold readout), but the mirror is kept per ship so the
     // "did this row's stowed set change?" test is a plain compare against the previous frame.
     private readonly Dictionary<ulong, (byte kind, uint itemId, byte count)[]> _hold = new();
@@ -693,12 +698,9 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
         DeleteShip(row, reason);
     }
 
-    // Reconcile the loadout mirror to the streamed table (replace-whole, reconcile-by-omission). Only ships
-    // whose ids ACTUALLY changed reset their cadence shadow / re-seed the local predictor (the frame also
-    // arrives as a ~0.5s keepalive; resetting shadows on every keepalive would re-derive "all mounts
-    // eligible" mid-burst). The v40 hold tail, the turret guns and the equipment ride the same row but
-    // are tracked SEPARATELY: an item stowed mid-flight changes the hold, never the barrels, so it must
-    // not reset a cadence shadow. `localShipId` is FrameApplier's current binding (0 = none).
+    // Reconcile the loadout mirror to the streamed table (replace-whole, reconcile-by-omission). Only ids that
+    // ACTUALLY changed re-seed the local predictor (the frame also arrives as a ~0.5s keepalive). The v40 hold tail, the turret guns and the equipment ride the same row but
+    // are tracked SEPARATELY. `localShipId` is FrameApplier's current binding (0 = none).
     public void NetShipLoadouts(List<LoadoutRow> table, ulong localShipId)
     {
         _loadoutScratch.Clear();
@@ -706,9 +708,11 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             _loadoutScratch.Add(id);
         bool localListed = false;
         _bays.Clear();
+        _gunState.Clear();
         foreach (var row in table)
         {
             _bays[row.ShipId] = (row.ProbeCargoId, row.MineCargoId, row.ChaffCargoId);
+            _gunState[row.ShipId] = (row.ReadyTicks, row.GunsOff);
             _loadoutScratch.Remove(row.ShipId);
             localListed |= row.ShipId == localShipId;
             PushHold(row.ShipId, row.Hold);
@@ -716,15 +720,13 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
             PushEquipment(row.ShipId, row.EquipmentIds);
             if (_mounts.TryGetValue(row.ShipId, out var old) && old.AsSpan().SequenceEqual(row.WeaponIds))
                 continue; // unchanged keepalive row
-            _mounts[row.ShipId] = row.WeaponIds;
-            _mountShadow.Remove(row.ShipId);
+            _mounts[row.ShipId] = row.WeaponIds; // a swapped gun keeps its mount's cadence, as on the server
             if (LocalShip is { } pc && pc.ShipId == row.ShipId)
                 pc.SetLoadout(row.WeaponIds); // the authoritative echo of what the server accepted
         }
         foreach (var shipId in _loadoutScratch) // omitted = back on the authored loadout + default equipment
         {
             _mounts.Remove(shipId);
-            _mountShadow.Remove(shipId);
             PushTurretGuns(shipId, System.Array.Empty<uint>());
             PushEquipment(shipId, null);
             PushHold(shipId, System.Array.Empty<(byte, uint, byte)>()); // omitted ⇒ the hold is empty too
@@ -752,6 +754,8 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                 local.SetTurretGuns(null);
             }
         }
+        if (LocalShip is { } own)
+            own.ReadyTicks = ReadyTicksOf(own.ShipId);
     }
 
     // Adopt one ship's turret station guns, pushing a change to the local predictor (its cheapest
@@ -851,6 +855,10 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
     // mounts and maintains its per-barrel FireCadence shadow. Exposed here because the mount mirror lives
     // with the ship; the bolt renderer drives the replay against it.
     public uint[]? MountsFor(ulong shipId) => _mounts.TryGetValue(shipId, out var m) ? m : null;
+
+    public uint[]? ReadyTicksOf(ulong shipId) => _gunState.GetValueOrDefault(shipId).ReadyTicks;
+
+    public byte[]? GunsOffOf(ulong shipId) => _gunState.GetValueOrDefault(shipId).GunsOff;
 
     public uint[] MountShadow(ulong shipId, int slotCount)
     {
@@ -1204,6 +1212,8 @@ public sealed class ShipRenderer : IShipQuery, IShipObstacleSource
                     : ExpectedEquipment(row)
                 );
                 pc.SetTurretGuns(_turretGuns.TryGetValue(row.ShipId, out var turretGuns) ? turretGuns : null);
+                pc.ReadyTicks = ReadyTicksOf(row.ShipId);
+                pc.SetHold(_hold.GetValueOrDefault(row.ShipId));
             }
             // Fresh launch gets the establishing cinematic; a reconnect reclaim of a ship already in flight
             // does not (NetPromoteLocal tagged it). A hull leaving the bay also gets the launch cue — but

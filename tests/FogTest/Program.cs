@@ -71,33 +71,56 @@ SignatureKnobs Knobs(ContentSet c) =>
         c.World.SignatureMaxMult
     );
 
-// The per-ship signature bias a DEFAULT-equipped ship of this hull flies — the hull's own bias plus
-// each default part's EquipmentDef.Signature in slot order (Simulation.ApplyEquipment's sum; stock
-// parts author none). withShield false = the same hull with its shield slot emptied.
-float DefaultBias(ContentSet c, ShipClassDef d, bool withShield = true)
+// What the parts of a DEFAULT-loaded ship of this hull add while mounted: its shield, cloak and racks
+// (Simulation.MountedSignature). withShield false = the same hull with its shield slot emptied.
+float DefaultMounted(ContentSet c, ShipClassDef d, bool withShield = true)
 {
-    float bias = d.SignatureBias;
-    for (byte slot = 0; slot < EquipmentDef.SlotCount; slot++)
-    {
-        ushort id = d.DefaultEquipmentFor(slot);
-        if (id != EquipmentDef.NoEquipment && (withShield || slot != EquipmentDef.SlotShield))
-            bias += c.Equipment[id].Signature;
-    }
-    return bias;
+    float sum = 0f;
+    foreach (byte slot in new[] { EquipmentDef.SlotShield, EquipmentDef.SlotCloak })
+        if (d.DefaultEquipmentFor(slot) is var id && id != EquipmentDef.NoEquipment)
+            if (withShield || slot != EquipmentDef.SlotShield)
+                sum += c.Equipment[id].Signature;
+    return sum + MountSum(c, d, k => k == WeaponKind.Missile);
 }
+
+// The summed signature of the hull's default weapons of one sort.
+float MountSum(ContentSet c, ShipClassDef d, Func<WeaponKind, bool> which) =>
+    d
+        .Hardpoints.Where(h => h.Kind == HardpointKind.Weapon)
+        .Select(h => c.Weapons.FirstOrDefault(w => w.WeaponId == h.WeaponId))
+        .Where(w => w is not null && which(w.Kind))
+        .Sum(w => w!.Signature);
+
+// The default afterburner's signature at full burn.
+float DefaultBooster(ContentSet c, ShipClassDef d) =>
+    d.DefaultEquipmentFor(EquipmentDef.SlotAfterburner) is var id && id != EquipmentDef.NoEquipment
+        ? c.Equipment[id].Signature
+        : 0f;
 
 // Whether the hull LAUNCHES with a shield part (the shield-signature term is per equipped part).
 bool HasDefaultShield(ShipClassDef d) => d.DefaultEquipmentFor(EquipmentDef.SlotShield) != EquipmentDef.NoEquipment;
 
 // Effective AT-REST radar signature of a default-equipped hull under the loaded knobs — the composed
-// pipeline with the dynamic terms quiet (no fire, no afterburner, no dust, no cloak): (base + bias) ×
-// shield-mult, clamped. Detection-range assertions scale by THIS rather than raw RadarSignature, so
+// pipeline with the dynamic terms quiet (no dust, no cloak; no fire or afterburner unless asked for).
+// Detection-range assertions scale by THIS rather than raw RadarSignature, so
 // retuning the YAML — including the signature knobs — never breaks them (the file's standing idiom).
-float EffSig(ContentSet c, byte cls)
+float EffSig(ContentSet c, byte cls, bool firing = false, bool boosting = false)
 {
     var d = c.Ships.First(x => x.ClassId == cls);
     return SignatureModel.Compute(
-        new SignatureInputs(d.RadarSignature, DefaultBias(c, d), 0, 0, 0, 0f, HasDefaultShield(d), 0f),
+        new SignatureInputs(
+            d.RadarSignature,
+            d.SignatureBias,
+            1000,
+            firing ? 1000u : 0u,
+            0,
+            boosting ? 1f : 0f,
+            HasDefaultShield(d),
+            0f,
+            Mounted: DefaultMounted(c, d),
+            Guns: firing ? MountSum(c, d, k => k.IsGun()) : 0f,
+            Booster: DefaultBooster(c, d)
+        ),
         Knobs(c)
     );
 }
@@ -220,7 +243,10 @@ Vec3 AtAngle(float dist, float angleDeg)
         float ab = 0f,
         bool shield = false,
         float dust = 0f,
-        float cloak = 0f
+        float cloak = 0f,
+        float mounted = 0f,
+        float guns = 0f,
+        float booster = 0f
     ) =>
         new(
             BaseSig: 2f,
@@ -231,7 +257,10 @@ Vec3 AtAngle(float dist, float angleDeg)
             AbPower: ab,
             HasShield: shield,
             DustCoverage: dust,
-            Cloaking: cloak
+            Cloaking: cloak,
+            Mounted: mounted,
+            Guns: guns,
+            Booster: booster
         );
 
     Check(
@@ -243,6 +272,12 @@ Vec3 AtAngle(float dist, float angleDeg)
         Close(SignatureModel.Compute(At(bias: 0.5f), neutral), 2.5f),
         "SigBias adds to the base signature",
         "SigBias was not additive"
+    );
+    Check(
+        Close(SignatureModel.Compute(At(mounted: 0.5f, guns: 4f, booster: 2f, ab: 0.25f), neutral), 2f + 0.5f + 4f + 0.5f)
+            && Close(SignatureModel.Compute(At(booster: 2f), neutral), 2f),
+        "parts add up: what is mounted, the guns firing, and the booster in step with its burn",
+        "the parts' signatures did not add up"
     );
 
     // Fire term: full boost at age 0, linear decay inside the window, expired at the window end;
@@ -520,14 +555,14 @@ Vec3 AtAngle(float dist, float angleDeg)
 
 // ================================================================================================
 // 4. Radar signature — exact ×sig sphere boundary. A fighter viewer's sphere against a bomber
-//    (sig 1.75) vs a scout (sig 0.5) at the same spot; target placed perpendicular to forward so the
+//    vs a scout (the quieter of the two) at the same spot; target placed perpendicular to forward so the
 //    cone never fires and the sphere×sig boundary is isolated.
 // ================================================================================================
 {
     var sim = BootSim(4);
     float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
-    float bomberSig = EffSig(sim.Content, FlightModel.ClassBomber); // 1.75 × shield-mult
-    float scoutSig = EffSig(sim.Content, FlightModel.ClassScout); // 0.5 × shield-mult
+    float bomberSig = EffSig(sim.Content, FlightModel.ClassBomber);
+    float scoutSig = EffSig(sim.Content, FlightModel.ClassScout);
 
     var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
 
@@ -548,7 +583,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         return Vision(s, 0).VisibleEnemyShips.Contains(t.ShipId);
     }
 
-    float midRange = 400f; // between scout boundary (450×0.5=225) and bomber boundary (450×1.75=787.5)
+    float midRange = sphere * (scoutSig + bomberSig) / 2f; // between the two boundaries
     Check(
         DetectedAt(FlightModel.ClassBomber, midRange),
         $"a bomber (sig {bomberSig}) is detected at {midRange} (≤ {sphere}×{bomberSig})",
@@ -2036,22 +2071,23 @@ Vec3 AtAngle(float dist, float angleDeg)
 // ================================================================================================
 {
     var sim = BootSim(1516);
-    float boost = sim.Content.World.FireSignatureBoost; // 2.5 stock
-    float window = sim.Content.World.FireSignatureWindow; // 4.0 s stock
+    float window = sim.Content.World.FireSignatureWindow;
+    float resting = EffSig(sim.Content, FlightModel.ClassFighter);
+    float firing = EffSig(sim.Content, FlightModel.ClassFighter, firing: true);
     Check(
-        boost > 1f && window > 0f,
-        "fire-signature boost/window are authored positive (pre-condition)",
-        "fire-signature knobs did not load positive"
+        firing > resting * 1.2f && window > 0f,
+        "the fighter's guns author a signature and the fire window is positive (pre-condition)",
+        $"firing adds too little to test: {resting} -> {firing}, window {window}"
     );
+    sim.AmmoEnabled = false; // the guns must not run dry while we wait for a sweep
 
     var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
     var target = Join(sim, 2, 1, FlightModel.ClassFighter);
     float sphere = Def(sim, FlightModel.ClassFighter).VisionSphereRadius; // 450
-    float eyeMult = sim.Content.World.FogEyeballMultiplier; // 1.5 stock
     // Place the target BEHIND the viewer (−Z) so the forward cone never applies — only the
-    // omnidirectional sphere/eyeball. Distance sits between the resting reach (sphere × eyeball) and
-    // the boosted reach (sphere × boost): undetected at rest, radar-detected only while firing.
-    float dist = sphere * (eyeMult + boost) / 2f;
+    // omnidirectional sphere/eyeball. Distance sits between the resting reach and the firing reach:
+    // undetected at rest, radar-detected only while firing.
+    float dist = sphere * (resting + firing) / 2f;
     Vec3 behind = new Vec3(0, 0, -dist);
 
     Run(
@@ -2069,24 +2105,25 @@ Vec3 AtAngle(float dist, float angleDeg)
         "the resting ship was detected without firing"
     );
 
-    // Keep the target "just fired" every tick so the boost stays maxed while the 2 Hz apply catches up.
+    // Hold the trigger while the 2 Hz apply catches up.
+    target.HeldInput = new ShipInputState { Firing = true };
     Run(
         sim,
         () =>
         {
             Park(viewer, EmptySector, new Vec3(0, 0, 0));
             Park(target, EmptySector, behind);
-            target.LastFireTick = sim.Tick + 1;
         },
         Settle
     );
     Check(
         Vision(sim, 0).VisibleEnemyShips.Contains(target.ShipId),
-        "firing multiplies the ship's radar signature — it becomes a contact while shooting",
+        "firing guns add to the ship's radar signature — it becomes a contact while shooting",
         "a firing ship at boosted range was not detected"
     );
 
-    // Stop firing and hold longer than the boost window: the signature decays and the contact fades.
+    // Stop firing and hold longer than the window: the guns go quiet and the contact fades.
+    target.HeldInput = new ShipInputState();
     int decayTicks = (int)(window * FlightModel.TickRate) + Settle + 10;
     Run(
         sim,
@@ -2922,9 +2959,9 @@ Vec3 AtAngle(float dist, float angleDeg)
 // radar while coasting and becomes a contact under a held afterburner.
 {
     var sim = BootSim(210);
-    float boostMult = sim.Content.World.BoostSignatureMult;
-    if (boostMult <= 1.05f)
-        Console.WriteLine("SKIP: boost-signature-mult is neutral — afterburner signature test skipped");
+    float boosted = EffSig(sim.Content, FlightModel.ClassFighter, boosting: true);
+    if (boosted <= EffSig(sim.Content, FlightModel.ClassFighter) * 1.05f)
+        Check(false, "", "the fighter's booster authors no signature — nothing to test");
     else
     {
         var viewer = Join(sim, 1, 0, FlightModel.ClassFighter);
@@ -2934,7 +2971,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         // Mid between the at-rest radar reach and the full-afterburner reach, placed +X
         // (perpendicular to forward) so the cone never applies. Radar tier only — the eyeball
         // band may stream the mesh either way, VisibleEnemyShips is what's asserted.
-        float dist = sphere * eff * (1f + boostMult) / 2f;
+        float dist = sphere * (eff + boosted) / 2f;
         Vec3 spot = new Vec3(dist, 0, 0);
 
         Run(
@@ -2971,7 +3008,7 @@ Vec3 AtAngle(float dist, float angleDeg)
         );
         Check(
             Vision(sim, 0).VisibleEnemyShips.Contains(target.ShipId),
-            "the SAME ship under full afterburner is picked up farther (boost-signature-mult)",
+            "the SAME ship under full afterburner is picked up farther (the booster's signature)",
             "a boosting ship was not detected inside its boosted reach"
         );
         target.HeldInput = new ShipInputState();
@@ -2982,23 +3019,31 @@ Vec3 AtAngle(float dist, float angleDeg)
 // (shield-fitted) fighter is detected; emptying the hull's DEFAULT shield slot (nothing equipped)
 // drops the same geometry off radar. Pool level is irrelevant by design.
 {
-    float shieldMult,
-        sphere,
+    float sphere,
         effShielded,
         effBare;
     {
         var probe = BootSim(211);
-        shieldMult = probe.Content.World.ShieldSignatureMult;
         sphere = Def(probe, FlightModel.ClassFighter).VisionSphereRadius;
         effShielded = EffSig(probe.Content, FlightModel.ClassFighter);
         var d = Def(probe, FlightModel.ClassFighter);
         effBare = SignatureModel.Compute(
-            new SignatureInputs(d.RadarSignature, DefaultBias(probe.Content, d, withShield: false), 0, 0, 0, 0f, false, 0f),
+            new SignatureInputs(
+                d.RadarSignature,
+                d.SignatureBias,
+                0,
+                0,
+                0,
+                0f,
+                false,
+                0f,
+                Mounted: DefaultMounted(probe.Content, d, withShield: false)
+            ),
             Knobs(probe.Content)
         );
     }
-    if (shieldMult <= 1.02f)
-        Console.WriteLine("SKIP: shield-signature-mult is neutral — shield signature test skipped");
+    if (effShielded <= effBare * 1.02f)
+        Check(false, "", "the fighter's shield authors no signature — nothing to test");
     else
     {
         float dist = sphere * (effBare + effShielded) / 2f;
@@ -3031,7 +3076,7 @@ Vec3 AtAngle(float dist, float angleDeg)
 
         Check(
             DetectedAt(stripShield: false),
-            "a shield-EQUIPPED hull is detected between the bare and shielded reaches (shield-signature-mult)",
+            "a shield-EQUIPPED hull is detected between the bare and shielded reaches (the shield's signature)",
             "the shielded fighter was not detected inside its shielded reach"
         );
         Check(

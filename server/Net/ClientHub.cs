@@ -915,6 +915,9 @@ public sealed partial class ClientHub
                     var equipment = new (byte slot, ushort equipmentId)[spawn.Equipment.Length];
                     for (int i = 0; i < equipment.Length; i++)
                         equipment[i] = (spawn.Equipment[i].Slot, spawn.Equipment[i].EquipmentId);
+                    var spares = new (byte kind, uint itemId, byte count)[spawn.Spares.Length];
+                    for (int i = 0; i < spares.Length; i++)
+                        spares[i] = (spawn.Spares[i].Kind, spawn.Spares[i].ItemId, spawn.Spares[i].Count);
                     if (_sim.IsActive)
                     {
                         byte team = _lobby.TeamOf(client.Id);
@@ -930,7 +933,7 @@ public sealed partial class ClientHub
                             break;
                         }
                         client.Team = team;
-                        _sim.EnqueueJoin(client.Id, team, cls, cargo, spawn.LaunchBaseId, mounts, equipment);
+                        _sim.EnqueueJoin(client.Id, team, cls, cargo, spawn.LaunchBaseId, mounts, equipment, spares);
                     }
                     break;
                 }
@@ -1049,6 +1052,12 @@ public sealed partial class ClientHub
                     if (!SetAutopilotMessage.TryParse(buffer.AsSpan(0, count), out var ap))
                         break;
                     _sim.EnqueueSetAutopilot(client.Id, ap.Mode, ap.Kind, ap.Id, ap.Sector, ap.Pos);
+                    break;
+                }
+                case Protocol.MsgLoadoutAction:
+                {
+                    if (LoadoutActionMessage.TryParse(buffer.AsSpan(0, count), out var action))
+                        _sim.EnqueueLoadoutAction(client.Id, action);
                     break;
                 }
                 case Protocol.MsgShieldSwitch:

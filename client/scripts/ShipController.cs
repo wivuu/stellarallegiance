@@ -367,7 +367,8 @@ public partial class ShipController : Node
         && a.DropProbe == b.DropProbe
         && a.VectorLock == b.VectorLock
         && a.Cloak == b.Cloak // else a toggle wouldn't send until the keepalive, a second late
-        && a.LockTargetId == b.LockTargetId;
+        && a.LockTargetId == b.LockTargetId
+        && ReferenceEquals(a.GunsOff, b.GunsOff); // replaced whenever it changes
 
     private bool _autoFly;
     private bool _autoJoined; // autofly QuickJoins (team + ready) once on connect
@@ -973,7 +974,8 @@ public partial class ShipController : Node
                     (!_autoFly || _cloakTest) && hullDef != null
                         ? LoadoutState.Shared.EquipmentPicksFor((byte)cls, hullDef)
                         : null;
-                _net?.RequestSpawn((byte)cls, hold, LoadoutState.Shared.SelectedBaseId, mounts, equipment);
+                var spares = !_autoFly && hullDef != null ? LoadoutState.Shared.SparesFor((byte)cls, hullDef) : null;
+                _net?.RequestSpawn((byte)cls, hold, LoadoutState.Shared.SelectedBaseId, mounts, equipment, spares);
                 _spawnPending = true;
                 _spawnRetry = 1.0;
                 SpawnHint = null;
@@ -1141,6 +1143,7 @@ public partial class ShipController : Node
             TickCloakTest(pc, delta);
 
         _input.Cloak = _cloakLatched && pc.HasCloak;
+        _input.GunsOff = pc.GunsOff;
         pc.CloakEngaged = _input.Cloak;
     }
 
@@ -1372,7 +1375,7 @@ public partial class ShipController : Node
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            if (ZoomView.Active || SidePanel.Shown)
+            if (ZoomView.Active || SidePanel.Shown || InventoryPanel.Open)
                 return; // the scope or the panel owns Esc while open (its own handler closes it)
             if (Input.MouseMode == Input.MouseModeEnum.Captured)
             {

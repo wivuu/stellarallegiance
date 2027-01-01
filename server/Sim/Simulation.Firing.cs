@@ -46,6 +46,8 @@ public sealed partial class Simulation
         {
             if (!WeaponDefs.TryGetValue(WeaponIdAt(ship, barrel), out var w) || !w.Kind.IsGun())
                 continue; // empty/unbound mount, or a rack (fired by Firing2, not primary fire)
+            if (!FireCadence.GunLive(ship.ReadyTicks, ship.GunsOff, barrel, tick))
+                continue; // still arming, or switched off
             ship.MountLastFire ??= new uint[muzzles.Length];
             if (!FireCadence.MountFires(tick, ship.MountLastFire[barrel], w.FireIntervalTicks))
                 continue;

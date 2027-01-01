@@ -617,7 +617,7 @@ public sealed class FrameApplier
     }
 
     // MsgShipLoadout: the full per-ship loadout table — effective per-barrel weapon ids (hardpoint
-    // declaration order; uint.MaxValue = emptied slot), the ship's INERT cargo hold (salvage kind byte
+    // declaration order; uint.MaxValue = emptied slot), the ship's cargo hold (salvage kind byte
     // 0 part / 1 cargo / 2 missiles, item def id, count), its turret station guns and its effective
     // EQUIPMENT by slot, for every ship flying anything non-authored (reconcile-by-omission: a ship
     // absent from the frame flies its authored class loadout, default equipment and an empty hold).
@@ -644,7 +644,9 @@ public sealed class FrameApplier
                     s.EquipmentIds,
                     s.ProbeCargoId,
                     s.MineCargoId,
-                    s.ChaffCargoId
+                    s.ChaffCargoId,
+                    s.ReadyTicks.Length == 0 ? null : s.ReadyTicks,
+                    s.GunsOff.Length == 0 ? null : s.GunsOff
                 )
             );
         }

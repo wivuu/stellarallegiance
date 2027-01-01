@@ -61,6 +61,15 @@ public static class InputBindings
         new("toggle_shield", "Carrier shield", Category.Combat, "Shield"),
         new("engage_autopilot", "Autopilot", Category.Combat, "Autopilot"),
         new("ripcord", "Ripcord, or cancel it", Category.Combat, "Ripcord"),
+        // InventoryPanel does these on keys of its own while it is open; keys set here work without it.
+        new("reload", "Reload from the hold", Category.Combat, "Reload"),
+        new("hold_next", "Next item in the hold", Category.Combat, "Next item"),
+        new("hold_drop", "Drop the picked item", Category.Combat, "Drop item"),
+        new("gun_1", "Gun 1 on or off", Category.Combat, "Gun 1"),
+        new("gun_2", "Gun 2 on or off", Category.Combat, "Gun 2"),
+        new("gun_3", "Gun 3 on or off", Category.Combat, "Gun 3"),
+        new("gun_4", "Gun 4 on or off", Category.Combat, "Gun 4"),
+        new("guns_all", "All guns on", Category.Combat, "All guns"),
         // A family's key steps to its next ship or base; the two held keys change what the step is (TargetMarkers).
         new("cycle_target", "Next target", Category.Targeting, "Next"),
         new("target_nearest", "Nearest instead (hold)", Category.Targeting, "Nearest"),
@@ -101,6 +110,7 @@ public static class InputBindings
         new("screen_investment", "Investment", Category.Screens, "Investment"),
         new("screen_team", "Pilots and scores", Category.Screens, "Pilots"),
         new("screen_game", "State of the game", Category.Screens, "Game"),
+        new("screen_inventory", "Inventory in flight", Category.Screens, "Inventory"),
     };
 
     // What can't be changed: the keys of the menus, and the mouse in flight.
@@ -109,6 +119,35 @@ public static class InputBindings
         (Key.Escape, "Free the mouse, then the menu", "Menu"),
         (Key.Enter, "Talk", "Talk"),
     ];
+
+    // ---- Lent keys -----------------------------------------------------------
+
+    // The actions that gave up a key for now, with everything they are bound to.
+    private static readonly Dictionary<string, List<InputEvent>> _lent = new();
+
+    // Take these keys away from whatever they do, until TakeBack. The bindings shown and saved don't change.
+    public static void Lend(IReadOnlySet<Key> keys)
+    {
+        EnsureInit();
+        TakeBack();
+        foreach (Action a in All)
+        {
+            var events = CurrentEvents(a.Id);
+            var left = events.FindAll(e => e is not InputEventKey k || !keys.Contains(k.PhysicalKeycode));
+            if (left.Count == events.Count)
+                continue;
+            if (Input.IsActionPressed(a.Id))
+                Input.ActionRelease(a.Id); // its key going up won't be seen
+            RegisterEvents(a.Id, left);
+            _lent[a.Id] = events;
+        }
+    }
+
+    public static void TakeBack()
+    {
+        foreach (var (action, events) in new Dictionary<string, List<InputEvent>>(_lent))
+            RegisterEvents(action, events);
+    }
 
     private static Dictionary<string, List<InputEvent>>? _defaults;
     private static bool _initialized;
@@ -150,6 +189,8 @@ public static class InputBindings
     public static List<InputEvent> CurrentEvents(string action)
     {
         EnsureInit();
+        if (_lent.TryGetValue(action, out var lent))
+            return [.. lent];
         var list = new List<InputEvent>();
         if (InputMap.HasAction(action))
             foreach (InputEvent e in InputMap.ActionGetEvents(action))
@@ -333,6 +374,7 @@ public static class InputBindings
 
     private static void RegisterEvents(string action, List<InputEvent> events)
     {
+        _lent.Remove(action);
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action, UserPrefs.PadDeadzone); // keys and buttons ignore it
         InputMap.ActionEraseEvents(action);
@@ -611,6 +653,7 @@ public static class InputBindings
         K("screen_investment", Key.F5);
         K("screen_team", Key.F6);
         K("screen_game", Key.Slash);
+        K("screen_inventory", Key.Key3); // closed with Esc: a 3 is its third line
         K("scope_zoom_in", Key.Equal);
         Add("scope_zoom_in", new InputEventKey { PhysicalKeycode = Key.KpAdd });
         K("scope_zoom_out", Key.Minus);

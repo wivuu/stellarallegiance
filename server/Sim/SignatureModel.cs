@@ -4,11 +4,12 @@ namespace SimServer.Sim;
 // computed from its contributors (fog plan, dynamic-signature WP). Pure static with no
 // Simulation/World references so it unit-tests standalone (tests/FogTest):
 //
-//   effSig = clamp( (base + bias) × fireMult × boostMult × shieldMult × dustMult × ripcordMult,
-//                   (base + bias) × MinMult, (base + bias) × MaxMult ) × (1 − cloaking)
+//   sum    = base + bias + mounted + firing guns + booster × abPower
+//   effSig = clamp( sum × fireMult × boostMult × shieldMult × dustMult × ripcordMult,
+//                   sum × MinMult, sum × MaxMult ) × (1 − cloaking)
 //
-// Neutral-by-default invariant: every knob at 1.0 (bias 0, no cloak) reproduces the pre-pipeline
-// fire-boost-only behavior byte-identically — only authoring a knob changes detection. The cloak is
+// The sum is Allegiance's (ChangeSignature in shieldIGC.h, magazineigc.h, weaponIGC.h and afterburnerIGC.h). The
+// multipliers are ours and neutral at 1.0. The cloak is
 // applied AFTER the clamp on purpose (equipment PR): a cloaked ship may drop below MinMult — the
 // rails bound the loudness terms, not the cloak — and firing does not break it (Allegiance,
 // shipIGC.h:270: signature = hull signature × (1 − cloaking)); it only multiplies what's left.
@@ -29,12 +30,11 @@ public readonly record struct SignatureKnobs(
     float RipcordMult = 1f // world.yaml ripcord.arrival-signature-mult
 );
 
-// One ship's per-tick contributor values. BaseSig comes from the class def and Bias from the ship
-// (hull bias + its equipped parts' signatures, seeded at spawn — the live equipment/ability seam);
-// the rest are live sim state at capture time.
+// One ship's per-tick contributor values. BaseSig comes from the class def, Bias from the ship (the hull's own
+// bias, and the seam for abilities); the rest are live sim state at capture time.
 public readonly record struct SignatureInputs(
     float BaseSig, // ShipClassDef.RadarSignature (authored ≤ 0 resolves to 1, the projection rule)
-    float Bias, // ShipSim.SigBias — additive equipment/loadout/ability bias
+    float Bias, // ShipSim.SigBias — additive hull/ability bias
     uint Tick, // current sim tick
     uint LastFireTick, // last gun shot (0 = never)
     uint LastMissileTick, // last missile launch (0 = never)
@@ -42,22 +42,27 @@ public readonly record struct SignatureInputs(
     bool HasShield, // a shield part is EQUIPPED (capacity > 0), regardless of the current pool
     float DustCoverage, // 0..1 dust density at the ship's position (0 = clear space)
     float Cloaking = 0f, // 0..1 fraction the cloak hides (ShipResources.CloakFraction of the live level)
-    bool JustRipcorded = false // it jumped in since the last vision sweep
+    bool JustRipcorded = false, // it jumped in since the last vision sweep
+    float Mounted = 0f, // the mounted shield, cloak, racks and dispensers
+    float Guns = 0f, // the guns (pilot's and turrets') firing now
+    float Booster = 0f // the afterburner's at full burn
 );
 
 public static class SignatureModel
 {
     public static float Compute(in SignatureInputs i, in SignatureKnobs k)
     {
-        // Base + equipment bias. The projection resolves an authored 0 signature to 1.0 before it
+        float abPower = Math.Clamp(i.AbPower, 0f, 1f);
+
+        // The sum of signatures. The projection resolves an authored 0 signature to 1.0 before it
         // ever gets here (and ContentValidator rejects a non-positive base+bias), so the >0 guard
         // is belt-and-braces for hand-built test defs.
-        float baseSig = (i.BaseSig > 0f ? i.BaseSig : 1f) + i.Bias;
+        float baseSig = (i.BaseSig > 0f ? i.BaseSig : 1f) + i.Bias + i.Mounted + i.Guns + i.Booster * abPower;
         if (baseSig <= 0f)
             baseSig = 0.01f; // a ship must never become fully undetectable via a bad bias
 
-        // Firing is loud: a shot (gun or missile) multiplies the signature by FireBoost, decaying
-        // linearly back to 1x over the window (moved verbatim from the old inline capture block).
+        // A shot (gun or missile) multiplies the signature by FireBoost, decaying linearly back to 1x over
+        // the window.
         float fireMult = 1f;
         uint lastFire = Math.Max(i.LastFireTick, i.LastMissileTick); // 0 = never fired
         if (lastFire != 0 && i.Tick >= lastFire)
@@ -68,7 +73,7 @@ public static class SignatureModel
         }
 
         // Afterburner: ramped by AbPower so loudness follows the actual burn, not the input edge.
-        float boostMult = 1f + (k.BoostMult - 1f) * Math.Clamp(i.AbPower, 0f, 1f);
+        float boostMult = 1f + (k.BoostMult - 1f) * abPower;
 
         // An equipped shield part radiates: per ship (an emptied slot flies quieter), static for the
         // sortie, expressed as a pipeline term for tuning.

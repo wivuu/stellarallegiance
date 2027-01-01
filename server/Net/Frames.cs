@@ -783,6 +783,8 @@ public static class Frames
                     ProbeCargoId = s.ProbeCargoId,
                     MineCargoId = s.MineCargoId,
                     ChaffCargoId = s.ChaffCargoId,
+                    ReadyTicks = s.ReadyTicks ?? Array.Empty<uint>(),
+                    GunsOff = s.GunsOff ?? Array.Empty<byte>(),
                 }
             );
         }
@@ -908,6 +910,7 @@ public static class Frames
                 StationShieldDown = content.World.Stations.ShieldDownFraction,
                 RipcordMinDistance = content.World.Ripcord.Enabled ? content.World.Ripcord.MinDistance : -1f,
                 RipcordShipEnergyPerCost = content.World.Ripcord.ShipEnergyPerCost,
+                LoadMassScale = content.World.Mechanics.LoadMassScale,
             },
             Techs = content.Techs,
             Developments = content.Developments,

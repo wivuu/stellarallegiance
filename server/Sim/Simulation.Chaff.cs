@@ -48,6 +48,8 @@ public sealed partial class Simulation
     {
         // Ammo + cadence/reload gate, shared with the other dispensers and the rack
         // (Simulation.ConsumeDispenserCharge). Returns the puff's def only once the charge is spent.
+        if (!IsArmed(ship, MountKind.Bay, MountKind.BayChaff, tick))
+            return;
         if (ConsumeDispenserCharge(ref ship.ChaffAmmo, ship.ChaffWeaponId, ref ship.LastChaffTick, tick) is not WeaponDef w)
             return;
 

@@ -172,6 +172,8 @@ TeamStateStore ClientTeams(Simulation sim)
     return teams;
 }
 
+uint[]? ReadyOf(ShipLoadoutRecord? row) => row is { ReadyTicks.Length: > 0 } r ? r.ReadyTicks : null;
+
 // DefRegistry.SlotsForShip's overlay: every Weapon hardpoint in declaration order, the row's id where it
 // has one, else the authored gun.
 List<(HardpointDef hp, WeaponDef? weapon)> ClientSlots(Simulation sim, Simulation.ShipSim s)
@@ -205,7 +207,8 @@ List<(HardpointDef hp, WeaponDef? weapon)> ClientSlots(Simulation sim, Simulatio
     var hull = c.Ships.First(d => d.ClassId == (s.IsPod ? GameContent.PodClassId : s.Class));
     EquipmentDef? Equip(ushort id) => c.Equipment.FirstOrDefault(e => e.EquipmentId == id);
     WeaponDef? Weapon(uint id) => c.Weapons.FirstOrDefault(w => w.WeaponId == id);
-    if (!EquipmentSet.TryResolve(hull, s.IsPod ? null : row?.EquipmentIds, Equip, out var parts))
+    var ids = MountReady.ArmedEquipment(row?.EquipmentIds, ReadyOf(row), ClientSlots(sim, s).Count, sim.Tick + 1);
+    if (!EquipmentSet.TryResolve(hull, s.IsPod ? null : ids, Equip, out var parts))
         throw new InvalidOperationException($"ship {s.ShipId}: an equipped part has no def");
     ushort minAmmo = s.IsPod
         ? (ushort)0
@@ -252,6 +255,7 @@ Trace Drive(
     var (mirror, teams, stamps) = client;
     var trace = new Trace();
     var slots = ClientSlots(sim, s);
+    var loadout = LoadoutRowOf(sim, s.ShipId);
     var fired = new List<byte>();
     uint next = sim.Tick + 1; // the next tick the client predicts
 
@@ -259,7 +263,8 @@ Trace Drive(
     {
         mirror.Stats = ClientStats(sim, teams, s); // re-resolved every tick, like the controller
         var input = clientInput(next);
-        mirror.BeginTick(next, input.Firing, input.Cloak, stamps);
+        mirror.ReadyTicks = ReadyOf(loadout);
+        mirror.BeginTick(next, input.Firing, input.Cloak, stamps, input.GunsOff);
         fired.Clear();
         trace.Fires += mirror.FireStep(slots, stamps, next, fired);
         if (input.Firing)
@@ -281,6 +286,8 @@ Trace Drive(
         s.HeldInput = (serverInput ?? clientInput)(t);
         sim.Step();
         afterServerStep?.Invoke(t);
+        if (sim.Events.LoadoutsChanged) // the row goes out with the tick's snapshot
+            (loadout, slots) = (LoadoutRowOf(sim, s.ShipId), ClientSlots(sim, s));
 
         var rec = ShipRecord.Parse(Frames.ShipRecordOf(s).ToBytes());
         if (dropAck?.Invoke(rec.LastInputTick) == true)
@@ -749,6 +756,98 @@ foreach (int lead in new[] { 0, 5 })
             && atServerTick == s.PoolsAtFire,
         "…the Nanites' cadence and the energy pool stayed on the server's (no spurious Nanite shot in the replay)",
         $"cadence/pools off (client [{string.Join(",", client.stamps)}] vs server [{string.Join(",", s.MountLastFire ?? Array.Empty<uint>())}], energy {atServerTick.Energy} vs {s.PoolsAtFire.Energy})"
+    );
+}
+
+// ---- 11. Swapping and switching guns in the middle of a burst ----------------------------------------
+// The client is 5 ticks ahead and shows a swap only once the loadout row says so. The gun it goes on firing until
+// then is a replay per shot at most; the remounted gun arms on the same tick on both sides; and the guns switched off
+// ride the input, so they cost nothing at all.
+{
+    var sim = BootSim(11);
+    var s = Spawn(sim, 1, 0, ClassFighter);
+    var client = NewClient(sim, s);
+    uint start = sim.Tick;
+    uint unmount = start + 40;
+    uint remount = start + 80;
+    uint armed = remount + 150;
+    uint off = armed + 40;
+    uint on = off + 60;
+    byte[] middle = [1];
+    var t = Drive(
+        sim,
+        s,
+        client,
+        ticks: 400,
+        lead: 5,
+        clientInput: tick => new ShipInputState { Firing = true, GunsOff = tick >= off && tick < on ? middle : null },
+        beforeServerStep: tick =>
+        {
+            if (tick == unmount || tick == remount)
+                sim.EnqueueLoadoutAction(
+                    1,
+                    new LoadoutActionMessage
+                    {
+                        Mount = MountKind.Barrel,
+                        Index = 1,
+                        HoldIndex = Inventory.NoHoldItem,
+                    }
+                );
+        }
+    );
+    Check(
+        t.ResyncTicks.Count is > 0 and <= 2 && t.ResyncTicks.All(r => r >= unmount && r <= unmount + 8),
+        $"only the gun taken away is mispredicted, and only until the row lands ({Describe(t)})",
+        $"swapping or switching guns doesn't settle ({Describe(t)}; unmount {unmount}, armed {armed}, off {off}, on {on})"
+    );
+    Check(
+        client.stamps.Length == s.MountLastFire!.Length
+            && client.stamps[1] >= on
+            && client.mirror.TryGetPredicted(sim.Tick, out var pools)
+            && pools == s.PoolsAtFire,
+        "…and the magazine and cadence end up on the server's",
+        $"client [{string.Join(",", client.stamps)}] server [{string.Join(",", s.MountLastFire)}]"
+    );
+}
+
+// ---- 12. A booster and a cloak that are still arming --------------------------------------------------
+{
+    var sim = BootSim(12);
+    var s = Spawn(sim, 1, 0, ClassFighter);
+    sim.EnqueueLoadoutAction(
+        1,
+        new LoadoutActionMessage
+        {
+            Mount = MountKind.Equipment,
+            Index = EquipmentDef.SlotAfterburner,
+            HoldIndex = Inventory.NoHoldItem,
+        }
+    );
+    sim.Step();
+    sim.EnqueueLoadoutAction(
+        1,
+        new LoadoutActionMessage
+        {
+            Mount = MountKind.Equipment,
+            Index = EquipmentDef.SlotAfterburner,
+            HoldIndex = Inventory.NoHoldItem,
+        }
+    );
+    sim.Step();
+    var teams = ClientTeams(sim);
+    int wrong = 0;
+    float first = s.Stats.AbThrust;
+    for (int i = 0; i < 160; i++)
+    {
+        var (_, parts, hull) = ClientDerive(sim, teams, s); // for the tick about to run
+        sim.Step();
+        if (!ShipStats.FromDef(hull, parts.Afterburner, teams.FlightBoostOf(s.Team)).Equals(s.Stats))
+            wrong++;
+    }
+    Check(
+        wrong == 0 && first == 0f && s.Stats.AbThrust > 0f,
+        "a booster mounted in flight starts to work on the same tick on both sides",
+        $"{wrong} ticks with different flight stats (thrust {first} -> {s.Stats.AbThrust})"
     );
 }
 

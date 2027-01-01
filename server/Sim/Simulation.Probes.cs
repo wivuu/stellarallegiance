@@ -58,6 +58,8 @@ public sealed partial class Simulation
     {
         // Ammo + cadence/reload gate, shared with the other dispensers and the rack
         // (Simulation.ConsumeDispenserCharge). Returns the buoy's def only once the charge is spent.
+        if (!IsArmed(ship, MountKind.Bay, MountKind.BayProbe, tick))
+            return;
         if (ConsumeDispenserCharge(ref ship.ProbeAmmo, ship.ProbeWeaponId, ref ship.LastProbeTick, tick) is not WeaponDef w)
             return;
 

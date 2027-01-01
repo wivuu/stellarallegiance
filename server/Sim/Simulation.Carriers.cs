@@ -115,10 +115,18 @@ public sealed partial class Simulation
     {
         s.Health = HullFor(s);
         s.Shield = ShieldsEnabled && !s.BayOpen ? ShieldCapacityFor(s) : 0f;
+        s.ReadyTicks = null; // what was still arming is ready too
+        s.BoosterArmTick = 0;
+        s.Stats = StatsFor(HullDefFor(s), s.AfterburnerPart, s.Team);
         s.State.Fuel = s.Stats.MaxFuel;
         s.FuelLoadEndTick = 0;
         if (MissileMountFor(s) is (_, WeaponDef rack))
             s.MissileAmmo = Math.Max(s.MissileAmmo, MagazineOf(s, rack));
+
+        // The racks in the hold too; what was fired or dropped whole is gone.
+        for (int i = 0; i < (s.Hold?.Count ?? 0); i++)
+            if (s.Hold![i] is { Kind: ItemKind.Missiles } held && WeaponDefOrNull(held.ItemId) is { } spare)
+                s.Hold[i] = held with { Count = Math.Max(held.Count, MagazineOf(s, spare)) };
 
         float capacity = HullDefFor(s).PayloadCapacity;
         foreach (var line in s.LaunchHold ?? DefaultCargoFor(s.Class))

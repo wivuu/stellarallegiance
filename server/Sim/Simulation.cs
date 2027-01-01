@@ -265,9 +265,8 @@ public sealed partial class Simulation
         public float Shield;
         public uint ShieldDamageTick;
 
-        // Additive radar-signature bias (SignatureModel.Bias) — the per-ship equipment/loadout/
-        // ability seam. Seeded at spawn by ApplyEquipment: the hull's projected SignatureBias plus
-        // each equipped part's EquipmentDef.Signature; 0 = neutral.
+        // Additive radar-signature bias (SignatureModel.Bias) — the per-ship ability seam. Seeded at spawn by
+        // ApplyEquipment with the hull's projected SignatureBias; 0 = neutral. The parts add theirs live.
         public float SigBias;
 
         // ---- Equipment + resource pools (equipment PR; Simulation.Equipment.cs) ----
@@ -275,10 +274,10 @@ public sealed partial class Simulation
         // NoEquipment = deliberately empty), resolved at spawn by ResolveLoadout (validated + tier-
         // migrated); null = the class's DefaultEquipment — every drone and pod, and any pilot who
         // launched the defaults unmigrated (MountWeaponIds' "null = authored" fast path: no wire row).
-        // Fixed for the sortie. ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
+        // ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
         // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart, the
         // team's multipliers) — all set by ApplyEquipment, so no consumer re-resolves the class default.
-        // Only Stats changes in flight, when research moves the multipliers (ApplyTeamAttributes).
+        // In flight the pilot may swap them (Simulation.Inventory.cs), and research moves Stats (ApplyTeamAttributes).
         public ushort[]? EquipmentIds;
         public EquipmentDef? ShieldPart;
         public EquipmentDef? AfterburnerPart;
@@ -353,14 +352,19 @@ public sealed partial class Simulation
         // derive WHICH mounts from the same shared rule, so these never go on the wire.
         public uint[]? MountLastFire;
 
-        // The cargo HOLD (Simulation.Salvage.cs): salvage this hull flew over but could not equip —
-        // a gun with no free mount, rounds for a rack it doesn't fly, a pack past the payload budget,
-        // a fuel pod with no tank, an ammo pack with no magazine. One entry per slot
-        // (ShipClassDef.CargoCapacity slots): a Part is one gun (Count 1, never merged), a
-        // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). Inert: costs NO
-        // payload, nothing fires or loads it, it re-drops on death and is lost on dock. Kind/ItemId
-        // follow the SalvageKind* wire encoding. null = empty (the common case).
+        // The cargo HOLD: spares and what this hull picked up but could not equip
+        // (Simulation.Salvage.cs) or unmounted (Simulation.Inventory.cs). One entry per slot
+        // (ShipClassDef.CargoCapacity slots): a gun or a piece of equipment is one part (Count 1, never merged), a
+        // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). It costs NO payload
+        // but weighs as much as it does mounted, re-drops on death and is lost on dock. Kinds are
+        // ItemKind's. null = empty (the common case).
         public List<(byte Kind, uint ItemId, byte Count)>? Hold;
+
+        // ---- In flight (Simulation.Inventory.cs) ----
+        public uint[]? ReadyTicks; // the tick each part is armed at (MountReady's layout); null = nothing was mounted in flight
+        public uint BoosterArmTick; // when Stats takes in a newly mounted afterburner; 0 = it has
+        public byte[]? GunsOff; // the barrels the pilot has switched off; null = none
+        public byte[]? GunsOffInput; // the input list GunsOff was made from
 
         public ShipInputState HeldInput; // replayed on ticks with no exact-stamped input
         public bool Alive;
@@ -619,7 +623,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         ulong launchBaseId,
         (byte hpIndex, uint weaponId)[] mounts,
-        (byte slot, ushort equipmentId)[] equipment
+        (byte slot, ushort equipmentId)[] equipment,
+        (byte kind, uint itemId, byte count)[] spares
     )> _joinQueue = new();
     private readonly Queue<int> _leaveQueue = new();
 
@@ -645,7 +650,7 @@ public sealed partial class Simulation
     // across combat->pod->respawn, so the hub re-sends YouAre whenever this ship flips.
     private readonly Dictionary<int, ShipSim> _byClient = new();
 
-    // Remembered join class/team/cargo/mounts/equipment per connected client, so a respawn re-creates
+    // Remembered join class/team/cargo/mounts/equipment/spares per connected client, so a respawn re-creates
     // the same ship with the same validated consumable hold, weapon-slot AND equipment overrides.
     private readonly Dictionary<
         int,
@@ -655,7 +660,8 @@ public sealed partial class Simulation
             (uint cargoId, byte count)[] cargo,
             ulong launchBaseId,
             (byte hpIndex, uint weaponId)[] mounts,
-            (byte slot, ushort equipmentId)[] equipment
+            (byte slot, ushort equipmentId)[] equipment,
+            (byte kind, uint itemId, byte count)[] spares
         )
     > _clientInfo = new();
 
@@ -891,7 +897,7 @@ public sealed partial class Simulation
     // weaponId) pairs; weaponId HardpointDef.NoWeapon = deliberately empty); empty ⇒ the authored
     // class loadout. `equipment` = the hangar's equipment-slot overrides ((EquipmentDef.Slot*, part
     // id) pairs, overridden slots only; EquipmentDef.NoEquipment = launch with the slot empty); empty
-    // ⇒ the hull's DefaultEquipment (tier-migrated).
+    // ⇒ the hull's DefaultEquipment (tier-migrated). `spares` go into the hold as they are (TryResolveSpares).
     public void EnqueueJoin(
         int clientId,
         byte team,
@@ -899,7 +905,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         ulong launchBaseId = 0,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        (byte kind, uint itemId, byte count)[]? spares = null
     )
     {
         lock (_qLock)
@@ -911,7 +918,8 @@ public sealed partial class Simulation
                     cargo ?? System.Array.Empty<(uint, byte)>(),
                     launchBaseId,
                     mounts ?? System.Array.Empty<(byte, uint)>(),
-                    equipment ?? System.Array.Empty<(byte, ushort)>()
+                    equipment ?? System.Array.Empty<(byte, ushort)>(),
+                    spares ?? System.Array.Empty<(byte, uint, byte)>()
                 )
             );
     }
@@ -1051,6 +1059,8 @@ public sealed partial class Simulation
         foreach (var s in _order)
         {
             var input = InputFor(s, tick);
+            UpdateGunsOff(s);
+            StepArming(s, tick);
             var stats = s.Stats; // per-ship: the hull + its EQUIPPED afterburner (ApplyEquipment)
             var rs = ResourceStatsFor(s);
             // (a) Ammo step: land a finished pack load, then commit the next one if the magazine can't
@@ -1082,7 +1092,7 @@ public sealed partial class Simulation
                 }
                 if (s.FuelLoadEndTick != 0 && tick >= s.FuelLoadEndTick)
                 {
-                    s.State.Fuel = MathF.Min(stats.MaxFuel, s.FuelPodFuelPerCharge);
+                    s.State.Fuel = MathF.Min(stats.MaxFuel, s.State.Fuel + s.FuelPodFuelPerCharge);
                     s.FuelLoadEndTick = 0;
                 }
             }
@@ -1091,6 +1101,7 @@ public sealed partial class Simulation
             // Pods are unarmed — only an armed combat ship fires / locks / dispenses.
             if (!s.IsPod)
             {
+                var loaded = (s.MissileAmmo, s.ChaffAmmo, s.MineAmmo, s.ProbeAmmo);
                 UpdateLock(s, input, tick); // missile lock timer (no-op on hulls with no rack)
                 if (input.Firing)
                     TryFire(s, tick);
@@ -1106,6 +1117,7 @@ public sealed partial class Simulation
                     TryDeployMine(s, tick); // dispenser cadence-gated (Simulation.Mines.cs)
                 if (input.DropProbe)
                     TryDeployProbe(s, tick); // dispenser cadence-gated (Simulation.Probes.cs)
+                ReloadEmptied(s, loaded, tick); // out of the hold (Simulation.Inventory.cs)
             }
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
@@ -1219,6 +1231,8 @@ public sealed partial class Simulation
             if (cap <= 0f || s.Shield >= cap)
                 continue;
             if (tick - s.ShieldDamageTick < ShieldDelayTicksFor(s))
+                continue;
+            if (!IsArmed(s, MountKind.Equipment, EquipmentDef.SlotShield, tick))
                 continue;
             s.Shield = MathF.Min(cap, s.Shield + ShieldRechargeFor(s) * dt);
         }
@@ -1353,13 +1367,13 @@ public sealed partial class Simulation
             DrainCrewQueues(tick); // Simulation.Crew.cs
             while (_joinQueue.Count > 0)
             {
-                var (cid, team, cls, cargo, launchBase, mounts, equipment) = _joinQueue.Dequeue();
+                var (cid, team, cls, cargo, launchBase, mounts, equipment, spares) = _joinQueue.Dequeue();
                 // A gunner who asks for their own hull gives up their seat — a spawn is never
                 // rejected for it (the crew decision: MsgSpawn always wins over a claimed station).
                 VacateSeat(cid, null);
                 // Remember the slot (team/cls/hold/launch base/mount + equipment overrides) and spawn
                 // this very step (ProcessRespawns, tick now).
-                _clientInfo[cid] = (team, cls, cargo, launchBase, mounts, equipment);
+                _clientInfo[cid] = (team, cls, cargo, launchBase, mounts, equipment, spares);
                 _clientRespawn[cid] = tick;
             }
             while (_leaveQueue.Count > 0)
@@ -1483,6 +1497,7 @@ public sealed partial class Simulation
             }
             DrainRipcordQueue(tick); // Simulation.Ripcord.cs
             DrainShieldSwitchQueue(); // Simulation.Carriers.cs
+            DrainLoadoutActions(tick); // Simulation.Inventory.cs
             DrainMinerQueues(tick); // miner buys (Simulation.Mining.cs)
             DrainConstructorQueues(tick); // constructor buys (Simulation.Constructors.cs)
             DrainCommandOrders(); // commander orders for AI vessels (Simulation.Orders.cs)
@@ -1658,7 +1673,7 @@ public sealed partial class Simulation
             if (s.Team != team)
                 continue;
             var hull = HullDefFor(s);
-            s.Stats = StatsFor(hull, s.AfterburnerPart, team);
+            s.Stats = StatsFor(hull, Armed(s, s.AfterburnerPart), team);
             if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip) != oldShipArmor)
                 s.Health = Rescale(s.Health, hull.MaxHull * oldShipArmor, HullFor(s));
         }
@@ -1774,7 +1789,8 @@ public sealed partial class Simulation
         (uint cargoId, byte count)[] cargo,
         World.BaseSite? launchSite = null,
         (byte hpIndex, uint weaponId)[]? mounts = null,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        (byte kind, uint itemId, byte count)[]? spares = null
     )
     {
         var s = new ShipSim
@@ -1787,9 +1803,11 @@ public sealed partial class Simulation
         };
         PlaceAtBase(s, World.ShipRadius, tick, launchSite);
         // Validate the hangar's weapon-slot overrides + consumable hold + equipment picks as ONE
-        // loadout (the first two share PayloadCapacity); any invalid piece reverts ALL of them to the
-        // authored defaults (logged).
-        var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment);
+        // loadout (the first two share PayloadCapacity); any invalid piece, a spare too, reverts ALL of
+        // them to the authored defaults (logged).
+        if (!TryResolveSpares(team, cls, spares, out s.Hold))
+            (mounts, cargo, equipment, spares) = (null, [], null, null);
+        var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment, spares is { Length: > 0 });
         // Equipment FIRST: the parts decide the flight stats (the afterburner), the shield and the
         // signature bias every line below reads.
         ApplyEquipment(s, equipIds);
@@ -1973,7 +1991,8 @@ public sealed partial class Simulation
         byte cls,
         (byte hpIndex, uint weaponId)[]? mounts,
         (uint cargoId, byte count)[] requested,
-        (byte slot, ushort equipmentId)[]? equipment = null
+        (byte slot, ushort equipmentId)[]? equipment = null,
+        bool withSpares = false
     )
     {
         ShipDefs.TryGetValue(cls, out var def);
@@ -2067,19 +2086,19 @@ public sealed partial class Simulation
         }
 
         // Cargo: an empty request normally means "hull default" (legacy quick-launch, no hangar
-        // visit) — but WITH mount or equipment overrides it means a deliberately EMPTY hold: overrides
+        // visit) — but WITH mount or equipment overrides or spares it means a deliberately EMPTY hold: overrides
         // only come from the hangar, which always ships its real (possibly zero) hold counts, and
         // silently re-adding the default cargo could push a legal gun swap over PayloadCapacity.
         var cargo =
             wantCargo ? requested
-            : wantMounts || wantEquip ? System.Array.Empty<(uint, byte)>()
+            : wantMounts || wantEquip || withSpares ? System.Array.Empty<(uint, byte)>()
             : fallbackCargo;
 
         // Nothing customized AND no gun tier migrated AND default cargo ⇒ the pure authored spawn
         // (already boot-validated to fit capacity): keep the null fast path so it flies ClassMuzzles
         // with no mount row. Equipment rides along untouched — a research-migrated default still
         // returns its ids (and so a row).
-        if (!wantMounts && !wantCargo && !wantEquip && !migrated)
+        if (!wantMounts && !wantCargo && !wantEquip && !withSpares && !migrated)
             return (null, fallbackCargo, equipIds);
 
         float used = 0f;
@@ -2286,7 +2305,17 @@ public sealed partial class Simulation
             // re-spamming a request it can predict will fail.
             if (TryReserveSpawn(info.team, info.cls) != SpawnDecision.Allowed)
                 continue;
-            SpawnCombatShip(cid, info.team, info.cls, tick, info.cargo, launchSite, info.mounts, info.equipment);
+            SpawnCombatShip(
+                cid,
+                info.team,
+                info.cls,
+                tick,
+                info.cargo,
+                launchSite,
+                info.mounts,
+                info.equipment,
+                info.spares
+            );
         }
     }
 

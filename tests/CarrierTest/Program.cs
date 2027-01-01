@@ -177,7 +177,14 @@ const float PastBow = 80f;
     var (missiles, chaff) = (ship.MissileAmmo, ship.ChaffAmmo);
     ship.MissileAmmo = 0;
     ship.ChaffAmmo = 0;
+    uint rack = ship.MountWeaponIds?.FirstOrDefault(IsRack) is > 0 and var mounted
+        ? mounted
+        : sim.Content.Weapons.First(w => IsRack(w.WeaponId)).WeaponId;
+    ship.Hold = [(ItemKind.Missiles, rack, 1)];
     Ahead(sim, ship, 600, PastBow);
+    Check(ship.Hold is [(ItemKind.Missiles, _, > 1)], "a rack in the hold is filled up too", $"{ship.Hold[0]}");
+    bool IsRack(uint id) =>
+        sim.Content.Weapons.Any(w => w.WeaponId == id && w.Kind == WeaponKind.Missile && w.MagazineSize > 1);
     Check(
         missiles > 0 && ship.MissileAmmo == missiles && ship.ChaffAmmo == chaff,
         $"missiles ({missiles}) and chaff ({chaff}) are back to what it launched with",
