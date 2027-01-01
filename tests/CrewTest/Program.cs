@@ -105,7 +105,7 @@ const uint CounterDispenser = 6; // a dispenser: never mountable
 // spawn gate never rejects a 350-credit bomber.
 Simulation BootSim(ulong seed, params string[] techs)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     foreach (var t in techs)
@@ -720,7 +720,7 @@ Simulation.ShipSim Launch(Simulation sim, int cid, byte team, byte cls)
 
 // ---- 13. Hub level: the ride-along ---------------------------------------------------------------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     var world = new World(13, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
@@ -1424,7 +1424,7 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
 
 // ---- 16. Hub level: the MsgTurrets stream --------------------------------------------------------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     var world = new World(16, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
@@ -1569,7 +1569,7 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
 
 // ---- 19. Hub level: what a gunner's client is told on a dock and on the captain's death ----------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     var world = new World(19, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
@@ -1859,7 +1859,7 @@ void TurretIn(Simulation sim, int gunner, Vec3 aim, bool firing) =>
 
 // ---- 21. Hub level: the promoted gunner is told it owns the ship ---------------------------------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     content.Start.BaseTechs.Add("supremacy-1");
     content.Start.BaseTechs.Add("bomber");
     var world = new World(21, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);

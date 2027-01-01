@@ -1873,6 +1873,8 @@ public sealed partial class Simulation
 
         if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
             s.MissileAmmo = MagazineOf(s, mw);
+        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
+            s.Hold = DefaultSpares(s);
         // D7: remember what the team paid for this hull (TryReserveSpawn just deducted it) so a
         // voluntary dock can refund it. PIGs/pods never go through here, so they keep PaidCost 0.
         s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;

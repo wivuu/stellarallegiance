@@ -40,6 +40,7 @@ using System.Linq;
 using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
+using TestKit;
 
 int failures = 0;
 void Check(bool cond, string pass, string fail)
@@ -70,7 +71,7 @@ const uint EmptySector = 999;
 // SIM_PIGS env var must not be able to spawn a drone into the test).
 Simulation BootSim(ulong seed)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     // The bomber (class 2, the torpedo carrier) is tech-gated behind the `bomber` tech at match start
     // (StrategyTest's subject); this suite sieges bases with bombers, so seed the tech into the
     // faction base so StartMatch unlocks class 2.
@@ -1574,7 +1575,8 @@ foreach (byte tier in new byte[] { 0, 4 }) // Garrison, Garrison (Str)
 
     float shield = world.BaseShield[enemy];
     float hull = world.BaseHealth[enemy];
-    int rounds = frigate.MissileAmmo;
+    int Nukes() => frigate.MissileAmmo + (frigate.Hold?.Where(h => h.Kind == ItemKind.Missiles).Sum(h => h.Count) ?? 0);
+    int rounds = Nukes(); // two in the rack and three racks in the hold
     ulong lockId = GameContent.BaseLockId(world.Bases[enemy].Id);
     int ticks = 0;
     for (; ticks < 90 * 30 && world.BaseHealth[enemy] > 0f; ticks++)
@@ -1583,10 +1585,10 @@ foreach (byte tier in new byte[] { 0, 4 }) // Garrison, Garrison (Str)
         sim.Step();
     }
     Check(
-        rounds == 6 && shield > 0f && world.BaseHealth[enemy] <= 0f,
+        rounds == 8 && shield > 0f && world.BaseHealth[enemy] <= 0f,
         $"one Frigate's nukes ({rounds} x {nuke.Damage}) destroy a garrison (type {tier}) of {shield} shield and {hull} hull: "
-            + $"{rounds - frigate.MissileAmmo} launched in {ticks / 30f:0} s",
-        $"shield {world.BaseShield[enemy]}, hull {world.BaseHealth[enemy]} left after {rounds - frigate.MissileAmmo} of {rounds} nukes"
+            + $"{rounds - Nukes()} launched in {ticks / 30f:0} s",
+        $"shield {world.BaseShield[enemy]}, hull {world.BaseHealth[enemy]} left after {rounds - Nukes()} of {rounds} nukes"
     );
 }
 

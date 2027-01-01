@@ -71,9 +71,10 @@
 #   relaunch and from fuel pods — any in-flight recharge at or above the Lt Booster's 0.195/s drain
 #   would be free boost, and CoreValidator refuses one at or above an allowed booster's drain).
 #   Default loadouts are Allegiance's own (ac_20.igc preferredPartsTypes, then BuyDefaultLoadout's fill of the five hold
-#   slots). A mount binds the hull's preferred gun or missile. No hull comes with spares in its hold: a rack's six rounds
-#   stand for IGC's loaded rounds plus its spare magazines (a Scout: 2 + 2 x 2), and the spare ER Nanite is left to the pilot
-#   to pack.
+#   slots). A mount binds the hull's preferred gun or missile. The spare ER Nanite is left to the pilot to pack.
+#   Missiles: a rack holds magazine-capacity ÷ the missile's size rounds (both raw IGC), so a Scout carries 2 Seekers and a
+#   Gunship 8. spare-racks fill the hold slots the other supplies leave free in IGC's five, as far as our hold goes: a
+#   Scout has 2 + 2 x 2 Seekers, a Bomber 4 + 3 x 4 Anti-Base missiles.
 #   Counters are one pack, mines and probes the same number of charges, ammo and fuel the same number of packs. Ours on
 #   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
 #   Booster, XRM Anti-Base) is picked in the hangar.
@@ -133,6 +134,8 @@ hulls:
     price: 0
     payload-capacity: 12 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 1 free
     cargo-capacity: 2     # hold slots (see header)
+    magazine-capacity: 10
+    spare-racks: 2
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 25
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -233,6 +236,8 @@ hulls:
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots (see header)
+    magazine-capacity: 20
+    spare-racks: 1
     ripcord-multiplier: 0.85   # IGC ripcord time 8.5 s
     ripcord-cost: 35
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -290,6 +295,8 @@ hulls:
     price: 0
     payload-capacity: 20 # 3x gat 3 + dumbfire rack 4 + counter 1 + fuel 2 + ammo 2 = 12 -> 8 free
     cargo-capacity: 3     # hold slots (see header)
+    magazine-capacity: 25
+    spare-racks: 1
     ripcord-multiplier: 0.7   # IGC ripcord time 7 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -344,6 +351,8 @@ hulls:
     price: 400
     payload-capacity: 20 # 2x gat 2 + anti-base rack 4 + counter 1 + ammo 2 = 9 -> 11 free
     cargo-capacity: 4     # hold slots (see header)
+    magazine-capacity: 60
+    spare-racks: 3
     ripcord-multiplier: 1.0   # IGC ripcord time 10 s
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -583,6 +592,8 @@ hulls:
     price: 0
     payload-capacity: 14 # gat 1 + seeker rack 4 + mine 2 + counter 1 + probe 2 + ammo 1 = 11 -> 3 free
     cargo-capacity: 2
+    magazine-capacity: 15
+    spare-racks: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 20
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -637,7 +648,8 @@ hulls:
     price: 250
     payload-capacity: 20 # mini-ac 1 + seeker rack 4 + counter 1 + ammo 2 = 8 -> 12 free
     cargo-capacity: 4
-    magazine-capacity: 40       # IGC: four Hunters or Killers; the Seeker's six still fit
+    magazine-capacity: 40
+    spare-racks: 3
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 60
     abilities: [is-fighter, can-land-on-carrier]
@@ -688,6 +700,8 @@ hulls:
     price: 400
     payload-capacity: 24 # the Bomber's 9 -> 15 free
     cargo-capacity: 4
+    magazine-capacity: 75
+    spare-racks: 3
     ripcord-multiplier: 1.0
     ripcord-cost: 60
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -739,7 +753,8 @@ hulls:
     price: 250
     payload-capacity: 20 # 3x gat 3 + anti-base rack 4 + counter 1 + ammo 2 = 10 -> 10 free
     cargo-capacity: 3
-    magazine-capacity: 12       # room for two anti-base torpedoes (mass 6), where a Bomber's rack holds eight
+    magazine-capacity: 25
+    spare-racks: 3
     ripcord-multiplier: 1.0
     ripcord-cost: 50
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -882,6 +897,8 @@ hulls:
     price: 0
     payload-capacity: 18 # gat 1 + quick-load rack 4 + mine 4 + counter 1 + ammo 1 = 11 -> 7 free
     cargo-capacity: 2
+    magazine-capacity: 30
+    spare-racks: 2
     ripcord-multiplier: 1.0
     ripcord-cost: 15
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -928,6 +945,8 @@ hulls:
     price: 800
     payload-capacity: 16 # 4x emp cannon 4 + emp rack 4 + counter 1 + ammo 2 = 11 -> 5 free (a resonator's rack is 10)
     cargo-capacity: 4
+    magazine-capacity: 45
+    spare-racks: 3
     ripcord-multiplier: 2.0
     ripcord-cost: 75
     abilities: [is-fighter, threat-to-station, can-capture, can-land-on-carrier]
@@ -1100,7 +1119,8 @@ hulls:
     price: 0
     payload-capacity: 16 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
-    magazine-capacity: 20       # IGC: two Hunters or Killers
+    magazine-capacity: 20
+    spare-racks: 3
     ripcord-multiplier: 1.5     # IGC ripcord time 15 s
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -1150,6 +1170,7 @@ hulls:
     payload-capacity: 18 # 2x gun 2 + hunter rack 4 + counter 1 = 7 -> 11 free
     cargo-capacity: 3
     magazine-capacity: 30
+    spare-racks: 3
     ripcord-multiplier: 1.5
     ripcord-cost: 40
     abilities: [is-fighter, can-land-on-carrier, can-light-ripcord]
@@ -1197,7 +1218,8 @@ hulls:
     price: 200
     payload-capacity: 16 # 2x gun 2 + anti-base rack 4 + counter 1 = 7 -> 9 free
     cargo-capacity: 3
-    magazine-capacity: 30       # five anti-base torpedoes (mass 6), where a Bomber's rack holds eight; three Hunters
+    magazine-capacity: 30
+    spare-racks: 3
     ripcord-multiplier: 1.5
     ripcord-cost: 50
     abilities: [is-fighter, threat-to-station, can-land-on-carrier]
@@ -1303,7 +1325,8 @@ hulls:
     price: 1000
     payload-capacity: 16
     cargo-capacity: 5
-    magazine-capacity: 96      # 6 nukes, 8 Hunter Killers, 40 swarm missiles. More than IGC's 80 (4 nukes here): there it reloads from its hold
+    magazine-capacity: 80
+    spare-racks: 3
     abilities: [threat-to-station, no-ripcord]
     required-capabilities: [base]
     required-techs: [shipyard-1, medium-class]
@@ -1400,7 +1423,8 @@ hulls:
     price: 2000
     payload-capacity: 20
     cargo-capacity: 6
-    magazine-capacity: 128      # IGC 160: 8 nukes, 10 Hunter Killers, 53 swarm missiles
+    magazine-capacity: 160
+    spare-racks: 3
     ripcord-multiplier: 2.0   # IGC ripcord time 20 s
     ripcord-cost: 100
     abilities: [threat-to-station]

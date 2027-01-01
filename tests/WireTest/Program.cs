@@ -28,6 +28,7 @@ using SimServer.Net;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
 using StellarAllegiance.Shared.Net;
+using TestKit;
 
 int failures = 0;
 bool printGoldens = args.Contains("--print-goldens");
@@ -673,7 +674,7 @@ var gonePos = new Vec3(123.4f, -56.7f, 8.9f);
 // 3. World / content-backed frames on the stock bundle: fill from real sim state, parse, verify
 // ================================================================================================
 Console.WriteLine("---- 3. world/content-backed frames ----");
-var content = ContentLoader.Load(stockPath, worldPath);
+var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
 
 // Small rocks, close together: enough of them that the frames below have to split.
 content.World.Seeding.FieldRockMin = 8f;
@@ -1247,6 +1248,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.RipcordCost == c.RipcordCost
                 && a.ModelPose == c.ModelPose
                 && a.MagazineCapacity == c.MagazineCapacity
+                && a.SpareRacks == c.SpareRacks
                 && a.AcceptMask == c.AcceptMask
                 && a.SuccessorClassId == c.SuccessorClassId
                 && a.DefenseType == c.DefenseType
@@ -1282,6 +1284,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.SucceededByWeaponId == c.SucceededByWeaponId
                 && a.ReloadTicks == c.ReloadTicks
                 && a.RoundMass == c.RoundMass
+                && a.RoundSize == c.RoundSize
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
@@ -2885,6 +2888,7 @@ var synthDefs = new DefsMessage
             RipcordCost = 25f,
             ModelPose = "gunship",
             MagazineCapacity = 12,
+            SpareRacks = 2,
             AcceptMask = 0b1010,
             SuccessorClassId = 16,
             DefenseType = 2,
@@ -2988,6 +2992,7 @@ var synthDefs = new DefsMessage
             SucceededByWeaponId = 12,
             ReloadTicks = 40,
             RoundMass = 4f,
+            RoundSize = 5f,
             EnergyPerShot = 60f,
             AmmoPerShot = 2,
             BeamRange = 1000f,
@@ -3546,7 +3551,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "7DE17523296316AFBEDF62EBB8A11DE00253A66F3B3EFFA409CF05B0E96F56BB",
+        ["Defs.sha"] = "D839850B114DB7674649003F195763C37E123B6CCBD16EF78DBEBB14DB464190",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)

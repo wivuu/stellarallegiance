@@ -1106,6 +1106,31 @@ public class ValidationTests
         Assert.Contains(result.Errors, e => e.Contains("payload-capacity") && e.Contains("fighter"));
     }
 
+    // Spare racks each take a slot of the hold.
+    [Theory]
+    [InlineData(2, 2, true)]
+    [InlineData(3, 2, false)]
+    [InlineData(-1, 2, false)]
+    public void SpareRacks_MustFitTheHold(int racks, int slots, bool fits)
+    {
+        var core = new Core
+        {
+            Hulls =
+            {
+                new Hull
+                {
+                    Id = "scout",
+                    Name = "Scout",
+                    ClassId = 0,
+                    CargoCapacity = slots,
+                    SpareRacks = racks,
+                },
+            },
+        };
+
+        Assert.Equal(fits, !CoreValidator.Validate(core).Errors.Any(e => e.Contains("spare-racks")));
+    }
+
     // A launcher with an empty magazine (amount 0) is dead data — refuse boot.
     [Fact]
     public void LauncherWithZeroAmount_IsReported()

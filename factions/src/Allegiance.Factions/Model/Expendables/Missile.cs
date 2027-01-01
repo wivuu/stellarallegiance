@@ -3,6 +3,10 @@ namespace Allegiance.Factions.Model;
 /// <summary>A guided missile. Mirrors the C++ <c>DataMissileTypeIGC</c> (igc.h:1960).</summary>
 public record Missile : Expendable
 {
+    /// <summary>The room one takes in a hull's <c>magazine-capacity</c> (IGC <c>expendableSize</c>). 0/omitted = its rack
+    /// holds the launcher's <c>amount</c> on every hull.</summary>
+    public double Size { get; set; }
+
     /// <summary>Thrust acceleration once fired, in u/s².</summary>
     public double Acceleration { get; set; }
 

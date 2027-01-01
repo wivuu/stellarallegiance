@@ -357,7 +357,8 @@ burn off the sideways speed its ship gave it, and can drift wide or fly past. It
 down: it has `hit-points` (Allegiance's ×12/35, like all weapon damage), a `hit-radius` and a `defense-type`, and one that
 runs out of them goes off where it is. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
-`dispersion` (Killer Swarm 5, Torpedo 2). `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
+`dispersion` (Killer Swarm 5, Torpedo 2). How many a full rack holds goes by the ship: its `magazine-capacity` ÷ the
+missile's `size` (`ShipClassDef.MagazineOf`, both raw ac_20), at least one. A Scout holds 2 Seekers, a Gunship 8. `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
@@ -685,7 +686,9 @@ A hull's SLOTS for loose items: spares packed in the hangar, parts taken off in 
 for. Authored per hull as `cargo-capacity` in
 `hulls.yaml` (stock: scout/lt-interceptor 2, enh/adv fighter 3, bomber 4, the capital ships 5-6; miner,
 constructor and pod 0 = no hold). Distinct from `payload-capacity` (the MASS budget of what is
-mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). The pilot mounts, loads and drops
+mounted/loaded): hold contents cost no payload, but they weigh ([[Flight Mass]]). A ship launches with `spare-racks` full
+racks of its default missile in it, as Allegiance fills the slots its other supplies leave free (a Scout 2, a Bomber 3); the
+pilot can pack something else in the hangar. An emptied rack reloads from them by itself. The pilot mounts, loads and drops
 them in flight ([[In-flight inventory]]). They
 re-drop on death exactly as they came aboard (a stowed gun becomes a Part item again) and they are
 lost on dock. One entry per slot: a gun or a piece of equipment is one slot and never merges; a Missiles/Cargo stack

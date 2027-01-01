@@ -1608,7 +1608,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
         {
             ("Stealth Fighter", "tactical-1", 2600f, 129.2f, 2, false),
             ("Adv Stl Fighter", "tactical-adv", 2800f, 141.7f, 3, false),
-            ("Stealth Bomber", "stealth-bomber", 3000f, 66.7f, 5, true),
+            ("Stealth Bomber", "stealth-bomber", 3000f, 66.7f, 2, true),
         }
     )
     {

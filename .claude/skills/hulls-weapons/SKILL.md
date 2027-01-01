@@ -17,7 +17,7 @@ is the hands-on reference for the content files that define what a ship *is* and
 | `weapons.yaml` | guns (cannons): damage via projectile, cadence, spread, mass, `mount-family`, `ammo-per-shot`/`energy-per-shot` | `weapon-id` |
 | `projectiles.yaml` | the bolt each gun fires: damage (`power`), speed, `damage-type`, look | — |
 | `damage.yaml` | the damage table: what each `damage-type` does to each `defense-type` | — |
-| `launchers.yaml` | missile racks + chaff/mine/probe dispensers: magazine (`amount`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
+| `launchers.yaml` | missile racks + chaff/mine/probe dispensers: `amount` (rounds on a hull without `magazine-capacity`), cadence, mounted `mass`, referenced expendable | `weapon-id` |
 | `expendables.yaml` | the payloads a launcher fires: missiles/mines/decoys/probes — ballistics, `mass`, `cargo-id`, `can-damage-base` — plus `fuels:` (fuel pods) and `ammo-packs:` (both pure cargo, no launcher; auto-load into the tank/magazine when it runs dry; at most ONE ammo-pack entry — ContentValidator refuses a second) | `cargo-id` (dispensed kinds) |
 | `equipment.yaml` | the shield/afterburner/cloak PARTS a hull's `allowed-parts` may pick from — one per-ship slot each, no payload cost | `EquipmentDef.EquipmentId` (catalog position) |
 | `drones.yaml` | the drones the commander buys besides miner and constructor (layers, carriers): price, build time, techs, the hull it flies (`hull-id`), what it lays | list position |
@@ -67,8 +67,8 @@ Tier-2/3 ids (18–32) are the appended higher tiers of each line, chained via
 walks the tier chain).
 
 **Mounted mass is the launcher's own `mass`, not the missile's.** An anti-base rack costs 4 to
-mount even though the srm-anti-base-1 expendable is mass 6 — the rack supplies its magazine
-(`amount`) for free.
+mount whatever its missiles weigh: those are free of payload. How many it holds goes by the hull
+(`magazine-capacity` ÷ the missile's `size`, both raw IGC; `spare-racks` more of them in the hold).
 
 ## Mounting a weapon on a hull
 

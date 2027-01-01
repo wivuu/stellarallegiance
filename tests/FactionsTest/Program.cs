@@ -401,14 +401,13 @@ Check(
 );
 var seeker = stock.Missiles.Single(m => m.Id == "mrm-seeker-1");
 Check(
-    // The seeker lost its cargo-id/glyph (missiles aren't hangar-stocked consumables — a fighter's
-    // payload can't fit mass-4 seekers) and gained a chaff-resistance stat.
+    // No cargo-id or glyph: missiles are packed as whole racks, not as a consumable.
     seeker.CargoId == null
-        && seeker.Mass == 4
+        && seeker is { Mass: 1, Size: 5 }
         && string.IsNullOrEmpty(seeker.Glyph)
         && seeker.ChaffResistance == 1.0
         && !string.IsNullOrEmpty(seeker.Description),
-    "stock mrm-seeker-1 carries mass + chaff-resistance and NO cargo-id/glyph",
+    "stock mrm-seeker-1 carries size, mass and chaff-resistance and NO cargo-id/glyph",
     $"stock seeker wrong (cargo-id {seeker.CargoId}, mass {seeker.Mass}, chaff-res {seeker.ChaffResistance}, glyph '{seeker.Glyph}')"
 );
 
@@ -483,7 +482,7 @@ Check(
 // SRM Quickfire 1 (weapon-id 4 rack): three a second, weak, and it turns on the spot.
 var quickfire = stock.Missiles.Single(m => m.Id == "mrm-quickfire-1");
 Check(
-    quickfire.Mass == 3
+    quickfire is { Mass: 0.5, Size: 4 }
         && quickfire.InitialSpeed == 1
         && quickfire.TurnRate == 343.77
         && quickfire.LockTime == 0.2

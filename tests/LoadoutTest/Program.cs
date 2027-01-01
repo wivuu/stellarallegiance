@@ -178,9 +178,9 @@ Simulation.ShipSim Spawn(
         $"mount not stored (MountWeaponIds [{string.Join(",", ship.MountWeaponIds ?? [])}])"
     );
     Check(
-        ship.MissileAmmo == quickfire.MagazineSize,
-        $"missile magazine seeds from the mounted rack ({quickfire.MagazineSize} rounds)",
-        $"magazine wrong: {ship.MissileAmmo}, expected quickfire {quickfire.MagazineSize}"
+        ship.MissileAmmo == 2 && quickfire.RoundSize == 4f,
+        "a Scout's rack (10) has room for two Quickfires (4 each)",
+        $"magazine wrong: {ship.MissileAmmo}, expected 2"
     );
 
     // Fire one round: the launched MissileSim must carry the quickfire rack's weapon id.
@@ -206,9 +206,9 @@ Simulation.ShipSim Spawn(
     );
     var seekerRack2 = sim.Content.Weapons.First(w => w.WeaponId == 18);
     Check(
-        ship.MissileAmmo == seekerRack2.MagazineSize,
-        $"missile magazine seeds from the MIGRATED rack ({seekerRack2.MagazineSize} rounds)",
-        $"migrated magazine wrong: {ship.MissileAmmo}, expected {seekerRack2.MagazineSize}"
+        ship.MissileAmmo == 2 && seekerRack2.RoundSize == 5f,
+        "missile magazine seeds from the MIGRATED rack (two Seeker 2)",
+        $"migrated magazine wrong: {ship.MissileAmmo}, expected 2"
     );
 }
 
@@ -284,9 +284,9 @@ Simulation.ShipSim Spawn(
         $"mount not stored (MountWeaponIds [{string.Join(",", ship.MountWeaponIds ?? [])}])"
     );
     Check(
-        ship.MissileAmmo == 6 && ship.MissileAmmo == dumbfireRack.MagazineSize,
-        $"dumbfire rack seeds its authored 6-round magazine",
-        $"magazine wrong: {ship.MissileAmmo}, expected 6"
+        ship.MissileAmmo == 2 && dumbfireRack.RoundSize == 5f,
+        "a Scout's rack has room for two Dumbfires",
+        $"magazine wrong: {ship.MissileAmmo}, expected 2"
     );
 
     ship.HeldInput = new ShipInputState { Firing2 = true };
@@ -447,12 +447,10 @@ Simulation.ShipSim Spawn(
     var bomber = Spawn(sim, 1, team: 0, cls: FlightModel.ClassBomber);
     var strike = Spawn(sim, 2, team: 0, cls: 11);
     Check(
-        bomber.MissileAmmo == 8 && strike.MissileAmmo == 2 && WeaponDefOf(sim, 5).MagazineSize == 8,
-        "the same rack holds 8 torpedoes on a Bomber and 2 on a Fighter/Bomber (magazine-capacity)",
+        bomber.MissileAmmo == 4 && strike.MissileAmmo == 1,
+        "the same rack holds 4 torpedoes on a Bomber and 1 on a Fighter/Bomber (magazine-capacity)",
         $"rounds wrong (Bomber {bomber.MissileAmmo}, Fighter/Bomber {strike.MissileAmmo})"
     );
-
-    static WeaponDef WeaponDefOf(Simulation sim, uint id) => sim.Content.Weapons.First(w => w.WeaponId == id);
 }
 
 // ---- 4b. Mount-type gate: a mount only takes its own weapon category ----------------------------
@@ -752,7 +750,7 @@ Simulation.ShipSim Spawn(
         $"chaff hold accepted (both {both.ChaffAmmo}/{both.ChaffCargoId}, scout {scout.ChaffAmmo}/{scout.ChaffCargoId})"
     );
 
-    // Rounds per rack. The Cruiser's are IGC's counts x2, like the Bomber's; the Frigate holds 1.5 times that (hulls.yaml).
+    // Rounds per rack, as in ac_20: one resonator is as big as the Frigate's whole rack.
     var frigateDef = sim.Content.Ships.First(s => s.ClassId == frigate);
     var cruiserDef = sim.Content.Ships.First(s => s.ClassId == cruiser);
     string rounds = string.Join(
@@ -762,9 +760,63 @@ Simulation.ShipSim Spawn(
             .Select(w => $"{frigateDef.MagazineOf(w)}/{cruiserDef.MagazineOf(w)}")
     );
     Check(
-        rounds == "6/8 6/8 8/10 8/10 12/16 40/50 1/1" && stock.MissileAmmo == 6,
-        "Frigate/Cruiser racks: 6/8 nukes or cruise missiles, 8/10 Hunter Killers or torpedoes, 12/16 seismics, 40/50 swarm missiles, 1/1 resonator",
+        rounds == "2/4 2/4 2/5 2/5 4/8 13/26 1/2" && stock.MissileAmmo == 2,
+        "Frigate/Cruiser racks: 2/4 nukes or cruise missiles, 2/5 Hunter Killers or torpedoes, 4/8 seismics, 13/26 swarm missiles, 1/2 resonators",
         $"rounds wrong ({rounds}; a stock Frigate has {stock.MissileAmmo})"
+    );
+}
+
+// ---- 4f. Spare racks: a ship nobody packed launches with its hold full of them -------------------------------
+{
+    string Hold(Simulation.ShipSim s) => string.Join(" ", (s.Hold ?? []).Select(h => $"{h.Kind}:{h.ItemId}x{h.Count}"));
+    string Rack(byte cls, params string[] techs)
+    {
+        var s = Spawn(BootSim(90, techs), 1, team: 0, cls: cls);
+        return $"{s.MissileAmmo} + {Hold(s)}";
+    }
+    string scouts = Rack(FlightModel.ClassScout),
+        better = Rack(FlightModel.ClassScout, "seeker-2"),
+        gunship = Rack(9, "gunship"),
+        bomber = Rack(FlightModel.ClassBomber, "bomber");
+    Check(
+        (scouts, better, gunship, bomber)
+            == ("2 + 2:3x2 2:3x2", "2 + 2:18x2 2:18x2", "8 + 2:3x8 2:3x8 2:3x8", "4 + 2:5x4 2:5x4 2:5x4"),
+        "spare racks: a Scout 2 + 2 x 2 Seekers, at the tier researched, a Gunship 8 + 3 x 8, a Bomber 4 + 3 x 4 Anti-Base",
+        $"racks wrong: {scouts} | {better} | {gunship} | {bomber}"
+    );
+
+    // What the pilot packed is what flies, even if that is nothing.
+    var packed = Spawn(BootSim(91), 1, team: 0, cls: FlightModel.ClassScout, cargo: [(2, 1)]);
+    Check(packed.Hold is not { Count: > 0 }, "a hold the pilot left empty stays empty", $"hold {Hold(packed)}");
+
+    // The hangar lists the default rack before it is researched: the ship launches without it, and isn't refused.
+    var sim = BootSim(92);
+    sim.Content.Weapons.First(w => w.WeaponId == 3).RequiredTechIdx =
+    [
+        (ushort)sim.Content.Techs.ToList().FindIndex(t => t.Id == "seeker-3"),
+    ];
+    sim.EnqueueJoin(1, 0, FlightModel.ClassScout, [(2, 1)], 0, null, null, [(ItemKind.Missiles, 3u, (byte)1)]);
+    sim.Step();
+    var locked = sim.Ships.First(s => s.OwnerClientId == 1);
+    Check(
+        locked is { MissileAmmo: 0, ChaffAmmo: 0, MineAmmo: > 0 } && locked.Hold is not { Count: > 0 },
+        "a spare rack nobody has researched stays on the ground, and the rest of the loadout flies",
+        $"rack {locked.MissileAmmo}, chaff {locked.ChaffAmmo}, mines {locked.MineAmmo}, hold {Hold(locked)}"
+    );
+
+    // An emptied rack takes the next one out of the hold, which has to arm first.
+    var scout = Spawn(sim = BootSim(93), 1, team: 0, cls: FlightModel.ClassScout);
+    int launched = 0;
+    for (int i = 0; i < 30 * 30; i++)
+    {
+        scout.HeldInput = new ShipInputState { Firing2 = true };
+        sim.Step();
+        launched = Math.Max(launched, 6 - scout.MissileAmmo - (scout.Hold?.Sum(h => h.Count) ?? 0));
+    }
+    Check(
+        launched == 6,
+        "a Scout fires all six by itself reloading from the hold",
+        $"{launched} launched, hold {Hold(scout)}"
     );
 }
 
@@ -842,6 +894,7 @@ Simulation.ShipSim Spawn(
     var sim = BootSim(seed: 6);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassFighter, mounts: [(2, NoWeapon)]);
     var target = Spawn(sim, 2, team: 1, cls: FlightModel.ClassScout);
+    target.Hold = null; // its spare racks would put it in the table
     target.State.Pos = ship.State.Pos + new Vec3(0f, 0f, 300f); // dead ahead, well inside LockRange
 
     for (int i = 0; i < 40; i++)

@@ -23,6 +23,7 @@ using System.Linq;
 using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
+using TestKit;
 
 int failures = 0;
 void Check(bool cond, string pass, string fail)
@@ -45,7 +46,7 @@ const uint ChaffCargoId = 3; // counter-1 (load-time 2.5 s, dispenser cadence 40
 
 Simulation BootSim(ulong seed)
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     var world = new World(seed, content.World, content.Bases[0].MaxHealth, content.Start, content.Ships);
     var sim = new Simulation(world, content);
     sim.PigsEnabled = false;
@@ -94,7 +95,7 @@ Simulation BootSim(ulong seed)
 
 // ---- 2. Content wiring: every cargo-fed line loads, and its load outlasts its cadence -----------
 {
-    var content = ContentLoader.Load(stockPath, worldPath);
+    var content = ContentLoader.Load(stockPath, worldPath).WithPlainRacks();
     var cargoFed = content
         .Weapons.Where(w =>
             w.Kind == WeaponKind.Missile

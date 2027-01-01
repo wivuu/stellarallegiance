@@ -210,11 +210,18 @@ public record Hull : Buildable
     public int OrderTimeSeconds { get; set; }
 
     /// <summary>
-    /// Mass of missiles this hull's racks have room for (IGC <c>capacityMagazine</c>): a rack launches with as many
-    /// rounds as fit, up to its own <c>amount</c>. 0/omitted = no limit. Projected onto
+    /// The room in this hull's missile rack (IGC <c>capacityMagazine</c>): it holds this ÷ the missile's <c>size</c>
+    /// rounds, and at least one. 0/omitted = every rack holds its own <c>amount</c>. Projected onto
     /// <c>ShipClassDef.MagazineCapacity</c>.
     /// </summary>
     public double MagazineCapacity { get; set; }
+
+    /// <summary>
+    /// How many full racks of its default missile the hull launches with in its hold, one a <c>cargo-capacity</c> slot, when
+    /// the pilot hasn't packed it. They weigh, but cost no payload. 0/omitted = none. Projected onto
+    /// <c>ShipClassDef.SpareRacks</c>.
+    /// </summary>
+    public int SpareRacks { get; set; }
 
     /// <summary>Drift (turn-rate slop) knobs the game's flight model needs; no clean Core source.</summary>
     public double DriftYawDeg { get; set; }

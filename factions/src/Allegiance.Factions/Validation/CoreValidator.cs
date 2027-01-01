@@ -279,6 +279,10 @@ public static class CoreValidator
                 );
             // The hold slot count rides the wire as a byte and indexes nothing: any value in 0..255
             // is a legal authoring choice, anything else is a typo.
+            if (hull.SpareRacks < 0 || hull.SpareRacks > Math.Max(0, hull.CargoCapacity))
+                result.Error(
+                    $"hull '{hull.Id}' spare-racks {hull.SpareRacks} must be within its cargo-capacity ({hull.CargoCapacity})."
+                );
             if (hull.CargoCapacity is < 0 or > 255)
                 result.Error($"hull '{hull.Id}' cargo-capacity {hull.CargoCapacity} must be within 0..255.");
         }

@@ -1,7 +1,7 @@
 # Launchers — the missile racks a hull mounts via a { kind: weapon, weapon-id: N } hardpoint. A
 # launcher carrying a weapon-id projects to a WeaponKind.Missile WeaponDef whose ballistics come from
-# the referenced missile expendable (expendables.yaml); the launcher itself supplies the magazine
-# (amount → MagazineSize), the launch cadence (fire-interval-ticks, tick domain to avoid rounding
+# the referenced missile expendable (expendables.yaml); the launcher itself supplies the amount (what it holds on a hull that
+# authors no magazine-capacity, see hulls.yaml), the launch cadence (fire-interval-ticks, tick domain to avoid rounding
 # drift) and the mounted mass (counts against the hull's payload-capacity, like a gun's mass).
 # signature = the raw ac_20 value, added to the ship's radar signature for as long as the rack is mounted, fired or
 # not (magazineigc.h). LRM Killer and every chaff, mine and probe dispenser have none.
@@ -113,16 +113,15 @@ launchers:
 
   # ---- SRM Anti-Base 1/2/3 (weapon-ids 5/22/23) — the launchers that hurt a station's hull (the
   # Rail Gun is the one such gun); the bomber is their sole default carrier. Bomber hp index 4 stays bound to weapon-id 5. ----
-  # MAGAZINE SIZING RULE — ONE bomber-load must take a garrison's whole HULL. Its shield (stations.yaml
-  # max-shield, 1000 x1.15 = 1150 for Iron = 3 more hits) comes on top, so a garrison at full strength takes nine hits,
-  # as in Allegiance. A hit does power x 2.92 (damage.yaml, the anti-base row against a station) x the firing team's
-  # MissileDamage attribute (Iron x1.1), against a garrison's max-armor x MaxArmorStation (Iron x1.15). It mends 4 hull a second
-  # (under one hit per reload), and its shield stays down until the hull is whole again:
+  # What a garrison takes: its shield (stations.yaml max-shield, 1000 x1.15 = 1150 for Iron = 3 hits) and then its hull, nine
+  # hits at full strength, as in Allegiance. A hit does power x 2.92 (damage.yaml, the anti-base row against a station) x the
+  # firing team's MissileDamage attribute (Iron x1.1), against a garrison's max-armor x MaxArmorStation (Iron x1.15). It mends
+  # 4 hull a second (under one hit per reload), and its shield stays down until the hull is whole again:
   #   tier 1: 400 x1.1 = 440/hit vs 2000 x1.15 = 2300  -> 6 hits   (5 with attributes off)
   #   tier 2/3: 500 x1.1 = 550/hit vs 2300             -> 5 hits; a Garrison (Str), 2500 x1.15 = 2875 -> 6 hits
-  # amount 8 therefore carries the kill at every tier with rounds to spare.
-  # The magazine rides FREE of the payload budget (the rack's own mass 4 is the payload cost), so
-  # no hull's payload-capacity moves with these counts.
+  # A Bomber's rack holds 4, and it brings three more: one Bomber can take a garrison, if it lives through two reloads.
+  # Missiles are free of the payload budget (the rack's own mass is the payload cost), so no hull's payload-capacity moves
+  # with these counts.
   - id: anti-base-rack-1
     name: SRM Anti-Base 1
     slot: magazine
@@ -573,8 +572,7 @@ launchers:
     required-techs: [pulse-probe-2]
 
   # ---- Tactical (#140, ac_20.igc) ----
-  # ---- LRM Hunter 1/2/3 (weapon-ids 71/72/73) — IGC mask 0x2: the stealth hulls, bombers and the Gunship. Six is IGC's
-  # Bomber load; the smaller hulls' magazine-capacity (hulls.yaml) cuts it to two to four. ----
+  # ---- LRM Hunter 1/2/3 (weapon-ids 71/72/73) — IGC mask 0x2: the stealth hulls, bombers and the Gunship. ----
   - id: hunter-rack-1
     name: LRM Hunter 1
     slot: magazine
@@ -697,7 +695,6 @@ launchers:
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
   # Racks for capital hulls. IGC mask 0x8 = cruise-rack (Tactical Nuke, Cruise), 0x10 = heavy-rack (the others).
-  # amount is what a Cruiser holds; the smaller magazines cut it down (magazine-capacity in hulls.yaml).
   - id: killer-swarm-rack-1
     name: LRM Killer Swarm 1
     slot: magazine

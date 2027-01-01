@@ -69,6 +69,9 @@ public sealed partial class Simulation
         var packed = new List<(byte Kind, uint ItemId, byte Count)>();
         foreach (var (kind, asked, count) in spares)
         {
+            // The hangar lists the hull's own spare racks before the team has researched them, like its default mounts.
+            if (kind == ItemKind.Missiles && WeaponTier.DefaultLocked(WeaponDefOrNull(asked), hull, t => OwnsTechIdx(ts, t)))
+                continue;
             uint itemId = asked;
             ushort[] needs;
             byte full = 1;
@@ -115,6 +118,16 @@ public sealed partial class Simulation
         }
         hold = packed;
         return true;
+    }
+
+    // The hold of a ship nobody packed: full racks of the missile it carries (ShipClassDef.SpareRacks).
+    private List<(byte Kind, uint ItemId, byte Count)>? DefaultSpares(ShipSim s)
+    {
+        if (!ShipDefs.TryGetValue(s.Class, out var hull) || hull.SpareRacks == 0)
+            return null;
+        if (MissileMountFor(s) is not (_, WeaponDef rack))
+            return null;
+        return [.. Enumerable.Repeat((ItemKind.Missiles, rack.WeaponId, hull.MagazineOf(rack)), hull.SpareRacks)];
     }
 
     // ---- Arming -----------------------------------------------------------------------------------

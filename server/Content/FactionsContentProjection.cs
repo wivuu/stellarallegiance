@@ -454,6 +454,7 @@ public static class FactionsContentProjection
             TurretModel = h.TurretModel ?? "",
             ModelPose = h.ModelPose ?? "",
             MagazineCapacity = (float)h.MagazineCapacity,
+            SpareRacks = (byte)h.SpareRacks,
             AcceptMask = combat.Mask(h.Accepts),
             SuccessorClassId =
                 h.SuccessorHullId is { } next && classIdByHull.TryGetValue(next, out byte nc) ? nc : (short)-1,
@@ -663,11 +664,8 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Missile;
             def.ReloadTicks = LoadTicks(m.LoadTime); // rack: time to load the next round from the hold
-            // Payload mass of ONE round out of this rack, off the referenced missile's authored
-            // `mass`. Salvage stows a foreign rack's rounds as inert cargo priced at RoundMass ×
-            // count, so the rack has to carry what a single round weighs. Missile kind only — a
-            // mine/chaff/probe dispenser feeds from a cargo PACK whose mass is on its CargoItemDef.
             def.RoundMass = (float)m.Mass;
+            def.RoundSize = (float)m.Size;
             // Ballistics reused from the referenced missile.
             def.Damage = (float)m.Power;
             def.ProjectileSpeed = (float)m.InitialSpeed;

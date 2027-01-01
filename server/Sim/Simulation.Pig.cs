@@ -486,6 +486,7 @@ public sealed partial class Simulation
             Events.LoadoutsChanged = true; // clients draw a drone's upgraded guns from its loadout row
         if (MissileMountFor(s) is (_, WeaponDef mw)) // missile-armed pigs spawn with a full rack
             s.MissileAmmo = MagazineOf(s, mw);
+        s.Hold = DefaultSpares(s);
         // Drones carry the hull's authored hold too — same seam player spawns fall back to, so
         // `default-cargo` means one thing across both spawn paths and a drone's dispenser tier
         // follows team research (SeedDispenserAmmo walks the successor chain).

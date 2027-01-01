@@ -47,7 +47,7 @@
 # stat below comes from there:
 #   - Missiles carry the raw IGC numbers, except power and hit-points: x12/35 (0.343), the scale of our ships' armor
 #     and shields, so they take as many hits as in Allegiance. Stations are on another scale; damage.yaml allows for it. width,
-#     hit-radius, model-size and the trail are ours, and so is mass.
+#     hit-radius, model-size and the trail are ours. size is the room one takes in a hull's magazine-capacity (hulls.yaml).
 #   - The hit-points of probes are on the same scale.
 #   - Mines anchor `proximity-mine` -> `prox-mine-1`: power and endurance x12/35 like a missile's, the rest raw.
 #   - Chaff: the raw IGC strength, which is weighed against a missile's chaff-resistance.
@@ -57,7 +57,8 @@ missiles:
   - id: mrm-seeker-1
     name: MRM Seeker 1
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 6
     initial-speed: 25
@@ -82,7 +83,8 @@ missiles:
   - id: mrm-seeker-2
     name: MRM Seeker 2
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 6.5
     initial-speed: 25
@@ -107,7 +109,8 @@ missiles:
   - id: mrm-seeker-3
     name: MRM Seeker 3
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 7
     initial-speed: 25
@@ -135,7 +138,8 @@ missiles:
   - id: mrm-quickfire-1
     name: SRM Quickfire 1
     description: Fast fire-and-forget harasser missile. Barely tracks.
-    mass: 3
+    size: 4
+    mass: 0.5
     load-time: 0.33
     lifespan: 4
     initial-speed: 1
@@ -160,7 +164,8 @@ missiles:
   - id: mrm-quickfire-2
     name: SRM Quickfire 2
     description: Fast fire-and-forget harasser missile. Barely tracks.
-    mass: 3
+    size: 4
+    mass: 0.5
     load-time: 0.33
     lifespan: 4
     initial-speed: 1
@@ -185,7 +190,8 @@ missiles:
   - id: mrm-quickfire-3
     name: SRM Quickfire 3
     description: Fast fire-and-forget harasser missile. Barely tracks.
-    mass: 3
+    size: 4
+    mass: 0.5
     load-time: 0.33
     lifespan: 4
     initial-speed: 1
@@ -213,7 +219,8 @@ missiles:
   - id: srm-dumbfire-1
     name: SRM Dumbfire 1
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 3
     initial-speed: 10
@@ -235,7 +242,8 @@ missiles:
   - id: srm-dumbfire-2
     name: SRM Dumbfire 2
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 3.3
     initial-speed: 10
@@ -257,7 +265,8 @@ missiles:
   - id: srm-dumbfire-3
     name: SRM Dumbfire 3
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 2
     lifespan: 3.6
     initial-speed: 10
@@ -282,7 +291,8 @@ missiles:
   - id: srm-anti-base-1
     name: SRM Anti-Base 1
     description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 4.5
     lifespan: 5
     initial-speed: 50
@@ -305,7 +315,8 @@ missiles:
   - id: srm-anti-base-2
     name: SRM Anti-Base 2
     description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 4.5
     lifespan: 5
     initial-speed: 50
@@ -328,7 +339,8 @@ missiles:
   - id: srm-anti-base-3
     name: SRM Anti-Base 3
     description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 4
     lifespan: 5
     initial-speed: 50
@@ -354,7 +366,8 @@ missiles:
   - id: xrm-anti-base-1
     name: XRM Anti-Base 1
     description: Long-range siege ordnance. Needs no lock. Point the ship at an enemy station.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 6
     lifespan: 12.5
     initial-speed: 5
@@ -378,7 +391,8 @@ missiles:
   - id: xrm-anti-base-2
     name: XRM Anti-Base 2
     description: Long-range siege ordnance. Needs no lock. Point the ship at an enemy station.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 5
     lifespan: 12.5
     initial-speed: 5
@@ -404,7 +418,8 @@ missiles:
   - id: srm-seismic
     name: SRM Seismic
     description: Breaks up asteroids. Fire it straight at the rock.
-    mass: 6
+    size: 15
+    mass: 3
     load-time: 4
     lifespan: 5
     initial-speed: 50
@@ -433,7 +448,8 @@ missiles:
   - id: lrm-resonator-1
     name: LRM 2-Side Resonator
     description: Gate bomb. 10 seconds after it enters a gate, both ends blow up.
-    mass: 12
+    size: 80
+    mass: 50
     load-time: 4
     lifespan: 14
     initial-speed: 20
@@ -460,7 +476,8 @@ missiles:
   - id: lrm-resonator-2
     name: LRM 1-Side Resonator
     description: Gate bomb. 10 seconds after it enters a gate, the far end blows up.
-    mass: 12
+    size: 80
+    mass: 50
     load-time: 4
     lifespan: 14
     initial-speed: 20
@@ -490,6 +507,7 @@ missiles:
   - id: srm-emp
     name: SRM EMP
     description: Strips a shield in one hit, a station's too. Does nothing to a hull.
+    size: 15
     mass: 3
     load-time: 4
     lifespan: 5
@@ -515,7 +533,8 @@ missiles:
   - id: mrm-seeker-ql-1
     name: MRM Seeker 1 QL
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 6
     initial-speed: 25
@@ -540,7 +559,8 @@ missiles:
   - id: mrm-seeker-ql-2
     name: MRM Seeker 2 QL
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 6.5
     initial-speed: 25
@@ -565,7 +585,8 @@ missiles:
   - id: mrm-seeker-ql-3
     name: MRM Seeker 3 QL
     description: All-round ordnance. Leads its target once locked.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 7
     initial-speed: 25
@@ -590,7 +611,8 @@ missiles:
   - id: srm-dumbfire-ql-1
     name: SRM Dumbfire 1 QL
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 3
     initial-speed: 10
@@ -612,7 +634,8 @@ missiles:
   - id: srm-dumbfire-ql-2
     name: SRM Dumbfire 2 QL
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 3.3
     initial-speed: 10
@@ -634,7 +657,8 @@ missiles:
   - id: srm-dumbfire-ql-3
     name: SRM Dumbfire 3 QL
     description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
-    mass: 4
+    size: 5
+    mass: 1
     load-time: 1
     lifespan: 3.6
     initial-speed: 10
@@ -655,13 +679,13 @@ missiles:
     trail-color: "ffb060ff"
 
   # ---- Tactical (#140, ac_20.igc) ----
-  # LRM Hunter 1/2/3 (weapon-ids 71/72/73 rack): leaves the rail slowly and outruns everything a second later. mass is IGC's
-  # size 10, what it takes out of a hull's magazine-capacity (a Seeker is 4). A single
+  # LRM Hunter 1/2/3 (weapon-ids 71/72/73 rack): leaves the rail slowly and outruns everything a second later. A single
   # hit shoots it down.
   - id: lrm-hunter-1
     name: LRM Hunter 1
     description: Long-range ordnance. Takes its time to lock, then hunts.
-    mass: 10
+    size: 10
+    mass: 1
     load-time: 1.5
     lifespan: 5.5
     initial-speed: 10
@@ -687,7 +711,8 @@ missiles:
   - id: lrm-hunter-2
     name: LRM Hunter 2
     description: Long-range ordnance. Takes its time to lock, then hunts.
-    mass: 10
+    size: 10
+    mass: 1
     load-time: 1.5
     lifespan: 5.75
     initial-speed: 10
@@ -713,7 +738,8 @@ missiles:
   - id: lrm-hunter-3
     name: LRM Hunter 3
     description: Long-range ordnance. Takes its time to lock, then hunts.
-    mass: 10
+    size: 10
+    mass: 1
     load-time: 1.5
     lifespan: 6
     initial-speed: 10
@@ -741,7 +767,8 @@ missiles:
   - id: lrm-killer-1
     name: LRM Killer 1
     description: Long-range ordnance against shields and big ships. Needs no lock, whichever way the ship points.
-    mass: 10
+    size: 10
+    mass: 2
     load-time: 3
     lifespan: 8
     initial-speed: 50
@@ -764,7 +791,8 @@ missiles:
   - id: lrm-killer-2
     name: LRM Killer 2
     description: Long-range ordnance against shields and big ships. Needs no lock, whichever way the ship points.
-    mass: 10
+    size: 10
+    mass: 2
     load-time: 3
     lifespan: 8
     initial-speed: 50
@@ -786,12 +814,12 @@ missiles:
     trail-color: "b0a0ffff"
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
-  # The missiles only a capital ship carries (racks: launchers.yaml). Their mass is what a round takes of the hull's
-  # magazine-capacity: IGC size ÷ 2.5, so a hull holds twice the IGC count, as our Bomber does.
+  # The missiles only a capital ship carries (racks: launchers.yaml).
   - id: srm-tactical-nuke-1
     name: SRM Tactical Nuke 1
     description: The biggest anti-base warhead there is. Slow, and has to be carried close.
-    mass: 16
+    size: 40
+    mass: 4
     load-time: 4
     lifespan: 12
     initial-speed: 50
@@ -815,7 +843,8 @@ missiles:
   - id: srm-tactical-nuke-2
     name: SRM Tactical Nuke 2
     description: The biggest anti-base warhead there is. Slow, and has to be carried close.
-    mass: 16
+    size: 40
+    mass: 4
     load-time: 4
     lifespan: 14
     initial-speed: 50
@@ -839,7 +868,8 @@ missiles:
   - id: xrm-cruise-1
     name: XRM Cruise Missile 1
     description: Stand-off siege ordnance. Takes half a minute to cross a sector.
-    mass: 16
+    size: 40
+    mass: 4
     load-time: 4
     lifespan: 30
     initial-speed: 5
@@ -863,7 +893,8 @@ missiles:
   - id: xrm-cruise-2
     name: XRM Cruise Missile 2
     description: Stand-off siege ordnance. Takes half a minute to cross a sector.
-    mass: 16
+    size: 40
+    mass: 4
     load-time: 4
     lifespan: 30
     initial-speed: 5
@@ -887,7 +918,8 @@ missiles:
   - id: mrm-seismic
     name: MRM Seismic
     description: Breaks up asteroids from far away. Fire it straight at the rock.
-    mass: 8
+    size: 20
+    mass: 4
     load-time: 4
     lifespan: 15
     initial-speed: 50
@@ -911,7 +943,8 @@ missiles:
   - id: xrm-hunter-killer-1
     name: XRM Hunter Killer 1
     description: Long-range ship killer. Tracks well and hits hard.
-    mass: 12
+    size: 30
+    mass: 4
     load-time: 3
     lifespan: 10
     initial-speed: 10
@@ -937,7 +970,8 @@ missiles:
   - id: xrm-hunter-killer-2
     name: XRM Hunter Killer 2
     description: Long-range ship killer. Tracks well and hits hard.
-    mass: 12
+    size: 30
+    mass: 4
     load-time: 3
     lifespan: 10
     initial-speed: 10
@@ -963,7 +997,8 @@ missiles:
   - id: xrm-hunter-killer-3
     name: XRM Hunter Killer 3
     description: Long-range ship killer. Tracks well and hits hard.
-    mass: 12
+    size: 30
+    mass: 4
     load-time: 3
     lifespan: 10
     initial-speed: 10
@@ -989,7 +1024,8 @@ missiles:
   - id: lrm-killer-swarm-1
     name: LRM Killer Swarm 1
     description: Five missiles at once. They strip shields and tear into capital ships.
-    mass: 2.4
+    size: 6
+    mass: 3
     load-time: 6
     lifespan: 10
     initial-speed: 75
@@ -1012,7 +1048,8 @@ missiles:
   - id: lrm-killer-swarm-2
     name: LRM Killer Swarm 2
     description: Five missiles at once. They strip shields and tear into capital ships.
-    mass: 2.4
+    size: 6
+    mass: 3
     load-time: 6
     lifespan: 10
     initial-speed: 75
@@ -1035,7 +1072,8 @@ missiles:
   - id: xrm-torpedo-1
     name: XRM Torpedo 1
     description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
-    mass: 12
+    size: 30
+    mass: 3
     load-time: 6
     lifespan: 13
     initial-speed: 10
@@ -1058,7 +1096,8 @@ missiles:
   - id: xrm-torpedo-2
     name: XRM Torpedo 2
     description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
-    mass: 12
+    size: 30
+    mass: 3
     load-time: 6
     lifespan: 14
     initial-speed: 10

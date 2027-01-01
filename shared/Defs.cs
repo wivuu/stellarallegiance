@@ -254,14 +254,27 @@ namespace StellarAllegiance.Shared
         // Which ModelPoses entry the client poses the hull GLB with. Empty = as modelled. Display only.
         public string ModelPose = "";
 
-        // Mass of missiles this hull's racks have room for; 0 = no limit.
+        // The room in this hull's missile rack, in WeaponDef.RoundSize units; 0 = a rack holds its own MagazineSize.
         public float MagazineCapacity;
 
+        // How many full racks of its default missile the hull launches with in its hold, when nobody packed it.
+        public byte SpareRacks;
+
         // The rounds a full rack of this kind holds on this hull.
+        // At least one, however big it is, as in Allegiance (launchertypeigc.h GetAmount).
         public byte MagazineOf(WeaponDef rack) =>
-            MagazineCapacity > 0f && rack.RoundMass > 0f
-                ? (byte)System.Math.Min(rack.MagazineSize, (int)(MagazineCapacity / rack.RoundMass))
+            MagazineCapacity > 0f && rack.RoundSize > 0f
+                ? (byte)System.Math.Clamp((int)(MagazineCapacity / rack.RoundSize), 1, 255)
                 : rack.MagazineSize;
+
+        // The missile the hull launches with unless its pilot picks another; NoWeapon = none.
+        public uint DefaultRack =>
+            Hardpoints.Find(h =>
+                h is { Kind: HardpointKind.Weapon, Mount: WeaponMountKind.Missile } && h.WeaponId != HardpointDef.NoWeapon
+            )
+                is { } h
+                ? h.WeaponId
+                : HardpointDef.NoWeapon;
 
         // The families in the hull's own `accepts` list, one WeaponDef.FamilyBit each. Mounts have their own
         // (HardpointDef.AcceptMask); this one is for what is carried in the hold: TakesDispenser.
@@ -484,7 +497,7 @@ namespace StellarAllegiance.Shared
         // --- Missile-kind fields (all zero/empty for Bolt weapons) ---
         // Authored on the missile expendable + its launcher and projected here
         // (FactionsContentProjection.ProjectLauncher); the missile sim + client render read them.
-        public byte MagazineSize; // rounds the launcher spawns with (Launcher.Amount)
+        public byte MagazineSize; // rounds the rack holds on a hull without a MagazineCapacity (Launcher.Amount)
         public float LockTime; // seconds a full lock takes, target dead ahead and its Ecm 1; 0 = needs no lock
         public float LockAngleRad; // half-angle of the lock cone, radians
         public float MaxLock; // how much of a moving target's speed a full lock leads, 0..1; 0 = needs no lock, never leads
@@ -573,12 +586,12 @@ namespace StellarAllegiance.Shared
         // block above stays byte-stable (v36).
         public uint ReloadTicks;
 
-        // Payload mass of ONE round this launcher fires, taken from its referenced missile
-        // expendable at projection (0 for a gun/dispenser — nothing to carry loose). Salvage stows a
-        // foreign rack's rounds in the hold and charges the hold RoundMass × count, so the mass a
-        // magazine represents has to be knowable without the expendable catalog. Server-side today;
-        // it starts streaming (appended LAST in the weapon record) in protocol 39 (salvage phase 3).
+        // What ONE round of this rack weighs, mounted or in the hold, off its missile expendable (0 for a gun or
+        // dispenser). In flight a rack weighs as much as the rounds left in it; its own Mass is only the payload it costs.
         public float RoundMass;
+
+        // The room one round takes in a hull's MagazineCapacity; 0 = the rack holds MagazineSize on every hull.
+        public float RoundSize;
 
         // Per-shot resource costs (equipment PR), streamed after RoundMass. A shot fires only if the
         // ship's energy pool (ShipClassDef.MaxEnergy) and magazine (ShipClassDef.MaxAmmo) cover them.

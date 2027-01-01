@@ -287,7 +287,11 @@
           },
           "magazine-capacity": {
             "type": "number",
-            "description": "Mass of missiles this hull\u0027s racks have room for (IGC capacityMagazine): a rack launches with as many rounds as fit, up to its own amount. 0/omitted = no limit. Projected onto ShipClassDef.MagazineCapacity."
+            "description": "The room in this hull\u0027s missile rack (IGC capacityMagazine): it holds this \u00F7 the missile\u0027s size rounds, and at least one. 0/omitted = every rack holds its own amount. Projected onto ShipClassDef.MagazineCapacity."
+          },
+          "spare-racks": {
+            "type": "integer",
+            "description": "How many full racks of its default missile the hull launches with in its hold, one a cargo-capacity slot, when the pilot hasn\u0027t packed it. They weigh, but cost no payload. 0/omitted = none. Projected onto ShipClassDef.SpareRacks."
           },
           "drift-yaw-deg": {
             "type": "number",
@@ -2144,6 +2148,10 @@
           "null"
         ],
         "properties": {
+          "size": {
+            "type": "number",
+            "description": "The room one takes in a hull\u0027s magazine-capacity (IGC expendableSize). 0/omitted = its rack holds the launcher\u0027s amount on every hull."
+          },
           "acceleration": {
             "type": "number",
             "description": "Thrust acceleration once fired, in u/s\u00B2."
