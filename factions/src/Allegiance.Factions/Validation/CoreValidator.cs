@@ -867,6 +867,12 @@ public static class CoreValidator
                 probe.RipcordMultiplier,
                 probe.Abilities.Contains(ExpendableAbility.Ripcord)
             );
+            if (!(probe.RipcordTime >= 0) || (probe.Lifespan > 0 && probe.RipcordTime >= probe.Lifespan))
+                result.Error(
+                    $"probe '{probe.Id}' ripcord-time must be >= 0 and under its lifespan ({probe.Lifespan}) (got {probe.RipcordTime})."
+                );
+            else if (probe.RipcordTime > 0 && !probe.Abilities.Contains(ExpendableAbility.Ripcord))
+                result.Error($"probe '{probe.Id}' authors ripcord-time without the 'ripcord' ability.");
             if (probe.RipcordEnergy < 0 || probe.RipcordRecharge < 0)
                 result.Error(
                     $"probe '{probe.Id}' ripcord-energy and ripcord-recharge must be >= 0 (got {probe.RipcordEnergy}, {probe.RipcordRecharge})."

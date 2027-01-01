@@ -776,6 +776,8 @@ public static class FactionsContentProjection
             );
             def.ProbeRipcordEnergy = (float)pr.RipcordEnergy;
             def.ProbeRipcordRecharge = (float)pr.RipcordRecharge;
+            if (def.ProbeRipcordMult > 0f)
+                def.ProbeArmTicks = (uint)Math.Round(pr.RipcordTime * FlightModel.TickRate);
             def.RescuesPods = pr.Abilities.Contains(Factions.ExpendableAbility.Rescue);
             def.DefenseType = combat.Defense(pr.DefenseType);
             return def;

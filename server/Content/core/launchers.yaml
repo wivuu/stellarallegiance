@@ -322,7 +322,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-1
     weapon-id: 7
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     obsoleted-by-techs: [mine-2]
     successor-part-id: prox-mine-dispenser-2
@@ -334,7 +334,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-2
     weapon-id: 29
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-2]
     obsoleted-by-techs: [mine-3]
@@ -347,7 +347,7 @@ launchers:
     amount: 1
     expendable-id: prox-mine-3
     weapon-id: 30
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-3]
 
@@ -359,7 +359,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-1
     weapon-id: 8
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     obsoleted-by-techs: [probe-2]
     successor-part-id: ews-probe-dispenser-2
@@ -371,7 +371,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-2
     weapon-id: 31
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [probe-2]
     obsoleted-by-techs: [probe-3]
@@ -384,7 +384,7 @@ launchers:
     amount: 1
     expendable-id: ews-probe-3
     weapon-id: 32
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [probe-3]
   # Ripcord Probe dispenser: listed after the EWS line, because the FIRST probe launcher names the
@@ -397,7 +397,7 @@ launchers:
     amount: 1
     expendable-id: ripcord-probe-1
     weapon-id: 34
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [ripcord-1]
     obsoleted-by-techs: [ripcord-2]
@@ -410,7 +410,7 @@ launchers:
     amount: 1
     expendable-id: ripcord-probe-2
     weapon-id: 45
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [ripcord-2]
   # Mine Pack dispensers: like the ripcord line, listed after the bay's default (the Prox Mine).
@@ -422,7 +422,7 @@ launchers:
     amount: 1
     expendable-id: mine-pack-1
     weapon-id: 46
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-pack-1]
     obsoleted-by-techs: [mine-pack-2]
@@ -435,7 +435,7 @@ launchers:
     amount: 1
     expendable-id: mine-pack-2
     weapon-id: 47
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [mine-pack-2]
   # Rescue Probe dispenser.
@@ -447,7 +447,7 @@ launchers:
     amount: 1
     expendable-id: rescue-probe-1
     weapon-id: 48
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
 
   # ---- Expansion (#139, ac_20.igc) ----
@@ -649,7 +649,7 @@ launchers:
     mount-family: emp-mine
     expendable-id: emp-mine-1
     weapon-id: 76
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [emp-mine-1]
     obsoleted-by-techs: [emp-mine-2]
@@ -662,7 +662,7 @@ launchers:
     mount-family: emp-mine
     expendable-id: emp-mine-2
     weapon-id: 77
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [emp-mine-2]
   # What the layer drones set down (drones.yaml). Their expendables have no cargo-id, so no pilot can load one.
@@ -673,7 +673,7 @@ launchers:
     amount: 1
     expendable-id: tower-ac
     weapon-id: 78
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
   - id: tower-sc-dispenser
     name: Tower SC
@@ -682,7 +682,7 @@ launchers:
     amount: 1
     expendable-id: tower-sc
     weapon-id: 79
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
     required-techs: [tower-sc]
   - id: caltrop-dispenser
@@ -692,7 +692,7 @@ launchers:
     amount: 1
     expendable-id: caltrop-mine
     weapon-id: 106
-    fire-interval-ticks: 150
+    fire-interval-ticks: 15
     required-capabilities: [base]
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----

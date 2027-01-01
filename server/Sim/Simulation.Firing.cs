@@ -258,7 +258,7 @@ public sealed partial class Simulation
                         // for the bolt's short flight; the ship's linear drift is folded into the ray
                         // by using the bolt-relative velocity (mv − ship velocity), exactly as the
                         // sphere FirstEntryTime uses the relative velocity.
-                        float br = sb.BoundingRadius + World.ProjectileRadius;
+                        float br = sb.BoundingRadius + CollisionConfig.ShotShipMargin;
                         if (!FirstEntryTime(mp, mv, s.State.Pos, drift, br, bestT, out _))
                             continue;
                         Vec3 vrel = mv - drift;
@@ -270,7 +270,7 @@ public sealed partial class Simulation
                                 1f,
                                 mp,
                                 vrel,
-                                World.ProjectileRadius,
+                                CollisionConfig.ShotShipMargin,
                                 bestT,
                                 out float th
                             )
@@ -279,7 +279,7 @@ public sealed partial class Simulation
                     }
                     else
                     {
-                        float r = World.ShipRadius + World.ProjectileRadius;
+                        float r = World.ShipRadius + CollisionConfig.ShotShipMargin;
                         if (FirstEntryTime(mp, mv, s.State.Pos, drift, r, bestT, out float t))
                             Nearer(t, ShotHit.Ship, s.ShipId);
                     }
@@ -434,43 +434,37 @@ public sealed partial class Simulation
         var due = _shotRing[tick % ShotRingSize];
         foreach (var shot in due)
         {
+            float damage = shot.Damage * KillBonus(shot.AttackerClientId);
             switch (shot.Hit)
             {
                 case ShotHit.Probe:
                     if (FindDamageableProbe(shot.TargetId) is { } probe)
-                        DamageProbe(probe, shot.Damage, tick, shot.Weapon);
+                        DamageProbe(probe, damage, tick, shot.Weapon);
                     break;
                 case ShotHit.Missile:
                     if (FindMissile(shot.TargetId) is { } missile)
-                        DamageMissile(missile, shot.Damage, tick, shot.Weapon);
+                        DamageMissile(missile, damage, tick, shot.Weapon);
                     break;
                 case ShotHit.Rock:
-                    DamageRock(shot.TargetId, shot.Damage * shot.Weapon.AgainstRock(_rockDefense));
+                    DamageRock(shot.TargetId, damage * shot.Weapon.AgainstRock(_rockDefense));
                     break;
                 case ShotHit.Base:
                     // The station may have changed sides while the shot was on its way.
                     bool own = World.Bases[(int)shot.TargetId].Team == shot.Team;
                     if (own && shot.Weapon.IsHealing)
-                        RepairBase((int)shot.TargetId, shot.Damage, shot.Weapon);
+                        RepairBase((int)shot.TargetId, damage, shot.Weapon);
                     else if (!own && !shot.Weapon.IsHealing)
-                        ApplyBaseDamage(
-                            (int)shot.TargetId,
-                            shot.Damage,
-                            tick,
-                            shot.Weapon,
-                            shot.Team,
-                            shot.AttackerClientId
-                        );
+                        ApplyBaseDamage((int)shot.TargetId, damage, tick, shot.Weapon, shot.Team, shot.AttackerClientId);
                     break;
                 case ShotHit.Ship when _ships.TryGetValue(shot.TargetId, out var s) && s.Alive:
                     if (shot.Weapon.IsHealing)
                         // ER Nanite: FireBolt only ever queues a heal shot against a same-team ship, so
                         // restore hull here (clamp/no-shield inside ApplyHeal). Damage is the heal power.
-                        ApplyHeal(s, shot.Damage, shot.Weapon);
+                        ApplyHeal(s, damage, shot.Weapon);
                     else
                         // Apply damage only; the end-of-step death/dock pass detects 0 health and
                         // ejects the pod / frees the slot — one death path, like the module.
-                        ApplyDamage(s, shot.Damage, tick, shot.Weapon, shot.AttackerClientId, shot.AttackerShipId);
+                        ApplyDamage(s, damage, tick, shot.Weapon, shot.AttackerClientId, shot.AttackerShipId);
                     break;
             }
             if (shot.Weapon.Explodes())

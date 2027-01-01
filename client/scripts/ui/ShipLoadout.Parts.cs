@@ -898,7 +898,7 @@ public partial class ShipLoadout
             yield break;
         if (w.Kind == WeaponKind.Mine)
         {
-            yield return ("Damage", $"{w.BlastPower:0.#} a second"); // to a ship at the reference speed
+            yield return ("Damage", $"up to {w.MineEndurance:0}"); // all a field has in it
             yield return ("Field", $"{w.MineCloudRadius:0} u");
         }
         if (w.Kind == WeaponKind.Chaff)

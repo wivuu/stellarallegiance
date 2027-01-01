@@ -508,12 +508,12 @@ var mine = stock.Mines.Single(m => m.Id == "prox-mine-1");
 Check(
     mine.CargoId == 2
         && mine.Mass == 1
-        && mine.Power == 49
-        && mine.CloudRadius == 80
+        && mine.Power == 111.429
+        && mine.CloudRadius == 100
         && mine.CloudCount == 64
         && mine.ArmDelay == 1
         && mine.Lifespan == 15
-        && mine.Endurance == 300
+        && mine.Endurance == 685.714
         && mine.ModelName == "prox-mine",
     "stock prox-mine-1 carries field/blast/arming stats",
     $"prox-mine-1 wrong (cargo {mine.CargoId}, lifespan {mine.Lifespan}, endurance {mine.Endurance}, radius {mine.Radius}, cloud {mine.CloudCount}x{mine.CloudRadius}, arm {mine.ArmDelay}, model {mine.ModelName})"
@@ -523,7 +523,7 @@ Check(
     decoy.CargoId == 3
         && decoy.Mass == 1
         && decoy.ChaffStrength == 1.5
-        && decoy.Lifespan == 3
+        && decoy.Lifespan == 2
         && decoy.ModelName == "counter",
     "stock counter-1 carries its chaff-strength",
     $"counter-1 wrong (cargo {decoy.CargoId}, strength {decoy.ChaffStrength})"
@@ -536,7 +536,7 @@ Check(
         && decoyDispenser.FireIntervalTicks == 60
         && mineDispenser.WeaponId == 7
         && mineDispenser.ExpendableId == "prox-mine-1"
-        && mineDispenser.FireIntervalTicks == 150,
+        && mineDispenser.FireIntervalTicks == 15,
     "stock chaff/mine dispensers carry weapon-id + expendable-id + cadence",
     $"dispensers wrong (chaff wid {decoyDispenser.WeaponId} exp {decoyDispenser.ExpendableId}, mine wid {mineDispenser.WeaponId} exp {mineDispenser.ExpendableId})"
 );

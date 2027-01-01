@@ -127,10 +127,11 @@ out is 1. GLOSSARY "Breakable Rocks".
 ## Scale
 
 Weapons match Allegiance (`ac_20.igc`): everything that is damage to ships is IGC ×12/35 (0.343), the scale of our armor and
-shields: gun and missile `power`, `blast-power`, the hit points of missiles and probes, and what ER Nanites mend. Our guns fire half as often, so
+shields: gun, missile and mine `power`, `blast-power`, a mine's `endurance`, the hit points of missiles and probes, and what ER Nanites mend. Our guns fire half as often, so
 a shot carries twice as much. Speeds, lifespans, ranges, turn rates, lock numbers and load times are IGC's own. Stations and
-asteroids are on other scales, which the `station`, `station-shield` and `asteroid` columns of `damage.yaml` make up for. Mines
-have a scale of their own (×0.15). The Rail Gun is ours.
+asteroids are on other scales, which the `station`, `station-shield` and `asteroid` columns of `damage.yaml` make up for. The
+Rail Gun is ours. A mine's `power` isn't damage a second as it stands: ship size and speed come in squared (world.yaml
+`mine-*-ref`, GLOSSARY "Minefield").
 
 A missile's guidance: `initial-speed`, `ready-time` (s it coasts), `acceleration` (required: the engine is what steers it),
 `turn-rate` (deg/s, of its nose), `lifespan`. One that locks has `max-lock` (0..1, how much of the target's speed a full lock leads),
@@ -148,7 +149,7 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Shot that ignores its ship's speed (SkyRip, the stealth guns) | `ignore-ship-velocity: true` | projectiles |
 | Salvo (Killer Swarm 5, Torpedo 2) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
 | Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles; ×12/35 here) | expendables |
-| Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
+| Minefield that wears out | `endurance`: all the damage it has in it; 0 = never | expendables |
 | Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` (both mouths blow up) or `[warp-bomb-single]` (only the far one) + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
 | Probe that takes in pods (Rescue Probe) | `abilities: [rescue]` | expendables |
 | Probe that shoots (tower drones) | `projectile-id`, `burst-time`, `accuracy`, `dispersion`, `ammo` (-1 = endless), `arm-delay`, `abilities: [shoot-ships, shoot-missiles, shoot-stations, shoot-only-target]`; the projectile needs `speed` and `lifespan` | expendables, projectiles |

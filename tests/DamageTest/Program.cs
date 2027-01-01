@@ -412,6 +412,104 @@ foreach (float vs in new[] { 0f, 0.25f })
         $"ramming does the same to any armor ({light})",
         $"ram: light {light}, heavy {heavy}"
     );
+
+    // Allegiance's rule, worked out for two ships: damage by the square of the speed change, the lighter one worse off.
+    var combat = new WorldCombatTuning();
+    (float mover, float other, float massRatio) Crash(float speed, byte mover = Fighter, byte team = 1, bool pod = false)
+    {
+        var sim = Boot();
+        sim.EnqueueJoin(1, 0, mover);
+        sim.Step();
+        var a = sim.Ships.First(s => s.OwnerClientId == 1);
+        Park(a, default);
+        var b = Spawn(sim, 2, team, new Vec3(0f, 0f, 2000f));
+        if (pod)
+        {
+            b.Health = 0f;
+            sim.Step();
+            b = sim.Ships.First(s => s.IsPod);
+        }
+        a.Health = b.Health = 10000f;
+        Park(a, default);
+        Park(b, new Vec3(0f, 0f, 5.5f + speed / 30f)); // it touches at the end of this one tick, however fast it is
+        a.State.Vel = new Vec3(0f, 0f, speed);
+        sim.Step();
+        return (10000f - a.Health, 10000f - b.Health, b.State.Mass / a.State.Mass);
+    }
+    var (slow, _, _) = Crash(30f);
+    var (fast, fastOther, _) = Crash(60f);
+    Check(
+        slow > 0f && MathF.Abs(fast / slow - 4f) < 0.15f,
+        $"twice the speed is four times the crash ({slow:0.##} -> {fast:0.##})",
+        $"crash at 30: {slow}, at 60: {fast}"
+    );
+    float change = (1f + combat.CollisionElasticity) * 30f;
+    Check(
+        MathF.Abs((fast + fastOther) / (6f * combat.CollisionDamageScale * change * change) - 1f) < 0.05f,
+        "and the two together take Allegiance's amount",
+        $"crash at 60 did {fast} and {fastOther}, expected a sum of {6f * combat.CollisionDamageScale * change * change}"
+    );
+    var (light1, heavy1, ratio) = Crash(60f, mover: 3);
+    Check(
+        ratio > 1.1f && MathF.Abs(light1 / heavy1 - (2f * ratio * ratio + 1f) / (ratio * ratio + 2f)) < 0.02f,
+        $"the lighter ship comes off worse ({light1:0.##} against {heavy1:0.##} from one {ratio:0.##} times as heavy)",
+        $"light {light1}, heavy {heavy1}, mass ratio {ratio}"
+    );
+    Check(
+        Crash(60f, team: 0, pod: true) is (0f, 0f, _) && Crash(60f, team: 0).mover > 0f,
+        "a friendly escape pod is bumped without harm, a friendly ship is not",
+        $"pod {Crash(60f, team: 0, pod: true)}, ship {Crash(60f, team: 0)}"
+    );
+
+    // Straight into an asteroid at full speed: what a fighter takes is more than its hull.
+    {
+        var sim = Boot();
+        var ship = Spawn(sim, 1, 0, default);
+        var rock = sim.World.Asteroids.First(r => r.Radius > 40f);
+        float hull = ship.Health,
+            speed = HullOf(sim.Content, Fighter).MaxSpeed,
+            strength = combat.RockHitPoints * rock.Radius;
+        ship.Health = 10000f;
+        Park(ship, rock.Pos - new Vec3(0f, 0f, rock.Radius * 1.5f + 20f), rock.SectorId);
+        for (int i = 0; i < 90 && ship.Health == 10000f; i++)
+        {
+            ship.State.Vel = new Vec3(0f, 0f, speed);
+            sim.Step();
+        }
+        float took = 10000f - ship.Health,
+            c = (1f + combat.CollisionElasticity) * speed,
+            most = 2f * combat.CollisionDamageScale * c * c;
+        most = most * strength / (most + strength);
+        Check(
+            took > hull && took <= most * 1.02f,
+            $"flying into a rock at full speed does {took:0} to a fighter with {hull:0} hull (head-on: {most:0})",
+            $"rock took {took}, hull {hull}, at most {most}"
+        );
+    }
+}
+
+// ---- 6. How near a shot must pass ---------------------------------------------------------------------------------
+{
+    bool Hits(float aside)
+    {
+        var sim = Boot();
+        sim.Content.Weapons.First(w => w.WeaponId == RailGun).SpreadRad = 0f;
+        var shooter = Spawn(sim, 1, 0, default, gun: RailGun);
+        // The gun sits off the middle: aim at the target's middle from where the shot really leaves.
+        var target = Spawn(sim, 2, 1, new Vec3(0f, 0f, 300f));
+        target.State.Pos = new Vec3(0f, aside, 300f);
+        float before = target.Health = 5000f;
+        OneShot(sim, shooter);
+        return target.Health < before;
+    }
+    float reach = 0f;
+    while (reach < 20f && Hits(reach))
+        reach += 0.25f;
+    Check(
+        reach is > 2.25f and < 5.5f && !Hits(-20f) && !Hits(20f),
+        $"a shot that passes within {CollisionConfig.ShotShipMargin} u of the hull hits ({reach} u off the middle does not)",
+        $"reach {reach}"
+    );
 }
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILED");

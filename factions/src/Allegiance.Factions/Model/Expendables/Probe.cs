@@ -24,7 +24,8 @@ public record Probe : Expendable
     /// inside its <see cref="ScannerRange"/>.</summary>
     public string? ProjectileId { get; set; }
 
-    /// <summary>Ripcord (teleport-to) charge time, in seconds.</summary>
+    /// <summary>Seconds after deployment before ships may ripcord to the probe (projected onto WeaponDef.ProbeArmTicks).
+    /// Only valid with the <c>ripcord</c> ability.</summary>
     public double RipcordTime { get; set; }
 
     // ---- StellarAllegiance runtime extension (omit-when-default; see RuntimeData.cs) -----------

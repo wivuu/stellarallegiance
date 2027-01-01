@@ -310,7 +310,7 @@ var chaffW = stock.Weapons.First(w => w.WeaponId == 6);
 Check(
     chaffW.Kind == WeaponKind.Chaff
         && chaffW.ChaffStrength == 1.5f
-        && chaffW.ProjectileLifeTicks == 90
+        && chaffW.ProjectileLifeTicks == 60
         && chaffW.CargoId == 3
         && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
@@ -323,10 +323,10 @@ Check(
     mineW.Kind == WeaponKind.Mine
         && mineW.MineCloudCount == 64
         && mineW.MineArmTicks == 30
-        && mineW.MineCloudRadius == 80f
-        && mineW.BlastPower == 49f
+        && mineW.MineCloudRadius == 100f
+        && mineW.BlastPower == 111.429f
         && mineW.ProjectileLifeTicks == 450
-        && mineW.MineEndurance == 300f
+        && mineW.MineEndurance == 685.714f
         && mineW.CargoId == 2
         && mineW.ModelName == "prox-mine",
     "loader projected the mine-dispenser (mine-kind WeaponDef)",
@@ -338,8 +338,8 @@ var probeW = stock.Weapons.First(w => w.WeaponId == 8);
 Check(
     probeW.Kind == WeaponKind.Probe
         && probeW.ProbeSightRadius == 500f
-        && probeW.ProbeLifespanSec == 1200f
-        && probeW.ProbeLifeTicks() == 36000
+        && probeW.ProbeLifespanSec == 3600f
+        && probeW.ProbeLifeTicks() == 108000
         && !probeW.IsArmedProbe()
         && probeW.CargoId == 4
         && probeW.ModelName == "ews-probe",
@@ -814,7 +814,7 @@ Check(
             && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
             && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
             && tower.DamageVs.SequenceEqual(gun.DamageVs)
-            && tower.ProbeLifeTicks() == 36000,
+            && tower.ProbeLifeTicks() == 108000,
         "a probe with a projectile is armed: its gun, timing and targets come through",
         $"probe: damage {tower.Damage}, speed {tower.ProjectileSpeed}, life {tower.ProjectileLifeTicks}, every {tower.ProbeFireTicks}, "
             + $"arms in {tower.ProbeArmTicks}, accuracy {tower.ProbeAccuracy}, ammo {tower.ProbeAmmo}, targets {tower.ProbeTargets}"
@@ -964,8 +964,8 @@ var worldDef = ServerYaml.Deserialize<WorldDef>(File.ReadAllText(worldPath));
 Check(
     worldDef is { Id: 0, SectorScale: 2.25, AsteroidDensity: 1.0 }
         && worldDef.Ai is { BrainHz: 5, MaxPigsPerTeam: 5, AimWobbleMaxRad: 0.05 }
-        && worldDef.Combat is { CollisionDamageScale: 0.6, BoundaryRampDps: 0.012 }
-        && worldDef.Mechanics is { ReconnectGraceSeconds: 5 }
+        && worldDef.Combat is { CollisionDamageScale: 0.003857, MineRadiusRef: 27.75, KillBonusHalfKills: 4 }
+        && worldDef.Mechanics is { ReconnectGraceSeconds: 5, PodLifetimeSeconds: 200 }
         && worldDef.Seeding is { FieldAreaDensity: 2.6e-6, BaseYJitter: 80, BeltRockMax: 100 }
         && worldDef.AlephRadarSignature == 1.4
         && worldDef.RockRadarSignature == 2.0,
@@ -1133,9 +1133,11 @@ Check(
     Check(
         ripProbe is { Kind: WeaponKind.Probe, CargoId: 7 }
             && ripProbe.ProbeRipcordMult == rip.ProbeMultiplier
-            && stock.Weapons.First(w => w.WeaponId == 45).ProbeRipcordMult == rip.ProbeMultiplier / 2f
+            && ripProbe.ProbeArmTicks == 900
+            && stock.Weapons.First(w => w.WeaponId == 45) is { ProbeArmTicks: 450 } second
+            && second.ProbeRipcordMult == rip.ProbeMultiplier
             && stock.Weapons.Count(w => w.ProbeRipcordMult > 0f) == 2,
-        "ships can jump to the two ripcord probes, and to the second in half the time",
+        "ships can jump to the two ripcord probes, 30 and 15 seconds after they are dropped",
         $"ripcord probe wrong (kind {ripProbe.Kind}, cargo {ripProbe.CargoId}, mult {ripProbe.ProbeRipcordMult})"
     );
     Check(
@@ -1148,10 +1150,10 @@ Check(
     );
 
     Check(
-        ripProbe is { ProbeSignature: 10f, ProbeLifespanSec: 120f }
+        ripProbe is { ProbeSignature: 10f, ProbeLifespanSec: 60f }
             && stock.Ships.All(s => s.RadarSignature < ripProbe.ProbeSignature)
             && stock.Bases.All(b => b.RadarSignature < ripProbe.ProbeSignature),
-        "the ripcord probe is louder on radar than any ship or station, and lives two minutes",
+        "the ripcord probe is louder on radar than any ship or station, and lives a minute",
         $"ripcord probe signature {ripProbe.ProbeSignature}, lifespan {ripProbe.ProbeLifespanSec}"
     );
 
@@ -1166,7 +1168,7 @@ Check(
         $"ripcord energy wrong [{costs}] of {ripProbe.ProbeRipcordEnergy} at {ripProbe.ProbeRipcordRecharge}/s"
     );
 
-    // Seconds to rip, per hull: to a base / to a probe. A probe is always the slower target.
+    // Seconds to rip, per hull: to a base / to a probe that has warmed up.
     string Delays(byte cls)
     {
         float hull = stock.Ships.First(s => s.ClassId == cls).RipcordMult;
@@ -1174,8 +1176,8 @@ Check(
     }
     string delays = string.Join(" ", new byte[] { 0, 1, 6, 2, 7 }.Select(Delays));
     Check(
-        delays == "10/15 8.5/12.8 7/10.5 10/15 20/30",
-        "ripcord seconds to base/probe: scout and bomber 10/15, enh fighter 8.5/12.8, adv fighter 7/10.5, devastator 20/30",
+        delays == "10/10 8.5/8.5 7/7 10/10 20/20",
+        "ripcord seconds to base/probe: scout and bomber 10, enh fighter 8.5, adv fighter 7, devastator 20",
         $"ripcord delays wrong [{delays}]"
     );
     Check(

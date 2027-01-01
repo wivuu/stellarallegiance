@@ -152,13 +152,15 @@ The jump (**Ctrl+R**, in the Stellar layout **R**, or right-click a sector on th
 gates away), and the SERVER picks the receiver there: a base or a deployed probe whose def carries a ripcord
 multiplier, or a friendly receiver ship. The fastest target wins, so bases beat probes. A receiver in the ship's own sector nearer than
 `min-distance` is never offered. Countdown = `base-delay-seconds` × the hull's `ripcord-multiplier` × the target's
-(a base 1, a probe 1.5 unless it authors its own, a ship `ship-multiplier`, 1) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
+(1 for a base, probe or ship unless it authors its own) ÷ the team's `RipcordTime` attribute (a speed: 1.15 = 15% faster).
 - **During it** the server flies the ship (it brakes and slowly turns) and its cloak drops. Any flight control, a
   trigger, autopilot or a gate transit cancels. Damage, countermeasures and turret gunners don't.
+- **Warm-up:** a ripcord probe takes nobody for its first `ripcord-time` seconds (30; the second tier 15), half of the
+  minute it lasts, so its side has to hold it (`WeaponDef.ProbeArmTicks`).
 - **Probe energy:** a ripcord probe holds `ripcord-energy` (100). Each arriving ship takes its hull's `ripcord-cost`, more
   for bigger ships (scout 25 … devastator 100), and it refills by `ripcord-recharge` a second. A probe without enough is
   passed over, or refused with the wait. A running countdown reserves its share, so a later ship can't take it. Bases need none.
-  `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker;
+  `ProbeRecord.RipcordCharge` streams the percentage shown under the probe's marker (0 while it warms up);
   `ProbeView` dims the lens of `ripcord-probe.glb` (its `Charge` material) with it.
 - **Ships as receivers:** a hull with `is-ripcord-target` (the Assault Ship) takes every ship that can ripcord; one with
   `is-light-ripcord-target` (the [[Carrier]]s) only hulls with `can-light-ripcord`: scouts, fighters and stealth ships
@@ -415,8 +417,10 @@ stronger and only for capital ships: their dispenser names a [[Mount Family]] (`
 ### Minefield
 A deployed cloud of proximity mines (`drop_mine`, `C`): one deploy scatters `MineCloudCount` mines within
 `MineCloudRadius` and arms after `MineArmTicks`. The whole cloud is ONE damage volume: every enemy inside takes
-`BlastPower` a second, scaled by its own speed. What it gives **wears it out**: `endurance` is all the damage it has
-in it (300/375/450 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
+damage that grows with the square of its own speed and length (`Simulation.MineDamageRate`, Allegiance's rule; world.yaml
+`mine-speed-ref`, `mine-ship-length-ref`, `mine-radius-ref`), so a slow ship hardly feels it and a fast or big one can't
+cross it. What it gives **wears it out**: `endurance` is all the damage it has
+in it (686/857/1029 by tier), it hits as hard as it has strength left (at half, half as hard), and its mines
 disappear in step, nearest the victim first. A spent field is gone before its time (15/18/21 s). Explosions of
 either side wear it too, and break up one that is down to a quarter. Two lines share the ONE mine bay, the Prox Mine
 and the Mine Pack (smaller fields, two to a pack); `ShipSim.MineCargoId` / `ShipLoadoutRecord.MineCargoId` says which,
@@ -1256,7 +1260,9 @@ hits nothing explodes at the end of its flight.
 Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot
 carries the motion of the ship that fired it, unless its projectile says `ignore-ship-velocity` (Allegiance's
 `absoluteF`: no stock gun yet, the Sniper to come). Whatever fires, predicts or aims one asks
-`WeaponRules.ShotVelocity` / `CarriedVelocity`.
+`WeaponRules.ShotVelocity` / `CarriedVelocity`. A shot hits a ship when it passes within `CollisionConfig.ShotShipMargin`
+(2.25 u) of its hull: our ships are a third of Allegiance's size at the original's gun ranges. Everything else it must
+come within 1 u of.
 - **Frequency:** Very common
 - **Key Files:**
   - `client/scripts/world/BoltField.cs` — moves and draws every bolt, one draw call per look
@@ -1387,8 +1393,32 @@ Allegiance's station rules, all in `Simulation.Stations.cs`. A station's **shiel
 - **Related:** [[Constructor (AI base-builder drone) & per-type Bases]], [[Shield]], [[Match Finale]], [[Scoreboard]], [[Fog of War]]
 - **Notes:** Ownership needs no message of its own: the station's row is sent again through the reveal path with its new team, to both sides whatever the fog. Shields ride `MsgBases` beside the hull. The team attributes `max-shield-station`, `shield-regeneration-station`, `armor-regeneration-station` and `max-armor-station` all work.
 
+### Crash Damage
+What a collision does to a ship, by Allegiance's formula (shipIGC.cpp): `collision-damage-scale` × the square of the speed
+it changes, (1 + `collision-elasticity`) × the closing speed. A ship takes twice that off a rock, station or probe; two
+ships take it by mass, the light one more. Nothing takes more than what it hit had left in it. So a scrape is nothing, and
+flying straight into a rock at full speed kills a Scout or a fighter unless its shield saves it, and takes a tenth of a
+Devastator's hull. Escape pods bounce unharmed off
+everything that doesn't move, and off their own side. Drones and bots are hurt like anybody.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Collisions.cs` — `CollisionDamage`, `CrashIntoStatic`, `CrashShips`, `Cushioned`; the bounce itself is the shared `Collide`
+  - `server/Content/core/world.yaml` — `combat:`; `tests/DamageTest` §5
+- **Related:** [[Damage Table]], [[World Tuning Blocks]]
+
+### Kill Bonus
+Every enemy ship a pilot shoots down since they last lost an escape pod makes the damage and repairs they do stronger:
+`kill-bonus-max` × kills ÷ (kills + `kill-bonus-half-kills`), so 10% after the first, 25% after four, never over 50%. Pods
+don't count. Ejecting keeps it, losing the pod ends it, and a reconnect keeps it. The pilot is told at each kill. Drones
+have none.
+- **Frequency:** Domain-specific
+- **Key Files:**
+  - `server/Sim/Simulation.Scoring.cs` — `KillBonus`, `AddToStreak`; applied where shots, missiles, blasts and mines land
+  - `server/Content/core/world.yaml` — `combat:`; `tests/ScoreboardTest` §2b
+- **Related:** [[Kill Credit]]
+
 ### Kill Credit
-Who a death is scored to. Every hit that reaches a ship's HULL through the single `ApplyDamage` seam stamps `ShipSim.LastHitByClient`/`LastHitTick` with the attacking PILOT's client id; when the ship dies, the killer is that pilot if the stamp is younger than `scoring.credit-window-seconds`, else nobody. Unowned damage (a PIG, a collision, the sector boundary, an ownerless mine) deliberately does NOT clear the stamp — shoving a wounded foe into a rock still credits the shooter — and a shield-only hit doesn't stamp at all. Allegiance loss semantics: destroying a pilot's COMBAT SHIP is an EJECTION for them (they fly out in a pod), destroying the POD is a DEATH, so EJ ≥ D; a pod that docks or is rescued is neither. Scoring runs only while `Phase == Active`.
+Who a death is scored to. Every hit that reaches a ship's HULL through the single `ApplyDamage` seam stamps `ShipSim.LastHitByClient`/`LastHitTick` with the attacking PILOT's client id; when the ship dies, the killer is that pilot if the stamp is younger than `scoring.credit-window-seconds`, else nobody. Unowned damage (a PIG, a collision, the sector boundary, an ownerless mine) deliberately does NOT clear the stamp — shoving a wounded foe into a rock still credits the shooter — and a shield-only hit doesn't stamp at all. Allegiance loss semantics: destroying a pilot's COMBAT SHIP is an EJECTION for them (they fly out in a pod), destroying the POD is a DEATH, so EJ ≥ D; a pod that docks or is rescued is neither. A pod nobody picks up within `pod-lifetime-seconds` (200) is lost too (`Simulation.StepLifeSupport`), and its pilot is warned a minute ahead. Scoring runs only while `Phase == Active`.
 - **Frequency:** Domain-specific
 - **Key Files:**
   - `server/Sim/Simulation.cs` — `ApplyDamage` stamp seam, `PendingShot.AttackerClientId`, `MissileSim/MineFieldSim.OwnerClientId`, `ApplyBaseDamage` base-kill credit
@@ -1416,7 +1446,7 @@ Server-driven content authoring: gameplay/balance values (hulls, weapons, techs,
 - **Notes:** Patchless runtime streaming; no client fallback (client holds authority until defs load)
 
 ### World Tuning Blocks
-Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (collision damage + boundary hazard), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `ripcord:` (countdown, target multipliers, arrival spacing, drift; its `min-distance` is the one value here that IS streamed), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). Not streamed (except `ripcord.min-distance`) — no protocol impact.
+Server-side sim tuning authored in the standalone `server/Content/core/world.yaml` (NOT part of the factions bundle manifest; loaded by `WorldLoader`, overridable via `SIM_WORLD`/`--world`) — `ai:` (PIG drone difficulty/behavior **plus the server-side navigation knobs**: `brake-margin`/`arrival-band-mult` shared by every approach leg, and the full autopilot docking maneuver — `dock-standoff`/`clearance`/`creep-throttle`/`hull-margin`/`los-slack`/`detour-step-rad`/`capture`/`outer-standoff`/`axis-slop`/`descent-margin`/`descent-max-throttle`/`capture-speed-sq`/`roll-gain`/`facing-dot`/`roll-tol`), `combat:` (crash and mine damage, kill bonus, boundary hazard, breakable rocks), `mechanics:` (gates/docking/pods/economy/match flow), `seeding:` (asteroid field/belt shapes + base placement), `mining:` (harvest/ore economy), `constructor:` (base-builder creep speeds/standoff/embed/dwell), `build:` (per-garrison build-queue parallel/queue limits), `scoring:` (per-pilot kill/loss point weights + the kill-credit window), `ripcord:` (countdown, target multipliers, arrival spacing, drift; its `min-distance` is the one value here that IS streamed), `salvage:` (wreck drop chance/drone opt-out, eject speed + drag/rest, item + pickup radii, restitution, lifetime, per-sector cap), plus root radar-signature knobs (`aleph-radar-signature`/`rock-radar-signature`, the `boost/shield/dust-signature-mult` fog multipliers, and the `signature-min/max-mult` rails). Every key optional; omitted keys keep stock values (the shared classes' field initializers). Not streamed (except `ripcord.min-distance`) — no protocol impact.
 - **Frequency:** Common (any sim-balance sweep)
 - **Key Files:**
   - `server/Content/core/world.yaml` — authored values (stock = documented defaults); standalone, not a manifest fragment

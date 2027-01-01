@@ -145,7 +145,7 @@ namespace StellarAllegiance.Net
         public float PosX,
             PosY,
             PosZ;
-        public ushort TicksLeft; // remaining lifespan at the time this frame was sent
+        public uint TicksLeft; // remaining lifespan at the time this frame was sent
         public byte RipcordCharge; // ripcord energy left, percent
     }
 

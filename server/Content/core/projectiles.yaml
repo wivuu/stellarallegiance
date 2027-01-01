@@ -380,7 +380,7 @@ projectiles:
     power: 6.171
     damage-type: emp
     blast-power: 6.171
-    blast-radius: 3.7   # IGC 10 at the hulls' scale
+    blast-radius: 10
     speed: 500
     width: 1
     bolt:
@@ -398,7 +398,7 @@ projectiles:
     power: 7.714
     damage-type: emp
     blast-power: 7.714
-    blast-radius: 3.7   # IGC 10 at the hulls' scale
+    blast-radius: 10
     speed: 500
     width: 1
     bolt:
@@ -522,7 +522,7 @@ projectiles:
     width: 1
     lifespan: 1.333       # reaches 1333 u
     blast-power: 6.857
-    blast-radius: 16      # IGC 20 x0.8, like the mines
+    blast-radius: 20
     bolt:
       shape: drill
       radius: 0.24
@@ -541,7 +541,7 @@ projectiles:
     name: SkyCap Shell 1
     power: 13.714
     blast-power: 4.457
-    blast-radius: 3.3
+    blast-radius: 10
     damage-type: autocan
     speed: 2000
     width: 1
@@ -557,7 +557,7 @@ projectiles:
     name: SkyCap Shell 2
     power: 19.2
     blast-power: 6.514
-    blast-radius: 3.3
+    blast-radius: 10
     damage-type: autocan
     speed: 2000
     width: 1
@@ -573,7 +573,7 @@ projectiles:
     name: SkyCap Shell 3
     power: 24.686
     blast-power: 7.886
-    blast-radius: 3.3
+    blast-radius: 10
     damage-type: autocan
     speed: 2000
     width: 1
@@ -589,7 +589,7 @@ projectiles:
     name: LongTom Shell
     power: 68.571
     blast-power: 30.857
-    blast-radius: 3.3
+    blast-radius: 10
     damage-type: autocan
     speed: 2000
     width: 1
@@ -608,7 +608,7 @@ projectiles:
     name: SkyRip Burst
     power: 6.823
     blast-power: 6.823
-    blast-radius: 3.3
+    blast-radius: 10
     damage-type: skyrip
     speed: 800
     ignore-ship-velocity: true

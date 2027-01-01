@@ -78,8 +78,8 @@ void Park(Simulation.ShipSim s, uint sector, Vec3 pos)
     s.State.AngVel = default;
 }
 
-// Drop a ripcord probe at a point by letting a throwaway ship deploy it there.
-Simulation.ProbeSim Probe(Simulation sim, uint sector, Vec3 at, int client = 90)
+// Drop a ripcord probe at a point by letting a throwaway ship deploy it there, warmed up unless told otherwise.
+Simulation.ProbeSim Probe(Simulation sim, uint sector, Vec3 at, int client = 90, bool warm = true)
 {
     var s = Spawn(sim, client, cargo: [(7u, (byte)1)]);
     Park(s, sector, at);
@@ -91,6 +91,8 @@ Simulation.ProbeSim Probe(Simulation sim, uint sector, Vec3 at, int client = 90)
     }
     sim.EnqueueLeave(client);
     sim.Step();
+    if (warm)
+        sim.Probes[^1].NextFireTick = 0;
     return sim.Probes[^1];
 }
 
@@ -244,7 +246,7 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     Probe(sim, 501, default);
     var p = Spawn(sim, 3);
     int probe = TicksToJump(sim, 3, Sector, 501);
-    Check(probe == 450, "a probe takes 1.5 times as long (15 s)", $"probe took {probe} ticks");
+    Check(probe == 300, "a probe that has warmed up is as quick as a base (10 s)", $"probe took {probe} ticks");
     float gap = (p.State.Pos - sim.Probes[^1].Pos).Length();
     Check(
         p.SectorId == 501 && p.State.Vel.Length() < 0.01f && gap > sim.Content.World.Ripcord.ArrivalStandoff,
@@ -478,8 +480,8 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     sim.World.BaseHealth[sim.World.Bases.FindIndex(b => b.Id == id)] = 0f;
     Run(sim, 1, 1);
     Check(
-        !(s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipEndTick == s.RipStartTick + 450,
-        "a destroyed receiver hands over to the sector's probe, with the probe's longer countdown",
+        !(s.RipTargetKind == Simulation.RipcordReceiver.Base) && s.RipEndTick == s.RipStartTick + 300,
+        "a destroyed receiver hands over to the sector's probe",
         $"re-pick wrong (base {(s.RipTargetKind == Simulation.RipcordReceiver.Base)}, ticks {s.RipEndTick - s.RipStartTick})"
     );
     sim.Probes[^1].ExpireAtTick = sim.Tick + 1;
@@ -764,6 +766,28 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     );
 }
 
+// ---- 10b. Warming up ------------------------------------------------------------------------------------------------------------------
+{
+    var sim = BootSim(c => c.World.Ripcord.MinDistance = 0f);
+    var probe = Probe(sim, 501, default, warm: false);
+    var s = Spawn(sim, 1);
+    sim.EnqueueRipcord(1, Sector, 501);
+    string early = Say(Run(sim, 1, 2));
+    uint left = probe.NextFireTick - sim.Tick;
+    Check(
+        s.RipEndTick == 0 && early.Contains("charging") && left is > 850 and < 900,
+        $"a fresh probe takes nobody yet ({early})",
+        $"fresh probe wrong (end {s.RipEndTick}, {left} ticks left, {early})"
+    );
+    byte Shown() =>
+        ProbeRecord.Parse(Frames.ProbeRecordOf(probe, sim.Tick, sim.RipcordCapacity(probe)).ToBytes()).RipcordCharge;
+    byte cold = Shown();
+    Run(sim, 1, (int)left + 1);
+    Check(cold == 0 && Shown() == 100, "and shows clients an empty charge until then", $"charge {cold}, then {Shown()}");
+    TicksToJump(sim, 1, Sector, 501);
+    Check(s.SectorId == 501, "30 seconds after the drop it works", $"still in {s.SectorId}");
+}
+
 // ---- 11. Probe energy -----------------------------------------------------------------------------------------------------------------
 {
     // One jump takes the hull's cost and the probe refills by itself.
@@ -810,7 +834,7 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     float left = probe.RipcordEnergy;
     string drained = Ask(1);
     Check(
-        Ship(sim, 2).SectorId == 501 && left < 60f && drained.Contains("recharging"),
+        Ship(sim, 2).SectorId == 501 && left < 60f && drained.Contains("charging"),
         $"a drained probe ({left:0}) refuses the next ship until it refills",
         $"drained probe wrong (energy {left}, {drained})"
     );
@@ -1007,7 +1031,7 @@ float Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     carrier.Pools.Energy = 0f;
     sim.EnqueueRipcord(2, Sector, 501);
     string dry = Say(Run(sim, 2, 1));
-    Check(dry.Contains("recharging"), "a carrier short of energy refuses", $"got: {dry}");
+    Check(dry.Contains("charging"), "a carrier short of energy refuses", $"got: {dry}");
 
     (sim, carrier, scout) = Pair("Attack Carrier", "Scout");
     sim.EnqueueRipcord(2, Sector, 501);

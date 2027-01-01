@@ -49,8 +49,7 @@
 #     and shields, so they take as many hits as in Allegiance. Stations are on another scale; damage.yaml allows for it. width,
 #     hit-radius, model-size and the trail are ours, and so is mass.
 #   - The hit-points of probes are on the same scale.
-#   - Mines anchor `proximity-mine` -> `prox-mine-1` (power and endurance x0.15, cloud-radius
-#     x0.8, IGC lifespans).
+#   - Mines anchor `proximity-mine` -> `prox-mine-1`: power and endurance x12/35 like a missile's, the rest raw.
 #   - Chaff: the raw IGC strength, which is weighed against a missile's chaff-resistance.
 #   - Probes anchor `recon-probe` -> `ews-probe-1` (scanner-range and signature raw).
 missiles:
@@ -1083,14 +1082,14 @@ missiles:
 mines:
   # Deployed as a FIELD that behaves as ONE damage VOLUME: a drop scatters cloud-count mine MESHES
   # within cloud-radius behind the ship (cosmetic only — the meshes are never hit-detected). After
-  # arm-delay the whole cloud-radius sphere is lethal: any enemy inside takes power damage-per-second
-  # SCALED BY ITS OWN SPEED (mines are static, so a fast plow-through hurts and a near-stationary ship
-  # takes ~0), every tick, for the field's lifespan. What it gives wears it out: endurance is
+  # arm-delay the whole cloud-radius sphere is lethal to any enemy flying in it, for the field's lifespan. power is
+  # what a field 27.75 u wide does a second to a fighter at 41.667 u/s. That goes with the square of the ship's speed and of
+  # its length, so a slow ship hardly feels it and a big or fast one can't cross it, and a wider field is thinner
+  # (world.yaml mine-*-ref; Allegiance's formula). What it gives wears it out: endurance is
   # all the damage a field has in it, and it hits less hard the less is left (at half, half as hard), with fewer
   # mines to be seen. Explosions wear it too. One deploy costs ONE mine-cargo unit regardless of
   # cloud-count (the meshes are decoration, not per-mine ammo). model-name is the GLB the client
-  # instances per visual mine (assets/mines/<name>.glb). Tier 1 anchors `proximity-mine` (IGC power
-  # and endurance x0.15, cloud-radius x0.8, lifespan as in IGC); tiers 2/3 author NO cargo-id/glyph/
+  # instances per visual mine (assets/mines/<name>.glb). Tiers 2/3 author NO cargo-id/glyph/
   # charges-per-pack — the hangar keeps ONE tier-neutral cargo row per line (Prox Mine), and the
   # server resolves the fired tier from owned techs at spawn (Simulation.SeedDispenserAmmo).
   - id: prox-mine-1
@@ -1098,15 +1097,15 @@ mines:
     description: Dropped behind the ship; arms after 1s.
     cargo-id: 2
     mass: 1             # payload cost per PACK (one hangar count = one pack)
-    load-time: 5.5      # seconds to load the next field out of the hold
+    load-time: 2      # seconds to load the next field out of the hold
     charges-per-pack: 1 # fields deployable from one loaded pack (one field per press)
     glyph: "◈"
     model-name: prox-mine  # GLB instanced per visual mine (assets/mines/prox-mine.glb)
     lifespan: 15         # field lifetime, s
-    endurance: 300       # damage a field gives before it is used up
-    power: 49            # damage-PER-SECOND at reference speed, scaled by the victim's speed
+    endurance: 685.714       # damage a field gives before it is used up
+    power: 111.429            # see above
     damage-type: mine
-    cloud-radius: 80     # radius the field scatters its mines within AND the lethal sphere radius, u (tight, dense cluster)
+    cloud-radius: 100     # radius the field scatters its mines within AND the lethal sphere radius, u (tight, dense cluster)
     cloud-count: 64      # mine meshes scattered per deploy — cosmetic density (<= 64)
     arm-delay: 1         # seconds before the field arms
     signature: 0.15       # radar signature enemies detect the ARMED field at (arming fields are silent)
@@ -1114,13 +1113,13 @@ mines:
     name: Prox Mine 2
     description: Dropped behind the ship; arms after 1s.
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: prox-mine
     lifespan: 18
-    endurance: 375
-    power: 63
+    endurance: 857.143
+    power: 144
     damage-type: mine
-    cloud-radius: 80
+    cloud-radius: 100
     cloud-count: 64
     arm-delay: 1
     signature: 0.15
@@ -1128,13 +1127,13 @@ mines:
     name: Prox Mine 3
     description: Dropped behind the ship; arms after 1s.
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: prox-mine
     lifespan: 21
-    endurance: 450
-    power: 77
+    endurance: 1028.571
+    power: 176.571
     damage-type: mine
-    cloud-radius: 100
+    cloud-radius: 125
     cloud-count: 64
     arm-delay: 1
     signature: 0.15
@@ -1147,15 +1146,15 @@ mines:
     description: Small, violent minefield for a pursuer's face; gone after 5 seconds.
     cargo-id: 8
     mass: 1
-    load-time: 5.5
+    load-time: 2
     charges-per-pack: 2  # IGC: half a Prox Mine's size
     glyph: "◆"
     model-name: prox-mine
     lifespan: 5
-    endurance: 210
-    power: 75
+    endurance: 480
+    power: 171.429
     damage-type: mine
-    cloud-radius: 60
+    cloud-radius: 75
     cloud-count: 48
     arm-delay: 0.5
     signature: 0.15
@@ -1163,13 +1162,13 @@ mines:
     name: Mine Pack 2
     description: Small, violent minefield for a pursuer's face; gone after 5 seconds.
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: prox-mine
     lifespan: 5
-    endurance: 270
-    power: 105
+    endurance: 617.143
+    power: 240
     damage-type: mine
-    cloud-radius: 60
+    cloud-radius: 75
     cloud-count: 48
     arm-delay: 0.5
     signature: 0.15
@@ -1183,13 +1182,13 @@ mines:
     charges-per-pack: 1
     glyph: "◊"
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: emp-mine
     lifespan: 18
-    endurance: 375
-    power: 37.5
+    endurance: 857.143
+    power: 85.714
     damage-type: emp
-    cloud-radius: 160
+    cloud-radius: 200
     cloud-count: 64
     arm-delay: 1
     signature: 0.15
@@ -1197,13 +1196,13 @@ mines:
     name: EMP Mine 2
     description: Minefield that strips shields and leaves hulls alone. Arms after 1s.
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: emp-mine
     lifespan: 21
-    endurance: 450
-    power: 45
+    endurance: 1028.571
+    power: 102.857
     damage-type: emp
-    cloud-radius: 200
+    cloud-radius: 250
     cloud-count: 64
     arm-delay: 1
     signature: 0.15
@@ -1213,13 +1212,13 @@ mines:
     name: Caltrop Mine
     description: Large, lasting minefield laid by a drone.
     mass: 1
-    load-time: 5.5
+    load-time: 2
     model-name: prox-mine
     lifespan: 600
-    endurance: 300
-    power: 60
+    endurance: 685.714
+    power: 137.143
     damage-type: mine
-    cloud-radius: 160
+    cloud-radius: 200
     cloud-count: 64
     arm-delay: 1
     signature: 0.25
@@ -1233,27 +1232,27 @@ chaffs:
     description: Fakes the ship's signature for pursuers.
     cargo-id: 3
     mass: 1              # payload cost per PACK (one hangar count = one pack)
-    load-time: 2.5      # seconds to load the next puff (fastest — it is a panic button)
+    load-time: 3      # seconds to load the next puff 
     charges-per-pack: 8 # puffs dispensable from one loaded pack (one puff per press)
     glyph: "◇"
     model-name: counter    # GLB the client instances for the decoy (assets/chaff/counter.glb)
-    lifespan: 3          # puff lifetime, s
+    lifespan: 2          # puff lifetime, s
     chaff-strength: 1.5
   - id: counter-2
     name: Counter 2
     description: Fakes the ship's signature for pursuers.
     mass: 1
-    load-time: 2.5
+    load-time: 3
     model-name: counter
-    lifespan: 3
+    lifespan: 2
     chaff-strength: 2.25
   - id: counter-3
     name: Counter 3
     description: Fakes the ship's signature for pursuers.
     mass: 1
-    load-time: 2.5
+    load-time: 3
     model-name: counter
-    lifespan: 3
+    lifespan: 2
     chaff-strength: 3.375
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
@@ -1268,7 +1267,7 @@ chaffs:
     charges-per-pack: 8
     glyph: "◈"
     model-name: counter
-    lifespan: 7.5          # IGC 5 s × 1.5, like the Counter's
+    lifespan: 5
     chaff-strength: 3
   - id: hvy-counter-2
     name: Hvy Counter 2
@@ -1276,7 +1275,7 @@ chaffs:
     mass: 1
     load-time: 3.0
     model-name: counter
-    lifespan: 9.0          # IGC 6 s × 1.5, like the Counter's
+    lifespan: 6
     chaff-strength: 4.5
   - id: hvy-counter-3
     name: Hvy Counter 3
@@ -1284,7 +1283,7 @@ chaffs:
     mass: 1
     load-time: 3.0
     model-name: counter
-    lifespan: 10.5          # IGC 7 s × 1.5, like the Counter's
+    lifespan: 7
     chaff-strength: 6.75
 
 probes:
@@ -1299,15 +1298,15 @@ probes:
   # above — same tier-neutral-cargo / server-resolved-tier design).
   - id: ews-probe-1
     name: EWS Probe
-    description: Deployable sensor buoy. Destructible; expires after 10 minutes.
+    description: Deployable sensor buoy. Destructible; expires after an hour.
     cargo-id: 4
     mass: 2              # payload cost per PACK (one hangar count = one pack)
-    load-time: 5.5      # seconds to load the next buoy out of the hold
+    load-time: 2      # seconds to load the next buoy out of the hold
     charges-per-pack: 2 # probes deployable from one loaded pack (one probe per press)
     glyph: "◉"
     model-name: ews-probe    # GLB the client instances per deployed probe (assets/probes/ews-probe.glb)
     model-size: 8.0      # u visual normalization length (twice a Scout's 4.0)
-    lifespan: 1200        # seconds before the deployed probe expires
+    lifespan: 3600        # seconds before the deployed probe expires
     scanner-range: 500    # u it sees all round, times the target's signature
     hit-points: 8.571
     defense-type: probe
@@ -1315,12 +1314,12 @@ probes:
     signature: 0.3       # radar signature enemies detect the deployed probe at
   - id: ews-probe-2
     name: EWS Probe 2
-    description: Deployable sensor buoy. Destructible; expires after 10 minutes.
+    description: Deployable sensor buoy. Destructible; expires after an hour.
     mass: 2
-    load-time: 5.5
+    load-time: 2
     model-name: ews-probe
     model-size: 8.0
-    lifespan: 1200
+    lifespan: 3600
     scanner-range: 600
     hit-points: 8.571
     defense-type: probe
@@ -1328,12 +1327,12 @@ probes:
     signature: 0.25
   - id: ews-probe-3
     name: EWS Probe 3
-    description: Deployable sensor buoy. Destructible; expires after 10 minutes.
+    description: Deployable sensor buoy. Destructible; expires after an hour.
     mass: 2
-    load-time: 5.5
+    load-time: 2
     model-name: ews-probe
     model-size: 8.0
-    lifespan: 1200
+    lifespan: 3600
     scanner-range: 700
     hit-points: 8.571
     defense-type: probe
@@ -1341,44 +1340,46 @@ probes:
     signature: 0.2
   # Ripcord Probe — a deployed buoy ships can jump to (the ripcord ability). It shares the one probe
   # dispenser with the EWS line, so a ship carries one or the other. It sees only its surroundings,
-  # lives two minutes and shines on enemy radar: a way in for one push, not a lasting base. ripcord-multiplier omitted = world.yaml's ripcord.probe-multiplier.
+  # lives a minute and shines on enemy radar: a way in for one push, not a lasting base. It warms up for the first
+  # half of that (ripcord-time), so its side has to hold it until then. All of it as in IGC but the ripcord-energy.
   - id: ripcord-probe-1
     name: Ripcord Probe
-    description: Deployable jump point for friendly ships. Easily detected and destructible; expires after 2 minutes.
+    description: Deployable jump point for friendly ships. Takes ships 30 seconds after it is dropped and is gone after 60. Easily detected.
     cargo-id: 7
     mass: 2
-    load-time: 5.5
+    load-time: 5
     charges-per-pack: 1
     glyph: "◎"
     model-name: ripcord-probe
     model-size: 7.004        # its box, not its reach: the three leaf tips sweep a circle 8 u across
-    lifespan: 120
+    lifespan: 60
     scanner-range: 500
-    hit-points: 8.571
+    hit-points: 68.571
     defense-type: probe
     hit-radius: 4
     signature: 10            # louder than any ship or station (EWS Probe 0.3, Garrison 2.5, Devastator 3.5)
     abilities: [ripcord]
+    ripcord-time: 30         # seconds after it is dropped before ships can jump to it
     ripcord-energy: 100      # each ship arriving takes its hull's ripcord-cost (hulls.yaml): 4 scouts, or 1 devastator
     ripcord-recharge: 1      # energy per second, so an empty probe is full again in 100 s
 
-  # Ripcord Probe 2 — the same buoy, twice as quick to jump to (IGC 15 s against 30 s). No cargo-id: the hangar keeps
+  # Ripcord Probe 2 — the same buoy, warmed up in half the time. No cargo-id: the hangar keeps
   # one Ripcord Probe row and the server deploys the researched tier.
   - id: ripcord-probe-2
     name: Ripcord Probe 2
-    description: Deployable jump point for friendly ships. Easily detected and destructible; expires after 2 minutes.
+    description: Deployable jump point for friendly ships. Takes ships 15 seconds after it is dropped and is gone after 60. Easily detected.
     mass: 2
-    load-time: 5.5
+    load-time: 5
     model-name: ripcord-probe
     model-size: 7.004
-    lifespan: 120
+    lifespan: 60
     scanner-range: 500
-    hit-points: 8.571
+    hit-points: 68.571
     defense-type: probe
     hit-radius: 4
     signature: 10
     abilities: [ripcord]
-    ripcord-multiplier: 0.75 # half of world.yaml's probe-multiplier
+    ripcord-time: 15         # seconds after it is dropped before ships can jump to it
     ripcord-energy: 100
     ripcord-recharge: 1
   # Rescue Probe — picks up its own team's escape pods: one that reaches it is home, as if a ship had rescued it. An
@@ -1388,7 +1389,7 @@ probes:
     description: Picks up friendly escape pods that reach it. Destructible; expires after 20 minutes.
     cargo-id: 9
     mass: 2
-    load-time: 5.5
+    load-time: 2
     charges-per-pack: 1
     glyph: "◍"
     model-name: rescue-probe

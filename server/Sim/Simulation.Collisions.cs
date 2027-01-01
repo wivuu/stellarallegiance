@@ -66,15 +66,36 @@ public sealed partial class Simulation
             float jimp = -(1f + World.CollisionRestitution) * relVn / invSum;
             a.State.Vel += n * (jimp * iA);
             b.State.Vel -= n * (jimp * iB);
-            float dmg = CollisionDamage(-relVn, (1f / invSum) * _combat.ShipShipDamageScale);
-            ApplyDamage(a, dmg, _tick);
-            ApplyDamage(b, dmg, _tick);
+            CrashShips(a, b, -relVn, iA / invSum);
             // Ground-truth ram line (logging only, zero sim effect): correlates the client's local_hits
             // windows against the server's actual same-tick contacts to catch client-only phantom hits.
             _log.LogInformation("[ram] a={A} b={B} tick={Tick} closing={Closing:F1}", a.ShipId, b.ShipId, _tick, -relVn);
         }
         a.State.Pos += n * (pen * (iA / invSum));
         b.State.Pos -= n * (pen * (iB / invSum));
+    }
+
+    // What two ships do to each other at this closing speed; shareA is the part of the speed change a takes, the
+    // lighter ship the bigger one. An escape pod neither hurts its own side nor is hurt by it.
+    private void CrashShips(ShipSim a, ShipSim b, float closing, float shareA)
+    {
+        if (a.Team == b.Team && (a.IsPod || b.IsPod))
+            return;
+        float onA = CollisionDamage(closing * shareA, closing),
+            onB = CollisionDamage(closing * (1f - shareA), closing);
+        float strengthA = a.Health + ShieldOf(a),
+            strengthB = b.Health + ShieldOf(b);
+        ApplyDamage(a, Cushioned(2f * onA + onB, strengthB), _tick);
+        ApplyDamage(b, Cushioned(onA + 2f * onB, strengthA), _tick);
+
+        float ShieldOf(ShipSim s) => ShieldsEnabled ? s.Shield : 0f;
+    }
+
+    // What a ship takes off something that doesn't move and has this much strength left. A pod just bounces.
+    private void CrashIntoStatic(ShipSim s, float closing, float strength)
+    {
+        if (!s.IsPod)
+            ApplyDamage(s, Cushioned(2f * CollisionDamage(closing, closing), strength), _tick);
     }
 
     private void ResolveAsteroidCollisions(ShipSim s)
@@ -111,10 +132,15 @@ public sealed partial class Simulation
                     // authoritative hull matches the rendered rock (Collide.RockRotationAt, shared).
                     // body.Scale tracks the live radius (SetOreRemaining re-scales it as ore is mined).
                     Quat rot = Collide.RockRotationAt(body.Rot, body.SpinAxis, body.SpinSpeed, _tick * FlightModel.Dt);
-                    ResolveHullCollision(s, body.Hull, a.Pos, rot, body.Scale);
+                    ResolveHullCollision(s, body.Hull, a.Pos, rot, body.Scale, RockStrength(a));
                 }
                 else
-                    ResolveStaticCollision(s, a.Pos, World.RockCurrentRadius(a.Id) * World.AsteroidCollisionScale);
+                    ResolveStaticCollision(
+                        s,
+                        a.Pos,
+                        World.RockCurrentRadius(a.Id) * World.AsteroidCollisionScale,
+                        RockStrength(a)
+                    );
             }
         }
     }
@@ -187,7 +213,7 @@ public sealed partial class Simulation
                 continue;
             if (!WeaponDefs.TryGetValue(p.WeaponId, out var w) || w.HitRadius <= 0f)
                 continue;
-            float dmg = ResolveDeployableSphere(s, p.Pos, w.HitRadius, tick);
+            float dmg = ResolveDeployableSphere(s, p.Pos, w.HitRadius, p.Health);
             if (dmg > 0f && p.Health > 0f) // Health 0 = authored-invulnerable: solid but undamageable
             {
                 DamageProbe(p, dmg, tick);
@@ -199,10 +225,10 @@ public sealed partial class Simulation
 
     // Bounce a ship off ONE solid deployable sphere (the shared kernel behind ResolveDeployableCollisions).
     // Pushes the ship out of penetration (solid) and, on a closing contact, applies collision damage to
-    // the SHIP (exactly like a base) and RETURNS that same damage so the caller can also spend it on the
-    // deployable's own HP. Returns 0 on no contact or a below-min-speed kiss. Symmetric across teams —
+    // the SHIP and RETURNS the deployable's own, for the caller to take off its HP (`strength` is what it has;
+    // 0 = it can't be damaged). Returns 0 on no contact or a below-min-speed kiss. Symmetric across teams —
     // you bounce off (and can wreck) your own deployables too.
-    private float ResolveDeployableSphere(ShipSim s, Vec3 center, float radius, uint tick)
+    private float ResolveDeployableSphere(ShipSim s, Vec3 center, float radius, float strength)
     {
         if (radius <= 0f)
             return 0f;
@@ -218,9 +244,9 @@ public sealed partial class Simulation
             && vn < 0f
         )
         {
-            float dmg = CollisionDamage(-vn, _combat.CollisionDamageScale);
-            ApplyDamage(s, dmg, tick);
-            return dmg;
+            float ship = s.Health + (ShieldsEnabled ? s.Shield : 0f);
+            CrashIntoStatic(s, -vn, strength > 0f ? strength : float.PositiveInfinity);
+            return s.IsPod ? 0f : Cushioned(CollisionDamage(-vn, -vn), ship);
         }
         return 0f;
     }
@@ -228,22 +254,29 @@ public sealed partial class Simulation
     // Sphere-vs-convex-hull bounce (the convex analogue of ResolveStaticCollision). The hull is
     // in its own authored frame at (center, rot, uniform scale); SphereVsHull maps the ship sphere
     // into that frame, resolves against the nearest face, and maps the contact back to world.
-    private void ResolveHullCollision(ShipSim s, ConvexHull hull, Vec3 center, Quat rot, float scale)
+    private void ResolveHullCollision(
+        ShipSim s,
+        ConvexHull hull,
+        Vec3 center,
+        Quat rot,
+        float scale,
+        float strength = float.PositiveInfinity
+    )
     {
         if (Collide.SphereVsHull(s.State.Pos, World.ShipRadius, hull, center, rot, scale, out Vec3 n, out float pen))
-            BounceShip(s, n, pen);
+            BounceShip(s, n, pen, strength);
     }
 
     // Bounce a ship off a contact: shared kinematic push-out + velocity reflect (Collide.Bounce),
     // then the SERVER-ONLY collision damage from the inbound normal speed. Shared by
     // ResolveHullCollision (asteroids, enemy base) and the friendly-base solid-shell branch. The
     // client runs Collide.Bounce too (no damage — health is server-authoritative).
-    private void BounceShip(ShipSim s, Vec3 worldNormal, float worldPenetration)
+    private void BounceShip(ShipSim s, Vec3 worldNormal, float worldPenetration, float strength = float.PositiveInfinity)
     {
         s.LastCollisionTick = _tick;
         Collide.Bounce(ref s.State, worldNormal, worldPenetration, World.CollisionRestitution, out float vn);
         if (vn < 0f)
-            ApplyDamage(s, CollisionDamage(-vn, _combat.CollisionDamageScale), _tick);
+            CrashIntoStatic(s, -vn, strength);
     }
 
     // Ray (mp + mv·t) first-entry time against a transformed hull, expanded by `margin`. Maps the
@@ -272,7 +305,7 @@ public sealed partial class Simulation
 
     // Sphere-vs-sphere static bounce fallback (a rock without a hull, or a base without a model):
     // shared kinematic (Collide.ResolveStaticSphere) + server-only collision damage.
-    private void ResolveStaticCollision(ShipSim s, Vec3 center, float radius)
+    private void ResolveStaticCollision(ShipSim s, Vec3 center, float radius, float strength = float.PositiveInfinity)
     {
         if (
             !Collide.ResolveStaticSphere(
@@ -287,12 +320,21 @@ public sealed partial class Simulation
             return;
         s.LastCollisionTick = _tick;
         if (vn < 0f)
-            ApplyDamage(s, CollisionDamage(-vn, _combat.CollisionDamageScale), _tick);
+            CrashIntoStatic(s, -vn, strength);
     }
 
-    // Server-only collision damage from a closing normal speed (m/s, always positive). Below
-    // the authored collision-damage-min-speed it's a harmless kiss: 0 damage (the bounce still ran). Above it,
-    // scaled and capped at max-collision-damage. Shared by ship-ship, hull, and sphere-fallback bounces.
-    private float CollisionDamage(float closingSpeed, float scale) =>
-        closingSpeed > _combat.CollisionDamageMinSpeed ? MathF.Min(closingSpeed * scale, _combat.MaxCollisionDamage) : 0f;
+    // Server-only crash damage for a body whose part of a collision at this closing speed is `own` (all of it against
+    // something that doesn't move). It grows with the square of the speed, so a scrape is nothing and full speed
+    // kills a light ship. Below the authored collision-damage-min-speed it's a harmless kiss (the bounce still ran).
+    private float CollisionDamage(float own, float closing)
+    {
+        float change = (1f + _combat.CollisionElasticity) * own;
+        return closing > _combat.CollisionDamageMinSpeed ? _combat.CollisionDamageScale * change * change : 0f;
+    }
+
+    // A crash gives way with what is hit: the damage nears `strength`, all that had left in it, and never passes it.
+    private static float Cushioned(float damage, float strength) =>
+        float.IsPositiveInfinity(strength) ? damage
+        : damage <= 0f || strength <= 0f ? 0f
+        : damage * strength / (damage + strength);
 }

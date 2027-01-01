@@ -160,6 +160,14 @@ Simulation.ShipSim duelAttacker,
         "the victim ejected into a pod it still owns",
         "no pod owned by the victim after the kill"
     );
+    Check(
+        MathF.Abs(sim.KillBonus(Attacker) - 1.1f) < 1e-4f
+            && sim.KillBonus(Victim) == 1f
+            && sim.KillBonus(-1) == 1f
+            && sim.Events.PilotNotices.Any(n => n.ClientId == Attacker && n.Text.Contains("10%")),
+        "the first kill makes the shooter 10% stronger, and they are told",
+        $"kill bonus wrong (shooter {sim.KillBonus(Attacker)}, victim {sim.KillBonus(Victim)})"
+    );
     (duelSim, duelAttacker, duelVictim) = (sim, attacker, victim);
 }
 
@@ -188,12 +196,56 @@ Simulation.ShipSim duelAttacker,
         $"losing the POD is the DEATH (D=1, EJ still 1, PTS={w.Ejection + w.Death})",
         $"victim row wrong after the pod kill (D={vs.Deaths}, EJ={vs.Ejects}, PTS={vs.Points})"
     );
+    Check(
+        MathF.Abs(sim.KillBonus(Attacker) - 1.1f) < 1e-4f,
+        "a pod adds nothing to the kill bonus",
+        $"kill bonus after the pod {sim.KillBonus(Attacker)}"
+    );
     // The invariant, both sides: a team's score is exactly the sum of its pilots' points.
     Check(
         sim.World.TeamStates[0].Score == ks.Points && sim.World.TeamStates[1].Score == vs.Points,
         $"team score == sum of its pilots' points (team0 {ks.Points}, team1 {vs.Points})",
         $"team score drifted from the pilot ledger (team0 {sim.World.TeamStates[0].Score} vs {ks.Points}, "
             + $"team1 {sim.World.TeamStates[1].Score} vs {vs.Points})"
+    );
+}
+
+// ---- 2b. The kill bonus: on the next hit, kept with the pod, gone with it -----------------------------
+{
+    var (sim, attacker, victim) = SetupDuel(seed: 2);
+    float Hit(Simulation.ShipSim target)
+    {
+        target.Health = 1000f;
+        ShootUntil(sim, attacker, target, () => target.Health < 1000f);
+        for (int i = 0; i < 20; i++) // let every shot still flying land on nothing
+        {
+            Park(attacker, attackerPos);
+            Park(target, new Vec3(0f, 5000f, 0f));
+            sim.Step();
+        }
+        return 1000f - target.Health;
+    }
+    float plain = Hit(victim);
+    victim.Health = 1f;
+    ShootUntil(sim, attacker, victim, () => !sim.Ships.Contains(victim));
+    sim.EnqueueJoin(9, team: 1, cls: FlightModel.ClassFighter);
+    sim.Step();
+    var next = sim.Ships.First(s => s.OwnerClientId == 9);
+    float stronger = Hit(next);
+    Check(
+        plain > 0f && MathF.Abs(stronger / plain - 1.1f) < 0.01f,
+        $"the same shot does 10% more after a kill ({plain:0.###} -> {stronger:0.###})",
+        $"hit {plain} before the kill, {stronger} after"
+    );
+    attacker.Health = 0f;
+    sim.Step();
+    float inPod = sim.KillBonus(Attacker);
+    sim.Ships.First(s => s.IsPod && s.OwnerClientId == Attacker).Health = 0f;
+    sim.Step();
+    Check(
+        MathF.Abs(inPod - 1.1f) < 1e-4f && sim.KillBonus(Attacker) == 1f,
+        "ejecting keeps the kill bonus, losing the pod ends it",
+        $"bonus {inPod} in the pod, {sim.KillBonus(Attacker)} after it"
     );
 }
 

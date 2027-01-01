@@ -643,7 +643,7 @@ namespace StellarAllegiance.Shared
         public uint ProbeFireTicks; // sim ticks between its shots
 
         [WireIgnore]
-        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot
+        public uint ProbeArmTicks; // sim ticks after deployment before it may shoot, or ships may ripcord to it
 
         [WireIgnore]
         public float ProbeAccuracy; // how much of a target's motion it leads by, 0..1
@@ -1449,9 +1449,13 @@ namespace StellarAllegiance.Shared
     // but damage is applied by the server alone.
     public sealed class WorldCombatTuning
     {
-        public float CollisionDamageScale = 0.6f; // ship-vs-static damage scale
-        public float ShipShipDamageScale = 1.2f;
-        public float MaxCollisionDamage = 30f;
+        // A crash, as in Allegiance (shipIGC.cpp, HandleCollision): CollisionDamageScale × the square of how much a
+        // body's speed changes, which is (1 + CollisionElasticity) × the closing speed against something that
+        // doesn't move. A ship takes twice that off a rock or station. Between ships each takes twice its own share
+        // and once the other's, so the light one comes off worse. Nothing takes more than what it hits could
+        // withstand (Simulation.Cushioned).
+        public float CollisionDamageScale = 0.003857f;
+        public float CollisionElasticity = 0.75f;
 
         // Below this closing normal speed (m/s) a collision is a harmless kiss: bounce, no damage.
         public float CollisionDamageMinSpeed = 4f;
@@ -1461,11 +1465,17 @@ namespace StellarAllegiance.Shared
         public float BoundaryRampDps = 0.012f;
         public float BoundaryMaxDps = 6f;
 
-        // Minefield speed-scaled damage: a victim takes the field's full authored DPS at MineSpeedRef
-        // closing speed and scales linearly (speed/ref), capped at MineMaxSpeedMult× so a near-static
-        // ship takes ~0 and a blistering plow-through can't exceed the cap.
-        public float MineSpeedRef = 40f;
-        public float MineMaxSpeedMult = 2.5f;
+        // What a minefield does, as in Allegiance (mineigc.h): a field of radius MineRadiusRef deals its power a
+        // second to a ship MineShipLengthRef long that flies through it at MineSpeedRef. It goes with the square of
+        // the ship's speed and of its length, and a wider field is that much thinner.
+        public float MineSpeedRef = 41.667f;
+        public float MineShipLengthRef = 5.5f;
+        public float MineRadiusRef = 27.75f;
+
+        // What a pilot's kills since their last death add to the damage and repairs they do: KillBonusMax × kills ÷
+        // (kills + KillBonusHalfKills), Allegiance's experience multiplier.
+        public float KillBonusMax = 0.5f;
+        public float KillBonusHalfKills = 4f;
 
         // Asteroids that can be shot apart: the damage-table column they take damage by (a weapon whose row says
         // 0 there, or that names no row, never hurts one) and what they take, per unit of the radius they were
@@ -1491,6 +1501,7 @@ namespace StellarAllegiance.Shared
         public float RescueRadiusMult = 4f; // pod pickup distance, × ship collision radius
         public float PodEjectSpeed = 90f; // u/s initial fling (decays to Pod.MaxSpeed)
         public float PodEjectSpin = 5f; // rad/s initial tumble (decays via angular drag)
+        public float PodLifetimeSeconds = 200f; // how long a pod keeps its pilot alive; 0 = forever
 
         // Dispenser eject geometry — where a charge leaves the ship. Server-only like the rest of
         // this block: the RESULTING position is what streams, so the client never mirrors these.

@@ -18,13 +18,19 @@ public sealed partial class Simulation
     {
         if (dmg <= 0f || World.RockById(rockId) is not World.Rock rock)
             return;
-        float perUnit = World.RockClassOf(rockId) == RockClass.Helium3 ? _combat.He3RockHitPoints : _combat.RockHitPoints;
         float before = _rockDamage.GetValueOrDefault(rockId);
-        float hitPoints = rock.Radius * perUnit;
+        float hitPoints = RockHitPoints(rock);
         _rockDamage[rockId] = before + dmg;
         // Only the hit that crosses the line breaks it: with fog on it stays standing until the vision worker is
         // idle (CommitPendingRockRemovals), and may be hit again before that.
         if (before < hitPoints && before + dmg >= hitPoints)
             _pendingRockRemovals.Add((rockId, true));
     }
+
+    private float RockHitPoints(in World.Rock rock) =>
+        rock.Radius * (World.RockClassOf(rock.Id) == RockClass.Helium3 ? _combat.He3RockHitPoints : _combat.RockHitPoints);
+
+    // What an asteroid can still take before it breaks up.
+    private float RockStrength(in World.Rock rock) =>
+        MathF.Max(0f, RockHitPoints(rock) - _rockDamage.GetValueOrDefault(rock.Id));
 }

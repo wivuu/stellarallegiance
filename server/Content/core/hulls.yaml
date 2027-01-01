@@ -12,7 +12,7 @@
 #   model-length scales fighter's 5.5 by the IGC length ratio (Enh Fighter 14.9 = anchor).
 #   Ship GLBs DO carry HP_ nodes, so weapon/booster/light geometry comes from the
 #   mesh via HardpointGeometryMerge — YAML binds weapon-ids + supplies missing cockpits
-#   and any mounts beyond the mesh's HP_Weapon inventory. Miner/constructor/pod are unchanged.
+#   and any mounts beyond the mesh's HP_Weapon inventory. Miners keep armor and turn rates of our own.
 #
 #   payload-capacity = the hull's payload budget (mounted weapon mass + cargo hold). Every armed
 #   hull MUST author enough for its default hardpoint weapons — CoreValidator refuses to boot otherwise.
@@ -215,8 +215,8 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.85   # IGC sideMult
     reverse-thrust-multiplier: 0.85  # IGC backMult
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 13          # IGC; 13 s on Booster 1
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 120
@@ -270,8 +270,8 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.85  # IGC sideMult
     reverse-thrust-multiplier: 1.0  # IGC backMult
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 13          # IGC; 13 s on Booster 1 (≈ 13.8 s on the Hvy Booster)
     ab-fuel-recharge: 0   # dock-only (Allegiance never refuels in flight)
     armor-hit-points: 154
@@ -397,8 +397,8 @@ hulls:
     max-turn-rates: { yaw: 10, pitch: 10, roll: 10 }
     strafe-thrust-multiplier: 0.5   # IGC sideMult
     reverse-thrust-multiplier: 0.5  # IGC backMult
-    drift-yaw-deg: 10
-    drift-pitch-deg: 10
+    drift-yaw-deg: 9
+    drift-pitch-deg: 9
     armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
     ecm: 0.6
@@ -455,7 +455,7 @@ hulls:
     model-length: 6.5   # loader normalizes the longest mesh axis (19.99) to this length
     class-id: 4
     mass: 60
-    speed: 50
+    speed: 83.3
     thrust: 10
     # Pod-class agility: still heavy next to a fighter (60), but tight enough for the AI to thread
     # aleph triggers and dock doors — at 18°/s its turning circle out-radiused both and it orbited.
@@ -500,7 +500,7 @@ hulls:
     model-length: 7.0   # loader normalizes the longest mesh axis (45.00) to this length
     class-id: 5
     mass: 70
-    speed: 45
+    speed: 66.7
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -531,14 +531,14 @@ hulls:
     model-length: 2.8
     class-id: 255
     mass: 10
-    speed: 60
+    speed: 66.7
     thrust: 15
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 1.0
     reverse-thrust-multiplier: 1.0
     drift-yaw-deg: 8
     drift-pitch-deg: 8
-    armor-hit-points: 20
+    armor-hit-points: 17
     defense-type: light
     # No equipment slots, pools or tank: a bare lifeboat.
     scanner-range: 200
@@ -619,8 +619,8 @@ hulls:
     max-turn-rates: { yaw: 28.6, pitch: 28.6, roll: 28.6 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 8
-    drift-pitch-deg: 8
+    drift-yaw-deg: 4.8
+    drift-pitch-deg: 4.8
     armor-hit-points: 411
     defense-type: medium
     max-fuel: 5                 # IGC; ~23 s on the Lt Booster
@@ -720,8 +720,8 @@ hulls:
     max-turn-rates: { yaw: 60, pitch: 60, roll: 60 }
     strafe-thrust-multiplier: 0.7
     reverse-thrust-multiplier: 0.7
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.2
+    drift-pitch-deg: 4.2
     max-fuel: 4                 # IGC; ~18 s on the Lt Booster
     ab-fuel-recharge: 0
     armor-hit-points: 154
@@ -914,8 +914,8 @@ hulls:
     max-turn-rates: { yaw: 35, pitch: 35, roll: 35 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 8
-    drift-pitch-deg: 8
+    drift-yaw-deg: 20
+    drift-pitch-deg: 20
     armor-hit-points: 334
     defense-type: medium
     ecm: 0.8
@@ -955,7 +955,7 @@ hulls:
     model-length: 6.5
     class-id: 16
     mass: 60
-    speed: 55
+    speed: 91.7
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -985,7 +985,7 @@ hulls:
     model-length: 6.5
     class-id: 17
     mass: 60
-    speed: 60
+    speed: 100
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -1014,7 +1014,7 @@ hulls:
     model-length: 7.0
     class-id: 18
     mass: 70
-    speed: 56.25
+    speed: 83.3
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -1044,7 +1044,7 @@ hulls:
     model-length: 7.0
     class-id: 19
     mass: 70
-    speed: 67.5
+    speed: 100
     thrust: 10
     max-turn-rates: { yaw: 40, pitch: 40, roll: 40 }
     strafe-thrust-multiplier: 0.5
@@ -1083,8 +1083,8 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.4
     reverse-thrust-multiplier: 0.25
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.5
+    drift-pitch-deg: 4.5
     armor-hit-points: 51
     defense-type: light
     ecm: 1.25
@@ -1132,8 +1132,8 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.4
     reverse-thrust-multiplier: 0.25
-    drift-yaw-deg: 5
-    drift-pitch-deg: 5
+    drift-yaw-deg: 4.5
+    drift-pitch-deg: 4.5
     armor-hit-points: 69
     defense-type: light
     ecm: 1.25
@@ -1181,8 +1181,8 @@ hulls:
     max-turn-rates: { yaw: 30, pitch: 30, roll: 30 }
     strafe-thrust-multiplier: 0.75
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 6
-    drift-pitch-deg: 6
+    drift-yaw-deg: 3.5
+    drift-pitch-deg: 3.5
     armor-hit-points: 51
     defense-type: light
     ecm: 1.25
@@ -1513,8 +1513,8 @@ hulls:
     max-turn-rates: { yaw: 18, pitch: 18, roll: 18 }
     strafe-thrust-multiplier: 0.5
     reverse-thrust-multiplier: 0.5
-    drift-yaw-deg: 10
-    drift-pitch-deg: 10
+    drift-yaw-deg: 23.6
+    drift-pitch-deg: 23.6
     armor-hit-points: 686
     defense-type: heavy
     ecm: 0.6

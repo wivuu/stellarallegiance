@@ -268,6 +268,7 @@ public sealed partial class Simulation
         // shield. Set full at spawn (players); recharged in the Step sweep.
         public float Shield;
         public uint ShieldDamageTick;
+        public uint PodEndTick; // an escape pod's life support runs out on this tick; 0 = never
 
         // Additive radar-signature bias (SignatureModel.Bias) — the per-ship ability seam. Seeded at spawn by
         // ApplyEquipment with the hull's projected SignatureBias; 0 = neutral. The parts add theirs live.
@@ -1263,6 +1264,26 @@ public sealed partial class Simulation
             }
     }
 
+    private const float PodWarningSeconds = 60f;
+
+    // An escape pod nobody has picked up in time is lost with its pilot, who hears of it a minute ahead.
+    private void StepLifeSupport(ShipSim pod, uint tick)
+    {
+        if (tick >= pod.PodEndTick)
+        {
+            pod.Health = 0f; // the death pass does the rest
+            Notify("Your escape pod's life support ran out.");
+        }
+        else if (pod.PodEndTick - tick == SecondsToTicks(PodWarningSeconds))
+            Notify($"Your escape pod has {PodWarningSeconds:0} seconds of life support left.");
+
+        void Notify(string text)
+        {
+            if (pod.OwnerClientId >= 0)
+                Events.PilotNotices.Add((pod.OwnerClientId, text));
+        }
+    }
+
     // Per-ship boundary erosion, asteroid/base-sphere/deployable collisions, and enemy-bounce /
     // own-base dock-face-or-solid-shell resolution — the Pass-C-adjacent structural pass in Step().
     // Structural changes (pod ejection, despawn, dock) are deferred via _toRemove/_toAdd so the
@@ -1276,6 +1297,9 @@ public sealed partial class Simulation
                 MathF.Min(_combat.BoundaryBaseDps + over * _combat.BoundaryRampDps, _combat.BoundaryMaxDps) * dt,
                 tick
             );
+
+        if (s.PodEndTick != 0)
+            StepLifeSupport(s, tick);
 
         ResolveAsteroidCollisions(s);
         ResolveBuildSphereCollisions(s); // solid, growing base-construction shells
@@ -3226,6 +3250,7 @@ public sealed partial class Simulation
             IsPig = dead.IsPig,
             Alive = true,
             LastInputTick = tick,
+            PodEndTick = _mech.PodLifetimeSeconds > 0f ? tick + SecondsToTicks(_mech.PodLifetimeSeconds) : 0,
             State = new ShipState
             {
                 Pos = dead.State.Pos,

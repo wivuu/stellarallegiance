@@ -403,14 +403,11 @@ public sealed class WorldAiDef
 /// </summary>
 public sealed class WorldCombatDef
 {
-    /// <summary>Damage scale for ship collisions with static geometry (asteroids, bases).</summary>
+    /// <summary>Crash damage per (u/s)² of the speed a collision takes off or adds. A ship takes twice this off a rock or a station.</summary>
     public double? CollisionDamageScale { get; set; }
 
-    /// <summary>Damage scale for ship-vs-ship collisions.</summary>
-    public double? ShipShipDamageScale { get; set; }
-
-    /// <summary>Maximum damage a single collision can deal, capped regardless of closing speed.</summary>
-    public double? MaxCollisionDamage { get; set; }
+    /// <summary>How hard a crash counts as bouncing back: the speed it changes is (1 + this) × the closing speed. Damage only; the bounce itself is fixed.</summary>
+    public double? CollisionElasticity { get; set; }
 
     /// <summary>Below this closing speed a collision is a harmless kiss (bounce, no damage).</summary>
     public double? CollisionDamageMinSpeed { get; set; }
@@ -425,11 +422,20 @@ public sealed class WorldCombatDef
     /// <summary>Maximum damage-per-second the boundary erosion can ever deal.</summary>
     public double? BoundaryMaxDps { get; set; }
 
-    /// <summary>Closing speed (u/s) at which a minefield deals its full authored DPS; damage scales speed/ref.</summary>
+    /// <summary>Speed (u/s) at which a minefield deals its authored power a second to a ship of mine-ship-length-ref. Damage goes with the square of the speed.</summary>
     public double? MineSpeedRef { get; set; }
 
-    /// <summary>Cap on the minefield speed multiplier — a fast pass can't exceed this × the authored DPS.</summary>
-    public double? MineMaxSpeedMult { get; set; }
+    /// <summary>Length (u) of the ship a minefield's power is stated for. Damage goes with the square of the ship's length.</summary>
+    public double? MineShipLengthRef { get; set; }
+
+    /// <summary>Radius (u) of the field a mine's power is stated for. A wider one is thinner: damage goes with this ÷ its cloud-radius.</summary>
+    public double? MineRadiusRef { get; set; }
+
+    /// <summary>The most a pilot's kills can add to the damage and repairs they do (0.5 = half again). 0 = no kill bonus.</summary>
+    public double? KillBonusMax { get; set; }
+
+    /// <summary>Kills since the pilot's last death that earn half of kill-bonus-max.</summary>
+    public double? KillBonusHalfKills { get; set; }
 
     /// <summary>The defense-type (damage.yaml) asteroids take weapon damage by. A weapon with no damage type never hurts one.</summary>
     public string? RockDefenseType { get; set; }
@@ -479,6 +485,9 @@ public sealed class WorldMechanicsDef
 
     /// <summary>Escape-pod initial tumble, rad/s.</summary>
     public double? PodEjectSpin { get; set; }
+
+    /// <summary>Seconds an escape pod keeps its pilot alive after the ejection. 0 = forever.</summary>
+    public double? PodLifetimeSeconds { get; set; }
 
     /// <summary>Chaff puff eject distance aft of the hull, world units.</summary>
     public double? ChaffEjectOffset { get; set; }
@@ -983,17 +992,27 @@ public static class WorldLoader
         {
             var t = cfg.Combat;
             t.CollisionDamageScale = F(co.CollisionDamageScale, t.CollisionDamageScale);
-            t.ShipShipDamageScale = F(co.ShipShipDamageScale, t.ShipShipDamageScale);
-            t.MaxCollisionDamage = F(co.MaxCollisionDamage, t.MaxCollisionDamage);
+            t.CollisionElasticity = F(co.CollisionElasticity, t.CollisionElasticity);
             t.CollisionDamageMinSpeed = F(co.CollisionDamageMinSpeed, t.CollisionDamageMinSpeed);
             t.BoundaryBaseDps = F(co.BoundaryBaseDps, t.BoundaryBaseDps);
             t.BoundaryRampDps = F(co.BoundaryRampDps, t.BoundaryRampDps);
             t.BoundaryMaxDps = F(co.BoundaryMaxDps, t.BoundaryMaxDps);
             t.MineSpeedRef = F(co.MineSpeedRef, t.MineSpeedRef);
-            t.MineMaxSpeedMult = F(co.MineMaxSpeedMult, t.MineMaxSpeedMult);
+            t.MineShipLengthRef = F(co.MineShipLengthRef, t.MineShipLengthRef);
+            t.MineRadiusRef = F(co.MineRadiusRef, t.MineRadiusRef);
+            t.KillBonusMax = F(co.KillBonusMax, t.KillBonusMax);
+            t.KillBonusHalfKills = F(co.KillBonusHalfKills, t.KillBonusHalfKills);
             t.RockDefenseType = co.RockDefenseType ?? t.RockDefenseType;
             t.RockHitPoints = F(co.RockHitPoints, t.RockHitPoints);
             t.He3RockHitPoints = F(co.He3RockHitPoints, t.He3RockHitPoints);
+            if (!(t.MineSpeedRef > 0f && t.MineShipLengthRef > 0f && t.MineRadiusRef > 0f))
+                throw new InvalidDataException(
+                    $"combat.mine-speed-ref, mine-ship-length-ref and mine-radius-ref: must be > 0 (got {t.MineSpeedRef}, {t.MineShipLengthRef}, {t.MineRadiusRef})."
+                );
+            if (!(t.KillBonusMax >= 0f && t.KillBonusHalfKills > 0f))
+                throw new InvalidDataException(
+                    $"combat.kill-bonus-max must be >= 0 and kill-bonus-half-kills > 0 (got {t.KillBonusMax}, {t.KillBonusHalfKills})."
+                );
             if (!(t.RockHitPoints > 0f && t.He3RockHitPoints > 0f))
                 throw new InvalidDataException(
                     $"combat.rock-hit-points and combat.he3-rock-hit-points: must be > 0 (got {t.RockHitPoints}, {t.He3RockHitPoints})."
@@ -1012,6 +1031,7 @@ public static class WorldLoader
             t.RescueRadiusMult = F(me.RescueRadiusMult, t.RescueRadiusMult);
             t.PodEjectSpeed = F(me.PodEjectSpeed, t.PodEjectSpeed);
             t.PodEjectSpin = F(me.PodEjectSpin, t.PodEjectSpin);
+            t.PodLifetimeSeconds = F(me.PodLifetimeSeconds, t.PodLifetimeSeconds);
             t.ChaffEjectOffset = F(me.ChaffEjectOffset, t.ChaffEjectOffset);
             t.ChaffEjectVelInherit = F(me.ChaffEjectVelInherit, t.ChaffEjectVelInherit);
             t.ChaffEjectKick = F(me.ChaffEjectKick, t.ChaffEjectKick);

@@ -203,7 +203,7 @@ public partial class ShipController : Node
             ShowRipcordToast("Let go of the controls to ripcord");
         else if (mode == RipcordMessage.ModeSector && CanRipcordTo(sector) && !CanRipcordTo(sector, ready: true))
         {
-            ShowRipcordToast("The ripcord receiver is recharging");
+            ShowRipcordToast("The ripcord receiver isn't ready yet");
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.ActionDenied);
         }
 

@@ -314,12 +314,12 @@ _A = dict(hull_speed=100.0, hull_armor=120.0, hull_mass=36.0, hull_thrust=25.0, 
 #   adjusted per line during transcription, not applied mechanically:
 #     missile : power and hitPoints x12/35, the scale of our ships' armor (so are guns: see projectiles.yaml);
 #               everything else raw, turnRate in deg/s
-#     mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is
+#     mine    : power x0.343 | endurance x0.343 | radius as is | lifespan as is
 #     chaff   : raw
 #     probe   : scannerRange and signature raw
 #     magazine: amount x0.6
 _O = dict(missile_power=12/35,
-          mine_power=0.15, mine_endurance=0.15, mine_radius=0.8,
+          mine_power=12/35, mine_endurance=12/35, mine_radius=1.0,
           chaff_strength=1.0, magazine_amount=0.6)
 
 def _pick(lst, name):
@@ -431,7 +431,7 @@ def iron_slice_report(data):
     print("    missile : power x0.75 | lock-time x0.75 | acceleration x2/3 | turn-rate rad/s x83.3 -> deg/s")
     print("              (cap fast turners ~120-200 deg/s by judgment) | fire-interval-ticks =")
     print("              round(loadTime*15)  (judgment-adjusted per line)")
-    print("    mine    : power x0.15 | endurance x0.15 | radius x0.8 | lifespan as is")
+    print("    mine    : power x0.343 | endurance x0.343 | radius as is | lifespan as is")
     print("    chaff   : chaffStrength x2/3")
     print("    probe   : scannerRange and signature raw")
     print("    magazine: amount x0.6\n")

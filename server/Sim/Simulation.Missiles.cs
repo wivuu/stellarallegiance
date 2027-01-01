@@ -517,7 +517,8 @@ public sealed partial class Simulation
                 Vec3 hitPos = mp + vel * bestT;
                 // MissileDamage (v41): scale the warhead by the firing team's faction multiplier (direct
                 // hit + base hit here; the splash inherits it inside ApplyBlast off the same mis.Team).
-                float md = TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage);
+                float md =
+                    TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileDamage) * KillBonus(mis.OwnerClientId);
                 if (w.GateFuseTicks > 0)
                 {
                     if (hitGate >= 0)
@@ -571,7 +572,7 @@ public sealed partial class Simulation
     {
         if (w.BlastRadius <= 0f || w.BlastPower <= 0f)
             return;
-        float power = w.BlastPower * scale;
+        float power = w.BlastPower * scale * KillBonus(attackerClientId);
         bool everyone = w.GateFuseTicks > 0; // a gate bomb knows no friends
 
         WearMinefields(hitPos, sector, power, w.BlastRadius);

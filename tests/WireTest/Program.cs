@@ -102,7 +102,7 @@ var sizePins = new (string, int, int)[]
     ("ProbeShotRecord", ProbeShotRecord.Size, 37),
     ("MinefieldRecord", MinefieldRecord.Size, 41),
     ("ContactRecord", ContactRecord.Size, 28),
-    ("ProbeRecord", ProbeRecord.Size, 30),
+    ("ProbeRecord", ProbeRecord.Size, 32),
     ("SalvageRecord", SalvageRecord.Size, 29),
     ("RockUpdateRecord", RockUpdateRecord.Size, 13),
     ("MinerTargetRecord", MinerTargetRecord.Size, 16),
@@ -549,7 +549,7 @@ var probe = new Simulation.ProbeSim
     ExpireAtTick = 100_000,
     RipcordEnergy = 59.9f,
 };
-foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), (100_001, 0) })
+foreach (var (tick, left) in new (uint, uint)[] { (0, 100_000), (99_000, 1000), (100_001, 0) })
 {
     var back = ProbeRecord.Parse(Frames.ProbeRecordOf(probe, tick, 100f).ToBytes());
     Check(
@@ -562,7 +562,7 @@ foreach (var (tick, left) in new (uint, ushort)[] { (0, 65535), (99_000, 1000), 
             && back.Pos.Z == 3.5f
             && back.TicksLeft == left
             && back.RipcordCharge == 59,
-        $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left} (saturating)",
+        $"ProbeRecord at tick {tick}: full-precision pos, ticksLeft {left}",
         $"ProbeRecord tick {tick}: ticksLeft {back.TicksLeft}"
     );
 }
@@ -3554,7 +3554,7 @@ static class Goldens
         ["Contacts.sha"] = "4D8FBDF13AC8A886E7930233D5FDEA0833F3D0B7D9C572F56986BFD5D5DDB9B4",
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
-        ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
+        ["Probes.sha"] = "044C73CC0C451BB918CA6859A0C62878804292CFE071F61BF2A7A7BB0EAABCD8",
         ["ShipLoadout.sha"] = "AF9C7DAD2799CC56628B22142134EB04EDD2BD4AE6397E1BED8E0FF2EEA3489A",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",

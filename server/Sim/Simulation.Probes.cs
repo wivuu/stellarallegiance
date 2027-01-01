@@ -36,10 +36,10 @@ public sealed partial class Simulation
         public float RipcordEnergy; // left for ripcords (WeaponDef.ProbeRipcordEnergy; deploys full, refills in StepProbes)
         public float Health; // remaining hit points (seeded from WeaponDef.HitPoints; 0 = invulnerable)
 
-        // Armed probes only.
+        // Armed probes only, but for NextFireTick.
         public int OwnerClientId = -1; // the pilot who dropped it, credited with its kills (-1 = a PIG or a layer drone)
         public ulong TargetId; // what that pilot had targeted, for a probe that shoots nothing else
-        public uint NextFireTick; // it may shoot from this tick on (deploy tick + ProbeArmTicks at first)
+        public uint NextFireTick; // it may shoot, or take ripcords, from this tick on (deploy tick + ProbeArmTicks at first)
         public int Ammo; // shots left; -1 = endless
         public bool Exposed; // it has shot: enemies in its sector see it whatever its signature
     }

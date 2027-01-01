@@ -205,7 +205,7 @@ public partial struct MinefieldRecord
     public ulong AliveMask;
 }
 
-// One deployed recon probe (30 bytes). Full-precision position: probes are stationary and rare.
+// One deployed recon probe (32 bytes). Full-precision position: probes are stationary and rare.
 [WireRecord]
 public partial struct ProbeRecord
 {
@@ -214,8 +214,8 @@ public partial struct ProbeRecord
     public uint WeaponId;
     public ushort Sector;
     public Vec3 Pos;
-    public ushort TicksLeft;
-    public byte RipcordCharge; // ripcord energy left, in whole percent (100 = full, or a probe that needs none)
+    public uint TicksLeft; // an EWS Probe's hour doesn't fit 16 bits
+    public byte RipcordCharge; // ripcord energy left, in whole percent (100 = full, or a probe that needs none; 0 while it warms up)
 }
 
 // One shot of an armed probe (37 bytes).

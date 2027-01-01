@@ -1137,7 +1137,7 @@ public partial class TargetMarkers : Control
         if (!new Rect2(Vector2.Zero, view).HasPoint(at))
             return;
         bool ready = _defs.TryGetShipDef((byte)ship.Class, out var hull) && probe.RipcordReady(hull.RipcordCost);
-        string text = $"Ripcord {probe.RipcordCharge}%";
+        string text = probe.RipcordCharge == 0 ? "Ripcord warming up" : $"Ripcord {probe.RipcordCharge}%";
         _mk.CenteredText(at, MarkerDraw.IconSize + 12f, text, ready ? DesignTokens.Text2 : DesignTokens.Warn);
     }
 
