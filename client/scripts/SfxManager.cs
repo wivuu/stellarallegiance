@@ -83,67 +83,68 @@ public partial class SfxManager : Node
         WhisperReceived,
     }
 
+    // Names: <group>_<thing>[_<number>][_<event>], see GLOSSARY.md, Spatial Audio.
     private static readonly Dictionary<SfxId, string> Files = new()
     {
-        { SfxId.AmbientHum, "ambient_hum.ogg" },
-        { SfxId.EngineLoop, "engine_loop.ogg" },
-        { SfxId.BoosterLoop, "booster_loop.ogg" },
-        { SfxId.BoosterStart, "booster_start.ogg" },
-        { SfxId.WeaponFire, "weapon_fire.ogg" },
-        { SfxId.Explosion, "explosion.ogg" },
-        { SfxId.Impact, "impact.ogg" },
+        { SfxId.AmbientHum, "ship_small_interior_loop.ogg" },
+        { SfxId.EngineLoop, "ship_engine_loop.ogg" },
+        { SfxId.BoosterLoop, "ship_booster_loop.ogg" },
+        { SfxId.BoosterStart, "ship_booster_start.ogg" },
+        { SfxId.WeaponFire, "weapon_gat_gun_1_fire.ogg" },
+        { SfxId.Explosion, "explosion_large.ogg" },
+        { SfxId.Impact, "hit_hull_1.ogg" },
         { SfxId.UiClick, "ui_click.ogg" },
-        { SfxId.MenuOpen, "menu_open.ogg" },
-        { SfxId.MenuClose, "menu_close.ogg" },
-        { SfxId.Collision, "collision_thud.ogg" },
-        { SfxId.AsteroidAmbient, "asteroid_ambient.ogg" },
-        { SfxId.ProbePing, "probe_ping.ogg" },
+        { SfxId.MenuOpen, "ui_menu_open.ogg" },
+        { SfxId.MenuClose, "ui_menu_close.ogg" },
+        { SfxId.Collision, "hit_collision.ogg" },
+        { SfxId.AsteroidAmbient, "world_asteroid_loop.ogg" },
+        { SfxId.ProbePing, "world_probe_ping.ogg" },
         // Expendable deploy/reload cues. One wave covers chaff AND probes because a puff and a buoy
         // leave the same dispenser — the sound is the hold opening, not the payload.
-        { SfxId.DeployObject, "deploy_object.ogg" },
-        { SfxId.DeployMine, "deploy_mine.ogg" },
-        { SfxId.ReloadStart, "reload_start.ogg" },
-        { SfxId.ShieldImpact, "shield_hit.ogg" },
-        { SfxId.MissileLaunch, "missile_launch.ogg" },
-        { SfxId.MissileLock, "missile_lock.ogg" },
-        { SfxId.MissileWarning, "missile_warning.ogg" },
-        { SfxId.MissileEmpty, "missile_empty.ogg" },
-        { SfxId.LockWarning, "missile_lock_warning.ogg" },
-        { SfxId.ContactEnemy, "contact_enemy.ogg" },
-        { SfxId.ContactNeutral, "contact_neutral.ogg" },
-        { SfxId.MiningLoop, "mining_loop.ogg" },
+        { SfxId.DeployObject, "ship_deploy_object.ogg" },
+        { SfxId.DeployMine, "ship_deploy_mine.ogg" },
+        { SfxId.ReloadStart, "cockpit_reload.ogg" },
+        { SfxId.ShieldImpact, "hit_shield_1.ogg" },
+        { SfxId.MissileLaunch, "weapon_missile_fire.ogg" },
+        { SfxId.MissileLock, "cockpit_missile_lock.ogg" },
+        { SfxId.MissileWarning, "cockpit_missile_warning.ogg" },
+        { SfxId.MissileEmpty, "cockpit_missile_empty.ogg" },
+        { SfxId.LockWarning, "cockpit_missile_lock_warning.ogg" },
+        { SfxId.ContactEnemy, "cockpit_contact_enemy.ogg" },
+        { SfxId.ContactNeutral, "cockpit_contact_neutral.ogg" },
+        { SfxId.MiningLoop, "world_mining_loop.ogg" },
         // Salvage collected — Allegiance's own pickUpPart cue (the vacuum "hoover" swallow).
-        { SfxId.PickupPart, "pickup_part.ogg" },
+        { SfxId.PickupPart, "ship_pickup_part.ogg" },
         // Own-ship moments and cockpit alerts (issue #105). The comment on each names the Allegiance
         // sound it is: file in pick-assets/sound-effects = logical sound in sounddef.mdl.
-        { SfxId.Dock, "dock.ogg" }, // landed = dockedSound
+        { SfxId.Dock, "ship_dock.ogg" }, // landed = dockedSound
         // SfxId.Launch: no sound selected yet, so its hook (ShipRenderer.InsertShip) plays nothing until an
         // entry lands here. Allegiance's own undock cue (pwrup = undockSound) was tried: an ~18 s swell.
-        { SfxId.Warp, "warp.ogg" }, // jumpin = jumpSound / personalJumpSound
-        { SfxId.RipcordCharge, "ripcord_charge.ogg" }, // ripcordon, looped while a ship counts down
-        { SfxId.RipcordJump, "ripcord_jump.ogg" }, // ripcord, at both ends
-        { SfxId.ShieldDown, "shield_down.ogg" }, // noshld = fastShieldDeactivate
-        { SfxId.ShieldUp, "shield_up.ogg" }, // shieldup = fastShieldActivate
+        { SfxId.Warp, "ship_warp.ogg" }, // jumpin = jumpSound / personalJumpSound
+        { SfxId.RipcordCharge, "ship_ripcord_charge_loop.ogg" }, // ripcordon, looped while a ship counts down
+        { SfxId.RipcordJump, "ship_ripcord_jump.ogg" }, // ripcord, at both ends
+        { SfxId.ShieldDown, "ship_shield_down.ogg" }, // noshld = fastShieldDeactivate
+        { SfxId.ShieldUp, "ship_shield_up.ogg" }, // shieldup = fastShieldActivate
         // Allegiance voiced the hull alarm (vo_sal_hullcritical = hullLowSound); until voice lines
         // are in, it borrows the critical-message tone (criticalmessage = newCriticalMsgSound).
-        { SfxId.HullCritical, "hull_critical.ogg" },
-        { SfxId.OutOfBounds, "out_of_bounds.ogg" }, // boundsalert = outOfBoundsLoopSound
-        { SfxId.TargetCycle, "target_cycle.ogg" }, // newtargetneutral = newTargetSound
+        { SfxId.HullCritical, "cockpit_hull_critical.ogg" },
+        { SfxId.OutOfBounds, "cockpit_out_of_bounds.ogg" }, // boundsalert = outOfBoundsLoopSound
+        { SfxId.TargetCycle, "cockpit_target_cycle.ogg" }, // newtargetneutral = newTargetSound
         { SfxId.ChatReceived, "chat_receive.ogg" }, // receivechat = newChatMsgSound
-        { SfxId.Payday, "payday.ogg" }, // payday = paydaySound
-        { SfxId.ActionDenied, "action_denied.ogg" }, // ef03 = errorSound
+        { SfxId.Payday, "ui_payday.ogg" }, // payday = paydaySound
+        { SfxId.ActionDenied, "ui_denied.ogg" }, // ef03 = errorSound
         // No Allegiance match-start cue exists; this is its countdownStartingSound (countdownstart).
-        { SfxId.MatchStart, "match_start.ogg" },
+        { SfxId.MatchStart, "ui_match_start.ogg" },
         // Cloak engage/disengage (equipment PR): pick-assets/sound-effects/cloakon.ogg / cloakoff.ogg
         // (Allegiance's vo_sal_cloakengage / vo_sal_cloakdisengage pair without the voice line).
-        { SfxId.CloakOn, "cloak_on.ogg" },
-        { SfxId.CloakOff, "cloak_off.ogg" },
+        { SfxId.CloakOn, "ship_cloak_on.ogg" },
+        { SfxId.CloakOff, "ship_cloak_off.ogg" },
         // Ammo-gate dry-fire (equipment PR): outofammo.ogg (Allegiance's vo_sal_noammo without the line).
-        { SfxId.OutOfAmmo, "out_of_ammo.ogg" },
+        { SfxId.OutOfAmmo, "cockpit_ammo_empty.ogg" },
         // The team (issue #143), without Allegiance's voice lines so far (#105).
-        { SfxId.Alert, "alert.ogg" }, // noncriticalmessage = newNonCriticalMsgSound
-        { SfxId.OrderReceived, "order_received.ogg" }, // receivedobjective = newCommandMsgSound
-        { SfxId.WhisperReceived, "whisper_received.ogg" }, // receivepersonalchat = newPersonalMsgSound
+        { SfxId.Alert, "cockpit_alert.ogg" }, // noncriticalmessage = newNonCriticalMsgSound
+        { SfxId.OrderReceived, "chat_receive_order.ogg" }, // receivedobjective = newCommandMsgSound
+        { SfxId.WhisperReceived, "chat_receive_whisper.ogg" }, // receivepersonalchat = newPersonalMsgSound
     };
 
     // Streams that should play as seamless loops (engine bed, ambience).

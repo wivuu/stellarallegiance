@@ -2732,9 +2732,9 @@ YAML-to-GLB pipeline: converts modular hull part definitions into 3D models with
   - `client/scripts/SfxManager.cs` — `SfxId` → `.ogg` contract; `PlayAt` (3D), `PlayCockpit` (own-hull, SFX bus), `PlayUi` (UI bus)
   - `client/scripts/CockpitCues.cs` — edge latches for cues read off per-frame levels (see Cockpit Cue)
   - `client/assets/audio/` — the streams, mostly Allegiance originals from `pick-assets/sound-effects`
-  - `audio-index.md` — every Allegiance sound file → the engine event it played; a new cue uses the file Allegiance bound to that event, copied verbatim under the `SfxId`'s name
+  - `audio-index.md` — every Allegiance sound file → the engine event it played; a new cue uses the file Allegiance bound to that event, copied verbatim under our own name for it (see Notes)
 - **Related:** [[VFX]], [[Client-Side Hit Sparks]]
-- **Notes:** Per-ship engine/booster loops live on EngineGlow, and only the 16 nearest that can be heard play; volume per bus (Master/SFX/Engines/Ambient/UI) in Settings → AUDIO
+- **Notes:** Per-ship engine/booster loops live on EngineGlow, and only the 16 nearest that can be heard play; volume per bus (Master/SFX/Engines/Ambient/UI) in Settings → AUDIO. **File names** say what a sound is for in our game, never the original's file name: `<group>_<thing>[_<number>][_<event>].ogg`, snake_case, e.g. `weapon_gat_gun_1_fire`, `hit_hull_2`, `explosion_small`. Groups: `weapon`, `hit`, `explosion`, `ship`, `world`, `station`, `cockpit`, `ui`, `chat`. The number is a weapon's level, or one of several takes picked at random; `_loop` marks a sound that repeats. Guns that share a sound share one file
 
 ### Cockpit Cue
 A one-shot sound for something happening to the player's OWN hull or match — dock, launch, warp,
