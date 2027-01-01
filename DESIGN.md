@@ -195,6 +195,12 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   right at the edge, a little see-through, and go over the rest of the flight HUD. Our order stands at the top left
   until it is done: the order, then sector and distance or jumps. How many marks and names show is the player's choice
   (LABELS in GLOSSARY.md); a new mark must follow it.
+- **Yes or no** (`AnswerPrompt`) — at the top left, and under the list of bases in the hangar: the vote on our side, then
+  a new order, in amber with the two keys that answer (Page Up, Page Down). An accepted order stays there in plain text.
+- **Quick chat** (`QuickChat`) — a list at the left edge, a digit in front of each line. It never takes the mouse or the
+  flight keys.
+- **News of the side** (`HudAlerts.OnAlert`) — one amber or green line under the gauge ring, while the sector pulses on the
+  minimap in the same color.
 - **Weapons list** (`WeaponsPanel`) — bottom right, one row each: key, name, count, state, and a thin bar while it
   loads or cycles. What stops a gun comes first: `No energy` / `No ammo` (red), `Loading` (amber). An `Ammo` row
   shows when something aboard spends it, and the cargo hold's items follow at the end (`Hold 2 of 4`).
@@ -226,12 +232,14 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   each pilot shot down, and the score with the clock when the score changes. Who shot us down is said under the gauge ring,
   and again in the match lobby where we land. The score is never up all the time (the user's choice).
 - **Pilots of the match** (`TeamPanel`, F6) — every side's pilots with their figures, and what they fly and where as far as we
-  can see it; wide, or small enough to fly beside. **State of the game** (`GameStatePanel`, `/`): how far each side is from
+  can see it; wide, or small enough to fly beside. Under the wide one, `TeamTools`: whisper, wings, our pay and votes.
+  **State of the game** (`GameStatePanel`, `/`): how far each side is from
   winning. **Result** (`Scoreboard`): the finished match over the whole screen, reopened with F6 in the lobby.
 - **Command map** (`SectorOverview`, F3) — the sector on a pale grid, ships on stems in their side's color. `MapReadout` at
   the left edge has our ship and our target, as the gauge ring makes way for the map. `OrderBar` at the bottom says who gets
   the next order and what a right-click under the mouse would tell them, or why it can't (`MapWords`, the same refusals as
-  the server's), and picks ships that are hard to click.
+  the server's), and picks ships that are hard to click. With an AI ship or a teammate picked, a row of verbs lets us say
+  what to do there; it goes back to "best fit" after each order.
 - **Pilots** (`PilotsView`) — the main menu's second screen (Q and E switch): the ladder with search and sorting, and the
   record of the picked pilot with the last five matches. `PilotsLink` gets it from the public lobby.
 - **Find a match** (`MatchBrowser`) — the public list on the left (search, three filters, sortable columns), the picked

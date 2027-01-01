@@ -2207,16 +2207,76 @@ The stand-in that runs a side with NO pilots while PIGs are on (`/pigs on`, `SIM
 - **Notes:** Opening: ripcord research and a Teleport Receiver in the garrison's sector (so scouts can jump home to defend it), then an Outpost in the nearest empty sector, then the economy; `AiSpend` holds the order. At most ONE purchase per think; a goal that is only short of credits makes it save up, any other blocker makes it move on. "Useful" research is derived from content, never listed by id: a hull its drones fly (`AiUnlocksDroneHull`, bought ahead of further miners and outposts, since no attack starts without the Bomber), a tier of what those hulls launch with and use (guns, racks, shields, boosters, probes), a team-wide stat boost, or an upgrade of a base it owns. `TeamHasPilot` unset (every other test suite) = no AI commander; call it only OUTSIDE `_qLock` (the hub nests lobby lock → `_qLock`). The order seams don't check discovery for base and constructor-rock targets, so the AI checks before ordering. Its drone orders are not announced in chat (they change every few seconds); its pilots get a gold line when an attack starts or ends (`AiTellTeam`)
 
 ### Commander Order
-An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target; the SERVER infers the verb — enemy ship/base → attack, anything else → go-to-and-idle, targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the top left of the HUD, and the order key in [[Target Keys]] targets them.
+An F3-map command for a friendly ship (`MsgOrder`, proto 34): left-click SELECTS entities (multi-select set tracked in `SectorOverview`, separate from Tab focus), right-click names a target, and the verb (`OrderVerb`: attack, capture, defend, pick up, go to, repair, join) is the one picked in the order bar or else the one that fits the target (`OrderVerbs.Default`: enemy → attack, friendly ship or base → defend, pod → pick up, a place → go to); targetKind 255 = release. Anyone may issue; AI executes only the commander's (hub-gated) — orders to human teammates relay as gold advisory chat directives (`MsgChatRelay` scope 2, `DesignTokens.CmdrGold`), and the pilot's client also gets the target and the wording (`MsgPilotOrder=38`): they stand at the top left of the HUD until the pilot accepts or declines them (`answer_yes` / `answer_no`, Page Up / Page Down), and the order key in [[Target Keys]] targets them. The sender is told the answer.
 - **Frequency:** Common
 - **Key Files:**
-  - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder` verb inference, `TryObeyOrder`
+  - `shared/OrderVerbs.cs` — the verbs, which fit which target, and the default for each
+  - `server/Sim/Simulation.Orders.cs` — `_pigOrders`, `ApplyCommandOrder`, `TryObeyOrder`
   - `server/Net/ClientHub.cs` — `HandleOrder` routing/authorization
   - `client/scripts/SectorOverview.cs` — selection + right-click dispatch
-  - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `HudAlerts`), `EndFinishedOrder`
+  - `client/scripts/TargetMarkers.cs` — the wording of the pilot's order (`OrderLine`, drawn by `ui/AnswerPrompt.cs`), `EndFinishedOrder`
   - `tests/CommanderTest/` — 9 sim-level scenarios
-- **Related:** [[Commander]], [[PigBrain]], [[Fog of War]]
-- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the commander is not told. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+- **Related:** [[Commander]], [[PigBrain]], [[Fog of War]], [[Quick Call]], [[Wings]]
+- **Notes:** A pilot's order line ends when the place is reached, the target is gone, the order is withdrawn, or the pilot drops it (`drop_order`, Delete), which the sender is told. A drone refuses to capture or repair with a hull that can't, and says why. The client always sends an explicit verb: the server can't always tell a teammate's AI ship from an enemy. Drone orders complete-and-revert (target dead / radar contact lost / base destroyed → autonomy); rescue outranks orders; fog-gated at issue AND execution (no wallhack); keyed by ShipId so respawned drones never inherit; miner subjects map onto mining state (rock pins claim, point authorizes + retargets that miner's sector — the old `/mine`, friendly base = pinned offload)
+
+### Alert (`AlertWatch`)
+News of a side: a base, miner or constructor under attack, a bomber, capital ship, carrier or transport spotted, a sector secured or lost, research done, a constructor or base lost. Follows Allegiance's `GetClusterWarning`: one threat level per side and sector, told only when it rises. The client shows a HUD note and a chat line, plays a sound and lets the sector pulse on the minimap and F3 map.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/AlertWatch.cs` — when each one is raised, after every vision sweep
+  - `shared/AlertKind.cs` — the kinds, and which are good news
+  - `client/scripts/HudAlerts.cs`, `client/scripts/Minimap.cs`, `client/scripts/net/TeamLink.cs` (`News`)
+  - `tests/AlertTest/`
+- **Related:** [[Fog of War]], [[Commander]]
+- **Notes:** "Under attack" needs a real hit and is told again only after 30 quiet seconds. Spotted = the side's radar has it, so an alert never says more than the map does.
+
+### Chat Scopes and Whispers
+Who reads a chat line (`ChatScope`): all, the team, a wing, one pilot (`@name text`, `/r` answers the last one), or the gold line of an order, which only the server may send. A whisper reaches any pilot on the server.
+- **Frequency:** Common
+- **Key Files:**
+  - `shared/ChatScope.cs` — the scopes and the longest text
+  - `server/Net/Comms.cs` — who gets what; refuses scopes a client may not use
+  - `client/scripts/Chat.cs`, `client/scripts/ChatEntry.cs` — typing, name completion with Tab, `/r`
+  - `client/scripts/ChatMutes.cs` — a muted pilot's whispers are hidden too
+  - `tests/CommsTest/`
+- **Related:** [[Wings]], [[Quick Call]]
+
+### Wings
+Allegiance's ten named groups within a side (command, attack, defend, escort, search, alpha to echo; `Wings` in `shared/ChatScope.cs`). A pilot picks their own in the Pilots screen or with `/wing`, and the commander may assign others. A wing has its own chat channel and quick calls. Nobody is in one at first.
+- **Frequency:** Occasional
+- **Key Files:** `shared/ChatScope.cs`, `server/Net/Lobby.cs`, `client/scripts/ui/TeamTools.cs`
+- **Related:** [[Chat Scopes and Whispers]], [[Commander Order]]
+
+### Quick Call
+A canned line from the quick chat menu (`quick_chat`, default 3, then digits; the ship keeps flying), such as "Cover me!". It can carry a target: the sender's, whoever hurts them most, or themselves. Team and wing see it marked for 8 seconds, and the order key picks it when there is no order.
+- **Frequency:** Common
+- **Key Files:**
+  - `shared/QuickCalls.cs` — the menus and lines
+  - `server/Net/Comms.cs` — checks the target against the sender's team radar, drops it from calls to everyone, limits the rate
+  - `client/scripts/QuickChat.cs`, `client/scripts/TargetMarkers.cs` (`DrawCall`)
+- **Related:** [[Target Keys]], [[Fog of War]]
+
+### Ballot (Mutiny and Resign)
+A vote on one side: make the proposer the commander, or give up the match. Lasts 30 seconds or until everyone voted, and passes with more yes than no; the proposer counts as yes. One at a time per side, and a pilot waits 60 seconds before the next. Started from the Pilots screen, `/mutiny` or `/resign`; answered with Page Up / Page Down.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Net/Ballots.cs` — the rules, without sockets
+  - `client/scripts/ui/AnswerPrompt.cs` — the prompt; `client/scripts/Lobby.cs` shows it there
+  - `tests/CommsTest/`
+- **Related:** [[Commander]], [[Match Finale]]
+- **Notes:** The commander isn't shown a mutiny, so on a side of two it passes at once, as in Allegiance. A side that resigned keeps its bases standing, but they no longer count for conquest (`MatchDecidedMessage.Resigned`).
+
+### Wallet / Payday
+A faction's `income-money` is paid every `pay: interval-seconds`, split equally among the side's pilots. A pilot's share goes to the team's pool while they donate (`auto-donate`, the default), else into their own wallet, if the faction allows it (`allow-keep`). A ship is paid from the wallet first, then the pool, and a dock refund goes back the same way; research, bases and drones use the pool only.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Wallets.cs`, `server/Sim/Simulation.Pay.cs`
+  - `server/Content/core/factions/*.yaml` — `income-money`, `pay:`
+  - `client/scripts/world/TeamStateStore.cs` — `Purse`, counted by `CheckSpawnGate`
+  - `client/scripts/ui/TeamTools.cs` — donate switch, gifts, asking for money
+  - `tests/PayTest/`
+- **Related:** [[Investments]], [[Dock Refund]], [[Reconnect Grace]]
+- **Notes:** Leaving a side returns the wallet to its pool. Only its owner is sent a balance.
 
 ### NativeAOT Server (static contexts)
 How the sim server ships: `dotnet publish` compiles it ahead-of-time into one native executable (no JIT, no .NET runtime in the container), while `dotnet run`/`build` and every test suite stay on the JIT. The consequence that shapes server code: **no runtime reflection over our own types** — serialization is source-generated, and the trim/AOT warnings are build errors.
