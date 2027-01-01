@@ -231,7 +231,7 @@ lt-interceptor 2, enh/adv fighter 3, bomber 4, frigate and assault ship 5, cruis
   the **Rail Gun** (id 33), mounted by the **Devastator**, and the **Tactical Nuke** (id 95), mounted by the **Frigate** and the **Cruiser**, are `can-damage-base` — keep at least one.
 - **Shield / afterburner stats live in `equipment.yaml` now** (see *Equipment slots* above) — a
   shield part needs a positive `regen-rate` (else it never comes back) and `recharge-delay >= 0`
-  (0 = Allegiance's continuous regen); an afterburner part needs a `max-thrust` that isn't 0
+  (left out on every stock part: they recharge under fire, as in Allegiance); an afterburner part needs a `max-thrust` that isn't 0
   (negative = a Retro Booster, which pushes backward) and `fuel-consumption > 0`.
 - **Afterburner fuel pairing**: a hull with an `afterburner` key in `allowed-parts` MUST author
   `max-fuel > 0` (and vice-versa); `ab-fuel-recharge` must stay BELOW the lowest `fuel-consumption`

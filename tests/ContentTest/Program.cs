@@ -1403,13 +1403,13 @@ var lrg3 = eq[8];
 Check(
     Near(sm1.MaxStrength, 150 * 12.0 / 35)
         && Near(sm1.RegenRate, 2 * 12.0 / 35)
-        && eq.Take(9).All(e => e.RechargeDelaySec == 3f)
+        && eq.Take(9).All(e => e.RechargeDelaySec == 0f)
         && sm1.Mass == 2f
         && sm1.ModelName == "sm-shield"
         && Near(lrg3.MaxStrength, 4687 * 12.0 / 35)
         && Near(lrg3.RegenRate, 40 * 12.0 / 35)
         && eq.Take(9).All(e => e.AbThrust == 0f && e.FuelDrain == 0f && e.EnergyDrain == 0f && e.MaxCloaking == 0f),
-    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all with a 3 s recharge delay, other blocks 0",
+    "equipment shields = IGC × 0.342857 (Sm Shield 1 51.43 at 0.686/s; Lrg Shield 3 1606.97 at 13.71/s), all recharging under fire, other blocks 0",
     $"shield stats wrong (sm1 {sm1.MaxStrength}/{sm1.RegenRate}/{sm1.RechargeDelaySec}, lrg3 {lrg3.MaxStrength}/{lrg3.RegenRate})"
 );
 var booster1 = eq[9];
@@ -1662,7 +1662,7 @@ HullEquipment(255, "Pod", System.Array.Empty<ushort>(), System.Array.Empty<ushor
 }
 
 // Gun per-shot costs (IGC drain per second at our cadence): the Gat / Mini-Gun / AutoCan lines draw 2
-// rounds per shot, the ER Nanite line 60 energy (62.2 for tier 2), the Rail Gun 250 (the Devastator's own recharge); racks and dispensers never draw either.
+// rounds per shot, the ER Nanite line 60 energy (62.2 for tier 2), the Rail Gun 1000 (four times the Devastator's recharge); racks and dispensers never draw either.
 Check(
     new uint[] { 0, 1, 2, 9, 10, 11, 12, 13, 14 }.All(id =>
         stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 2, EnergyPerShot: 0f }
@@ -1670,9 +1670,9 @@ Check(
         && new uint[] { 15, 16, 17 }.All(id =>
             stock.Weapons.First(w => w.WeaponId == id) is { AmmoPerShot: 0 } w && w.EnergyPerShot == (id == 16 ? 62.2f : 60f)
         )
-        && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 250f }
+        && stock.Weapons.First(w => w.WeaponId == 33) is { AmmoPerShot: 0, EnergyPerShot: 1000f }
         && stock.Weapons.Where(w => !w.Kind.IsGun()).All(w => w.AmmoPerShot == 0 && w.EnergyPerShot == 0f),
-    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 / 62.2 / 60 energy, Rail Gun 250; launchers 0)",
+    "gun per-shot costs projected (Gat / Mini-Gun / AutoCan 2 ammo, ER Nanite 60 / 62.2 / 60 energy, Rail Gun 1000; launchers 0)",
     $"per-shot costs wrong ([{string.Join(",", stock.Weapons.Select(w => $"{w.WeaponId}:{w.AmmoPerShot}a/{w.EnergyPerShot}e"))}])"
 );
 

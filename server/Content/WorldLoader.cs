@@ -157,7 +157,7 @@ public sealed class WorldDef
 /// </summary>
 public sealed class WorldStationsDef
 {
-    /// <summary>A station whose shield is below this fraction of its maximum can be captured. 0..1.</summary>
+    /// <summary>A station whose shield is below this fraction of its maximum can be captured; a ship's shield at or below it stops nothing. 0..1.</summary>
     public double? ShieldDownFraction { get; set; }
 
     /// <summary>The share of its hull a station keeps when it is captured. Above 0, at most 1.</summary>

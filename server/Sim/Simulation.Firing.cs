@@ -383,7 +383,14 @@ public sealed partial class Simulation
             && !w.IsHealing
             && hit == ShotHit.Ship
             && _ships.TryGetValue(target, out var ship)
-            && w.Kills(dmg, ship.ShieldPart, ShieldsEnabled ? ship.Shield : 0f, HullDefFor(ship), ship.Health)
+            && w.Kills(
+                dmg,
+                ship.ShieldPart,
+                ShieldsEnabled ? ship.Shield : 0f,
+                ShieldDownAt(ship),
+                HullDefFor(ship),
+                ship.Health
+            )
         )
             return target;
         return null;

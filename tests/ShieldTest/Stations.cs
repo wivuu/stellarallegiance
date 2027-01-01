@@ -122,6 +122,7 @@ static class StationShieldTests
                 MinersEnabled = false,
                 FogEnabled = false,
                 AttributesEnabled = false,
+                EnergyEnabled = false, // a Fighter's pool can't pay for a Rail Gun shot
             };
             sim.StartMatch();
             return (sim, sim.World.Bases.FindIndex(b => b.Team == 0), sim.World.Bases.FindIndex(b => b.Team == 1));

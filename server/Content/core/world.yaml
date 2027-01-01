@@ -322,7 +322,7 @@ scoring:
 # docking at it while its shield is down. What each station has (max-shield, armor-regen, shield-regen, and the
 # capture / flag abilities) is in stations.yaml. A side with no `flag` (major) station left is out.
 stations:
-  shield-down-fraction: 0.1   # below this share of its full shield a station can be captured (ac_20)
+  shield-down-fraction: 0.1   # below this share of its full shield a station can be captured, and a ship's shield stops nothing (ac_20)
   capture-hull-fraction: 0.5  # of its hull a captured station keeps: the fighting inside wrecks it (Allegiance)
   capture-shield-seconds: 7   # a captured station starts with this many seconds of its own shield regeneration (Allegiance)
                               # 7 is about 7% of a Garrison's shield; 70 would be about 70%

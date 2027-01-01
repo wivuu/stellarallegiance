@@ -200,18 +200,31 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
 
 // ---- 2. The hit rule ----------------------------------------------------------------------------------------
 foreach (
-    var (what, damage, vsShield, vsHull, shield, left, hull) in new (string, float, float, float, float, float, float)[]
+    var (what, damage, vsShield, vsHull, shield, down, left, hull) in new (
+        string,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float
+    )[]
     {
-        ("the shield holds", 40f, 0.5f, 2f, 30f, 10f, 0f),
-        ("the shield breaks: what it couldn't hold goes on at the hull's multiplier", 40f, 0.5f, 2f, 10f, 0f, 40f),
-        ("no shield", 40f, 0.5f, 0.75f, 0f, 0f, 30f),
-        ("a shield it can't hurt stops it", 40f, 0f, 1f, 5f, 5f, 0f),
-        ("a hull it can't hurt", 40f, 1f, 0f, 10f, 0f, 0f),
+        ("the shield holds", 40f, 0.5f, 2f, 30f, 0f, 10f, 0f),
+        ("the shield breaks: what it couldn't hold goes on at the hull's multiplier", 40f, 0.5f, 2f, 10f, 0f, 0f, 40f),
+        ("no shield", 40f, 0.5f, 0.75f, 0f, 0f, 0f, 30f),
+        ("a shield it can't hurt stops it", 40f, 0f, 1f, 5f, 0f, 5f, 0f),
+        ("a hull it can't hurt", 40f, 1f, 0f, 10f, 0f, 0f, 0f),
+        ("only the charge above the line counts", 40f, 1f, 1f, 45f, 5f, 5f, 0f),
+        ("a hit past the line leaks, and all of it comes off the shield", 40f, 0.5f, 2f, 22f, 10f, 2f, 32f),
+        ("a shield that is down stops nothing and is pushed further down", 4f, 0.5f, 2f, 8f, 10f, 6f, 8f),
+        ("...but never below empty", 40f, 0.5f, 2f, 8f, 10f, 0f, 80f),
     }
 )
 {
     float pool = shield;
-    float lost = WeaponRules.Hit(damage, vsShield, vsHull, ref pool);
+    float lost = WeaponRules.Hit(damage, vsShield, vsHull, ref pool, down);
     Check(
         Near(pool, left) && Near(lost, hull),
         $"{what}: shield {shield} -> {pool}, hull -{lost}",
@@ -307,7 +320,7 @@ foreach (string type in defense)
     while (b.Health == before && sim.Tick < 200)
     {
         a.HeldInput = new ShipInputState { Firing = a.LastFireTick == 0 };
-        b.Shield = 0.5f;
+        b.Shield = 0.1f * sim.ShieldCapacityFor(b) + 0.5f; // the last tenth of a shield stops nothing
         sim.Step();
     }
     float expected = (gat.Damage - 0.5f / 0.5f) * 0.75f;

@@ -23,10 +23,11 @@ public sealed class HullCues
     public const float HullCriticalFrac = 0.25f;
     public const float HullRearmFrac = 0.35f;
 
-    // At or under this fraction of its capacity a shield is DOWN. The server floors a popped shield at
-    // exactly 0; the slack only absorbs float noise. The first recharge tick lifts it clear (8 pts/s on a
-    // 60-point shield is 0.4 points a tick), so "back up" means "recharging again", not "full".
-    public const float ShieldDownFrac = 0.005f;
+    // At or under this fraction of its capacity a shield is DOWN and stops nothing (world.yaml
+    // shield-down-fraction). It is announced as back a little above that: shields recharge under fire, and a
+    // charge held right at the line would otherwise sound both cues over and over.
+    public const float ShieldDownFrac = 0.1f;
+    public const float ShieldBackFrac = 0.15f;
 
     private object? _hull;
     private bool _seeded;
@@ -49,7 +50,7 @@ public sealed class HullCues
 
         float hullFrac = health / maxHealth;
         bool hasShield = maxShield > 0f;
-        bool shieldDown = hasShield && shield <= maxShield * ShieldDownFrac;
+        bool shieldDown = hasShield && shield <= maxShield * (_seeded && _shieldDown ? ShieldBackFrac : ShieldDownFrac);
         if (!_seeded)
         {
             _seeded = true;
@@ -81,13 +82,9 @@ public sealed class HullCues
     }
 }
 
-// Whether one ship's shield counts as broken, for the world effects: it breaks when its charge runs out, and
-// is whole again only after recovering to RearmFrac. Stock shields recharge under fire, so without that gap a
-// ship being shot at would "break" again at every hit.
+// Whether one ship's shield counts as broken, for the world effects: by the same two lines as the cockpit cue.
 public struct ShieldLatch
 {
-    public const float RearmFrac = 0.1f;
-
     private bool _seeded;
 
     public bool Broken { get; private set; }
@@ -102,7 +99,7 @@ public struct ShieldLatch
         bool broke = down && !Broken && _seeded;
         if (down)
             Broken = true;
-        else if (shield >= maxShield * RearmFrac)
+        else if (shield > maxShield * HullCues.ShieldBackFrac)
             Broken = false;
         _seeded = true;
         return broke;

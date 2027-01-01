@@ -1449,7 +1449,7 @@
             "number",
             "null"
           ],
-          "description": "A station whose shield is below this fraction of its maximum can be captured. 0..1."
+          "description": "A station whose shield is below this fraction of its maximum can be captured; a ship\u0027s shield at or below it stops nothing. 0..1."
         },
         "capture-hull-fraction": {
           "type": [

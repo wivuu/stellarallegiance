@@ -1009,8 +1009,10 @@ and regen are the part's `max-strength` / `regen-rate` × the team's `MaxShieldS
 `ShieldRegenerationShip` attributes ([[Team Attribute Vector (`TeamStateRecord.Attributes`)]]), read
 LIVE every tick — a research change or a dropped multiplier applies at once, clamping the pool down if
 the new maximum is smaller. Absorbs incoming damage before the hull; overflow from a shield-popping hit
-spills into the hull the same tick; regen resumes the part's `recharge-delay` seconds after the last
-hit (3 on every stock part; 0 = Allegiance's CONTINUOUS regen, which recovers even under fire). No shield
+spills into the hull the same tick. As in Allegiance a shield recharges even under fire, and at a tenth of its
+strength or less (world.yaml `shield-down-fraction`, the stations' number too) it is DOWN: it stops nothing, and every hit
+still takes charge off it, so steady fire keeps it down. A part may author a `recharge-delay` (quiet seconds after a
+hit before regen; ours, no stock part has one). No shield
 part equipped (an emptied slot, or a hull with no shield slot at all, like the Lt Interceptor) = no
 shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Table]]'s number for the shield's
 `defense-type`, times the weapon's own `shield-damage-multiplier` (default 1.0, unused in stock).
@@ -1026,7 +1028,7 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
 - **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
-  is the determinism guard (the stock `recharge-delay`, plus a separate zero-delay continuous-regen check).
+  is the determinism guard (continuous regen, a shield that is down, and a part with a `recharge-delay`).
 
 ### Damage Table
 What makes one weapon good against light hulls and another against capital ships or stations. Every projectile,
@@ -1900,7 +1902,7 @@ Visual hit feedback: spawned client-side on projectile collision, not server-dri
 ### Shield Skin
 What a [[Shield]] looks like: a second skin over the hull's own meshes, invisible until a bolt strikes it. Each hit
 ripples across the hull from the point of impact, with arcs that grow as the charge drops; when the
-charge runs out the skin burns away from the last hit outward. Client visual only.
+shield goes down the skin burns away from the last hit outward. Client visual only.
 - **Frequency:** Common
 - **Key Files:**
   - `client/scripts/ShieldSkin.cs` — skin, hits and break: shaders, impact point on the hull, light
@@ -1908,8 +1910,8 @@ charge runs out the skin burns away from the last hit outward. Client visual onl
   - `client/scripts/world/ShipRenderer.cs` — `TryHitShield`, `ObserveShield` (break + sound)
   - `client/scripts/world/BoltRenderer.cs` — `CheckBoltImpacts`, which bolt strikes which ship
 - **Related:** [[Shield]], [[Client-Side Hit Sparks]], [[VFX]]
-- **Notes:** A broken shield stays broken until it is back to a tenth of its charge; until then hits spark on the
-  hull. Stock shields recharge under fire, so without that gap every hit would break it again. Tune the look with
+- **Notes:** A shield breaks at a tenth of its charge, where it stops nothing any more, and counts as back at 0.15; until
+  then hits spark on the hull. Shields recharge under fire, so without that gap it could break again at every hit. Tune the look with
   `FxShowcase --fx=shield` (`--fx-view=inside` for the cockpit, where the hull is hidden and
   the ripples run over a faint ellipsoid around the pilot instead).
 

@@ -161,7 +161,8 @@ public sealed partial class Simulation
             dmg,
             by?.VsShield(s.ShieldPart) ?? 1f,
             by?.Against(HullDefFor(s).DefenseType) ?? 1f,
-            ref shield
+            ref shield,
+            ShieldDownAt(s)
         );
         if (shield != before)
         {

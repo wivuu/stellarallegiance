@@ -331,20 +331,23 @@ namespace StellarAllegiance.Shared
 
         // One hit on a shielded hull, as in Allegiance: the shield takes what it can, and what is left of the
         // damage goes on to the hull. Each layer has its own multiplier; a shield one of 0 stops the hit dead.
+        // Only the charge above `down` stops anything (a ship's shield is down below a tenth of its strength),
+        // but the whole hit comes off the shield, so fire on a shield that is down keeps it there.
         // Takes the damage out of `shield` and returns what the hull loses.
-        public static float Hit(float damage, float vsShield, float vsHull, ref float shield)
+        public static float Hit(float damage, float vsShield, float vsHull, ref float shield, float down = 0f)
         {
-            if (shield > 0f)
+            float onShield = damage * vsShield,
+                useful = shield - down;
+            if (useful > 0f)
             {
-                float onShield = damage * vsShield;
-                if (onShield <= shield)
+                if (onShield <= useful)
                 {
                     shield -= onShield;
                     return 0f;
                 }
-                damage -= shield / vsShield;
-                shield = 0f;
+                damage -= useful / vsShield;
             }
+            shield = MathF.Max(0f, shield - onShield);
             return damage * vsHull;
         }
 
@@ -354,9 +357,10 @@ namespace StellarAllegiance.Shared
             float damage,
             EquipmentDef? shieldPart,
             float shield,
+            float shieldDown,
             ShipClassDef hull,
             float health
-        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield) >= health;
+        ) => Hit(damage, w.VsShield(shieldPart), w.Against(hull.DefenseType), ref shield, shieldDown) >= health;
 
         // The multiplier against a ship's shield: the table's, times the weapon's own.
         public static float VsShield(this WeaponDef w, EquipmentDef? shieldPart) =>
@@ -1329,7 +1333,7 @@ namespace StellarAllegiance.Shared
     // Station capture and winning (world.yaml `stations:`).
     public sealed class WorldStationTuning
     {
-        public float ShieldDownFraction = 0.1f; // below this share of its full shield a station can be captured
+        public float ShieldDownFraction = 0.1f; // at this share of its full strength a ship's shield stops nothing, and below it a station can be captured
         public float CaptureHullFraction = 0.5f; // of its hull a captured station keeps
         public float CaptureShieldSeconds = 7f; // of its own shield regeneration a captured station starts with
         public int ConquestPercent; // share of all major bases that wins the match; 0 = not a conquest game
