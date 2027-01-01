@@ -7,20 +7,20 @@ using static StellarAllegiance.Shared.Vec3;
 
 namespace SimServer.Sim;
 
-// Guided missiles: lock acquisition from the pilot's requested target (UpdateLock, including the
-// being-locked threat warning), rack launch (TryFireMissile), the seeker/chaff substitution seam,
-// turn-rate pursuit + segment sweep + detonation (StepMissiles), warhead splash (ApplyBlast), and the
-// base-lock lookup shared by both (TryGetLockableBase).
+// Guided missiles: lock acquisition on the pilot's requested target (UpdateLock, including the
+// being-locked threat warning), rack launch (TryFireMissile), steering by MissileGuidance + segment sweep +
+// detonation (StepMissiles), splash (ApplyBlast), and the base-lock lookup shared by both (TryGetLockableBase).
 // Split out of Simulation.cs on 2026-09-09 — a pure move: no behaviour, order, or signature change.
 
 public sealed partial class Simulation
 {
-    // ---- Guided missiles (server-authoritative lock + launch + turn-rate pursuit) ----
+    // ---- Guided missiles (server-authoritative lock + launch + flight) ----
 
-    // Advance this ship's missile lock timer from its input's LockTargetId. A hull with no rack
-    // never locks (early out). A valid target (alive enemy ship — NOT a pod — in the same sector,
-    // within LockRange, inside the LockAngle nose cone) advances progress; anything else resets it.
-    // Progress reaching LockTicks latches Locked. Also bakes the wire LockState byte.
+    // Build up this ship's missile lock on its input's LockTargetId, as Allegiance does (magazineigc.cpp): the
+    // closer the target to the nose the faster, and it drains while the target is outside the cone. A lock only
+    // decides how well the missile leads (MissileGuidance.Fly): one fired without still goes for its target. A
+    // missile that needs no lock (MaxLock 0) counts as locked whenever its target is in range, wherever it is.
+    // Nothing builds while the next round is loading. Also bakes the wire LockState byte.
     private void UpdateLock(ShipSim ship, in ShipInputState input, uint tick)
     {
         if (MissileMountFor(ship) is not (_, WeaponDef w))
@@ -28,85 +28,109 @@ public sealed partial class Simulation
         if (!IsArmed(ship, MountKind.Barrel, RackBarrel(ship), tick))
             return; // nor does one that is still arming (mounting it cleared the lock)
 
-        if (w.GateFuseTicks > 0)
-        {
-            // A gate bomb picks its own target: the gate nearest the ship's nose. Turning to another starts over.
-            ulong gate = GateAhead(ship, w);
-            if (gate != ship.LockTargetId)
-                ship.LockProgress = 0;
-            ship.LockTargetId = gate;
-            Advance(gate != 0);
-            return;
-        }
-
-        ship.LockTargetId = input.LockTargetId; // mirror the client's requested target
-        bool valid = false;
-        ShipSim? threatTarget = null; // the ship being locked (A2 being-locked warning), if any
-        if (GameContent.IsBaseLock(input.LockTargetId))
-        {
-            // Base lock: only a CanDamageBase weapon may lock a base at all (D3); otherwise
-            // reuse the exact same range/cone test as a ship target, aimed at the base's pos.
-            if (w.CanDamageBase && TryGetLockableBase(input.LockTargetId, ship.Team, ship.SectorId, out int bi))
-            {
-                Vec3 to = World.Bases[bi].Pos - ship.State.Pos;
-                float d = to.Length();
-                if (d > 1e-4f && d <= w.LockRange)
-                {
-                    Vec3 nose = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-                    if (Dot(nose, to * (1f / d)) >= MathF.Cos(w.LockAngleRad))
-                        valid = true;
-                }
-            }
-        }
-        else if (
-            input.LockTargetId != 0
-            && _ships.TryGetValue(input.LockTargetId, out var t)
-            && t.Alive
-            && t.Team != ship.Team
-            && !t.IsPod // locking a helpless pod is bad feel — pods are never lockable
-            && t.SectorId == ship.SectorId
-            // Fog of war: only a RADAR-detected foe is lockable (eyeball-tier / ghosts are not). An
-            // in-flight missile keeps tracking a target that later fogs out — this gates ACQUISITION.
-            && TeamRadarSees(ship.Team, t.ShipId)
+        // A gate bomb picks its own target: the gate nearest the ship's nose.
+        ulong wanted = w.GateFuseTicks > 0 ? GateAhead(ship) : input.LockTargetId;
+        if (wanted != ship.LockTargetId)
+            ship.Lock = 0f;
+        ship.LockTargetId = wanted;
+        if (
+            ship.MissileAmmo > 0
+            && FireCadence.MountFires(
+                tick,
+                ship.LastMissileTick,
+                FireCadence.LoadIntervalTicks(w.FireIntervalTicks, w.ReloadTicks)
+            )
         )
+            Build();
+        ship.LockState = (byte)((ship.Locked ? 0x80 : 0) | (w.MaxLock > 0f ? (int)(ship.Lock * 100f) : 0));
+
+        void Build()
         {
-            Vec3 to = t.State.Pos - ship.State.Pos;
-            float d = to.Length();
-            if (d > 1e-4f && d <= w.LockRange)
+            if (!TryMissileTarget(ship, w, out Vec3 at, out _, out ShipSim? target))
             {
-                Vec3 nose = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-                if (Dot(nose, to * (1f / d)) >= MathF.Cos(w.LockAngleRad))
-                {
-                    valid = true;
-                    threatTarget = t; // resolve its warning below, after ship.Locked updates this tick
-                }
+                ship.Lock = 0f;
+                return;
             }
-        }
+            Vec3 to = at - ship.State.Pos;
+            float d = to.Length();
+            if (!(d > 1f && d < w.LockRange))
+            {
+                ship.Lock = 0f;
+                return;
+            }
+            if (w.MaxLock <= 0f)
+            {
+                ship.Lock = 1f;
+                return; // and no warning for the target: nobody is taking aim
+            }
+            float off = MathF.Acos(Math.Clamp(Dot(ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f)), to * (1f / d)), -1f, 1f));
+            float rate = 1f - off / w.LockAngleRad;
+            if (rate < 0f)
+                rate *= w.LockTime; // drains by how far it is outside, whatever the lock time
+            float ecm = target is not null && ShipDefs.TryGetValue(target.Class, out var hull) ? hull.Ecm : 1f;
+            ship.Lock = Math.Clamp(ship.Lock + rate * FlightModel.Dt / (w.LockTime * ecm), 0f, 1f);
+            if (ship.Lock > 0.9999f)
+                ship.Lock = 1f; // thirty thirtieths fall just short
 
-        Advance(valid);
-
-        // Being-locked warning (A2): raise the threat state on the TARGET ship so its wire record
-        // carries the amber (locking) / red (locked) flag bits. Uses the freshly-updated ship.Locked
-        // so the red banner fires the same tick the lock completes. A completed lock wins over a
-        // merely-progressing one from another attacker (max, not overwrite). Base locks never warn.
-        if (threatTarget is not null)
-            threatTarget.ThreatLockState = ship.Locked ? (byte)2 : Math.Max(threatTarget.ThreatLockState, (byte)1);
-
-        // One tick of the timer, and the wire byte that shows it.
-        void Advance(bool onTarget)
-        {
-            ship.LockProgress = onTarget ? ship.LockProgress + 1 : 0;
-            ship.Locked = onTarget && ship.LockProgress >= w.LockTicks;
-            uint pct = w.LockTicks > 0 ? Math.Min(100u, ship.LockProgress * 100u / w.LockTicks) : 100u;
-            ship.LockState = (byte)((ship.Locked ? 0x80 : 0) | (int)pct);
+            // Being-locked warning: raise the threat state on the TARGET ship so its wire record carries the amber
+            // (locking) / red (locked) flag bits. A completed lock wins over a merely-progressing one from another
+            // attacker (max, not overwrite). Base locks never warn.
+            if (target is not null && ship.Lock > 0f)
+                target.ThreatLockState = ship.Locked ? (byte)2 : Math.Max(target.ThreatLockState, (byte)1);
         }
     }
 
-    // The lock id of the gate closest to the ship's nose that a gate bomb could lock onto from here, or 0.
-    private ulong GateAhead(ShipSim ship, WeaponDef w)
+    // What the ship's missile would go for: the target its pilot asked for, if its warhead has business with it and
+    // its team sees it. At any range and in any direction. `target` is the ship, if it is one.
+    private bool TryMissileTarget(ShipSim ship, WeaponDef w, out Vec3 at, out Vec3 vel, out ShipSim? target)
+    {
+        at = vel = default;
+        target = null;
+        ulong id = ship.LockTargetId;
+        if (GameContent.IsBaseLock(id))
+        {
+            if (!w.CanDamageBase || !TryGetLockableBase(id, ship.Team, ship.SectorId, out int bi))
+                return false;
+            at = World.Bases[bi].Pos;
+            return true;
+        }
+        if (GameContent.IsGateLock(id))
+            return w.GateFuseTicks > 0 && TryGetGate(id, ship.SectorId, out at);
+        if (
+            id == 0
+            || !_ships.TryGetValue(id, out var t)
+            || !t.Alive
+            || t.Team == ship.Team
+            || t.IsPod // locking a helpless pod is bad feel — pods are never lockable
+            || t.SectorId != ship.SectorId
+            // Fog of war: only a RADAR-detected foe can be fired at (eyeball-tier / ghosts can't). An in-flight
+            // missile keeps tracking a target that later fogs out.
+            || !TeamRadarSees(ship.Team, t.ShipId)
+        )
+            return false;
+        target = t;
+        at = t.State.Pos;
+        vel = t.State.Vel;
+        return true;
+    }
+
+    private bool TryGetGate(ulong lockId, uint sectorId, out Vec3 at)
+    {
+        foreach (var g in World.Alephs)
+            if (g.Id == GameContent.GateIdOf(lockId) && g.SectorId == sectorId)
+            {
+                at = g.Pos;
+                return true;
+            }
+        at = default;
+        return false;
+    }
+
+    // The lock id of the gate closest to the ship's nose, or 0 in a sector without one.
+    private ulong GateAhead(ShipSim ship)
     {
         Vec3 nose = ship.State.Rot.Rotate(new Vec3(0f, 0f, 1f));
-        float best = MathF.Cos(w.LockAngleRad);
+        float best = float.NegativeInfinity;
         ulong found = 0;
         foreach (var g in World.Alephs)
         {
@@ -114,10 +138,8 @@ public sealed partial class Simulation
                 continue;
             Vec3 to = g.Pos - ship.State.Pos;
             float d = to.Length();
-            if (d <= 1e-4f || d > w.LockRange)
-                continue;
-            float along = Dot(nose, to * (1f / d));
-            if (along < best)
+            float along = d > 1e-4f ? Dot(nose, to * (1f / d)) : 1f;
+            if (along <= best)
                 continue;
             best = along;
             found = GameContent.GateLockId(g.Id);
@@ -159,9 +181,8 @@ public sealed partial class Simulation
         }
     }
 
-    // Secondary fire (Firing2): launch one missile from the rack when armed and off cooldown.
-    // A lock is NOT required — unlocked launches are dumbfire (no target, ballistic straight
-    // out of the tube); a completed lock makes the round guided. Spawns at the mount
+    // Secondary fire (Firing2): launch one missile from the rack when armed and off cooldown. It goes for the
+    // pilot's target with or without a lock; the lock it has at this moment is how well it leads. Spawns at the mount
     // hardpoint's world pose (like FireBolt), inheriting ship velocity plus the missile's
     // initial boost along the mount forward. Appended directly to _missiles (safe — Pass A
     // iterates _order, not _missiles). A rack with a launch count fires that many at once, or all it has left.
@@ -179,6 +200,8 @@ public sealed partial class Simulation
         ship.MissileAmmo -= (byte)(rounds - 1);
         for (int i = 0; i < rounds; i++)
             LaunchMissile(ship, mount, w, i, rounds, tick);
+        ship.Lock = 0f; // the next round starts over
+        ship.LockState = 0;
     }
 
     private void LaunchMissile(ShipSim ship, Muzzle mount, WeaponDef w, int index, int rounds, uint tick)
@@ -186,17 +209,19 @@ public sealed partial class Simulation
         ulong id = _nextShipId++;
         ship.LastMissileId = id;
         Vec3 fwd = ship.State.Rot.Rotate(mount.Dir);
-        if (rounds > 1)
+        if (w.SpreadRad > 0f)
         {
-            // Side by side across the rack's spread, each a little off its place so they don't fly in formation.
+            // Side by side across the rack's spread, each at random within its part of it; one alone has all of it.
             float half = w.SpreadRad / rounds;
-            float yaw = (2 * index + 1 - rounds + 1.5f * (MinefieldLayout.Hash01(id, 1) - 0.5f)) * half;
-            float pitch = 0.2f * (MinefieldLayout.Hash01(id, 2) - 0.5f) * w.SpreadRad;
+            float side = (2 * index + 1 - rounds + 1.5f * (MinefieldLayout.Hash01(id, 1) - 0.5f)) * half;
+            float rise = 0.2f * (MinefieldLayout.Hash01(id, 2) - 0.5f) * w.SpreadRad;
             Vec3 right = ship.State.Rot.Rotate(new Vec3(1f, 0f, 0f));
             Vec3 up = ship.State.Rot.Rotate(new Vec3(0f, 1f, 0f));
-            fwd = NormalizeOr(fwd * MathF.Cos(yaw) + right * MathF.Sin(yaw) + up * MathF.Sin(pitch), fwd);
+            fwd = NormalizeOr(fwd + right * side + up * rise, fwd);
         }
         Vec3 mp = ship.State.Pos + ship.State.Rot.Rotate(mount.Off);
+        Vec3 vel = ship.State.Vel + fwd * w.ProjectileSpeed; // ProjectileSpeed = InitialSpeed
+        bool aimed = TryMissileTarget(ship, w, out Vec3 at, out Vec3 targetVel, out _);
         _missiles.Add(
             new MissileSim
             {
@@ -207,10 +232,14 @@ public sealed partial class Simulation
                 WeaponId = w.WeaponId,
                 SectorId = ship.SectorId,
                 Pos = mp,
-                Vel = ship.State.Vel + fwd * w.ProjectileSpeed, // ProjectileSpeed = InitialSpeed
-                // Guided only when the lock completed; LockTargetId alone is just the client's
-                // REQUEST (mirrored every tick by UpdateLock) and must not steer a dumbfire.
-                TargetShipId = ship.Locked ? ship.LockTargetId : 0,
+                Vel = vel,
+                Nose = fwd,
+                Lead = aimed ? ship.Lock * w.MaxLock : 0f,
+                TImpact = aimed
+                    ? MissileGuidance.FirstImpact(at - mp, targetVel - vel, w.MissileAccel, w.MissileReadyTime)
+                    : 0f,
+                CoastLeft = w.MissileReadyTime,
+                TargetShipId = aimed ? ship.LockTargetId : 0,
                 ExpireAtTick = tick + w.ProjectileLifeTicks,
                 Health = w.HitPoints,
             }
@@ -250,8 +279,7 @@ public sealed partial class Simulation
         ApplyBlast(mis.Team, mis.OwnerClientId, mis.OwnerShipId, w, scale, at, directHit, tick, mis.SectorId);
     }
 
-    // Resolve a missile's seeker target — the isolated chaff/flare substitution seam. Returns the
-    // homed ship, or null (missile coasts ballistic) when the target is dead / friendly / a pod /
+    // The ship a missile is after, or null (it flies on straight) when that is dead / friendly / a pod /
     // in another sector / gone.
     private ShipSim? ResolveSeekerTarget(MissileSim mis)
     {
@@ -262,10 +290,9 @@ public sealed partial class Simulation
         return t;
     }
 
-    // Step every in-flight missile: steer (turn-rate-limited pure pursuit) + accelerate, sweep this
+    // Step every in-flight missile: steer + accelerate (MissileGuidance), sweep this
     // tick's segment for the first enemy ship (skip owner, friendlies, pods), enemy missile or rock, detonate
-    // (direct Damage * DirectHitMult on the fuse-triggering ship + ApplyBlast splash around the
-    // detonation point) or expire. Deterministic f32 math, no RNG. Between Pass A and Pass C.
+    // or expire. Deterministic, no RNG. Between Pass A and Pass C.
     // Whatever went off or expired this step, here or earlier, comes off the list at the end.
     private void StepMissiles(uint tick, float dt)
     {
@@ -279,20 +306,13 @@ public sealed partial class Simulation
                 continue;
             var w = WeaponDefs[mis.WeaponId];
 
-            // (1) aim point (chaff seam for ships; base-lock resolves to the base's pos, else the
-            // missile coasts unguided — D4) → (2) steer + accelerate. ResolveSeekerTarget stays the
-            // untouched chaff substitution seam.
+            // (1) what it is after: the puff that drew it off, or else its base, gate or ship.
             Vec3? aimPos = null;
-            bool chaffDetonate = false;
-            Vec3 chaffDetonatePos = default;
-            // Chaff substitution seam (Track A fills TryChaffAim; the Track-0 stub returns false so a
-            // seeker behaves exactly as before). A decoyed missile homes on the puff, and once it
-            // reaches the puff `detonateAtChaff` forces a proximity detonation at the chaff position.
-            if (TryChaffAim(mis, out Vec3 chaffAim, out bool detonateAtChaff))
+            Vec3 aimVel = default;
+            if (DecoyOf(mis) is ChaffSim puff)
             {
-                aimPos = chaffAim;
-                chaffDetonate = detonateAtChaff;
-                chaffDetonatePos = chaffAim;
+                aimPos = puff.Pos;
+                aimVel = puff.Vel;
             }
             else if (GameContent.IsBaseLock(mis.TargetShipId))
             {
@@ -301,40 +321,31 @@ public sealed partial class Simulation
             }
             else if (GameContent.IsGateLock(mis.TargetShipId))
             {
-                foreach (var g in World.Alephs)
-                    if (g.Id == GameContent.GateIdOf(mis.TargetShipId) && g.SectorId == mis.SectorId)
-                        aimPos = g.Pos;
+                if (TryGetGate(mis.TargetShipId, mis.SectorId, out Vec3 gateAt))
+                    aimPos = gateAt;
             }
             else if (ResolveSeekerTarget(mis) is ShipSim tg)
             {
                 aimPos = tg.State.Pos;
+                aimVel = tg.State.Vel;
             }
-            float speed = mis.Vel.Length();
-            Vec3 dir = speed > 1e-4f ? mis.Vel * (1f / speed) : new Vec3(0f, 0f, 1f);
-            if (aimPos is Vec3 ap)
-            {
-                Vec3 to = ap - mis.Pos;
-                float d = to.Length();
-                if (d > 1e-4f)
-                {
-                    float turn =
-                        w.MissileTurnRateRad * TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileTurnRate);
-                    dir = TurnToward(dir, to * (1f / d), turn * dt);
-                }
-            }
-            float newSpeed = speed + w.MissileAccel * dt;
-            if (w.MissileMaxSpeed > 0f && newSpeed > w.MissileMaxSpeed)
-                newSpeed = w.MissileMaxSpeed;
-            Vec3 vel = dir * newSpeed;
-            mis.Vel = vel;
 
-            // Chaff detonation: TryChaffAim reported the missile is now within fuse range of the puff
-            // it was decoyed onto — detonate here (splash only; no direct-hit ship) and drop it.
-            if (chaffDetonate)
-            {
-                Detonate(mis, w, chaffDetonatePos, 0, tick);
-                continue;
-            }
+            // (2) fly: it coasts at first, and is under power for what is left of the step after that.
+            float powered = MathF.Min(dt, dt - mis.CoastLeft);
+            mis.CoastLeft = MathF.Max(0f, mis.CoastLeft - dt);
+            if (powered > 0f)
+                MissileGuidance.Fly(
+                    ref mis.Nose,
+                    ref mis.Vel,
+                    ref mis.TImpact,
+                    aimPos - mis.Pos,
+                    aimVel,
+                    mis.Lead,
+                    w.MissileAccel,
+                    w.MissileTurnRateRad * TeamAttr(mis.Team, Allegiance.Factions.Model.GameAttribute.MissileTurnRate),
+                    powered
+                );
+            Vec3 vel = mis.Vel;
 
             // (3) sweep the tick segment (mp + vel·t, t∈[0,dt]) against enemy bases + ships + rocks.
             // Bases go first (mirrors FireBolt's base-then-grid order): EVERY missile sweeps bases
@@ -513,11 +524,11 @@ public sealed partial class Simulation
                         _gateBlasts.Add(new(tick + w.GateFuseTicks, World.Alephs[hitGate], w, mis.Team));
                 }
                 else if (hitShip != 0 && _ships.TryGetValue(hitShip, out var victim) && victim.Alive)
-                    ApplyDamage(victim, w.Damage * w.DirectHitMult * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
+                    ApplyDamage(victim, w.Damage * md, tick, w, mis.OwnerClientId, mis.OwnerShipId); // end-of-step death pass resolves 0 health
                 else if (hitBase >= 0 && w.CanDamageBase)
-                    ApplyBaseDamage(hitBase, w.Damage * w.DirectHitMult * md, tick, w, mis.Team, mis.OwnerClientId); // blast never touches the base
+                    ApplyBaseDamage(hitBase, w.Damage * md, tick, w, mis.Team, mis.OwnerClientId); // blast never touches the base
                 else if (hitRock != 0)
-                    DamageRock(hitRock, w.Damage * w.DirectHitMult * md * w.AgainstRock(_rockDefense));
+                    DamageRock(hitRock, w.Damage * md * w.AgainstRock(_rockDefense));
                 Detonate(mis, w, hitPos, hitShip, tick);
                 if (hitMissile is { Gone: false })
                     Detonate(hitMissile, WeaponDefs[hitMissile.WeaponId], hitMissile.Pos + hitMissile.Vel * bestT, 0, tick);
@@ -538,9 +549,7 @@ public sealed partial class Simulation
 
     // The splash of a warhead, or of a gun shot that explodes, at `hitPos`: every enemy ship, probe and missile
     // within BlastRadius takes BlastPower × `scale` (the team's damage upgrades), and minefields wear.
-    // A warhead's splash is full inside its fuse radius (ProjectileRadius = authored width) and fades with the
-    // inverse square beyond it — falloff = (fuse/d)² — measured from the target's middle. A shot's is measured
-    // from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft), and so is a gate bomb's. `directHit` (a ship,
+    // It is measured from the target's surface and fades to nothing at the edge (WeaponRules.BlastLeft). `directHit` (a ship,
     // probe or missile id) is left out: it already took the hit itself; friendlies/pods never take splash,
     // matching the sweep's no-friendly-fire rule. A gate bomb is the exception: it hits everybody, its own side and
     // pods included. Grid cube query keeps this off the O(ships) path; fixed
@@ -562,8 +571,6 @@ public sealed partial class Simulation
     {
         if (w.BlastRadius <= 0f || w.BlastPower <= 0f)
             return;
-        bool warhead = w.Kind == WeaponKind.Missile && w.GateFuseTicks == 0;
-        float fuseR = w.ProjectileRadius;
         float power = w.BlastPower * scale;
         bool everyone = w.GateFuseTicks > 0; // a gate bomb knows no friends
 
@@ -587,7 +594,7 @@ public sealed partial class Simulation
         if (!_shipGrid.TryGetValue(sector, out var shipGrid))
             return;
         // Ships are filed under the cell of their middle, so a blast that counts from their surface looks one further.
-        float reach = warhead ? w.BlastRadius : w.BlastRadius + World.GridCell;
+        float reach = w.BlastRadius + World.GridCell;
         int x0 = World.CellOf(hitPos.X - reach),
             x1 = World.CellOf(hitPos.X + reach);
         int y0 = World.CellOf(hitPos.Y - reach),
@@ -611,33 +618,7 @@ public sealed partial class Simulation
         }
 
         // The share of the splash a target of this size takes there.
-        float Left(Vec3 pos, float size)
-        {
-            float d = (pos - hitPos).Length();
-            if (!warhead)
-                return WeaponRules.BlastLeft(d - size, w.BlastRadius);
-            return d > w.BlastRadius ? 0f
-                : d <= fuseR ? 1f
-                : (fuseR / d) * (fuseR / d);
-        }
-    }
-
-    // Rotate unit `dir` toward unit `desired` by at most `maxRad`. Linear blend + renormalize (a
-    // small-angle slerp approximation, exact enough per tick); deterministic f32 (server-only).
-    private static Vec3 TurnToward(Vec3 dir, Vec3 desired, float maxRad)
-    {
-        float dot = Dot(dir, desired);
-        if (dot > 1f)
-            dot = 1f;
-        else if (dot < -1f)
-            dot = -1f;
-        float ang = MathF.Acos(dot);
-        if (ang <= maxRad || ang < 1e-5f)
-            return desired;
-        float f = maxRad / ang;
-        Vec3 blended = dir * (1f - f) + desired * f;
-        float n = blended.Length();
-        return n > 1e-6f ? blended * (1f / n) : desired;
+        float Left(Vec3 pos, float size) => WeaponRules.BlastLeft((pos - hitPos).Length() - size, w.BlastRadius);
     }
 
     // Find the enemy base this lock id refers to: `lockId` must decode (GameContent.BaseIdOf) to a

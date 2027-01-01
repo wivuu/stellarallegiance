@@ -490,6 +490,7 @@ public static class FactionsContentProjection
             // The HULL's own additive signature bias only (stock: 0). Equipment is chosen per ship,
             // so each equipped part's EquipmentDef.Signature is added by the server per ship.
             SignatureBias = (float)h.Signature,
+            Ecm = h.Ecm > 0 ? (float)h.Ecm : 1f,
             // Stage-2 economy: build cost from the buildable's authored price (whole credits).
             Cost = h.Price,
             PayloadCapacity = (float)h.PayloadCapacity,
@@ -676,21 +677,22 @@ public static class FactionsContentProjection
             def.ProjectileLifeTicks = (uint)Math.Round(m.Lifespan * FlightModel.TickRate);
             def.ProjectileRadius = (float)m.Width; // proximity-fuse swept-sphere margin
             def.LaunchCount = (byte)Math.Max(1, l.LaunchCount);
-            def.SpreadRad = (float)m.Dispersion; // how far a salvo fans out; a lone missile flies straight
+            def.SpreadRad = (float)m.Dispersion; // how far off the nose they leave
             def.HitPoints = (float)m.HitPoints;
             def.HitRadius = (float)m.HitRadius;
             def.DefenseType = combat.Defense(m.DefenseType);
             def.CanDamageBase = m.CanDamageBase;
             // Missile-kind extension fields.
-            def.LockTicks = (uint)Math.Round(m.LockTime * FlightModel.TickRate);
+            def.LockTime = (float)m.LockTime;
             def.LockAngleRad = (float)m.LockAngle;
-            def.LockRange = (float)m.MaxLock;
+            def.MaxLock = (float)m.MaxLock;
+            // One number in Allegiance: what it can fly is what it can lock.
+            def.LockRange = (float)(m.InitialSpeed * m.Lifespan + 0.5 * m.Acceleration * m.Lifespan * m.Lifespan);
+            def.MissileReadyTime = (float)m.ReadyTime;
             def.MissileAccel = (float)m.Acceleration;
             def.MissileTurnRateRad = (float)(m.TurnRate * Math.PI / 180.0);
-            def.MissileMaxSpeed = (float)m.MaxSpeed;
             def.BlastPower = (float)m.BlastPower;
             def.BlastRadius = (float)m.BlastRadius;
-            def.DirectHitMult = (float)m.DirectHitMultiplier;
             def.ChaffResistance = (float)m.ChaffResistance; // authored-but-previously-dropped; now projected
             def.ShieldMult = (float)(l.ShieldDamageMultiplier ?? 1.0);
             def.ModelName = m.ModelName ?? "";
@@ -733,7 +735,6 @@ public static class FactionsContentProjection
             def.ReloadTicks = LoadTicks(ch.LoadTime);
             def.ProjectileLifeTicks = (uint)Math.Round(ch.Lifespan * FlightModel.TickRate); // puff lifespan
             def.ChaffStrength = (float)ch.ChaffStrength;
-            def.DecoyRadius = (float)ch.DecoyRadius;
             def.CargoId = ch.CargoId ?? 0;
             def.ModelName = ch.ModelName ?? "";
             return def;

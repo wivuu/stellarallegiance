@@ -105,7 +105,7 @@ if (scoutModel is not null)
 }
 var scoutW = stock.Weapons.First(w => w.WeaponId == GameContent.ScoutWeaponId);
 Check(
-    scoutW.Damage == 10f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 200f && scoutW.SpreadRad == 0.005f,
+    scoutW.Damage == 2.194f && scoutW.FireIntervalTicks == 6 && scoutW.ProjectileSpeed == 600f && scoutW.SpreadRad == 0.005f,
     "loader parsed the PW Gat Gun 1 (weapon-id 0)",
     $"gat gun 1 wrong (dmg {scoutW.Damage}, fire {scoutW.FireIntervalTicks}, spread {scoutW.SpreadRad})"
 );
@@ -276,27 +276,28 @@ Check(
 var seekerW = stock.Weapons.First(w => w.WeaponId == 3);
 Check(
     seekerW.Kind == WeaponKind.Missile
-        && seekerW.Damage == 45f
-        && seekerW.ProjectileSpeed == 90f
-        && seekerW.ProjectileLifeTicks == 240
+        && seekerW.Damage == 20.571f
+        && seekerW.ProjectileSpeed == 25f
+        && seekerW.ProjectileLifeTicks == 180
         && seekerW.ProjectileRadius == 1f
         && seekerW.Mass == 4f
         && seekerW.FireIntervalTicks == 45
         && seekerW.MagazineSize == 6
-        && seekerW.LockTicks == 22
-        && seekerW.LockAngleRad == 0.5f
-        && seekerW.LockRange == 1200f
-        && seekerW.MissileAccel == 40f
-        && seekerW.MissileMaxSpeed == 220f
-        && seekerW.BlastPower == 30f
-        && seekerW.BlastRadius == 25f
-        && seekerW.DirectHitMult == 1.5f
+        && seekerW.LockTime == 1f
+        && seekerW.LockAngleRad == 0.1745f
+        && seekerW.MaxLock == 1f
+        && seekerW.LockRange == 1230f // as far as it flies: 25 x 6 + 60 x 6² / 2
+        && seekerW.MissileAccel == 60f
+        && seekerW.MissileReadyTime == 0.25f
+        && seekerW.SpreadRad == 0.05f
+        && seekerW.BlastPower == 0f
+        && seekerW.BlastRadius == 0f
         && seekerW.ChaffResistance == 1f
         && seekerW.ModelName == "mrm-seeker"
         && seekerW.TrailColor == 0xffc890ffu
         && !seekerW.CanDamageBase
-        && System.MathF.Abs(seekerW.MissileTurnRateRad - (80f * System.MathF.PI / 180f)) < 0.0001f,
-    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance; Iron ordnance import preserved every anchor stat)",
+        && System.MathF.Abs(seekerW.MissileTurnRateRad - (55f * System.MathF.PI / 180f)) < 0.0001f,
+    "loader projected MRM Seeker 1 launcher (missile-kind WeaponDef, incl. chaff-resistance) with ac_20's numbers",
     $"seeker weapon wrong (kind {seekerW.Kind}, dmg {seekerW.Damage}, spd {seekerW.ProjectileSpeed}, life {seekerW.ProjectileLifeTicks}, mag {seekerW.MagazineSize}, chaffRes {seekerW.ChaffResistance}, model {seekerW.ModelName}, color {seekerW.TrailColor:x})"
 );
 
@@ -315,13 +316,12 @@ Check(
 var chaffW = stock.Weapons.First(w => w.WeaponId == 6);
 Check(
     chaffW.Kind == WeaponKind.Chaff
-        && chaffW.ChaffStrength == 1f
-        && chaffW.DecoyRadius == 60f
+        && chaffW.ChaffStrength == 1.5f
         && chaffW.ProjectileLifeTicks == 90
         && chaffW.CargoId == 3
         && chaffW.ModelName == "counter",
     "loader projected the decoy-dispenser (chaff-kind WeaponDef)",
-    $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, decoy {chaffW.DecoyRadius}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
+    $"chaff weapon wrong (kind {chaffW.Kind}, strength {chaffW.ChaffStrength}, life {chaffW.ProjectileLifeTicks}, cargo {chaffW.CargoId})"
 );
 
 // Mine dispenser (weapon-id 7): Mine-kind, cloud/arm/trigger stats + linked cargo id.
@@ -385,17 +385,18 @@ Check(
     $"can-damage-base weapon-id set wrong: [{string.Join(", ", stock.Weapons.Where(w => w.Kind == WeaponKind.Missile && w.CanDamageBase).Select(w => w.WeaponId).OrderBy(id => id))}]"
 );
 
-// SRM Dumbfire 1 (weapon-id 24): a normal GUIDED missile with a QUICK lock (0.5s -> 10 ticks) and a
-// LOW turn-rate (67 deg/s, IGC 0.80 rad/s) — the new dumbfire line (D1/D5), short max-lock range.
+// SRM Dumbfire 1 (weapon-id 24): a guided missile that needs no lock and never leads, with a low turn-rate (IGC 0.80
+// rad/s). Its range is how far it flies.
 var dumbfireW = stock.Weapons.First(w => w.WeaponId == 24);
 Check(
     dumbfireW.Kind == WeaponKind.Missile
-        && dumbfireW.LockTicks == 15
-        && dumbfireW.LockRange == 800f
-        && System.MathF.Abs(dumbfireW.MissileTurnRateRad - (67f * System.MathF.PI / 180f)) < 0.0001f
+        && dumbfireW.LockTime == 0f
+        && dumbfireW.MaxLock == 0f
+        && dumbfireW.LockRange == 930f
+        && System.MathF.Abs(dumbfireW.MissileTurnRateRad - 0.8f) < 0.0001f
         && !dumbfireW.CanDamageBase,
-    "dumbfire-rack-1 (weapon 24) quick-locks (LockTicks 15) at short range (800) with a low turn-rate (~67 deg/s in rad, no base damage)",
-    $"dumbfire weapon wrong (lockTicks {dumbfireW.LockTicks}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
+    "dumbfire-rack-1 (weapon 24) needs no lock, reaches 930 u and turns 0.8 rad/s (no base damage)",
+    $"dumbfire weapon wrong (max lock {dumbfireW.MaxLock}, lockRange {dumbfireW.LockRange}, turnRateRad {dumbfireW.MissileTurnRateRad}, canDamageBase {dumbfireW.CanDamageBase})"
 );
 
 // Tier-2/3 chaff/mine/probe dispensers author NO cargo-id (D1/D2 sentinel — they're resolved
@@ -422,17 +423,15 @@ Check(
 Check(
     scoutW.Kind == WeaponKind.Bolt
         && scoutW.MagazineSize == 0
-        && scoutW.LockTicks == 0
+        && scoutW.LockTime == 0f
         && scoutW.LockRange == 0f
-        && scoutW.MissileMaxSpeed == 0f
+        && scoutW.MaxLock == 0f
         && scoutW.TrailColor == 0u
         && scoutW.BlastPower == 0f
         && scoutW.BlastRadius == 0f
-        && scoutW.DirectHitMult == 0f
         // ...and the chaff/mine/probe dispenser fields stay zero/empty on a bolt gun too.
         && scoutW.ChaffResistance == 0f
         && scoutW.ChaffStrength == 0f
-        && scoutW.DecoyRadius == 0f
         && scoutW.MineCloudRadius == 0f
         && scoutW.MineCloudCount == 0
         && scoutW.MineArmTicks == 0u
@@ -791,7 +790,6 @@ Check(
         "    blast-power: 11.25\n    blast-radius: 10\n    ignore-ship-velocity: true\n"
     );
     Author("launchers.yaml", "seeker-rack-1", "    launch-count: 5\n");
-    Author("expendables.yaml", "mrm-seeker-1", "    dispersion: 0.5\n");
     Author(
         "expendables.yaml",
         "ews-probe-1",
@@ -812,13 +810,14 @@ Check(
         $"gun: blast {gun.BlastPower} r {gun.BlastRadius}, ignores speed {gun.IgnoreShipVelocity}"
     );
     Check(
-        rack is { LaunchCount: 5, SpreadRad: 0.5f },
+        rack is { LaunchCount: 5, SpreadRad: 0.05f },
         "a rack's launch-count and its missile's dispersion reach the rack",
         $"rack: {rack.LaunchCount} at once, spread {rack.SpreadRad}"
     );
     Check(
         tower.IsArmedProbe()
-            && tower is { Damage: 10f, ProjectileSpeed: 200f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
+            && tower
+                is { Damage: 2.194f, ProjectileSpeed: 600f, ProjectileLifeTicks: 60, BlastRadius: 10f, SpreadRad: 0.01f }
             && tower is { ProbeFireTicks: 6, ProbeArmTicks: 150, ProbeAccuracy: 0.9f, ProbeAmmo: -1, CanDamageBase: true }
             && tower.ProbeTargets == (ProbeTargets.Ships | ProbeTargets.Missiles | ProbeTargets.Bases)
             && tower.DamageVs.SequenceEqual(gun.DamageVs)
@@ -1963,7 +1962,7 @@ var crossKindRack = new WeaponDef
     WeaponId = 41,
     Name = "Rack",
     Kind = WeaponKind.Missile,
-    LockTicks = 1,
+    MissileAccel = 1f,
     LockRange = 1f,
     ProjectileSpeed = 1f,
     MagazineSize = 1,
@@ -2629,14 +2628,13 @@ var costlyRack = new WeaponDef
     WeaponId = 91,
     Name = "Rack",
     Kind = WeaponKind.Missile,
-    LockTicks = 1,
+    MissileAccel = 1f,
     LockRange = 1f,
     ProjectileSpeed = 1f,
     MagazineSize = 1,
     ProjectileLifeTicks = 1,
     BlastPower = 1f,
     BlastRadius = 1f,
-    DirectHitMult = 1f,
     AmmoPerShot = 1,
 };
 Check(

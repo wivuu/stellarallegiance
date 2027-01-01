@@ -330,7 +330,7 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
 
 // ---- 4. Missiles turn harder. ----
 {
-    // The most a seeker bends in one tick toward a target that has jumped out to the side, rad.
+    // The most a seeker turns its nose in one tick toward a target that has jumped out to the side, rad.
     float Bend(float mult)
     {
         var sim = BootSim();
@@ -348,9 +348,11 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
             return 0f;
         Park(target, new Vec3(2000f, 0f, 0f));
         var m = sim.Missiles[0];
-        Vec3 was = m.Vel;
+        while (m.CoastLeft > 0f) // it doesn't steer yet
+            sim.Step();
+        Vec3 was = m.Nose;
         sim.Step();
-        float cos = Dot(was, m.Vel) / (was.Length() * m.Vel.Length());
+        float cos = Dot(was, m.Nose);
         return MathF.Acos(Math.Clamp(cos, -1f, 1f));
     }
     float stock = Bend(1f),
@@ -358,7 +360,7 @@ bool Near(float a, float b, float tolerance = 1e-3f) => MathF.Abs(a - b) <= tole
     Check(
         stock > 0f && Near(boosted / stock, 1.5f, 0.02f),
         "missile tracking +50% turns a seeker 50% harder",
-        $"bend per tick {stock} -> {boosted} rad"
+        $"turn per tick {stock} -> {boosted} rad"
     );
 }
 

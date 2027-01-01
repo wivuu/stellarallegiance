@@ -169,6 +169,7 @@ public partial class WeaponsPanel : Control
                 ammo == 0 ? new(key, w.Name, count, "Empty", DesignTokens.Text2)
                 : StillArming(local, w) is { } at ? Mounting(key, w.Name, count, local.Pilot!, MountKind.Barrel, at)
                 : load < 1f ? new(key, w.Name, count, WaitLabel(w), DesignTokens.Warn, load)
+                : locked && progress == 0 ? new(key, w.Name, count, "In range", DesignTokens.Warn)
                 : locked ? new(key, w.Name, count, "Locked", HudDraw.Pulse(DesignTokens.Warn))
                 : progress > 0 ? new(key, w.Name, count, $"Locking {progress}%", DesignTokens.Warn, progress / 100f)
                 : new(key, w.Name, count, "Ready", DesignTokens.Text2)
@@ -335,7 +336,7 @@ public partial class WeaponsPanel : Control
     private static string WaitLabel(WeaponDef live) => live.ReloadTicks > live.FireIntervalTicks ? "Reloading" : "Cycling";
 
     // Decode the local ship's authoritative missile lock byte (bit7 = locked, bits0-6 = progress
-    // 0..100). Public so TargetMarkers' lock-progress arc (a third consumer of the same wire byte)
+    // 0..100). Locked at a progress of 0 is a missile that needs no lock, with its target in range. Public so TargetMarkers' lock-progress arc (a third consumer of the same wire byte)
     // shares this exact bit math instead of re-deriving it.
     public static (bool locked, int progressPct) DecodeLockState(byte ls) => ((ls & 0x80) != 0, ls & 0x7F);
 

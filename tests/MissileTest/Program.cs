@@ -8,9 +8,11 @@
 // and PIGs forced off so nothing but the two ships under test ever moves.
 //
 // Scenarios:
-//   1. Lock -> fire -> hit: hold LockTargetId on the attacker for LockTicks, assert Locked flips,
-//      then hold Firing2 and assert ammo decrements, a MissileSim appears, and the target's Health
-//      drops by exactly Damage * DirectHitMult within the missile's lifetime (impact gone-reason 1).
+//   0. Flight: MissileGuidance flies as the original's own code does, from recorded flights.
+//   1. Lock -> fire -> hit: hold LockTargetId on the attacker until Locked flips (sooner or later by the target's
+//      ecm), then hold Firing2 and assert ammo decrements, a MissileSim appears, and the target's Health
+//      drops by exactly Damage within the missile's lifetime (impact gone-reason 1).
+//   1b. How the lock builds: slower off the nose, draining outside the cone, gone after a shot.
 //   2. Coast and expire: kill the target (Alive = false) right after launch — the seeker's target
 //      seam (ResolveSeekerTarget) invalidates it, so the missile must NOT retarget/hit anything and
 //      must eventually expire (gone-reason 0).
@@ -20,13 +22,12 @@
 //   4. Determinism: run scenario 1's script twice from two freshly constructed Simulations (same
 //      seed) and assert bit-identical missile positions/velocities tick-by-tick plus the same
 //      impact tick and final target health.
-//   5. Dumbfire: Firing2 with no completed lock still launches — unguided (TargetShipId 0), flying
-//      dead straight and expiring harmlessly when aimed at nothing.
-//   6. Blast splash: an enemy bystander inside BlastRadius takes exactly the inverse-square splash
-//      (BlastPower * (fuse/d)^2, d measured from the reported detonation point); a friendly at the
-//      same offset and an enemy parked outside BlastRadius take nothing.
-//   17. SRM Dumbfire (Iron ordnance import, weapon-id 24): quick-locks in LockTicks==15, then
-//       steers (low turn-rate) onto an off-boresight target and hits it.
+//   5. Without a lock a missile still goes for its target, and trails one that crosses; with a full lock it hits it.
+//      Without a target it flies straight.
+//   6. No splash: what flies beside the target takes nothing.
+//   12-13. Decoys: what a puff's chance is, tier by tier; what the missile does then.
+//   17. SRM Dumbfire (weapon-id 24): needs no lock, goes for its target and never leads.
+//   17b. The fastest missile can't skip over a ship between two ticks.
 //   19. Salvo: a rack with a launch count fires that many rounds at once, fanned out, and what is left of a
 //       magazine that has fewer.
 //   19b. One Frigate's Tactical Nukes bring down a garrison of either tier, shield and all, and its chaff comes out behind the hull.
@@ -137,36 +138,134 @@ Simulation.MissileSim? FindMissile(Simulation sim, ulong id)
     return null;
 }
 
+// Aim the ship's rack at `targetId` until it is locked. Returns how many ticks that took.
+int HoldLock(Simulation sim, Simulation.ShipSim ship, ulong targetId)
+{
+    int ticks = 0;
+    for (; ticks < 300 && !ship.Locked; ticks++)
+    {
+        ship.HeldInput = new ShipInputState { LockTargetId = targetId };
+        sim.Step();
+    }
+    return ticks;
+}
+
+// What one of this missile takes off a garrison's hull.
+float BaseHit(WeaponDef w) => w.Damage * w.Against(5); // the damage table's `station` column
+
+// ---- 0. Flight ------------------------------------------------------------------------------------
+// Where the original's own code (missileigc.cpp, compiled as it is) has a missile after 1.5 and 2.5 seconds, fired at the
+// origin along +Z from a ship at rest or sliding sideways at (40, 0, 60).
+{
+    (string Name, float Accel, float Speed, float Turn, float Lead)[] missiles =
+    [
+        ("seeker-full", 60f, 25f, 0.9599311f, 1f),
+        ("seeker-none", 60f, 25f, 0.9599311f, 0f),
+        ("dumbfire", 200f, 10f, 0.8f, 0f),
+        ("quickfire", 90f, 1f, 6f, 1f),
+    ];
+    (string Flight, Vec3 At45, Vec3 At75)[] original =
+    [
+        ("seeker-full/still/rest", new(6.5988f, 2.1996f, 85.0937f), new(22.1968f, 7.3989f, 214.7793f)),
+        ("seeker-full/still/slide", new(48.9559f, 3.4326f, 174.0062f), new(60.8396f, 12.1957f, 360.5990f)),
+        ("seeker-full/crossing/rest", new(15.1078f, 1.6907f, 82.5177f), new(57.4094f, 6.4295f, 203.6986f)),
+        ("seeker-full/crossing/slide", new(55.3866f, 3.8097f, 175.2400f), new(84.5671f, 12.6774f, 365.2947f)),
+        ("seeker-full/turning/rest", new(18.4050f, 2.2253f, 80.0482f), new(73.7462f, 12.5751f, 190.4794f)),
+        ("seeker-full/turning/slide", new(73.2036f, 5.9912f, 172.7670f), new(126.9965f, 26.9300f, 355.8125f)),
+        ("seeker-none/still/rest", new(6.5988f, 2.1996f, 85.0937f), new(22.1968f, 7.3989f, 214.7793f)),
+        ("seeker-none/still/slide", new(48.9559f, 3.4326f, 174.0062f), new(60.8396f, 12.1957f, 360.5990f)),
+        ("seeker-none/crossing/rest", new(-8.2204f, 2.0017f, 84.7373f), new(-12.0529f, 7.1339f, 213.3863f)),
+        ("seeker-none/crossing/slide", new(41.4275f, 1.6549f, 169.9085f), new(28.0286f, 9.5578f, 341.1120f)),
+        ("seeker-none/turning/rest", new(6.4684f, 3.5358f, 84.9247f), new(35.9452f, 12.2420f, 209.3983f)),
+        ("seeker-none/turning/slide", new(49.9941f, 5.0404f, 173.9463f), new(89.5835f, 21.7707f, 358.0502f)),
+        ("dumbfire/still/rest", new(19.0887f, 6.3629f, 174.0867f), new(64.3091f, 21.4364f, 534.1054f)),
+        ("dumbfire/still/slide", new(48.9377f, 8.8859f, 264.7893f), new(64.0292f, 29.3034f, 686.5604f)),
+        ("dumbfire/crossing/rest", new(-22.2461f, 5.9434f, 173.2484f), new(-2.0521f, 21.0250f, 521.6967f)),
+        ("dumbfire/crossing/slide", new(11.3769f, 6.1032f, 254.8228f), new(-41.5057f, 34.7179f, 653.6813f)),
+        ("dumbfire/turning/rest", new(20.7028f, 10.1422f, 173.1862f), new(137.1915f, 35.5898f, 500.6332f)),
+        ("dumbfire/turning/slide", new(52.5077f, 13.5185f, 263.7171f), new(164.6425f, 52.6360f, 656.8959f)),
+        ("quickfire/still/rest", new(8.6266f, 2.8755f, 73.1244f), new(27.6923f, 9.2308f, 231.8487f)),
+        ("quickfire/still/slide", new(47.3449f, 4.3949f, 162.4388f), new(59.4167f, 14.1393f, 379.6572f)),
+        ("quickfire/crossing/rest", new(19.8421f, 2.7622f, 70.8317f), new(63.9056f, 8.9135f, 224.4537f)),
+        ("quickfire/crossing/slide", new(53.2618f, 4.4569f, 163.2464f), new(78.2849f, 14.2787f, 382.2343f)),
+        ("quickfire/turning/rest", new(34.1805f, 4.6289f, 64.6212f), new(94.8231f, 17.3008f, 209.4635f)),
+        ("quickfire/turning/slide", new(77.7691f, 8.0059f, 160.8489f), new(122.5919f, 28.2525f, 366.6259f)),
+    ];
+    const float ready = 0.25f;
+    float worst = 0f;
+    string worstAt = "";
+    foreach (var (flight, at45, at75) in original)
+    {
+        string[] part = flight.Split('/');
+        var m = missiles.First(x => x.Name == part[0]);
+        (Vec3 Pos, Vec3 Vel) Target(float t) =>
+            part[1] switch
+            {
+                "still" => (new Vec3(60f, 20f, 500f), default),
+                "crossing" => (new Vec3(-150f + 80f * t, 20f, 500f), new Vec3(80f, 0f, 0f)),
+                _ => (
+                    new Vec3(120f * MathF.Sin(0.6f * t), 30f, 380f + 120f * MathF.Cos(0.6f * t)),
+                    new Vec3(72f * MathF.Cos(0.6f * t), 0f, -72f * MathF.Sin(0.6f * t))
+                ),
+            };
+        Vec3 pos = default;
+        Vec3 nose = new(0f, 0f, 1f);
+        Vec3 vel = (part[2] == "slide" ? new Vec3(40f, 0f, 60f) : default) + nose * m.Speed;
+        float impact = MissileGuidance.FirstImpact(Target(0f).Pos, Target(0f).Vel - vel, m.Accel, ready);
+        float coast = ready;
+        for (int i = 1; i <= 75; i++)
+        {
+            float powered = MathF.Min(FlightModel.Dt, FlightModel.Dt - coast);
+            coast = MathF.Max(0f, coast - FlightModel.Dt);
+            var target = Target(i * FlightModel.Dt);
+            if (powered > 0f)
+                MissileGuidance.Fly(
+                    ref nose,
+                    ref vel,
+                    ref impact,
+                    target.Pos - pos,
+                    target.Vel,
+                    m.Lead,
+                    m.Accel,
+                    m.Turn,
+                    powered
+                );
+            pos += vel * FlightModel.Dt;
+            if (i is not (45 or 75))
+                continue;
+            float off = (pos - (i == 45 ? at45 : at75)).Length();
+            if (off > worst)
+                (worst, worstAt) = (off, $"{flight} tick {i}");
+        }
+    }
+    Check(
+        worst < 0.05f,
+        $"{original.Length} flights match the original's to {worst:0.000} u",
+        $"{worst} u away from the original's flight at {worstAt}"
+    );
+}
+
 // ---- 1. Lock -> fire -> hit -------------------------------------------------------------------
 {
     var (sim, attacker, target, seeker) = SetupDuel(seed: 1);
 
     Check(
-        attacker.MissileAmmo == seeker.MagazineSize && !attacker.Locked && attacker.LockProgress == 0,
+        attacker.MissileAmmo == seeker.MagazineSize && !attacker.Locked && attacker.Lock == 0f,
         $"attacker spawns with a full magazine ({seeker.MagazineSize}) and no lock",
-        $"attacker spawn state wrong (ammo {attacker.MissileAmmo}, locked {attacker.Locked}, progress {attacker.LockProgress})"
+        $"attacker spawn state wrong (ammo {attacker.MissileAmmo}, locked {attacker.Locked}, lock {attacker.Lock})"
     );
 
-    // Hold LockTargetId for LockTicks-1 ticks: still building, not yet locked.
-    for (uint i = 1; i < seeker.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-        sim.Step();
-    }
+    // Dead ahead it builds in LockTime, times the target's ecm.
+    const float ecm = 0.6f; // a capital ship's
+    sim.Content.Ships.First(s => s.ClassId == target.Class).Ecm = ecm;
+    int wanted = (int)MathF.Ceiling(seeker.LockTime * ecm * Simulation.TickHz - 0.01f);
+    int took = HoldLock(sim, attacker, target.ShipId);
     Check(
-        !attacker.Locked && attacker.LockProgress == seeker.LockTicks - 1,
-        $"lock still building after {seeker.LockTicks - 1} ticks (progress {attacker.LockProgress})",
-        $"lock state wrong before completion (locked={attacker.Locked}, progress={attacker.LockProgress})"
+        wanted == 18 && took == wanted && attacker.LockState == (0x80 | 100),
+        $"locked onto a ship with an ecm of {ecm} after {took} ticks",
+        $"locked after {took} ticks, expected {wanted} (ecm {ecm}, wire {attacker.LockState})"
     );
-
-    // One more valid tick reaches LockTicks -> Locked flips.
-    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-    sim.Step();
-    Check(
-        attacker.Locked && attacker.LockProgress == seeker.LockTicks,
-        $"locked after {seeker.LockTicks} ticks (~{seeker.LockTicks / (double)Simulation.TickHz:0.0}s)",
-        $"failed to lock after {seeker.LockTicks} ticks (locked={attacker.Locked}, progress={attacker.LockProgress})"
-    );
+    Check(target.ThreatLockState == 2, "the target is told it is locked onto", $"threat state {target.ThreatLockState}");
 
     // Firing2 launches exactly one missile (ammo decrements, MissileSim appears).
     byte ammoBeforeFire = attacker.MissileAmmo;
@@ -220,22 +319,68 @@ Simulation.MissileSim? FindMissile(Simulation sim, ulong id)
         "missile removed from Missiles after resolving",
         $"missile list still has {sim.Missiles.Count} entries"
     );
-    float directDamage = seeker.Damage * seeker.DirectHitMult;
+    float directDamage = seeker.Damage;
     Check(
         target.Health == healthBeforeImpact - directDamage,
-        $"target took exactly Damage * DirectHitMult = {directDamage} damage (health {healthBeforeImpact} -> {target.Health})",
+        $"target took exactly Damage = {directDamage} (health {healthBeforeImpact} -> {target.Health})",
         $"target health wrong after impact: {healthBeforeImpact} -> {target.Health}, expected {healthBeforeImpact - directDamage}"
+    );
+}
+
+// ---- 1b. How a lock builds ------------------------------------------------------------------------
+{
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 10);
+    void Aim(float offNose)
+    {
+        target.State.Pos = new Vec3(300f * MathF.Sin(offNose), 0f, 300f * MathF.Cos(offNose));
+        target.State.Vel = default;
+        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
+        sim.Step();
+    }
+    Aim(0f);
+    float ahead = attacker.Lock;
+    Aim(seeker.LockAngleRad / 2f);
+    float half = attacker.Lock - ahead;
+    Check(
+        MathF.Abs(half / ahead - 0.5f) < 0.01f,
+        "halfway to the edge of its cone a lock builds half as fast",
+        $"{ahead} dead ahead, {half} at half the angle"
+    );
+    while (!attacker.Locked)
+        Aim(0f);
+    Aim(seeker.LockAngleRad * 2f);
+    Check(
+        !attacker.Locked && attacker.Lock > 0.9f,
+        "outside the cone it drains, and isn't lost at once",
+        $"lock {attacker.Lock} one tick after the target left the cone"
+    );
+    Aim(0f);
+    Aim(0f);
+    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = true };
+    sim.Step();
+    float fired = sim.Missiles[0].Lead;
+    Aim(0f);
+    Check(
+        fired == 1f && attacker.Lock == 0f,
+        "firing uses the lock up, and none builds while the next round loads",
+        $"fired with {fired}, lock {attacker.Lock} a tick later"
+    );
+    for (int i = 0; i < 90; i++)
+        Aim(0f);
+    bool again = attacker.Locked;
+    target.State.Pos = new Vec3(0f, 0f, seeker.LockRange + 50f);
+    sim.Step();
+    Check(
+        again && attacker.Lock == 0f,
+        $"past {seeker.LockRange:0} u, as far as a Seeker flies, there is no lock",
+        $"locked again: {again}; lock {attacker.Lock} out of range"
     );
 }
 
 // ---- 2. Coast and expire -----------------------------------------------------------------------
 {
     var (sim, attacker, target, seeker) = SetupDuel(seed: 2);
-    for (uint i = 0; i < seeker.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-        sim.Step();
-    }
+    HoldLock(sim, attacker, target.ShipId);
     attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = true };
     sim.Step();
     Check(
@@ -297,18 +442,14 @@ Simulation.MissileSim? FindMissile(Simulation sim, ulong id)
 // ---- 3. Ammo exhaustion -------------------------------------------------------------------------
 {
     var (sim, attacker, target, seeker) = SetupDuel(seed: 3);
-    for (uint i = 0; i < seeker.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-        sim.Step();
-    }
+    HoldLock(sim, attacker, target.ShipId);
 
     byte launches = 0;
     byte lastAmmo = attacker.MissileAmmo;
-    // LockTicks would need to be re-earned if the target ever actually died to the barrage, so keep
-    // it topped up every tick (irrelevant to this scenario — it only cares about launch/ammo
-    // bookkeeping, not damage) — set BEFORE Step() so the same-tick impact never brings it to 0.
-    uint exhaustTicks = seeker.FireIntervalTicks * (uint)seeker.MagazineSize + 40;
+    // The target is kept alive every tick: this only cares about launch/ammo bookkeeping — set BEFORE Step() so the
+    // same-tick impact never brings it to 0.
+    uint exhaustTicks =
+        FireCadence.LoadIntervalTicks(seeker.FireIntervalTicks, seeker.ReloadTicks) * (uint)seeker.MagazineSize + 40;
     for (uint i = 0; i < exhaustTicks; i++)
     {
         target.Health = 1_000_000f;
@@ -350,11 +491,7 @@ Simulation.MissileSim? FindMissile(Simulation sim, ulong id)
 (List<Vec3> pos, List<Vec3> vel, uint impactTick, float finalHealth) RunScenario1(ulong seed)
 {
     var (sim, attacker, target, seeker) = SetupDuel(seed);
-    for (uint i = 0; i < seeker.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-        sim.Step();
-    }
+    HoldLock(sim, attacker, target.ShipId);
     attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = true };
     sim.Step();
     ulong missileId = sim.Missiles[0].MissileId;
@@ -409,162 +546,95 @@ Simulation.MissileSim? FindMissile(Simulation sim, ulong id)
     );
 }
 
-// ---- 5. Dumbfire (no lock) -----------------------------------------------------------------------
-// A launch does NOT require a lock: Firing2 before the lock completes releases an UNGUIDED round —
-// TargetShipId 0, dead-straight flight (no steering), expiring harmlessly if aimed at nothing.
+// ---- 5. With and without a lock ------------------------------------------------------------------
+// The same shot at the same ship crossing at 80 u/s, kept on its course: a full lock leads it, no lock trails behind.
 {
-    var (sim, attacker, target, seeker) = SetupDuel(seed: 4);
-
-    // Park the target far off the attacker's boresight so a straight +Z shot cannot clip it, while
-    // keeping it lockable-range close (proves the miss is "unguided", not "out of reach").
+    (bool Hit, ulong Target, float Lead) Shoot(bool locked)
+    {
+        var (sim, attacker, target, seeker) = SetupDuel(seed: 4);
+        seeker.SpreadRad = 0f;
+        if (locked)
+            HoldLock(sim, attacker, target.ShipId);
+        void Cross(int tick)
+        {
+            target.State.Pos = new Vec3(-150f + 80f * tick * FlightModel.Dt, 0f, 500f);
+            target.State.Vel = new Vec3(80f, 0f, 0f);
+            target.State.AngVel = default;
+        }
+        Cross(0);
+        attacker.Lock = locked ? 1f : 0f; // moving it aside started to drain it
+        attacker.HeldInput = new ShipInputState
+        {
+            LockTargetId = locked ? attacker.LockTargetId : target.ShipId,
+            Firing2 = true,
+        };
+        sim.Step();
+        attacker.HeldInput = new ShipInputState();
+        var (id, lead) = (sim.Missiles[0].TargetShipId == target.ShipId ? target.ShipId : 0, sim.Missiles[0].Lead);
+        bool hit = false;
+        for (int i = 1; i <= seeker.ProjectileLifeTicks && !hit; i++)
+        {
+            Cross(i);
+            sim.Step();
+            hit = sim.Events.MissileGone.Any(g => g.reason == 1);
+        }
+        return (hit, id, lead);
+    }
+    var with = Shoot(true);
+    var without = Shoot(false);
+    Check(
+        with is { Hit: true, Lead: > 0.9f },
+        "a locked Seeker leads a crossing ship and hits it",
+        $"hit {with.Hit}, lead {with.Lead}"
+    );
+    Check(
+        without is { Hit: false, Target: not 0, Lead: < 0.1f },
+        "one fired without a lock goes for it all the same, but trails behind",
+        $"hit {without.Hit}, target {without.Target}, lead {without.Lead}"
+    );
+}
+{
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 5);
+    attacker.HeldInput = new ShipInputState { Firing2 = true };
     target.State.Pos = new Vec3(400f, 0f, 300f);
-
-    // Fire on the very first tick: lock is still at progress 1 (nowhere near LockTicks).
-    byte ammoBefore = attacker.MissileAmmo;
-    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = true };
     sim.Step();
-    Check(
-        !attacker.Locked && attacker.MissileAmmo == ammoBefore - 1 && sim.Missiles.Count == 1,
-        "unlocked Firing2 still launches (dumbfire)",
-        $"dumbfire launch wrong (locked={attacker.Locked}, ammo {ammoBefore} -> {attacker.MissileAmmo}, missiles {sim.Missiles.Count})"
-    );
-    var dumb = sim.Missiles[0];
-    ulong dumbId = dumb.MissileId;
-    Check(
-        dumb.TargetShipId == 0,
-        "dumbfire round carries no seeker target (TargetShipId 0)",
-        $"dumbfire round has TargetShipId {dumb.TargetShipId}, expected 0 (must not inherit the un-locked request)"
-    );
-
-    // Straight flight: with no target the round only accelerates along its launch direction —
-    // the velocity's lateral (X/Y) components stay exactly zero every tick it lives.
-    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = false };
-    float targetHealthBefore = target.Health;
-    bool veered = false;
-    bool expiredSeen = false;
-    bool impactSeen = false;
-    for (uint i = 0; i < seeker.ProjectileLifeTicks + 5 && !expiredSeen && !impactSeen; i++)
+    attacker.HeldInput = new ShipInputState();
+    var mis = sim.Missiles[0];
+    Vec3 nose = mis.Nose;
+    float off = 0f;
+    for (int i = 0; i < seeker.ProjectileLifeTicks && sim.Missiles.Count > 0; i++)
     {
         sim.Step();
-        var m = FindMissile(sim, dumbId);
-        if (m is not null && (m.Vel.X != 0f || m.Vel.Y != 0f))
-            veered = true;
-        foreach (var g in sim.Events.MissileGone)
-            if (g.id == dumbId)
-            {
-                if (g.reason == 1)
-                    impactSeen = true;
-                else
-                    expiredSeen = true;
-            }
+        off = MathF.Max(off, Vec3.Cross(mis.Vel, nose).Length());
     }
     Check(
-        !veered,
-        "dumbfire round flies dead straight (no steering without a lock)",
-        "dumbfire round veered off its launch direction"
-    );
-    Check(
-        expiredSeen && !impactSeen && target.Health == targetHealthBefore,
-        "off-boresight dumbfire expires harmlessly (no homing, no damage)",
-        $"dumbfire resolved wrong (expired={expiredSeen}, impact={impactSeen}, target health {targetHealthBefore} -> {target.Health})"
+        mis.TargetShipId == 0 && mis.Nose.Equals(nose) && off < 0.01f && mis.Vel.Length() > 300f,
+        $"with nothing targeted it flies straight and speeds up all the way ({mis.Vel.Length():0} u/s)",
+        $"target {mis.TargetShipId}, {off} u/s off its line, {mis.Vel.Length()} u/s at the end"
     );
 }
 
-// ---- 6. Blast splash (inverse-square indirect damage) ---------------------------------------------
+// ---- 6. No splash ---------------------------------------------------------------------------------
 {
     var (sim, attacker, target, seeker) = SetupDuel(seed: 6);
-
-    // Three bystanders around the target at (0,0,300): an enemy 15u off (inside BlastRadius 25), a
-    // friendly at the mirrored offset, and an enemy 500u downrange (far outside the blast). 15u
-    // lateral also keeps them clear of the missile's sweep corridor (hull bounding + fuse width).
     sim.EnqueueJoin(3, team: 1, cls: FlightModel.ClassFighter);
-    sim.EnqueueJoin(4, team: 0, cls: FlightModel.ClassFighter);
-    sim.EnqueueJoin(5, team: 1, cls: FlightModel.ClassFighter);
     sim.Step();
-    var enemyNear = sim.Ships.First(s => s.OwnerClientId == 3);
-    var friendlyNear = sim.Ships.First(s => s.OwnerClientId == 4);
-    var enemyFar = sim.Ships.First(s => s.OwnerClientId == 5);
-    foreach (
-        var (s, pos) in new[]
-        {
-            (enemyNear, new Vec3(15f, 0f, 300f)),
-            (friendlyNear, new Vec3(-15f, 0f, 300f)),
-            (enemyFar, new Vec3(0f, 0f, 800f)),
-        }
-    )
-    {
-        s.SectorId = EmptySector;
-        s.State.Pos = pos;
-        s.State.Vel = new Vec3(0f, 0f, 0f);
-        s.State.Rot = Quat.Identity;
-        s.State.AngVel = new Vec3(0f, 0f, 0f);
-    }
-
-    for (uint i = 0; i < seeker.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
-        sim.Step();
-    }
-    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = true };
-    sim.Step();
-    Check(
-        sim.Missiles.Count == 1,
-        "blast scenario launched one missile",
-        $"expected 1 missile in flight, found {sim.Missiles.Count}"
-    );
-    ulong missileId = sim.Missiles[0].MissileId;
-    attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId, Firing2 = false };
-
-    float targetBefore = target.Health;
-    float enemyNearBefore = enemyNear.Health;
-    float friendlyNearBefore = friendlyNear.Health;
-    float enemyFarBefore = enemyFar.Health;
-    bool impactSeen = false;
-    Vec3 hitPos = default;
-    for (uint i = 0; i < seeker.ProjectileLifeTicks + 5 && !impactSeen; i++)
+    var beside = sim.Ships.First(s => s.OwnerClientId == 3);
+    beside.SectorId = EmptySector;
+    beside.State.Pos = new Vec3(15f, 0f, 300f);
+    beside.State.Vel = default;
+    float before = beside.Health;
+    LockAndFire(sim, attacker, target.ShipId, seeker);
+    bool impact = false;
+    for (int i = 0; i < seeker.ProjectileLifeTicks + 5 && !impact; i++)
     {
         sim.Step();
-        foreach (var g in sim.Events.MissileGone)
-            if (g.id == missileId && g.reason == 1)
-            {
-                impactSeen = true;
-                hitPos = g.pos;
-            }
+        impact = sim.Events.MissileGone.Any(g => g.reason == 1);
     }
-    Check(impactSeen, "blast scenario missile impacts its target", "blast scenario missile never impacted");
-
-    // Direct victim: multiplied damage only — it is excluded from its own splash.
     Check(
-        target.Health == targetBefore - seeker.Damage * seeker.DirectHitMult,
-        "direct victim took Damage * DirectHitMult and no splash on top",
-        $"direct victim health wrong ({targetBefore} -> {target.Health}, expected {targetBefore - seeker.Damage * seeker.DirectHitMult})"
-    );
-
-    // Enemy bystander: exact inverse-square splash, replicating the sim's f32 math bit-for-bit
-    // (distance from the REPORTED detonation point; falloff = (fuse/d)^2 since d > fuse width).
-    float d = (enemyNear.State.Pos - hitPos).Length();
-    Check(
-        d > seeker.ProjectileRadius && d <= seeker.BlastRadius,
-        $"enemy bystander sits in the falloff band (fuse {seeker.ProjectileRadius} < d {d} <= blast {seeker.BlastRadius})",
-        $"blast scenario geometry broken: bystander distance {d} not in ({seeker.ProjectileRadius}, {seeker.BlastRadius}]"
-    );
-    float expectedSplash = seeker.BlastPower * ((seeker.ProjectileRadius / d) * (seeker.ProjectileRadius / d));
-    Check(
-        enemyNear.Health == enemyNearBefore - expectedSplash,
-        $"enemy bystander took exactly the inverse-square splash ({expectedSplash} at d {d})",
-        $"enemy bystander health wrong ({enemyNearBefore} -> {enemyNear.Health}, expected {enemyNearBefore - expectedSplash})"
-    );
-
-    // No friendly fire, no over-range splash.
-    Check(
-        friendlyNear.Health == friendlyNearBefore,
-        "friendly bystander inside the blast took nothing",
-        $"friendly bystander took splash ({friendlyNearBefore} -> {friendlyNear.Health})"
-    );
-    Check(
-        enemyFar.Health == enemyFarBefore,
-        "enemy outside BlastRadius took nothing",
-        $"out-of-range enemy took splash ({enemyFarBefore} -> {enemyFar.Health})"
+        impact && beside.Health == before,
+        "a warhead hurts only what it hits, not the ship beside it",
+        $"impact {impact}, target {target.Health}, beside {before} -> {beside.Health}"
     );
 }
 
@@ -616,37 +686,24 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
     ulong lockId = GameContent.BaseLockId(sim.World.Bases[baseIdx].Id);
 
     Check(
-        bomber.MissileAmmo == torpedo.MagazineSize && !bomber.Locked && bomber.LockProgress == 0,
+        bomber.MissileAmmo == torpedo.MagazineSize && !bomber.Locked && bomber.Lock == 0f,
         $"bomber spawns with a full torpedo rack ({torpedo.MagazineSize}) and no base lock",
-        $"bomber spawn state wrong (ammo {bomber.MissileAmmo}, locked {bomber.Locked}, progress {bomber.LockProgress})"
+        $"bomber spawn state wrong (ammo {bomber.MissileAmmo}, locked {bomber.Locked}, lock {bomber.Lock})"
     );
 
-    // Hold the base-lock target for LockTicks-1 ticks: still building, not yet locked.
-    for (uint i = 1; i < torpedo.LockTicks; i++)
-    {
-        bomber.HeldInput = new ShipInputState { LockTargetId = lockId };
-        sim.Step();
-    }
+    // It needs no lock: with the target in range it is ready at once, which the wire says as locked with no progress.
+    int took = HoldLock(sim, bomber, lockId);
     Check(
-        !bomber.Locked && bomber.LockProgress == torpedo.LockTicks - 1,
-        $"base lock still building after {torpedo.LockTicks - 1} ticks (progress {bomber.LockProgress})",
-        $"base lock state wrong before completion (locked={bomber.Locked}, progress={bomber.LockProgress})"
-    );
-
-    // One more valid tick reaches LockTicks -> Locked flips.
-    bomber.HeldInput = new ShipInputState { LockTargetId = lockId };
-    sim.Step();
-    Check(
-        bomber.Locked && bomber.LockProgress == torpedo.LockTicks,
-        $"base locked after {torpedo.LockTicks} ticks (~{torpedo.LockTicks / (double)Simulation.TickHz:0.0}s)",
-        $"failed to lock the base after {torpedo.LockTicks} ticks (locked={bomber.Locked}, progress={bomber.LockProgress})"
+        torpedo.MaxLock == 0f && took == 1 && bomber.LockState == 0x80,
+        "an Anti-Base needs no lock on a station in range",
+        $"max lock {torpedo.MaxLock}, ready after {took} ticks, wire {bomber.LockState}"
     );
 
     // Volley the rack at the locked garrison until it falls. Every impact drops BaseHealth by EXACTLY
-    // Damage * DirectHitMultiplier (a direct-hit-only warhead — blast never touches a base) except the
+    // what the damage table makes of its Damage except the
     // killing hit, which clamps at 0. ONE bomber-load must carry the whole hull: the rack magazine is
     // sized for it (launchers.yaml "MAGAZINE SIZING RULE"), with a spare round for a wasted shot.
-    float directDamage = torpedo.Damage * torpedo.DirectHitMult;
+    float directDamage = BaseHit(torpedo);
     float healthBefore = sim.World.BaseHealth[baseIdx];
     int hitsToKill = (int)MathF.Ceiling(healthBefore / directDamage);
     Check(
@@ -689,9 +746,9 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
     );
     Check(
         healthDeltas.Count > 0
-            && healthDeltas.Take(healthDeltas.Count - 1).All(d => d == directDamage)
-            && healthDeltas.Sum() == healthBefore,
-        $"every base impact dealt exactly Damage * DirectHitMultiplier ({directDamage}), the killing hit clamping at 0",
+            && healthDeltas.Take(healthDeltas.Count - 1).All(d => MathF.Abs(d - directDamage) < 0.01f)
+            && MathF.Abs(healthDeltas.Sum() - healthBefore) < 0.01f,
+        $"every base impact dealt its full damage ({directDamage}), the killing hit clamping at 0",
         $"base health deltas wrong: [{string.Join(", ", healthDeltas)}], expected {directDamage} each (a stray delta usually means a rock/ship intercepted a torpedo)"
     );
 
@@ -723,7 +780,7 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
     ulong lockId = GameContent.BaseLockId(sim.World.Bases[baseIdx].Id);
 
     bool everLocked = false;
-    for (uint i = 0; i < seeker.LockTicks * 2; i++)
+    for (uint i = 0; i < 60; i++)
     {
         ship.HeldInput = new ShipInputState { LockTargetId = lockId };
         sim.Step();
@@ -731,9 +788,9 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
             everLocked = true;
     }
     Check(
-        !everLocked && !ship.Locked && ship.LockProgress == 0,
+        !everLocked && !ship.Locked && ship.Lock == 0f,
         "a seeker (non-siege weapon) never locks a base lock id",
-        $"ship unexpectedly progressed/latched a base lock (everLocked={everLocked}, locked={ship.Locked}, progress={ship.LockProgress})"
+        $"ship unexpectedly progressed/latched a base lock (everLocked={everLocked}, locked={ship.Locked}, lock={ship.Lock})"
     );
 }
 
@@ -845,17 +902,15 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
             gone.Add((sim.Tick, g.id, g.reason));
     }
 
-    for (uint i = 0; i < torpedo.LockTicks; i++)
-    {
-        bomber.HeldInput = new ShipInputState { LockTargetId = lockId };
-        sim.Step();
-        Record();
-    }
+    bomber.HeldInput = new ShipInputState { LockTargetId = lockId };
+    sim.Step();
+    Record();
 
     var active = bomber;
     int nextClientId = 2;
     bool waitingForSecond = false;
-    uint budget = torpedo.FireIntervalTicks * (uint)torpedo.MagazineSize * 2 + 400;
+    uint budget =
+        FireCadence.LoadIntervalTicks(torpedo.FireIntervalTicks, torpedo.ReloadTicks) * (uint)torpedo.MagazineSize * 2 + 400;
     for (uint i = 0; i < budget && sim.Phase != Simulation.PhaseEnded; i++)
     {
         if (active.MissileAmmo > 0)
@@ -941,23 +996,14 @@ void PositionNoseOnBase(Simulation.ShipSim ship, Vec3 basePos, float standoff = 
 
 // ==== Chaff / dock-refund (Track A) =============================================================
 //
-// Chaff decoys use MinefieldLayout.Hash01(missileId, chaffId) < strength/(strength+resistance) as a
-// STATELESS pure-hash roll (D5), so a decoy's outcome is fully determined by the two ids. The
-// scenarios below exploit that: they drop a real cloud of puffs, then reposition (mutate) the puffs
-// — ChaffSim is a reference type exposed via sim.Chaff — to place a KNOWN-winning (or known-losing)
-// puff squarely on the missile's path and banish the rest to another sector. That makes the decoy
-// (or non-decoy) deterministic without depending on flight-geometry luck, and asserts the exact
-// substitution/resistance behaviour rather than a coin flip.
+// A puff gets one chance at every missile that is after the ship dropping it, decided by MinefieldLayout.Hash01 of the two
+// ids: the same ids always give the same answer.
 
-// Lock the attacker onto `targetId` for the full LockTicks, then Firing2 once to launch a single
+// Lock the attacker onto `targetId` until it has it, then Firing2 once to launch a single
 // guided round; returns its MissileSim (asserts exactly one launched).
 Simulation.MissileSim LockAndFire(Simulation sim, Simulation.ShipSim attacker, ulong targetId, WeaponDef w)
 {
-    for (uint i = 0; i < w.LockTicks; i++)
-    {
-        attacker.HeldInput = new ShipInputState { LockTargetId = targetId };
-        sim.Step();
-    }
+    HoldLock(sim, attacker, targetId);
     attacker.HeldInput = new ShipInputState { LockTargetId = targetId, Firing2 = true };
     sim.Step();
     attacker.HeldInput = new ShipInputState { LockTargetId = targetId, Firing2 = false };
@@ -980,188 +1026,90 @@ void LayChaffCloud(Simulation sim, Simulation.ShipSim ship, int count)
     ship.HeldInput = new ShipInputState();
 }
 
-// ---- 12. Chaff decoys a seeker (lock breaks, missile pops on the puff, target unharmed) ----------
+// ---- 12. Decoys: their chances ---------------------------------------------------------------------
+// The original draws a number from 0..strength and one from 0..resistance and the decoy wins if its own is higher.
 {
-    var (sim, attacker, target, seeker) = SetupDuel(seed: 12);
-    var mis = LockAndFire(sim, attacker, target.ShipId, seeker);
-    ulong missileId = mis.MissileId;
-    Check(
-        mis.TargetShipId == target.ShipId,
-        "seeker launched locked onto the target ship",
-        $"seeker target wrong ({mis.TargetShipId})"
-    );
-
-    // Lay a cloud from the target (puffs spawn ~4u aft of it at z≈296, far from the missile still
-    // near the origin — no premature decoy), then find a puff whose id WINS the decoy roll.
-    LayChaffCloud(sim, target, 12);
-    Simulation.ChaffSim? winner = null;
-    foreach (var c in sim.Chaff)
+    var weapons = BootSim(12).Content.Weapons;
+    var dice = new Random(12);
+    foreach (var (puff, missile) in new (uint, uint)[] { (6, 3), (6, 19), (6, 18), (6, 74), (6, 49) })
     {
-        float pWin = c.Strength / MathF.Max(1e-3f, c.Strength + seeker.ChaffResistance);
-        if (MinefieldLayout.Hash01(missileId, c.ChaffId) < pWin)
+        float strength = weapons.First(w => w.WeaponId == puff).ChaffStrength;
+        foreach (float tier in new[] { 1f, 1.5f, 2.25f }) // Counter 1, 2 and 3
         {
-            winner = c;
-            break;
-        }
-    }
-    Check(
-        winner is not null,
-        "the chaff cloud contains a puff that wins the seeker decoy roll",
-        "no winning puff found in the cloud (seeker decoy roll)"
-    );
-
-    // Plant the winner squarely on the missile's +Z path at z=200 (80u short of the target at 300,
-    // well beyond the 25u blast so its detonation can't splash the target); banish every other puff
-    // to a different sector so the missile can only ever roll against this one.
-    Vec3 interceptPos = new(0f, 0f, 200f);
-    foreach (var c in sim.Chaff)
-    {
-        if (c == winner)
-        {
-            c.Pos = interceptPos;
-            c.Vel = new Vec3(0f, 0f, 0f);
-        }
-        else
-        {
-            c.SectorId = 998; // out of the missile's sector (999) → never a decoy candidate
-        }
-    }
-
-    float targetHealthStart = target.Health;
-    bool decoyed = false;
-    ulong decoyId = 0;
-    bool goneSeen = false;
-    byte goneReason = 255;
-    Vec3 gonePos = default;
-    for (uint i = 0; i < seeker.ProjectileLifeTicks + 5 && !goneSeen; i++)
-    {
-        sim.Step();
-        var m = FindMissile(sim, missileId);
-        if (m is not null && m.TargetShipId == 0 && m.DecoyChaffId != 0)
-        {
-            decoyed = true;
-            decoyId = m.DecoyChaffId;
-        }
-        foreach (var g in sim.Events.MissileGone)
-            if (g.id == missileId)
+            var m = weapons.First(w => w.WeaponId == missile);
+            float chance = Simulation.DecoyChance(strength * tier, m.ChaffResistance);
+            const int rolls = 20000;
+            int original = 0;
+            int ours = 0;
+            for (uint i = 0; i < rolls; i++)
             {
-                goneSeen = true;
-                goneReason = g.reason;
-                gonePos = g.pos;
+                if (dice.NextDouble() * strength * tier > dice.NextDouble() * m.ChaffResistance)
+                    original++;
+                if (MinefieldLayout.Hash01(1000 + i, 77 + i * 3) < chance)
+                    ours++;
             }
+            Check(
+                Math.Abs(original - ours) < rolls * 0.02,
+                $"a decoy of {strength * tier} draws off {ours * 100f / rolls:0} % of {m.Name} ({m.ChaffResistance}), as in the original",
+                $"decoy of {strength * tier} against {m.Name}: {ours} of {rolls}, the original's rule {original}"
+            );
+        }
     }
-    Check(
-        decoyed && decoyId == winner!.ChaffId,
-        "seeker's ship-lock breaks and it homes on the winning puff (TargetShipId→0, DecoyChaffId set)",
-        $"seeker was not decoyed onto the winning puff (decoyed={decoyed}, decoyId={decoyId}, winner={winner!.ChaffId})"
-    );
-    Check(
-        goneSeen && goneReason == 1,
-        $"decoyed seeker detonates (MissileGone reason 1), got {goneReason}",
-        $"decoyed seeker never detonated (goneSeen={goneSeen}, reason={goneReason})"
-    );
-    Check(
-        (gonePos - target.State.Pos).Length() > seeker.BlastRadius,
-        $"decoy detonation is clear of the target (>{seeker.BlastRadius}u away)",
-        $"decoy detonated within blast range of the target (dist {(gonePos - target.State.Pos).Length()})"
-    );
-    Check(
-        target.Health == targetHealthStart,
-        "decoyed target takes no damage (no direct hit, no splash)",
-        $"target took damage despite being decoyed away ({targetHealthStart} -> {target.Health})"
-    );
 }
 
-// ---- 13. Chaff resistance: a torpedo (resistance 2.5) shrugs off a losing-roll cloud -------------
+// ---- 13. Decoys: what the missile does ---------------------------------------------------------------
+foreach (bool resists in new[] { false, true })
 {
-    var sim = BootSim(seed: 13);
-    sim.EnqueueJoin(1, team: 0, cls: FlightModel.ClassBomber); // bomber mounts the torpedo rack (id 5)
-    sim.EnqueueJoin(2, team: 1, cls: FlightModel.ClassBomber);
-    sim.Step();
-    var attacker = sim.Ships.First(s => s.OwnerClientId == 1);
-    var target = sim.Ships.First(s => s.OwnerClientId == 2);
-    foreach (var (s, pos) in new[] { (attacker, new Vec3(0f, 0f, 0f)), (target, new Vec3(0f, 0f, 400f)) })
-    {
-        s.SectorId = EmptySector;
-        s.State.Pos = pos;
-        s.State.Vel = new Vec3(0f, 0f, 0f);
-        s.State.Rot = Quat.Identity;
-        s.State.AngVel = new Vec3(0f, 0f, 0f);
-    }
-    var torpedo = sim.Content.Weapons.First(w => w.WeaponId == 5);
-    var seekerDef = sim.Content.Weapons.First(w => w.WeaponId == 3);
+    var (sim, attacker, target, seeker) = SetupDuel(seed: 12);
+    (seeker.SpreadRad, seeker.ChaffResistance) = (0f, resists ? 1e6f : 1e-6f);
+    var mis = LockAndFire(sim, attacker, target.ShipId, seeker);
+    // A puff from somebody it isn't after does nothing to it, however close.
+    LayChaffCloud(sim, attacker, 3);
     Check(
-        torpedo.ChaffResistance > seekerDef.ChaffResistance,
-        "torpedo authored with higher chaff-resistance than the seeker",
-        $"torpedo chaff-resistance ({torpedo.ChaffResistance}) not greater than the seeker's ({seekerDef.ChaffResistance})"
+        mis.TargetShipId == target.ShipId && sim.Chaff.Count == 3,
+        "a puff dropped by another ship leaves a missile alone",
+        $"target {mis.TargetShipId}, {sim.Chaff.Count} puffs"
     );
-
-    var mis = LockAndFire(sim, attacker, target.ShipId, torpedo);
-    ulong torpId = mis.MissileId;
-    Check(
-        mis.TargetShipId == target.ShipId,
-        "torpedo launched locked onto the target ship",
-        $"torpedo target wrong ({mis.TargetShipId})"
-    );
-
-    // Lay a cloud, then keep ONLY the puffs whose id LOSES the torpedo's roll on the missile's path
-    // (banish any winner to another sector). Every puff the torpedo can see is a guaranteed loser, so
-    // its high resistance must carry it through untouched.
-    LayChaffCloud(sim, target, 16);
-    int losersOnPath = 0;
-    foreach (var c in sim.Chaff)
+    LayChaffCloud(sim, target, 1);
+    var puff = sim.Chaff[^1];
+    float health = target.Health;
+    if (resists)
     {
-        float pWin = c.Strength / MathF.Max(1e-3f, c.Strength + torpedo.ChaffResistance);
-        bool loses = MinefieldLayout.Hash01(torpId, c.ChaffId) >= pWin;
-        if (loses)
+        bool hit = false;
+        for (int i = 0; i < seeker.ProjectileLifeTicks && !hit; i++)
         {
-            c.Pos = new Vec3(0f, 0f, 200f); // on the torpedo's +Z path, within DecoyRadius
-            c.Vel = new Vec3(0f, 0f, 0f);
-            losersOnPath++;
+            sim.Step();
+            hit = sim.Events.MissileGone.Any(g => g.id == mis.MissileId && g.reason == 1);
         }
-        else
-        {
-            c.SectorId = 998; // a winner — keep it out of the torpedo's sector
-        }
+        Check(
+            hit && mis.DecoyChaffId == 0 && MathF.Abs(health - target.Health - seeker.Damage) < 0.01f,
+            "a missile the decoy loses against flies on and hits its target",
+            $"hit {hit}, decoy {mis.DecoyChaffId}, health {health} -> {target.Health}"
+        );
+        continue;
     }
     Check(
-        losersOnPath > 0,
-        $"cloud has losing-roll puffs on the torpedo's path ({losersOnPath})",
-        "no losing-roll puffs available to prove resistance"
+        mis.TargetShipId == 0 && mis.DecoyChaffId == puff.ChaffId && (puff.Pos - mis.Pos).Length() > 150f,
+        "a decoy draws the missile off its dropper, from any distance",
+        $"target {mis.TargetShipId}, decoy {mis.DecoyChaffId}, {(puff.Pos - mis.Pos).Length()} u away"
     );
-
-    float targetHealthStart = target.Health;
-    bool everDecoyed = false;
-    bool impactSeen = false;
-    byte impactReason = 255;
-    for (uint i = 0; i < torpedo.ProjectileLifeTicks + 5 && !impactSeen; i++)
+    (puff.Pos, puff.Vel, puff.ExpireAtTick) = (new Vec3(60f, 0f, 300f), default, sim.Tick + 400);
+    target.State.Pos = new Vec3(-60f, 0f, 300f);
+    float closest = float.MaxValue;
+    bool gone = false;
+    for (int i = 0; i < seeker.ProjectileLifeTicks && !gone; i++)
     {
         sim.Step();
-        var m = FindMissile(sim, torpId);
-        if (m is not null && (m.TargetShipId != target.ShipId || m.DecoyChaffId != 0))
-            everDecoyed = true;
-        foreach (var g in sim.Events.MissileGone)
-            if (g.id == torpId)
-            {
-                impactSeen = true;
-                impactReason = g.reason;
-            }
+        closest = MathF.Min(closest, (puff.Pos - mis.Pos).Length());
+        gone = sim.Events.MissileGone.Any(g => g.id == mis.MissileId);
+        if (gone)
+            Check(
+                sim.Events.MissileGone.All(g => g.reason == 0) && closest < 15f && target.Health == health,
+                "it flies through the puff and on until it burns out, and its target is unharmed",
+                $"reason {sim.Events.MissileGone[0].reason}, {closest} u from the puff, health {health} -> {target.Health}"
+            );
     }
-    Check(
-        !everDecoyed,
-        "torpedo is NOT decoyed by a losing-roll chaff cloud (keeps its ship lock)",
-        "torpedo was decoyed despite losing every chaff roll"
-    );
-    Check(
-        impactSeen && impactReason == 1,
-        $"torpedo flies through the cloud and impacts its target (reason 1), got {impactReason}",
-        $"torpedo never impacted its target (impactSeen={impactSeen}, reason={impactReason})"
-    );
-    Check(
-        target.Health == targetHealthStart - torpedo.Damage * torpedo.DirectHitMult,
-        $"undeterred torpedo deals its full direct hit ({torpedo.Damage * torpedo.DirectHitMult})",
-        $"target health wrong after the torpedo hit ({targetHealthStart} -> {target.Health})"
-    );
+    Check(gone, "a decoyed missile ends with its life", "it is still flying");
 }
 
 // ---- 14. Chaff ammo + load window: held DropChaff yields exactly ammo puffs, one per window ------
@@ -1353,12 +1301,8 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
 
 // ==== SRM Dumbfire (Iron ordnance import, weapon-id 24) ==========================================
 //
-// A quick-lock (0.5s -> 10 ticks), low-turn-rate (67 deg/s) GUIDED missile — NOT an unguided fire
-// mode (user decision #5: "dumbfire" here names a missile TYPE, an in-Allegiance near-instant-lock
-// short-range brawler round, not the legacy "Firing2 without a completed lock" path scenario 5
-// exercises on the seeker). These scenarios prove it locks fast, actually STEERS to correct an
-// off-boresight target within its low turn budget, and — like every non-anti-base missile — can
-// never lock or damage a base.
+// "Dumbfire" is the name of a missile, not of a way to fire one: it needs no lock, goes for its pilot's target all the
+// same and never leads it. Like every missile that is no siege weapon it can't be used on a base.
 
 // Join a scout carrying the dumbfire rack on its untyped empty hp index 1 (same override
 // convention as SetupDuel — the fighter's gun-typed mounts don't take racks) and park it
@@ -1398,23 +1342,21 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
     return (sim, attacker, target, dumbfire);
 }
 
-// ---- 17. Dumbfire: quick lock (10 ticks) then low-turn-rate steering onto an off-boresight target --
+// ---- 17. Dumbfire: no lock, steers onto a target off the nose, never leads -------------------------
 {
-    // Target sits 80u off the attacker's +Z boresight at the same 300u range scenario 1 uses — well
-    // within a 67 deg/s turn budget over the missile's flight (unlike scenario 5's 400u/no-lock miss),
-    // so a genuinely GUIDED round must visibly steer (pick up lateral velocity) to connect.
-    var (sim, attacker, target, dumbfire) = SetupDumbfireDuel(seed: 17, targetPos: new Vec3(80f, 0f, 300f));
+    // Far enough off the nose that only a missile that steers can hit it.
+    var (sim, attacker, target, dumbfire) = SetupDumbfireDuel(seed: 17, targetPos: new Vec3(60f, 0f, 300f));
     Check(
-        dumbfire.LockTicks == 15 && !dumbfire.CanDamageBase,
-        $"dumbfire rack quick-locks in {dumbfire.LockTicks} ticks (0.5s) and is not a siege weapon",
-        $"dumbfire content wrong (lockTicks {dumbfire.LockTicks}, canDamageBase {dumbfire.CanDamageBase})"
+        dumbfire is { MaxLock: 0f, LockTime: 0f, CanDamageBase: false },
+        "a Dumbfire needs no lock and is not a siege weapon",
+        $"dumbfire content wrong (max lock {dumbfire.MaxLock}, canDamageBase {dumbfire.CanDamageBase})"
     );
 
     var mis = LockAndFire(sim, attacker, target.ShipId, dumbfire);
     ulong missileId = mis.MissileId;
     Check(
-        mis.WeaponId == 24 && mis.TargetShipId == target.ShipId,
-        "dumbfire launch carries weapon-id 24, locked onto the off-boresight target",
+        mis.WeaponId == 24 && mis.TargetShipId == target.ShipId && mis.Lead == 0f,
+        "a Dumbfire goes for its pilot's target and won't lead it",
         $"dumbfire launch wrong (weapon {mis.WeaponId}, target {mis.TargetShipId})"
     );
 
@@ -1445,12 +1387,41 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
         $"dumbfire round tracks the off-boresight target to impact (gone-reason 1), got {impactReason}",
         $"dumbfire round never impacted the off-boresight target (impactSeen={impactSeen}, reason={impactReason})"
     );
-    float directDamage = dumbfire.Damage * dumbfire.DirectHitMult;
+    float directDamage = dumbfire.Damage;
     Check(
         target.Health == healthBeforeImpact - directDamage,
-        $"target took exactly Damage * DirectHitMult = {directDamage}",
+        $"target took exactly Damage = {directDamage}",
         $"target health wrong after dumbfire impact: {healthBeforeImpact} -> {target.Health}, expected {healthBeforeImpact - directDamage}"
     );
+}
+
+// ---- 17b. The fastest missile can't skip a ship ------------------------------------------------------
+// At the end of its flight a Dumbfire covers 20 u a tick, more than a Fighter is long.
+{
+    int through = 0;
+    float step = 0f;
+    for (int i = 0; i < 20; i++)
+    {
+        var (sim, attacker, target, dumbfire) = SetupDumbfireDuel(seed: 171, targetPos: new Vec3(0f, 0f, 900f));
+        dumbfire.SpreadRad = 0f;
+        attacker.HeldInput = new ShipInputState { Firing2 = true };
+        sim.Step();
+        attacker.HeldInput = new ShipInputState();
+        var mis = sim.Missiles[0];
+        mis.Vel = new Vec3(0f, 0f, 610f);
+        step = 610f * FlightModel.Dt;
+        mis.CoastLeft = 10f;
+        mis.Pos = new Vec3(0f, 0f, 800f + i);
+        bool hit = false;
+        for (int t = 0; t < 20 && !hit; t++)
+        {
+            sim.Step();
+            hit = sim.Events.MissileGone.Any(g => g.reason == 1);
+        }
+        if (!hit)
+            through++;
+    }
+    Check(through == 0, $"a missile covering {step:0} u a tick never skips a Fighter", $"{through} of 20 flew through");
 }
 
 // ---- 18. Dumbfire is non-siege: never locks a base, and an unlocked launch leaves BaseHealth alone --
@@ -1472,7 +1443,7 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
     ulong lockId = GameContent.BaseLockId(sim.World.Bases[baseIdx].Id);
 
     bool everLocked = false;
-    for (uint i = 0; i < dumbfire.LockTicks * 2; i++)
+    for (uint i = 0; i < 60; i++)
     {
         ship.HeldInput = new ShipInputState { LockTargetId = lockId };
         sim.Step();
@@ -1480,9 +1451,9 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
             everLocked = true;
     }
     Check(
-        !everLocked && !ship.Locked && ship.LockProgress == 0,
+        !everLocked && !ship.Locked && ship.Lock == 0f,
         "a dumbfire rack (non-siege weapon) never locks a base lock id",
-        $"dumbfire unexpectedly progressed/latched a base lock (everLocked={everLocked}, locked={ship.Locked}, progress={ship.LockProgress})"
+        $"dumbfire unexpectedly progressed/latched a base lock (everLocked={everLocked}, locked={ship.Locked}, lock={ship.Lock})"
     );
 
     float baseHealthBefore = sim.World.BaseHealth[baseIdx];
@@ -1537,7 +1508,7 @@ void DockAtOwnBase(Simulation sim, Simulation.ShipSim ship)
         $"{salvo.Count} missiles, {attacker.MissileAmmo} left of 7"
     );
     Check(
-        yaw.Zip(yaw.Skip(1)).All(p => p.Second > p.First + 0.05f)
+        yaw.Zip(yaw.Skip(1)).All(p => p.Second > p.First)
             && yaw[0] < -0.25f
             && yaw[^1] > 0.25f
             && yaw.All(y => MathF.Abs(y) <= 0.5f),
@@ -1674,9 +1645,9 @@ foreach (bool friendly in new[] { false, true })
     int Hits(uint id) => (int)MathF.Ceiling(stock.First(w => w.WeaponId == id).HitPoints / gat);
     Check(
         stock.Where(w => w.Kind == WeaponKind.Missile).All(w => w is { HitPoints: > 0f, HitRadius: > 0f })
-            && Hits(3) == 1
-            && Hits(5) == 4,
-        "every stock missile can be shot down: a Seeker with one Gat 1 hit, an Anti-Base with four",
+            && Hits(3) == 2
+            && Hits(5) == 7,
+        "every stock missile can be shot down: a Seeker with two Gat 1 hits, an Anti-Base with seven",
         $"a Seeker takes {Hits(3)} hits, an Anti-Base {Hits(5)}"
     );
 }

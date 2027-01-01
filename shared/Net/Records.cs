@@ -165,7 +165,7 @@ public partial struct ShipRecord
     }
 }
 
-// One in-flight guided missile (35 bytes).
+// One in-flight guided missile (41 bytes).
 [WireRecord]
 public partial struct MissileRecord
 {
@@ -179,6 +179,9 @@ public partial struct MissileRecord
 
     [Wire(WireEnc.Half)]
     public Vec3 Vel;
+
+    [Wire(WireEnc.Half)]
+    public Vec3 Nose; // where it points and its engine pushes: not where it is going while it turns or drifts
 
     public ulong TargetShipId; // the ship it is homing on (0 = coasting)
 }

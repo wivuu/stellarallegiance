@@ -144,7 +144,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-1
     model-name: autocan
     required-capabilities: [base]
@@ -159,7 +159,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-2
     model-name: autocan
     required-capabilities: [base]
@@ -175,7 +175,7 @@ weapons:
     ammo-per-shot: 2      # IGC 1 × 5 ÷ (30 × 0.083) = 2.01, rounded
     dispersion: 0.010
     fire-interval-ticks: 5
-    projectile-life-ticks: 30
+    projectile-life-ticks: 45
     projectile-id: autocan-bolt-3
     model-name: autocan
     required-capabilities: [base]
@@ -192,7 +192,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 15 ÷ (30 × 0.25) — 120 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 15
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-1
@@ -208,7 +208,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 62.2 # IGC 30 × 14 ÷ (30 × 0.225) — 133 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 14
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-2
@@ -225,7 +225,7 @@ weapons:
     signature: 0.05
     mount-family: nanite
     energy-per-shot: 60   # IGC 30 × 12 ÷ (30 × 0.20) — 150 energy/s
-    dispersion: 0.005
+    dispersion: 0.01
     fire-interval-ticks: 12
     projectile-life-ticks: 30
     projectile-id: nanite-bolt-3

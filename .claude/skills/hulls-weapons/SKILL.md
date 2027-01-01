@@ -40,13 +40,13 @@ table blindly after edits):
 | 3/18/19 | MRM Seeker 1/2/3 | launchers | 4 |
 | 4/20/21 | SRM Quickfire 1/2/3 (ids `mrm-quickfire-*`) | launchers | 2 |
 | 5/22/23 | SRM Anti-Base 1/2/3 (**`can-damage-base`**) | launchers | 4 |
-| 24/25/26 | SRM Dumbfire 1/2/3 (quick-lock, low-turn) | launchers | 4 |
+| 24/25/26 | SRM Dumbfire 1/2/3 (needs no lock, never leads) | launchers | 4 |
 | 6/27/28 · 7/29/30 · 8/31/32 | counter / prox-mine / ews-probe dispenser tiers 1/2/3 (NOT hull-mounted — dispensed from cargo, on hulls that accept `counter` / `prox-mine` / `probe`) | launchers | 0 |
 | 35/36/37 · 38 | EW Disruptor 1/2/3 · EW Galvonic Blaster | weapons | see file |
 | 39/40/41 | PW Mini-AC 1/2/3 — the Gunship's fixed gun | weapons | 1 |
 | 42/43 · 44 · 49/50 | XRM Anti-Base 1/2 · SRM Seismic (all **`can-damage-base`**) · LRM 2-Side / 1-Side Resonator | launchers | see file |
 | 66/67 · 68/69/70 | EW Sniper 1/2 · EW Utl Cannon 1/2/3 — the stealth hulls' energy guns (`stealth-gun`; shots ignore the ship's speed) | weapons | 2 |
-| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (locks in any direction at once) — stealth hulls, bombers, Gunship | launchers | 4 |
+| 71/72/73 · 74/75 | LRM Hunter 1/2/3 · LRM Killer 1/2 (needs no lock, in any direction) — stealth hulls, bombers, Gunship | launchers | 4 |
 | 76/77 | EMP Mine dispensers 1/2 (cargo-id 15; only hulls that accept `emp-mine`: scouts and stealth fighters) | launchers | 0 |
 | 78 · 79 · 106 | Tower AC · Tower SC · Caltrop Mine — what the layer drones set down (`drones.yaml`; no cargo-id, so no pilot loads them) | launchers | 0 |
 | 80/81/82 · 83 | PW SkyCap 1/2/3 · PW LongTom — the capital ships' exploding guns | weapons | 1 · 2 |
@@ -124,6 +124,19 @@ Asteroids are a target too: all share `rock-defense-type` (world.yaml `combat:`)
 number for `asteroid` breaks them. A new row that should leave rocks alone needs `asteroid: 0`, since a number left
 out is 1. GLOSSARY "Breakable Rocks".
 
+## Scale
+
+Weapons match Allegiance (`ac_20.igc`): everything that is damage to ships is IGC ×12/35 (0.343), the scale of our armor and
+shields: gun and missile `power`, `blast-power`, the hit points of missiles and probes, and what ER Nanites mend. Our guns fire half as often, so
+a shot carries twice as much. Speeds, lifespans, ranges, turn rates, lock numbers and load times are IGC's own. Stations and
+asteroids are on other scales, which the `station`, `station-shield` and `asteroid` columns of `damage.yaml` make up for. Mines
+have a scale of their own (×0.15). The Rail Gun is ours.
+
+A missile's guidance: `initial-speed`, `ready-time` (s it coasts), `acceleration` (required: the engine is what steers it),
+`turn-rate` (deg/s, of its nose), `lifespan`. One that locks has `max-lock` (0..1, how much of the target's speed a full lock leads),
+`lock-time` (× the target's `ecm`, hulls.yaml) and `lock-angle`; one without the three needs no lock. The range
+isn't authored: it is how far the missile flies.
+
 ## Special ordnance
 
 What a weapon can do beyond a plain hit, and the keys that turn it on (suites `tests/OrdnanceTest`, `MissileTest`,
@@ -134,7 +147,7 @@ What a weapon can do beyond a plain hit, and the keys that turn it on (suites `t
 | Gun shot that explodes (SkyCap, LongTom, SkyRip) | `blast-power` + `blast-radius`, both or neither; not on a beam or healing gun | projectiles |
 | Shot that ignores its ship's speed (SkyRip, the stealth guns) | `ignore-ship-velocity: true` | projectiles |
 | Salvo (Killer Swarm 5, Torpedo 2) | `launch-count` on the rack, up to its `amount`; `dispersion` (radians) on the missile | launchers, expendables |
-| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles) | expendables |
+| Missile that can be shot down | `hit-points`, `hit-radius`, `defense-type: probe` (Allegiance: from 1 for the Quickfire to 40 for siege missiles; ×12/35 here) | expendables |
 | Minefield that wears out | `endurance`: all the damage it has in it, at the same x0.15 as `power`; 0 = never | expendables |
 | Gate bomb (Aleph Resonator) | `abilities: [warp-bomb-dual]` (both mouths blow up) or `[warp-bomb-single]` (only the far one) + `fuse-delay` (s), both or neither; GLOSSARY "Aleph Resonator" | expendables |
 | Probe that takes in pods (Rescue Probe) | `abilities: [rescue]` | expendables |

@@ -802,7 +802,7 @@ public partial class ShipLoadout
     {
         List<string> traits = [];
         if (w.Kind == WeaponKind.Missile)
-            traits.Add("Follows its target once it is locked.");
+            traits.Add(w.MaxLock > 0f ? "Aims ahead of its target once it is locked." : "Needs no lock.");
         if (w.Kind == WeaponKind.Beam)
             traits.Add("Hits at once, however fast the target moves.");
         if (w.IsHealing)
@@ -824,10 +824,10 @@ public partial class ShipLoadout
         yield return (w.IsHealing ? "Repairs" : "Damage", $"{damage:0.#}");
         if (w.Kind == WeaponKind.Missile)
         {
-            yield return ("Locks in", $"{Seconds(w.LockTicks):0.#} s");
-            yield return ("Lock range", $"{w.LockRange:0} u");
-            if (w.MissileMaxSpeed > 0f)
-                yield return ("Speed", $"{w.MissileMaxSpeed:0} u/s");
+            if (w.MaxLock > 0f)
+                yield return ("Locks in", $"{w.LockTime:0.##} s");
+            yield return ("Range", $"{w.LockRange:0} u");
+            yield return ("Top speed", $"{w.ProjectileSpeed + w.MissileAccel * Seconds(w.ProjectileLifeTicks):0} u/s");
             yield return ("In the rack", $"{w.MagazineSize}");
         }
         else

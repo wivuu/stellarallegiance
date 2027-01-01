@@ -45,7 +45,7 @@ public record Hull : Buildable
     /// </summary>
     public double MaxFuel { get; set; }
 
-    /// <summary>Legacy Core electronic-countermeasures stat (not currently used by the runtime).</summary>
+    /// <summary>What the time a missile needs to lock onto this hull is multiplied by. 0/omitted = 1. Projected onto <c>ShipClassDef.Ecm</c>.</summary>
     public double Ecm { get; set; }
 
     /// <summary>Legacy Core hull length stat; model-length below sizes the runtime GLB instead.</summary>

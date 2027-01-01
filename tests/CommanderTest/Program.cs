@@ -63,7 +63,7 @@ string worldPath = Path.Combine(AppContext.BaseDirectory, "content", "core", "wo
 
 // world.yaml ai tuning this test leans on (see InitPigTuning): radar-range 1200, fire-range 360,
 // patrol-arrive 120 (the goto arrival shell), brain-hz 5 (a decision every 4 ticks).
-const float FireRange = 360f;
+const float FireRange = 600f;
 const float RadarRange = 1200f;
 const float ArriveSlack = 200f; // patrol-arrive + wobble
 

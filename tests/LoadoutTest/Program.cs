@@ -850,9 +850,9 @@ Simulation.ShipSim Spawn(
         sim.Step();
     }
     Check(
-        ship.MissileAmmo == 0 && !ship.Locked && ship.LockProgress == 0 && sim.Missiles.Count == 0,
+        ship.MissileAmmo == 0 && !ship.Locked && ship.Lock == 0f && sim.Missiles.Count == 0,
         "all-gun fighter: zero missile ammo, lock never engages, nothing launches",
-        $"missile state leaked (ammo {ship.MissileAmmo}, locked {ship.Locked}, progress {ship.LockProgress}, missiles {sim.Missiles.Count})"
+        $"missile state leaked (ammo {ship.MissileAmmo}, locked {ship.Locked}, lock {ship.Lock}, missiles {sim.Missiles.Count})"
     );
 
     // MsgShipLoadout table: exactly the override ship rides it (authored ships are omitted).

@@ -77,6 +77,7 @@
 #   Counters are one pack, mines and probes the same number of charges, ammo and fuel the same number of packs. Ours on
 #   purpose: the Devastator's Rail Gun (IGC: SkyRip). What IGC adds only after research (Mine Pack, Pulse Probe, Retro
 #   Booster, XRM Anti-Base) is picked in the hangar.
+#   Lock: ecm (IGC; omitted = 1) is what the time a missile needs to lock onto this hull is multiplied by.
 #   Signature (optional): radar-signature scales every viewer's fog detection range against this
 #   hull; signature is an ADDITIVE per-hull bias on top of it (radar-signature units, default 0). Each
 #   part adds its own on top (weapons.yaml, equipment.yaml).
@@ -336,6 +337,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 274
     defense-type: medium
+    ecm: 0.8
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 1500            # IGC
     energy-recharge-rate: 90    # IGC, per second
@@ -407,6 +409,7 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
+    ecm: 0.6
     # No afterburner slot (IGC pmEquipment afterburner 0) and so no tank (IGC maxFuel 5 is dead data).
     max-energy: 2500            # IGC
     energy-recharge-rate: 100   # IGC, per second
@@ -518,6 +521,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 500
     defense-type: utility
+    ecm: 0.8
     # Unarmed like the miner: no energy pool, magazine or tank. A medium shield over the hull.
     allowed-parts:
       shield: [med-shield-1]
@@ -690,6 +694,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 411
     defense-type: medium
+    ecm: 0.8
     max-energy: 1500
     energy-recharge-rate: 90
     max-ammo: 1440
@@ -741,6 +746,7 @@ hulls:
     ab-fuel-recharge: 0
     armor-hit-points: 154
     defense-type: light
+    ecm: 0.9
     max-energy: 1500
     energy-recharge-rate: 90
     max-ammo: 1020
@@ -940,6 +946,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 334
     defense-type: medium
+    ecm: 0.8
     max-ammo: 1440
     allowed-parts:
       shield: [med-shield-1]
@@ -1050,6 +1057,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 588
     defense-type: utility
+    ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
@@ -1081,6 +1089,7 @@ hulls:
     drift-pitch-deg: 8
     armor-hit-points: 735
     defense-type: utility
+    ecm: 0.8
     allowed-parts:
       shield: [med-shield-1]
     preferred-parts: [med-shield-1]
@@ -1116,6 +1125,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 51
     defense-type: light
+    ecm: 1.25
     max-energy: 2600
     energy-recharge-rate: 75
     max-ammo: 200
@@ -1166,6 +1176,7 @@ hulls:
     drift-pitch-deg: 5
     armor-hit-points: 69
     defense-type: light
+    ecm: 1.25
     max-energy: 2800
     energy-recharge-rate: 80
     max-ammo: 200
@@ -1216,6 +1227,7 @@ hulls:
     drift-pitch-deg: 6
     armor-hit-points: 51
     defense-type: light
+    ecm: 1.25
     max-energy: 3000
     energy-recharge-rate: 80
     allowed-parts:
@@ -1326,6 +1338,7 @@ hulls:
     drift-pitch-deg: 9
     armor-hit-points: 857    # IGC 2500 × 0.342857
     defense-type: heavy
+    ecm: 0.8
     max-energy: 3000
     energy-recharge-rate: 100
     max-ammo: 1800
@@ -1377,6 +1390,7 @@ hulls:
     drift-pitch-deg: 9
     armor-hit-points: 686    # IGC 2000 × 0.342857
     defense-type: heavy
+    ecm: 0.6
     max-energy: 4000
     energy-recharge-rate: 100
     max-ammo: 1600
@@ -1426,6 +1440,7 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 1200    # IGC 3500 × 0.342857
     defense-type: super-heavy
+    ecm: 0.4
     max-energy: 3000
     energy-recharge-rate: 100
     max-ammo: 2688
@@ -1482,6 +1497,7 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 686
     defense-type: utility
+    ecm: 0.6
     max-energy: 2000            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
     vision-cone-length: 2000
@@ -1519,6 +1535,7 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 1200
     defense-type: utility
+    ecm: 0.6
     max-energy: 2400            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
     vision-cone-length: 2500
@@ -1558,6 +1575,7 @@ hulls:
     drift-pitch-deg: 10
     armor-hit-points: 686
     defense-type: heavy
+    ecm: 0.6
     max-energy: 3000            # what ships that ripcord here are paid from
     energy-recharge-rate: 80
     max-ammo: 1050

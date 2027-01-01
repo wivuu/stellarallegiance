@@ -462,8 +462,8 @@ public sealed partial class Simulation
         public byte MissileAmmo; // rounds left in the rack (init = mount MagazineSize at spawn)
         public uint LastMissileTick; // last tick a missile launched (fire-cadence gate)
         public ulong LockTargetId; // the ship this ship is trying to lock (from input)
-        public uint LockProgress; // consecutive ticks the target held a valid lock (vs LockTicks)
-        public bool Locked; // LockProgress reached LockTicks — a missile may launch
+        public float Lock; // how far the lock has got, 0..1: how well a missile fired now would lead its target
+        public bool Locked => Lock >= 1f;
         public byte LockState; // wire byte: bit7 = Locked, bits0-6 = progress 0..100 (computed in UpdateLock)
 
         // ---- Chaff / mine dispenser state (0 on hulls carrying no matching cargo) ----
@@ -536,7 +536,7 @@ public sealed partial class Simulation
     public const int InputRingSize = 96;
 
     // An in-flight guided missile. A separate entity from ShipSim (own list, no flight-model
-    // integration): turn-rate-limited pure pursuit in StepMissiles, direct-Power damage on impact.
+    // integration): flown by MissileGuidance in StepMissiles, direct-Power damage on impact.
     // Ids come from the shared _nextShipId counter (unique across ships + missiles).
     public sealed class MissileSim
     {
@@ -552,14 +552,17 @@ public sealed partial class Simulation
         public uint SectorId;
         public Vec3 Pos;
         public Vec3 Vel;
-        public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → coast)
+        public Vec3 Nose; // where it points and its engine pushes; Vel is where it is going
+        public float Lead; // the lock it was fired with, 0..1 (MissileGuidance.Fly)
+        public float TImpact; // seconds to its target, by the last step's reckoning
+        public float CoastLeft; // seconds before it steers and its engine lights
+        public ulong TargetShipId; // the ship the seeker homes on (0 / invalid → flies on straight)
         public uint ExpireAtTick; // launch tick + ProjectileLifeTicks
 
         public float Health; // damage it still takes before it blows up (WeaponDef.HitPoints; 0 = can't be shot)
         public bool Gone; // blew up earlier this step; StepMissiles takes it off the list at its end
 
-        // Chaff substitution latch (D5): once a chaff puff wins the decoy roll, the seeker breaks its
-        // ship lock (TargetShipId=0) and homes on this puff instead. 0 = not decoyed. Track A fills.
+        // The puff that drew it off the ship it was after (TargetShipId is then 0). 0 = not decoyed.
         public ulong DecoyChaffId;
     }
 

@@ -295,11 +295,6 @@ Simulation siegeSim;
 
     var torpedo = sim.Content.Weapons.First(x => x.WeaponId == 5);
     ulong lockId = GameContent.BaseLockId(site.Id);
-    for (uint i = 0; i < torpedo.LockTicks; i++)
-    {
-        bomber.HeldInput = new ShipInputState { LockTargetId = lockId };
-        sim.Step();
-    }
     sim.World.BaseHealth[baseIdx] = 1f; // one torpedo finishes it
     bool endedOnTheKillingTick = false;
     for (uint i = 0; i < 200 && sim.World.BaseHealth[baseIdx] > 0f; i++)

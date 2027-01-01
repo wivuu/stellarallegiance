@@ -17,12 +17,18 @@
 # the afterburner) stays dead mid-boost; the ammo pack's, how long the guns stay dry.
 #
 # Missiles that a launcher fires (launchers.yaml, weapon-id racks) also carry a guidance/lock stat
-# block projected onto the missile-kind WeaponDef: acceleration/turn-rate (deg/s)/initial-speed/
-# max-speed drive flight; lock-time (s)/lock-angle (rad cone half-angle)/max-lock (u range) drive the
-# server lock timer; power/width are damage + proximity-fuse radius; lifespan (s) is flight time.
-# Warhead: a direct (fuse-triggering) hit deals power * direct-hit-multiplier; every OTHER enemy ship
-# within blast-radius (u) of the detonation takes blast-power splash — full inside the fuse radius
-# (width), inverse-square falloff beyond it, nothing past blast-radius. The
+# block projected onto the missile-kind WeaponDef. They fly as in Allegiance (server/Sim/MissileGuidance.cs): a missile leaves
+# at its ship's velocity plus initial-speed, coasts for ready-time (s), then turns its nose toward the target by at most
+# turn-rate (deg/s) and pushes that way with acceleration for the rest of its lifespan (s). It has no top speed, and has to
+# burn off the sideways speed its ship gave it.
+# It goes for its pilot's target with or without a lock. The lock decides how well it leads one that moves: with a
+# full one it aims where the target will be, with none where it is now. max-lock is how much of the target's speed a full lock
+# leads (IGC: 1 on all that lock), lock-time (s) how long it takes dead ahead (x the target's ecm, hulls.yaml) and
+# lock-angle (rad) the half-angle of the cone it builds in. A missile without the three needs no lock, can be fired in any
+# direction and never leads. The lock range is not authored: it is how far the missile flies, as in Allegiance
+# (initial-speed x lifespan + 1/2 acceleration x lifespan^2).
+# power is the damage to what it hits and width its size. blast-power/blast-radius (u) would be a splash on top; only the
+# gate bombs have one, as in Allegiance. The
 # smoke trail is YAML-tweakable: model-name (assets/missiles/<name>.glb), trail-lifetime/trail-scale
 # (client EngineGlow plume) and trail-color (RRGGBB[AA] hex). CoreValidator refuses to boot a launcher
 # whose missile leaves any of these unauthored. can-damage-base (omit-when-default false) flags a
@@ -30,143 +36,124 @@
 # damage-type (missiles and mines) names the row in damage.yaml that scales the damage by what it hits; the
 # defense-type of a probe or missile says what kind of target it is itself.
 #
-# hit-points/hit-radius let a missile be shot down: it blows up where it is, splash included. Enemy missiles that
-# run into each other blow up too. dispersion (radians, omitted here) is how far a rack that fires several rounds
-# at once (launchers.yaml launch-count) fans them out; no stock rack does.
+# hit-points/hit-radius let a missile be shot down. Enemy missiles that
+# run into each other blow up too. dispersion (radians) is how far off the nose missiles leave: a rack that fires several rounds
+# at once (launchers.yaml launch-count) fans them out over it, one alone leaves at random within three quarters of it.
 #
 # Iron Coalition ordnance import (ac_20.igc) — full replacement of the placeholder
 # AI-invented expendables (seeker-missile/dart-missile/anti-base-torpedo/proximity-mine/
 # sensor-decoy/recon-probe). The IGC Iron Coalition extraction (.claude/skills/igc-format
 # igc_parser.py --iron-slice, D8 offsets) is the source of truth for what should be available; every
-# stat below is translated through OUR-MAGNITUDE anchors × IGC RATIOS (keep-our-magnitudes, not
-# IGC-literal):
-#   - Missiles anchor `seeker-missile` -> `mrm-seeker-1` (power x0.75, lock-time x0.75, accel x2/3,
-#     lifespan x4/3, turn-rate ~x83.3 deg per IGC rad/s).
+# stat below comes from there:
+#   - Missiles carry the raw IGC numbers, except power and hit-points: x12/35 (0.343), the scale of our ships' armor
+#     and shields, so they take as many hits as in Allegiance. Stations are on another scale; damage.yaml allows for it. width,
+#     hit-radius, model-size and the trail are ours, and so is mass.
+#   - The hit-points of probes are on the same scale.
 #   - Mines anchor `proximity-mine` -> `prox-mine-1` (power and endurance x0.15, cloud-radius
 #     x0.8, IGC lifespans).
-#   - Chaff anchors `sensor-decoy` -> `counter-1` (chaff-strength x2/3).
+#   - Chaff: the raw IGC strength, which is weighed against a missile's chaff-resistance.
 #   - Probes anchor `recon-probe` -> `ews-probe-1` (sight-radius x9.6).
-# Judgment calls (not straight anchor math): SRM Quickfire turn-rate capped at 120 deg/s (the
-# raw IGC 6 rad/s would out-turn every ship in the game); its load-time stays at 0.75 s (the IGC
-# 0.33 s would be a DPS hose). SRM Anti-Base keeps our
-# LOCK-BASED siege identity (lock-time 3.0s / lock-angle 0.35 / max-lock 1500 / chaff-resistance 2.5)
-# rather than the IGC instant-lock (lockTime 0 in the record) — siege orders/PIG siege/MissileTest are
-# all lock-based; its power IS authored IGC-faithful (300/375/375 — a garrison falls in ~7 tier-1 hits
-# vs 11 pre-import). SRM Dumbfire (`srm-dumbfire-*`) is a normal GUIDED missile with a quick lock
-# (0.5/0.4/0.3s) and a low turn-rate (67 deg/s, IGC 0.80 rad/s) — NOT an unguided path; the IGC
-# lockTime 0 means "instant lock", not "no lock". IGC blast/width fields are 0 on every missile
-# record — we keep our own per-role fuse-width/blast-power/blast-radius values.
 missiles:
-  # MRM Seeker 1/2/3 (weapon-ids 3/18/19 rack): slow, hard-hitting, patient tracker. The anchor
-  # missile for the whole expendable translation (seeker-missile -> mrm-seeker-1).
+  # MRM Seeker 1/2/3 (weapon-ids 3/18/19 rack): the all-round tracker. Worth locking: it leads well.
   - id: mrm-seeker-1
     name: MRM Seeker 1
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 2.0      # seconds to load the next round out of the hold
-    lifespan: 8
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 80       # deg/s guidance limit
-    lock-time: 0.75     # seconds in-cone to lock
-    lock-angle: 0.5     # lock cone half-angle, radians
-    max-lock: 1200      # lock range, u
-    chaff-resistance: 1.0  # baseline: shrugs off a lone chaff puff about half the time
-    power: 45
+    load-time: 2
+    lifespan: 6
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 55
+    lock-time: 1
+    lock-angle: 0.1745
+    max-lock: 1
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 20.571
     damage-type: warhead
-    hit-points: 10      # damage it takes before it blows up in flight (IGC)
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2       # u, the sphere shots hit it by
     width: 1            # proximity-fuse margin
-    direct-hit-multiplier: 1.5
-    blast-power: 30     # splash at the detonation point
-    blast-radius: 25    # splash cutoff, u
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"  # warm booster plume
   - id: mrm-seeker-2
     name: MRM Seeker 2
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 2.0
-    lifespan: 8.7
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 95
-    lock-time: 0.75
-    lock-angle: 0.5
-    max-lock: 1200
+    load-time: 2
+    lifespan: 6.5
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 65
+    lock-time: 1
+    lock-angle: 0.1745
+    max-lock: 1
     chaff-resistance: 1.25
-    power: 52.5
+    dispersion: 0.05
+    power: 24
     damage-type: warhead
-    hit-points: 10
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 35
-    blast-radius: 25
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
   - id: mrm-seeker-3
     name: MRM Seeker 3
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 2.0
-    lifespan: 9
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 109
-    lock-time: 0.75
-    lock-angle: 0.75
-    max-lock: 1200
+    load-time: 2
+    lifespan: 7
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 75
+    lock-time: 1
+    lock-angle: 0.2618
+    max-lock: 1
     chaff-resistance: 1.5
-    power: 60
+    dispersion: 0.05
+    power: 27.429
     damage-type: warhead
-    hit-points: 10
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 40
-    blast-radius: 25
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
 
-  # SRM Quickfire 1/2/3 (weapon-ids 4/20/21 rack): fast, weak, barely tracks — a harasser (the
-  # dart-missile analog). Any hit shoots one down. Turn-rate is capped WELL below the raw IGC 6 rad/s (would
-  # out-turn every ship), and load-time is ours (raw IGC is a DPS hose). The ids keep its old name, MRM Quickfire.
+  # SRM Quickfire 1/2/3 (weapon-ids 4/20/21 rack): three a second, weak, a narrow cone that locks at once, and nothing
+  # turns tighter. Any hit shoots one down. The ids keep its old name, MRM Quickfire.
   - id: mrm-quickfire-1
     name: SRM Quickfire 1
     description: Fast fire-and-forget harasser missile. Barely tracks.
     mass: 3
-    load-time: 0.75     # fast reload — the line's identity is volume of fire
-    lifespan: 5
-    initial-speed: 180
-    acceleration: 60
-    max-speed: 320
-    turn-rate: 120      # deg/s — capped (see header)
-    lock-time: 0.15
-    lock-angle: 0.25
-    max-lock: 1000
+    load-time: 0.33
+    lifespan: 4
+    initial-speed: 1
+    ready-time: 0.25
+    acceleration: 90
+    turn-rate: 343.77
+    lock-time: 0.2
+    lock-angle: 0.0873
+    max-lock: 1
     chaff-resistance: 0.9  # a cheap harasser is easily decoyed
-    power: 22.5
+    dispersion: 0.25
+    power: 10.286
     damage-type: quickfire
-    hit-points: 1
+    hit-points: 0.343
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.25
-    blast-power: 13     # thin splash — a harasser, not a bomber
-    blast-radius: 12
     model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
@@ -175,25 +162,23 @@ missiles:
     name: SRM Quickfire 2
     description: Fast fire-and-forget harasser missile. Barely tracks.
     mass: 3
-    load-time: 0.75
-    lifespan: 5
-    initial-speed: 180
-    acceleration: 65
-    max-speed: 320
-    turn-rate: 120
-    lock-time: 0.13
-    lock-angle: 0.25
-    max-lock: 1000
+    load-time: 0.33
+    lifespan: 4
+    initial-speed: 1
+    ready-time: 0.25
+    acceleration: 98
+    turn-rate: 343.77
+    lock-time: 0.175
+    lock-angle: 0.0873
+    max-lock: 1
     chaff-resistance: 1.15
-    power: 26
+    dispersion: 0.25
+    power: 12
     damage-type: quickfire
-    hit-points: 1
+    hit-points: 0.343
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.25
-    blast-power: 15
-    blast-radius: 12
     model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
@@ -202,141 +187,117 @@ missiles:
     name: SRM Quickfire 3
     description: Fast fire-and-forget harasser missile. Barely tracks.
     mass: 3
-    load-time: 0.75
-    lifespan: 5
-    initial-speed: 180
-    acceleration: 71
-    max-speed: 320
-    turn-rate: 120
-    lock-time: 0.11
-    lock-angle: 0.37
-    max-lock: 1000
+    load-time: 0.33
+    lifespan: 4
+    initial-speed: 1
+    ready-time: 0.25
+    acceleration: 106
+    turn-rate: 343.77
+    lock-time: 0.15
+    lock-angle: 0.1309
+    max-lock: 1
     chaff-resistance: 1.4
-    power: 30
+    dispersion: 0.25
+    power: 13.714
     damage-type: quickfire
-    hit-points: 1
+    hit-points: 0.343
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.25
-    blast-power: 17
-    blast-radius: 12
     model-name: mrm-quickfire
     trail-lifetime: 0.4
     trail-scale: 0.3
     trail-color: "aaccffcc"
 
-  # SRM Dumbfire 1/2/3 (weapon-ids 24/25/26 rack, new line): a normal GUIDED missile with a QUICK
-  # lock and a LOW turn-rate — in Allegiance a "dumbfire" gets a near-instant lock but barely steers,
-  # it is not an unguided weapon. Short max-lock (close-range brawler ordnance).
+  # SRM Dumbfire 1/2/3 (weapon-ids 24/25/26 rack): a big warhead that needs no lock. It goes for its target but never leads,
+  # so it is for close range and for targets that fly straight at you.
   - id: srm-dumbfire-1
     name: SRM Dumbfire 1
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.75      # quick-lock brawling rounds cycle faster than the MRM Seeker
-    lifespan: 4
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67       # deg/s — low steer (IGC 0.80 rad/s)
-    lock-time: 0.5      # quick lock
-    lock-angle: 0.5
-    max-lock: 800       # short-range
-    chaff-resistance: 1.0
-    power: 75
+    load-time: 2
+    lifespan: 3
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 34.286
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 50
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
   - id: srm-dumbfire-2
     name: SRM Dumbfire 2
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.75
-    lifespan: 4.4
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67
-    lock-time: 0.4
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
-    power: 86
+    load-time: 2
+    lifespan: 3.3
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 39.429
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 58
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
   - id: srm-dumbfire-3
     name: SRM Dumbfire 3
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.75
-    lifespan: 4.8
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67
-    lock-time: 0.3
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
-    power: 94
+    load-time: 2
+    lifespan: 3.6
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 42.857
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 63
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
 
-  # SRM Anti-Base 1/2/3 (weapon-ids 5/22/23 rack): heavy siege ordnance, barely steers, hits stations
-  # hard — so a hull carrying it can end a match. Keeps our
-  # lock-based siege identity (see header); power is IGC-faithful (300/375/375).
+  # SRM Anti-Base 1/2/3 (weapon-ids 5/22/23 rack): heavy siege ordnance that hits stations
+  # hard, so a hull carrying it can end a match. It needs no lock and barely steers: point the ship at the station.
   - id: srm-anti-base-1
     name: SRM Anti-Base 1
-    description: Heavy siege ordnance. Locks onto enemy stations.
+    description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
     mass: 6
-    load-time: 3.9      # IGC 4.5 × 0.875; heavy siege torpedo — slowest thing to wrestle out of the hold
-    lifespan: 12
-    initial-speed: 60
-    acceleration: 40
-    max-speed: 140
-    turn-rate: 15        # deg/s — barely steers; meant for a static target
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 1500
-    chaff-resistance: 2.5  # heavy siege guidance barely notices chaff
-    power: 300
+    load-time: 4.5
+    lifespan: 5
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 137.143
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 2
     width: 1             # minimal fuse margin — vs the base it's ignored anyway (exact hull contact)
-    direct-hit-multiplier: 1.0
-    blast-power: 60      # splashes defenders near the impact, never the base
-    blast-radius: 30
     can-damage-base: true
     model-name: srm-anti-base
     trail-lifetime: 1.0
@@ -344,27 +305,22 @@ missiles:
     trail-color: "ff9060ff"
   - id: srm-anti-base-2
     name: SRM Anti-Base 2
-    description: Heavy siege ordnance. Locks onto enemy stations.
+    description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
     mass: 6
-    load-time: 3.9
-    lifespan: 12
-    initial-speed: 60
-    acceleration: 40
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 1500
-    chaff-resistance: 2.5
-    power: 375
+    load-time: 4.5
+    lifespan: 5
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 171.429
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 75
-    blast-radius: 30
     can-damage-base: true
     model-name: srm-anti-base
     trail-lifetime: 1.0
@@ -372,27 +328,22 @@ missiles:
     trail-color: "ff9060ff"
   - id: srm-anti-base-3
     name: SRM Anti-Base 3
-    description: Heavy siege ordnance. Locks onto enemy stations.
+    description: Heavy siege ordnance. Needs no lock. Point the ship at an enemy station.
     mass: 6
-    load-time: 3.5      # IGC 4.0 × 0.875
-    lifespan: 12
-    initial-speed: 60
-    acceleration: 40
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 1500
-    chaff-resistance: 2.5
-    power: 375
+    load-time: 4
+    lifespan: 5
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 171.429
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 75
-    blast-radius: 30
     can-damage-base: true
     model-name: srm-anti-base
     trail-lifetime: 1.0
@@ -403,27 +354,22 @@ missiles:
   # from twice its range. Slow off the rail and quick at the end, so it is best launched from far away.
   - id: xrm-anti-base-1
     name: XRM Anti-Base 1
-    description: Long-range siege ordnance. Locks onto enemy stations.
+    description: Long-range siege ordnance. Needs no lock. Point the ship at an enemy station.
     mass: 6
-    load-time: 5.25
-    lifespan: 14
-    initial-speed: 40
-    acceleration: 28
-    max-speed: 300
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 2800
-    chaff-resistance: 4.0
-    power: 90
+    load-time: 6
+    lifespan: 12.5
+    initial-speed: 5
+    ready-time: 0.25
+    acceleration: 42
+    turn-rate: 10
+    chaff-resistance: 4
+    dispersion: 0.1
+    power: 41.143
     damage-type: anti-base
-    hit-points: 30
+    hit-points: 10.286
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 18
-    blast-radius: 20
     can-damage-base: true
     model-name: xrm-cruise
     model-size: 2.6
@@ -432,58 +378,48 @@ missiles:
     trail-color: "ffb090ff"
   - id: xrm-anti-base-2
     name: XRM Anti-Base 2
-    description: Long-range siege ordnance. Locks onto enemy stations.
+    description: Long-range siege ordnance. Needs no lock. Point the ship at an enemy station.
     mass: 6
-    load-time: 4.4
-    lifespan: 14
-    initial-speed: 40
-    acceleration: 28
-    max-speed: 300
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 2800
-    chaff-resistance: 4.0
-    power: 112
+    load-time: 5
+    lifespan: 12.5
+    initial-speed: 5
+    ready-time: 0.25
+    acceleration: 42
+    turn-rate: 10
+    chaff-resistance: 4
+    dispersion: 0.1
+    power: 51.429
     damage-type: anti-base
-    hit-points: 30
+    hit-points: 10.286
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 22
-    blast-radius: 20
     can-damage-base: true
     model-name: xrm-cruise
     model-size: 2.6
     trail-lifetime: 1.2
     trail-scale: 0.6
     trail-color: "ffb090ff"
-  # SRM Seismic (weapon-id 44 rack): breaks up asteroids (damage.yaml: 15 times its power) and barely scratches a
+  # SRM Seismic (weapon-id 44 rack): breaks up asteroids (damage.yaml) and barely scratches a
   # station. Nothing locks onto a rock: aim the ship and fire.
   - id: srm-seismic
     name: SRM Seismic
     description: Breaks up asteroids. Fire it straight at the rock.
     mass: 6
-    load-time: 3.5
+    load-time: 4
     lifespan: 5
-    initial-speed: 60
-    acceleration: 20
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 500
-    chaff-resistance: 1.0
-    power: 188
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 10
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 85.714
     damage-type: seismic
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 19
-    blast-radius: 20
     can-damage-base: true
     model-name: seismic
     model-size: 2.0
@@ -493,33 +429,28 @@ missiles:
   # LRM Aleph Resonators (weapon-ids 49/50/51 rack): the gate bomb. It hurts nothing it flies into; carried into a gate it
   # goes off fuse-delay seconds later, and power / blast-radius are that blast: at BOTH mouths (the 2-Side,
   # warp-bomb-dual) or at the far one only (the 1-Side, warp-bomb-single), which leaves the side that fired it alone.
-  # The third one's reach is PCore014's: ac_20 leaves Iron without it.
-  # It hits everybody in reach, friends and pods too, but not asteroids or stations. blast-power is IGC 5000 x0.343, the
-  # scale of our ship armor; damage upgrades don't raise it and nobody gets the kill, as in Allegiance.
-  # The gate stays open throughout. It locks onto gates only.
+  # It hits everybody in reach, friends and pods too, but not asteroids or stations. Damage upgrades don't raise it and
+  # nobody gets the kill, as in Allegiance. The gate stays open throughout. It goes for the gate nearest the ship's nose.
   - id: lrm-resonator-1
     name: LRM 2-Side Resonator
     description: Gate bomb. 10 seconds after it enters a gate, both ends blow up.
     mass: 12
-    load-time: 6
+    load-time: 4
     lifespan: 14
-    initial-speed: 40
-    acceleration: 20
-    max-speed: 230
-    turn-rate: 15
-    lock-time: 1.0
-    lock-angle: 0.35
-    max-lock: 2300
+    initial-speed: 20
+    ready-time: 0.25
+    acceleration: 30
+    turn-rate: 10
     chaff-resistance: 99
-    power: 1715
+    dispersion: 0.05
+    power: 1714.286
     damage-type: resonator
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 1715
-    blast-radius: 2000
+    blast-power: 1714.286
+    blast-radius: 2500
     abilities: [warp-bomb-dual]
     fuse-delay: 10
     model-name: lrm-aleph-resonator
@@ -531,25 +462,22 @@ missiles:
     name: LRM 1-Side Resonator
     description: Gate bomb. 10 seconds after it enters a gate, the far end blows up.
     mass: 12
-    load-time: 6
+    load-time: 4
     lifespan: 14
-    initial-speed: 40
-    acceleration: 20
-    max-speed: 230
-    turn-rate: 15
-    lock-time: 1.0
-    lock-angle: 0.35
-    max-lock: 2300
+    initial-speed: 20
+    ready-time: 0.25
+    acceleration: 30
+    turn-rate: 10
     chaff-resistance: 99
-    power: 1715
+    dispersion: 0.05
+    power: 1714.286
     damage-type: resonator
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 1715
-    blast-radius: 2000
+    blast-power: 1714.286
+    blast-radius: 2500
     abilities: [warp-bomb-single]
     fuse-delay: 10
     model-name: lrm-aleph-resonator
@@ -559,31 +487,26 @@ missiles:
     trail-color: "99ccffff"
 
   # ---- Expansion (#139, ac_20.igc) ----
-  # SRM EMP (weapon-id 54 rack): all of it goes to the shield, none to the hull. Quick lock, barely steers.
+  # SRM EMP (weapon-id 54 rack): all of it goes to the shield, none to the hull. Needs no lock, barely steers.
   - id: srm-emp
     name: SRM EMP
     description: Strips a shield in one hit, a station's too. Does nothing to a hull.
     mass: 3
-    load-time: 3.5      # IGC 4.0 × 0.875
+    load-time: 4
     lifespan: 5
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 200
-    turn-rate: 15
-    lock-time: 0.5
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
     power: 2400         # IGC 7000 × 0.343, the factor our shields were translated by
     damage-type: emp
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.0
     can-damage-base: true   # its shield only: damage.yaml `emp`
-    blast-power: 240
-    blast-radius: 20
     model-name: srm-emp
     model-size: 2.0
     trail-lifetime: 0.8
@@ -592,162 +515,141 @@ missiles:
   # Quick-load Seeker and Dumbfire (racks 55-60): the same missiles, loaded in a second. The Hvy Scout's.
   - id: mrm-seeker-ql-1
     name: MRM Seeker 1 QL
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 1.0
-    lifespan: 8
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 80
-    lock-time: 0.75
-    lock-angle: 0.5
-    max-lock: 1200
-    chaff-resistance: 1.0
-    power: 45
+    load-time: 1
+    lifespan: 6
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 55
+    lock-time: 1
+    lock-angle: 0.1745
+    max-lock: 1
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 20.571
     damage-type: warhead
-    hit-points: 10
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 30
-    blast-radius: 25
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
   - id: mrm-seeker-ql-2
     name: MRM Seeker 2 QL
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 1.0
-    lifespan: 8.7
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 95
-    lock-time: 0.75
-    lock-angle: 0.5
-    max-lock: 1200
+    load-time: 1
+    lifespan: 6.5
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 65
+    lock-time: 1
+    lock-angle: 0.1745
+    max-lock: 1
     chaff-resistance: 1.25
-    power: 52.5
+    dispersion: 0.05
+    power: 24
     damage-type: warhead
-    hit-points: 10
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 35
-    blast-radius: 25
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
   - id: mrm-seeker-ql-3
     name: MRM Seeker 3 QL
-    description: Lock-on ordnance. Fired from the hold.
+    description: All-round ordnance. Leads its target once locked.
     mass: 4
-    load-time: 1.0
-    lifespan: 9
-    initial-speed: 90
-    acceleration: 40
-    max-speed: 220
-    turn-rate: 109
-    lock-time: 0.75
-    lock-angle: 0.75
-    max-lock: 1200
+    load-time: 1
+    lifespan: 7
+    initial-speed: 25
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 75
+    lock-time: 1
+    lock-angle: 0.2618
+    max-lock: 1
     chaff-resistance: 1.5
-    power: 60
+    dispersion: 0.05
+    power: 27.429
     damage-type: warhead
-    hit-points: 10
+    hit-points: 3.429
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 40
-    blast-radius: 25
     model-name: mrm-seeker
     trail-lifetime: 0.7
     trail-scale: 0.45
     trail-color: "ffc890ff"
   - id: srm-dumbfire-ql-1
     name: SRM Dumbfire 1 QL
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.0
-    lifespan: 4
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67
-    lock-time: 0.5
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
-    power: 75
+    load-time: 1
+    lifespan: 3
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 34.286
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 50
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
   - id: srm-dumbfire-ql-2
     name: SRM Dumbfire 2 QL
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.0
-    lifespan: 4.4
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67
-    lock-time: 0.4
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
-    power: 86
+    load-time: 1
+    lifespan: 3.3
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 39.429
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 58
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
     trail-color: "ffb060ff"
   - id: srm-dumbfire-ql-3
     name: SRM Dumbfire 3 QL
-    description: Quick-lock, low-turn missile. Short-range punch.
+    description: Big short-range warhead. Needs no lock, and turns too wide for a dodging target.
     mass: 4
-    load-time: 1.0
-    lifespan: 4.8
-    initial-speed: 120
-    acceleration: 133
-    max-speed: 260
-    turn-rate: 67
-    lock-time: 0.3
-    lock-angle: 0.5
-    max-lock: 800
-    chaff-resistance: 1.0
-    power: 94
+    load-time: 1
+    lifespan: 3.6
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 200
+    turn-rate: 45.84
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 42.857
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.5
-    blast-power: 63
-    blast-radius: 25
     model-name: srm-dumbfire
     trail-lifetime: 0.6
     trail-scale: 0.5
@@ -755,31 +657,29 @@ missiles:
 
   # ---- Tactical (#140, ac_20.igc) ----
   # LRM Hunter 1/2/3 (weapon-ids 71/72/73 rack): leaves the rail slowly and outruns everything a second later. mass is IGC's
-  # size 10, what it takes out of a hull's magazine-capacity (a Seeker is 4). Two points of damage shoot it down. max-lock is
-  # what it can fly in its life, by the Seeker's proportion.
+  # size 10, what it takes out of a hull's magazine-capacity (a Seeker is 4). A single
+  # hit shoots it down.
   - id: lrm-hunter-1
     name: LRM Hunter 1
     description: Long-range ordnance. Takes its time to lock, then hunts.
     mass: 10
     load-time: 1.5
-    lifespan: 7.3
-    initial-speed: 75
-    acceleration: 80
-    max-speed: 380
-    turn-rate: 102
-    lock-time: 1.13
-    lock-angle: 0.75
-    max-lock: 1700
-    chaff-resistance: 1.0
-    power: 52.5
+    lifespan: 5.5
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 120
+    turn-rate: 70
+    lock-time: 1.5
+    lock-angle: 0.2618
+    max-lock: 1
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 24
     damage-type: warhead
-    hit-points: 2
+    hit-points: 0.686
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 35
-    blast-radius: 25
     model-name: lrm-hunter
     model-size: 2.4
     trail-lifetime: 0.9
@@ -790,24 +690,22 @@ missiles:
     description: Long-range ordnance. Takes its time to lock, then hunts.
     mass: 10
     load-time: 1.5
-    lifespan: 7.7
-    initial-speed: 75
-    acceleration: 80
-    max-speed: 380
-    turn-rate: 116
-    lock-time: 0.94
-    lock-angle: 1.0
-    max-lock: 1800
+    lifespan: 5.75
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 120
+    turn-rate: 80
+    lock-time: 1.25
+    lock-angle: 0.3491
+    max-lock: 1
     chaff-resistance: 1.5
-    power: 60
+    dispersion: 0.05
+    power: 27.429
     damage-type: warhead
-    hit-points: 2
+    hit-points: 0.686
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 40
-    blast-radius: 25
     model-name: lrm-hunter
     model-size: 2.4
     trail-lifetime: 0.9
@@ -818,55 +716,47 @@ missiles:
     description: Long-range ordnance. Takes its time to lock, then hunts.
     mass: 10
     load-time: 1.5
-    lifespan: 8
-    initial-speed: 75
-    acceleration: 80
-    max-speed: 380
-    turn-rate: 131
-    lock-time: 0.75
-    lock-angle: 1.25
-    max-lock: 1900
-    chaff-resistance: 2.0
-    power: 67.5
+    lifespan: 6
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 120
+    turn-rate: 90
+    lock-time: 1
+    lock-angle: 0.4363
+    max-lock: 1
+    chaff-resistance: 2
+    dispersion: 0.05
+    power: 30.857
     damage-type: warhead
-    hit-points: 2
+    hit-points: 0.686
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 45
-    blast-radius: 25
     model-name: lrm-hunter
     model-size: 2.4
     trail-lifetime: 0.9
     trail-scale: 0.5
     trail-color: "ffd9a0ff"
   # LRM Killer 1/2 (weapon-ids 74/75 rack): slow, tough to shoot down, and three times as hard on shields and capital ships
-  # (the disruptor row). In Allegiance it needs no lock: whatever its pilot has targeted, wherever that is, it goes for.
-  # Here that is a lock of a tenth of a second with a cone that is a whole sphere.
+  # (the disruptor row). It needs no lock: whatever its pilot has targeted, wherever that is, it goes for.
   - id: lrm-killer-1
     name: LRM Killer 1
-    description: Long-range ordnance against shields and big ships. Locks at once, in any direction.
+    description: Long-range ordnance against shields and big ships. Needs no lock, whichever way the ship points.
     mass: 10
-    load-time: 3.0
-    lifespan: 10.7
-    initial-speed: 110
-    acceleration: 30
-    max-speed: 235
-    turn-rate: 69
-    lock-time: 0.1
-    lock-angle: 3.1416
-    max-lock: 1750
-    chaff-resistance: 3.0
-    power: 90
+    load-time: 3
+    lifespan: 8
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 45
+    turn-rate: 47.73
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 41.143
     damage-type: disruptor
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 60
-    blast-radius: 25
     model-name: lrm-killer
     model-size: 3.0
     trail-lifetime: 0.9
@@ -874,27 +764,22 @@ missiles:
     trail-color: "b0a0ffff"
   - id: lrm-killer-2
     name: LRM Killer 2
-    description: Long-range ordnance against shields and big ships. Locks at once, in any direction.
+    description: Long-range ordnance against shields and big ships. Needs no lock, whichever way the ship points.
     mass: 10
-    load-time: 3.0
-    lifespan: 10.7
-    initial-speed: 110
-    acceleration: 36.7
-    max-speed: 280
-    turn-rate: 78
-    lock-time: 0.1
-    lock-angle: 3.1416
-    max-lock: 2000
+    load-time: 3
+    lifespan: 8
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 55
+    turn-rate: 53.73
     chaff-resistance: 4.5
-    power: 112.5
+    dispersion: 0.05
+    power: 51.429
     damage-type: disruptor
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2
     width: 1
-    direct-hit-multiplier: 1.5
-    blast-power: 75
-    blast-radius: 25
     model-name: lrm-killer
     model-size: 3.0
     trail-lifetime: 0.9
@@ -908,25 +793,20 @@ missiles:
     name: SRM Tactical Nuke 1
     description: The biggest anti-base warhead there is. Slow, and has to be carried close.
     mass: 16
-    load-time: 3.5
+    load-time: 4
     lifespan: 12
-    initial-speed: 60
-    acceleration: 6.7
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 1100
-    chaff-resistance: 2.5
-    power: 800            # ac_20 on our station scale: 8000 a hit there, stations x 0.1
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 10
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 274.286
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 3
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 120
-    blast-radius: 60
     can-damage-base: true
     model-name: srm-tactical-nuke
     model-size: 5.0
@@ -937,25 +817,20 @@ missiles:
     name: SRM Tactical Nuke 2
     description: The biggest anti-base warhead there is. Slow, and has to be carried close.
     mass: 16
-    load-time: 3.5
+    load-time: 4
     lifespan: 14
-    initial-speed: 60
-    acceleration: 6.7
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 1400
-    chaff-resistance: 2.5
-    power: 1000           # ac_20: 10000
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 10
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 342.857
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 20.571
     defense-type: probe
     hit-radius: 3
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 150
-    blast-radius: 60
     can-damage-base: true
     model-name: srm-tactical-nuke
     model-size: 5.0
@@ -966,25 +841,20 @@ missiles:
     name: XRM Cruise Missile 1
     description: Stand-off siege ordnance. Takes half a minute to cross a sector.
     mass: 16
-    load-time: 3.5
+    load-time: 4
     lifespan: 30
-    initial-speed: 40
-    acceleration: 4.7
-    max-speed: 180
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 3000
-    chaff-resistance: 4.0
-    power: 300
+    initial-speed: 5
+    ready-time: 0.25
+    acceleration: 7
+    turn-rate: 10
+    chaff-resistance: 4
+    dispersion: 0.1
+    power: 137.143
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 3
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 60
-    blast-radius: 40
     can-damage-base: true
     model-name: xrm-cruise
     model-size: 5.0
@@ -995,25 +865,20 @@ missiles:
     name: XRM Cruise Missile 2
     description: Stand-off siege ordnance. Takes half a minute to cross a sector.
     mass: 16
-    load-time: 3.5
+    load-time: 4
     lifespan: 30
-    initial-speed: 40
-    acceleration: 4.7
-    max-speed: 180
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 3000
-    chaff-resistance: 4.0
-    power: 375
+    initial-speed: 5
+    ready-time: 0.25
+    acceleration: 7
+    turn-rate: 10
+    chaff-resistance: 4
+    dispersion: 0.1
+    power: 171.429
     damage-type: anti-base
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 3
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 75
-    blast-radius: 40
     can-damage-base: true
     model-name: xrm-cruise
     model-size: 5.0
@@ -1024,25 +889,20 @@ missiles:
     name: MRM Seismic
     description: Breaks up asteroids from far away. Fire it straight at the rock.
     mass: 8
-    load-time: 3.5
+    load-time: 4
     lifespan: 15
-    initial-speed: 60
-    acceleration: 6.7
-    max-speed: 140
-    turn-rate: 15
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 500
-    chaff-resistance: 1.0
-    power: 375
+    initial-speed: 50
+    ready-time: 0.25
+    acceleration: 10
+    turn-rate: 10
+    chaff-resistance: 1
+    dispersion: 0.05
+    power: 171.429
     damage-type: seismic
-    hit-points: 40
+    hit-points: 13.714
     defense-type: probe
     hit-radius: 2.5
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 38
-    blast-radius: 25
     can-damage-base: true
     model-name: seismic
     model-size: 3.0
@@ -1053,25 +913,23 @@ missiles:
     name: XRM Hunter Killer 1
     description: Long-range ship killer. Tracks well and hits hard.
     mass: 12
-    load-time: 2.6
+    load-time: 3
     lifespan: 10
-    initial-speed: 60
-    acceleration: 67
-    max-speed: 300
-    turn-rate: 102
-    lock-time: 1.5
-    lock-angle: 0.26
-    max-lock: 2400
-    chaff-resistance: 2.0
-    power: 150
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 100
+    turn-rate: 70
+    lock-time: 2
+    lock-angle: 0.2618
+    max-lock: 1
+    chaff-resistance: 2
+    dispersion: 0.05
+    power: 68.571
     damage-type: warhead
-    hit-points: 5
+    hit-points: 1.714
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.0
-    blast-power: 40
-    blast-radius: 30
     model-name: mrm-quickfire
     model-size: 3.0
     trail-lifetime: 1.1
@@ -1081,25 +939,23 @@ missiles:
     name: XRM Hunter Killer 2
     description: Long-range ship killer. Tracks well and hits hard.
     mass: 12
-    load-time: 2.6
+    load-time: 3
     lifespan: 10
-    initial-speed: 60
-    acceleration: 67
-    max-speed: 300
-    turn-rate: 116
-    lock-time: 1.13
-    lock-angle: 0.26
-    max-lock: 2400
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 100
+    turn-rate: 80
+    lock-time: 1.5
+    lock-angle: 0.2618
+    max-lock: 1
     chaff-resistance: 2.5
-    power: 188
+    dispersion: 0.05
+    power: 85.714
     damage-type: warhead
-    hit-points: 5
+    hit-points: 1.714
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.0
-    blast-power: 50
-    blast-radius: 30
     model-name: mrm-quickfire
     model-size: 3.0
     trail-lifetime: 1.1
@@ -1109,25 +965,23 @@ missiles:
     name: XRM Hunter Killer 3
     description: Long-range ship killer. Tracks well and hits hard.
     mass: 12
-    load-time: 2.6
+    load-time: 3
     lifespan: 10
-    initial-speed: 60
-    acceleration: 67
-    max-speed: 300
-    turn-rate: 131
-    lock-time: 0.75
-    lock-angle: 0.26
-    max-lock: 2400
-    chaff-resistance: 3.0
-    power: 225
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 100
+    turn-rate: 90
+    lock-time: 1
+    lock-angle: 0.2618
+    max-lock: 1
+    chaff-resistance: 3
+    dispersion: 0.05
+    power: 102.857
     damage-type: warhead
-    hit-points: 5
+    hit-points: 1.714
     defense-type: probe
     hit-radius: 2
     width: 2
-    direct-hit-multiplier: 1.0
-    blast-power: 60
-    blast-radius: 30
     model-name: mrm-quickfire
     model-size: 3.0
     trail-lifetime: 1.1
@@ -1137,26 +991,20 @@ missiles:
     name: LRM Killer Swarm 1
     description: Five missiles at once. They strip shields and tear into capital ships.
     mass: 2.4
-    load-time: 5.25
+    load-time: 6
     lifespan: 10
     initial-speed: 75
-    acceleration: 33
-    max-speed: 260
-    turn-rate: 51
-    lock-time: 1.5
-    lock-angle: 0.35
-    max-lock: 1700
-    chaff-resistance: 3.0
+    ready-time: 0.25
+    acceleration: 50
+    turn-rate: 35
+    chaff-resistance: 3
     dispersion: 0.5
-    power: 60
+    power: 27.429
     damage-type: disruptor
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 1.5
     width: 2
-    direct-hit-multiplier: 1.0
-    blast-power: 12
-    blast-radius: 20
     model-name: lrm-killer-swarm
     model-size: 1.8
     trail-lifetime: 0.7
@@ -1166,26 +1014,20 @@ missiles:
     name: LRM Killer Swarm 2
     description: Five missiles at once. They strip shields and tear into capital ships.
     mass: 2.4
-    load-time: 5.25
+    load-time: 6
     lifespan: 10
     initial-speed: 75
-    acceleration: 40
-    max-speed: 260
-    turn-rate: 51
-    lock-time: 1.5
-    lock-angle: 0.35
-    max-lock: 1700
+    ready-time: 0.25
+    acceleration: 60
+    turn-rate: 35
     chaff-resistance: 4.5
     dispersion: 0.5
-    power: 75
+    power: 34.286
     damage-type: disruptor
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 1.5
     width: 2
-    direct-hit-multiplier: 1.0
-    blast-power: 15
-    blast-radius: 20
     model-name: lrm-killer-swarm
     model-size: 1.8
     trail-lifetime: 0.7
@@ -1195,26 +1037,20 @@ missiles:
     name: XRM Torpedo 1
     description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
     mass: 12
-    load-time: 5.25
+    load-time: 6
     lifespan: 13
-    initial-speed: 40
-    acceleration: 33
-    max-speed: 260
-    turn-rate: 54
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 2400
-    chaff-resistance: 3.0
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 50
+    turn-rate: 37.24
+    chaff-resistance: 3
     dispersion: 0.25
-    power: 600
+    power: 274.286
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2.5
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 120
-    blast-radius: 40
     model-name: seismic
     model-size: 4.0
     trail-lifetime: 1.3
@@ -1224,26 +1060,20 @@ missiles:
     name: XRM Torpedo 2
     description: Fired in pairs at capital ships. Nothing smaller stays in front of one long enough.
     mass: 12
-    load-time: 5.25
+    load-time: 6
     lifespan: 14
-    initial-speed: 40
-    acceleration: 33
-    max-speed: 260
-    turn-rate: 62
-    lock-time: 3.0
-    lock-angle: 0.35
-    max-lock: 2400
+    initial-speed: 10
+    ready-time: 0.25
+    acceleration: 50
+    turn-rate: 42.97
     chaff-resistance: 4.5
     dispersion: 0.25
-    power: 600
+    power: 274.286
     damage-type: warhead
-    hit-points: 20
+    hit-points: 6.857
     defense-type: probe
     hit-radius: 2.5
     width: 1
-    direct-hit-multiplier: 1.0
-    blast-power: 120
-    blast-radius: 40
     model-name: seismic
     model-size: 4.0
     trail-lifetime: 1.3
@@ -1395,7 +1225,7 @@ mines:
     signature: 1.67
 
 chaffs:
-  # Anchors `sensor-decoy` -> `counter-1` (IGC chaff-strength x2/3), IGC-exact model (acs40). Tiers
+  # Anchors `sensor-decoy` -> `counter-1` (raw IGC chaff-strength), IGC-exact model (acs40). Tiers
   # 2/3 author NO cargo-id/glyph/charges-per-pack (see mines: comment above — same tier-neutral-cargo
   # / server-resolved-tier design).
   - id: counter-1
@@ -1408,8 +1238,7 @@ chaffs:
     glyph: "◇"
     model-name: counter    # GLB the client instances for the decoy (assets/chaff/counter.glb)
     lifespan: 3          # puff lifetime, s
-    chaff-strength: 1.0  # decoy strength vs a missile's chaff-resistance
-    decoy-radius: 60     # u within which a missile can be lured onto this puff
+    chaff-strength: 1.5
   - id: counter-2
     name: Counter 2
     description: Fakes the ship's signature for pursuers.
@@ -1417,8 +1246,7 @@ chaffs:
     load-time: 2.5
     model-name: counter
     lifespan: 3
-    chaff-strength: 1.5
-    decoy-radius: 60
+    chaff-strength: 2.25
   - id: counter-3
     name: Counter 3
     description: Fakes the ship's signature for pursuers.
@@ -1426,12 +1254,11 @@ chaffs:
     load-time: 2.5
     model-name: counter
     lifespan: 3
-    chaff-strength: 2.25
-    decoy-radius: 60
+    chaff-strength: 3.375
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
-  # Hvy Counter 1/2/3: decoys for hulls that take the hvy-counter family (launchers.yaml). They draw missiles from twice
-  # as far, because the ships they protect are up to 100 u long.
+  # Hvy Counter 1/2/3: decoys for hulls that take the hvy-counter family (launchers.yaml): stronger, and they burn
+  # longer.
   - id: hvy-counter-1
     name: Hvy Counter
     description: Fakes the signature of a capital ship for pursuers.
@@ -1442,8 +1269,7 @@ chaffs:
     glyph: "◈"
     model-name: counter
     lifespan: 7.5          # IGC 5 s × 1.5, like the Counter's
-    chaff-strength: 2.0
-    decoy-radius: 120
+    chaff-strength: 3
   - id: hvy-counter-2
     name: Hvy Counter 2
     description: Fakes the signature of a capital ship for pursuers.
@@ -1451,8 +1277,7 @@ chaffs:
     load-time: 3.0
     model-name: counter
     lifespan: 9.0          # IGC 6 s × 1.5, like the Counter's
-    chaff-strength: 3.0
-    decoy-radius: 120
+    chaff-strength: 4.5
   - id: hvy-counter-3
     name: Hvy Counter 3
     description: Fakes the signature of a capital ship for pursuers.
@@ -1460,8 +1285,7 @@ chaffs:
     load-time: 3.0
     model-name: counter
     lifespan: 10.5          # IGC 7 s × 1.5, like the Counter's
-    chaff-strength: 4.5
-    decoy-radius: 120
+    chaff-strength: 6.75
 
 probes:
   # A deployed, destructible sensor buoy: grants its owning team a vision sphere (sight-radius)
@@ -1485,7 +1309,7 @@ probes:
     model-size: 8.0      # u visual normalization length (twice a Scout's 4.0)
     lifespan: 1200        # seconds before the deployed probe expires
     sight-radius: 4800   # u radius of the team vision sphere the probe grants while alive
-    hit-points: 25        # ~2 fighter twin-gun volleys or 2 bomber bolts; 0 = invulnerable
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4        # u solid + shootable sphere; keep at half of model-size so it just encloses the mesh
     signature: 1.0       # radar signature enemies detect the deployed probe at
@@ -1498,7 +1322,7 @@ probes:
     model-size: 8.0
     lifespan: 1200
     sight-radius: 5760
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4
     signature: 0.83
@@ -1511,7 +1335,7 @@ probes:
     model-size: 8.0
     lifespan: 1200
     sight-radius: 6720
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4
     signature: 0.67
@@ -1530,7 +1354,7 @@ probes:
     model-size: 7.004        # its box, not its reach: the three leaf tips sweep a circle 8 u across
     lifespan: 120
     sight-radius: 1200
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4
     signature: 5.0           # louder than any ship or station (EWS probe 1, garrison 2.5, devastator 3.5)
@@ -1549,7 +1373,7 @@ probes:
     model-size: 7.004
     lifespan: 120
     sight-radius: 1200
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4
     signature: 5.0
@@ -1571,7 +1395,7 @@ probes:
     model-size: 8.0
     lifespan: 1200
     sight-radius: 4800
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 4.6          # its panel corners reach 4.59
     signature: 0.67
@@ -1592,7 +1416,7 @@ probes:
     model-size: 6.0
     lifespan: 5
     sight-radius: 28800
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 3
     signature: 10
@@ -1605,7 +1429,7 @@ probes:
     model-size: 6.0
     lifespan: 7
     sight-radius: 28800
-    hit-points: 25
+    hit-points: 8.571
     defense-type: probe
     hit-radius: 3
     signature: 10
@@ -1621,7 +1445,7 @@ probes:
     model-size: 10
     lifespan: 1200
     sight-radius: 1200
-    hit-points: 200
+    hit-points: 68.571
     defense-type: probe
     hit-radius: 5
     signature: 2.5           # IGC 0.75 against the EWS Probe's 0.3
@@ -1641,7 +1465,7 @@ probes:
     model-size: 10
     lifespan: 1200
     sight-radius: 1600
-    hit-points: 200
+    hit-points: 68.571
     defense-type: probe
     hit-radius: 5
     signature: 2.5

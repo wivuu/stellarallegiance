@@ -338,8 +338,7 @@ public sealed partial class Simulation
 
     private static void ResetLock(ShipSim s)
     {
-        s.LockProgress = 0;
-        s.Locked = false;
+        s.Lock = 0f;
         s.LockState = 0;
     }
 

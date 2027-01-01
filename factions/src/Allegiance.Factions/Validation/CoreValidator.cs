@@ -471,22 +471,25 @@ public static class CoreValidator
                     result.Error($"{ctx} missile '{missile.Id}' needs lifespan > 0.");
                 if (missile.Power <= 0)
                     result.Error($"{ctx} missile '{missile.Id}' needs power > 0.");
-                if (missile.LockTime <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs lock-time > 0.");
-                if (missile.LockAngle <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs lock-angle > 0.");
-                if (missile.MaxLock <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs max-lock > 0.");
+                bool locks = missile.MaxLock != 0;
+                if (!(missile.MaxLock >= 0 && missile.MaxLock <= 1))
+                    result.Error($"{ctx} missile '{missile.Id}' max-lock {missile.MaxLock} must be within 0..1.");
+                if (locks ? !(missile.LockTime > 0) : missile.LockTime != 0)
+                    result.Error($"{ctx} missile '{missile.Id}' needs lock-time > 0 with a max-lock, and none without.");
+                if (locks ? !(missile.LockAngle > 0) : missile.LockAngle != 0)
+                    result.Error($"{ctx} missile '{missile.Id}' needs lock-angle > 0 with a max-lock, and none without.");
+                if (!(missile.Acceleration > 0))
+                    result.Error($"{ctx} missile '{missile.Id}' needs acceleration > 0 — its engine is what steers it.");
+                if (!(missile.ReadyTime >= 0 && missile.ReadyTime < missile.Lifespan))
+                    result.Error(
+                        $"{ctx} missile '{missile.Id}' ready-time {missile.ReadyTime} must be within its lifespan."
+                    );
                 if (missile.TurnRate < 0)
                     result.Error($"{ctx} missile '{missile.Id}' has negative turn-rate.");
                 if (missile.Width <= 0)
-                    result.Error(
-                        $"{ctx} missile '{missile.Id}' needs width > 0 (proximity fuse + blast falloff inner radius)."
-                    );
-                if (missile.BlastPower <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs blast-power > 0.");
-                if (missile.BlastRadius <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs blast-radius > 0.");
+                    result.Error($"{ctx} missile '{missile.Id}' needs width > 0 (the size it hits with).");
+                if (missile.BlastPower < 0 || missile.BlastRadius < 0 || missile.BlastPower > 0 != missile.BlastRadius > 0)
+                    result.Error($"{ctx} missile '{missile.Id}' needs both blast-power and blast-radius, or neither.");
                 CheckTarget(missile, missile.HitRadius);
                 if (!(missile.Dispersion >= 0 && missile.Dispersion < Math.PI / 2))
                     result.Error(
@@ -501,8 +504,8 @@ public static class CoreValidator
                     result.Error(
                         $"{ctx} missile '{missile.Id}' fuse-delay {missile.FuseDelay} is wrong: 0 to 255 seconds, above 0, with the warp-bomb-dual or warp-bomb-single ability, and none without them."
                     );
-                if (missile.DirectHitMultiplier <= 0)
-                    result.Error($"{ctx} missile '{missile.Id}' needs direct-hit-multiplier > 0.");
+                if (gateBomb && !(missile.BlastPower > 0))
+                    result.Error($"{ctx} missile '{missile.Id}' is a gate bomb: it needs blast-power and blast-radius.");
                 if (!string.IsNullOrEmpty(missile.TrailColor) && !IsHexColor(missile.TrailColor))
                     result.Error(
                         $"{ctx} missile '{missile.Id}' trail-color '{missile.TrailColor}' must be a 6- or 8-digit hex string."
@@ -537,8 +540,6 @@ public static class CoreValidator
                     result.Error($"{ctx} chaff '{chaff.Id}' needs lifespan > 0.");
                 if (chaff.ChaffStrength <= 0)
                     result.Error($"{ctx} chaff '{chaff.Id}' needs chaff-strength > 0.");
-                if (chaff.DecoyRadius <= 0)
-                    result.Error($"{ctx} chaff '{chaff.Id}' needs decoy-radius > 0.");
             }
             else if (
                 !string.IsNullOrEmpty(launcher.ExpendableId) && probesById.TryGetValue(launcher.ExpendableId, out var probe)

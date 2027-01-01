@@ -174,7 +174,7 @@ float AfterHitRegen(Simulation sim, Simulation.ShipSim target, byte cls)
 // returning nothing (the caller asserts on the target's post-impact shield/health).
 void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simulation.ShipSim target, WeaponDef seeker)
 {
-    for (uint i = 0; i < seeker.LockTicks; i++)
+    for (uint i = 0; i < 300 && !attacker.Locked; i++)
     {
         attacker.HeldInput = new ShipInputState { LockTargetId = target.ShipId };
         sim.Step();
@@ -192,13 +192,13 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // ---- 2. Shield absorbs; hull untouched while it holds ------------------------------------------
-// A seeker (Damage*DirectHitMult) into a BOMBER (Med Shield 1) that exceeds the hit — the shield
+// A seeker into a BOMBER (Med Shield 1) that exceeds the hit — the shield
 // takes the whole hit (shieldMult 1) and the hull stays full. The pool reads
 // cap − hit plus whatever regen the recharge delay has let through since.
 {
     var (sim, attacker, target) = SetupDuel(seed: 2, FlightModel.ClassScout, FlightModel.ClassBomber, dist: 300f);
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float hit = seeker.Damage * seeker.DirectHitMult;
+    float hit = seeker.Damage;
     float cap = ShieldCap(sim, FlightModel.ClassBomber);
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
@@ -216,13 +216,13 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // ---- 3. Overflow spills to hull when the shield pops -------------------------------------------
-// The same seeker into a FIGHTER (Sm Shield 1) where the hit exceeds the shield:
+// A stronger seeker into a FIGHTER (Sm Shield 1), one whose hit exceeds the shield:
 // shield -> 0 and the remainder (hit - cap) lands on the hull the same tick.
 {
     var (sim, attacker, target) = SetupDuel(seed: 3, FlightModel.ClassScout, FlightModel.ClassFighter, dist: 300f);
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float hit = seeker.Damage * seeker.DirectHitMult;
     float cap = ShieldCap(sim, FlightModel.ClassFighter);
+    float hit = seeker.Damage = cap * 1.5f;
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
     Check(
@@ -424,7 +424,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
 }
 
 // A seeker into a bomber shield with Iron live: the shield delta must be MissileDamage(×1.10) × the
-// warhead (Damage × DirectHitMult). Proves MissileDamage is applied at the detonation seam (team 0).
+// warhead. Proves MissileDamage is applied at the detonation seam (team 0).
 {
     var sim = BootSim(seed: 43, attributes: true); // Iron GAS ON
     JoinShip(sim, 1, team: 0, cls: FlightModel.ClassScout); // seeker-armed via the JoinShip override
@@ -435,7 +435,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     Park(attacker, new Vec3(0f, 0f, 0f));
     Park(target, new Vec3(0f, 0f, 300f));
     var seeker = sim.Content.Weapons.First(w => w.WeaponId == 3);
-    float ironHit = seeker.Damage * seeker.DirectHitMult * 1.1f;
+    float ironHit = seeker.Damage * 1.1f;
     float cap = ShieldCap(sim, FlightModel.ClassBomber, target.Team);
     float hullBefore = target.Health;
     FireOneSeekerAndResolve(sim, attacker, target, seeker);
@@ -443,7 +443,7 @@ void FireOneSeekerAndResolve(Simulation sim, Simulation.ShipSim attacker, Simula
     float expect = cap - ironHit + AfterHitRegen(sim, target, FlightModel.ClassBomber);
     Check(
         ironHit < cap && target.ShieldDamageTick != 0 && Near(target.Shield, expect) && Near(target.Health, hullBefore),
-        $"Iron MissileDamage ×1.10: seeker removed {ironHit:F3} shield ({seeker.Damage}×{seeker.DirectHitMult}×1.1), hull intact",
+        $"Iron MissileDamage ×1.10: seeker removed {ironHit:F3} shield ({seeker.Damage}×1.1), hull intact",
         $"missile MissileDamage multiplier wrong (shield {target.Shield}, expected {expect})"
     );
 }

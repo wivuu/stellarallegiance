@@ -545,7 +545,7 @@ public partial class TargetPane : Control
     private bool DrawLock(Rect2 at)
     {
         (bool locked, int progress) = WeaponsPanel.DecodeLockState(_net.LocalLockState);
-        if (!locked && progress == 0)
+        if (progress == 0) // none, or the missile needs none
             return false;
         const float width = 54f;
         Left(at, StatusY, locked ? "Locked" : $"Locking {progress}%", DesignTokens.Warn);

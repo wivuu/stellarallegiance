@@ -57,6 +57,7 @@ public static class Frames
             Sector = (ushort)m.SectorId,
             Pos = m.Pos,
             Vel = m.Vel,
+            Nose = m.Nose,
             TargetShipId = m.TargetShipId,
         };
 

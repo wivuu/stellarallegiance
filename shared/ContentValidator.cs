@@ -276,8 +276,12 @@ namespace StellarAllegiance.Shared
             // magazine would spawn an unusable launcher).
             if (w.Kind == WeaponKind.Missile)
             {
-                if (w.LockTicks == 0)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LockTicks 0 — never locks");
+                if (!(w.MaxLock >= 0f && w.MaxLock <= 1f) || w.MaxLock > 0f && !(w.LockTime > 0f && w.LockAngleRad > 0f))
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has MaxLock {w.MaxLock} (0..1) with LockTime {w.LockTime} and LockAngleRad {w.LockAngleRad} — one that locks needs both"
+                    );
+                if (w.MissileAccel <= 0f)
+                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive MissileAccel {w.MissileAccel}");
                 if (w.LockRange <= 0f)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive LockRange {w.LockRange}");
                 if (w.ProjectileSpeed <= 0f)
@@ -288,19 +292,15 @@ namespace StellarAllegiance.Shared
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has MagazineSize 0 — empty launcher");
                 if (w.ProjectileLifeTicks == 0)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has ProjectileLifeTicks 0 — instantly culled");
-                if (w.BlastPower <= 0f)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastPower {w.BlastPower}");
-                if (w.BlastRadius <= 0f)
-                    errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive BlastRadius {w.BlastRadius}");
+                if (w.BlastPower > 0f != w.BlastRadius > 0f)
+                    errors.Add(
+                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has BlastPower {w.BlastPower} but BlastRadius {w.BlastRadius}"
+                    );
                 if (w.LaunchCount == 0)
                     errors.Add($"missile weapon {w.WeaponId} (\"{w.Name}\") has LaunchCount 0 — fires nothing");
                 if (w.HitPoints > 0f && w.HitRadius <= 0f)
                     errors.Add(
                         $"missile weapon {w.WeaponId} (\"{w.Name}\") has HitPoints {w.HitPoints} but non-positive HitRadius {w.HitRadius}"
-                    );
-                if (w.DirectHitMult <= 0f)
-                    errors.Add(
-                        $"missile weapon {w.WeaponId} (\"{w.Name}\") has non-positive DirectHitMult {w.DirectHitMult}"
                     );
             }
             else if (w.Kind == WeaponKind.Mine)
@@ -330,12 +330,10 @@ namespace StellarAllegiance.Shared
             }
             else if (w.Kind == WeaponKind.Chaff)
             {
-                // Chaff-kind dispenser: decoy strength/radius/life must be live, and it must link
+                // Chaff-kind dispenser: decoy strength/life must be live, and it must link
                 // to a stockable cargo item (the chaff expendable it consumes).
                 if (w.ChaffStrength <= 0f)
                     errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has non-positive ChaffStrength {w.ChaffStrength}");
-                if (w.DecoyRadius <= 0f)
-                    errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has non-positive DecoyRadius {w.DecoyRadius}");
                 if (w.ProjectileLifeTicks == 0)
                     errors.Add($"chaff weapon {w.WeaponId} (\"{w.Name}\") has ProjectileLifeTicks 0 — instantly culled");
                 RequireCargo("chaff");

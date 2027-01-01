@@ -165,17 +165,17 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         "a shield, station, probe, missile or asteroid has the wrong defense type"
     );
 
-    // ac_20.igc, by damage type and defense type. Station values are IGC ÷ 10.
+    // ac_20.igc, by damage type and defense type. Station and asteroid values are scaled (see damage.yaml).
     var expected = new (uint Weapon, float[] Row)[]
     {
         (GatGun1, [1f, 0.75f, 0.75f, 0.5f, 0.4f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (MiniGun1, [1f, 0.7f, 0.5f, 0.4f, 0.25f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (12, [1f, 0.85f, 0.5f, 0.25f, 0.5f, 0f, 0f, 0.75f, 0.75f, 1f, 0f]), // AutoCan
-        (Nanite1, [1f, 1f, 1.1f, 1.2f, 1.1f, 0.1f, 0f, 1f, 1f, 1f, 0f]),
+        (Nanite1, [1f, 1f, 1.1f, 1.2f, 1.1f, 0.29f, 0f, 1f, 1f, 1f, 0f]),
         (Seeker1, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 0f, 1f, 1f, 1f, 0f]),
         (24, [1f, 1f, 1.33f, 1f, 0.5f, 0f, 0f, 1f, 1f, 1f, 0f]), // Dumbfire
         (4, [1f, 0.85f, 0.25f, 0.25f, 0.25f, 0f, 0f, 0.5f, 0.25f, 1f, 0f]), // Quickfire
-        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f]),
+        (AntiBase1, [1f, 1f, 1f, 1f, 1f, 2.92f, 2.92f, 1f, 1f, 1f, 2.92f]),
         (ProxMine1, [1f, 0.75f, 0.75f, 0.5f, 0.25f, 0f, 0f, 0.5f, 0.5f, 1f, 0f]),
         (RailGun, []), // no damage type: the same against everything
     };
@@ -247,7 +247,7 @@ foreach (string type in defense)
         a.HeldInput = new ShipInputState { LockTargetId = b.ShipId, Firing2 = a.Locked };
         sim.Step();
     }
-    float expected = w.Damage * w.DirectHitMult * 1.33f;
+    float expected = w.Damage * 1.33f;
     Check(
         Near(1000f - b.Health, expected),
         $"a Seeker does ×1.33 to heavy armor ({expected})",
@@ -298,7 +298,7 @@ foreach (string type in defense)
     );
 }
 {
-    // Through a shield: 4 points of shield stop 8 of the bolt at ×0.5, and the rest does ×0.75 to the hull.
+    // Through a shield: half a point of shield stops 1 of the bolt at ×0.5, and the rest does ×0.75 to the hull.
     var sim = Boot(c => HullOf(c, Fighter).DefenseType = Type("medium"), shields: true);
     var gat = Weapon(sim, GatGun1);
     var a = Spawn(sim, 1, 0, default);
@@ -307,10 +307,10 @@ foreach (string type in defense)
     while (b.Health == before && sim.Tick < 200)
     {
         a.HeldInput = new ShipInputState { Firing = a.LastFireTick == 0 };
-        b.Shield = 4f;
+        b.Shield = 0.5f;
         sim.Step();
     }
-    float expected = (gat.Damage - 4f / 0.5f) * 0.75f;
+    float expected = (gat.Damage - 0.5f / 0.5f) * 0.75f;
     Check(
         MathF.Abs(before - b.Health - expected) < 0.1f, // the shield regained a little before the hit
         $"a bolt that breaks a shield reaches the hull with what is left ({before - b.Health})",

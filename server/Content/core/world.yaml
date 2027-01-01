@@ -58,7 +58,7 @@ ai:
   patrol-reach-frac: 0.7   # patrol waypoints stay within this fraction of the sector radius
   patrol-arrive: 120       # re-roll a patrol waypoint once within this distance of it
   radar-range: 1200
-  fire-range: 360
+  fire-range: 600          # a Gat Gun 1's reach
   standoff: 90             # attack-point shelling distance
   aim-deg: 6               # half-angle aim cone inside which a pig opens fire
   turn-gain: 3.2
@@ -85,7 +85,7 @@ ai:
   aim-wobble-rate: 0.11
   missile-hold-seconds: 4  # extra spacing between missile launches, on top of the rack's interval
   # Evasive side-thruster "juking".
-  juke-range: 300
+  juke-range: 600
   juke-period-seconds: 0.65
   juke-amp-min: 0.45
   juke-amp-max: 1.0

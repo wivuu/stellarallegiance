@@ -348,16 +348,20 @@ the placeholder-era `expansion-allowed` chain was removed (IGC-faithful: rock + 
 ## Weapons & Combat
 
 ### Missile
-Guided projectile with seekers, can lock targets, detonate via proximity or time-out. Enemy fire can shoot one
-down: it has `hit-points` (Allegiance's: 1 for the Quickfire to 40 for the Anti-Base), a `hit-radius` and a `defense-type`, and one that
-runs out of them goes off where it is, splash included. Enemy missiles that meet destroy each other. A rack with a
+Guided projectile that flies as in Allegiance (`MissileGuidance`). Its nose and its momentum are separate: it coasts for
+`ready-time`, then turns its nose toward its target and pushes that way for the rest of its life, with no top speed. So it has to
+burn off the sideways speed its ship gave it, and can drift wide or fly past. It goes for its pilot's target with or without a
+[[Target Lock]]; the lock decides how well it leads one that moves. It hurts only what it hits: no splash. Enemy fire can shoot one
+down: it has `hit-points` (Allegiance's ×12/35, like all weapon damage), a `hit-radius` and a `defense-type`, and one that
+runs out of them goes off where it is. Enemy missiles that meet destroy each other. A rack with a
 `launch-count` fires a **salvo**: that many rounds per pull of the trigger, fanned out by the missile's
 `dispersion` (Killer Swarm 5, Torpedo 2). `model-size` is how long one is drawn (a Tactical Nuke 5 units). A missile with a `fuse-delay` is a **gate bomb** instead: [[Aleph Resonator]].
 - **Frequency:** Very common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — missile data model
   - `server/Sim/Simulation.Missiles.cs` — `LaunchMissile` (salvo), `DamageMissile`, `Detonate`, `ApplyBlast`; `tests/MissileTest`
-  - `client/scripts/MissileView.cs` — client-side missile rendering; `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
+  - `server/Sim/MissileGuidance.cs` — the steering, held to flights recorded from the original's own code by `tests/MissileTest` §0
+  - `client/scripts/MissileView.cs` — client-side missile rendering (it points along its nose, not its path); `client/scripts/world/BoltRenderer.cs` sparks shots on enemy ones
   - `server/Net/Protocol.cs` — MsgMissiles message separate from ship snapshots
 - **Related:** [[Seeker]], [[Chaff]], [[Blast Radius]], [[Damage Table]]
 - **Notes:** Proto v15: MsgMissiles separate stride (never extend MsgSnapshot records); author racks AFTER guns for barrel-seed alignment
@@ -383,28 +387,29 @@ label of each mouth that will blow up counts down.
   the limit is a rack of one. Chaff can't draw it away.
 
 ### Seeker
-Guidance system that locks onto and tracks targets; disrupted by chaff clouds.
+The MRM Seeker line, and loosely what any missile is after: `ResolveSeekerTarget` (the ship) or `DecoyOf` (the puff that
+drew it off).
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — seeker behavior/accuracy
-  - `server/Sim/Simulation.cs` — ResolveSeekerTarget logic (chaff substitution seam)
+  - `server/Sim/Simulation.Missiles.cs` — `TryMissileTarget` at launch, `ResolveSeekerTarget` in flight
 - **Related:** [[Missile]], [[Chaff]], [[Target Lock]]
-- **Notes:** ResolveSeekerTarget checks chaff clouds; seekers can be spoofed
 
 ### Chaff
-Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`); a seeker rolls a stateless hash
-(`ChaffStrength` vs the missile's `ChaffResistance`) to break its lock and home on the puff. **Hvy Counters** are
+Expendable decoy puff (the Counter line) a ship ejects (`drop_chaff`, `Z`). Dropping one gives it a single chance at every
+missile that is after the ship at that moment, at any distance (`Simulation.DecoyChance`: `ChaffStrength` against the
+missile's `ChaffResistance`, as in Allegiance; a Counter 1 draws off 2 in 3 Seeker 1s). One it wins follows the puff
+instead, flies through it and on. **Hvy Counters** are
 stronger and only for capital ships: their dispenser names a [[Mount Family]] (`hvy-counter`), so only a hull that
 `accepts` it can stock them. A ship has one chaff bay: it holds Counters or Hvy Counters, never both.
 - **Frequency:** Common
 - **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Chaff.cs` — chaff model (ChaffStrength, DecoyRadius)
-  - `server/Sim/Simulation.Chaff.cs` — ChaffSim + TryDropChaff/StepChaff/TryChaffAim (Track A fills)
+  - `factions/src/Allegiance.Factions/Model/Expendables/Chaff.cs` — chaff model (ChaffStrength)
+  - `server/Sim/Simulation.Chaff.cs` — ChaffSim + TryDropChaff/DecoyChance/StepChaff/DecoyOf
   - `server/Net/Protocol.cs` — `MsgChaff=15` one-shot spawn broadcast (28 B); dispenser WeaponDef (Chaff kind)
   - `client/scripts/ChaffFx.cs` — client puff sprites (Track A fills)
 - **Related:** [[Missile]], [[Seeker]], [[Expendables]], [[Minefield]]
 - **Notes:** Proto v18: chaff is a launcher-projected `WeaponKind.Chaff` WeaponDef linked to its cargo item
-  by `CargoId`; ammo comes from spawn cargo counts, not a rack; TryChaffAim is the D5 substitution seam. Which kind is
+  by `CargoId`; ammo comes from spawn cargo counts, not a rack. Which kind is
   aboard rides `ShipLoadoutRecord.ChaffCargoId`. The puff comes out behind the hull, however long it is
 
 ### Minefield
@@ -806,6 +811,17 @@ above any allowed booster's drain).
   releasing boost mid-load does not abort the spent charge. `SetAfterburner` no longer keeps the plume
   lit on `pods > 0` (a 0-tick load still shows no flicker).
 
+### Target Lock
+How far a ship's lock on its target has got, 0 to 1 (`ShipSim.Lock`), as in Allegiance: it builds in the missile's `lock-time` × the target's `ecm`
+with the target dead ahead, slower toward the edge of the `lock-angle` cone, drains outside it, and starts over when the
+target changes, gets out of range or a missile is fired. It decides how well the missile leads, not whether it can be fired.
+A missile without a `max-lock` (Dumbfire, Killer, all siege missiles) needs none: its row in the weapons panel says `In range` instead of `Locked`.
+- **Frequency:** Common
+- **Key Files:**
+  - `server/Sim/Simulation.Missiles.cs` — `UpdateLock`; on the wire `LockState` (bit 7 locked, the rest the percentage; locked at 0 = needs none)
+  - `client/scripts/WeaponsPanel.cs` — `DecodeLockState`, `TargetPane.cs`, `ui/MarkerDraw.cs` `LockRing`
+- **Related:** [[Missile]], [[Threat Lock (being-locked warning)]]
+
 ### Threat Lock (being-locked warning)
 Warning that an enemy missile-armed ship is locking you: `ShipSim.ThreatLockState` (0 none / 1 locking /
 2 locked) rides free bits in the snapshot flags byte (`ShipFlagLockingMe=4`, `ShipFlagLockedMe=8`).
@@ -1007,7 +1023,7 @@ shield: 0 capacity, 0 regen. How much a weapon takes off it is the [[Damage Tabl
   - `server/Net/Protocol.cs` — shield f16 rides the ship record + `EquipmentDef`'s shield fields in `MsgDefs`
   - `client/scripts/DefRegistry.cs` — `MaxShield(team, classId, isPod, equipIds, teams)`, the client mirror of `ShieldCapacityFor`
   - `client/scripts/SystemRing.cs` — the shield arc; `client/scripts/ShieldSkin.cs` — hit ripples and how it burns away when it breaks (see [[Shield Skin]])
-- **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]], [[Direct Hit Multiplier]]
+- **Related:** [[Equipment (per-ship slots)]], [[Team Attribute Vector (`TeamStateRecord.Attributes`)]], [[Hull]], [[Blast Radius]]
 - **Notes:** Protocol 44 moved the stats from the hull onto the part; a pod carries no equipment, so it
   has no shield. `ShieldsEnabled=false` lets damage-mechanic tests isolate raw damage. `tests/ShieldTest`
   is the determinism guard (the stock `recharge-delay`, plus a separate zero-delay continuous-regen check).
@@ -1220,26 +1236,16 @@ same live team-attribute function [[Shield]] uses.
 
 ### Blast Radius
 How far an explosion reaches: every enemy ship, probe and missile inside takes its `blast-power`, and any minefield
-wears. Rocks, stations, friends and pods take nothing. Two rules for how it fades:
-a **missile**'s is full inside its fuse radius, then falls with the inverse square, measured from the target's middle; a
-**gun shot**'s (`blast-power`/`blast-radius` on the projectile, no stock gun yet) is Allegiance's (1 − d/r)², measured
-from the target's surface (`WeaponRules.BlastLeft`). What the shot hits takes the hit and the full blast, and a shot that
+wears. Rocks, stations, friends and pods take nothing. It fades by (1 − d/r)², measured from the target's surface
+(`WeaponRules.BlastLeft`), as in Allegiance. Some guns have one (`blast-power`/`blast-radius` on the projectile), and of the missiles only
+the [[Aleph Resonator]]. What the shot hits takes the hit and the full blast, and a shot that
 hits nothing explodes at the end of its flight.
 - **Frequency:** Common
 - **Key Files:**
   - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` and `Model/Projectile.cs` — the two numbers
   - `server/Sim/Simulation.Missiles.cs` — `ApplyBlast`, for both; `Simulation.Firing.cs` `ResolveDueShots` for guns
   - `client/scripts/world/BoltRenderer.cs` — `EndBolt` draws a gun shot's explosion; `tests/OrdnanceTest` §1
-- **Related:** [[Missile]], [[Direct Hit Multiplier]], [[Projectile]]
-
-### Direct Hit Multiplier
-Damage multiplier for projectiles striking target hull directly (vs. proximity detonation).
-- **Frequency:** Domain-specific
-- **Key Files:**
-  - `factions/src/Allegiance.Factions/Model/Expendables/Missile.cs` — direct_hit_multiplier field
-  - `server/Sim/Simulation.cs` — impact detection and damage scaling
-- **Related:** [[Blast Radius]], [[Missile]]
-- **Notes:** Scales all projectile damage (ballistic + guided); tuned in YAML
+- **Related:** [[Missile]], [[Projectile]]
 
 ### Projectile
 Client-side synthetic representation of ballistic fire (bolts, cannon rounds); never stored server-side. A shot

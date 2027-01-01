@@ -395,16 +395,17 @@ Simulation.ShipSim JoinShip(Simulation sim, int clientId, byte team)
     );
 }
 {
-    // An Anti-Base missile of the layer's own side goes off in the field, coasting out at the end of its flight or
+    // A missile of the layer's own side goes off in the field, coasting out at the end of its flight or
     // on the enemy parked there. The enemy stands still, so only the explosions wear the field.
     var (sim, layer, mineW) = SetupLayer(seed: 36, mineAmmo: 1);
     var enemy = JoinShip(sim, 2, team: 1);
     var field = Deploy(sim, layer);
     var missile = sim.Content.Weapons.First(w => w.WeaponId == 5);
+    (missile.BlastPower, missile.BlastRadius) = (60f, 30f); // the stock one has no splash
     int blasts = 0;
     float before = field.Strength;
     List<float> left = [];
-    layer.LockProgress = 0;
+    layer.Lock = 0f;
     while (sim.Minefields.Count > 0 && sim.Tick < field.ExpireAtTick - 1 && blasts < 40)
     {
         ParkAt(enemy, field.Center);

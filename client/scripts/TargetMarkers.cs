@@ -822,7 +822,9 @@ public partial class TargetMarkers : Control
     // Once, when the server confirms our lock is complete.
     private void SoundOwnLock()
     {
-        bool locked = _world.Ships.LocalShip != null && WeaponsPanel.DecodeLockState(_net.LocalLockState).locked;
+        bool locked =
+            _world.Ships.LocalShip != null
+            && WeaponsPanel.DecodeLockState(_net.LocalLockState) is { locked: true, progressPct: > 0 };
         if (locked && !_wasLocked)
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.MissileLock);
         _wasLocked = locked;
@@ -1475,7 +1477,7 @@ public partial class TargetMarkers : Control
     private void DrawLockArc(Vector3 worldPos)
     {
         (bool locked, int progress) = WeaponsPanel.DecodeLockState(_net.LocalLockState);
-        if (locked || progress > 0)
+        if (progress > 0) // 0 but locked: the missile needs no lock
             _mk.LockRing(Cam, worldPos, locked, progress);
     }
 

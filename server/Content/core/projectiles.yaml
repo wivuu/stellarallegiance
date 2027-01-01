@@ -5,13 +5,13 @@
 # damage-type names the shot's row in damage.yaml: what `power` is multiplied by against each kind of armor and
 # shield. Left out = the same against everything.
 #
-# Iron Coalition gun line (ac_20.igc). Anchors (plan Adaptation §3 + Phase-2 brief):
-#   - DAMAGE: per-gun DPS preserves the IGC DPS ratio vs PW Gat Gun 1, anchored at our Gat 1 =
-#     10 dmg / 6 ticks = 50 dmg/s. IGC DPS = |proj power| / dtimeBurst. Our conversion:
-#     our_DPS = igc_DPS × (50/32); projectile power = our_DPS × fire-interval-ticks / 30.
-#   - SPEED: 200 × (IGC projectile speed / 600) — the Gat bolt (IGC speed 600) is the 200 anchor.
-#     Gat 1/2 600→200, Gat 3 700→233, Mini-Gun 500→167, AutoCan 1000→333.
-#   - LIFE (on the weapon): from the --iron-slice translation, capped ≤ 30 ticks (1 s).
+# Iron Coalition gun line (ac_20.igc), at the strength, range and speed it has in Allegiance:
+#   - DAMAGE: IGC damage per second x12/35 (0.343), the scale of our ships' armor and shields, so a gun takes as long to
+#     kill as there. Our guns fire half as often (weapons.yaml), so a shot carries twice as much:
+#     power = IGC power ÷ dtimeBurst x 12/35 x fire-interval-ticks ÷ 30. Gat 1: 3.2 ÷ 0.1 x 12/35 x 6/30 = 2.194.
+#     blast-power the same way. Stations are on another scale; damage.yaml allows for it.
+#   - SPEED and LIFE (the life is on the weapon) are IGC's own, and so is the range that makes: Gat 1 reaches 600 u.
+# The Rail Gun is ours: nothing to compare it with. It was halved (600 to 300) when the others came down to this scale.
 # IGC projectile widths are all 0 — how a shot is drawn is ours.
 #
 # LOOK: the `bolt:` block, visual only (hits come from speed and width). Every key is optional:
@@ -35,9 +35,9 @@ projectiles:
   # ---- PW Gat Gun line (DPS ratio 1.00 / 1.25 / 1.5625 vs Gat 1) ----
   - id: gat-bolt-1
     name: Gat Bolt 1
-    power: 10.0     # 50 dmg/s × 6/30
+    power: 2.194
     damage-type: gat
-    speed: 200
+    speed: 600
     width: 1
     bolt:
       shape: bolt
@@ -49,9 +49,9 @@ projectiles:
       halo: 4.5
   - id: gat-bolt-2
     name: Gat Bolt 2
-    power: 12.5     # 62.5 dmg/s × 6/30
+    power: 2.743
     damage-type: gat
-    speed: 200
+    speed: 600
     width: 1
     bolt:
       shape: bolt
@@ -63,9 +63,9 @@ projectiles:
       halo: 4.5
   - id: gat-bolt-3
     name: Gat Bolt 3
-    power: 15.6     # 78.1 dmg/s × 6/30
+    power: 3.429
     damage-type: gat
-    speed: 233
+    speed: 700
     width: 1
     bolt:
       shape: bolt
@@ -79,9 +79,9 @@ projectiles:
   # ---- PW Mini-Gun line (DPS ratio 1.5625 / 1.953 / 2.441 vs Gat 1) ----
   - id: minigun-bolt-1
     name: Mini-Gun Bolt 1
-    power: 13.0     # 78.1 dmg/s × 5/30
+    power: 2.857
     damage-type: mini-gun
-    speed: 167
+    speed: 500
     width: 1
     bolt:
       shape: star
@@ -95,9 +95,9 @@ projectiles:
       count: 4
   - id: minigun-bolt-2
     name: Mini-Gun Bolt 2
-    power: 16.3     # 97.7 dmg/s × 5/30
+    power: 3.571
     damage-type: mini-gun
-    speed: 167
+    speed: 500
     width: 1
     bolt:
       shape: star
@@ -111,9 +111,9 @@ projectiles:
       count: 5
   - id: minigun-bolt-3
     name: Mini-Gun Bolt 3
-    power: 20.4     # 122.1 dmg/s × 5/30
+    power: 4.464
     damage-type: mini-gun
-    speed: 167
+    speed: 500
     width: 1
     bolt:
       shape: star
@@ -129,9 +129,9 @@ projectiles:
   # ---- PW AutoCan line (DPS ratio 3.686 / 4.665 / 5.832 vs Gat 1) — the heavy assault gun ----
   - id: autocan-bolt-1
     name: AutoCan Bolt 1
-    power: 30.7     # 184.3 dmg/s × 5/30
+    power: 6.74
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -145,9 +145,9 @@ projectiles:
       count: 3
   - id: autocan-bolt-2
     name: AutoCan Bolt 2
-    power: 38.9     # 233.2 dmg/s × 5/30
+    power: 8.53
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -161,9 +161,9 @@ projectiles:
       count: 3
   - id: autocan-bolt-3
     name: AutoCan Bolt 3
-    power: 48.6     # 291.6 dmg/s × 5/30
+    power: 10.664
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -178,16 +178,13 @@ projectiles:
 
   # ---- ER Nanite line (Phase 5) — the HEALING projectile. `power` is the HULL RESTORED per bolt
   # (the weapon carries is-healing: true; the sim heals a same-team target instead of damaging it).
-  # IGC Nanite proj powers are NEGATIVE (−25/−30/−37.5); we take the magnitude as heal power and
-  # preserve the IGC heal-per-second ratio vs PW Gat Gun 1 at the nanite's cadence (15 / 14 / 12 ticks):
-  #   IGC HP/s = |proj power| / dtimeBurst (0.25 / 0.225 / 0.20); ratio vs Gat 1 (IGC DPS 32) → our_HPS = 50 × ratio;
-  #   power = our_HPS × fire-interval-ticks / 30.  Nanite 1: 100/32→3.125→156.3 HP/s → 78.1, etc.
-  # SPEED: the Gat's (IGC 600). Its impact spark takes the bolt's color.
+  # IGC Nanite proj powers are NEGATIVE (−25/−30/−37.5); the magnitude goes through the guns' rule, so it mends a hull
+  # as fast as in Allegiance: 100 a second there is 34.3 here. Its impact spark takes the bolt's color.
   - id: nanite-bolt-1
     name: Nanite Bolt 1
-    power: 78.1     # 156.3 HP/s × 15/30 (heal, not damage)
+    power: 17.143
     damage-type: nanite
-    speed: 200
+    speed: 600
     width: 1
     bolt:
       shape: rings
@@ -203,9 +200,9 @@ projectiles:
       thickness: 0.06
   - id: nanite-bolt-2
     name: Nanite Bolt 2
-    power: 97.2     # 208.3 HP/s × 14/30
+    power: 21.333
     damage-type: nanite
-    speed: 200
+    speed: 600
     width: 1
     bolt:
       shape: rings
@@ -221,9 +218,9 @@ projectiles:
       thickness: 0.06
   - id: nanite-bolt-3
     name: Nanite Bolt 3
-    power: 117.2    # 293 HP/s × 12/30
+    power: 25.714
     damage-type: nanite
-    speed: 200
+    speed: 600
     width: 1
     bolt:
       shape: rings
@@ -241,7 +238,7 @@ projectiles:
   # ---- Rail Gun: the Devastator's beam (ours, not an Allegiance gun) ----
   - id: rail-beam-1
     name: Rail Beam 1
-    power: 600      # one shot every 2.5 s = 240 dmg/s
+    power: 300      # one shot every 2.5 s = 120 dmg/s
     bolt:
       shape: beam
       radius: 0.4      # sized for a 75 u hull
@@ -252,12 +249,12 @@ projectiles:
       after-image: 0.9
 
   # ---- EW Disruptor line (DPS ratio 0.40 / 0.50 / 0.5625 vs Gat 1) — weak on paper, but it does triple damage to
-  # shields and capital hulls (damage.yaml). IGC speed 1250 → 417. ----
+  # shields and capital hulls (damage.yaml). ----
   - id: disruptor-bolt-1
     name: Disruptor Bolt 1
-    power: 5.33     # 20 dmg/s × 8/30
+    power: 1.17
     damage-type: disruptor
-    speed: 417
+    speed: 1250
     width: 1
     bolt:
       shape: twist
@@ -272,9 +269,9 @@ projectiles:
       thickness: 0.22
   - id: disruptor-bolt-2
     name: Disruptor Bolt 2
-    power: 6.67     # 25 dmg/s × 8/30
+    power: 1.463
     damage-type: disruptor
-    speed: 417
+    speed: 1250
     width: 1
     bolt:
       shape: twist
@@ -289,9 +286,9 @@ projectiles:
       thickness: 0.22
   - id: disruptor-bolt-3
     name: Disruptor Bolt 3
-    power: 7.5      # 28.1 dmg/s × 8/30
+    power: 1.646
     damage-type: disruptor
-    speed: 417
+    speed: 1250
     width: 1
     bolt:
       shape: twist
@@ -309,9 +306,9 @@ projectiles:
   # breaks rocks. ----
   - id: galvonic-bolt-1
     name: Galvonic Bolt
-    power: 11.7     # 43.8 dmg/s × 8/30
+    power: 2.56
     damage-type: galvonic
-    speed: 417
+    speed: 1250
     width: 1
     bolt:
       shape: twist
@@ -328,9 +325,9 @@ projectiles:
   # ---- PW Mini-AC line (DPS ratio 2.82 / 3.11 / 3.41 vs Gat 1) — the AutoCan's lighter brother, on the Gunship ----
   - id: mini-ac-bolt-1
     name: Mini-AC Bolt 1
-    power: 23.5     # 141.2 dmg/s × 5/30
+    power: 5.164
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -344,9 +341,9 @@ projectiles:
       count: 3
   - id: mini-ac-bolt-2
     name: Mini-AC Bolt 2
-    power: 25.9     # 155.3 dmg/s × 5/30
+    power: 5.68
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -360,9 +357,9 @@ projectiles:
       count: 3
   - id: mini-ac-bolt-3
     name: Mini-AC Bolt 3
-    power: 28.5     # 170.7 dmg/s × 5/30
+    power: 6.248
     damage-type: autocan
-    speed: 333
+    speed: 1000
     width: 1
     bolt:
       shape: drill
@@ -380,11 +377,11 @@ projectiles:
   # shielded ship within the blast takes its share. Nothing happens to a hull. ----
   - id: emp-bolt-1
     name: EMP Bolt 1
-    power: 28.1     # IGC 9 × the Mini-Gun line's 3.125 for a shot twice as far apart
+    power: 6.171
     damage-type: emp
-    blast-power: 28.1
-    blast-radius: 3.7   # IGC 10 m at the hulls' scale
-    speed: 167
+    blast-power: 6.171
+    blast-radius: 3.7   # IGC 10 at the hulls' scale
+    speed: 500
     width: 1
     bolt:
       shape: star
@@ -398,11 +395,11 @@ projectiles:
       count: 5
   - id: emp-bolt-2
     name: EMP Bolt 2
-    power: 35.2     # IGC 11.25 × the Mini-Gun line's 3.125 for a shot twice as far apart
+    power: 7.714
     damage-type: emp
-    blast-power: 35.2
-    blast-radius: 3.7   # IGC 10 m at the hulls' scale
-    speed: 167
+    blast-power: 7.714
+    blast-radius: 3.7   # IGC 10 at the hulls' scale
+    speed: 500
     width: 1
     bolt:
       shape: star
@@ -419,9 +416,9 @@ projectiles:
   # EW Sniper: long, thin and violet. It hits by the Mini-Gun's row, as in Allegiance.
   - id: sniper-bolt-1
     name: Sniper Bolt 1
-    power: 17.9     # 67 dmg/s × 8/30
+    power: 3.918
     damage-type: mini-gun
-    speed: 500
+    speed: 1500
     width: 1
     ignore-ship-velocity: true
     bolt:
@@ -434,9 +431,9 @@ projectiles:
       halo: 4
   - id: sniper-bolt-2
     name: Sniper Bolt 2
-    power: 20.8     # 78.1 dmg/s × 8/30
+    power: 4.571
     damage-type: mini-gun
-    speed: 500
+    speed: 1500
     width: 1
     ignore-ship-velocity: true
     bolt:
@@ -450,9 +447,9 @@ projectiles:
   # EW Utl Cannon: two green strands.
   - id: utility-bolt-1
     name: Utl Bolt 1
-    power: 12.5     # 37.4 dmg/s × 10/30
+    power: 2.737
     damage-type: utility-cannon
-    speed: 333
+    speed: 1000
     width: 1
     ignore-ship-velocity: true
     bolt:
@@ -467,9 +464,9 @@ projectiles:
       count: 2
   - id: utility-bolt-2
     name: Utl Bolt 2
-    power: 14.0     # 42.1 dmg/s × 10/30
+    power: 3.08
     damage-type: utility-cannon
-    speed: 333
+    speed: 1000
     width: 1
     ignore-ship-velocity: true
     bolt:
@@ -484,9 +481,9 @@ projectiles:
       count: 2
   - id: utility-bolt-3
     name: Utl Bolt 3
-    power: 15.6     # 46.8 dmg/s × 10/30
+    power: 3.422
     damage-type: utility-cannon
-    speed: 333
+    speed: 1000
     width: 1
     ignore-ship-velocity: true
     bolt:
@@ -499,14 +496,14 @@ projectiles:
       halo: 3.6
       spin: 4
       count: 2
-  # Tower drones: IGC power × 50/32, the guns' rule, and a third of the speed. A probe reads its shots' lifespan here.
+  # Tower drones: the guns' rule, at their own IGC rate of fire. A probe reads its shots' lifespan here.
   - id: tower-ac-bolt
     name: Tower AC Bolt
-    power: 18.75     # IGC 12, five a second
+    power: 4.114
     damage-type: mine
-    speed: 167
+    speed: 500
     width: 1
-    lifespan: 2.5         # reaches 417 u
+    lifespan: 2.5         # reaches 1250 u
     bolt:
       shape: drill
       radius: 0.16
@@ -519,12 +516,12 @@ projectiles:
       count: 3
   - id: tower-sc-bolt
     name: Tower SC Bolt
-    power: 31.25     # IGC 20, two a second
+    power: 6.857
     damage-type: mine
-    speed: 333
+    speed: 1000
     width: 1
-    lifespan: 1.333       # reaches 444 u
-    blast-power: 31.25
+    lifespan: 1.333       # reaches 1333 u
+    blast-power: 6.857
     blast-radius: 16      # IGC 20 x0.8, like the mines
     bolt:
       shape: drill
@@ -539,14 +536,14 @@ projectiles:
 
   # ---- Capital ships and heavy weapons (#142, ac_20.igc) ----
   # Shells that burst: power hits what they strike, blast-power everything of the enemy's around it (IGC blast radius
-  # 10, a third of it here like every range). They outfly all other guns (IGC speed 2000).
+  # 10, a third of it here: our ships are that much smaller). They outfly all other guns.
   - id: skycap-shell-1
     name: SkyCap Shell 1
-    power: 62.5     # IGC 20 × 1.5625 ÷ 0.25 s × 15/30
-    blast-power: 20.3
+    power: 13.714
+    blast-power: 4.457
     blast-radius: 3.3
     damage-type: autocan
-    speed: 667
+    speed: 2000
     width: 1
     bolt:
       shape: bolt
@@ -558,11 +555,11 @@ projectiles:
       halo: 4
   - id: skycap-shell-2
     name: SkyCap Shell 2
-    power: 87.5     # IGC 28 × 1.5625 ÷ 0.25 s × 15/30
-    blast-power: 29.7
+    power: 19.2
+    blast-power: 6.514
     blast-radius: 3.3
     damage-type: autocan
-    speed: 667
+    speed: 2000
     width: 1
     bolt:
       shape: bolt
@@ -574,11 +571,11 @@ projectiles:
       halo: 4
   - id: skycap-shell-3
     name: SkyCap Shell 3
-    power: 112.5     # IGC 36 × 1.5625 ÷ 0.25 s × 15/30
-    blast-power: 35.9
+    power: 24.686
+    blast-power: 7.886
     blast-radius: 3.3
     damage-type: autocan
-    speed: 667
+    speed: 2000
     width: 1
     bolt:
       shape: bolt
@@ -590,11 +587,11 @@ projectiles:
       halo: 4
   - id: longtom-shell
     name: LongTom Shell
-    power: 312.5     # IGC 100 × 1.5625 ÷ 1 s × 60/30
-    blast-power: 140.6
+    power: 68.571
+    blast-power: 30.857
     blast-radius: 3.3
     damage-type: autocan
-    speed: 667
+    speed: 2000
     width: 1
     bolt:
       shape: drill
@@ -609,11 +606,11 @@ projectiles:
   # The SkyRip's burst flies at its own speed, whatever the ship is doing (IGC absoluteF).
   - id: skyrip-burst
     name: SkyRip Burst
-    power: 31.1     # IGC 10 × 1.5625 ÷ 0.067 s × 4/30
-    blast-power: 31.1
+    power: 6.823
+    blast-power: 6.823
     blast-radius: 3.3
     damage-type: skyrip
-    speed: 267
+    speed: 800
     ignore-ship-velocity: true
     width: 1
     bolt:

@@ -120,7 +120,7 @@
           },
           "ecm": {
             "type": "number",
-            "description": "Legacy Core electronic-countermeasures stat (not currently used by the runtime)."
+            "description": "What the time a missile needs to lock onto this hull is multiplied by. 0/omitted = 1. Projected onto ShipClassDef.Ecm."
           },
           "length": {
             "type": "number",
@@ -2174,15 +2174,15 @@
           },
           "lock-time": {
             "type": "number",
-            "description": "Seconds the target must stay in-cone before the missile achieves lock."
+            "description": "Seconds a full lock takes with the target dead ahead. 0 with MaxLock 0: it needs no lock."
           },
           "ready-time": {
             "type": "number",
-            "description": "Cooldown after firing before the launcher can lock another missile, in seconds."
+            "description": "Seconds it coasts after the launch before it steers and its engine lights (projected onto WeaponDef.MissileReadyTime)."
           },
           "max-lock": {
             "type": "number",
-            "description": "Maximum lock range, in u."
+            "description": "How much of a moving target\u0027s speed a full lock leads, 0..1: at 1 the missile aims where the target will be. 0 = it needs no lock and never leads. The range of a lock is not authored: it is how far the missile flies."
           },
           "chaff-resistance": {
             "type": "number",
@@ -2190,7 +2190,7 @@
           },
           "dispersion": {
             "type": "number",
-            "description": "How far a rack that fires several at once spreads them out: the angle of the outermost ones off the ship\u0027s nose, in radians. One missile alone always leaves straight ahead."
+            "description": "How far off the ship\u0027s nose missiles leave, in radians: a rack that fires several at once fans them out over it, and one alone leaves at a random angle of up to three quarters of it."
           },
           "lock-angle": {
             "type": "number",
@@ -2198,11 +2198,11 @@
           },
           "power": {
             "type": "number",
-            "description": "Damage dealt by a direct (fuse-triggering) hit, before the direct-hit multiplier."
+            "description": "Damage dealt to what it hits."
           },
           "blast-power": {
             "type": "number",
-            "description": "Splash damage dealt to other ships within the blast radius of the detonation."
+            "description": "Splash damage dealt to others within the blast radius of the detonation. 0/omitted = none."
           },
           "blast-radius": {
             "type": "number",
@@ -2226,14 +2226,6 @@
           "hit-radius": {
             "type": "number",
             "description": "Radius of the sphere shots and blasts hit the missile by, in u (projected onto WeaponDef.HitRadius). Required when hit-points \u003E 0 lets it be shot down."
-          },
-          "max-speed": {
-            "type": "number",
-            "description": "Speed cap once boosted, in u/s; 0 = uncapped (projected onto WeaponDef.MissileMaxSpeed)."
-          },
-          "direct-hit-multiplier": {
-            "type": "number",
-            "description": "Damage multiplier applied to Power on a direct (fuse-triggering) hit."
           },
           "trail-lifetime": {
             "type": "number",
@@ -2517,11 +2509,7 @@
         "properties": {
           "chaff-strength": {
             "type": "number",
-            "description": "How strongly it decoys missile locks."
-          },
-          "decoy-radius": {
-            "type": "number",
-            "description": "Radius, in u, within which a missile can be decoyed onto this puff (projected onto WeaponDef.DecoyRadius)."
+            "description": "How strongly it draws the missiles that are after the ship that drops it, against their chaff resistance."
           },
           "id": {
             "type": "string",

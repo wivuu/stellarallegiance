@@ -280,7 +280,7 @@ Check(
 );
 var gatBolt1 = stock.Projectiles.Single(p => p.Id == "gat-bolt-1");
 Check(
-    gatBolt1.Power == 10 && gatBolt1.Speed == 200 && gatBolt1.Width == 1,
+    gatBolt1.Power == 2.194 && gatBolt1.Speed == 600 && gatBolt1.Width == 1,
     "stock Gat Bolt 1 carries power/speed/width",
     $"stock gat bolt 1 wrong (power {gatBolt1.Power})"
 );
@@ -415,21 +415,21 @@ Check(
 // Guided-missile guidance/lock block + smoke-trail runtime extension fields (projected onto the
 // missile-kind WeaponDef).
 Check(
-    seeker.InitialSpeed == 90
-        && seeker.Acceleration == 40
-        && seeker.MaxSpeed == 220
-        && seeker.TurnRate == 80
-        && seeker.LockTime == 0.75
-        && seeker.LockAngle == 0.5
-        && seeker.MaxLock == 1200
-        && seeker.Power == 45
+    seeker.InitialSpeed == 25
+        && seeker.Acceleration == 60
+        && seeker.ReadyTime == 0.25
+        && seeker.TurnRate == 55
+        && seeker.LockTime == 1
+        && seeker.LockAngle == 0.1745
+        && seeker.MaxLock == 1
+        && seeker.Dispersion == 0.05
+        && seeker.Power == 20.571
         && seeker.Width == 1
-        && seeker.Lifespan == 8
-        && seeker.BlastPower == 30
-        && seeker.BlastRadius == 25
-        && seeker.DirectHitMultiplier == 1.5,
+        && seeker.Lifespan == 6
+        && seeker.BlastPower == 0
+        && seeker.BlastRadius == 0,
     "stock seeker carries guidance/lock stats",
-    $"stock seeker guidance wrong (speed {seeker.InitialSpeed}/{seeker.MaxSpeed}, accel {seeker.Acceleration}, turn {seeker.TurnRate}, lock {seeker.LockTime}/{seeker.LockAngle}/{seeker.MaxLock}, power {seeker.Power})"
+    $"stock seeker guidance wrong (speed {seeker.InitialSpeed}, accel {seeker.Acceleration}, turn {seeker.TurnRate}, lock {seeker.LockTime}/{seeker.LockAngle}/{seeker.MaxLock}, power {seeker.Power})"
 );
 Check(
     seeker.ModelName == "mrm-seeker"
@@ -460,11 +460,11 @@ Check(
 
 // Anti-base torpedo (weapon-id 5 rack): siege ordnance, no cargo-id (never hangar-stocked, only
 // launcher-fired), can-damage-base true — the flag that lets it (and only it) hurt a station.
-// Power is IGC-faithful (200 -> 300, Iron ordnance import D5) — a garrison falls in ~7 tier-1 hits.
+// Power is IGC 400 x12/35; damage.yaml brings it to 400 against a station, whose hull falls in 5 tier-1 hits.
 var torpedo = stock.Missiles.Single(m => m.Id == "srm-anti-base-1");
 Check(
-    torpedo.CanDamageBase && torpedo.Power == 300 && torpedo.CargoId == null,
-    "stock srm-anti-base-1 carries can-damage-base + power 300, and no cargo-id",
+    torpedo.CanDamageBase && torpedo.Power == 137.143 && torpedo.CargoId == null,
+    "stock srm-anti-base-1 carries can-damage-base + power 137.143, and no cargo-id",
     $"srm-anti-base-1 wrong (can-damage-base {torpedo.CanDamageBase}, power {torpedo.Power}, cargo-id {torpedo.CargoId})"
 );
 
@@ -480,24 +480,23 @@ Check(
     $"stock anti-base-rack-1 wrong (weapon-id {torpedoRack.WeaponId}, amount {torpedoRack.Amount}, fire {torpedoRack.FireIntervalTicks}, expendable {torpedoRack.ExpendableId})"
 );
 
-// SRM Quickfire 1 (weapon-id 4 rack, the dart-rack analog): fast, weak, barely tracks; mass drops
-// 3->2 and the rack keeps its harasser numbers (Iron ordnance import D5).
+// SRM Quickfire 1 (weapon-id 4 rack): three a second, weak, and it turns on the spot.
 var quickfire = stock.Missiles.Single(m => m.Id == "mrm-quickfire-1");
 Check(
     quickfire.Mass == 3
-        && quickfire.InitialSpeed == 180
-        && quickfire.TurnRate == 120
-        && quickfire.LockTime == 0.15
-        && quickfire.Power == 22.5
+        && quickfire.InitialSpeed == 1
+        && quickfire.TurnRate == 343.77
+        && quickfire.LockTime == 0.2
+        && quickfire.Power == 10.286
         && quickfire.ModelName == "mrm-quickfire",
-    "stock mrm-quickfire-1 carries its fast/weak/barely-tracking harasser stats",
+    "stock mrm-quickfire-1 carries ac_20's stats",
     $"mrm-quickfire-1 wrong (mass {quickfire.Mass}, speed {quickfire.InitialSpeed}, turn {quickfire.TurnRate}, lock {quickfire.LockTime}, power {quickfire.Power}, model {quickfire.ModelName})"
 );
 var quickfireRack = stock.Launchers.Single(l => l.Id == "quickfire-rack-1");
 Check(
     quickfireRack.WeaponId == 4
         && quickfireRack.Amount == 6
-        && quickfireRack.FireIntervalTicks == 15
+        && quickfireRack.FireIntervalTicks == 5
         && quickfireRack.ExpendableId == "mrm-quickfire-1"
         && quickfireRack.Mass == 2,
     "stock quickfire-rack-1 carries weapon-id + amount + fire-interval-ticks + mass 2 (dropped from 3)",
@@ -523,12 +522,11 @@ var decoy = stock.Chaffs.Single(c => c.Id == "counter-1");
 Check(
     decoy.CargoId == 3
         && decoy.Mass == 1
-        && decoy.ChaffStrength == 1.0
-        && decoy.DecoyRadius == 60
+        && decoy.ChaffStrength == 1.5
         && decoy.Lifespan == 3
         && decoy.ModelName == "counter",
-    "stock counter-1 carries chaff-strength + decoy-radius",
-    $"counter-1 wrong (cargo {decoy.CargoId}, strength {decoy.ChaffStrength}, decoy {decoy.DecoyRadius})"
+    "stock counter-1 carries its chaff-strength",
+    $"counter-1 wrong (cargo {decoy.CargoId}, strength {decoy.ChaffStrength})"
 );
 var decoyDispenser = stock.Launchers.Single(l => l.Id == "counter-dispenser-1");
 var mineDispenser = stock.Launchers.Single(l => l.Id == "prox-mine-dispenser-1");

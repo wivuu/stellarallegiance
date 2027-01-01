@@ -162,14 +162,14 @@ foreach (bool shooterMoves in new[] { true, false })
 
 // ---- 4. Through a ship it kills --------------------------------------------------------------------------
 {
-    // 300 + 299 left behind the shield: one 600 shot is just enough. The next ship survives and stops it.
+    // Shield and hull together one point less than a shot does: one is just enough. The next ship survives and stops it.
     var (sim, a, last, rail) = Duel(900f);
     var weak = Spawn(sim, 3, 1, new Vec3(last.State.Pos.X, last.State.Pos.Y, 300f));
     var tough = Spawn(sim, 4, 1, new Vec3(last.State.Pos.X, last.State.Pos.Y, 600f));
     sim.ShieldsEnabled = true;
-    weak.Shield = 300f;
+    weak.Shield = rail.Damage / 2f;
     tough.Shield = last.Shield = 0f;
-    weak.Health = 299f;
+    weak.Health = rail.Damage / 2f - 1f;
     float toughHealth = tough.Health,
         lastHealth = last.Health;
     int ticks = TicksToHit(sim, a, tough);

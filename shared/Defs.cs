@@ -172,6 +172,9 @@ namespace StellarAllegiance.Shared
         // (default 0 = neutral). The server adds each mounted part's own; the hangar shows the sum.
         public float SignatureBias;
 
+        // What the time a missile needs to lock onto this hull is multiplied by (0 authored -> 1 at projection).
+        public float Ecm;
+
         public int Cost; // credits to build this hull (Buildable.Price); default 0 = free
         public float PayloadCapacity; // payload budget: mounted weapon Mass + cargo hold; 0 = no hold
         public float OreCapacity; // mining ore hold (He3 units) a miner fills + offloads; 0 = not a miner. Streamed in Protocol.BuildDefs (after PayloadCapacity).
@@ -482,18 +485,17 @@ namespace StellarAllegiance.Shared
         // Authored on the missile expendable + its launcher and projected here
         // (FactionsContentProjection.ProjectLauncher); the missile sim + client render read them.
         public byte MagazineSize; // rounds the launcher spawns with (Launcher.Amount)
-        public uint LockTicks; // sim ticks the target must stay in-cone to lock (round(LockTime*TickRate))
+        public float LockTime; // seconds a full lock takes, target dead ahead and its Ecm 1; 0 = needs no lock
         public float LockAngleRad; // half-angle of the lock cone, radians
-        public float LockRange; // max lock range, u (missile MaxLock)
-        public float MissileAccel; // booster acceleration, u/s^2
+        public float MaxLock; // how much of a moving target's speed a full lock leads, 0..1; 0 = needs no lock, never leads
+        public float LockRange; // how far it locks from, u: what it flies from a standstill
+        public float MissileReadyTime; // seconds it coasts after the launch, before it steers and its engine lights
+        public float MissileAccel; // u/s^2 along its nose for as long as it lives: it has no top speed
         public float MissileTurnRateRad; // guidance turn-rate limit, rad/s (authored deg/s -> rad/s)
-        public float MissileMaxSpeed; // speed cap once boosted, u/s; 0 = uncapped
 
-        // A missile's or an exploding gun shot's splash (a missile's fades from its fuse radius with the inverse
-        // square, a shot's by WeaponRules.BlastLeft); for a mine dispenser, the field's damage per second.
+        // A missile's or an exploding gun shot's splash (WeaponRules.BlastLeft; 0 = none); for a mine dispenser, the field's damage per second.
         public float BlastPower;
         public float BlastRadius; // splash cutoff radius, u; ships beyond it take nothing
-        public float DirectHitMult; // multiplier on Damage for the ship that triggers the fuse
         public string ModelName = ""; // GLB basename, no extension (kind-relative dir: missiles/mines/chaff)
         public float TrailLifetime; // client smoke-trail plume lifetime, s
         public float TrailScale; // client smoke-trail plume size scale
@@ -504,7 +506,6 @@ namespace StellarAllegiance.Shared
         // stays byte-stable. Omit-when-default on the library side keeps sample-data unaffected.
         public float ChaffResistance; // missile: how strongly it shrugs off chaff (vs chaff ChaffStrength)
         public float ChaffStrength; // chaff: how strongly this puff decoys a missile lock
-        public float DecoyRadius; // chaff: u radius within which a missile can be decoyed onto this puff
         public float MineCloudRadius; // mine: u radius the field scatters its cloud of mines within
         public byte MineCloudCount; // mine: mines scattered per deploy (<= 64, seed-based aliveMask)
         public uint MineArmTicks; // mine: sim ticks before the field arms (round(arm-delay*TickRate))

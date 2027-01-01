@@ -1224,15 +1224,14 @@ public class ValidationTests
         Assert.DoesNotContain(result.Errors, e => e.Contains("rack"));
     }
 
-    // A launcher-fired missile with no warhead stats (blast-power/blast-radius/direct-hit-multiplier
-    // all unauthored) must refuse boot — the sim's detonation math has no compiled-in defaults.
+    // A launcher-fired missile without an engine or a lock it can use must refuse boot — the sim's flight has no
+    // compiled-in defaults. One without a splash is fine, and so is one that needs no lock.
     [Fact]
-    public void LauncherMissileWithoutWarheadStats_IsReported()
+    public void LauncherMissileWithoutFlightStats_IsReported()
     {
         var missile = ValidMissile();
-        missile.BlastPower = 0;
-        missile.BlastRadius = 0;
-        missile.DirectHitMultiplier = 0;
+        missile.Acceleration = 0;
+        missile.LockTime = 0;
         var core = new Core
         {
             Missiles = { missile },
@@ -1252,9 +1251,12 @@ public class ValidationTests
 
         var result = CoreValidator.Validate(core);
 
-        Assert.Contains(result.Errors, e => e.Contains("blast-power"));
-        Assert.Contains(result.Errors, e => e.Contains("blast-radius"));
-        Assert.Contains(result.Errors, e => e.Contains("direct-hit-multiplier"));
+        Assert.Contains(result.Errors, e => e.Contains("acceleration"));
+        Assert.Contains(result.Errors, e => e.Contains("lock-time"));
+        Assert.DoesNotContain(result.Errors, e => e.Contains("blast"));
+
+        (missile.Acceleration, missile.MaxLock, missile.LockAngle) = (60, 0, 0);
+        Assert.DoesNotContain(CoreValidator.Validate(core).Errors, e => e.Contains("'seeker'"));
     }
 
     // can-damage-base (station-siege ordnance flag) round-trips through the serializer and defaults
@@ -1291,16 +1293,14 @@ public class ValidationTests
             Id = id,
             Name = id,
             InitialSpeed = 90,
+            Acceleration = 60,
             Lifespan = 8,
             Power = 45,
             LockTime = 2,
             LockAngle = 0.5,
-            MaxLock = 1200,
+            MaxLock = 1,
             TurnRate = 90,
             Width = 3,
-            BlastPower = 30,
-            BlastRadius = 25,
-            DirectHitMultiplier = 1.5,
         };
 
     // A mine with all the field/blast stats the dispenser projection needs (positive, arm < life).
@@ -1328,7 +1328,6 @@ public class ValidationTests
             Mass = 3,
             Lifespan = 10,
             ChaffStrength = 1,
-            DecoyRadius = 60,
         };
 
     // A probe with the sight-radius/lifespan/model-name stats the launcher projection needs.
