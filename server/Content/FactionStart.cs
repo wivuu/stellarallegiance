@@ -15,7 +15,10 @@ namespace SimServer.Content;
 public sealed class FactionStart
 {
     public int StartingCredits { get; } // Faction.BonusMoney — credits a team starts a match with
-    public int IncomePerPaycheck { get; } // Faction.IncomeMoney — flat credits added each paycheck
+    public int IncomePerPaycheck { get; } // Faction.IncomeMoney — what the side earns each payday, for all its pilots together
+    public float PaySeconds { get; } // from one payday to the next
+    public bool AutoDonate { get; } // a pilot who has not chosen leaves their share to the side
+    public bool AllowKeep { get; } // false = no pilot can keep their share
     public TechSet BaseTechs { get; } // seed for a team's OwnedTechs (cloned per team)
     public CapabilitySet BaseCapabilities { get; } // seed for a team's OwnedCapabilities (cloned per team)
     public string LifepodHullId { get; } // reserved for Phase-5 spawn/eject wiring
@@ -30,6 +33,7 @@ public sealed class FactionStart
     public FactionStart(
         int startingCredits,
         int incomePerPaycheck,
+        FactionPay pay,
         TechSet baseTechs,
         CapabilitySet baseCapabilities,
         string lifepodHullId,
@@ -40,6 +44,9 @@ public sealed class FactionStart
     {
         StartingCredits = startingCredits;
         IncomePerPaycheck = incomePerPaycheck;
+        PaySeconds = (float)pay.IntervalSeconds;
+        AutoDonate = pay.AutoDonate;
+        AllowKeep = pay.AllowKeep;
         BaseTechs = baseTechs;
         BaseCapabilities = baseCapabilities;
         LifepodHullId = lifepodHullId;

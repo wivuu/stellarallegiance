@@ -1007,6 +1007,14 @@ public static class CoreValidator
             CheckTechs(result, techIds, faction.NoDevTechs, $"faction '{faction.Id}' no-dev-techs");
             CheckAttributes(result, faction.BaseAttributes, $"faction '{faction.Id}'");
             CheckRequiredRef(result, hullIds, faction.LifepodHullId, $"faction '{faction.Id}' lifepod-hull-id");
+            if (faction.IncomeMoney < 0)
+                result.Error($"faction '{faction.Id}' income-money can't be negative.");
+            if (!(faction.Pay.IntervalSeconds > 0))
+                result.Error($"faction '{faction.Id}' pay interval-seconds must be above 0.");
+            if (!faction.Pay.AutoDonate && !faction.Pay.AllowKeep)
+                result.Error(
+                    $"faction '{faction.Id}' pay: a pilot who may not keep their share has to donate it (auto-donate)."
+                );
 
             if (CheckRequiredRef(result, stationIds, faction.InitialStationId, $"faction '{faction.Id}' initial-station-id"))
             {

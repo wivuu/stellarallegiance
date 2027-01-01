@@ -1307,10 +1307,10 @@ Simulation.ShipSim MinerAt(Vec3 pos, uint sector, float ore = 0f) =>
 content.World.FogOfWar = false;
 
 // Loop tuning: fat rocks (hold fills first), fast harvest, short offload — the whole loop fits
-// well inside one paycheck window (PaycheckSeconds 60 ⇒ 1800 ticks) so credit deltas are pure ore.
+// well inside one paycheck window (PaySeconds 60 ⇒ 1800 ticks) so credit deltas are pure ore.
 // LoopTicks is how long the loops may take: up to just before that paycheck.
 // He3 density is a SEEDING knob now: pair LoopMining() with LoopSeeding(count) in FieldConfig.
-int LoopTicks = (int)(content.World.Mechanics.PaycheckSeconds * Simulation.TickHz) - 10;
+int LoopTicks = (int)(content.Start.PaySeconds * Simulation.TickHz) - 10;
 WorldMiningTuning LoopMining() =>
     new()
     {

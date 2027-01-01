@@ -19,8 +19,11 @@ public record Faction
     /// <summary>HUD theme/skin id for this faction.</summary>
     public string? HudName { get; set; }
 
-    /// <summary>Passive income rate.</summary>
+    /// <summary>What the whole side earns each payday, split equally among its pilots.</summary>
     public double IncomeMoney { get; set; }
+
+    /// <summary>When the side is paid, and whether its pilots may keep their share.</summary>
+    public FactionPay Pay { get; set; } = new();
 
     /// <summary>Starting / bonus money.</summary>
     public double BonusMoney { get; set; }
@@ -44,4 +47,17 @@ public record Faction
 
     /// <summary>The faction's starting base; references a station <c>id</c>.</summary>
     public string InitialStationId { get; set; } = "";
+}
+
+/// <summary>How a faction pays its pilots.</summary>
+public record FactionPay
+{
+    /// <summary>Seconds from one payday to the next.</summary>
+    public double IntervalSeconds { get; set; } = 60;
+
+    /// <summary>Whether a pilot who has not chosen leaves their share to the side.</summary>
+    public bool AutoDonate { get; set; } = true;
+
+    /// <summary>Whether pilots may keep their share. When false, all of it goes to the side.</summary>
+    public bool AllowKeep { get; set; } = true;
 }

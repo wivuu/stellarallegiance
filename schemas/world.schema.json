@@ -668,13 +668,6 @@
           ],
           "description": "Per-axis random spread on the warp-exit cone."
         },
-        "paycheck-seconds": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "description": "Seconds between flat per-team credit paychecks."
-        },
         "dock-radius-frac": {
           "type": [
             "number",

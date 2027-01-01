@@ -146,12 +146,6 @@ public sealed partial class Simulation
 
     // ---- What the team knows (fog off = everything) ------------------------------------------------
 
-    private bool AiKnowsBase(byte team, ulong baseId) =>
-        !FogEnabled || (VisionFor(team) is { } tv && tv.DiscoveredBases.Contains(baseId));
-
-    private bool AiKnowsRock(byte team, ulong rockId) =>
-        !FogEnabled || (VisionFor(team) is { } tv && tv.DiscoveredRocks.Contains(rockId));
-
     private bool AiKnowsSector(byte team, uint sector) =>
         !FogEnabled || (VisionFor(team) is { } tv && tv.DiscoveredSectors.Contains(sector));
 
@@ -160,7 +154,7 @@ public sealed partial class Simulation
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
-            if (b.SectorId == sector && b.Team != team && World.BaseHealth[i] > 0f && AiKnowsBase(team, b.Id))
+            if (b.SectorId == sector && b.Team != team && World.BaseHealth[i] > 0f && TeamKnowsBase(team, b.Id))
                 return true;
         }
         return false;
@@ -245,7 +239,7 @@ public sealed partial class Simulation
         World.RockOre.TryGetValue(rock.Id, out var ore)
         && ore.Class == RockClass.Helium3
         && WorthATrip(team, ore)
-        && AiKnowsRock(team, rock.Id);
+        && TeamKnowsRock(team, rock.Id);
 
     // With more miners than rocks they may work, open the nearest safe sector where the team has found
     // helium-3. The miners pick rocks there by themselves (PickRock).
@@ -623,7 +617,7 @@ public sealed partial class Simulation
         (int hops, float d2, ulong id) bestKey = default;
         foreach (var rock in World.Asteroids)
         {
-            if ((byte)World.RockClassOf(rock.Id) != station.BuildRockClass || !AiKnowsRock(team, rock.Id))
+            if ((byte)World.RockClassOf(rock.Id) != station.BuildRockClass || !TeamKnowsRock(team, rock.Id))
                 continue;
             if (_rocksWithBase.Contains(rock.Id) || alsoClaimed.Contains(rock.Id))
                 continue;
@@ -739,7 +733,7 @@ public sealed partial class Simulation
         for (int i = 0; i < World.Bases.Count; i++)
         {
             var b = World.Bases[i];
-            if (b.Team == team || IsOut(b.Team) || World.BaseHealth[i] <= 0f || !AiKnowsBase(team, b.Id))
+            if (b.Team == team || IsOut(b.Team) || World.BaseHealth[i] <= 0f || !TeamKnowsBase(team, b.Id))
                 continue;
             int hops = RoutesFor(team).Hops(garrison.SectorId, b.SectorId);
             if (hops < 0)

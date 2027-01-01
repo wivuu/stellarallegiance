@@ -24,8 +24,7 @@ public sealed partial class Simulation
 
     // ---- Mechanics tuning — authored in world.yaml (`mechanics:` / `combat:`), resolved
     // once in the ctor from Content.World. Second-authored durations become ticks here. ----
-    // Stage-2 economy: every team gets a flat credit paycheck this often; the amount per paycheck
-    // is the faction's authored income (Content.Start.IncomePerPaycheck). Public for tests.
+    // From one payday to the next (the faction's pay interval). Public for tests.
     public readonly uint PaycheckTicks;
     private readonly float DockRadiusFrac; // dock when within this fraction of your OWN base radius
     private readonly float LaunchSpeed; // u/s catapult out of the docking-exit hardpoint on spawn
@@ -172,6 +171,8 @@ public sealed partial class Simulation
         float taken = before - shield + MathF.Max(hullDmg, 0f);
         if (attackerShipId != 0 && taken > 0f && s.OwnerClientId >= 0)
             (s.HurtBy ??= new DamageTrack()).Add(attackerShipId, taken, tick);
+        if (taken > 0f && by is not null && !(_ships.TryGetValue(attackerShipId, out var from) && from.Team == s.Team))
+            Alerts.ShipHit(s, tick);
         if (hullDmg <= 0f)
             return; // the shield held, or this weapon does nothing to this kind of armor
         if (attackerClientId >= 0 && attackerClientId != s.OwnerClientId)
@@ -247,6 +248,8 @@ public sealed partial class Simulation
     // Everything this step reported to the hub (one-shot events, change flags, notices) — see
     // StepEvents.cs. Written during Step(), read by ClientHub.AfterStep(), cleared at the next Step().
     public readonly StepEvents Events = new();
+    public readonly AlertWatch Alerts;
+    public readonly Wallets Wallets;
 
     public sealed class ShipSim
     {
@@ -512,6 +515,7 @@ public sealed partial class Simulation
         // Credits this ship's spawn deducted from the team (D7 dock refund). Set in SpawnCombatShip
         // from the class Cost that TryReserveSpawn charged; 0 for PIGs/pods (they pay nothing).
         public int PaidCost;
+        public int PaidFromWallet; // the part of PaidCost the pilot paid themselves (Wallets)
 
         // Why this ship left the world, carried on its ShipGone so the client renders the right FX
         // instead of guessing (GoneDestroyed = fiery blast, GoneClean = silent despawn for a
@@ -792,6 +796,8 @@ public sealed partial class Simulation
         _log = log ?? NullLogger.Instance;
         World = world;
         Content = content;
+        Alerts = new AlertWatch(this);
+        Wallets = new Wallets(this);
         _rng = ResolveRng(rngSeed);
 
         static Random ResolveRng(int? seed)
@@ -818,7 +824,7 @@ public sealed partial class Simulation
         _salvageCfg = content.World.Salvage;
         _salvageLifetimeTicks = (uint)MathF.Round(_salvageCfg.LifetimeSeconds * TickHz);
         _salvageDragPerTick = MathF.Pow(_salvageCfg.DragPerSecond, FlightModel.Dt);
-        PaycheckTicks = System.Math.Max(1u, (uint)MathF.Round(_mech.PaycheckSeconds * TickHz));
+        PaycheckTicks = System.Math.Max(1u, (uint)MathF.Round(content.Start.PaySeconds * TickHz));
         DockRadiusFrac = _mech.DockRadiusFrac;
         LaunchSpeed = _mech.LaunchSpeed;
         RescueRadius = World.ShipRadius * _mech.RescueRadiusMult;
@@ -1021,7 +1027,7 @@ public sealed partial class Simulation
                 World.RegrowOre(OreRegrowthEvery * FlightModel.Dt);
             MinerBrainStep(tick); // 5 Hz miner lifecycle + rock/base targeting (Simulation.Mining.cs)
             ConstructorBrainStep(tick); // 5 Hz constructor build lifecycle (Simulation.Constructors.cs)
-            AccrueTeamCredits(tick); // Stage-2: flat per-team credit paycheck every PaycheckTicks
+            PayDayStep(tick); // every side's income, split among its pilots (Wallets)
             StationStep(tick, FlightModel.Dt); // stations mend and recharge (Simulation.Stations.cs)
             ResearchStep(tick); // Stage-4: per-base research progress + on-deck promotion (Simulation.Research.cs)
             // Fog of war: 2 Hz per-team vision (apply previous kick + kick next, Simulation.Vision.cs).
@@ -1030,6 +1036,9 @@ public sealed partial class Simulation
                 VisionStep(tick); // commits deferred rock removals at its worker join
             else if (!FogEnabled)
                 CommitPendingRockRemovals(); // no vision worker → safe to mutate the rock grid now
+            if (tick % VisionEvery == 0)
+                Alerts.Step(tick);
+            ResignStep(tick);
         }
         RebuildShipGrid(); // before the shots: an exploding one looks for ships around it
         ResolveDueShots(tick);
@@ -1351,6 +1360,7 @@ public sealed partial class Simulation
             // Crew intake FIRST: a seat claim must resolve against the roster as it stood before
             // this tick's joins/leaves, and the join drain below relies on the seats being current.
             DrainCrewQueues(tick); // Simulation.Crew.cs
+            DrainPay();
             while (_joinQueue.Count > 0)
             {
                 var (cid, team, cls, cargo, launchBase, mounts, equipment) = _joinQueue.Dequeue();
@@ -1365,6 +1375,7 @@ public sealed partial class Simulation
             while (_leaveQueue.Count > 0)
             {
                 int cid = _leaveQueue.Dequeue();
+                Wallets.Join(cid, Wire.NoTeam);
                 VacateSeat(cid, null); // a station they manned as a GUNNER is always freed
                 _byClient.Remove(cid, out var ship);
                 // A launched crewed hull outlives its captain: the lowest-slot gunner is promoted
@@ -1398,6 +1409,7 @@ public sealed partial class Simulation
                     // in the gap): nothing to hold, no orphan to expire, and no leave will ever be
                     // queued for this id. Take the leave path here, or the crew they captained stays
                     // on the roster — joinable, its gunners stranded — until the match ends.
+                    Wallets.Join(cid, Wire.NoTeam);
                     VacateSeat(cid, null);
                     DissolveCrewCaptainedBy(cid);
                     _clientInfo.Remove(cid);
@@ -1410,7 +1422,17 @@ public sealed partial class Simulation
             while (_reclaimQueue.Count > 0)
             {
                 var (newCid, token) = _reclaimQueue.Dequeue();
-                if (_heldOrphans.Remove(token, out var orphan) && _byClient.Remove(orphan.oldClientId, out var ship))
+                if (!_heldOrphans.Remove(token, out var orphan))
+                    continue;
+                if (!_byClient.Remove(orphan.oldClientId, out var ship))
+                {
+                    // It docked or was lost meanwhile, so they come back as a new pilot without a side. What they had
+                    // goes to the pool, as it does when nobody comes back.
+                    _clientInfo.Remove(orphan.oldClientId);
+                    _clientRespawn.Remove(orphan.oldClientId);
+                    Wallets.Join(orphan.oldClientId, Wire.NoTeam);
+                }
+                else
                 {
                     ship.OwnerClientId = newCid;
                     _byClient[newCid] = ship;
@@ -1503,23 +1525,17 @@ public sealed partial class Simulation
         ReturnToLobby();
     }
 
-    // Lobby -> Active. Refills bases, clears the win state and any in-flight shot so a stale
-    // resolution can't bleed into the new match. Players spawn on demand (MsgSpawn) once Active.
-    // Stage-2 strategy spine: pay every team a flat credit paycheck on the paycheck cadence. Called
-    // only while the match is active (gated by the caller). The amount is the faction's authored
-    // income; a team with 0 income simply never gains credits. Server-only — no wire change yet.
-    private void AccrueTeamCredits(uint tick)
+    // Every side earns its faction's authored income each payday of an active match (gated by the caller).
+    private void PayDayStep(uint tick)
     {
         if (tick % PaycheckTicks != 0)
             return;
-        int income = Content.Start.IncomePerPaycheck;
-        if (income == 0)
-            return;
-        foreach (var team in World.TeamStates.Values)
-            team.Credits += income;
-        Events.TeamStateChanged = true;
+        foreach (byte team in World.TeamStates.Keys)
+            Wallets.PayDay(team, Content.Start.IncomePerPaycheck);
     }
 
+    // Lobby -> Active. Refills bases, clears the win state and any in-flight shot so a stale
+    // resolution can't bleed into the new match. Players spawn on demand (MsgSpawn) once Active.
     public void StartMatch()
     {
         if (Phase == PhaseActive)
@@ -1545,6 +1561,8 @@ public sealed partial class Simulation
         // Fresh scoreboard too — StartMatch is the ONLY place the ledger clears, so a finished
         // match stays readable all the way through the lobby wait (Simulation.Scoring.cs).
         ResetMatchStats();
+        Alerts.Reset();
+        Wallets.Reset();
         RecomputeTeamAttributes();
         World.ResetMatchBases();
         Events.BasesChanged = true;
@@ -1759,6 +1777,8 @@ public sealed partial class Simulation
         ClearAllCrew(); // every crew dissolves with the ships (Simulation.Crew.cs)
         // Held orphans' ships were just torn down by the _order loop above; drop the stale tokens
         // so a reconnect mid-grace can't try to reclaim a ship that no longer exists.
+        foreach (var (oldClientId, _) in _heldOrphans.Values)
+            Wallets.Join(oldClientId, Wire.NoTeam);
         _heldOrphans.Clear();
     }
 
@@ -2284,9 +2304,19 @@ public sealed partial class Simulation
             // Stage-2 economy gate: a locked or unaffordable buy is dropped (no ship, no charge,
             // no reschedule). The client's spawn-pending retry times out and its pre-check stops it
             // re-spamming a request it can predict will fail.
-            if (TryReserveSpawn(info.team, info.cls) != SpawnDecision.Allowed)
+            if (TryReserveSpawn(info.team, info.cls, cid, out int fromWallet) != SpawnDecision.Allowed)
                 continue;
-            SpawnCombatShip(cid, info.team, info.cls, tick, info.cargo, launchSite, info.mounts, info.equipment);
+            var launched = SpawnCombatShip(
+                cid,
+                info.team,
+                info.cls,
+                tick,
+                info.cargo,
+                launchSite,
+                info.mounts,
+                info.equipment
+            );
+            launched.PaidFromWallet = fromWallet;
         }
     }
 
@@ -2384,16 +2414,19 @@ public sealed partial class Simulation
     // happen at the same authoritative moment (spawn time), so credits checked == credits charged.
     // Authority for a PLAYER's own hull stays any-player-spends; team-drone buys (MsgBuyMiner) are
     // commander-gated upstream at the hub (ClientHub.CommanderOrWarn) before they reach this seam.
-    public SpawnDecision TryReserveSpawn(byte team, byte cls)
+    public SpawnDecision TryReserveSpawn(byte team, byte cls) => TryReserveSpawn(team, cls, -1, out _);
+
+    // For a pilot's own ship (clientId >= 0) their wallet pays first.
+    private SpawnDecision TryReserveSpawn(byte team, byte cls, int clientId, out int fromWallet)
     {
+        fromWallet = 0;
         if (!World.TeamStates.TryGetValue(team, out var ts))
             return SpawnDecision.Locked;
         if (!ts.UnlockedClasses.Contains(cls))
             return SpawnDecision.Locked;
         int cost = ShipDefs.TryGetValue(cls, out var d) ? d.Cost : 0;
-        if (ts.Credits < cost)
+        if (!Wallets.TryBuy(clientId, team, cost, out fromWallet))
             return SpawnDecision.TooPoor;
-        ts.Credits -= cost;
         Events.TeamStateChanged = true;
         return SpawnDecision.Allowed;
     }
@@ -3212,17 +3245,10 @@ public sealed partial class Simulation
         // is a net-free full rearm/repair. Only real player hulls that actually paid (PaidCost>0)
         // refund — pods never inherit PaidCost via MakePod and PIGs pay nothing, so death refunds
         // nothing. Capped at exactly what was paid (zeroed after) → no exploit.
-        if (
-            !s.IsPod
-            && !s.IsPig
-            && s.OwnerClientId >= 0
-            && s.PaidCost > 0
-            && World.TeamStates.TryGetValue(s.Team, out var ts)
-        )
+        if (!s.IsPod && !s.IsPig && s.OwnerClientId >= 0 && s.PaidCost > 0)
         {
-            ts.Credits += s.PaidCost;
-            s.PaidCost = 0;
-            Events.TeamStateChanged = true;
+            Wallets.Refund(s.OwnerClientId, s.Team, s.PaidCost, s.PaidFromWallet);
+            s.PaidCost = s.PaidFromWallet = 0;
         }
         // Clean exit (flew home / rescued) — the client despawns it silently, no death blast.
         s.GoneReason = GoneClean;
@@ -3283,6 +3309,7 @@ public sealed partial class Simulation
                 RemoveShipNow(ship);
             _clientInfo.Remove(orphan.oldClientId);
             _clientRespawn.Remove(orphan.oldClientId);
+            Wallets.Join(orphan.oldClientId, Wire.NoTeam);
         }
     }
 

@@ -85,6 +85,41 @@ public sealed partial class Simulation
     public bool TeamRadarSees(byte team, ulong shipId) =>
         !FogEnabled || (_teamVisions.TryGetValue(team, out var tv) && tv.VisibleEnemyShips.Contains(shipId));
 
+    // Whether the team has found this station. Fog off: everyone has found everything.
+    public bool TeamKnowsBase(byte team, ulong baseId)
+    {
+        if (!FogEnabled)
+            return true;
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredBases.Contains(baseId);
+    }
+
+    // ... and hasn't seen it fall, which may have happened out of its sight.
+    public bool TeamThinksBaseStands(byte team, ulong baseId)
+    {
+        if (!FogEnabled)
+            return BaseIsAlive(baseId);
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredBases.Contains(baseId)
+                && (!tv.LastKnownBaseHealth.TryGetValue(baseId, out float hp) || hp > 0f);
+    }
+
+    public bool TeamKnowsRock(byte team, ulong rockId)
+    {
+        if (!FogEnabled)
+            return true;
+        if (!_teamVisions.TryGetValue(team, out var tv))
+            return false;
+        lock (tv.DiscoverLock)
+            return tv.DiscoveredRocks.Contains(rockId);
+    }
+
+    public byte RolesOf(ShipSim s) => HullDefFor(s).Roles;
+
     // Whether any other team has radar contact on this ship (what its pilot's SEEN cue shows). Fog off ⇒ everyone
     // sees everyone.
     public bool OnEnemyRadar(ShipSim s)

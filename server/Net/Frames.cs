@@ -562,7 +562,7 @@ public static class Frames
                 MinerCount = (byte)sim.MinerCount(kv.Key),
                 MinerCap = (byte)world.Mining.MaxMinersPerTeam,
                 BuildQueueLimit = (byte)world.Build.QueueLimit,
-                MajorStations = (byte)sim.MajorStationsOf(kv.Key),
+                MajorStations = (byte)(sim.IsOut(kv.Key) ? 0 : sim.MajorStationsOf(kv.Key)), // a side that gave up still has its own standing
                 Attributes = NonNeutralAttributes(world.TeamAttributes(kv.Key)),
             };
         }
@@ -944,6 +944,7 @@ public static class Frames
                 PingMs = e.PingMs,
                 Away = e.Away,
                 LadderPoints = e.LadderPoints ?? LobbyRowRecord.NoPoints,
+                Wing = e.Wing,
             };
         }
         var teamRows = new TeamRowRecord[Math.Min(teams.Count, 255)];
@@ -1046,11 +1047,13 @@ public static class Frames
         return new MapListMessage { Maps = rows };
     }
 
+    // A line from the server itself. What a pilot says goes through Comms.
     public static ChatRelayMessage ChatRelay(byte scope, byte fromTeam, string name, string text) =>
         new()
         {
             Scope = scope,
             FromTeam = fromTeam,
+            From = ChatRelayMessage.Server,
             Name = name,
             Text = text,
         };

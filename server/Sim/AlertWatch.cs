@@ -1,0 +1,204 @@
+using StellarAllegiance.Shared;
+using StellarAllegiance.Shared.Net;
+
+namespace SimServer.Sim;
+
+// Tells each side what its pilots should hear about wherever they are: a base, miner or constructor under fire, a
+// bomber or capital ship on radar, a sector won or lost. After Allegiance's sector warnings (GetClusterWarning): one
+// threat per sector, told again only when it gets worse. Never more than the side's own radar knows.
+public sealed class AlertWatch(Simulation sim)
+{
+    // An attack, or a threat, has to be gone this long before it is news again.
+    public const uint QuietTicks = 30 * Simulation.TickHz;
+
+    // Worst last. Allegiance's order.
+    private enum Threat : byte
+    {
+        None,
+        Bomber,
+        Carrier,
+        Capital,
+        Transport,
+    }
+
+    private readonly Dictionary<ulong, uint> _shipHit = new(); // when each was last hit
+    private readonly Dictionary<ulong, uint> _baseHit = new();
+    private readonly Dictionary<(byte Team, uint Sector), (Threat Level, uint Seen)> _threats = new();
+    private Dictionary<ulong, uint> _sectorThen = new(); // where each threat was at the last sweep
+    private readonly Dictionary<byte, HashSet<uint>> _secured = new(); // the sectors each side holds alone
+
+    public void Reset()
+    {
+        _shipHit.Clear();
+        _baseHit.Clear();
+        _threats.Clear();
+        _sectorThen.Clear();
+        _secured.Clear();
+    }
+
+    // ---- what the sim reports ----
+
+    public void ShipHit(Simulation.ShipSim ship, uint tick)
+    {
+        if (
+            ship.Kind is not (ShipKind.Miner or ShipKind.Constructor or ShipKind.Carrier)
+            || !News(_shipHit, ship.ShipId, tick)
+        )
+            return;
+        Say(
+            ship.Team,
+            ship.IsMiner ? AlertKind.MinerAttacked : AlertKind.ConstructorAttacked,
+            ship.SectorId,
+            $"Our {sim.ClassNameOf(ship.Class)} is under attack in {SectorName(ship.SectorId)}.",
+            ship: ship.ShipId
+        );
+    }
+
+    public void BaseHit(World.BaseSite site, uint tick)
+    {
+        if (News(_baseHit, site.Id, tick))
+            Say(
+                site.Team,
+                AlertKind.BaseAttacked,
+                site.SectorId,
+                $"Our {sim.BaseTypeName(site.BaseTypeId)} is under attack in {SectorName(site.SectorId)}.",
+                station: site.Id
+            );
+    }
+
+    // `site` as it was: destroyed, or in somebody else's hands now.
+    public void BaseLost(World.BaseSite site, bool captured)
+    {
+        _baseHit.Remove(site.Id);
+        string what = $"our {sim.BaseTypeName(site.BaseTypeId)} was {(captured ? "captured" : "destroyed")}";
+        bool sectorGone = !HasBaseIn(site.Team, site.SectorId);
+        Say(
+            site.Team,
+            sectorGone ? AlertKind.SectorLost : AlertKind.BaseLost,
+            site.SectorId,
+            sectorGone
+                ? $"{SectorName(site.SectorId)} is lost: {what}."
+                : $"{char.ToUpperInvariant(what[0])}{what[1..]} in {SectorName(site.SectorId)}.",
+            station: site.Id
+        );
+    }
+
+    // The chat already has a line for these two.
+    public void ResearchDone(byte team, string name, uint sector, ulong station) =>
+        Say(team, AlertKind.ResearchDone, sector, $"Research complete: {name}", station: station, chat: false);
+
+    public void ConstructorLost(Simulation.ShipSim ship, string name) =>
+        Say(ship.Team, AlertKind.ConstructorLost, ship.SectorId, $"{name} lost in {SectorName(ship.SectorId)}", chat: false);
+
+    // ---- what it sees for itself, after each radar sweep ----
+
+    public void Step(uint tick)
+    {
+        foreach (byte team in sim.World.TeamStates.Keys)
+        {
+            if (sim.IsOut(team))
+                continue;
+            WatchRadar(team, tick);
+            WatchSectors(team);
+        }
+        _sectorThen = sim.Ships.Where(s => ThreatOf(s) > Threat.None).ToDictionary(s => s.ShipId, s => s.SectorId);
+    }
+
+    private void WatchRadar(byte team, uint tick)
+    {
+        Dictionary<uint, (Threat Level, Simulation.ShipSim Ship)>? seen = null;
+        foreach (var ship in sim.Ships)
+        {
+            if (!ship.Alive || ship.Team == team || ThreatOf(ship) is not (> Threat.None and var level))
+                continue;
+            if (!sim.TeamRadarSees(team, ship.ShipId))
+                continue;
+            // The radar is one sweep behind: a ship that has warped since was seen in the sector it left.
+            if (_sectorThen.GetValueOrDefault(ship.ShipId, ship.SectorId) != ship.SectorId)
+                continue;
+            seen ??= new();
+            if (!seen.TryGetValue(ship.SectorId, out var worst) || level > worst.Level)
+                seen[ship.SectorId] = (level, ship);
+        }
+        if (seen is null)
+            return;
+        foreach (var (sector, (level, ship)) in seen)
+        {
+            var known = _threats.GetValueOrDefault((team, sector));
+            if (tick - known.Seen >= QuietTicks)
+                known.Level = Threat.None;
+            _threats[(team, sector)] = (level > known.Level ? level : known.Level, tick);
+            if (level > known.Level)
+                Say(
+                    team,
+                    AlertKind.ThreatSpotted,
+                    sector,
+                    $"Enemy {sim.ClassNameOf(ship.Class)} spotted in {SectorName(sector)}.",
+                    ship: ship.ShipId
+                );
+        }
+    }
+
+    private Threat ThreatOf(Simulation.ShipSim ship)
+    {
+        if (ship.Kind is not (ShipKind.Combat or ShipKind.Carrier))
+            return Threat.None;
+        byte roles = sim.RolesOf(ship);
+        return (roles & HullRoles.Capture) != 0 ? Threat.Transport
+            : (roles & HullRoles.Carrier) != 0 ? Threat.Carrier
+            : (roles & HullRoles.Fighter) == 0 ? Threat.Capital
+            : (roles & HullRoles.ThreatToStation) != 0 ? Threat.Bomber
+            : Threat.None;
+    }
+
+    // Losing a sector is told as its last base goes (BaseLost).
+    private void WatchSectors(byte team)
+    {
+        var held = new HashSet<uint>();
+        foreach (var site in Standing())
+            if (site.Team == team)
+                held.Add(site.SectorId);
+        foreach (var site in sim.World.Bases)
+            if (site.Team != team && held.Contains(site.SectorId) && sim.TeamThinksBaseStands(team, site.Id))
+                held.Remove(site.SectorId);
+        // What a side starts with is no news.
+        if (_secured.TryGetValue(team, out var before))
+            foreach (uint sector in held.Where(s => !before.Contains(s)))
+                Say(team, AlertKind.SectorSecured, sector, $"{SectorName(sector)} is secured.");
+        _secured[team] = held;
+    }
+
+    // ---- helpers ----
+
+    private IEnumerable<World.BaseSite> Standing() => sim.World.Bases.Where((_, i) => sim.World.BaseHealth[i] > 0f);
+
+    private bool HasBaseIn(byte team, uint sector) => Standing().Any(b => b.Team == team && b.SectorId == sector);
+
+    private string SectorName(uint sector) => sim.World.SectorName(sector);
+
+    private static bool News(Dictionary<ulong, uint> last, ulong id, uint tick)
+    {
+        bool news = !last.TryGetValue(id, out uint at) || tick - at >= QuietTicks;
+        last[id] = tick;
+        return news;
+    }
+
+    private void Say(byte team, byte kind, uint sector, string text, ulong ship = 0, ulong station = 0, bool chat = true) =>
+        sim.Events.Alerts.Add(
+            (
+                team,
+                new AlertMessage
+                {
+                    Kind = kind,
+                    Sector = (ushort)sector,
+                    TargetKind =
+                        ship != 0 ? PilotOrderMessage.KindShip
+                        : station != 0 ? PilotOrderMessage.KindBase
+                        : PilotOrderMessage.KindClear,
+                    TargetId = ship != 0 ? ship : station,
+                    Text = text,
+                },
+                chat
+            )
+        );
+}

@@ -1487,7 +1487,6 @@ namespace StellarAllegiance.Shared
         // (also the radius of the solid gate-mouth sphere that absorbs bolts/missiles — see FireBolt)
         public float WarpExitOffset = 60f; // how far beyond the destination mouth a ship exits
         public float WarpExitJitter = 0.12f; // per-axis random spread on the exit cone
-        public float PaycheckSeconds = 60f; // between flat per-team credit paychecks
         public float DockRadiusFrac = 0.9f; // dock when within this fraction of your OWN base radius
         public float LoadMassScale = 1.2f; // flight mass per unit of authored part/missile/pack mass; 0 = bare hull
         public float LaunchSpeed = 80f; // u/s catapult out of the docking-exit hardpoint on spawn

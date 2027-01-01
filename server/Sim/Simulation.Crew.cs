@@ -619,6 +619,7 @@ public sealed partial class Simulation
 
         // Rebind exactly as the reconnect reclaim does — the old id is already out of _byClient.
         ship.OwnerClientId = g;
+        ship.PaidFromWallet = 0; // the one who paid has left: a refund is the side's
         _byClient[g] = ship; // ShipIdOf(g) now answers it, so the hub re-issues a reliable MsgYouAre
         // Nothing of the old captain's flying survives the hand-over: no held thrust or trigger, and
         // no future-stamped frame left in the ring to be replayed at its tick.

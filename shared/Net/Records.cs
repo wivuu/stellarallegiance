@@ -417,6 +417,7 @@ public partial struct LobbyRowRecord
     public ushort PingMs; // round trip; 0 = not measured yet
     public bool Away; // no key, mouse or stick for a while
     public int LadderPoints; // from the public lobby's ladder; NoPoints = joined without an account
+    public byte Wing; // Wings; Wings.None = in none
 
     public const int NoPoints = int.MinValue;
 }

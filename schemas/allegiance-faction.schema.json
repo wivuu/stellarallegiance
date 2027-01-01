@@ -28,7 +28,26 @@
     },
     "income-money": {
       "type": "number",
-      "description": "Passive income rate."
+      "description": "What the whole side earns each payday, split equally among its pilots."
+    },
+    "pay": {
+      "type": "object",
+      "properties": {
+        "interval-seconds": {
+          "type": "number",
+          "description": "Seconds from one payday to the next."
+        },
+        "auto-donate": {
+          "type": "boolean",
+          "description": "Whether a pilot who has not chosen leaves their share to the side."
+        },
+        "allow-keep": {
+          "type": "boolean",
+          "description": "Whether pilots may keep their share. When false, all of it goes to the side."
+        }
+      },
+      "description": "When the side is paid, and whether its pilots may keep their share.",
+      "additionalProperties": false
     },
     "bonus-money": {
       "type": "number",

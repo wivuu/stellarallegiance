@@ -2,16 +2,19 @@
 # team's owned tech/capability state, names the lifepod + start base, and carries the faction-level
 # stat multipliers (base-attributes) imported from Allegiance's ac_20.igc GAS block.
 #
-# Economy: each team starts a match with bonus-money credits and earns income-money credits per paycheck
-# (world.yaml mechanics.paycheck-seconds). Both are ac_20.igc's constants, StartingMoney 16000 and Income 600,
-# times Iron's own modifier, -0.125 on each.
+# Economy: each team starts a match with bonus-money credits and earns income-money credits every payday. Both are
+# ac_20.igc's constants, StartingMoney 16000 and Income 600, times Iron's own modifier, -0.125 on each.
 id: iron-coalition
 name: Iron Coalition
 base-capabilities: [base]
 # Starting items that need no tech of their own (Gat Gun 1, Booster 1, ...) aren't listed.
 base-techs: [hvy-cloak-1]
 bonus-money: 14000   # 16000 × 0.875
-income-money: 525    # 600 × 0.875
+income-money: 525    # 600 × 0.875; the whole team's, split equally among its pilots
+pay:
+  interval-seconds: 60
+  auto-donate: true    # a pilot's share goes to the team until they choose to keep it
+  allow-keep: true     # false = it always goes to the team
 lifepod-hull-id: pod
 initial-station-id: garrison
 

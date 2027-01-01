@@ -18,8 +18,10 @@ namespace SimServer.Net;
 // AOI-filtered snapshot and posts it to that client's bounded outbound channel (slow
 // clients drop old snapshots instead of stalling the tick — the unreliable-ish semantics
 // the plan wants, approximated over TCP).
-public sealed partial class ClientHub
+public sealed partial class ClientHub : ICommsHub
 {
+    private readonly Comms _comms; // chat, wings, quick calls, answers to orders, votes and money
+
     // The most sides a map may have: what per-team storage is sized for, and what tells a real side from the
     // NoTeam spectator above them. How many sides there are right now is SideCount.
     private const int TeamCount = World.MaxSupportedTeams;
@@ -380,7 +382,8 @@ public sealed partial class ClientHub
         Backend.IMatchmaker matchmaker,
         string selectedMap,
         IReadOnlyList<MapCatalogEntry> mapCatalog,
-        ILogger? log = null
+        ILogger? log = null,
+        TimeProvider? time = null
     )
     {
         _sim = sim;
@@ -396,6 +399,7 @@ public sealed partial class ClientHub
         // A side with no pilots is the AI commander's to run (while PIGs are on). The sim asks outside
         // its queue lock, so this never nests against RosterSnapshot's lobby-then-sim order.
         _sim.TeamHasPilot = team => _lobby.CommanderOf(team) >= 0;
+        _comms = new Comms(this, _lobby, _sim, time);
         RegisterStreams();
 
         if (SnapshotWorkers > 0)
@@ -708,7 +712,9 @@ public sealed partial class ClientHub
                 client.Leaving,
                 cleanLeave ? "clean leave" : "holding ship for reconnect grace"
             );
+            byte side = _lobby.TeamOf(client.Id);
             _lobby.Remove(client.Id);
+            _comms.Gone(client.Id, side);
             // Host left → transfer to the earliest remaining pilot (lowest id), or -1 if the server
             // emptied.
             if (_hostId == client.Id)
@@ -1028,11 +1034,37 @@ public sealed partial class ClientHub
                         HandleCommand(client, text);
                         break;
                     }
-                    byte fromTeam = _lobby.TeamOf(client.Id);
-                    var frame = Protocol.BuildChatRelay(chat.Scope, fromTeam, _players.NameOf(client.Id), text);
-                    foreach (var c in _clients.Values)
-                        if (chat.Scope == 0 || c.Team == fromTeam)
-                            c.Out.SendReliable(OutFrame.Whole(frame));
+                    _comms.Chat(client.Id, chat);
+                    break;
+                }
+                case Protocol.MsgQuickCall:
+                {
+                    if (QuickCallMessage.TryParse(buffer.AsSpan(0, count), out var call))
+                        _comms.Call(client.Id, call);
+                    break;
+                }
+                case Protocol.MsgOrderReply:
+                {
+                    if (OrderReplyMessage.TryParse(buffer.AsSpan(0, count), out var reply))
+                        _comms.Answer(client.Id, reply);
+                    break;
+                }
+                case Protocol.MsgVote:
+                {
+                    if (VoteMessage.TryParse(buffer.AsSpan(0, count), out var vote))
+                        _comms.Vote(client.Id, vote);
+                    break;
+                }
+                case Protocol.MsgSetWing:
+                {
+                    if (SetWingMessage.TryParse(buffer.AsSpan(0, count), out var wing))
+                        _comms.SetWing(client.Id, wing.ClientId, wing.Wing);
+                    break;
+                }
+                case Protocol.MsgPay:
+                {
+                    if (PayMessage.TryParse(buffer.AsSpan(0, count), out var pay))
+                        _comms.Pay(client.Id, pay);
                     break;
                 }
                 case Protocol.MsgInput:
@@ -1124,7 +1156,7 @@ public sealed partial class ClientHub
                     // commander-gated here and validated/executed on the sim thread.
                     if (!OrderMessage.TryParse(buffer.AsSpan(0, count), out var order))
                         break;
-                    HandleOrder(client, order.SubjectShipId, order.TargetKind, order.TargetId, order.Sector, order.Pos);
+                    HandleOrder(client, order);
                     break;
                 }
                 case Protocol.MsgResearch:
@@ -1378,6 +1410,15 @@ public sealed partial class ClientHub
                 HandOverCommand(client, team, targetId);
                 break;
             }
+            case "wing":
+                _comms.WingCommand(client.Id, arg);
+                break;
+            case "mutiny":
+                _comms.Vote(client.Id, new VoteMessage { Op = VoteMessage.ProposeMutiny });
+                break;
+            case "resign":
+                _comms.Vote(client.Id, new VoteMessage { Op = VoteMessage.ProposeResign });
+                break;
             default:
                 break; // unknown command: silently ignored
         }
@@ -1442,6 +1483,7 @@ public sealed partial class ClientHub
         // later spawn) reflect the pick immediately, not just at deploy time.
         byte prevTeam = client.Team;
         client.Team = _lobby.TeamOf(client.Id);
+        _comms.SideChanged(client.Id, prevTeam, client.Team);
         // A crew is per-team state: switching sides dissolves the hull this pilot
         // advertised and frees any turret station they were holding.
         if (client.Team != prevTeam)
@@ -1545,8 +1587,13 @@ public sealed partial class ClientHub
     // the commander, plain team chat otherwise) — the pilot keeps control, nothing reaches the
     // sim. AI subject → commander-only, enqueued for sim-thread validation; accept/reject answers
     // come back through Events.OrderNotices / Events.OrderDirectives in AfterStep.
-    private void HandleOrder(Client client, ulong subject, byte targetKind, ulong targetId, uint sector, Vec3 pos)
+    private void HandleOrder(Client client, in OrderMessage order)
     {
+        ulong subject = order.SubjectShipId;
+        byte targetKind = order.TargetKind;
+        ulong targetId = order.TargetId;
+        uint sector = order.Sector;
+        var pos = order.Pos;
         if (subject == 0 || TeamOrWarn(client) is not byte team)
             return;
 
@@ -1556,10 +1603,10 @@ public sealed partial class ClientHub
                 continue;
             if (e.Team != team || e.Id == client.Id)
                 return; // enemy pilots aren't commandable; self-orders are the autopilot's job
-            string text = DescribeOrderTarget(team, targetKind, targetId, sector);
+            var (verb, text) = DescribeOrder(team, (OrderVerb)order.Verb, targetKind, targetId, sector);
             bool gold = CommanderOf(team) == client.Id;
             var frame = Protocol.BuildChatRelay(
-                gold ? (byte)2 : (byte)1,
+                gold ? ChatScope.Order : ChatScope.Team,
                 team,
                 _players.NameOf(client.Id),
                 $"{e.Name}: {text}"
@@ -1570,14 +1617,38 @@ public sealed partial class ClientHub
             if (_clients.TryGetValue(e.Id, out var pilot))
             {
                 (sector, pos) = PlaceOfOrderTarget(team, targetKind, targetId, sector, pos);
-                pilot.Out.SendReliable(OutFrame.Whole(Protocol.BuildPilotOrder(targetKind, targetId, sector, pos, text)));
+                ushort id = _comms.Order(client.Id, e.Id, text, cancels: targetKind == PilotOrderMessage.KindClear);
+                pilot.Out.SendReliable(
+                    OutFrame.Whole(
+                        Protocol.BuildPilotOrder(
+                            targetKind,
+                            targetId,
+                            sector,
+                            pos,
+                            text,
+                            verb,
+                            id,
+                            _players.NameOf(client.Id)
+                        )
+                    )
+                );
             }
             return;
         }
 
         if (CommanderOrWarn(client) is not byte cmdTeam)
             return;
-        _sim.EnqueueCommandOrder(client.Id, _players.NameOf(client.Id), cmdTeam, subject, targetKind, targetId, sector, pos);
+        _sim.EnqueueCommandOrder(
+            client.Id,
+            _players.NameOf(client.Id),
+            cmdTeam,
+            subject,
+            targetKind,
+            targetId,
+            sector,
+            pos,
+            (OrderVerb)order.Verb
+        );
     }
 
     // Where the target of an order to a human pilot is: that of the base or rock it names, if their team has found
@@ -1603,39 +1674,98 @@ public sealed partial class ClientHub
         return (sector, pos);
     }
 
-    // Advisory-directive verb+target for a HUMAN subject, composed from connection-layer data only:
-    // the roster names player targets, and World statics (immutable after worldgen) name bases/
-    // rocks/sectors. An AI target ship can't be safely inspected off the sim thread → generic text.
-    private string DescribeOrderTarget(byte team, byte targetKind, ulong targetId, uint sector)
+    // What an order to a HUMAN pilot says, composed from connection-layer data only: the roster names player targets,
+    // and World statics (immutable after worldgen) name bases/rocks/sectors. An AI target ship can't be safely
+    // inspected off the sim thread, so there the sender's verb is taken at its word.
+    private (OrderVerb Verb, string Text) DescribeOrder(
+        byte team,
+        OrderVerb asked,
+        byte targetKind,
+        ulong targetId,
+        uint sector
+    )
     {
         var world = _sim.World;
+        string Say(OrderVerb verb, string what, string there) =>
+            verb switch
+            {
+                OrderVerb.Attack => $"attack {what}",
+                OrderVerb.Capture => $"capture {what}",
+                OrderVerb.Defend => $"defend {what}",
+                OrderVerb.PickUp => $"pick up {what}",
+                OrderVerb.Repair => $"repair {what}",
+                OrderVerb.Join => $"join {what}",
+                _ => $"go to {there}",
+            };
         switch (targetKind)
         {
-            case 0: // ship
+            case PilotOrderMessage.KindShip:
+            {
                 foreach (var e in _lobby.Snapshot(id => _sim.ShipIdOf(id)))
                     if (e.HasShip && e.ShipId == targetId)
-                        return e.Team == team ? $"form up on {e.Name}" : $"attack {e.Name}";
-                return "engage the marked contact";
-            case 1: // base
+                    {
+                        bool pod = asked == OrderVerb.PickUp;
+                        var verb = OrderVerbs.Resolve(asked, targetKind, e.Team == team, pod);
+                        return (verb, Say(verb, e.Name, e.Name));
+                    }
+                var with = asked is OrderVerb.Auto or OrderVerb.Capture || !Enum.IsDefined(asked) ? OrderVerb.Attack : asked;
+                return (with, Say(with, "the marked ship", "the marked ship"));
+            }
+            case PilotOrderMessage.KindBase:
+            {
                 foreach (var b in world.Bases)
-                    if (b.Id == targetId)
-                        return b.Team == team
-                            ? $"hold at the {world.SectorName(b.SectorId)} base"
-                            : $"attack the {world.SectorName(b.SectorId)} base";
-                return "attack the marked base";
-            case 2: // rock — linear scan; World.RockById's lazy cache is sim-thread-only
+                    if (b.Id == targetId && (b.Team == team || _sim.TeamKnowsBase(team, targetId)))
+                    {
+                        var verb = OrderVerbs.Resolve(asked, targetKind, b.Team == team, pod: false);
+                        string place = $"the {world.SectorName(b.SectorId)} base";
+                        return (verb, Say(verb, place, place));
+                    }
+                return (OrderVerb.Attack, "attack the marked base");
+            }
+            case PilotOrderMessage.KindRock: // linear scan; World.RockById's lazy cache is sim-thread-only
+            {
+                string place = "the marked asteroid";
                 foreach (var r in world.Asteroids)
-                    if (r.Id == targetId)
-                        return $"hold near the asteroid in {world.SectorName(r.SectorId)}";
-                return "hold near the marked asteroid";
+                    if (r.Id == targetId && _sim.TeamKnowsRock(team, targetId))
+                        place = $"the asteroid in {world.SectorName(r.SectorId)}";
+                var verb = OrderVerbs.Resolve(asked, targetKind, friendly: false, pod: false);
+                return (verb, Say(verb, place, place));
+            }
             case PilotOrderMessage.KindPoint or PilotOrderMessage.KindSector:
-                return $"move to {world.SectorName(sector)}";
-            case 255:
-                return "disregard previous orders";
+            {
+                var verb = OrderVerbs.Resolve(asked, targetKind, friendly: false, pod: false);
+                return (verb, Say(verb, world.SectorName(sector), world.SectorName(sector)));
+            }
+            case PilotOrderMessage.KindClear:
+                return (OrderVerb.Auto, "disregard previous orders");
             default:
-                return "follow the marked order";
+                return (OrderVerb.GoTo, "follow the marked order");
         }
     }
+
+    // ---- what Comms asks of this class ----
+
+    int ICommsHub.SideCount => SideCount;
+
+    int ICommsHub.CommanderOf(byte team) => CommanderOf(team);
+
+    string ICommsHub.PilotName(int clientId) => _players.NameOf(clientId);
+
+    void ICommsHub.Send(int clientId, byte[] frame)
+    {
+        if (_clients.TryGetValue(clientId, out var c))
+            c.Out.SendReliable(OutFrame.Whole(frame));
+    }
+
+    void ICommsHub.Tell(int clientId, string text)
+    {
+        if (_clients.TryGetValue(clientId, out var c))
+            SystemTo(c, text);
+    }
+
+    void ICommsHub.TellTeam(byte team, string text) => SystemToTeam(team, text);
+
+    void ICommsHub.RosterChanged() => BroadcastLobby();
 
     // System chat lines reuse the normal chat-relay wire type; "★" is the sender name.
     private void SystemTo(Client client, string text) =>
@@ -1740,6 +1870,7 @@ public sealed partial class ClientHub
         // System-chat / directive notices accumulated by the sim during Step (miner, constructor,
         // research, commander-order), drained in the same order they were emitted.
         DrainStepNotices();
+        _comms.Step();
 
         SerializeRecords(ships);
 
@@ -1904,7 +2035,7 @@ public sealed partial class ClientHub
         }
 
         // Ahead of this tick's snapshots, whose Ended phase opens the results.
-        if (_sim.Events.MatchDecided is var (decider, destroyed, conquest))
+        if (_sim.Events.MatchDecided is var (decider, destroyed, conquest, resigned))
         {
             var decided = OutFrame.Whole(
                 new MatchDecidedMessage
@@ -1912,6 +2043,7 @@ public sealed partial class ClientHub
                     BaseId = decider,
                     Destroyed = destroyed,
                     Conquest = conquest,
+                    Resigned = resigned,
                 }.ToBytes()
             );
             foreach (var c in _clients.Values)
@@ -1920,8 +2052,8 @@ public sealed partial class ClientHub
 
         // The last one ends the match, and the result says so.
         if (_sim.IsActive)
-            foreach (byte team in _sim.Events.SidesOut)
-                SystemAll(team, $"{_teamNames[team]} is out: it has no main base left.");
+            foreach (var (team, gaveUp) in _sim.Events.SidesOut)
+                SystemAll(team, $"{_teamNames[team]} {(gaveUp ? "resigned" : "is out: it has no main base left")}.");
 
         // The AI commander taking or handing back a side: everyone hears it (the other side now has a
         // real opponent, or a human one).
@@ -2205,8 +2337,11 @@ public sealed partial class ClientHub
             byte shipTeam = ships[si].Team;
             if (shipTeam != client.Team && shipTeam < TeamCount)
             {
+                byte picked = client.Team;
                 client.Team = shipTeam;
                 _lobby.SetTeam(client.Id, shipTeam);
+                // Somebody who picks another side in flight stays on this one, and so must their wallet.
+                _comms.SideChanged(client.Id, picked, shipTeam);
                 rosterDirty = true;
                 if (fog)
                     SendWelcome(client);
