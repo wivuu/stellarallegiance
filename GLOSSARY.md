@@ -2248,7 +2248,7 @@ Allegiance's ten named groups within a side (command, attack, defend, escort, se
 - **Related:** [[Chat Scopes and Whispers]], [[Commander Order]]
 
 ### Quick Call
-A canned line from the quick chat menu (`quick_chat`, default 3, then digits; the ship keeps flying), such as "Cover me!". It can carry a target: the sender's, whoever hurts them most, or themselves. Team and wing see it marked for 8 seconds, and the order key picks it when there is no order.
+A canned line from the quick chat menu (`quick_chat`, default the backtick key as in Allegiance, then digits; the ship keeps flying), such as "Cover me!". It can carry a target: the sender's, whoever hurts them most, or themselves. Team and wing see it marked for 8 seconds, and the order key picks it when there is no order.
 - **Frequency:** Common
 - **Key Files:**
   - `shared/QuickCalls.cs` — the menus and lines

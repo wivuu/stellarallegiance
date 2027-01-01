@@ -71,7 +71,7 @@ public sealed partial class QuickChat : Control
                 Close(pressed);
             _menu = null;
         }
-        else if (pressed == Key.Escape)
+        else if (pressed == Key.Escape || @event.IsActionPressed(InputNames.QuickChat))
             Close(pressed);
         else if (pressed == Key.Tab)
             _scope = _scope switch

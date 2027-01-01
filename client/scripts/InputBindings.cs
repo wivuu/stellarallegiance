@@ -570,7 +570,7 @@ public static class InputBindings
         // constructors have no key. P stays out of it: Ctrl+P is a debug key, and Ctrl is held for Previous.
         K("cycle_target", Key.Tab);
         Pad("cycle_target", JoyButton.RightStick);
-        K("target_nearest", Key.Quoteleft);
+        K("target_nearest", Key.Key3);
         K("target_previous", Key.Ctrl);
         K("target_enemy", Key.N);
         K("target_enemy_fighter", Key.Comma);
@@ -611,7 +611,7 @@ public static class InputBindings
         K("view_track", Key.F12); // F11 is macOS's Show Desktop
 
         // The team. The prompts for an order and a vote name their keys on the HUD (AnswerPrompt).
-        K("quick_chat", Key.Key3);
+        K("quick_chat", Key.Quoteleft); // as in Allegiance
         K("answer_yes", Key.Pageup);
         K("answer_no", Key.Pagedown);
 
