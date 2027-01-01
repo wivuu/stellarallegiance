@@ -542,8 +542,8 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         $"gun stow wrong (alive {sim.Salvage.Contains(gun)}, mounts [{string.Join(",", full.MountWeaponIds ?? [])}], hold {full.Hold?.Count})"
     );
     Check(
-        notices.Count == 1 && notices[0] == "Stowed: PW Gat Gun 1 (inert — no free mount; hold 1/2)",
-        "the pilot hears 'Stowed: … (inert — no free mount; hold 1/2)'",
+        notices.Count == 1 && notices[0] == "Stowed: PW Gat Gun 1 (no free mount; hold 1/2)",
+        "the pilot hears 'Stowed: … (no free mount; hold 1/2)'",
         $"stow notice wrong ({string.Join(" | ", notices)})"
     );
     Check(
@@ -638,7 +638,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
     Check(
         stowNotices.Count == 1 && stowNotices[0].StartsWith("Stowed: ") && stowNotices[0].Contains("wrong rack"),
-        "the pilot hears 'Stowed: … (inert — wrong rack …)'",
+        "the pilot hears 'Stowed: … (wrong rack …)'",
         $"stow notice wrong ({string.Join(" | ", stowNotices)})"
     );
 
@@ -1170,6 +1170,8 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
                 o += 2;
             }
             o += 12; // the probe, mine and chaff bays' cargo lines
+            o += 1 + frame[o] * 4; // when each part is armed
+            o += 1 + frame[o]; // guns switched off
             if (shipId != bomber.ShipId)
                 continue;
             found = true;

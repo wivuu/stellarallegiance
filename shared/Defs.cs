@@ -1495,6 +1495,7 @@ namespace StellarAllegiance.Shared
         public float PaycheckSeconds = 60f; // between flat per-team credit paychecks
         public float DockRadiusFrac = 0.9f; // dock when within this fraction of your OWN base radius
         public float LoadMassScale = 1.2f; // flight mass per unit of authored part/missile/pack mass; 0 = bare hull
+        public float MountSeconds = 5f; // how long a part mounted in flight takes to arm
         public float LaunchSpeed = 80f; // u/s catapult out of the docking-exit hardpoint on spawn
         public float RescueRadiusMult = 4f; // pod pickup distance, × ship collision radius
         public float PodEjectSpeed = 90f; // u/s initial fling (decays to Pod.MaxSpeed)
@@ -1532,6 +1533,11 @@ namespace StellarAllegiance.Shared
         public float PickupRadius = 3.0f; // u, its contact sphere vs ships (>= ItemRadius)
         public float Restitution = 0.6f; // bounciness off rocks/bases/ships
         public float LifetimeSeconds = 180f; // sortie-scale litter: an uncollected item expires
+
+        // What a pilot drops out of the hold leaves astern, and isn't picked up again at once.
+        public float DropSpeed = 25f; // u/s
+        public float DropLifetimeSeconds = 120f;
+        public float DropPickupDelaySeconds = 2f; // for the ship that dropped it
 
         // Per-sector item cap; the OLDEST item in a full sector expires to make room. Keeps a
         // massacre from flooding one sector and keeps the frame's u8 count honest.

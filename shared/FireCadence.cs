@@ -23,6 +23,15 @@ public static class FireCadence
     public static bool MountFires(uint tick, uint lastFireTick, uint intervalTicks) =>
         lastFireTick == 0 || tick - lastFireTick >= intervalTicks;
 
+    // The pilot switched this gun off. `off` lists the barrels that are (null = none): a list, not a mask, so a hull may
+    // carry any number of guns.
+    public static bool SwitchedOn(byte[]? off, int barrel) => off is null || System.Array.IndexOf(off, (byte)barrel) < 0;
+
+    // Whether a mounted gun takes part in primary fire at all this tick: armed (MountReady) and switched on. Comes
+    // before MountFires and the resource gate, on every mirror.
+    public static bool GunLive(uint[]? ready, byte[]? off, int barrel, uint tick) =>
+        MountReady.IsReady(ready, barrel, tick) && SwitchedOn(off, barrel);
+
     // Cargo-fed launchers/dispensers (missile rack, chaff/mine/probe) also have to LOAD the next
     // charge out of the hold, which takes the expendable's authored load time. The two gates are ONE
     // window, not two: whichever is longer decides when the slot is usable again — so an authored

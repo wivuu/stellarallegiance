@@ -274,10 +274,10 @@ public sealed partial class Simulation
         // NoEquipment = deliberately empty), resolved at spawn by ResolveLoadout (validated + tier-
         // migrated); null = the class's DefaultEquipment — every drone and pod, and any pilot who
         // launched the defaults unmigrated (MountWeaponIds' "null = authored" fast path: no wire row).
-        // Fixed for the sortie. ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
+        // ShieldPart / AfterburnerPart / CloakPart are the resolved defs (null =
         // empty slot) and Stats the per-ship flight profile, ShipStats.FromDef(hull, AfterburnerPart, the
         // team's multipliers) — all set by ApplyEquipment, so no consumer re-resolves the class default.
-        // Only Stats changes in flight, when research moves the multipliers (ApplyTeamAttributes).
+        // In flight the pilot may swap them (Simulation.Inventory.cs), and research moves Stats (ApplyTeamAttributes).
         public ushort[]? EquipmentIds;
         public EquipmentDef? ShieldPart;
         public EquipmentDef? AfterburnerPart;
@@ -352,14 +352,19 @@ public sealed partial class Simulation
         // derive WHICH mounts from the same shared rule, so these never go on the wire.
         public uint[]? MountLastFire;
 
-        // The cargo HOLD (Simulation.Salvage.cs): salvage this hull flew over but could not equip —
-        // a gun with no free mount, rounds for a rack it doesn't fly, a pack past the payload budget,
-        // a fuel pod with no tank, an ammo pack with no magazine. One entry per slot
-        // (ShipClassDef.CargoCapacity slots): a Part is one gun (Count 1, never merged), a
-        // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). Inert: costs NO
-        // payload, nothing fires or loads it, it re-drops on death and is lost on dock. Kind/ItemId
-        // follow the SalvageKind* wire encoding. null = empty (the common case).
+        // The cargo HOLD: spares and what this hull picked up but could not equip
+        // (Simulation.Salvage.cs) or unmounted (Simulation.Inventory.cs). One entry per slot
+        // (ShipClassDef.CargoCapacity slots): a gun or a piece of equipment is one part (Count 1, never merged), a
+        // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). It costs NO payload
+        // but weighs as much as it does mounted, re-drops on death and is lost on dock. Kinds are
+        // ItemKind's. null = empty (the common case).
         public List<(byte Kind, uint ItemId, byte Count)>? Hold;
+
+        // ---- In flight (Simulation.Inventory.cs) ----
+        public uint[]? ReadyTicks; // the tick each part is armed at (MountReady's layout); null = nothing was mounted in flight
+        public uint BoosterArmTick; // when Stats takes in a newly mounted afterburner; 0 = it has
+        public byte[]? GunsOff; // the barrels the pilot has switched off; null = none
+        public byte[]? GunsOffInput; // the input list GunsOff was made from
 
         public ShipInputState HeldInput; // replayed on ticks with no exact-stamped input
         public bool Alive;
@@ -1050,6 +1055,8 @@ public sealed partial class Simulation
         foreach (var s in _order)
         {
             var input = InputFor(s, tick);
+            UpdateGunsOff(s);
+            StepArming(s, tick);
             var stats = s.Stats; // per-ship: the hull + its EQUIPPED afterburner (ApplyEquipment)
             var rs = ResourceStatsFor(s);
             // (a) Ammo step: land a finished pack load, then commit the next one if the magazine can't
@@ -1081,7 +1088,7 @@ public sealed partial class Simulation
                 }
                 if (s.FuelLoadEndTick != 0 && tick >= s.FuelLoadEndTick)
                 {
-                    s.State.Fuel = MathF.Min(stats.MaxFuel, s.FuelPodFuelPerCharge);
+                    s.State.Fuel = MathF.Min(stats.MaxFuel, s.State.Fuel + s.FuelPodFuelPerCharge);
                     s.FuelLoadEndTick = 0;
                 }
             }
@@ -1090,6 +1097,7 @@ public sealed partial class Simulation
             // Pods are unarmed — only an armed combat ship fires / locks / dispenses.
             if (!s.IsPod)
             {
+                var loaded = (s.MissileAmmo, s.ChaffAmmo, s.MineAmmo, s.ProbeAmmo);
                 UpdateLock(s, input, tick); // missile lock timer (no-op on hulls with no rack)
                 if (input.Firing)
                     TryFire(s, tick);
@@ -1105,6 +1113,7 @@ public sealed partial class Simulation
                     TryDeployMine(s, tick); // dispenser cadence-gated (Simulation.Mines.cs)
                 if (input.DropProbe)
                     TryDeployProbe(s, tick); // dispenser cadence-gated (Simulation.Probes.cs)
+                ReloadEmptied(s, loaded, tick); // out of the hold (Simulation.Inventory.cs)
             }
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
@@ -1218,6 +1227,8 @@ public sealed partial class Simulation
             if (cap <= 0f || s.Shield >= cap)
                 continue;
             if (tick - s.ShieldDamageTick < ShieldDelayTicksFor(s))
+                continue;
+            if (!IsArmed(s, MountKind.Equipment, EquipmentDef.SlotShield, tick))
                 continue;
             s.Shield = MathF.Min(cap, s.Shield + ShieldRechargeFor(s) * dt);
         }
@@ -1482,6 +1493,7 @@ public sealed partial class Simulation
             }
             DrainRipcordQueue(tick); // Simulation.Ripcord.cs
             DrainShieldSwitchQueue(); // Simulation.Carriers.cs
+            DrainLoadoutActions(tick); // Simulation.Inventory.cs
             DrainMinerQueues(tick); // miner buys (Simulation.Mining.cs)
             DrainConstructorQueues(tick); // constructor buys (Simulation.Constructors.cs)
             DrainCommandOrders(); // commander orders for AI vessels (Simulation.Orders.cs)
@@ -1657,7 +1669,7 @@ public sealed partial class Simulation
             if (s.Team != team)
                 continue;
             var hull = HullDefFor(s);
-            s.Stats = StatsFor(hull, s.AfterburnerPart, team);
+            s.Stats = StatsFor(hull, Armed(s, s.AfterburnerPart), team);
             if (TeamAttr(team, Allegiance.Factions.Model.GameAttribute.MaxArmorShip) != oldShipArmor)
                 s.Health = Rescale(s.Health, hull.MaxHull * oldShipArmor, HullFor(s));
         }

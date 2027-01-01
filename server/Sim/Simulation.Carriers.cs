@@ -115,6 +115,9 @@ public sealed partial class Simulation
     {
         s.Health = HullFor(s);
         s.Shield = ShieldsEnabled && !s.BayOpen ? ShieldCapacityFor(s) : 0f;
+        s.ReadyTicks = null; // what was still arming is ready too
+        s.BoosterArmTick = 0;
+        s.Stats = StatsFor(HullDefFor(s), s.AfterburnerPart, s.Team);
         s.State.Fuel = s.Stats.MaxFuel;
         s.FuelLoadEndTick = 0;
         if (MissileMountFor(s) is (_, WeaponDef rack))

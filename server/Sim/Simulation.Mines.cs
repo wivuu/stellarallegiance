@@ -63,6 +63,8 @@ public sealed partial class Simulation
     {
         // Ammo + cadence/reload gate, shared with the other dispensers and the rack
         // (Simulation.ConsumeDispenserCharge). Returns the field's def only once the charge is spent.
+        if (!IsArmed(ship, MountKind.Bay, MountKind.BayMine, tick))
+            return;
         if (ConsumeDispenserCharge(ref ship.MineAmmo, ship.MineWeaponId, ref ship.LastMineTick, tick) is not WeaponDef w)
             return;
 

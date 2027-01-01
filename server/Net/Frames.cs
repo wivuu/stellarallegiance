@@ -783,6 +783,8 @@ public static class Frames
                     ProbeCargoId = s.ProbeCargoId,
                     MineCargoId = s.MineCargoId,
                     ChaffCargoId = s.ChaffCargoId,
+                    ReadyTicks = s.ReadyTicks ?? Array.Empty<uint>(),
+                    GunsOff = s.GunsOff ?? Array.Empty<byte>(),
                 }
             );
         }

@@ -121,7 +121,6 @@ var sizePins = new (string, int, int)[]
     ("CargoLoadDef", CargoLoadDef.Size, 5),
     ("AttrMod", AttrMod.Size, 5),
     ("WorldConfigWire", WorldConfigWire.Size, 24),
-    ("InputMessage", InputMessage.Size, 38),
     ("SetAutopilotMessage", SetAutopilotMessage.Size, 27),
     ("OrderMessage", OrderMessage.Size, 34),
     ("ResearchMessage", ResearchMessage.Size, 12),
@@ -133,6 +132,7 @@ var sizePins = new (string, int, int)[]
     ("TurretInputMessage", TurretInputMessage.Size, 18),
     ("RipcordMessage", RipcordMessage.Size, 6),
     ("ShieldSwitchMessage", ShieldSwitchMessage.Size, 2),
+    ("LoadoutActionMessage", LoadoutActionMessage.Size, 9),
     ("CarrierLandingMessage", CarrierLandingMessage.Size, 9),
     ("MissileGoneMessage", MissileGoneMessage.Size, 18),
     ("ProbeGoneMessage", ProbeGoneMessage.Size, 18),
@@ -186,6 +186,7 @@ var idPairs = new (string, byte, byte)[]
     ("TurretInput", TurretInputMessage.MsgId, 19),
     ("Ripcord", RipcordMessage.MsgId, 20),
     ("ShieldSwitch", ShieldSwitchMessage.MsgId, 51),
+    ("LoadoutAction", LoadoutActionMessage.MsgId, 23),
     ("Welcome", WelcomeMessage.MsgId, 1),
     ("YouAre", YouAreMessage.MsgId, 2),
     ("Snapshot", SnapshotMessage.MsgId, 3),
@@ -1633,9 +1634,10 @@ Console.WriteLine("---- 5. client->server layouts ----");
         DropProbe = true,
         Cloak = true,
         LockTargetId = 0x0102030405060708UL,
+        GunsOff = [2, 200],
     };
     // GameNetClient.SendInput, verbatim.
-    var f = new byte[38];
+    var f = new byte[41];
     f[0] = 2;
     BitConverter.TryWriteBytes(f.AsSpan(1), 777u);
     BitConverter.TryWriteBytes(f.AsSpan(5), input.Thrust);
@@ -1654,6 +1656,9 @@ Console.WriteLine("---- 5. client->server layouts ----");
         | (input.Cloak ? 64 : 0)
     );
     BitConverter.TryWriteBytes(f.AsSpan(30), input.LockTargetId);
+    f[38] = 2; // two guns switched off
+    f[39] = 2;
+    f[40] = 200;
     Same("Input (client layout)", f, InputMessage.From(777, input).ToBytes());
     var back = InputMessage.Parse(f).ToInput();
     Check(
@@ -1666,7 +1671,9 @@ Console.WriteLine("---- 5. client->server layouts ----");
             && back.DropMine == input.DropMine
             && back.DropProbe == input.DropProbe
             && back.Cloak
-            && back.LockTargetId == input.LockTargetId,
+            && back.LockTargetId == input.LockTargetId
+            && back.GunsOff is [2, 200]
+            && InputMessage.Parse(InputMessage.From(1, default).ToBytes()).ToInput().GunsOff is null,
         "Input: ToInput restores every stick and flag (incl. the Cloak level)",
         "Input round-trip"
     );
@@ -2434,6 +2441,8 @@ var synthLoadouts = new ShipLoadoutMessage
             ProbeCargoId = 7,
             MineCargoId = 8,
             ChaffCargoId = 25,
+            ReadyTicks = new uint[] { 0, 70000, 0, 0, 0, 0, 0, 0 },
+            GunsOff = new byte[] { 1 },
         },
         // An equipment-only row (default guns, empty hold, no stations) — rides the same record.
         new ShipLoadoutRecord
@@ -2443,6 +2452,8 @@ var synthLoadouts = new ShipLoadoutMessage
             Hold = Array.Empty<HoldItemRecord>(),
             TurretWeaponIds = Array.Empty<uint>(),
             EquipmentIds = new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 },
+            ReadyTicks = Array.Empty<uint>(),
+            GunsOff = Array.Empty<byte>(),
         },
     },
 };
@@ -2456,6 +2467,9 @@ RoundTrip("ShipLoadout (synthetic)", synthLoadouts.ToBytes(), b => ShipLoadoutMe
             && back.Ships[0].ProbeCargoId == 7
             && back.Ships[0].MineCargoId == 8
             && back.Ships[0].ChaffCargoId == 25
+            && back.Ships[0].ReadyTicks is [0, 70000, ..]
+            && back.Ships[0].GunsOff is [1]
+            && back.Ships[1].ReadyTicks.Length == 0
             && back.Ships[1].ShipId == 2
             && back.Ships[1]
                 .EquipmentIds.SequenceEqual(new ushort[] { EquipmentDef.NoEquipment, EquipmentDef.NoEquipment, 16 }),
@@ -3411,7 +3425,7 @@ static class Goldens
         ["ShipRecord.hex"] =
             "88776655443322110001000007000000C84200007AC300803B45767B0BDB5A2729C9404A80C2191400B8003D0040003A2A5033537855204A40E2010008E2010006AA030201042A25529A44C0030233031100",
         ["MissileRecord.hex"] = "1807F6E5D4C3B2A103000000010C003EED84009D0FB05C00CD80459900000000000000",
-        ["Input.hex"] = "02090300000000403F0000000000000000000080BF0000000000000000210807060504030201",
+        ["Input.hex"] = "02090300000000403F0000000000000000000080BF000000000000000021080706050403020100",
         ["Spawn.hex"] = "04030BB00000000000000102000000030101FFFFFFFF01021000",
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
@@ -3425,7 +3439,7 @@ static class Goldens
         ["Minefields.sha"] = "D2373973B1AE71B791C4982E628ECB480C3082E506167F52E8242E3BAFFA9137",
         ["Salvage.sha"] = "662E2256144D77C491EAD5CF39E3D5B0AAD6CA7ADCDE5295FF1C740E991E8CCB",
         ["Probes.sha"] = "6B57A891F162F322D3C38C468DC5DC544275C1716DB09CAC161B882D606B16A5",
-        ["ShipLoadout.sha"] = "C53A97C64B97AAE338CFC7D5E0A4C5E9C5F484FE5C75A1F3CF862214D11903CD",
+        ["ShipLoadout.sha"] = "AF9C7DAD2799CC56628B22142134EB04EDD2BD4AE6397E1BED8E0FF2EEA3489A",
         ["Crew.sha"] = "664298509128CD9A39A9953A65370D81004C5E77A3811B3B68E6BA435B97CF0C",
         ["Turrets.sha"] = "031111F49B12A3EDCB340670614E30709773F835F6EC546FB97014FF14674756",
         ["ProbeShots.hex"] = "24D20400000500012301EFCDAB0000000129000000000028410000A0C10000F041000000009A99193FCDCC4C3F",

@@ -1051,6 +1051,12 @@ public sealed partial class ClientHub
                     _sim.EnqueueSetAutopilot(client.Id, ap.Mode, ap.Kind, ap.Id, ap.Sector, ap.Pos);
                     break;
                 }
+                case Protocol.MsgLoadoutAction:
+                {
+                    if (LoadoutActionMessage.TryParse(buffer.AsSpan(0, count), out var action))
+                        _sim.EnqueueLoadoutAction(client.Id, action);
+                    break;
+                }
                 case Protocol.MsgShieldSwitch:
                 {
                     if (ShieldSwitchMessage.TryParse(buffer.AsSpan(0, count), out var shield))

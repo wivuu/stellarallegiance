@@ -689,6 +689,13 @@
           ],
           "description": "How much a ship\u0027s load weighs in flight: the authored mass of its guns, missiles, equipment and cargo packs \u00D7 this, added to the hull\u0027s mass. 0 = every ship flies at its bare hull mass."
         },
+        "mount-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a part mounted or reloaded in flight takes to arm. 0 = at once."
+        },
         "launch-speed": {
           "type": [
             "number",
@@ -845,6 +852,27 @@
             "null"
           ],
           "description": "Seconds an uncollected item survives before it expires \u2014 must be positive."
+        },
+        "drop-speed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Speed (u/s) an item dropped out of the hold leaves astern with."
+        },
+        "drop-lifetime-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds a dropped item survives before it expires \u2014 must be positive."
+        },
+        "drop-pickup-delay-seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds before the ship that dropped an item can pick it up again."
         },
         "max-items-per-sector": {
           "type": [
