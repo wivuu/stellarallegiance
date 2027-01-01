@@ -108,9 +108,53 @@ Check(
     "it didn't"
 );
 
-// ---- quick calls ----
 sim.StartMatch();
 Step();
+
+// ---- short for a ship ----
+var side = sim.World.TeamStates[0];
+int had = side.Credits;
+side.Credits = 0;
+cy.Feed(new PayMessage { Op = PayMessage.OpDonate, Amount = 0 }.ToBytes());
+Check(Until(() => sim.Wallets.Of(cyId) is { Donates: false }, stepping: true), "cy keeps their pay", "they don't");
+sim.Wallets.PayDay(0, 900);
+side.Credits = 0;
+hub.AfterStep();
+Check(Until(() => Purse(bo).MostOfAMate == 300), "bo learns what a teammate could give", $"{Purse(bo).MostOfAMate}");
+Check(Purse(bo).Balance == 0 && Purse(dee).MostOfAMate == 0, "and the other side doesn't", $"{Purse(dee).MostOfAMate}");
+bo.Feed(
+    new PayMessage
+    {
+        Op = PayMessage.OpAskForShip,
+        ClassId = FlightModel.ClassScout,
+        Amount = 150,
+    }.ToBytes()
+);
+Check(
+    Until(() => Wanted(bo) == (boId, 150) && Wanted(cy) == (boId, 150), stepping: true),
+    "the side hears what bo is short, and bo that it was asked",
+    $"{Wanted(bo)}, {Wanted(cy)}"
+);
+Settle();
+Check(dee.SentOf(MoneyRequestMessage.MsgId).Count == 0, "the other side hears nothing of that", "it does");
+var pays = new PayMessage
+{
+    Op = PayMessage.OpPayForShip,
+    To = boId,
+    Amount = 150,
+}.ToBytes();
+cy.Feed(pays);
+cy.Feed(pays);
+Check(
+    Until(() => Wanted(bo) == (boId, 0) && Wanted(cy) == (boId, 0), stepping: true)
+        && Until(() => Purse(bo).Balance == 150 && Purse(cy).Balance == 150)
+        && Heard(bo, "cy gave you 150 credits"),
+    "a teammate pays it, once, and the request is over for everyone",
+    $"bo {Purse(bo).Balance}, cy {Purse(cy).Balance}"
+);
+side.Credits = had;
+
+// ---- quick calls ----
 foreach (var t in all)
     t.Feed(HubFrames.Spawn(FlightModel.ClassScout));
 Check(Until(() => sim.Ships.Count == 5, stepping: true), "everybody is flying", $"{sim.Ships.Count} ships");
@@ -352,6 +396,15 @@ void Vote(FakeHubTransport t, byte op, ushort id = 0) => t.Feed(new VoteMessage 
 
 BallotMessage Ballot(FakeHubTransport t) =>
     t.SentOf(BallotMessage.MsgId) is { Count: > 0 } f ? BallotMessage.Parse(f[^1]) : default;
+
+WalletMessage Purse(FakeHubTransport t) =>
+    t.SentOf(WalletMessage.MsgId) is { Count: > 0 } f ? WalletMessage.Parse(f[^1]) : default;
+
+// The last request for a ship's money they were told of.
+(int Pilot, int Amount) Wanted(FakeHubTransport t) =>
+    t.SentOf(MoneyRequestMessage.MsgId) is { Count: > 0 } f && MoneyRequestMessage.Parse(f[^1]) is var r
+        ? (r.Pilot, r.Amount)
+        : default;
 
 // dee in front of ace, until side 0's radar has them.
 void Meet()

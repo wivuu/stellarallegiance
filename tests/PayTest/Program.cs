@@ -175,6 +175,98 @@ const byte Scout = FlightModel.ClassScout;
     );
 }
 
+// ---- short for a ship: asking, and paying it ----
+{
+    var sim = Short(out int pool);
+    Check(
+        sim.Wallets.MostOfAMate(1) == 400 && sim.Wallets.MostOfAMate(2) == 300 && sim.Wallets.MostOfAMate(4) == 0,
+        "a pilot knows the most one teammate could give",
+        $"{sim.Wallets.MostOfAMate(1)}, {sim.Wallets.MostOfAMate(2)}, {sim.Wallets.MostOfAMate(4)}"
+    );
+    sim.EnqueueAsk(1, Scout, 401); // more than anybody has
+    sim.EnqueueAsk(1, Scout, 0);
+    sim.EnqueueAsk(1, Scout, -5);
+    sim.EnqueueAsk(1, 250, 150); // no such ship
+    sim.EnqueueAsk(1, GameContent.PodClassId, 150);
+    sim.EnqueueAsk(77, Scout, 150); // on no side
+    sim.Step();
+    Check(sim.Events.MoneyRequests.Count == 0, "what nobody could pay, or isn't for a ship, is not asked", Asked(sim));
+    sim.EnqueueAsk(1, Scout, 150);
+    sim.EnqueueAsk(1, Scout, 200);
+    sim.Step();
+    Check(
+        sim.Events.MoneyRequests.SequenceEqual([(1, (byte)0, Scout, 150)]),
+        "one request each, told to their side",
+        Asked(sim)
+    );
+    sim.EnqueuePayFor(2, 1, 149); // not what they were shown
+    sim.EnqueuePayFor(4, 1, 150); // has nothing, and is on the other side
+    sim.EnqueuePayFor(1, 1, 150);
+    sim.Step();
+    Check(
+        All(sim, 1) == 0 && sim.Events.MoneyRequests.Count == 0,
+        "only a teammate can pay, and only all of it",
+        Asked(sim)
+    );
+    sim.EnqueuePayFor(2, 1, 150);
+    sim.EnqueuePayFor(3, 1, 150);
+    sim.Step();
+    Check(
+        (sim.Wallets.BalanceOf(1), sim.Wallets.BalanceOf(2), sim.Wallets.BalanceOf(3)) == (150, 250, 300)
+            && sim.Events.Gifts.SequenceEqual([(2, 1, 150)])
+            && sim.Events.MoneyRequests.SequenceEqual([(1, (byte)0, Scout, 0)])
+            && Pool(sim) == pool,
+        "of two who accept in the same step the first pays, and the request is over",
+        $"{sim.Wallets.BalanceOf(1)}, {sim.Wallets.BalanceOf(2)}, {sim.Wallets.BalanceOf(3)}, {Asked(sim)}"
+    );
+    sim.EnqueuePayFor(3, 1, 150);
+    sim.Step();
+    Check(sim.Wallets.BalanceOf(3) == 300 && sim.Events.Gifts.Count == 0, "a late answer does nothing", "it paid");
+    Fly(sim, 1);
+    Check(Pool(sim) == 0 && sim.Wallets.BalanceOf(1) == 0, "and it was just enough for the ship", $"{Pool(sim)}");
+}
+{
+    var sim = Short(out _);
+    sim.EnqueueAsk(1, Scout, 350);
+    sim.Step();
+    sim.EnqueueGift(2, -1, 100); // 300 left, and the pool has 100 more
+    sim.EnqueuePayFor(2, 1, 350);
+    sim.Step();
+    Check(
+        sim.Wallets.BalanceOf(1) == 0 && sim.Wallets.BalanceOf(2) == 300 && sim.Events.MoneyRequests.Count == 0,
+        "who no longer has it pays nothing, and the request stays for the others",
+        $"{sim.Wallets.BalanceOf(1)}, {sim.Wallets.BalanceOf(2)}, {Asked(sim)}"
+    );
+    sim.World.TeamStates[0].Credits += 250;
+    sim.EnqueuePayFor(2, 1, 350);
+    sim.Step();
+    Check(Over(sim) && sim.Wallets.BalanceOf(2) == 300, "it is over once the pool can pay the ship", Asked(sim));
+}
+foreach (
+    var (what, leave) in new (string, Action<Simulation>)[]
+    {
+        ("launched", LaunchAnother),
+        ("changed sides", s => s.EnqueueSide(1, 1)),
+        ("left", s => s.EnqueueLeave(1)),
+        ("run out of time", s => Steps(s, 30 * Simulation.TickHz - 1)),
+        ("seen the match end", s => s.ReturnToLobby()),
+    }
+)
+{
+    var sim = Short(out _);
+    sim.EnqueueAsk(1, Scout, 150);
+    sim.Step();
+    bool open = sim.Events.MoneyRequests.Count == 1;
+    leave(sim);
+    sim.EnqueuePayFor(2, 1, 150);
+    sim.Step();
+    Check(
+        open && Over(sim) && sim.Events.Gifts.Count == 0 && sim.Wallets.BalanceOf(2) == 400,
+        $"nobody pays for a pilot who has {what}",
+        $"{sim.Wallets.BalanceOf(2)}, {Asked(sim)}"
+    );
+}
+
 // ---- a faction that keeps it all ----
 {
     var c = Load();
@@ -238,6 +330,39 @@ void PayDay(Simulation sim)
     do sim.Step();
     while (sim.Tick % sim.PaycheckTicks != 0);
 }
+
+// A Scout costs 400 and the pool has 250. Pilot 1 has nothing, 2 has 400 and 3 has 300; 4 is on the other side.
+Simulation Short(out int pool)
+{
+    var sim = Boot(1, 2, 3);
+    sim.EnqueueSide(4, 1);
+    sim.Content.Ships.First(s => s.ClassId == Scout).Cost = 400;
+    sim.EnqueueDonate(2, false);
+    sim.EnqueueDonate(3, false);
+    for (int i = 0; i < 3; i++)
+        PayDay(sim); // 175 each time
+    sim.EnqueueGift(2, -1, 125);
+    sim.EnqueueGift(3, -1, 225);
+    sim.Step();
+    sim.World.TeamStates[0].Credits = pool = 250;
+    return sim;
+}
+
+// In something they can afford, with the Scout still out of reach.
+void LaunchAnother(Simulation sim)
+{
+    sim.Content.Ships.First(s => s.ClassId == Scout).Cost = 0;
+    Fly(sim, 1);
+}
+
+void Steps(Simulation sim, uint count)
+{
+    for (uint i = 0; i < count; i++)
+        sim.Step();
+}
+
+string Asked(Simulation sim) => "requests: " + string.Join(", ", sim.Events.MoneyRequests);
+bool Over(Simulation sim) => sim.Events.MoneyRequests.SequenceEqual([(1, (byte)0, Scout, 0)]);
 
 int Pool(Simulation sim) => sim.World.TeamStates[0].Credits;
 int All(Simulation sim, params int[] pilots) => pilots.Sum(sim.Wallets.BalanceOf);

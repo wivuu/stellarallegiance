@@ -2371,7 +2371,17 @@ A faction's `income-money` is paid every `pay: interval-seconds`, split equally 
   - `client/scripts/ui/TeamTools.cs` — donate switch, gifts, asking for money
   - `tests/PayTest/`
 - **Related:** [[Investments]], [[Dock Refund]], [[Reconnect Grace]]
-- **Notes:** Leaving a side returns the wallet to its pool. Only its owner is sent a balance.
+- **Notes:** Leaving a side returns the wallet to its pool. Only its owner is sent a balance, with the most any one teammate could give (`MostOfAMate`), but not who.
+
+### Money Request (`MoneyRequests`)
+A pilot in the hangar who is short for a ship asks their side for exactly the missing credits ("Ask for 150" beside Launch). Every teammate who has that much gets a prompt and pays it with the key that accepts an order. The first one pays; the money goes into the asker's [[Wallet / Payday]], and nothing launches by itself.
+- **Frequency:** Occasional
+- **Key Files:**
+  - `server/Sim/MoneyRequests.cs` — one open request per pilot, when it is over, who may pay it
+  - `client/scripts/ui/ShipLoadout.cs` — `LaunchCost`, `RefreshLaunchGate`; `client/scripts/ui/AnswerPrompt.cs` — the prompt
+  - `tests/PayTest/`, `tests/CommsTest/`
+- **Related:** [[Wallet / Payday]], [[Commander Order]]
+- **Notes:** The client names the amount, since only it knows the loadout that will be paid for; the server refuses more than one teammate has. A request ends after 30 seconds, or when it is paid, the pilot launches or leaves the side, or the team can pay the ship. "Ask for 500" in the Pilots screen is only a chat line.
 
 ### NativeAOT Server (static contexts)
 How the sim server ships: `dotnet publish` compiles it ahead-of-time into one native executable (no JIT, no .NET runtime in the container), while `dotnet run`/`build` and every test suite stay on the JIT. The consequence that shapes server code: **no runtime reflection over our own types** — serialization is source-generated, and the trim/AOT warnings are build errors.

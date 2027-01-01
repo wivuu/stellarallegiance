@@ -8,6 +8,8 @@ public sealed partial class Simulation
     private readonly Queue<(int ClientId, byte Team)> _sideQueue = new();
     private readonly Queue<(int ClientId, bool Donates)> _donateQueue = new();
     private readonly Queue<(int From, int To, int Amount)> _giftQueue = new();
+    private readonly Queue<(int Pilot, byte ClassId, int Amount)> _askQueue = new();
+    private readonly Queue<(int From, int To, int Amount)> _payForQueue = new();
     private readonly Queue<byte> _resignQueue = new();
 
     // A pilot is on this side from now on; Wire.NoTeam = on none.
@@ -30,6 +32,20 @@ public sealed partial class Simulation
             _giftQueue.Enqueue((from, to, amount));
     }
 
+    // A pilot in the hangar is this much short for a ship.
+    public void EnqueueAsk(int pilot, byte classId, int amount)
+    {
+        lock (_qLock)
+            _askQueue.Enqueue((pilot, classId, amount));
+    }
+
+    // `from` pays what `to` asks for.
+    public void EnqueuePayFor(int from, int to, int amount)
+    {
+        lock (_qLock)
+            _payForQueue.Enqueue((from, to, amount));
+    }
+
     // The side's pilots voted to give up.
     public void EnqueueResign(byte team)
     {
@@ -47,6 +63,17 @@ public sealed partial class Simulation
         while (_giftQueue.TryDequeue(out var gift))
             if (Phase == PhaseActive && Wallets.Give(gift.From, gift.To, gift.Amount) is > 0 and var given)
                 Events.Gifts.Add((gift.From, gift.To, given));
+    }
+
+    // Called from DrainQueues, under _qLock. After the leaves, so that nobody pays for a pilot who is gone.
+    private void DrainMoneyRequests()
+    {
+        MoneyRequests.CloseFinished();
+        while (_askQueue.TryDequeue(out var ask))
+            MoneyRequests.Ask(ask.Pilot, ask.ClassId, ask.Amount);
+        while (_payForQueue.TryDequeue(out var pay))
+            if (MoneyRequests.Pay(pay.From, pay.To, pay.Amount))
+                Events.Gifts.Add((pay.From, pay.To, pay.Amount));
     }
 
     // Last thing before the ships move, so a match that ends here ends like any other.

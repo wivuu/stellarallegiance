@@ -5,8 +5,8 @@ using StellarAllegiance.Shared.Net;
 
 namespace StellarAllegiance.Net;
 
-// What this pilot's side wants of them right now: the order they were given, the vote that is on, the last quick call
-// that pointed at something, the sectors with news, and who whispered last. Kept by FrameApplier, read by the HUD.
+// What this pilot's side wants of them right now: the order they were given, the vote that is on, who needs money for a
+// ship, the last quick call that pointed at something, the sectors with news, and who whispered last. Kept by FrameApplier, read by the HUD.
 public sealed class TeamLink
 {
     public const double CallMarkSec = 8.0; // how long a call's target is marked ...
@@ -15,6 +15,7 @@ public sealed class TeamLink
 
     private readonly Dictionary<uint, (double At, bool Good)> _news = [];
     private (CallRelayMessage Call, double At)? _call;
+    private readonly List<MoneyRequestMessage> _requests = [];
     private BallotMessage _ballot;
     private double _ballotEnds;
 
@@ -31,6 +32,9 @@ public sealed class TeamLink
     // The vote on our side, or null. Its seconds run on here.
     public (BallotMessage Vote, double SecondsLeft)? Ballot =>
         _ballot.Id != 0 && _ballotEnds > Now ? (_ballot, _ballotEnds - Now) : null;
+
+    // Who on our side is short for a ship, ourselves included, the oldest first.
+    public IReadOnlyList<MoneyRequestMessage> MoneyRequests => _requests;
 
     // The last call that pointed at something, and its age.
     public (CallRelayMessage Call, double Age)? Call =>
@@ -58,6 +62,15 @@ public sealed class TeamLink
 
     public void Take(in BallotMessage ballot) => (_ballot, _ballotEnds) = (ballot, Now + ballot.SecondsLeft);
 
+    public void Take(in MoneyRequestMessage request)
+    {
+        EndMoneyRequest(request.Pilot);
+        if (request.Amount > 0)
+            _requests.Add(request);
+    }
+
+    public void EndMoneyRequest(int pilot) => _requests.RemoveAll(r => r.Pilot == pilot);
+
     public void Take(in CallRelayMessage call)
     {
         if (call.TargetKind == PilotOrderMessage.KindClear)
@@ -71,6 +84,7 @@ public sealed class TeamLink
     public void ForgetNews()
     {
         _news.Clear();
+        _requests.Clear();
         _call = null;
     }
 

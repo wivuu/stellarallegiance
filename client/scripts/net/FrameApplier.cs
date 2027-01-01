@@ -360,9 +360,12 @@ public sealed class FrameApplier
             case WalletMessage.MsgId:
             {
                 var m = WalletMessage.Parse(f);
-                _world.TeamState.Purse = new TeamStateStore.Wallet(m.Balance, m.Donates, m.MayKeep);
+                _world.TeamState.Purse = new TeamStateStore.Wallet(m.Balance, m.Donates, m.MayKeep, m.MostOfAMate);
                 break;
             }
+            case MoneyRequestMessage.MsgId:
+                Link.Take(MoneyRequestMessage.Parse(f));
+                break;
             case AlertMessage.MsgId:
             {
                 var m = AlertMessage.Parse(f);

@@ -123,11 +123,13 @@ public partial class AlertBox : PanelContainer
     }
 }
 
-// A number with its name above it.
+// A number with its name above it, and what is wrong with it below.
 public partial class StatReadout : PanelContainer
 {
     private Label _value = null!;
     private Label _caption = null!;
+    private Label _warning = null!;
+    private Control _below = null!;
 
     public override void _Ready() => EnsureBuilt();
 
@@ -142,6 +144,11 @@ public partial class StatReadout : PanelContainer
         _value = UiKit.MakeLabel("", UiKit.TextStyle.Title);
         col.AddChild(_caption);
         col.AddChild(_value);
+        _warning = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.Warn);
+        _warning.Position = new Vector2(0f, -5f);
+        _below = new Control(); // as wide as the warning but without height, or a bar would jump when it comes
+        _below.AddChild(_warning);
+        col.AddChild(_below);
         AddChild(col);
     }
 
@@ -151,5 +158,14 @@ public partial class StatReadout : PanelContainer
         _value.Text = value;
         _value.AddThemeColorOverride("font_color", valueColor ?? DesignTokens.TextHi);
         _caption.Text = label;
+    }
+
+    public void Warn(string text)
+    {
+        EnsureBuilt();
+        if (_warning.Text == text)
+            return;
+        _warning.Text = text;
+        _below.CustomMinimumSize = new Vector2(_warning.GetMinimumSize().X, 0f);
     }
 }

@@ -197,6 +197,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   (LABELS in GLOSSARY.md); a new mark must follow it.
 - **Yes or no** (`AnswerPrompt`) — at the top left, and under the list of bases in the hangar: the vote on our side, then
   a new order, in amber. Each shows its own two keys (by default Y and N, [ and ]). An accepted order stays there in plain text.
+  A teammate who is short for a ship comes last and uses the order's keys, so it waits until an order is answered.
 - **Quick chat** (`QuickChat`) — a list at the left edge, a digit in front of each line, for who hears it too. It never takes the mouse or the
   flight keys.
 - **Slash commands** (`ChatSuggestions`) — typing `/` lists what this pilot may use at the chat field, under it in flight

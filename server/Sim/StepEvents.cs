@@ -86,6 +86,9 @@ public sealed class StepEvents
     public readonly HashSet<int> WalletsChanged = new();
     public readonly List<(int From, int To, int Amount)> Gifts = new();
 
+    // A pilot asks their side for what is missing for a ship, or no longer does (Amount 0).
+    public readonly List<(int Pilot, byte Team, byte ClassId, int Amount)> MoneyRequests = new();
+
     // Sides that lost their last major station this step: announced to everyone.
     public readonly List<(byte Team, bool Resigned)> SidesOut = new();
 
@@ -145,6 +148,7 @@ public sealed class StepEvents
         Spoken.Clear();
         WalletsChanged.Clear();
         Gifts.Clear();
+        MoneyRequests.Clear();
         Kills.Clear();
         TeamStateChanged = false;
         LoadoutsChanged = false;
