@@ -53,7 +53,8 @@ public sealed class DefsApplier
             d.FactionName,
             d.FactionAttributes,
             d.Equipment,
-            d.Drones
+            d.Drones,
+            d.DefenseTypes
         );
         SfxManager.Instance?.Prepare(d.Weapons, d.Equipment);
         Log.Print(

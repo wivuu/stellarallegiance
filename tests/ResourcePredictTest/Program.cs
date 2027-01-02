@@ -881,5 +881,5 @@ sealed class NoClock : ITickSource
 
 sealed class NoCosts : IShipCostSource
 {
-    public int ShipCost(byte cls) => 0;
+    public int LaunchCost(byte team, byte cls, TeamStateStore teams) => 0;
 }

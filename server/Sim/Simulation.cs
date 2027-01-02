@@ -251,6 +251,7 @@ public sealed partial class Simulation
     public readonly StepEvents Events = new();
     public readonly AlertWatch Alerts;
     public readonly Wallets Wallets;
+    public readonly MoneyRequests MoneyRequests;
 
     public sealed class ShipSim
     {
@@ -361,7 +362,7 @@ public sealed partial class Simulation
         // (Simulation.Salvage.cs) or unmounted (Simulation.Inventory.cs). One entry per slot
         // (ShipClassDef.CargoCapacity slots): a gun or a piece of equipment is one part (Count 1, never merged), a
         // Missiles/Cargo entry is one stack (same ItemId merges, capped at 255). It costs NO payload
-        // but weighs as much as it does mounted, re-drops on death and is lost on dock. Kinds are
+        // but weighs as much as it does mounted, re-drops on death and is emptied on dock. Kinds are
         // ItemKind's. null = empty (the common case).
         public List<(byte Kind, uint ItemId, byte Count)>? Hold;
 
@@ -518,9 +519,10 @@ public sealed partial class Simulation
         public ulong LandedOnShip; // the carrier that refitted this ship and that it hasn't left behind yet; 0 = none
         public (uint cargoId, byte count)[]? LaunchHold; // the packs it launched with, for a refit; null = the hull's own
 
-        // Credits this ship's spawn deducted from the team (D7 dock refund). Set in SpawnCombatShip
-        // from the class Cost that TryReserveSpawn charged; 0 for PIGs/pods (they pay nothing).
+        // What a dock pays back (D7): the hull's price, and that of the missiles and probes of PaidLoad still aboard.
+        // 0 for PIGs/pods (they pay nothing).
         public int PaidCost;
+        public List<PaidItem>? PaidLoad; // the priced missiles and probes it launched with; null = none (Simulation.Pay.cs)
         public int PaidFromWallet; // the part of PaidCost the pilot paid themselves (Wallets)
 
         // Why this ship left the world, carried on its ShipGone so the client renders the right FX
@@ -809,6 +811,7 @@ public sealed partial class Simulation
         Content = content;
         Alerts = new AlertWatch(this);
         Wallets = new Wallets(this);
+        MoneyRequests = new MoneyRequests(this);
         _rng = ResolveRng(rngSeed);
 
         static Random ResolveRng(int? seed)
@@ -824,7 +827,7 @@ public sealed partial class Simulation
         // come from the shared classes' initializers when a block/knob is unauthored.
         _mech = content.World.Mechanics;
         _combat = content.World.Combat;
-        int rockDefense = content.Catalog.DefenseTypes.IndexOf(_combat.RockDefenseType);
+        int rockDefense = content.Catalog.DefenseTypes.FindIndex(t => t.Id == _combat.RockDefenseType);
         _rockDefense = rockDefense < 0 ? WeaponRules.PlainDefense : (byte)rockDefense;
         _scoring = content.World.Scoring;
         _stations = content.World.Stations;
@@ -1132,6 +1135,7 @@ public sealed partial class Simulation
                 if (input.DropProbe)
                     TryDeployProbe(s, tick); // dispenser cadence-gated (Simulation.Probes.cs)
                 ReloadEmptied(s, loaded, tick); // out of the hold (Simulation.Inventory.cs)
+                WriteOffSpent(s); // before StepSalvage, or a round picked up would pass for the one just fired
             }
             // (e) Energy step LAST: the pools leaving this tick are the pools entering the next. The
             // cloak reads the held input LEVEL (a toggle latch the client sends every tick).
@@ -1417,7 +1421,7 @@ public sealed partial class Simulation
             while (_leaveQueue.Count > 0)
             {
                 int cid = _leaveQueue.Dequeue();
-                Wallets.Join(cid, Wire.NoTeam);
+                LeaveSide(cid);
                 VacateSeat(cid, null); // a station they manned as a GUNNER is always freed
                 _byClient.Remove(cid, out var ship);
                 // A launched crewed hull outlives its captain: the lowest-slot gunner is promoted
@@ -1451,13 +1455,14 @@ public sealed partial class Simulation
                     // in the gap): nothing to hold, no orphan to expire, and no leave will ever be
                     // queued for this id. Take the leave path here, or the crew they captained stays
                     // on the roster — joinable, its gunners stranded — until the match ends.
-                    Wallets.Join(cid, Wire.NoTeam);
+                    LeaveSide(cid);
                     VacateSeat(cid, null);
                     DissolveCrewCaptainedBy(cid);
                     _clientInfo.Remove(cid);
                     _clientRespawn.Remove(cid);
                 }
             }
+            DrainMoneyRequests();
             // Reclaim: a returning client re-presented a held token — rebind that ship (or its
             // current pod) from the old client id to the new connection. ShipIdOf(newCid) then
             // returns it and AfterStep re-issues MsgYouAre next tick, so the client resumes.
@@ -1472,7 +1477,7 @@ public sealed partial class Simulation
                     // goes to the pool, as it does when nobody comes back.
                     _clientInfo.Remove(orphan.oldClientId);
                     _clientRespawn.Remove(orphan.oldClientId);
-                    Wallets.Join(orphan.oldClientId, Wire.NoTeam);
+                    LeaveSide(orphan.oldClientId);
                 }
                 else
                 {
@@ -1817,11 +1822,12 @@ public sealed partial class Simulation
         _order.Clear();
         _byClient.Clear();
         _clientRespawn.Clear();
+        _docked.Clear();
         ClearAllCrew(); // every crew dissolves with the ships (Simulation.Crew.cs)
         // Held orphans' ships were just torn down by the _order loop above; drop the stale tokens
         // so a reconnect mid-grace can't try to reclaim a ship that no longer exists.
         foreach (var (oldClientId, _) in _heldOrphans.Values)
-            Wallets.Join(oldClientId, Wire.NoTeam);
+            LeaveSide(oldClientId);
         _heldOrphans.Clear();
     }
 
@@ -1829,7 +1835,8 @@ public sealed partial class Simulation
 
     // Spawn a combat ship for a connected client at its team base, facing the sector center
     // and launched clear of the base sphere (mirrors the module's SpawnShip).
-    private ShipSim SpawnCombatShip(
+    // Null = the pilot and the team can't pay for it, or the hull is locked: nothing is charged and nothing launches.
+    private ShipSim? SpawnCombatShip(
         int clientId,
         byte team,
         byte cls,
@@ -1843,19 +1850,63 @@ public sealed partial class Simulation
     {
         var s = new ShipSim
         {
-            ShipId = _nextShipId++,
             OwnerClientId = clientId,
             Team = team,
             Class = cls,
             Alive = true,
         };
-        PlaceAtBase(s, World.ShipRadius, tick, launchSite);
+        // Loaded before it is paid for: the price is that of what really launches.
+        // What the pilot can't have is left out first, and its slot gets what the hull comes with: one part less must not
+        // cost them the rest. The parts they docked with are counted down from the guns to the hold.
+        World.TeamStates.TryGetValue(team, out var ts);
+        var docked = DockedParts(clientId, team);
+        uint capturedRack = HardpointDef.NoWeapon;
+        int capturedRounds = 0;
+        var capturedPacks = new List<(uint CargoId, int Charges)>();
+        mounts = mounts?.Where(m => MayMount(m.weaponId)).ToArray();
+        equipment = equipment
+            ?.Where(e =>
+                e.equipmentId == EquipmentDef.NoEquipment
+                || MayLaunchWith(ts, docked, ItemKind.Equipment, e.equipmentId, 1) > 0
+            )
+            .ToArray();
+        var packsAboard = new List<(uint cargoId, byte count)>();
+        foreach (var (cargoId, packs) in cargo)
+        {
+            byte got = packs == 0 ? packs : MayLoad(cargoId, packs);
+            if (got > 0 || packs == 0)
+                packsAboard.Add((cargoId, got));
+        }
+        cargo = [.. packsAboard];
         // Validate the hangar's weapon-slot overrides + consumable hold + equipment picks as ONE
         // loadout (the first two share PayloadCapacity); any invalid piece, a spare too, reverts ALL of
         // them to the authored defaults (logged).
-        if (!TryResolveSpares(team, cls, spares, out s.Hold))
+        if (!TryResolveSpares(team, cls, spares, docked, out s.Hold))
             (mounts, cargo, equipment, spares) = (null, [], null, null);
         var (mountIds, hold, equipIds) = ResolveLoadout(team, cls, mounts, cargo, equipment, spares is { Length: > 0 });
+        s.MountWeaponIds = mountIds;
+        if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
+            s.MissileAmmo = mw.WeaponId == capturedRack ? (byte)Math.Min(capturedRounds, MagazineOf(s, mw)) : MagazineOf(s, mw);
+        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
+            s.Hold = DefaultSpares(s);
+        // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
+        SeedDispenserAmmo(s, hold);
+        foreach (var (cargoId, charges) in capturedPacks) // no more than there were: packs are loaded whole
+            for (int bay = 0; bay < MountKind.BayCount; bay++)
+                if (Bay(s, bay) is var (ammo, loaded) && loaded == cargoId && ammo > charges)
+                    LoadBay(s, bay, cargoId, (byte)charges);
+        s.LaunchHold = hold;
+        s.PaidLoad = PricedLoad(s);
+        // Stage-2 economy gate: a locked or unaffordable buy is dropped (no ship, no charge,
+        // no reschedule). The client's spawn-pending retry times out and its pre-check stops it
+        // re-spamming a request it can predict will fail.
+        if (TryReserveSpawn(team, cls, PriceOf(s.PaidLoad), clientId, out s.PaidFromWallet) != SpawnDecision.Allowed)
+            return null;
+        _docked.Remove(clientId); // they fly again, or are left behind
+        s.PaidCost = (ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0) + PriceOf(s.PaidLoad);
+
+        s.ShipId = _nextShipId++;
+        PlaceAtBase(s, World.ShipRadius, tick, launchSite);
         // Equipment FIRST: the parts decide the flight stats (the afterburner), the shield and the
         // signature bias every line below reads.
         ApplyEquipment(s, equipIds);
@@ -1864,23 +1915,12 @@ public sealed partial class Simulation
         s.Health = HullFor(s);
         s.Shield = ShieldsEnabled ? ShieldCapacityFor(s) : 0f; // full shield at spawn; relaunch = full recharge
         s.ShieldDamageTick = 0;
-        s.MountWeaponIds = mountIds;
         // EVERY spawn re-sends the MsgShipLoadout table this step, row or not: the spawn-tick frame is
         // the owner's authoritative loadout echo, and a ship WITHOUT a row (its defaults, or a hangar
         // pick ResolveLoadout just rejected) needs it as much — the omission is what corrects the
         // owner's prediction (ShipRenderer's omission-race fix) before the coarse keepalive would.
         Events.LoadoutsChanged = true;
 
-        if (MissileMountFor(s) is (_, WeaponDef mw)) // full magazine at spawn (no rearm yet); an emptied rack seeds 0
-            s.MissileAmmo = MagazineOf(s, mw);
-        if (mounts is not { Length: > 0 } && cargo is not { Length: > 0 } && spares is not { Length: > 0 })
-            s.Hold = DefaultSpares(s);
-        // D7: remember what the team paid for this hull (TryReserveSpawn just deducted it) so a
-        // voluntary dock can refund it. PIGs/pods never go through here, so they keep PaidCost 0.
-        s.PaidCost = ShipDefs.TryGetValue(cls, out var cd) ? cd.Cost : 0;
-        // D6/D9: seed the chaff/mine dispenser ammo from the validated spawn cargo (empty ⇒ hull default).
-        SeedDispenserAmmo(s, hold);
-        s.LaunchHold = hold;
         s.State.Mass = FlightMass(s); // now that the racks and the hold are full
         // Crew-served turret aim/fire state (v42): allocated for EVERY hull that authors stations,
         // crewed or not — a PIG bomber simply never has a gunner holding fire — so Pass A never has
@@ -1921,6 +1961,29 @@ public sealed partial class Simulation
         RefreshMinAmmoPerShot(s);
         FillPools(s);
         return s;
+
+        bool MayMount(uint weaponId)
+        {
+            if (weaponId == HardpointDef.NoWeapon || WeaponDefOrNull(weaponId) is not { } w)
+                return true; // emptied, or ResolveLoadout's to refuse
+            if (w.Kind != WeaponKind.Missile)
+                return MayLaunchWith(ts, docked, ItemKind.Gun, weaponId, 1) > 0;
+            int full = ShipDefs.TryGetValue(cls, out var hull) ? hull.MagazineOf(w) : w.MagazineSize;
+            int got = MayLaunchWith(ts, docked, ItemKind.Missiles, weaponId, full);
+            if (got > 0 && got < full)
+                (capturedRack, capturedRounds) = (weaponId, got);
+            return got > 0;
+        }
+
+        byte MayLoad(uint cargoId, byte packs)
+        {
+            int pack = ChargesInPack(cargoId);
+            int want = packs * pack;
+            int got = MayLaunchWith(ts, docked, ItemKind.Cargo, cargoId, want);
+            if (got > 0 && got < want)
+                capturedPacks.Add((cargoId, got));
+            return (byte)((got + pack - 1) / pack);
+        }
     }
 
     // THE gate every cargo-fed weapon shares — the missile rack and all three dispensers (chaff /
@@ -2028,14 +2091,14 @@ public sealed partial class Simulation
     // Resolve a spawn request's weapon-slot overrides + consumable hold + equipment picks into the
     // loadout to seed. Mounts and hold share PayloadCapacity, so they validate as ONE request: every
     // override must name a real Weapon-kind hardpoint and either empty it (NoWeapon) or mount a
-    // team-tech-owned weapon that fits the mount (HardpointDef.Takes: its category and its family;
-    // dispensers never mount); every cargo id must be dispenser (tech owned, on a hull that takes it, and only ONE probe,
+    // weapon that fits the mount (HardpointDef.Takes: its category and its family;
+    // dispensers never mount); every cargo id must be dispenser (on a hull that takes it, and only ONE probe,
     // ONE mine and ONE chaff line: each shares a bay), fuel or ammo cargo; and the EFFECTIVE mount mass + hold mass must
     // fit PayloadCapacity. Equipment costs no payload but joins the same all-or-nothing policy
     // (TryResolveEquipment). Any failure rejects the whole request (logged) back to the authored
     // loadout (null mounts = class default guns, null equipment = the hull's DefaultEquipment) — only
-    // a hacked/buggy client hits this, the hangar UI gates mount type, capacity, part and tech before
-    // sending.
+    // a hacked/buggy client hits this, the hangar UI gates mount type, capacity and part before
+    // sending. What the pilot can't have, researched or captured, is out already (MayLaunchWith).
     private (uint[]? mountIds, (uint cargoId, byte count)[] cargo, ushort[]? equipIds) ResolveLoadout(
         byte team,
         byte cls,
@@ -2056,7 +2119,7 @@ public sealed partial class Simulation
         // Equipment (Simulation.Equipment.cs): validated first, then tier-migrated per slot — the
         // default too, so a quick-launch also flies the researched tier. equipIds null = exactly the
         // hull's DefaultEquipment (no MsgShipLoadout row needed for it).
-        if (!TryResolveEquipment(team, cls, def, ts, wantEquip ? equipment : null, out ushort[]? equipIds))
+        if (!TryResolveEquipment(cls, def, ts, wantEquip ? equipment : null, out ushort[]? equipIds))
             return (null, fallbackCargo, null);
 
         // Effective per-barrel weapon ids: authored muzzles, then overrides applied by hardpoint Index
@@ -2109,12 +2172,6 @@ public sealed partial class Simulation
                     Log.SpawnMountInvalid(_log, hpIndex, weaponId, cls);
                     return (null, fallbackCargo, null);
                 }
-                foreach (ushort t in w.RequiredTechIdx)
-                    if (ts is null || t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
-                    {
-                        Log.SpawnMountTechLocked(_log, weaponId, team);
-                        return (null, fallbackCargo, null);
-                    }
                 effective[b] = weaponId;
             }
         }
@@ -2183,12 +2240,6 @@ public sealed partial class Simulation
             }
             if (wantCargo && count > 0 && _dispenserByCargo.TryGetValue(cargoId, out var disp))
             {
-                foreach (ushort t in disp.RequiredTechIdx)
-                    if (ts is null || t >= Content.Techs.Count || !ts.OwnedTechs.Contains(Content.Techs[t].Id))
-                    {
-                        Log.SpawnCargoTechLocked(_log, cargoId, team);
-                        return (null, fallbackCargo, null);
-                    }
                 if (def?.TakesDispenser(disp) != true)
                 {
                     Log.SpawnCargoNotAccepted(_log, cargoId, cls);
@@ -2350,12 +2401,7 @@ public sealed partial class Simulation
             // exactly like a locked class below.
             if (!TryResolveLaunchSite(info.team, info.cls, info.launchBaseId, out var launchSite))
                 continue; // rejected: wrong-class / dead / exitless launch base — no ship, no charge
-            // Stage-2 economy gate: a locked or unaffordable buy is dropped (no ship, no charge,
-            // no reschedule). The client's spawn-pending retry times out and its pre-check stops it
-            // re-spamming a request it can predict will fail.
-            if (TryReserveSpawn(info.team, info.cls, cid, out int fromWallet) != SpawnDecision.Allowed)
-                continue;
-            var launched = SpawnCombatShip(
+            SpawnCombatShip(
                 cid,
                 info.team,
                 info.cls,
@@ -2366,7 +2412,6 @@ public sealed partial class Simulation
                 info.equipment,
                 info.spares
             );
-            launched.PaidFromWallet = fromWallet;
         }
     }
 
@@ -2464,17 +2509,17 @@ public sealed partial class Simulation
     // happen at the same authoritative moment (spawn time), so credits checked == credits charged.
     // Authority for a PLAYER's own hull stays any-player-spends; team-drone buys (MsgBuyMiner) are
     // commander-gated upstream at the hub (ClientHub.CommanderOrWarn) before they reach this seam.
-    public SpawnDecision TryReserveSpawn(byte team, byte cls) => TryReserveSpawn(team, cls, -1, out _);
+    public SpawnDecision TryReserveSpawn(byte team, byte cls) => TryReserveSpawn(team, cls, 0, -1, out _);
 
-    // For a pilot's own ship (clientId >= 0) their wallet pays first.
-    private SpawnDecision TryReserveSpawn(byte team, byte cls, int clientId, out int fromWallet)
+    // For a pilot's own ship (clientId >= 0) their wallet pays first. `load` = what it carries costs on top of the hull.
+    private SpawnDecision TryReserveSpawn(byte team, byte cls, int load, int clientId, out int fromWallet)
     {
         fromWallet = 0;
         if (!World.TeamStates.TryGetValue(team, out var ts))
             return SpawnDecision.Locked;
         if (!ts.UnlockedClasses.Contains(cls))
             return SpawnDecision.Locked;
-        int cost = ShipDefs.TryGetValue(cls, out var d) ? d.Cost : 0;
+        int cost = (ShipDefs.TryGetValue(cls, out var d) ? d.Cost : 0) + load;
         if (!Wallets.TryBuy(clientId, team, cost, out fromWallet))
             return SpawnDecision.TooPoor;
         Events.TeamStateChanged = true;
@@ -3225,6 +3270,7 @@ public sealed partial class Simulation
         pod.OwnerClientId = dead.OwnerClientId;
         if (dead.OwnerClientId >= 0)
             _byClient[dead.OwnerClientId] = pod; // client now flies the pod
+        _docked.Remove(dead.OwnerClientId);
         _toAdd.Add(pod);
         // The CREW punches out too — one pod each, at the same wreck, owned by the gunner. This must
         // run here and not in ApplyStructural: the seats are still bound to this hull right now, and
@@ -3292,15 +3338,17 @@ public sealed partial class Simulation
     private void DockShip(ShipSim s, uint tick)
     {
         s.ApEngaged = false; // arriving home ends any autopilot leg
-        // Dock refund (D7): a voluntary dock returns the hull's paid cost to the team, so dock→relaunch
-        // is a net-free full rearm/repair. Only real player hulls that actually paid (PaidCost>0)
+        // Dock refund (D7): a voluntary dock returns the paid cost, so dock→relaunch is a net-free full
+        // rearm/repair but for the priced rounds it used (WriteOffSpent). Only real player hulls that actually paid (PaidCost>0)
         // refund — pods never inherit PaidCost via MakePod and PIGs pay nothing, so death refunds
         // nothing. Capped at exactly what was paid (zeroed after) → no exploit.
         if (!s.IsPod && !s.IsPig && s.OwnerClientId >= 0 && s.PaidCost > 0)
         {
-            Wallets.Refund(s.OwnerClientId, s.Team, s.PaidCost, s.PaidFromWallet);
+            Wallets.Refund(s.OwnerClientId, s.Team, s.PaidCost, Math.Min(s.PaidFromWallet, s.PaidCost));
             s.PaidCost = s.PaidFromWallet = 0;
         }
+        if (!s.IsPod && !s.IsPig && s.OwnerClientId >= 0)
+            RememberDocked(s);
         // Clean exit (flew home / rescued) — the client despawns it silently, no death blast.
         s.GoneReason = GoneClean;
         _toRemove.Add(s);
@@ -3360,7 +3408,7 @@ public sealed partial class Simulation
                 RemoveShipNow(ship);
             _clientInfo.Remove(orphan.oldClientId);
             _clientRespawn.Remove(orphan.oldClientId);
-            Wallets.Join(orphan.oldClientId, Wire.NoTeam);
+            LeaveSide(orphan.oldClientId);
         }
     }
 

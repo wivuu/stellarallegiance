@@ -8,6 +8,7 @@ namespace StellarAllegiance.Ui;
 // (in the hangar further down the left edge, as the sector map is in that corner)
 // What waits for a yes or no: the vote on our side, then the order we were just given, each with its own two keys. The vote
 // goes first because its time runs out. An order we accepted stays there until it is done.
+// A teammate who is short for a ship comes after an order that waits, as both use its keys.
 // The Hud puts it over every screen, since a vote also concerns the pilots in the hangar.
 public sealed partial class AnswerPrompt : Control
 {
@@ -15,14 +16,16 @@ public sealed partial class AnswerPrompt : Control
 
     private GameNetClient _net = null!;
     private TargetMarkers _markers = null!;
+    private DefRegistry _defs = null!;
     private ushort _heard; // the last order that sounded
+    private int _heardFrom = -1; // whose request for money sounded last
 
     // Whether there is something up there, for the shading behind it.
     public bool Shown { get; private set; }
 
-    public void Init(GameNetClient net, TargetMarkers markers)
+    public void Init(GameNetClient net, TargetMarkers markers, DefRegistry defs)
     {
-        (_net, _markers) = (net, markers);
+        (_net, _markers, _defs) = (net, markers, defs);
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         UiFonts.EnsureLoaded();
@@ -37,19 +40,39 @@ public sealed partial class AnswerPrompt : Control
             _heard = order.OrderId;
             SfxManager.Instance?.PlayUi(SfxManager.SfxId.OrderReceived);
         }
+        var wanted = Wanted();
+        int from = wanted?.Request.Pilot ?? -1;
+        if (from != _heardFrom && from >= 0)
+            SfxManager.Instance?.PlayUi(SfxManager.SfxId.OrderReceived);
+        _heardFrom = from;
         if (!Chat.Capturing && !InputGate.Typing(this) && !SettingsDialog.Active && !EscapeMenu.Active)
         {
             if (Input.IsActionJustPressed(InputNames.VoteYes))
                 Vote(true);
             else if (Input.IsActionJustPressed(InputNames.VoteNo))
                 Vote(false);
-            if (Input.IsActionJustPressed(InputNames.AcceptOrder))
-                Accept();
-            else if (Input.IsActionJustPressed(InputNames.DropOrder))
-                Drop();
+            bool accept = Input.IsActionJustPressed(InputNames.AcceptOrder);
+            if (accept || Input.IsActionJustPressed(InputNames.DropOrder))
+            {
+                if (wanted is var (request, _))
+                {
+                    _net.AnswerMoneyRequest(request, pay: accept);
+                    Sound(accept);
+                }
+                else if (accept)
+                    Accept();
+                else
+                    Drop();
+            }
         }
         QueueRedraw();
     }
+
+    private static bool Covered => MatchFinale.Active || Lobby.Active;
+
+    // The request for money that is up there. While it is, the two keys answer it.
+    private (MoneyRequestMessage Request, string Name)? Wanted() =>
+        Covered || (_markers.OrderLine() is not null && !_net.Link.OrderAccepted) ? null : _net.MoneyWanted;
 
     private void Vote(bool yes)
     {
@@ -89,7 +112,7 @@ public sealed partial class AnswerPrompt : Control
         bool docked = ShipLoadout.Active && !SectorOverview.Active;
         var at = docked ? new Vector2(30f, Size.Y * 0.57f) : new Vector2(HudLayout.Side, HudLayout.Top + 22f);
         Shown = false;
-        if (MatchFinale.Active || Lobby.Active)
+        if (Covered)
             return;
         if (_net.Link.Ballot is var (vote, left))
         {
@@ -97,11 +120,21 @@ public sealed partial class AnswerPrompt : Control
             at = DrawVote(this, at, vote, left);
             Shown = true;
         }
-        if (_markers.OrderLine() is not { } order || _net.Link.Order is not { } given)
-            return;
-        Back(4);
-        DrawOrder(this, at, given.From ?? "", order.Text, order.Where, _net.Link.OrderAccepted);
-        Shown = true;
+        if (_markers.OrderLine() is { } order && _net.Link.Order is { } given)
+        {
+            Back(4);
+            at = DrawOrder(this, at, given.From ?? "", order.Text, order.Where, _net.Link.OrderAccepted);
+            Shown = true;
+        }
+        if (Wanted() is var (request, name))
+        {
+            if (docked)
+                at.Y = Mathf.Max(at.Y, Size.Y * 0.65f); // that teammate's ship is in the list above, with its seats
+            Back(2);
+            string ship = _defs.TryGetShipDef(request.ClassId, out var def) ? def.Name : "ship";
+            DrawMoneyRequest(this, at, name, ship, request.Amount);
+            Shown = true;
+        }
 
         // A side with many bases has their list behind it there.
         void Back(int lines)
@@ -114,7 +147,7 @@ public sealed partial class AnswerPrompt : Control
         }
     }
 
-    // Both return where the next thing below goes.
+    // All return where the next thing below goes.
     public static Vector2 DrawVote(CanvasItem ci, Vector2 at, in BallotMessage vote, double left)
     {
         bool resign = vote.Kind == BallotMessage.KindResign;
@@ -159,6 +192,16 @@ public sealed partial class AnswerPrompt : Control
         at.Y += Step;
         if (!accepted)
             DrawKeys(ci, at, ("accept_order", "accept"), ("drop_order", "decline"));
+        return at + new Vector2(0f, Step * 1.8f);
+    }
+
+    public static Vector2 DrawMoneyRequest(CanvasItem ci, Vector2 at, string name, string ship, int amount)
+    {
+        string credits = Investments.Credits(amount);
+        string a = "AEIOU".Contains(ship[0]) ? "an" : "a";
+        HudDraw.Text(ci, at, $"{name} is {credits} short for {a} {ship}", DesignTokens.Warn, HudDraw.NameSize);
+        at.Y += Step;
+        DrawKeys(ci, at, ("accept_order", $"give {credits}"), ("drop_order", "not now"));
         return at + new Vector2(0f, Step * 1.8f);
     }
 

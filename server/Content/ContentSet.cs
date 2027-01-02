@@ -33,6 +33,9 @@ public sealed class ContentSet
     // The drones the commander can buy (drones.yaml), streamed in MsgDefs; list index = drone index.
     public IReadOnlyList<DroneDef> Drones { get; }
 
+    // The columns of the damage table, streamed in MsgDefs for their words; list index = defense type.
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes { get; }
+
     // Stage-2 strategy spine: the team's per-match STARTING state (credits/income + tech/capability
     // seed) projected from the faction. Server-only — only its faction name + base attributes ride
     // the wire defs (Frames.Defs).
@@ -56,7 +59,8 @@ public sealed class ContentSet
         IReadOnlyList<StationCatalogDef>? stationCatalog = null,
         IReadOnlyDictionary<string, ushort>? techIndexById = null,
         IReadOnlyList<EquipmentDef>? equipment = null,
-        IReadOnlyList<DroneDef>? drones = null
+        IReadOnlyList<DroneDef>? drones = null,
+        IReadOnlyList<DefenseTypeDef>? defenseTypes = null
     )
     {
         Ships = ships;
@@ -72,5 +76,6 @@ public sealed class ContentSet
         TechIndexById = techIndexById ?? new Dictionary<string, ushort>();
         Equipment = equipment ?? System.Array.Empty<EquipmentDef>();
         Drones = drones ?? System.Array.Empty<DroneDef>();
+        DefenseTypes = defenseTypes ?? System.Array.Empty<DefenseTypeDef>();
     }
 }

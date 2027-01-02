@@ -7,7 +7,7 @@
 // exercised here.
 //
 // Content facts this suite leans on (server/Content/core — Iron Coalition roster):
-//   Scout (cls 0, payload 12):   hp0 = PW Gat Gun 1 (weapon-id 0, mass 1, GUN-typed); hp1 = EMPTY
+//   Scout (cls 0, payload 15):   hp0 = PW Gat Gun 1 (weapon-id 0, mass 1, GUN-typed); hp1 = EMPTY
 //                                 MISSILE-typed belly mount. default hold: 3 prox-mine + 1 counter
 //                                 + 1 ews-probe = payload 1+3+1+2 = 7. No fuel model (max-fuel 0).
 //   Lt Interceptor (cls 3, payload 12): hp1/hp2 = PW Mini-Gun 1 (weapon-id 9, mass 1). No missile
@@ -233,7 +233,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
 {
     var sim = BootSim();
     // Scout with the belly seeker rack + an explicit hold: payload 1 (gat) + 4 (rack) + 3 mine
-    // + 1 chaff + 2 probe = 11 of 12.
+    // + 1 chaff + 2 probe = 11 of 15.
     var scout = Spawn(
         sim,
         1,
@@ -623,12 +623,12 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
 }
 {
     var sim = BootSim();
-    // Seeker-rack scout: payload 1 (gat) + 4 (rack) = 5 of 12, so 7 free for stowed rounds.
+    // Seeker-rack scout: payload 1 (gat) + 4 (rack) = 5 of 15, so 10 free for stowed rounds.
     var seeker = Spawn(sim, 1, team: 0, cls: ClassScout, mounts: [((byte)1, SeekerRack1)]);
     Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout, mounts: [((byte)1, QuickfireRack1)]));
     var foreign = sim.Salvage.Single(i => i.Kind == 2);
     IsolateItem(sim, foreign);
-    foreign.Count = 2; // quickfire round mass 3 ⇒ 6 of the 7 free payload units
+    foreign.Count = 2; // quickfire round mass 3 ⇒ 6 of the 10 free payload units
 
     var stowNotices = PressItemOnShip(sim, foreign, seeker, 2);
     Check(
@@ -642,14 +642,14 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         $"stow notice wrong ({string.Join(" | ", stowNotices)})"
     );
 
-    // The hold is NOT payload: a scout packed to 12/12 still stows a 9-unit stack.
+    // The hold is NOT payload: a scout packed to 15/15 still stows a 9-unit stack.
     var sim2 = BootSim();
     var tight = Spawn(
         sim2,
         1,
         team: 0,
         cls: ClassScout,
-        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1)],
+        cargo: [(MineCargo, 7), (ChaffCargo, 1), (ProbeCargo, 1)],
         mounts: [((byte)1, SeekerRack1)]
     );
     Kill(sim2, Spawn(sim2, 2, team: 0, cls: ClassScout, mounts: [((byte)1, QuickfireRack1)]));
@@ -891,14 +891,14 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    // Payload boundary: 1 (gat) + 4 (rack) + 4 mine + 1 chaff + 2 probe = 12 of 12 — no room at all.
+    // Payload boundary: 1 (gat) + 4 (rack) + 7 mine + 1 chaff + 2 probe = 15 of 15 — no room at all.
     var sim = BootSim(hold: 0);
     var packed = Spawn(
         sim,
         1,
         team: 0,
         cls: ClassScout,
-        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1)],
+        cargo: [(MineCargo, 7), (ChaffCargo, 1), (ProbeCargo, 1)],
         mounts: [((byte)1, SeekerRack1)]
     );
     Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout));
@@ -908,7 +908,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
 
     var notices = PressItemOnShip(sim, mine, packed, 5);
     Check(
-        packed.MineAmmo == 4 && notices.Count(n => n.Contains("payload full")) == 1,
+        packed.MineAmmo == 7 && notices.Count(n => n.Contains("payload full")) == 1,
         "a hold-less hull at exactly PayloadCapacity refuses even a 1-mass pack",
         $"payload boundary wrong (mine ammo {packed.MineAmmo}, notices {string.Join(" | ", notices)})"
     );
@@ -920,7 +920,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         1,
         team: 0,
         cls: ClassScout,
-        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1)],
+        cargo: [(MineCargo, 7), (ChaffCargo, 1), (ProbeCargo, 1)],
         mounts: [((byte)1, SeekerRack1)]
     );
     Kill(sim2, Spawn(sim2, 2, team: 0, cls: ClassScout));
@@ -929,7 +929,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     mine2.Count = 1;
     var notices2 = PressItemOnShip(sim2, mine2, packed2, 2);
     Check(
-        packed2.MineAmmo == 4 && packed2.Hold is [(1, MineCargo, 1)] && notices2.Count(n => n.Contains("payload full")) == 1,
+        packed2.MineAmmo == 7 && packed2.Hold is [(1, MineCargo, 1)] && notices2.Count(n => n.Contains("payload full")) == 1,
         "a full-payload hull with a hold STOWS the pack (ammo untouched, 'payload full' named)",
         $"payload-full stow wrong (mine ammo {packed2.MineAmmo}, hold {packed2.Hold?.Count}, notices {string.Join(" | ", notices2)})"
     );
@@ -1548,7 +1548,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
         $"hold count in notice wrong: {all.Last(n => n.StartsWith("Stowed: "))}"
     );
 
-    // Hold contents are NOT payload: the scout (1 of 12 used) still has full payload room, so a
+    // Hold contents are NOT payload: the scout (1 of 15 used) still has full payload room, so a
     // pack it CAN use loads normally alongside the two stowed guns.
     Kill(sim, Spawn(sim, 5, team: 0, cls: ClassScout));
     var chaff = sim.Salvage.First(i => i.Kind == 1 && i.ItemId == ChaffCargo);
@@ -1693,15 +1693,15 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     );
 }
 {
-    // Carried ammo packs weigh on the payload: 1 (gat) + 4 mine + 1 chaff + 2 probe + 4 ammo = 12 of
-    // 12, so even a 1-mass mine pack is refused on a hold-less world (without the packs it's 8/12).
+    // Carried ammo packs weigh on the payload: 1 (gat) + 7 mine + 1 chaff + 2 probe + 4 ammo = 15 of
+    // 15, so even a 1-mass mine pack is refused on a hold-less world (without the packs it's 11/15).
     var sim = BootSim(hold: 0);
     var packed = Spawn(
         sim,
         1,
         team: 0,
         cls: ClassScout,
-        cargo: [(MineCargo, 4), (ChaffCargo, 1), (ProbeCargo, 1), (AmmoCargo, 4)],
+        cargo: [(MineCargo, 7), (ChaffCargo, 1), (ProbeCargo, 1), (AmmoCargo, 4)],
         mounts: [((byte)1, NoWeapon)]
     );
     Kill(sim, Spawn(sim, 2, team: 0, cls: ClassScout));
@@ -1710,7 +1710,7 @@ List<string> PressItemOnShip(Simulation sim, Simulation.SalvageSim it, Simulatio
     mine.Count = 1;
     var notices = PressItemOnShip(sim, mine, packed, 5);
     Check(
-        packed.Pools.AmmoPacks == 4 && packed.MineAmmo == 4 && notices.Count(n => n.Contains("payload full")) == 1,
+        packed.Pools.AmmoPacks == 4 && packed.MineAmmo == 7 && notices.Count(n => n.Contains("payload full")) == 1,
         "carried ammo packs count against the payload budget (a hull full with 4 packs refuses a 1-mass mine pack)",
         $"ammo packs not weighed (packs {packed.Pools.AmmoPacks}, mines {packed.MineAmmo}, notices {string.Join(" | ", notices)})"
     );

@@ -130,7 +130,7 @@ Check(
 // Payload: hull capacity + weapon mass are authored (hulls/weapons.yaml), cargo items project
 // from expendables carrying a cargo-id (expendables.yaml).
 Check(
-    scout.PayloadCapacity == 12f && bomber.PayloadCapacity == 20f && scoutW.Mass == 1f,
+    scout.PayloadCapacity == 15f && bomber.PayloadCapacity == 20f && scoutW.Mass == 1f,
     "loader projected payload capacity + weapon mass",
     $"payload wrong (scout cap {scout.PayloadCapacity}, bomber cap {bomber.PayloadCapacity}, gat gun mass {scoutW.Mass})"
 );
@@ -470,6 +470,20 @@ Check(
     $"cargo items wrong (count {stock.CargoItems.Count}, ids {string.Join(",", stock.CargoItems.Select(c => c.CargoId))})"
 );
 
+// What costs money each launch, and nothing else does (ac_20.igc).
+{
+    string priced = string.Join(
+        ", ",
+        stock.Weapons.Where(w => w.RoundPrice != 0).OrderBy(w => w.WeaponId).Select(w => $"{w.Name} {w.RoundPrice}")
+    );
+    Check(
+        priced
+            == "Ripcord Probe Dispenser 500, Ripcord Probe Dispenser 2 500, Rescue Probe Dispenser 250, LRM 2-Side Resonator 1000, LRM 1-Side Resonator 1000",
+        "both Ripcord Probes, the Rescue Probe and both resonators have Allegiance's price",
+        $"priced: {priced}"
+    );
+}
+
 // Fuel pod (cargo-id 5): pure cargo — FuelPerCharge > 0 marks it a fuel item (999 authored =
 // "≥ every tank ⇒ full refill"); every dispenser-backed cargo item projects FuelPerCharge 0.
 Check(
@@ -660,6 +674,27 @@ Check(
         inward.Count == 0,
         "every capital turret faces outward",
         $"turrets facing into the hull: {string.Join(", ", inward)}"
+    );
+}
+
+// The Attack Carrier's rack has no node in the mesh: hulls.yaml places it. The drone carriers share the mesh and get none.
+{
+    var attack = stock.Ships.Single(s => s.Name == "Attack Carrier");
+    var seeker = stock.Weapons.Single(w => w.WeaponId == 3);
+    var racks = attack.Hardpoints.Where(h => h.Mount == WeaponMountKind.Missile).ToList();
+    Check(
+        racks is [{ Kind: HardpointKind.Weapon, Index: 1, WeaponId: 3, OffZ: > 45f, DirZ: 1f }]
+            && attack.MagazineOf(seeker) == 12
+            && attack.SpareRacks == 3,
+        "the Attack Carrier has one rack under the bow: 12 MRM Seeker 1 in it and 3 spare racks",
+        $"Attack Carrier rack wrong ({string.Join(",", racks.Select(h => $"{h.Index}:{h.WeaponId} at {h.OffX},{h.OffY},{h.OffZ}"))}; {attack.MagazineOf(seeker)} rounds, {attack.SpareRacks} spares)"
+    );
+    Check(
+        stock
+            .Ships.Where(s => s.Name is "Carrier" or "Enh Carrier")
+            .All(s => s.Hardpoints.All(h => h.Mount != WeaponMountKind.Missile) && s.SpareRacks == 0),
+        "the drone carriers have no rack",
+        "a drone carrier has a rack"
     );
 }
 

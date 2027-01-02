@@ -124,19 +124,30 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   Reads and writes through `InputBindings`.
 - **Surfaces** — `SoftPanel` (a dark plate with a hairline edge), `SectionPanel` (a caption and a line above rows),
   `InsetWell`, `LineDivider`.
-- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout`, `TeamBar` (one figure of both sides over a
+- **Data & feedback** — `StatusPill` (optional pulse), `AlertBox`, `StatReadout` (a figure under its name, and below it what it is
+  made of and, in amber, what is wrong with it: "Ship 400, load 1,000  500 short"), `TeamBar` (one figure of both sides over a
   line shared out between them, with a mark where a side has won), `SidesTable` (a line of figures for each of more than two
   sides; one that is out is dim).
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Hangar** (`ShipLoadout`) — three pages on one frame, Q and E turn them. **Hangar:** the ships to fly along the top
-  (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one in
-  the room with its statistics under it, its slots left and right, the spares for the hold among them, and along the bottom the picked slot with all that fits
-  there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
-  lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
-  mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". The statistics
-  (`StatLine`) compare the part under the mouse with the one that is in. What a side can't have yet is left out, not
-  greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
+  (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one
+  in the room at the right with its statistics under it, and between it and the map two lists side by side: all its slots
+  (`SlotRow`, one line each, and `CargoRow` for supplies) and all that fits the picked slot (`PartRow`). Guns, missiles and
+  turret stations are lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount
+  is a dot, a missile mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon
+  slot". Pointing at a row in either list shows all about the part in a `PartTip`: its picture, where it goes, what it is
+  good for, and its figures. In "What fits here" it also tries the part on: each figure has its difference to the part that
+  is in (`Ok` better, `Danger` worse, `Text2` the pilot's call), and the ship's statistics (`StatLine`) show the ship with
+  it; the white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts.
+  The tip stands right beside the row it is about and lets the mouse through. Beside a slot it covers "What fits here", so
+  a click on the slot puts it away; beside a part to try on it stays above the statistics, which show the ship with it. The
+  lists are only written anew when they change, or the tip would close under the mouse. A row in "What fits here" has the
+  two figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside
+  the name. Too much payload shows in red at the bottom, and the launch button says so. For a spare slot the list ends with
+  a line that opens the parts for other ships, by kind, each with the ships it fits; packed, one says "For others". A
+  captured part, which the side can't make, says "Captured" in `Warn` in that place. What a
+  side can't have yet is left out, not greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
   teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
 - **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
   what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view
@@ -146,8 +157,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Gunner strip** (`GunnerStrip`) — plain text at the top right that a crew gunner sees while riding a captain's turret
   station: whose ship, which turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery.
 - **Hangar backdrop** — on the Hangar page the 3D room (`LoadoutPreview`) fills the screen behind the bars
-  and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
-  column clear, where the ship is; it finds that gap by itself, and so does the picture, which moves so that the
+  and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap
+  clear where the ship is; it finds that gap by itself, and so does the picture, which moves so that the
   ship stands in it. Text over the clear part uses `Text2` or brighter. While the room
   loads, its place is dark (`Void`) and the rest of the screen already works; then it fades in. At a Shipyard
   or Drydock the ship is out in the yard, seen through an outside camera (`ShipyardView`): `CameraFeed` bends
@@ -197,6 +208,7 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   (LABELS in GLOSSARY.md); a new mark must follow it.
 - **Yes or no** (`AnswerPrompt`) — at the top left, and under the list of bases in the hangar: the vote on our side, then
   a new order, in amber. Each shows its own two keys (by default Y and N, [ and ]). An accepted order stays there in plain text.
+  A teammate who is short for a ship comes last and uses the order's keys, so it waits until an order is answered.
 - **Quick chat** (`QuickChat`) — a list at the left edge, a digit in front of each line, for who hears it too. It never takes the mouse or the
   flight keys.
 - **Slash commands** (`ChatSuggestions`) — typing `/` lists what this pilot may use at the chat field, under it in flight

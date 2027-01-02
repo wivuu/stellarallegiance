@@ -923,6 +923,7 @@ public static class Frames
             FactionAttributes = content.Start.BaseAttributes,
             Equipment = content.Equipment,
             Drones = content.Drones,
+            DefenseTypes = content.DefenseTypes,
         };
 
     public static LobbyStateMessage LobbyState(

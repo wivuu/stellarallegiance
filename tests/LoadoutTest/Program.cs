@@ -6,7 +6,7 @@
 // fires, and echoes per-ship loadouts correctly.
 //
 // Content facts this suite leans on (server/Content/core — Iron Coalition roster):
-//   Scout (cls 0, payload 12):   weapon hp0 = gat-gun-1 (id 0, mass 1, interval 4); hp1 = EMPTY belly
+//   Scout (cls 0, payload 15):   weapon hp0 = gat-gun-1 (id 0, mass 1, interval 4); hp1 = EMPTY belly
 //                                 mount, MISSILE-typed (authored `mount: missile`, no default weapon —
 //                                 armed by an override with a RACK; a gun rejects). default hold:
 //                                 3 mine + 1 decoy + 1 probe.
@@ -31,7 +31,7 @@
 //   1. Leave-empty (the motivating bug): scout with hp0 emptied never fires a bolt.
 //   2. Rack mount, no tech: scout's empty hp1 gets a quickfire rack; ammo/launch use the quickfire def.
 //      (Allegiance allows it too: the Scout's rack mask and the Quickfire's share the MRM bit.)
-//   3. Tech gate: Gat Gun 2 (weapon-id 1) without gat-2 -> whole-request revert to authored; with the
+//   3. Tech gate: Gat Gun 2 (weapon-id 1) without gat-2 -> left out, the rest of the request flies; with the
 //      tech seeded -> accepted (MountWeaponIds echo + emptied mount seeds nothing).
 //   4. Whole-request reject: bad hpIndex / dispenser weapon id / payload overflow — each reverts
 //      BOTH mounts and cargo to authored (cargo proven via the dispenser ammo seed); the same swap
@@ -300,12 +300,12 @@ Simulation.ShipSim Spawn(
 
 // ---- 3. Tech gate on weapon overrides -----------------------------------------------------------
 {
-    // Without gat-2: the Gat Gun 2 swap must whole-revert to the authored loadout.
+    // Without gat-2 the mount keeps its authored gun, and the emptied one stays empty.
     var sim = BootSim(seed: 3);
     var ship = Spawn(sim, 1, team: 0, cls: FlightModel.ClassFighter, mounts: [(1, 1u), (2, NoWeapon)]);
     Check(
-        ship.MountWeaponIds is null,
-        "tech-locked Gat Gun 2 rejects the WHOLE request (authored mounts back)",
+        ship.MountWeaponIds is [0u, 0u, 0u, NoWeapon],
+        "a tech-locked Gat Gun 2 is left out and the rest of the request flies",
         $"tech gate leaked (mounts {(ship.MountWeaponIds is null ? "null" : $"[{string.Join(",", ship.MountWeaponIds!)}]")})"
     );
 
@@ -378,10 +378,10 @@ Simulation.ShipSim Spawn(
         "dispenser weapon accepted on a hardpoint"
     );
 
-    // (c) payload overflow: seeker rack (4) on hp1 + gat (1) = 5 weapon mass, plus a 10-mine request
-    // (10) = 15 > scout capacity 12 — the reject must ALSO revert the requested cargo to the authored
+    // (c) payload overflow: seeker rack (4) on hp1 + gat (1) = 5 weapon mass, plus an 11-mine request
+    // (11) = 16 > scout capacity 15 — the reject must ALSO revert the requested cargo to the authored
     // hold. The SAME swap is proven legal in (d) with a hold that fits.
-    var c = Spawn(sim, 3, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 10)]);
+    var c = Spawn(sim, 3, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 11)]);
     Check(c.MountWeaponIds is null, "over-payload swap rejects to authored mounts", "over-payload swap accepted");
     Check(
         c.MineAmmo == control.MineAmmo
@@ -392,12 +392,12 @@ Simulation.ShipSim Spawn(
         $"cargo not reverted (mine {c.MineAmmo}/{control.MineAmmo}, chaff {c.ChaffAmmo}/{control.ChaffAmmo}, probe {c.ProbeAmmo}/{control.ProbeAmmo})"
     );
 
-    // (d) the same swap with a hold that fits (gat 1 + seeker 4 + 7 mines = 12 ≤ scout cap 12) is
+    // (d) the same swap with a hold that fits (gat 1 + seeker 4 + 10 mines = 15 ≤ scout cap 15) is
     // ACCEPTED — proving (c) failed on capacity, not on the weapon/cargo.
-    var d = Spawn(sim, 4, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 7)]);
+    var d = Spawn(sim, 4, team: 0, cls: FlightModel.ClassScout, mounts: [(1, 3u)], cargo: [(2u, 10)]);
     Check(
-        d.MountWeaponIds is [0u, 3u] && d.MineAmmo == 7 && d.ChaffAmmo == 0,
-        "same swap with a 7-mine hold fits the scout exactly (12/12) — accepted",
+        d.MountWeaponIds is [0u, 3u] && d.MineAmmo == 10 && d.ChaffAmmo == 0,
+        "same swap with a 10-mine hold fits the scout exactly (15/15) — accepted",
         $"legal swap rejected (mounts [{string.Join(",", d.MountWeaponIds ?? [])}], mine {d.MineAmmo}, chaff {d.ChaffAmmo})"
     );
 }
@@ -521,6 +521,7 @@ Simulation.ShipSim Spawn(
         ["Fighter/Bomber W2"] =
             "MRM Seeker 1, SRM Quickfire 1, SRM Anti-Base 1, SRM Dumbfire 1, XRM Anti-Base 1, SRM Seismic",
         ["Attack Carrier W0"] = "SkyCap 1, LongTom",
+        ["Attack Carrier W1"] = "MRM Seeker 1, SRM Quickfire 1, LRM Hunter 1, LRM Killer 1",
         ["Attack Carrier T0"] = "PW AutoCan 1, SkyCap 1, LongTom",
         ["Interceptor W1"] = "PW Mini-Gun 1, PW EMP Cannon 1",
         ["Interceptor W2"] = "PW Mini-Gun 1, PW EMP Cannon 1",

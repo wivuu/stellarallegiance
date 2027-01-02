@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace StellarAllegiance.Ui;
@@ -6,50 +7,77 @@ namespace StellarAllegiance.Ui;
 // ── HANGAR ROWS ──────────────────────────────────────────────────────────────
 // The rows of the hangar's lists. They leave the keyboard alone: Enter opens the chat there.
 
-// A slot of the ship with what is in it, a part that fits there, or a crew station: a picture, the name, a line below, and
-// a word on the right.
-public sealed partial class PartRow : ListRow
+// A slot of the ship with what is in it, in one line: its tag, a picture, the name, and a word on the right.
+public sealed partial class SlotRow : ListRow
 {
-    private static readonly Vector2 PictureSize = new(62, 42);
+    private const float Height = 30f;
+    private const float TagWidth = 20f;
+    private static readonly Vector2 PictureSize = new(42, 28);
 
-    // `pictured` keeps the names in line where some rows have a picture and others have none.
-    public PartRow(
+    public SlotRow(
+        string tag,
         string name,
-        string line,
         string right = "",
         Color? rightColor = null,
-        bool pictured = false,
         string? picture = null,
         bool dim = false
     )
     {
         TakesFocus = false;
-        CustomMinimumSize = new Vector2(0, pictured ? 50 : 46);
+        CustomMinimumSize = new Vector2(0, Height);
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
+        row.AddThemeConstantOverride("separation", 10);
         AddChild(row);
-        if (pictured)
-        {
-            Control face = picture is null ? new Control { MouseFilter = MouseFilterEnum.Ignore } : new PartPicture(picture);
-            face.CustomMinimumSize = PictureSize;
-            face.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            row.AddChild(face);
-        }
-        var words = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        words.AddThemeConstantOverride("separation", -1);
-        words.AddChild(Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name, dim ? DesignTokens.Text2 : null)));
-        if (line.Length > 0)
-            words.AddChild(Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
-        row.AddChild(words);
+        Label mark = UiKit.MakeLabel(tag, UiKit.TextStyle.Label);
+        mark.CustomMinimumSize = new Vector2(TagWidth, 0);
+        row.AddChild(mark);
+        // Without a picture its place stays empty, which keeps the names in line.
+        Control face = picture is null ? new Control { MouseFilter = MouseFilterEnum.Ignore } : new PartPicture(picture);
+        face.CustomMinimumSize = PictureSize;
+        face.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(face);
+        Label title = PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name, dim ? DesignTokens.Text2 : null));
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(title);
         if (right.Length > 0)
             row.AddChild(UiKit.MakeLabel(right, UiKit.TextStyle.Label, rightColor));
     }
 
     // Godot makes an empty one of every node class now and then.
+    public SlotRow()
+        : this("", "") { }
+}
+
+// A part that fits a slot, or a crew station: the name, a line below, and a word on the right.
+public sealed partial class PartRow : ListRow
+{
+    // `wide` gives the line below the whole width, with the word on the right beside the name only.
+    public PartRow(string name, string line, string right = "", Color? rightColor = null, bool wide = false)
+    {
+        TakesFocus = false;
+        CustomMinimumSize = new Vector2(0, 42);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 12);
+        AddChild(row);
+        var words = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        words.AddThemeConstantOverride("separation", -4);
+        Label title = Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name));
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var top = new HBoxContainer();
+        top.AddThemeConstantOverride("separation", 12);
+        top.AddChild(title);
+        words.AddChild(top);
+        if (line.Length > 0)
+            words.AddChild(Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
+        row.AddChild(words);
+        if (right.Length > 0)
+            (wide ? top : row).AddChild(UiKit.MakeLabel(right, UiKit.TextStyle.Label, rightColor));
+    }
+
     public PartRow()
         : this("", "") { }
 
@@ -58,6 +86,139 @@ public sealed partial class PartRow : ListRow
         label.ClipText = true;
         label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         return label;
+    }
+}
+
+// All about a part, as long as the mouse is on a row: its picture, where it goes, what it is good for and its figures. It
+// stands right beside that row, level with it, and lets the mouse through.
+public sealed partial class PartTip : PanelContainer
+{
+    private const int Columns = 3;
+    private const int FigureWidth = 118;
+    private const int Gap = 10;
+    private const int TextWidth = Columns * FigureWidth + (Columns - 1) * Gap;
+    private const float FadeTime = 0.08f; // s; hides the frame in which the text is laid out
+    private static readonly Vector2 PictureSize = new(112, 78);
+
+    // A figure, and how far it is from the same one of the part it is compared with.
+    public readonly record struct Figure(string Name, string Text, string Difference = "", Color? Color = null);
+
+    private readonly CenterContainer _picture = new() { CustomMinimumSize = PictureSize };
+    private readonly Label _place = Wrapped(UiKit.TextStyle.Caption, TextWidth - PictureSize.X - Gap);
+    private readonly Label _name = Wrapped(UiKit.TextStyle.Title, TextWidth - PictureSize.X - Gap);
+    private readonly Label _text = Wrapped(UiKit.TextStyle.Label, TextWidth);
+    private readonly GridContainer _figures = new() { Columns = Columns };
+
+    // The row it is about; null = hidden.
+    public Control? Row;
+
+    // It stays between the top and bottom edge of this. Without it (in the gallery) it stays where it is put.
+    public Control? Within;
+    public float KeepFree; // at the bottom of it
+
+    public PartTip()
+    {
+        Visible = false;
+        ZIndex = 1; // over the marks on the ship
+        var body = new StyleBoxFlat
+        {
+            BgColor = DesignTokens.PanelDeep, // solid: it covers text
+            BorderColor = DesignTokens.BorderHi,
+            AntiAliasing = false,
+        };
+        body.SetBorderWidthAll(1);
+        body.SetContentMarginAll(14);
+        AddThemeStyleboxOverride("panel", body);
+
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 10);
+        AddChild(col);
+        var top = new HBoxContainer();
+        top.AddThemeConstantOverride("separation", Gap);
+        col.AddChild(top);
+        top.AddChild(_picture);
+        var title = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        title.AddThemeConstantOverride("separation", 0);
+        title.AddChild(_name);
+        title.AddChild(_place);
+        top.AddChild(title);
+        _text.AddThemeColorOverride("font_color", DesignTokens.TextHi);
+        col.AddChild(_text);
+        _figures.AddThemeConstantOverride("h_separation", Gap);
+        _figures.AddThemeConstantOverride("v_separation", 6);
+        col.AddChild(_figures);
+        foreach (Node part in FindChildren("*", "Control", owned: false))
+            ((Control)part).MouseFilter = MouseFilterEnum.Ignore;
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public void Describe(string place, string name, string text, string? picture, IEnumerable<Figure> figures)
+    {
+        (_place.Text, _name.Text, _text.Text) = (place, name, text);
+        _text.Visible = text.Length > 0;
+        Clear(_picture);
+        Clear(_figures);
+        _picture.Visible = picture != null;
+        if (picture != null)
+            _picture.AddChild(
+                new PartPicture(picture) { CustomMinimumSize = PictureSize, MouseFilter = MouseFilterEnum.Ignore }
+            );
+        foreach (Figure figure in figures)
+        {
+            var cell = new VBoxContainer
+            {
+                CustomMinimumSize = new Vector2(FigureWidth, 0),
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            cell.AddThemeConstantOverride("separation", -3);
+            cell.AddChild(UiKit.MakeLabel(figure.Name, UiKit.TextStyle.Caption));
+            var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            line.AddThemeConstantOverride("separation", 6);
+            line.AddChild(UiKit.MakeLabel(figure.Text, UiKit.TextStyle.Data));
+            if (figure.Difference.Length > 0)
+                line.AddChild(UiKit.MakeLabel(figure.Difference, UiKit.TextStyle.Caption, figure.Color));
+            cell.AddChild(line);
+            _figures.AddChild(cell);
+        }
+        _figures.Visible = _figures.GetChildCount() > 0;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Within is null)
+            return;
+        if (Row is not { } row || !IsInstanceValid(row) || row.IsQueuedForDeletion() || !row.IsVisibleInTree())
+        {
+            (Row, Visible) = (null, false);
+            return;
+        }
+        if (!Visible)
+            (Visible, Modulate) = (true, Colors.Transparent);
+        else
+            Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, Modulate.A + (float)delta / FadeTime));
+        ResetSize();
+        Rect2 area = Within.GetGlobalRect().GrowSide(Side.Bottom, -KeepFree);
+        float y = Mathf.Clamp(row.GlobalPosition.Y, area.Position.Y, Mathf.Max(area.Position.Y, area.End.Y - Size.Y));
+        GlobalPosition = new Vector2(row.GetGlobalRect().End.X + Gap, y).Round();
+    }
+
+    private static Label Wrapped(UiKit.TextStyle style, float width)
+    {
+        Label label = UiKit.MakeLabel("", style);
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.CustomMinimumSize = new Vector2(width, 0);
+        label.AddThemeConstantOverride("line_spacing", 0);
+        return label;
+    }
+
+    // At once, or the old ones would still count for the size.
+    private static void Clear(Node list)
+    {
+        foreach (Node child in list.GetChildren())
+        {
+            list.RemoveChild(child);
+            child.QueueFree();
+        }
     }
 }
 
@@ -218,9 +379,11 @@ public sealed partial class ShipCarousel : HBoxContainer
     }
 }
 
-// A kind of supplies in the hold, with a button for one less and one more.
+// A kind of supplies in the hold, in one line, with a button for one less and one more.
 public sealed partial class CargoRow : ListRow
 {
+    private const float Height = 30f;
+
     private readonly Label _count = UiKit.MakeLabel("0", UiKit.TextStyle.Name);
 
     public readonly FlatButton Less = Step("−");
@@ -229,19 +392,15 @@ public sealed partial class CargoRow : ListRow
     public CargoRow(string name, string line)
     {
         TakesFocus = false;
-        CustomMinimumSize = new Vector2(0, 46);
+        CustomMinimumSize = new Vector2(0, Height);
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 2);
         AddChild(row);
-        var words = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        words.AddThemeConstantOverride("separation", -1);
-        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(name, UiKit.TextStyle.Name)));
-        words.AddChild(PartRow.Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption)));
-        row.AddChild(words);
+        row.AddChild(UiKit.MakeLabel(name, UiKit.TextStyle.Name));
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(6, 0), MouseFilter = MouseFilterEnum.Ignore });
+        Label about = PartRow.Clipped(UiKit.MakeLabel(line, UiKit.TextStyle.Caption));
+        about.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(about);
         _count.CustomMinimumSize = new Vector2(24, 0);
         _count.HorizontalAlignment = HorizontalAlignment.Center;
         row.AddChild(Less);
@@ -264,7 +423,7 @@ public sealed partial class CargoRow : ListRow
     private static FlatButton Step(string sign)
     {
         var b = UiKit.MakeButton(sign, null);
-        b.CustomMinimumSize = new Vector2(36, 36);
+        b.CustomMinimumSize = new Vector2(30, 28);
         b.TextSize = DesignTokens.TitleSize;
         b.FocusMode = FocusModeEnum.None;
         b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -283,7 +442,7 @@ public sealed partial class StatLine : Control
     private readonly string _name;
     private readonly Color _fill;
     private string _value = "";
-    private float _filled;
+    private float? _filled;
     private float? _tick;
     private bool _bad;
 
@@ -299,10 +458,10 @@ public sealed partial class StatLine : Control
     public StatLine()
         : this("", DesignTokens.TextHi) { }
 
-    // `filled` and `tick` are parts of the whole bar; `bad` turns bar and value red.
-    public void Set(string value, float filled, float? tick = null, bool bad = false)
+    // `filled` and `tick` are parts of the whole bar, null = no bar; `bad` turns bar and value red.
+    public void Set(string value, float? filled, float? tick = null, bool bad = false)
     {
-        (_value, _filled, _tick, _bad) = (value, Mathf.Clamp(filled, 0f, 1f), tick, bad);
+        (_value, _filled, _tick, _bad) = (value, filled, tick, bad);
         QueueRedraw();
     }
 
@@ -311,8 +470,17 @@ public sealed partial class StatLine : Control
         float middle = Size.Y * 0.5f;
         UiDraw.TextMiddle(this, new Vector2(0, middle), _name, DesignTokens.Text2, DesignTokens.LabelSize);
         var bar = new Rect2(NameWidth, middle - Thick * 0.5f, Mathf.Max(0f, Size.X - NameWidth - ValueWidth), Thick);
-        DrawRect(bar, DesignTokens.GaugeTrack);
-        DrawRect(bar with { Size = new Vector2(bar.Size.X * _filled, Thick) }, _bad ? DesignTokens.Danger : _fill);
+        if (_filled is { } filled)
+        {
+            DrawRect(bar, DesignTokens.GaugeTrack);
+            DrawRect(
+                bar with
+                {
+                    Size = new Vector2(bar.Size.X * Mathf.Clamp(filled, 0f, 1f), Thick),
+                },
+                _bad ? DesignTokens.Danger : _fill
+            );
+        }
         if (_tick is { } at)
             DrawRect(
                 new Rect2(

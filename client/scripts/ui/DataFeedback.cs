@@ -123,11 +123,15 @@ public partial class AlertBox : PanelContainer
     }
 }
 
-// A number with its name above it.
+// A number with its name above it, and below it what it is made of and what is wrong with it.
 public partial class StatReadout : PanelContainer
 {
     private Label _value = null!;
     private Label _caption = null!;
+    private Label _detail = null!;
+    private Label _warning = null!;
+    private HBoxContainer _line = null!;
+    private Control _below = null!;
 
     public override void _Ready() => EnsureBuilt();
 
@@ -142,14 +146,39 @@ public partial class StatReadout : PanelContainer
         _value = UiKit.MakeLabel("", UiKit.TextStyle.Title);
         col.AddChild(_caption);
         col.AddChild(_value);
+        _detail = UiKit.MakeLabel("", UiKit.TextStyle.Label);
+        _warning = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.Warn);
+        _line = new HBoxContainer { Position = new Vector2(0f, -5f) };
+        _line.AddThemeConstantOverride("separation", 12);
+        _line.AddChild(_detail);
+        _line.AddChild(_warning);
+        _below = new Control(); // as wide as the line but without height, or a bar would jump when it comes
+        _below.AddChild(_line);
+        col.AddChild(_below);
         AddChild(col);
     }
 
-    public void Set(string value, string label, Color? valueColor = null)
+    public void Set(string value, string label, Color? valueColor = null, string detail = "")
     {
         EnsureBuilt();
         _value.Text = value;
         _value.AddThemeColorOverride("font_color", valueColor ?? DesignTokens.TextHi);
         _caption.Text = label;
+        Below(_detail, detail);
+    }
+
+    public void Warn(string text)
+    {
+        EnsureBuilt();
+        Below(_warning, text);
+    }
+
+    private void Below(Label label, string text)
+    {
+        label.Visible = text != "";
+        if (label.Text == text)
+            return;
+        label.Text = text;
+        _below.CustomMinimumSize = new Vector2(_line.GetCombinedMinimumSize().X, 0f);
     }
 }

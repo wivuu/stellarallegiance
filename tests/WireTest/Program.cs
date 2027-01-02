@@ -128,8 +128,9 @@ var sizePins = new (string, int, int)[]
     ("OrderReplyMessage", OrderReplyMessage.Size, 4),
     ("VoteMessage", VoteMessage.Size, 4),
     ("SetWingMessage", SetWingMessage.Size, 6),
-    ("PayMessage", PayMessage.Size, 10),
-    ("WalletMessage", WalletMessage.Size, 7),
+    ("PayMessage", PayMessage.Size, 11),
+    ("WalletMessage", WalletMessage.Size, 11),
+    ("MoneyRequestMessage", MoneyRequestMessage.Size, 10),
     ("ResearchMessage", ResearchMessage.Size, 12),
     ("BuildConstructorMessage", BuildConstructorMessage.Size, 10),
     ("ConstructorCancelMessage", ConstructorCancelMessage.Size, 9),
@@ -247,6 +248,7 @@ var idPairs = new (string, byte, byte)[]
     ("Ballot", BallotMessage.MsgId, 56),
     ("Wallet", WalletMessage.MsgId, 57),
     ("Spoken", SpokenMessage.MsgId, 58),
+    ("MoneyRequest", MoneyRequestMessage.MsgId, 59),
 };
 bool idsOk = true;
 foreach (var (n, a, b) in idPairs)
@@ -1203,8 +1205,15 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
             && d.FactionName == content.Start.FactionName
             && d.FactionAttributes.Length == content.Start.BaseAttributes.Length
             && d.Equipment.Count == content.Equipment.Count
-            && content.Equipment.Count > 0,
-        "Defs (stock bundle): every catalog count + faction identity + equipment",
+            && content.Equipment.Count > 0
+            && content.DefenseTypes.Count > 0
+            && d.DefenseTypes.Zip(content.DefenseTypes)
+                .All(p =>
+                    (p.First.Name, p.First.Targets, p.First.Group, p.First.Shield, p.First.Station)
+                    == (p.Second.Name, p.Second.Targets, p.Second.Group, p.Second.Shield, p.Second.Station)
+                )
+            && d.DefenseTypes.Count == content.DefenseTypes.Count,
+        "Defs (stock bundle): every catalog count + faction identity + equipment + the words of the defense types",
         "Defs counts"
     );
     Check(
@@ -1286,6 +1295,7 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.ReloadTicks == c.ReloadTicks
                 && a.RoundMass == c.RoundMass
                 && a.RoundSize == c.RoundSize
+                && a.RoundPrice == c.RoundPrice
                 && a.EnergyPerShot == c.EnergyPerShot
                 && a.AmmoPerShot == c.AmmoPerShot
                 && a.ProbeRipcordMult == c.ProbeRipcordMult
@@ -1297,15 +1307,15 @@ Check(Protocol.BuildMinerTargets(sim) is null, "MinerTargets: null when nothing 
                 && a.ProbeRipcordRecharge == 0f
                 && a.DefenseType == WeaponRules.PlainDefense
                 && a.Signature == c.Signature
-                && a.MineSignature == 0f
-                && a.HitPoints == 0f
+                && a.MineSignature == c.MineSignature
+                && a.HitPoints == c.HitPoints
                 && a.HitRadius == c.HitRadius
                 && a.ModelSize == c.ModelSize
                 && a.GateFuseTicks == c.GateFuseTicks
                 && !a.RescuesPods
                 && a.IgnoreShipVelocity == c.IgnoreShipVelocity
-                && a.MineEndurance == 0f
-                && a.ProbeSignature == 0f
+                && a.MineEndurance == c.MineEndurance
+                && a.ProbeSignature == c.ProbeSignature
             )
         )
         {
@@ -2844,8 +2854,16 @@ var synthWallet = new WalletMessage
     Balance = 1234,
     Donates = true,
     MayKeep = true,
+    MostOfAMate = 567,
 };
 RoundTrip("Wallet", synthWallet.ToBytes(), b => WalletMessage.Parse(b), v => v.ToBytes());
+var synthMoneyRequest = new MoneyRequestMessage
+{
+    Pilot = 5,
+    ClassId = 2,
+    Amount = 150,
+};
+RoundTrip("MoneyRequest", synthMoneyRequest.ToBytes(), b => MoneyRequestMessage.Parse(b), v => v.ToBytes());
 
 // Synthetic defs: every def type with every list populated; ignored fields must not survive.
 var synthDefs = new DefsMessage
@@ -3002,6 +3020,7 @@ var synthDefs = new DefsMessage
             ReloadTicks = 40,
             RoundMass = 4f,
             RoundSize = 5f,
+            RoundPrice = 1000,
             EnergyPerShot = 60f,
             AmmoPerShot = 2,
             BeamRange = 1000f,
@@ -3202,6 +3221,16 @@ var synthDefs = new DefsMessage
             RequiredCaps = new byte[] { 3 },
         },
     },
+    DefenseTypes = new List<DefenseTypeDef>
+    {
+        new()
+        {
+            Name = "Large shield",
+            Targets = "large shields",
+            Group = "shields",
+            Shield = true,
+        },
+    },
 };
 var synthDefsBytes = synthDefs.ToBytes();
 RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.ToBytes());
@@ -3212,10 +3241,10 @@ RoundTrip("Defs (synthetic)", synthDefsBytes, b => DefsMessage.Parse(b), v => v.
             && d.Ships[0].SignatureBias == 5f
             && d.Ships[0].Ecm == 0.8f
             && d.Weapons[0].Signature == 4f
-            && d.Weapons[0].MineSignature == 0f
+            && d.Weapons[0].MineSignature == 9f
             && d.World.LoadMassScale == 1.2f
             && d.Weapons[0]
-                is { HitPoints: 0f, MineEndurance: 0f, LaunchCount: 1, ProbeAmmo: 0, ProbeTargets: ProbeTargets.None }
+                is { HitPoints: 9f, MineEndurance: 9f, LaunchCount: 1, ProbeAmmo: 0, ProbeTargets: ProbeTargets.None }
             && d.Weapons[0]
                 is { HitRadius: 2f, IgnoreShipVelocity: true, ModelSize: 3.5f, GateFuseTicks: 450, RescuesPods: false }
             && d.Developments[0].Attributes[1].Mult == 0.5f
@@ -3465,6 +3494,7 @@ Golden("Alert.hex", synthAlert.ToBytes(), hash: false);
 Golden("CallRelay.hex", synthCall.ToBytes(), hash: false);
 Golden("Ballot.hex", synthBallot.ToBytes(), hash: false);
 Golden("Wallet.hex", synthWallet.ToBytes(), hash: false);
+Golden("MoneyRequest.hex", synthMoneyRequest.ToBytes(), hash: false);
 Golden("Spoken.hex", synthSpoken.ToBytes(), hash: false);
 
 // v43. Small enough to pin as hex: id 34, kind 1, then a u8-length string.
@@ -3566,7 +3596,7 @@ static class Goldens
         ["Hello.hex"] = "010173016E017401006A",
         ["Welcome.sha"] = "FFE2E5B6B734DA9F3408EC343ACEF5D548286CDEF4337A4CEBD10A43CB1BB6AB",
         ["Snapshot.sha"] = "C5C46F6DD0D22ADED3570C78CB59DAC77142A6B8E67A79AA23766A3A151A2134",
-        ["Defs.sha"] = "E036176911B835B7DE2966EF2780ED9DBAB59F34118D7BE06479427BF27F6F7D",
+        ["Defs.sha"] = "64D3775D5337322882E1FBE46678AD3C13E7AB72BE4214F4AE9EA57D23767139",
         ["TeamState.sha"] = "7D6816D507DC70D14B7A08A0E6CB5C85B842670496ED48EC03AF7E206C1ED3D8",
         ["MapList.sha"] = "D0ECB92D4E3759B1E2754E094F699275DE4990468E18D39CE2FA41AADF51D2BE",
         ["LobbyState.sha"] = "FEEB2433B3AAD1E2E9023D41AD574B072853A91FB7A6C37CA57A398F11785515", // team rows (MsgLobbyState)
@@ -3589,7 +3619,8 @@ static class Goldens
         ["Alert.hex"] = "3603030000887766554433221101011D00456E656D7920426F6D6265722073706F7474656420696E20527573742E",
         ["CallRelay.hex"] = "3703014D00000004005A6FC3AB29000088776655443322110300",
         ["Ballot.hex"] = "3834120104005A6FC3AB1E03020101",
-        ["Wallet.hex"] = "39D20400000101",
+        ["Wallet.hex"] = "39D2040000010137020000",
+        ["MoneyRequest.hex"] = "3B050000000296000000",
         ["Spoken.hex"] = "3A0C03",
         ["ServerNotice.hex"] = "220105312E322E33",
         ["ResearchState.sha"] = "1E67F5C4D26E391B7E9BD73FB76C2D2216C7C3F08B8772F7FF6B96BC5C45C2F8",

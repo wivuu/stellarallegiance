@@ -5,6 +5,7 @@
 //   3. Guns, missiles, mines and repairs against a hull of every type, and a hit that goes through a shield.
 //   4. Stations and probes.
 //   5. Collisions have no damage type.
+//   6. What a weapon is good and bad against, in the hangar's words.
 using SimServer.Content;
 using SimServer.Sim;
 using StellarAllegiance.Shared;
@@ -195,6 +196,42 @@ void OneShot(Simulation sim, Simulation.ShipSim shooter)
         !tiers.Any(),
         "every tier of a line has the same row",
         $"differs in the next tier: {string.Join(", ", tiers.Select(w => w.Name))}"
+    );
+}
+
+// ---- 6. In words --------------------------------------------------------------------------------------------
+{
+    var c = Boot().Content;
+    foreach (
+        var (id, words) in new (uint, string)[]
+        {
+            (GatGun1, "Weak against shields and all but light ships. No effect on stations."),
+            (Seeker1, "Good against heavy ships. Weak against utility ships. No effect on stations."),
+            (AntiBase1, "Good against stations and asteroids."),
+            (Nanite1, "Good on heavy, super-heavy and utility ships. Weak on stations."),
+            (RailGun, ""), // its plain damage to everything, stations too
+            (84, "Good against heavy and super-heavy ships, shields and asteroids. Weak against stations."), // SkyRip
+        }
+    )
+    {
+        var w = c.Weapons.First(x => x.WeaponId == id);
+        string said = DamageWords.Describe(w, c.DefenseTypes);
+        Check(said == words, $"{w.Name}: {(words.Length > 0 ? words : "nothing to say")}", $"{w.Name}: {said}");
+    }
+    var emp = c.Weapons.First(w => w.Name == "SRM EMP");
+    string burst = DamageWords.Describe(emp, c.DefenseTypes);
+    Check(
+        burst == "Weak against station shields. No effect on station hulls or ships.",
+        $"{emp.Name}: {burst}",
+        $"{emp.Name}: {burst}"
+    );
+    var rail = c.Weapons.First(w => w.WeaponId == RailGun);
+    (rail.CanDamageBase, rail.ShieldMult) = (false, 2f);
+    string changed = DamageWords.Describe(rail, c.DefenseTypes);
+    Check(
+        changed == "Good against shields. No effect on stations.",
+        "can-damage-base and the weapon's own shield multiplier count too",
+        $"without can-damage-base, ×2 on shields: {changed}"
     );
 }
 

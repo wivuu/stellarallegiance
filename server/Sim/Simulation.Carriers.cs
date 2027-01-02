@@ -110,7 +110,8 @@ public sealed partial class Simulation
 
     // Everything a dock and a relaunch would give back, without leaving space: hull, shield, tank, energy, magazine,
     // missiles and the packs it launched with. What it picked up on the way stays, so a pack that no longer fits
-    // beside a salvaged gun is left out.
+    // beside a salvaged gun is left out. Missiles and probes with a price are not replaced: as in Allegiance a carrier only
+    // restocks what is free.
     private void Refit(ShipSim s)
     {
         s.Health = HullFor(s);
@@ -120,17 +121,19 @@ public sealed partial class Simulation
         s.Stats = StatsFor(HullDefFor(s), s.AfterburnerPart, s.Team);
         s.State.Fuel = s.Stats.MaxFuel;
         s.FuelLoadEndTick = 0;
-        if (MissileMountFor(s) is (_, WeaponDef rack))
+        if (MissileMountFor(s) is (_, WeaponDef { RoundPrice: 0 } rack))
             s.MissileAmmo = Math.Max(s.MissileAmmo, MagazineOf(s, rack));
 
         // The racks in the hold too; what was fired or dropped whole is gone.
         for (int i = 0; i < (s.Hold?.Count ?? 0); i++)
-            if (s.Hold![i] is { Kind: ItemKind.Missiles } held && WeaponDefOrNull(held.ItemId) is { } spare)
+            if (s.Hold![i] is { Kind: ItemKind.Missiles } held && WeaponDefOrNull(held.ItemId) is { RoundPrice: 0 } spare)
                 s.Hold[i] = held with { Count = Math.Max(held.Count, MagazineOf(s, spare)) };
 
         float capacity = HullDefFor(s).PayloadCapacity;
         foreach (var line in s.LaunchHold ?? DefaultCargoFor(s.Class))
         {
+            if (RoundPrice(s.Team, ItemKind.Cargo, line.cargoId) > 0)
+                continue;
             // One probe, one mine and one chaff bay: another line picked up on the way keeps it until it is spent.
             if (_dispenserByCargo.TryGetValue(line.cargoId, out var w))
             {

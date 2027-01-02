@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using StellarAllegiance.Shared;
+using StellarAllegiance.Ui;
 
 // =====================================================================
 //  DefRegistry.cs — CLIENT MIRROR OF THE RUNTIME-CONFIGURABLE CONTENT
@@ -96,7 +97,8 @@ public partial class DefRegistry : Node, IShipCostSource
         string factionName = "",
         AttrMod[]? factionAttributes = null,
         IReadOnlyList<EquipmentDef>? equipment = null,
-        IReadOnlyList<DroneDef>? drones = null
+        IReadOnlyList<DroneDef>? drones = null,
+        IReadOnlyList<DefenseTypeDef>? defenseTypes = null
     )
     {
         _world = world;
@@ -140,6 +142,7 @@ public partial class DefRegistry : Node, IShipCostSource
         _developments = developments ?? System.Array.Empty<DevelopmentDef>();
         _stationCatalog = stationCatalog ?? System.Array.Empty<StationCatalogDef>();
         _drones = drones ?? System.Array.Empty<DroneDef>();
+        DefenseTypes = defenseTypes ?? System.Array.Empty<DefenseTypeDef>();
         // Faction identity + team-wide stat multipliers (v41).
         FactionName = factionName;
         _factionAttributes = factionAttributes ?? System.Array.Empty<AttrMod>();
@@ -228,6 +231,12 @@ public partial class DefRegistry : Node, IShipCostSource
     public IReadOnlyList<DroneDef> AllDrones() => _drones;
 
     public DroneDef? GetDrone(byte index) => index < _drones.Count ? _drones[index] : null;
+
+    // The kinds of armor and shield; a DefenseType is a position in it.
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes { get; private set; } = System.Array.Empty<DefenseTypeDef>();
+
+    // What one is called; "" for WeaponRules.PlainDefense.
+    public string DefenseName(byte type) => type < DefenseTypes.Count ? DefenseTypes[type].Name : "";
 
     public bool IsDroneHull(byte classId) => _drones.Any(d => d.ClassId == classId);
 
@@ -415,6 +424,24 @@ public partial class DefRegistry : Node, IShipCostSource
         return true;
     }
 
+    // Whether the side makes an item, or the better model that flies in its place (Simulation.MayLaunchWith): an older
+    // model counts too, unlike for EquipmentVisible.
+    public bool CanMake(byte kind, uint itemId, byte team, TeamStateStore teams)
+    {
+        ushort[]? needs = kind switch
+        {
+            ItemKind.Cargo => DispenserForCargo(itemId)?.RequiredTechIdx,
+            ItemKind.Equipment => GetEquipment(MigrateEquipmentTier((ushort)itemId, team, teams))?.RequiredTechIdx,
+            _ => GetWeapon(WeaponTier.Migrate(itemId, GetWeapon, Owns))?.RequiredTechIdx,
+        };
+        return needs is null || Array.TrueForAll(needs, Owns);
+
+        bool Owns(ushort techIdx) => teams.OwnsTech(team, techIdx);
+    }
+
+    public bool UsableOn(ShipClassDef hull, byte kind, uint itemId) =>
+        Inventory.UsableOn(hull, kind, itemId, GetWeapon, GetEquipment, DispenserForCargo, GetCargoItem);
+
     // ---- Weapons / hardpoints --------------------------------------------
 
     // POSITIONAL weapon slots: EVERY Weapon-kind hardpoint in declaration order, null weapon for
@@ -486,8 +513,30 @@ public partial class DefRegistry : Node, IShipCostSource
 
     public bool TryGetShipDef(byte classId, out ShipClassDef def) => _ships.TryGetValue(classId, out def!);
 
-    // IShipCostSource: the spawn-gate cost lookup TeamStateStore depends on (0 = unknown, defers to server).
-    public int ShipCost(byte classId) => _ships.TryGetValue(classId, out var d) ? d.Cost : 0;
+    // IShipCostSource: the hull and what the hangar has loaded it with, as the server charges it (Simulation.PricedLoad).
+    public int LaunchCost(byte team, byte cls, TeamStateStore teams)
+    {
+        if (!_ships.TryGetValue(cls, out var hull))
+            return 0;
+        int Price(byte kind, uint itemId) => ItemPrice(hull, kind, itemId, team, teams);
+
+        return hull.Cost + LoadoutState.Shared.LoadCost(cls, hull, GetWeapon, Price);
+    }
+
+    // Credits for a full rack of missiles or a pack of probes on this hull, at the tier the team has; 0 = it is free, as
+    // all captured ones are.
+    public int ItemPrice(ShipClassDef hull, byte kind, uint itemId, byte team, TeamStateStore teams)
+    {
+        WeaponDef? Live(uint weaponId) => GetWeapon(MigrateWeaponTier(weaponId, team, teams));
+
+        if (LoadoutState.Shared.Captured?.Has(kind, itemId) == true)
+            return 0;
+        if (kind == ItemKind.Missiles)
+            return Live(itemId) is { RoundPrice: > 0 } rack ? rack.RoundPrice * hull.MagazineOf(rack) : 0;
+        if (kind != ItemKind.Cargo || DispenserForCargo(itemId) is not { } dispenser)
+            return 0;
+        return (Live(dispenser.WeaponId)?.RoundPrice ?? 0) * Math.Max(1, (int)(GetCargoItem(itemId)?.ChargesPerPack ?? 1));
+    }
 
     public IEnumerable<ShipClassDef> AllShips() => _ships.Values.OrderBy(s => s.ClassId);
 
@@ -560,9 +609,12 @@ public partial class DefRegistry : Node, IShipCostSource
     // Simulation.MigrateWeaponTier — the same rule, server-side — will actually hand the ship at
     // spawn. Used by ShipLoadout (equipped slots, arsenal, cargo rows) and WeaponsPanel (dispenser
     // rows); every one of them must agree with the server or the screen promises the wrong tier.
-    public uint MigrateWeaponTier(uint weaponId, byte team, WorldRenderer world)
+    public uint MigrateWeaponTier(uint weaponId, byte team, WorldRenderer world) =>
+        MigrateWeaponTier(weaponId, team, world.TeamState);
+
+    public uint MigrateWeaponTier(uint weaponId, byte team, TeamStateStore teams)
     {
-        bool Owns(ushort techIdx) => world.TeamState.OwnsTech(team, techIdx);
+        bool Owns(ushort techIdx) => teams.OwnsTech(team, techIdx);
 
         return WeaponTier.Migrate(weaponId, GetWeapon, Owns);
     }

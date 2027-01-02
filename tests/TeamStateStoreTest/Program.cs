@@ -140,6 +140,8 @@ s.Apply(new TeamStateStore.TeamStateSnapshot(2, 250, 0, new byte[] { 5 }));
 Check(s.CheckSpawnGate(2, 5) == TeamStateStore.SpawnGate.TooPoor, "spawn gate TooPoor (250 < 300)");
 s.Purse = new TeamStateStore.Wallet(50, Donates: false, MayKeep: true);
 Check(s.CheckSpawnGate(2, 5) == TeamStateStore.SpawnGate.Allow, "spawn gate Allow (our own 50 + the team's 250 >= 300)");
+Check(s.Missing(2, 450) == 150 && s.Missing(2, 300) == 0, "what is missing counts both, and is never below 0");
+Check(s.Missing(9, 450) == 0, "nothing is missing before the team's credits are known");
 s.Purse = TeamStateStore.NoWallet;
 s.Apply(new TeamStateStore.TeamStateSnapshot(2, 500, 0, new byte[] { 5 }));
 Check(s.CheckSpawnGate(2, 5) == TeamStateStore.SpawnGate.Allow, "spawn gate Allow (500 >= 300)");
@@ -239,5 +241,5 @@ sealed class FakeCosts : IShipCostSource
 {
     public readonly Dictionary<byte, int> Costs = new();
 
-    public int ShipCost(byte cls) => Costs.TryGetValue(cls, out var c) ? c : 0;
+    public int LaunchCost(byte team, byte cls, TeamStateStore teams) => Costs.TryGetValue(cls, out var c) ? c : 0;
 }

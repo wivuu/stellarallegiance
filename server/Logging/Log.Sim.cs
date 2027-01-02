@@ -41,13 +41,6 @@ internal static partial class Log
     public static partial void SpawnMountInvalid(ILogger logger, byte hpIndex, uint weaponId, byte cls);
 
     [LoggerMessage(
-        EventId = 1406,
-        Level = LogLevel.Warning,
-        Message = "spawn mount override weapon {WeaponId} is tech-locked for team {Team} — using authored loadout"
-    )]
-    public static partial void SpawnMountTechLocked(ILogger logger, uint weaponId, byte team);
-
-    [LoggerMessage(
         EventId = 1407,
         Level = LogLevel.Warning,
         Message = "spawn loadout payload {Used} exceeds capacity {Capacity} — using authored loadout"
@@ -67,6 +60,13 @@ internal static partial class Log
         Message = "spawn spare invalid (kind={Kind} item={ItemId} on hull {Cls}) — using authored loadout"
     )]
     public static partial void SpawnSpareInvalid(ILogger logger, byte kind, uint itemId, byte cls);
+
+    [LoggerMessage(
+        EventId = 1406,
+        Level = LogLevel.Warning,
+        Message = "spawn part (kind={Kind} item={ItemId}) is neither researched nor captured: left out"
+    )]
+    public static partial void SpawnPartLeftOut(ILogger logger, byte kind, uint itemId);
 
     [LoggerMessage(
         EventId = 1409,
@@ -153,7 +153,7 @@ internal static partial class Log
 
     // ---- Equipment + ammo spawn validation (Simulation.Equipment.cs / ResolveLoadout) ----
     // Warnings like the mount/cargo rejections above: only a hacked or buggy client sends these (the
-    // hangar gates slot, part, tech and hull before it sends), and each reverts the WHOLE loadout.
+    // hangar gates slot, part and hull before it sends), and each reverts the WHOLE loadout.
     [LoggerMessage(
         EventId = 1420,
         Level = LogLevel.Warning,
@@ -162,25 +162,11 @@ internal static partial class Log
     public static partial void SpawnEquipmentInvalid(ILogger logger, byte slot, ushort equipmentId, byte cls);
 
     [LoggerMessage(
-        EventId = 1421,
-        Level = LogLevel.Warning,
-        Message = "spawn equipment part {EquipmentId} is tech-locked for team {Team} — using authored loadout"
-    )]
-    public static partial void SpawnEquipmentTechLocked(ILogger logger, ushort equipmentId, byte team);
-
-    [LoggerMessage(
         EventId = 1422,
         Level = LogLevel.Warning,
         Message = "spawn cargo {CargoId} is ammo but class {Cls} has no magazine — using authored loadout"
     )]
     public static partial void SpawnAmmoCargoOnAmmolessHull(ILogger logger, uint cargoId, byte cls);
-
-    [LoggerMessage(
-        EventId = 1423,
-        Level = LogLevel.Warning,
-        Message = "spawn cargo {CargoId} is tech-locked for team {Team} — using authored loadout"
-    )]
-    public static partial void SpawnCargoTechLocked(ILogger logger, uint cargoId, byte team);
 
     [LoggerMessage(
         EventId = 1424,

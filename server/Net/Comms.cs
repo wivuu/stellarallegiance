@@ -404,6 +404,12 @@ public sealed class Comms(ICommsHub hub, Lobby lobby, Simulation sim, TimeProvid
             case PayMessage.OpGive when pay.Amount > 0 && (pay.To == PayMessage.Team || lobby.TeamOf(pay.To) == team):
                 sim.EnqueueGift(pilot, pay.To, pay.Amount);
                 break;
+            case PayMessage.OpAskForShip:
+                sim.EnqueueAsk(pilot, pay.ClassId, pay.Amount);
+                break;
+            case PayMessage.OpPayForShip:
+                sim.EnqueuePayFor(pilot, pay.To, pay.Amount);
+                break;
             case PayMessage.OpAsk when pay.Amount > 0 && MayCall(pilot):
                 SendTo(
                     Hearing(pilot, team, ChatScope.Team),
@@ -479,9 +485,20 @@ public sealed class Comms(ICommsHub hub, Lobby lobby, Simulation sim, TimeProvid
                     Balance = w?.Balance ?? 0,
                     Donates = w?.Donates ?? true,
                     MayKeep = w is not null && sim.Content.Start.AllowKeep,
+                    MostOfAMate = sim.Wallets.MostOfAMate(pilot),
                 }.ToBytes()
             );
         }
+        foreach (var (pilot, team, classId, amount) in sim.Events.MoneyRequests)
+            SendTo(
+                lobby.Snapshot().FindAll(e => e.Team == team || e.Id == pilot).ConvertAll(e => e.Id),
+                new MoneyRequestMessage
+                {
+                    Pilot = pilot,
+                    ClassId = classId,
+                    Amount = amount,
+                }.ToBytes()
+            );
         foreach (var (from, to, amount) in sim.Events.Gifts)
         {
             string who = hub.PilotName(from);

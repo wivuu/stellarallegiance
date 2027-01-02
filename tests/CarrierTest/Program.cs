@@ -128,6 +128,25 @@ const float PastBow = 80f;
         $"landings {landings}, z {scout.State.Pos.Z:0}, hull {scout.Health}/{hull}, fuel {scout.State.Fuel}/{stats.MaxFuel}, "
             + $"energy {scout.Pools.Energy}, ammo {scout.Pools.Ammo}"
     );
+    // It restocks what is free: a probe with a price was paid for once, at launch.
+    sim.World.TeamStates[0].OwnedTechs.Add("ripcord-1");
+    sim.EnqueueJoin(
+        3,
+        0,
+        ClassOf(sim, "Scout"),
+        [(7, 1), (2, 1)],
+        sim.World.Bases.First(b => b.Team == 0 && b.BaseTypeId == ShipyardType).Id
+    );
+    sim.Step();
+    var buyer = sim.Ships.First(x => x.OwnerClientId == 3);
+    buyer.ProbeAmmo = buyer.MineAmmo = 0;
+    Place(buyer, astern);
+    landings = Ahead(sim, buyer, 300, PastBow);
+    Check(
+        landings == 1 && buyer is { ProbeAmmo: 0, MineAmmo: > 0 },
+        "a carrier replaces the free packs that were used, and not the ones with a price",
+        $"landings {landings}, probes {buyer.ProbeAmmo}, mines {buyer.MineAmmo}"
+    );
     Check(
         carrier.State.Pos.Length() < 0.01f,
         "the carrier is not pushed by the ship in its bay",
@@ -149,6 +168,48 @@ const float PastBow = 80f;
     for (int i = 0; i < 90; i++)
         sim.Step();
     Check(carrier.Shield > 0f, "the raised shield charges", "the shield stayed at 0");
+}
+
+// ---- The carrier's own missiles leave the bow without meeting its hull or the bay ----------------------------------
+{
+    var sim = Boot();
+    var carrier = Fly(sim, 1, "Attack Carrier", default);
+    sim.EnqueueShieldSwitch(1, true);
+    sim.Step();
+    carrier.HeldInput = new ShipInputState { Firing2 = true };
+    for (int i = 0; i < 90 && sim.Missiles.Count == 0; i++)
+        sim.Step();
+    var parts = sim.World.ShipHull(carrier.Class, false)!.Value.Bay!.Parts;
+    bool fired = sim.Missiles.Count > 0;
+    // From the rack straight ahead, as wide as a ship, so a model a few units across clears too.
+    var rack = sim
+        .Content.Ships.First(s => s.Name == "Attack Carrier")
+        .Hardpoints.FirstOrDefault(h => h.Mount == WeaponMountKind.Missile);
+    bool clear =
+        fired
+        && rack is not null
+        && Enumerable
+            .Range(0, 100)
+            .All(step =>
+                parts.All(p =>
+                    !Collide.SphereVsHull(
+                        new Vec3(rack.OffX, rack.OffY, rack.OffZ + step),
+                        1f,
+                        p,
+                        default,
+                        Quat.Identity,
+                        1f,
+                        out _,
+                        out _
+                    )
+                )
+            );
+    // The bay's floor is the door's lower edge, 2.4 u under the carrier's centre.
+    Check(
+        clear && rack!.OffY < -3.5f,
+        "an Attack Carrier fires a missile from under its bow, clear of its hull and below the bay",
+        $"fired {fired}, rack at {(rack is null ? "none" : Say(new Vec3(rack.OffX, rack.OffY, rack.OffZ)))}"
+    );
 }
 
 // ---- 2. Who may land ---------------------------------------------------------------------------------------------
@@ -195,6 +256,26 @@ const float PastBow = 80f;
     sim.Step();
     Ahead(sim, ship, 600, PastBow);
     Check(ship.MissileAmmo == missiles + 1, "a refit takes nothing away", $"missiles {ship.MissileAmmo}");
+
+    // A captured gun outlasts the carrier and then the dock at home.
+    var scout = Fly(sim, 3, "Scout", astern);
+    uint gat3 = sim.Content.Weapons.First(w => w.Name == "PW Gat Gun 3").WeaponId;
+    (scout.MountWeaponIds ??= [0, HardpointDef.NoWeapon])[0] = gat3;
+    int landed = Ahead(sim, scout, 600, PastBow);
+    var home = sim.World.Bases.First(b => b.Team == 0);
+    var door = sim.World.BaseDockFacesOf(home.BaseTypeId)[sim.World.BaseLargestDockFaceOf(home.BaseTypeId)];
+    (scout.SectorId, scout.State.Pos, scout.State.Vel) = (home.SectorId, home.Pos + door.Center, door.Normal * 5f);
+    for (int i = 0; i < 5 && sim.Ships.Contains(scout); i++)
+        sim.Step();
+    bool docked = !sim.Ships.Contains(scout);
+    sim.EnqueueJoin(3, 0, ClassOf(sim, "Scout"), [], 0, [(0, gat3)]);
+    sim.Step();
+    var again = sim.Ships.First(x => x.OwnerClientId == 3);
+    Check(
+        landed == 1 && docked && again.MountWeaponIds?[0] == gat3,
+        "a captured gun is still there after a landing on a carrier and a dock at home",
+        $"landed {landed}, docked {docked}, mounts [{string.Join(",", again.MountWeaponIds ?? [])}]"
+    );
 
     uint other = ship.ChaffCargoId + 1000; // another line in the one chaff bay
     (ship.ChaffCargoId, ship.ChaffAmmo) = (other, 1);

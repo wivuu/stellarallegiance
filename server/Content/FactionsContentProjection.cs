@@ -74,7 +74,7 @@ public static class FactionsContentProjection
 
         var combat = new CombatIds(core);
         string rockDefense = world.Combat.RockDefenseType;
-        if (core.DefenseTypes.Count > 0 && rockDefense.Length > 0 && !core.DefenseTypes.Contains(rockDefense))
+        if (core.DefenseTypes.Count > 0 && rockDefense.Length > 0 && !core.DefenseTypes.Exists(t => t.Id == rockDefense))
             throw new InvalidDataException(
                 $"world.yaml combat.rock-defense-type '{rockDefense}' is no defense-type of damage.yaml."
             );
@@ -192,9 +192,21 @@ public static class FactionsContentProjection
             stationCatalog,
             techIdx,
             equipment,
-            core.Drones.Select(d => ProjectDrone(d, core, techIdx)).ToList()
+            core.Drones.Select(d => ProjectDrone(d, core, techIdx)).ToList(),
+            core.DefenseTypes.Select(t => ProjectDefenseType(t, core)).ToList()
         );
     }
+
+    private static DefenseTypeDef ProjectDefenseType(Factions.DefenseType t, Factions.Core core) =>
+        new()
+        {
+            Name = t.Name,
+            Targets = t.Targets,
+            Group = t.Group ?? "",
+            Shield =
+                core.Shields.Exists(s => s.DefenseType == t.Id) || core.Stations.Exists(s => s.DefenseTypeShield == t.Id),
+            Station = core.Stations.Exists(s => s.DefenseTypeArmor == t.Id || s.DefenseTypeShield == t.Id),
+        };
 
     private static DroneDef ProjectDrone(
         Factions.Drone d,
@@ -235,7 +247,7 @@ public static class FactionsContentProjection
         private readonly List<string> _families = core.MountFamilies();
         private readonly Dictionary<string, float[]> _rows = core.DamageTypes.ToDictionary(
             d => d.Id,
-            d => core.DefenseTypes.Select(t => (float)d.Versus.GetValueOrDefault(t, 1.0)).ToArray(),
+            d => core.DefenseTypes.Select(t => (float)d.Versus.GetValueOrDefault(t.Id, 1.0)).ToArray(),
             StringComparer.Ordinal
         );
 
@@ -253,7 +265,7 @@ public static class FactionsContentProjection
         }
 
         public byte Defense(string? id) =>
-            string.IsNullOrEmpty(id) ? WeaponRules.PlainDefense : (byte)core.DefenseTypes.IndexOf(id);
+            string.IsNullOrEmpty(id) ? WeaponRules.PlainDefense : (byte)core.DefenseTypes.FindIndex(t => t.Id == id);
 
         public float[] DamageVs(string? damageType) =>
             string.IsNullOrEmpty(damageType) ? Array.Empty<float>() : _rows[damageType];
@@ -670,6 +682,7 @@ public static class FactionsContentProjection
             def.ReloadTicks = LoadTicks(m.LoadTime); // rack: time to load the next round from the hold
             def.RoundMass = (float)m.Mass;
             def.RoundSize = (float)m.Size;
+            def.RoundPrice = m.Price;
             // Ballistics reused from the referenced missile.
             def.Damage = (float)m.Power;
             def.ProjectileSpeed = (float)m.InitialSpeed;
@@ -744,6 +757,7 @@ public static class FactionsContentProjection
             var def = Common();
             def.Kind = WeaponKind.Probe;
             def.ReloadTicks = LoadTicks(pr.LoadTime);
+            def.RoundPrice = pr.Price;
             def.ProbeSightRadius = (float)pr.ScannerRange;
             def.ProbeLifespanSec = (float)pr.Lifespan;
             def.CargoId = pr.CargoId ?? 0;

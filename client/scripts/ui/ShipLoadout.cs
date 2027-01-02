@@ -51,7 +51,7 @@ public partial class ShipLoadout : Control
 
     private Page _page;
     private SegmentedRow _tabs = null!;
-    private VBoxContainer _rows = null!; // top bar, body, picked part, launch bar
+    private VBoxContainer _rows = null!; // top bar, body, launch bar
     private HBoxContainer _body = null!;
     private CommandSidebar _sidebar = null!;
     private Control _tabContent = null!;
@@ -68,6 +68,7 @@ public partial class ShipLoadout : Control
     private readonly StatReadout _payloadReadout = new();
     private readonly StatReadout _fromReadout = new();
     private FlatButton _launch = null!;
+    private FlatButton _ask = null!;
     private FlatButton _reset = null!;
     private FlatButton _back = null!;
     private Label _launchHint = null!;
@@ -279,7 +280,7 @@ public partial class ShipLoadout : Control
             return;
 
         _hangarContent.Visible = _preview.Visible = _previewShade.Visible = room;
-        _carousel.Visible = _weaponsColumn.Visible = _equipColumn.Visible = _partStrip.Visible = _statsBox.Visible = loadout;
+        _carousel.Visible = _slotsColumn.Visible = _optionsColumn.Visible = _statsBox.Visible = loadout;
         _crewColumn.Visible = _roleLabel.Visible = _nameLabel.Visible = _crewMode; // the carousel names our own ship
         _markers.DisplayMode = _crewMode ? HardpointMarkerOverlay.Mode.Crewing : HardpointMarkerOverlay.Mode.Loadout;
         if (!loadout)
@@ -316,10 +317,11 @@ public partial class ShipLoadout : Control
         _reset = UiKit.MakeButton("Factory loadout", OnReset);
         _back = UiKit.MakeButton("Back to the ship", Close);
         _back.Keys = "Esc";
+        _ask = UiKit.MakeButton("", OnAsk);
         _launch = UiKit.MakeButton("Launch", OnLaunch, ButtonVariant.Primary);
         _launch.CustomMinimumSize = new Vector2(190, 52);
         _launch.TextSize = DesignTokens.TitleSize;
-        foreach (FlatButton b in new[] { _reset, _back, _launch })
+        foreach (FlatButton b in new[] { _reset, _back, _ask, _launch })
         {
             b.FocusMode = FocusModeEnum.None;
             buttons.AddChild(b);
@@ -349,6 +351,17 @@ public partial class ShipLoadout : Control
             return;
         _launchPending = true;
         _ship.RequestSpawn((ShipClass)classId);
+    }
+
+    // What a launch with this ship costs the pilot and the team: the hull, and the missiles and probes aboard with a price.
+    private int LaunchCost(byte classId) => _defs.LaunchCost(Team, classId, _world.TeamState);
+
+    private int Missing(byte classId) => _world.TeamState.Missing(Team, LaunchCost(classId));
+
+    private void OnAsk()
+    {
+        if (_classId is byte classId && Missing(classId) is > 0 and var missing)
+            _net.AskForShip(classId, missing);
     }
 
     private void Close() => QueueFree();
@@ -521,11 +534,11 @@ public partial class ShipLoadout : Control
 
     private void RefreshLaunchGate(byte team)
     {
-        if (_crewMode)
-            return; // crewing: the bar shows the crew readouts + LEAVE CREW, there is nothing to gate
-        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out _))
+        if (_classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
             return;
         bool flying = _world.Ships.LocalShip != null;
+        // A gunner's bar has a launch button of its own, under the same rules.
+        FlatButton launch = _crewMode ? _crewLaunch : _launch;
         string? hint = _ship.SpawnHint;
         if (flying || hint != null)
             _launchPending = false; // landed, or refused (the hint names why) — let the pilot retry
@@ -538,15 +551,24 @@ public partial class ShipLoadout : Control
         bool wrongBase = haveBase && !_defs.HullMayLaunchFrom(classId, selBaseType);
         bool noBay = haveBase && !_defs.BaseLaunchCapable(selBaseType);
         var gate = _world.TeamState.CheckSpawnGate(team, classId, wrongBase);
-        _launch.Disabled = overCap || flying || _launchPending || noBay || gate != TeamStateStore.SpawnGate.Allow;
-        _launch.Text =
+        int missing = Missing(classId);
+        launch.Disabled =
+            overCap || flying || _launchPending || noBay || missing > 0 || gate != TeamStateStore.SpawnGate.Allow;
+        launch.Text =
             _launchPending ? "Launching…"
             : gate == TeamStateStore.SpawnGate.Locked ? "Locked"
             : gate == TeamStateStore.SpawnGate.WrongBase ? _defs.LaunchMaskLabel(classId)
             : noBay ? "No launch bay"
             : overCap ? "Over capacity"
+            : missing > 0 ? $"{Investments.Credits(missing)} credits short"
+            : _crewMode ? $"Launch my {def.Name}"
             : "Launch";
-        _launch.Visible = !flying;
+        launch.Visible = !flying && !_world.Ships.Riding; // a ride in flight is left alone
+        _costReadout.Warn(missing > 0 ? $"{Investments.Credits(missing)} short" : "");
+        int asked = _net.AskedForShip;
+        _ask.Visible = !flying && missing > 0 && (asked > 0 || _world.TeamState.Purse.MostOfAMate >= missing);
+        _ask.Disabled = asked > 0;
+        _ask.Text = asked > 0 ? $"Asked for {Investments.Credits(asked)}" : $"Ask for {Investments.Credits(missing)}";
         _back.Visible = !OpenedForSpawn;
         _launchHint.Visible = hint != null;
         if (hint != null)

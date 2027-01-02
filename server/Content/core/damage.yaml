@@ -4,7 +4,9 @@
 # defense-types are the columns: what a target is made of. Hulls and shields name one as `defense-type`
 # (hulls.yaml, equipment.yaml), stations as `defense-type-armor` (stations.yaml), probes and missiles as `defense-type`
 # (expendables.yaml), all asteroids as `rock-defense-type` (world.yaml). A target that names none takes every
-# weapon's plain damage.
+# weapon's plain damage. Their words are what the hangar says: `name` is the armor class of a ship or the class of a
+# shield, `targets` is what a weapon is good or bad against, and `group` stands for all types of a group at once ("Weak
+# against shields"). A type without a group is only mentioned by weapons that are good against it. Keep them short.
 #
 # damage-types are the rows. Projectiles, missiles and mines name one as `damage-type` (projectiles.yaml,
 # expendables.yaml); a weapon whose shot names none does its plain damage to everything (the Rail Gun). A
@@ -20,17 +22,17 @@
 # light and ultralight stations.
 # Rows for weapons we don't have yet are here so that adding one is only a matter of naming its row.
 defense-types:
-  - light          # IGC 1: scouts, fighters, stealth hulls, escape pods
-  - medium         # IGC 2: interceptors, bombers, gunships, troop transports
-  - heavy          # IGC 3: devastators, corvettes, frigates, assault ships, attack carriers
-  - super-heavy    # IGC 4: cruisers
-  - utility        # IGC 5: miners, constructors, carriers
-  - station        # IGC 7: every Iron station
-  - station-shield # IGC 10: the shield of every Iron station
-  - ship-shield    # IGC 8: Sm and Med Shields
-  - large-shield   # IGC 14: Lrg Shields
-  - probe          # IGC 11: probes, and missiles in flight
-  - asteroid       # IGC 0: only siege weapons, the Galvonic Blaster and SkyRip hurt one; a weapon with no row never does
+  - { id: light, name: Light, targets: light ships, group: ships } # IGC 1: scouts, fighters, stealth hulls, escape pods
+  - { id: medium, name: Medium, targets: medium ships, group: ships } # IGC 2: interceptors, bombers, gunships, troop transports
+  - { id: heavy, name: Heavy, targets: heavy ships, group: ships } # IGC 3: devastators, corvettes, frigates, assault ships, attack carriers
+  - { id: super-heavy, name: Super-heavy, targets: super-heavy ships, group: ships } # IGC 4: cruisers
+  - { id: utility, name: Utility, targets: utility ships, group: ships } # IGC 5: miners, constructors, carriers
+  - { id: station, name: Station, targets: station hulls, group: stations } # IGC 7: every Iron station
+  - { id: station-shield, name: Station shield, targets: station shields, group: stations } # IGC 10: the shield of every Iron station
+  - { id: ship-shield, name: Ship shield, targets: ship shields, group: shields } # IGC 8: Sm and Med Shields
+  - { id: large-shield, name: Large shield, targets: large shields, group: shields } # IGC 14: Lrg Shields
+  - { id: probe, name: Probe, targets: probes } # IGC 11: probes, and missiles in flight
+  - { id: asteroid, name: Asteroid, targets: asteroids } # IGC 0: only siege weapons, the Galvonic Blaster and SkyRip hurt one; a weapon with no row never does
 
 damage-types:
   # ---- Guns ----

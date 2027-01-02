@@ -65,7 +65,7 @@ public record Core
     /// The kinds of armor and shield there are: what a <c>defense-type</c> can name, and the columns of the
     /// damage table (<see cref="DamageTypes"/>). At most 255; the position is the runtime id.
     /// </summary>
-    public List<string> DefenseTypes { get; set; } = [];
+    public List<DefenseType> DefenseTypes { get; set; } = [];
 
     /// <summary>The damage table, one row per kind of damage.</summary>
     public List<DamageType> DamageTypes { get; set; } = [];

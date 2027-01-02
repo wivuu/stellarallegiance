@@ -542,12 +542,29 @@ public partial class UiShowcase : Control
             return list;
         }
         Rows(
-            new PartRow("PW Gat Gun 1", "G1, gun", "3", null, true, PartPicture.PathOf("gat-gun")) { Selected = true },
-            new PartRow("Empty", "M1, missile rack", pictured: true, dim: true),
-            new PartRow("Sm Shield 1", "E1, shield", pictured: true, picture: PartPicture.PathOf("sm-shield")),
+            new SlotRow("G1", "PW Gat Gun 1", "1", null, PartPicture.PathOf("gat-gun")) { Selected = true },
+            new SlotRow("M1", "Empty", dim: true),
+            new SlotRow("E1", "Sm Shield 2", "Captured", DesignTokens.Warn, PartPicture.PathOf("sm-shield")),
             new CargoRow("Prox Mine", "payload 2 for 3") { Count = 2 },
-            new CargoRow("Fuel", "payload 2") { Count = 0 }
+            new CargoRow("Fuel Pod", "payload 1") { Count = 0 },
+            new PartRow("PW Gat Gun 1", "Damage 12.1 per s, range 600 u", "In use", wide: true) { Selected = true },
+            new PartRow("EW Disruptor 1", "Damage 4.8 per s, range 625 u", "Payload 1", wide: true)
         );
+        var tip = new PartTip { Visible = true, SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
+        tip.Describe(
+            "G1, gun, instead of PW Gat Gun 1",
+            "EW Disruptor 1",
+            "Good against medium, heavy and super-heavy ships and shields. Weak against utility ships. No effect on stations.",
+            PartPicture.PathOf("gat-gun"),
+            [
+                new("Damage", "4.8 per s", "−7.3", DesignTokens.Danger),
+                new("Range", "625 u", "+25", DesignTokens.Ok),
+                new("One shot", "1.3"),
+                new("Rate", "3.8 per s", "−1.3", DesignTokens.Text2),
+                new("Payload", "1"),
+            ]
+        );
+        loadout.AddChild(tip);
         var figures = Rows(
             new StatLine("Max speed", DesignTokens.GaugeFuel),
             new StatLine("Armor", DesignTokens.GaugeArmor),
@@ -1171,7 +1188,8 @@ public partial class UiShowcase : Control
             };
             Vector2 at = AnswerPrompt.DrawVote(hud, new Vector2(0f, 20f), vote, 24);
             at = AnswerPrompt.DrawOrder(hud, at, "Pike", "Defend the Cinder Spur base", "Cinder Spur, 2 jumps", false);
-            AnswerPrompt.DrawOrder(hud, at, "Pike", "Attack Talon", "Cinder Spur, 1,204 u", accepted: true);
+            at = AnswerPrompt.DrawOrder(hud, at, "Pike", "Attack Talon", "Cinder Spur, 1,204 u", accepted: true);
+            AnswerPrompt.DrawMoneyRequest(hud, at, "Kestrel", "Bomber", 150);
             QuickChat.DrawMenu(hud, new Vector2(380f, 20f), null, "the team", "everybody");
             QuickChat.DrawMenu(hud, new Vector2(640f, 20f), QuickCalls.Menu.Need, "Alpha wing", "everybody");
         };

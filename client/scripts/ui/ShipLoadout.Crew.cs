@@ -15,8 +15,8 @@ namespace StellarAllegiance.Ui;
 //  as payload (LoadoutState.TurretGunsCountTowardPayload).
 //
 //  A gunner who took a station (the sidebar's "Crewed ships") sees the captain's ship on the hangar page, with only its
-//  stations to click, the crew on the right, and "Leave crew" in place of Launch. Every seat on show comes from CrewStore,
-//  which only moves on a server frame.
+//  stations to click, the crew on the right, and "Leave crew" beside a Launch for their own ship. Every seat on show comes
+//  from CrewStore, which only moves on a server frame.
 // =====================================================================
 public partial class ShipLoadout
 {
@@ -47,6 +47,11 @@ public partial class ShipLoadout
     private readonly Label _seatStatus = UiKit.MakeLabel("");
     private Control _launchRow = null!;
     private Control _crewLaunchRow = null!;
+    private FlatButton _crewLaunch = null!;
+    private readonly Label _crewSeatLine = UiKit.MakeLabel("");
+
+    // A gunner pressed "Launch my …": it goes once the seat is given up.
+    private bool _launchAfterLeave;
 
     // ---- construction --------------------------------------------------------
 
@@ -61,19 +66,37 @@ public partial class ShipLoadout
         words.AddChild(_seatName);
         words.AddChild(_seatStatus);
         mine.AddChild(words);
-        return SideColumn(Section("Your station", mine), Section("Turret crew", _crewList, _crewCount));
+        return SideColumn(SideWidth, Section("Your station", mine), Section("Turret crew", _crewList, _crewCount));
     }
 
-    // A gunner has nothing to launch.
+    // Where a gunner sits, the way out, and their own ship one click away.
     private Control BuildCrewLaunchRow()
     {
-        var row = new HBoxContainer { Visible = false, Alignment = BoxContainer.AlignmentMode.End };
-        var leave = UiKit.MakeButton("Leave crew", OnLeaveCrew, ButtonVariant.Danger);
-        leave.CustomMinimumSize = new Vector2(180, 52);
-        leave.TextSize = DesignTokens.TitleSize;
-        leave.FocusMode = FocusModeEnum.None;
-        row.AddChild(leave);
+        var row = new HBoxContainer { Visible = false };
+        row.AddThemeConstantOverride("separation", 6);
+        _crewSeatLine.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _crewSeatLine.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(_crewSeatLine);
+        var leave = UiKit.MakeButton("Leave crew", OnLeaveCrew);
+        _crewLaunch = UiKit.MakeButton("Launch", LaunchFromSeat, ButtonVariant.Primary);
+        foreach (FlatButton b in new[] { leave, _crewLaunch })
+        {
+            b.CustomMinimumSize = new Vector2(190, 52);
+            b.TextSize = DesignTokens.TitleSize;
+            b.FocusMode = FocusModeEnum.None;
+            row.AddChild(b);
+        }
         return _crewLaunchRow = row;
+    }
+
+    // The seat goes first, and the launch follows as the pilot's own (SetCrewMode): only then does the server take the
+    // guns picked for the ship's turrets.
+    private void LaunchFromSeat()
+    {
+        if (_world.Crew.SeatOf(_net.LocalClientId) is not CrewStore.MySeat seat)
+            return;
+        _launchAfterLeave = _launchPending = true;
+        _net.SendCrewSeat(0, seat.CaptainId, seat.SeatIndex);
     }
 
     // ---- mode ----------------------------------------------------------------
@@ -90,7 +113,12 @@ public partial class ShipLoadout
         if (on)
             SendHangarIntent(); // a gunner is not a captain: drop any hull we were advertising
         else if (_classId is byte cls)
+        {
             SelectShip(cls); // everything on show was the captain's ship: write our own again, and advertise it
+            if (_launchAfterLeave)
+                OnLaunch();
+        }
+        _launchAfterLeave = false;
     }
 
     // ---- preview markers + selection ----------------------------------------
@@ -206,9 +234,21 @@ public partial class ShipLoadout
 
         if (_crewMode && mySeat is CrewStore.MySeat seated)
             ShowCrew(seated);
-        else
+        else if (MyGunners() is var gunners && gunners != _shownGunners)
+        {
+            _shownGunners = gunners;
             RefreshLoadoutViews(); // the stations say who mans them
+        }
+
+        // Who is in which seat of our own ship. The other ships change more often, and a new list would close the details
+        // of the part the mouse is on.
+        string MyGunners() =>
+            _world.Crew.ShipOf(me) is CrewStore.CrewShip mine
+                ? $"{mine.ClassId}|" + string.Join("|", mine.Seats.Select(s => s.IsOpen ? "" : NameOf(s.GunnerId)))
+                : "";
     }
+
+    private string _shownGunners = "";
 
     // The captain's ship and its crew, as the gunner in one of its seats sees them.
     private void ShowCrew(in CrewStore.MySeat seat)
@@ -224,6 +264,7 @@ public partial class ShipLoadout
             _preview.ShowShip(_defs, seat.ClassId, turretsOnly: true);
         }
 
+        _crewSeatLine.Text = $"Gunner on {captain}'s {_nameLabel.Text}, {CrewStore.SeatId(seat.SeatIndex)}";
         _seatName.Text = $"{CrewStore.SeatId(seat.SeatIndex)}, {gun}";
         // Docked is also a ship that came back in: its crew stays seated.
         _seatStatus.Text =

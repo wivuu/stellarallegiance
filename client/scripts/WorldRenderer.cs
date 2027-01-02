@@ -458,6 +458,11 @@ public partial class WorldRenderer
             (_player.LocalTeam ?? _player.LobbyTeam) is byte team
             && _defs.TryGetShipDef(cls, out var hull)
             && WeaponTier.DefaultLocked(_defs.GetWeapon(weaponId), hull, t => TeamState.OwnsTech(team, t));
+        StellarAllegiance.Ui.LoadoutState.Shared.Captured = new(
+            StellarAllegiance.Ui.LoadoutState.Shared,
+            _defs,
+            (kind, itemId) => _player.MarkerTeam is not byte team || _defs.CanMake(kind, itemId, team, TeamState)
+        );
         _sectorView = new SectorView(_fade, _warp);
         _aleph = new AlephRenderer(_alephs, _sectorView);
         _base = new BaseRenderer(

@@ -456,7 +456,8 @@ public sealed partial class InventoryPanel : Control
         {
             var (kind, itemId, count) = pilot.Hold[i];
             string many = ItemKind.IsPart(kind) ? "" : $"{count}";
-            new HudRow("", _defs.ItemName(kind, itemId), many, "", DesignTokens.Text2) { Chosen = i == _picked }.Draw(
+            string note = _defs.UsableOn(hull, kind, itemId) ? "" : "For others";
+            new HudRow("", _defs.ItemName(kind, itemId), many, note, DesignTokens.Text2) { Chosen = i == _picked }.Draw(
                 this,
                 at
             );

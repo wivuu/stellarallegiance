@@ -713,6 +713,20 @@
             "type": "boolean",
             "description": "True if this weapon\u0027s shots HEAL rather than damage: a bolt striking a same-team ship restores hull (clamped to max, shields untouched); an enemy hit does nothing. The ER Nanite gun line. Mutually exclusive with CanDamageBase (a healing shot never sieges a base)."
           },
+          "fire-sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a shot sounds like: a file in client/assets/audio without its extension (singleShotSound). Null = the plain gunshot."
+          },
+          "spin-up-sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the gun sounds like as the trigger is pulled, named like FireSound (activateSound). Null = nothing."
+          },
           "mass": {
             "type": "number",
             "description": "Mass of the part. A mounted gun or launcher counts it against the hull\u0027s payload capacity; for EQUIPMENT (shield / afterburner / cloak) equipment costs no payload, but its mass makes the ship heavier in flight."
@@ -1237,6 +1251,20 @@
           "off-rate": {
             "type": "number",
             "description": "Power ramp per second back down once the boost is released. Must be \u003E 0."
+          },
+          "interior-sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it sounds like in the cockpit: a file in client/assets/audio without its extension. Null = silent."
+          },
+          "exterior-sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it sounds like from outside the ship, named like InteriorSound."
           },
           "mass": {
             "type": "number",
@@ -2295,6 +2323,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2437,6 +2469,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2552,6 +2588,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2653,6 +2693,13 @@
             "type": "number",
             "description": "Seconds after deployment before an armed probe may shoot."
           },
+          "fire-sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an armed probe\u0027s shot sounds like, as FireSound."
+          },
           "model-size": {
             "type": "number",
             "description": "Client visual normalization length for the probe model, in u (projected onto WeaponDef.ModelSize). 0/omitted keeps the client\u0027s guard default."
@@ -2717,6 +2764,10 @@
               "null"
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
           },
           "abilities": {
             "type": "array",
@@ -2833,6 +2884,10 @@
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
           },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
+          },
           "abilities": {
             "type": "array",
             "items": {
@@ -2947,6 +3002,10 @@
               "null"
             ],
             "description": "What kind of armor the released expendable has: one of DefenseTypes. Read for missiles and probes, the kinds that can be shot. Omitted = plain damage."
+          },
+          "price": {
+            "type": "integer",
+            "description": "Credits one costs, each time a pilot launches with it. Read for missiles and probes; 0/omitted = free."
           },
           "abilities": {
             "type": "array",
@@ -3128,9 +3187,32 @@
       "type": "array",
       "items": {
         "type": [
-          "string",
+          "object",
           "null"
-        ]
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable, unique id a defense-type refers to (kebab-case, e.g. \u0022heavy\u0022)."
+          },
+          "name": {
+            "type": "string",
+            "description": "What one is called on its own, as a ship\u0027s armor class or a shield\u0027s class (e.g. \u0022Heavy\u0022)."
+          },
+          "targets": {
+            "type": "string",
+            "description": "What they are called as targets, in the middle of a sentence (e.g. \u0022heavy ships\u0022)."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plural for all types of this group (e.g. \u0022ships\u0022), said instead of every one of them. A type without a group is only mentioned by weapons that are good against it."
+          }
+        },
+        "description": "One kind of armor or shield: what a defense-type can name, and a column of the damage table (DamageType). Its words are what the hangar says a weapon is good and bad against.",
+        "additionalProperties": false
       },
       "description": "The kinds of armor and shield there are: what a defense-type can name, and the columns of the damage table (DamageTypes). At most 255; the position is the runtime id."
     },

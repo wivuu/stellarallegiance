@@ -370,12 +370,15 @@ public partial struct SetWingMessage
 public partial struct PayMessage
 {
     public byte Op;
-    public int To; // OpGive: the teammate it is for, or Team
+    public int To; // OpGive, OpPayForShip: the teammate it is for, or Team
     public int Amount; // credits; for OpDonate 1 = my pay goes to the team, 0 = I keep it
+    public byte ClassId; // OpAskForShip: the ship
 
     public const byte OpDonate = 0;
     public const byte OpGive = 1;
-    public const byte OpAsk = 2;
+    public const byte OpAsk = 2; // a line in the team's chat
+    public const byte OpAskForShip = 3; // Amount is all that is missing for it (MoneyRequestMessage)
+    public const byte OpPayForShip = 4; // what To asks for; nothing unless they still ask for exactly Amount
 
     public const int Team = -1;
 }
@@ -478,6 +481,7 @@ public partial struct DefsMessage
     public IReadOnlyList<EquipmentDef> Equipment;
 
     public IReadOnlyList<DroneDef> Drones; // an entry's list position is its drone index
+    public IReadOnlyList<DefenseTypeDef> DefenseTypes; // the columns of WeaponDef.DamageVs, in its order
 }
 
 [WireMessage(8)]
@@ -946,4 +950,14 @@ public partial struct WalletMessage
     public int Balance;
     public bool Donates; // their share of a payday goes to the team
     public bool MayKeep; // the faction lets its pilots keep their pay
+    public int MostOfAMate; // the most that one teammate could give them, without saying who
+}
+
+// A teammate, or this pilot, is short for a ship and asks the side for it. Reliable, to the whole side.
+[WireMessage(59)]
+public partial struct MoneyRequestMessage
+{
+    public int Pilot; // who asks; one request each
+    public byte ClassId;
+    public int Amount; // 0 = it is over: paid, launched, left or too old
 }
