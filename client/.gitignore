@@ -522,3 +522,7 @@ $RECYCLE.BIN/
 !assets/ships/paint/*.png.import
 !assets/bases/paint/*.png
 !assets/bases/paint/*.png.import
+
+# The paintings of the parts for the menus, with their import settings (VRAM-compressed, with mipmaps).
+!assets/part-pictures/*.png
+!assets/part-pictures/*.png.import

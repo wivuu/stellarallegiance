@@ -5,8 +5,9 @@ using StellarAllegiance.Shared;
 
 namespace StellarAllegiance.Ui;
 
-// A small picture of a 3D model: a part, a ship or a base, for the rows of the hangar and of the investments. Each model
-// is photographed once and the picture is kept: the rows are rebuilt on every click. Reading a picture back holds up the
+// A small picture of a part, a ship or a base, for the rows of the hangar and of the investments. Parts have a painting
+// (assets/part-pictures/, named like the model). What has none is photographed: each 3D model once, and the picture is
+// kept, because the rows are rebuilt on every click. Reading a picture back holds up the
 // frame, so RenderWarmup takes them all behind the menus; one that is still missing (a painted hull: the paints are only
 // known in a match) is taken when it is first shown, one after the other.
 public partial class PartPicture : TextureRect
@@ -94,6 +95,15 @@ public partial class PartPicture : TextureRect
         SetProcess(false);
     }
 
+    // Ships and bases are never painted: they show the paint of the match.
+    private static Texture2D? Painting(string model)
+    {
+        string path = $"res://assets/part-pictures/{model.GetFile().GetBaseName()}.png";
+        return model.Contains("/ships/") || model.Contains("/bases/") || !ResourceLoader.Exists(path)
+            ? null
+            : ResourceLoader.Load<Texture2D>(path);
+    }
+
     public static void TakeAhead(string resPath, SceneTree tree) => Photograph(tree, resPath, "");
 
     // On its own, because the row that asked for it may be gone before it is done.
@@ -101,6 +111,11 @@ public partial class PartPicture : TextureRect
     {
         if (model.Length == 0 || !Ordered.Add(model + paint))
             return;
+        if (Painting(model) is { } painting)
+        {
+            Taken[model + paint] = painting;
+            return;
+        }
         bool isBase = model.Contains("/bases/");
         string name = model.GetFile().GetBaseName();
         if (isBase)
@@ -112,6 +127,8 @@ public partial class PartPicture : TextureRect
             _busy = true;
             if (paint.Length > 0)
                 ModelPaint.Apply(part, isBase ? ModelPaint.Bases : ModelPaint.Ships, paint);
+            if (isBase)
+                part.RotateX(CollisionConfig.BaseModelPitchRadians); // upright, as in the world
             var studio = Studio(tree, part);
             await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             Image image = studio.GetTexture().GetImage();
@@ -148,8 +165,8 @@ public partial class PartPicture : TextureRect
 
         // Seen from the front quarter and a little above, its length across the picture.
         GlbLoader.NormalizeLongestAxis(model, 1f);
-        Aabb box = GlbLoader.MeshLocalAabb(model);
-        Vector3 middle = model.Transform * box.GetCenter();
+        Aabb box = model.Transform * GlbLoader.MeshLocalAabb(model);
+        Vector3 middle = box.GetCenter();
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
@@ -163,7 +180,7 @@ public partial class PartPicture : TextureRect
             middle + (lengthIsZ ? new Vector3(1f, 0.55f, 0.6f) : new Vector3(0.6f, 0.55f, 1f)).Normalized() * 4f,
             middle
         );
-        camera.Size = box.Size.Length() * model.Scale.X; // all of it, whichever way it lies; cropped below
+        camera.Size = box.Size.Length(); // all of it, whichever way it lies; cropped below
         return studio;
     }
 }
