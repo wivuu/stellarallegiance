@@ -8,8 +8,8 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // ── THE HANGAR PAGE ──────────────────────────────────────────────────────────
-// The ships to fly in a carousel along the top, the picked one in the 3D hangar with its statistics under it, and what it
-// carries to both sides (ShipLoadout.Parts.cs). Below: the --hangar-demo harness, the shade over the 3D view, and the marks on the ship.
+// The ships to fly in a carousel along the top, and under it what the picked one carries (ShipLoadout.Parts.cs) and the ship
+// itself in the 3D hangar, with its statistics. Below: the --hangar-demo harness, the shade over the 3D view, and the marks on the ship.
 public partial class ShipLoadout
 {
     private readonly List<(byte ClassId, ShipTile Tile)> _shipTiles = [];
@@ -24,8 +24,8 @@ public partial class ShipLoadout
     private HangarShade _previewShade = null!;
     private HardpointMarkerOverlay _markers = null!;
 
-    // Everything beside the bases: the carousel, and under it [ weapons | the ship | equipment ], or for a gunner
-    // [ the ship | the crew ]. The strip of the picked part goes below all that, into the frame.
+    // Everything beside the bases: the carousel, and under it [ the slots | what fits the picked one | the ship ], or
+    // for a gunner [ the ship | the crew ].
     private Control BuildHangarContent()
     {
         // The hangar fills the screen, behind the bars and columns.
@@ -39,14 +39,11 @@ public partial class ShipLoadout
         MoveChild(_preview, 1); // over the plain background
         MoveChild(_previewShade, 2);
 
-        _rows.AddChild(BuildPartStrip());
-        _rows.MoveChild(_partStrip, _launchBar.GetIndex());
-
         var columns = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         columns.AddThemeConstantOverride("separation", 0);
-        columns.AddChild(BuildWeaponsColumn());
+        columns.AddChild(BuildSlotsColumn());
+        columns.AddChild(BuildOptionsColumn());
         columns.AddChild(BuildMiddle());
-        columns.AddChild(BuildEquipColumn());
         columns.AddChild(_crewColumn = BuildCrewColumn());
 
         _carousel.Stepped += StepShip;
@@ -55,6 +52,11 @@ public partial class ShipLoadout
         content.AddThemeConstantOverride("separation", 8);
         content.AddChild(_carousel);
         content.AddChild(columns);
+
+        // Over everything, beside the list, so that it never covers a row.
+        _tip.Beside = _optionsColumn;
+        _tip.Within = _markers;
+        AddChild(_tip);
         return content;
     }
 
@@ -651,8 +653,11 @@ public partial class HangarShade : Control
         float right = gap.End.X + 24f;
         Across(0f, left, Side, Side);
         Across(left, left + Fade, Side, 0f);
-        Across(right - Fade, right, 0f, Side);
-        Across(right, Size.X, Side, Side);
+        if (Size.X - right > Fade * 0.5f) // else there is no column
+        {
+            Across(right - Fade, right, 0f, Side);
+            Across(right, Size.X, Side, Side);
+        }
         Down(0f, gap.Position.Y - EdgeFade, Top, Top * 0.75f);
         Down(gap.Position.Y - EdgeFade, gap.Position.Y + EdgeFade, Top * 0.75f, 0f);
         Down(gap.End.Y - EdgeFade, gap.End.Y + EdgeFade, 0f, Bottom);

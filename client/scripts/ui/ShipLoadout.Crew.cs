@@ -66,7 +66,7 @@ public partial class ShipLoadout
         words.AddChild(_seatName);
         words.AddChild(_seatStatus);
         mine.AddChild(words);
-        return SideColumn(Section("Your station", mine), Section("Turret crew", _crewList, _crewCount));
+        return SideColumn(SideWidth, Section("Your station", mine), Section("Turret crew", _crewList, _crewCount));
     }
 
     // Where a gunner sits, the way out, and their own ship one click away.
@@ -234,9 +234,21 @@ public partial class ShipLoadout
 
         if (_crewMode && mySeat is CrewStore.MySeat seated)
             ShowCrew(seated);
-        else
+        else if (MyGunners() is var gunners && gunners != _shownGunners)
+        {
+            _shownGunners = gunners;
             RefreshLoadoutViews(); // the stations say who mans them
+        }
+
+        // Who is in which seat of our own ship. The other ships change more often, and a new list would close the details
+        // of the part the mouse is on.
+        string MyGunners() =>
+            _world.Crew.ShipOf(me) is CrewStore.CrewShip mine
+                ? $"{mine.ClassId}|" + string.Join("|", mine.Seats.Select(s => s.IsOpen ? "" : NameOf(s.GunnerId)))
+                : "";
     }
+
+    private string _shownGunners = "";
 
     // The captain's ship and its crew, as the gunner in one of its seats sees them.
     private void ShowCrew(in CrewStore.MySeat seat)

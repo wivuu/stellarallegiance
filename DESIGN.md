@@ -131,18 +131,21 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Connect feedback** — `LinkRadar` (rotating dashed radar ring with centred link %),
   `ProgressSweepBar` (continuous fill + sweeping highlight while indeterminate).
 - **Hangar** (`ShipLoadout`) — three pages on one frame, Q and E turn them. **Hangar:** the ships to fly along the top
-  (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one in
-  the room with its statistics under it, its slots left and right, the spares for the hold among them, and along the bottom the picked slot with all that fits
-  there (`PartRow`, `CargoRow`). Guns, missiles and turret stations are
-  lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount is a dot, a missile
-  mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon slot". Pointing at a
-  part in "What fits here" tries it on: the strip shows its details, each figure with its difference to the part that is in
-  (`Ok` better, `Danger` worse, `Text2` the pilot's call), and the ship's statistics (`StatLine`) show the ship with it; the
-  white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts. The
-  list and the strip keep their size and place meanwhile, or the rows would move under the mouse. A row there has the two
-  figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside the
-  name. For a spare slot the list ends with a line that opens the parts for other ships, by kind, each with the ships it fits;
-  packed, one says "For others". A captured part, which the side can't make, says "Captured" in `Warn` in that place. What a
+  (`ShipCarousel` of `ShipTile`s; a click, its arrows, the left and right keys and the number keys pick), the picked one
+  in the room at the right with its statistics under it, and between it and the map two lists side by side: all its slots
+  (`SlotRow`, one line each, and `CargoRow` for supplies) and all that fits the picked slot (`PartRow`). Guns, missiles and
+  turret stations are lists of their own, counted by themselves (G1, M1, T1, and E1 for equipment); on the ship a gun mount
+  is a dot, a missile mount a triangle and a station a diamond, with the same tags. Say "gun" or "missile", not "weapon
+  slot". Pointing at a row in either list shows all about the part in a `PartTip`: its picture, where it goes, what it is
+  good for, and its figures. In "What fits here" it also tries the part on: each figure has its difference to the part that
+  is in (`Ok` better, `Danger` worse, `Text2` the pilot's call), and the ship's statistics (`StatLine`) show the ship with
+  it; the white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts.
+  The tip stands beside the lists, over the ship: it never covers a row or the statistics, and lets the mouse through. The
+  lists are only written anew when they change, or the tip would close under the mouse. A row in "What fits here" has the
+  two figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside
+  the name. Too much payload shows in red at the bottom, and the launch button says so. For a spare slot the list ends with
+  a line that opens the parts for other ships, by kind, each with the ships it fits; packed, one says "For others". A
+  captured part, which the side can't make, says "Captured" in `Warn` in that place. What a
   side can't have yet is left out, not greyed. **Build** and **Research** are the next entry. The map and the bases stand at the left throughout (`CommandSidebar`), with the
   teammates' ships that have a turret to take. The rows never take the keyboard: Enter opens the chat there.
 - **Building and research** (`InvestmentView`) — a list with filters, and all about the picked entry: price, what it needs,
@@ -153,8 +156,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
 - **Gunner strip** (`GunnerStrip`) — plain text at the top right that a crew gunner sees while riding a captain's turret
   station: whose ship, which turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery.
 - **Hangar backdrop** — on the Hangar page the 3D room (`LoadoutPreview`) fills the screen behind the bars
-  and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap in the middle
-  column clear, where the ship is; it finds that gap by itself, and so does the picture, which moves so that the
+  and columns. `HangarShade` darkens it there so that text stays readable, and leaves the gap
+  clear where the ship is; it finds that gap by itself, and so does the picture, which moves so that the
   ship stands in it. Text over the clear part uses `Text2` or brighter. While the room
   loads, its place is dark (`Void`) and the rest of the screen already works; then it fades in. At a Shipyard
   or Drydock the ship is out in the yard, seen through an outside camera (`ShipyardView`): `CameraFeed` bends

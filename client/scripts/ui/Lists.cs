@@ -101,6 +101,8 @@ public partial class ListRow : MarginContainer
 
     private void Pick()
     {
+        if (Picked is null)
+            return;
         SfxManager.Instance?.PlayUi(SfxManager.SfxId.UiClick);
         Picked?.Invoke();
     }

@@ -8,18 +8,15 @@ using StellarAllegiance.Shared;
 namespace StellarAllegiance.Ui;
 
 // ── THE LOADOUT ──────────────────────────────────────────────────────────────
-// What the picked ship carries, on the hangar page: guns, missiles, turret stations and spares on the left, equipment and cargo on
-// the right, the ship's statistics under it, and along the bottom the picked slot with all that fits there. Pointing at a part there
-// tries it on: its details and the ship's statistics with it, until the mouse leaves. A part the side can't have yet is left
-// out, not greyed. Everything is an edit to LoadoutState, which goes to the server with the launch.
+// What the picked ship carries, on the hangar page: all its slots in one list, beside it all that fits the picked one, and
+// the ship's statistics under the ship. Pointing at a part shows its details (PartTip), and one that fits is tried on: the
+// statistics are those with it, until the mouse leaves. A part the side can't have yet is left out, not greyed. Everything
+// is an edit to LoadoutState, which goes to the server with the launch.
 public partial class ShipLoadout
 {
-    private const int StripHeight = 164;
+    private const int SlotsWidth = 350;
+    private const int OptionsWidth = 300;
     private const int MostPacks = 12; // of one kind of cargo
-    private const int TextWidth = 330;
-    private const int FigureWidth = 122;
-    private const int FigureGap = 12;
-    private static readonly Vector2 BigPicture = new(170, 118);
 
     private enum SlotKind
     {
@@ -120,8 +117,8 @@ public partial class ShipLoadout
     private Slot? _picked;
     private readonly Dictionary<Slot, ListRow> _slotRows = [];
 
-    private Control _weaponsColumn = null!;
-    private Control _equipColumn = null!;
+    private Control _slotsColumn = null!;
+    private Control _optionsColumn = null!;
     private readonly VBoxContainer _gunList = Rows();
     private readonly VBoxContainer _missileList = Rows();
     private readonly VBoxContainer _turretList = Rows();
@@ -134,12 +131,6 @@ public partial class ShipLoadout
     private Control _turretSection = null!;
     private Control _equipSection = null!;
     private readonly Label _turretCount = UiKit.MakeLabel("", UiKit.TextStyle.Label);
-    private readonly StatLine _payloadLine = new("Payload", DesignTokens.GaugeAmmo);
-    private readonly Label _overCapacity = UiKit.MakeLabel(
-        "Too much on board, take something out",
-        UiKit.TextStyle.Label,
-        DesignTokens.Danger
-    );
 
     private Control _statsBox = null!;
     private readonly StatLine[] _statLines = Array.ConvertAll(Stats, s => new StatLine(s.Name, s.Color));
@@ -149,19 +140,10 @@ public partial class ShipLoadout
         UiKit.TextStyle.Caption
     );
 
-    private Control _partStrip = null!;
-    private readonly CenterContainer _partPicture = new() { CustomMinimumSize = BigPicture };
-    private readonly Label _partWhere = UiKit.MakeLabel("", UiKit.TextStyle.Caption);
-    private readonly Label _partName = UiKit.MakeLabel("", UiKit.TextStyle.Title);
-    private readonly Label _partText = UiKit.MakeLabel("", UiKit.TextStyle.Label, DesignTokens.TextHi);
-    private readonly GridContainer _partFigures = new() { Columns = 3 };
-    private readonly GridContainer _options = new() { Columns = 2 };
-    private Control _optionsBox = null!;
-
-    // What the strip is about: where the picked slot is, what is in it, and the part in the list under the mouse.
-    private string _partPlace = "";
-    private (byte Kind, uint ItemId)? _partIn;
-    private PartRow? _pointed;
+    private readonly VBoxContainer _options = Rows();
+    private readonly Label _optionsFor = UiKit.MakeLabel("", UiKit.TextStyle.Label);
+    private readonly PartTip _tip = new();
+    private ListRow? _pointed; // the row the tip is about
 
     // Cached for the launch button, which asks every frame.
     private bool _payloadOverCap;
@@ -179,22 +161,17 @@ public partial class ShipLoadout
         return box;
     }
 
-    // One of the two columns beside the ship; it scrolls when a ship has more slots than fit.
-    private static ScrollContainer SideColumn(params Control[] parts)
+    // A column of lists, which scrolls when they are longer than the screen.
+    private static ScrollContainer SideColumn(int width, params Control[] parts)
     {
-        var scroll = new ScrollContainer
-        {
-            CustomMinimumSize = new Vector2(SideWidth, 0),
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-        };
+        ScrollContainer scroll = Scroll();
+        scroll.CustomMinimumSize = new Vector2(width, 0);
         var pad = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        pad.AddThemeConstantOverride("margin_left", 18);
-        pad.AddThemeConstantOverride("margin_right", 18);
-        pad.AddThemeConstantOverride("margin_top", 8);
+        pad.AddThemeConstantOverride("margin_left", 10);
+        pad.AddThemeConstantOverride("margin_right", 10);
         pad.AddThemeConstantOverride("margin_bottom", 8);
         var col = Rows();
-        col.AddThemeConstantOverride("separation", 16);
+        col.AddThemeConstantOverride("separation", 11);
         foreach (Control part in parts)
             col.AddChild(part);
         pad.AddChild(col);
@@ -202,11 +179,14 @@ public partial class ShipLoadout
         return scroll;
     }
 
+    private static ScrollContainer Scroll() =>
+        new() { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+
     // A list under its name, with a word at the right end.
     private static VBoxContainer Section(string title, Control list, Label? right = null)
     {
         var box = Rows();
-        box.AddThemeConstantOverride("separation", 6);
+        box.AddThemeConstantOverride("separation", 3);
         var head = new MarginContainer();
         head.AddThemeConstantOverride("margin_left", ListRow.Side);
         head.AddThemeConstantOverride("margin_right", ListRow.Side);
@@ -220,26 +200,33 @@ public partial class ShipLoadout
         return box;
     }
 
-    private Control BuildWeaponsColumn()
+    private Control BuildSlotsColumn()
     {
         _gunSection = Section("Guns", _gunList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
         _missileSection = Section("Missiles", _missileList, UiKit.MakeLabel("Payload", UiKit.TextStyle.Label));
         _turretSection = Section("Turret stations", _turretList, _turretCount);
+        _equipSection = Section("Equipment", _equipList);
         _spareSection = Section("Spares, to mount in flight", _spareList);
-        return _weaponsColumn = SideColumn(_gunSection, _missileSection, _turretSection, _spareSection);
+        var supplies = Section("Cargo hold", _cargoList);
+        return _slotsColumn = SideColumn(
+            SlotsWidth,
+            _gunSection,
+            _missileSection,
+            _turretSection,
+            _equipSection,
+            _spareSection,
+            supplies
+        );
     }
 
-    private Control BuildEquipColumn()
+    private Control BuildOptionsColumn()
     {
-        _equipSection = Section("Equipment", _equipList);
-        var payload = new MarginContainer();
-        payload.AddThemeConstantOverride("margin_left", ListRow.Side);
-        payload.AddThemeConstantOverride("margin_right", ListRow.Side);
-        var lines = Rows();
-        lines.AddChild(_payloadLine);
-        lines.AddChild(_overCapacity);
-        payload.AddChild(lines);
-        return _equipColumn = SideColumn(_equipSection, Section("Cargo hold", _cargoList), payload);
+        ScrollContainer scroll = Scroll();
+        scroll.AddChild(_options);
+        var box = Section("What fits here", scroll, _optionsFor);
+        box.CustomMinimumSize = new Vector2(OptionsWidth, 0);
+        box.SizeFlagsHorizontal = SizeFlags.Fill;
+        return _optionsColumn = box;
     }
 
     private Control BuildStatistics()
@@ -255,58 +242,6 @@ public partial class ShipLoadout
         box.AddChild(grid);
         box.AddChild(_factoryNote);
         return _statsBox = box;
-    }
-
-    // Always as tall, so that the ship above it doesn't jump.
-    private Control BuildPartStrip()
-    {
-        var pad = new MarginContainer { CustomMinimumSize = new Vector2(0, StripHeight) };
-        pad.AddThemeConstantOverride("margin_left", ScreenEdge);
-        pad.AddThemeConstantOverride("margin_right", ScreenEdge);
-        pad.AddThemeConstantOverride("margin_top", 12);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 26);
-        pad.AddChild(row);
-
-        _partPicture.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        row.AddChild(_partPicture);
-
-        var about = Rows();
-        about.SizeFlagsHorizontal = SizeFlags.Fill;
-        about.CustomMinimumSize = new Vector2(TextWidth, 0);
-        about.AddThemeConstantOverride("separation", 2);
-        _partText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _partText.CustomMinimumSize = new Vector2(TextWidth, 0);
-        _partText.MaxLinesVisible = 4; // as many as fit under the name
-        _partText.AddThemeConstantOverride("line_spacing", 0);
-        PartRow.Clipped(_partWhere);
-        PartRow.Clipped(_partName);
-        about.AddChild(_partWhere);
-        about.AddChild(_partName);
-        about.AddChild(_partText);
-        row.AddChild(about);
-
-        // As wide without figures, or the list beside it would move under the mouse.
-        _partFigures.CustomMinimumSize = new Vector2(3 * FigureWidth + 2 * FigureGap, 0);
-        _partFigures.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        _partFigures.AddThemeConstantOverride("h_separation", FigureGap);
-        _partFigures.AddThemeConstantOverride("v_separation", 8);
-        row.AddChild(_partFigures);
-
-        var scroll = new ScrollContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-        };
-        _options.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _options.AddThemeConstantOverride("h_separation", 12);
-        _options.AddThemeConstantOverride("v_separation", 0);
-        scroll.AddChild(_options);
-        _optionsBox = Section("What fits here", scroll);
-        _optionsBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        row.AddChild(_optionsBox);
-        return _partStrip = pad;
     }
 
     // ---- the slots -----------------------------------------------------------
@@ -333,16 +268,18 @@ public partial class ShipLoadout
         foreach (HardpointDef hp in mounts[false].Concat(mounts[true]))
         {
             WeaponDef? w = WeaponIn(classId, hp);
+            bool captured = w != null && IsCaptured(w);
             Add(
                 hp.Mount == WeaponMountKind.Missile ? _missileList : _gunList,
                 new Slot(SlotKind.Weapon, hp.Index),
-                new PartRow(
+                new SlotRow(
+                    LoadoutPreview.TagOf(def.Hardpoints, hp),
                     w?.Name ?? "Empty",
-                    WhereOf(def, hp) + (w != null && IsCaptured(w) ? ", captured" : ""),
-                    w is null ? "" : $"{w.Mass:0}",
-                    DesignTokens.TextHi,
-                    pictured: true,
-                    picture: PartPicture.OfWeapon(w),
+                    captured ? "Captured"
+                        : w is null ? ""
+                        : $"{w.Mass:0}",
+                    captured ? DesignTokens.Warn : DesignTokens.TextHi,
+                    PartPicture.OfWeapon(w),
                     dim: w is null
                 )
             );
@@ -350,7 +287,7 @@ public partial class ShipLoadout
         _missileSection.Visible = mounts[true].Any();
         _gunSection.Visible = mounts[false].Any() || !_missileSection.Visible;
         if (mounts.Count == 0)
-            _gunList.AddChild(new PartRow("None on this ship", "", dim: true) { Pickable = false });
+            _gunList.AddChild(new SlotRow("", "None on this ship", dim: true) { Pickable = false });
 
         List<HardpointDef> stations = StationsOf(def.Hardpoints);
         foreach (HardpointDef hp in stations)
@@ -360,13 +297,12 @@ public partial class ShipLoadout
             Add(
                 _turretList,
                 new Slot(SlotKind.Turret, hp.Index),
-                new PartRow(
+                new SlotRow(
+                    CrewStore.SeatId(hp.Index),
                     w?.Name ?? "Empty",
-                    $"{CrewStore.SeatId(hp.Index)}, {(manned ? "manned" : "needs a gunner")}",
-                    by,
-                    DesignTokens.TextHi,
-                    pictured: true,
-                    picture: PartPicture.OfWeapon(w)
+                    manned ? by : "Open",
+                    manned ? DesignTokens.TextHi : null,
+                    PartPicture.OfWeapon(w)
                 )
             );
         }
@@ -381,13 +317,12 @@ public partial class ShipLoadout
             Add(
                 _equipList,
                 new Slot(SlotKind.Equipment, slot),
-                new PartRow(
-                    part?.Name ?? "Empty",
-                    $"{tag}, {kind.ToLowerInvariant()}",
+                new SlotRow(
+                    tag,
+                    part?.Name ?? $"No {kind.ToLowerInvariant()}",
                     part != null && IsCaptured(ItemKind.Equipment, part.EquipmentId) ? "Captured" : "",
                     DesignTokens.Warn,
-                    pictured: true,
-                    picture: PartPicture.PathOf(part?.ModelName),
+                    PartPicture.PathOf(part?.ModelName),
                     dim: part is null
                 )
             );
@@ -399,14 +334,13 @@ public partial class ShipLoadout
         foreach (CargoItemDef item in supplies.Where(i => CarriedBy(def, i)))
         {
             uint id = item.CargoId;
-            string each =
-                item.ChargesPerPack > 1 ? $"payload {item.Mass:0} for {item.ChargesPerPack}" : $"payload {item.Mass:0}";
-            if (IsCaptured(ItemKind.Cargo, id))
-                each = $"Captured, {each}";
-            var row = new CargoRow(CargoName(item), each + PriceTail(def, ItemKind.Cargo, id))
-            {
-                Count = _state.GetCargoCount(classId, id),
-            };
+            // The one thing that matters most; the details have the rest.
+            string line =
+                IsCaptured(ItemKind.Cargo, id) ? "Captured"
+                : PriceOf(def, ItemKind.Cargo, id) is > 0 and int price ? $"{Investments.Credits(price)} credits"
+                : item.ChargesPerPack > 1 ? $"payload {item.Mass:0} for {item.ChargesPerPack}"
+                : $"payload {item.Mass:0}";
+            var row = new CargoRow(CargoName(item), line) { Count = _state.GetCargoCount(classId, id) };
             row.Less.Pressed += () => StepCargo(id, -1);
             row.More.Pressed += () => StepCargo(id, +1);
             Add(_cargoList, new Slot(SlotKind.Cargo, id), row);
@@ -418,16 +352,15 @@ public partial class ShipLoadout
             Add(
                 _spareList,
                 new Slot(SlotKind.Spare, i),
-                new PartRow(
+                new SlotRow(
+                    $"{i + 1}",
                     spare is { } item ? _defs.ItemName(item.Kind, item.ItemId) : "Empty",
-                    $"Slot {i + 1}" + (spare is { } priced ? PriceTail(def, priced.Kind, priced.ItemId) : ""),
                     spare is not { } packed ? ""
                         : IsCaptured(packed.Kind, packed.ItemId) ? "Captured"
                         : _defs.UsableOn(def, packed.Kind, packed.ItemId) ? ""
                         : "For others",
                     spare is { } p && IsCaptured(p.Kind, p.ItemId) ? DesignTokens.Warn : null,
-                    pictured: true,
-                    picture: spare is { } s ? PartPicture.OfItem(_defs, s.Kind, s.ItemId) : null,
+                    spare is { } s ? PartPicture.OfItem(_defs, s.Kind, s.ItemId) : null,
                     dim: spare is null
                 )
             );
@@ -435,16 +368,27 @@ public partial class ShipLoadout
         _spareSection.Visible = def.CargoCapacity > 0;
 
         if (_picked is not { } picked || !_slotRows.ContainsKey(picked))
-            _picked = _slotRows.Count > 0 ? _slotRows.First().Key : null;
+            _picked = _slotRows.Keys.Where(s => s.Kind != SlotKind.Cargo).Cast<Slot?>().FirstOrDefault();
         if (_picked is { } now)
             _slotRows[now].Selected = true;
         RefreshPayload();
         RefreshStatistics(def);
-        RefreshPart();
+        RefreshOptions();
 
         void Add(VBoxContainer list, Slot slot, ListRow row)
         {
-            row.Picked += () => PickSlot(slot);
+            if (slot.Kind != SlotKind.Cargo) // nothing to choose there
+                row.Picked += () => PickSlot(slot);
+            row.Pointed += on =>
+            {
+                if (on)
+                {
+                    ShowTip(row, def, slot, PartIn(def, slot));
+                    RefreshStatistics(def); // in case another part was being tried on
+                }
+                else if (_pointed == row)
+                    HideTip();
+            };
             list.AddChild(row);
             _slotRows[slot] = row;
         }
@@ -461,18 +405,8 @@ public partial class ShipLoadout
             SlotKind.Turret => new LoadoutPreview.MountKey(HardpointKind.Turret, (byte)slot.Id),
             _ => null,
         };
-        RefreshPart();
+        RefreshOptions();
     }
-
-    private static string WhereOf(ShipClassDef def, HardpointDef hp) =>
-        LoadoutPreview.TagOf(def.Hardpoints, hp)
-        + ", "
-        + hp.Mount switch
-        {
-            WeaponMountKind.Gun => "gun",
-            WeaponMountKind.Missile => "missile rack",
-            _ => "gun or missile rack",
-        };
 
     // The tier the side has now: what was picked before the research is what flies after it, one better.
     private WeaponDef? WeaponIn(byte classId, HardpointDef hp) =>
@@ -574,7 +508,6 @@ public partial class ShipLoadout
         foreach ((Slot slot, ListRow row) in _slotRows)
             if (row is CargoRow cargo)
                 cargo.Count = _state.GetCargoCount(classId, slot.Id);
-        PickSlot(new Slot(SlotKind.Cargo, itemId));
         RefreshPayload();
         RefreshStatistics(def);
     }
@@ -586,9 +519,12 @@ public partial class ShipLoadout
         float used = _state.PayloadUsed(classId, def.Hardpoints, _defs.GetWeapon, _defs.GetCargoItem);
         float cap = def.PayloadCapacity;
         _payloadOverCap = used > cap;
-        _payloadLine.Set($"{used:0} / {cap:0}", cap > 0f ? used / cap : 0f, bad: _payloadOverCap);
-        _overCapacity.Visible = _payloadOverCap;
-        _payloadReadout.Set($"{used:0} / {cap:0}", "Payload", _payloadOverCap ? DesignTokens.Danger : null);
+        _payloadReadout.Set(
+            $"{used:0} / {cap:0}",
+            "Payload",
+            _payloadOverCap ? DesignTokens.Danger : null,
+            detail: _payloadOverCap ? "Take something out" : ""
+        );
         int cost = LaunchCost(classId);
         string split =
             cost == def.Cost
@@ -666,90 +602,124 @@ public partial class ShipLoadout
 
     // ---- the picked slot -----------------------------------------------------
 
-    private void RefreshPart()
+    private void RefreshOptions()
     {
         Empty(_options);
-        _optionsBox.Visible = false;
-        _pointed = null;
+        _optionsFor.Text = "";
+        if (_pointed is { } row && !_slotRows.ContainsValue(row)) // the slots are still there
+            HideTip();
         RefreshCloakPreview();
         if (_picked is not { } slot || _classId is not byte classId || !_defs.TryGetShipDef(classId, out ShipClassDef def))
-        {
-            Empty(_partFigures);
-            Empty(_partPicture);
-            _partWhere.Text = _partName.Text = _partText.Text = "";
             return;
-        }
+        _optionsFor.Text = TagOf(def, slot);
         switch (slot.Kind)
         {
             case SlotKind.Weapon or SlotKind.Turret:
-                HardpointKind kind = slot.Kind == SlotKind.Weapon ? HardpointKind.Weapon : HardpointKind.Turret;
-                if (def.Hardpoints.Find(h => h.Kind == kind && h.Index == slot.Id) is { } mount)
-                    ShowMount(classId, def, mount);
+                OfferMount(classId, def, MountAt(def, slot));
                 break;
             case SlotKind.Equipment:
-                ShowEquipment(classId, def, (byte)slot.Id);
+                OfferEquipment(classId, def, (byte)slot.Id);
                 break;
             case SlotKind.Spare:
-                ShowSpare(classId, def, slot.Id);
-                break;
-            case SlotKind.Cargo:
-                Show(def, "Cargo hold", (ItemKind.Cargo, slot.Id));
+                OfferSpares(classId, def, slot.Id);
                 break;
         }
     }
 
-    // The picked slot and what is in it.
-    private void Show(ShipClassDef def, string where, (byte Kind, uint ItemId)? part)
+    private static HardpointDef MountAt(ShipClassDef def, Slot slot) =>
+        def.Hardpoints.First(h =>
+            h.Kind == (slot.Kind == SlotKind.Turret ? HardpointKind.Turret : HardpointKind.Weapon) && h.Index == slot.Id
+        );
+
+    private static string TagOf(ShipClassDef def, Slot slot) =>
+        slot.Kind switch
+        {
+            SlotKind.Weapon => LoadoutPreview.TagOf(def.Hardpoints, MountAt(def, slot)),
+            SlotKind.Turret => CrewStore.SeatId((byte)slot.Id),
+            SlotKind.Equipment => EquipmentSlots.First(e => e.Slot == slot.Id).Tag,
+            SlotKind.Spare => $"Spare {slot.Id + 1}",
+            _ => "Cargo hold",
+        };
+
+    private (byte Kind, uint ItemId)? PartIn(ShipClassDef def, Slot slot) =>
+        slot.Kind switch
+        {
+            SlotKind.Weapon => ItemOf(WeaponIn(def.ClassId, MountAt(def, slot))),
+            SlotKind.Turret => ItemOf(TurretGun(def.ClassId, MountAt(def, slot))),
+            SlotKind.Equipment => ItemOf(EquipmentIn(def.ClassId, def, (byte)slot.Id)),
+            SlotKind.Spare => SpareIn(def.ClassId, slot.Id),
+            _ => (ItemKind.Cargo, slot.Id),
+        };
+
+    // What kind of place a slot is, in words.
+    private string PlaceOf(ShipClassDef def, Slot slot)
     {
-        (_partPlace, _partIn) = (where, part);
-        ShowPart(def, part);
+        string tag = TagOf(def, slot);
+        switch (slot.Kind)
+        {
+            case SlotKind.Weapon:
+                string takes = MountAt(def, slot).Mount switch
+                {
+                    WeaponMountKind.Gun => "gun",
+                    WeaponMountKind.Missile => "missile rack",
+                    _ => "gun or missile rack",
+                };
+                return $"{tag}, {takes}";
+            case SlotKind.Turret:
+                (bool manned, string by) = SeatOccupancy(def.ClassId, (byte)slot.Id);
+                return $"{tag}, turret station, {(manned ? $"manned by {by}" : "needs a gunner")}";
+            case SlotKind.Equipment:
+                return $"{tag}, {EquipmentSlots.First(e => e.Slot == slot.Id).Kind.ToLowerInvariant()}";
+            default:
+                return tag;
+        }
     }
 
-    // A part in the picked slot, really or to try it, next to the one it would replace. A spare replaces nothing, so it is
-    // compared with what does its job now.
-    private void ShowPart(ShipClassDef def, (byte Kind, uint ItemId)? part)
+    private void HideTip()
     {
-        Empty(_partFigures);
-        Empty(_partPicture);
-        bool spare = _picked is { Kind: SlotKind.Spare };
+        _pointed = null;
+        _tip.Row = null;
+    }
+
+    // The details of a part in a slot, really or to try it, next to the one it would replace. A spare replaces nothing, so
+    // it is compared with what does its job now.
+    private void ShowTip(ListRow row, ShipClassDef def, Slot slot, (byte Kind, uint ItemId)? part)
+    {
+        _pointed = row;
+        bool spare = slot.Kind == SlotKind.Spare;
         bool forOthers = spare && part is { } aboard && !_defs.UsableOn(def, aboard.Kind, aboard.ItemId);
         var other =
             forOthers ? null
             : spare && part is { } packed ? MountedLike(def, packed)
-            : _partIn;
+            : PartIn(def, slot);
         if (other == part)
             other = null;
-        _partWhere.Text =
-            other is { } replaced ? $"{_partPlace}, {(spare && part != null ? "next to" : "instead of")} {NameOf(replaced)}"
-            : forOthers ? $"{_partPlace}, for others"
-            : _partPlace;
-        _partName.Text = part is { } named ? NameOf(named) : "Empty";
-        _partText.Text =
+        string place = PlaceOf(def, slot);
+        if (other is { } replaced)
+            place += $", {(spare && part != null ? "next to" : "instead of")} {NameOf(replaced)}";
+        else if (forOthers)
+            place += ", for others";
+        string text =
             part is { } described ? (forOthers ? $"{Fits(described)}. " : "") + TextOf(described)
             : spare ? "What you pack here you can mount or load in flight. It adds weight, but no payload."
             : "Nothing is mounted here.";
-        if (part is not { } shown)
-            return;
-        if (PartPicture.OfItem(_defs, shown.Kind, shown.ItemId) is { } picture)
-            _partPicture.AddChild(new PartPicture(picture) { CustomMinimumSize = BigPicture });
-        List<Figure> others = other is { } o ? FiguresOf(def, o).ToList() : [];
-        foreach (Figure figure in FiguresOf(def, shown))
-        {
-            var cell = new VBoxContainer { CustomMinimumSize = new Vector2(FigureWidth, 0) };
-            cell.AddThemeConstantOverride("separation", -2);
-            cell.AddChild(UiKit.MakeLabel(figure.Name, UiKit.TextStyle.Caption));
-            var line = new HBoxContainer();
-            line.AddThemeConstantOverride("separation", 6);
-            line.AddChild(UiKit.MakeLabel(figure.Text, UiKit.TextStyle.Data));
-            if (figure.Against(others) is { } difference)
-            {
-                Label more = PartRow.Clipped(UiKit.MakeLabel(difference.Text, UiKit.TextStyle.Caption, difference.Color));
-                more.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                line.AddChild(more);
-            }
-            cell.AddChild(line);
-            _partFigures.AddChild(cell);
-        }
+
+        List<Figure> others = other is { } o ? FiguresOf(def, o, slot.Kind).ToList() : [];
+        _tip.Describe(
+            place,
+            part is { } named ? NameOf(named) : "Empty",
+            text,
+            part is { } shown ? PartPicture.OfItem(_defs, shown.Kind, shown.ItemId) : null,
+            part is { } listed
+                ? FiguresOf(def, listed, slot.Kind)
+                    .Select(f =>
+                        f.Against(others) is { } difference
+                            ? new PartTip.Figure(f.Name, f.Text, difference.Text, difference.Color)
+                            : new PartTip.Figure(f.Name, f.Text)
+                    )
+                : []
+        );
+        _tip.Row = row;
     }
 
     // What is mounted now that does the same job as a spare; null = nothing, or it is cargo.
@@ -784,10 +754,11 @@ public partial class ShipLoadout
         string? line = null
     )
     {
+        Slot slot = _picked!.Value;
         bool captured = part is { } p && IsCaptured(p.Kind, p.ItemId);
         var row = new PartRow(
             part is { } named ? NameOf(named) : "Nothing",
-            line ?? (part is { } offered ? GistOf(def, offered) : "Leave the slot empty"),
+            line ?? (part is { } offered ? GistOf(def, offered, slot.Kind) : "Leave the slot empty"),
             captured ? "Captured" // alone, or a long name is cut
                 : inUse ? "In use"
                 : right,
@@ -810,36 +781,29 @@ public partial class ShipLoadout
         {
             if (on)
             {
-                _pointed = row;
                 LoadoutState trial = _state.CopyOf(def.ClassId);
                 assign(trial);
-                ShowPart(def, part);
+                if (part is null)
+                    HideTip();
+                else
+                    ShowTip(row, def, slot, part);
+                _pointed = row;
                 RefreshStatistics(def, trial);
             }
             else if (_pointed == row) // not when the next row already has the mouse, or the list is written anew
             {
-                _pointed = null;
-                ShowPart(def, _partIn);
+                HideTip();
                 RefreshStatistics(def);
             }
         };
         _options.AddChild(row);
-        _optionsBox.Visible = true;
     }
 
-    // A weapon mount, or a turret station with who mans it.
-    private void ShowMount(byte classId, ShipClassDef def, HardpointDef hp)
+    // All that fits a weapon mount or a turret station.
+    private void OfferMount(byte classId, ShipClassDef def, HardpointDef hp)
     {
         bool turret = hp.Kind == HardpointKind.Turret;
         WeaponDef? w = turret ? TurretGun(classId, hp) : WeaponIn(classId, hp);
-        string where = WhereOf(def, hp);
-        if (turret)
-        {
-            (bool manned, string by) = SeatOccupancy(classId, hp.Index);
-            where = $"{CrewStore.SeatId(hp.Index)}, turret station, {(manned ? $"manned by {by}" : "needs a gunner")}";
-        }
-        Show(def, where, ItemOf(w));
-
         foreach (WeaponDef fits in _defs.AllWeapons())
         {
             if (
@@ -868,11 +832,9 @@ public partial class ShipLoadout
             Offer(def, null, "", w is null, s => s.Assign(classId, hp.Index, null));
     }
 
-    private void ShowEquipment(byte classId, ShipClassDef def, byte slot)
+    private void OfferEquipment(byte classId, ShipClassDef def, byte slot)
     {
-        (_, string tag, string kind) = EquipmentSlots.First(e => e.Slot == slot);
         EquipmentDef? part = EquipmentIn(classId, def, slot);
-        Show(def, $"{tag}, {kind.ToLowerInvariant()}", ItemOf(part));
         foreach (EquipmentDef fits in _defs.AllowedEquipment(classId, slot))
         {
             ushort id = fits.EquipmentId;
@@ -887,13 +849,11 @@ public partial class ShipLoadout
         Offer(def, null, "", part is null, s => s.AssignEquipment(classId, slot, null));
     }
 
-    // A slot of the hold, and everything to put there: what this ship can use, and behind a line of its own the rest, to
+    // Everything to put in a slot of the hold: what this ship can use, and behind a line of its own the rest, to
     // drop for a teammate.
-    private void ShowSpare(byte classId, ShipClassDef def, uint slot)
+    private void OfferSpares(byte classId, ShipClassDef def, uint slot)
     {
         var spare = SpareIn(classId, slot);
-        Show(def, $"Spares, slot {slot + 1}", spare);
-
         var items = Packable();
         foreach (var (kind, id, _) in items.Where(i => _defs.UsableOn(def, i.Kind, i.Id)))
             OfferSpare(kind, id);
@@ -913,29 +873,20 @@ public partial class ShipLoadout
         line.Picked += () =>
         {
             _othersShown = !_othersShown;
-            RefreshPart();
+            RefreshOptions();
         };
         _options.AddChild(line);
         if (!_othersShown)
             return;
         foreach (var group in others.GroupBy(i => i.Group).OrderBy(g => g.Key))
         {
-            NewLine();
             var heading = new MarginContainer();
             heading.AddThemeConstantOverride("margin_left", 12); // in line with the names
             heading.AddThemeConstantOverride("margin_top", 8);
             heading.AddChild(UiKit.MakeLabel(SpareKinds[group.Key], UiKit.TextStyle.Label));
             _options.AddChild(heading);
-            NewLine();
             foreach (var (kind, id, _) in group)
                 OfferSpare(kind, id, Fits((kind, id)));
-        }
-
-        // The list has two columns: fill up the line it is on.
-        void NewLine()
-        {
-            if (_options.GetChildren().Count(c => !c.IsQueuedForDeletion()) % _options.Columns != 0)
-                _options.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
         }
 
         void OfferSpare(byte kind, uint id, string? line = null) =>
@@ -1055,17 +1006,16 @@ public partial class ShipLoadout
     private float Boost(byte attribute) => _world.TeamState.TeamAttr(Team, attribute);
 
     // The gist of a part in one line, for the list of what fits: its first two figures, or the first and its price.
-    private string GistOf(ShipClassDef def, (byte Kind, uint ItemId) part)
+    private string GistOf(ShipClassDef def, (byte Kind, uint ItemId) part, SlotKind slot)
     {
         string price = PriceTail(def, part.Kind, part.ItemId);
-        var figures = FiguresOf(def, part).Take(price.Length > 0 ? 1 : 2);
+        var figures = FiguresOf(def, part, slot).Take(price.Length > 0 ? 1 : 2);
         string line = string.Join(", ", figures.Select(f => $"{f.Name.ToLowerInvariant()} {f.Text}"));
         return line.Length > 0 ? char.ToUpperInvariant(line[0]) + line[1..] + price : "";
     }
 
-    // All figures of a part on this ship, with the side's research. The two that matter most come first. At most nine: the
-    // strip has three rows.
-    private IEnumerable<Figure> FiguresOf(ShipClassDef def, (byte Kind, uint ItemId) part)
+    // All figures of a part on this ship, with the side's research. The two that matter most come first.
+    private IEnumerable<Figure> FiguresOf(ShipClassDef def, (byte Kind, uint ItemId) part, SlotKind slot)
     {
         var figures = part.Kind switch
         {
@@ -1076,9 +1026,9 @@ public partial class ShipLoadout
         if (PriceOf(def, part.Kind, part.ItemId) is > 0 and int price)
             figures = figures.Append(new("Credits", price, "#,0", Better: -1));
         // A spare takes no payload, and neither do equipment and a gunner's gun.
-        if (_picked is { Kind: SlotKind.Spare } || part.Kind == ItemKind.Equipment)
+        if (slot == SlotKind.Spare || part.Kind == ItemKind.Equipment)
             return figures.Append(new("Weight", SpareMass(def, part.Kind, part.ItemId), "0.#", Better: -1));
-        if (_picked is { Kind: SlotKind.Turret })
+        if (slot == SlotKind.Turret)
             return figures;
         float payload =
             part.Kind == ItemKind.Cargo

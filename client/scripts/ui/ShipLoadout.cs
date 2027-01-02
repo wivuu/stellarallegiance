@@ -51,7 +51,7 @@ public partial class ShipLoadout : Control
 
     private Page _page;
     private SegmentedRow _tabs = null!;
-    private VBoxContainer _rows = null!; // top bar, body, picked part, launch bar
+    private VBoxContainer _rows = null!; // top bar, body, launch bar
     private HBoxContainer _body = null!;
     private CommandSidebar _sidebar = null!;
     private Control _tabContent = null!;
@@ -280,7 +280,7 @@ public partial class ShipLoadout : Control
             return;
 
         _hangarContent.Visible = _preview.Visible = _previewShade.Visible = room;
-        _carousel.Visible = _weaponsColumn.Visible = _equipColumn.Visible = _partStrip.Visible = _statsBox.Visible = loadout;
+        _carousel.Visible = _slotsColumn.Visible = _optionsColumn.Visible = _statsBox.Visible = loadout;
         _crewColumn.Visible = _roleLabel.Visible = _nameLabel.Visible = _crewMode; // the carousel names our own ship
         _markers.DisplayMode = _crewMode ? HardpointMarkerOverlay.Mode.Crewing : HardpointMarkerOverlay.Mode.Loadout;
         if (!loadout)
