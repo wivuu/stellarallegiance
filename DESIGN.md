@@ -152,7 +152,9 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   what it opens, and the button. The same in the hangar and, narrower, in the panel over the flight view
   (`InvestmentPanel`). `Investments` reads what there is from the game. Each entry shows what kind of thing it is
   (`InvestmentLook`): the model of the ship, part or base it brings, and an icon for what has none, like a better yield.
-- **Pictures of parts** (`PartPicture`) — a still picture of a 3D model, photographed once and kept.
+- **Pictures of parts** (`PartPicture`) — parts have a painting with a transparent background, in
+  `client/assets/part-pictures/`, named like the model. Ships, bases and parts without one show a still picture of
+  their 3D model, photographed once and kept.
 - **Gunner strip** (`GunnerStrip`) — plain text at the top right that a crew gunner sees while riding a captain's turret
   station: whose ship, which turret and gun, the keys; `SetMock(…)` renders it standalone in the gallery.
 - **Hangar backdrop** — on the Hangar page the 3D room (`LoadoutPreview`) fills the screen behind the bars
