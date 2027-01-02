@@ -140,7 +140,8 @@ subclasses** for anything needing custom `_Draw` or per-frame state.
   good for, and its figures. In "What fits here" it also tries the part on: each figure has its difference to the part that
   is in (`Ok` better, `Danger` worse, `Text2` the pilot's call), and the ship's statistics (`StatLine`) show the ship with
   it; the white tick stays on the factory ship. A spare is compared with the mounted part that does its job. A click mounts.
-  The tip stands beside the lists, over the ship: it never covers a row or the statistics, and lets the mouse through. The
+  The tip stands right beside the row it is about and lets the mouse through. Beside a slot it covers "What fits here", so
+  a click on the slot puts it away; beside a part to try on it stays above the statistics, which show the ship with it. The
   lists are only written anew when they change, or the tip would close under the mouse. A row in "What fits here" has the
   two figures that matter most for its kind, short enough never to be cut, with the payload (for a spare, the weight) beside
   the name. Too much payload shows in red at the bottom, and the launch button says so. For a spare slot the list ends with
