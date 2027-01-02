@@ -143,6 +143,7 @@ public partial class ShipLoadout
     private readonly VBoxContainer _options = Rows();
     private readonly Label _optionsFor = UiKit.MakeLabel("", UiKit.TextStyle.Label);
     private readonly PartTip _tip = new();
+    private const float MouseHintHeight = 28f; // the line about the mouse, under the ship
     private ListRow? _pointed; // the row the tip is about
 
     // Cached for the launch button, which asks every frame.
@@ -397,6 +398,7 @@ public partial class ShipLoadout
     private void PickSlot(Slot slot)
     {
         _picked = slot;
+        HideTip(); // it is over the list that was just asked for
         foreach ((Slot s, ListRow row) in _slotRows)
             row.Selected = s == slot;
         _preview.SelectedKey = slot.Kind switch
@@ -719,6 +721,8 @@ public partial class ShipLoadout
                     )
                 : []
         );
+        // Level with the row. Beside a part to try on, it also leaves the statistics free, which show the ship with it.
+        (_tip.Within, _tip.KeepFree) = _slotRows.ContainsValue(row) ? (_slotsColumn, 0f) : (_markers, MouseHintHeight);
         _tip.Row = row;
     }
 

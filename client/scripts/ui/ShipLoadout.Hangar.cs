@@ -53,9 +53,7 @@ public partial class ShipLoadout
         content.AddChild(_carousel);
         content.AddChild(columns);
 
-        // Over everything, beside the list, so that it never covers a row.
-        _tip.Beside = _optionsColumn;
-        _tip.Within = _markers;
+        // Over everything: beside a slot it covers what fits there, until the mouse leaves the row or picks it.
         AddChild(_tip);
         return content;
     }

@@ -90,14 +90,13 @@ public sealed partial class PartRow : ListRow
 }
 
 // All about a part, as long as the mouse is on a row: its picture, where it goes, what it is good for and its figures. It
-// stands beside the lists, level with the row, and lets the mouse through.
+// stands right beside that row, level with it, and lets the mouse through.
 public sealed partial class PartTip : PanelContainer
 {
     private const int Columns = 3;
     private const int FigureWidth = 118;
     private const int Gap = 10;
     private const int TextWidth = Columns * FigureWidth + (Columns - 1) * Gap;
-    private const float HintHeight = 28f; // the line about the mouse, under the ship
     private const float FadeTime = 0.08f; // s; hides the frame in which the text is laid out
     private static readonly Vector2 PictureSize = new(112, 78);
 
@@ -113,10 +112,9 @@ public sealed partial class PartTip : PanelContainer
     // The row it is about; null = hidden.
     public Control? Row;
 
-    // It stands at the right edge of the first, and between the top and bottom edge of the second. Without them (in the
-    // gallery) it stays where it is put.
-    public Control? Beside;
+    // It stays between the top and bottom edge of this. Without it (in the gallery) it stays where it is put.
     public Control? Within;
+    public float KeepFree; // at the bottom of it
 
     public PartTip()
     {
@@ -124,7 +122,7 @@ public sealed partial class PartTip : PanelContainer
         ZIndex = 1; // over the marks on the ship
         var body = new StyleBoxFlat
         {
-            BgColor = new Color(DesignTokens.PanelDeep, 0.96f),
+            BgColor = DesignTokens.PanelDeep, // solid: it covers text
             BorderColor = DesignTokens.BorderHi,
             AntiAliasing = false,
         };
@@ -187,7 +185,7 @@ public sealed partial class PartTip : PanelContainer
 
     public override void _Process(double delta)
     {
-        if (Beside is null || Within is null)
+        if (Within is null)
             return;
         if (Row is not { } row || !IsInstanceValid(row) || row.IsQueuedForDeletion() || !row.IsVisibleInTree())
         {
@@ -199,9 +197,9 @@ public sealed partial class PartTip : PanelContainer
         else
             Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, Modulate.A + (float)delta / FadeTime));
         ResetSize();
-        Rect2 area = Within.GetGlobalRect().GrowSide(Side.Bottom, -HintHeight);
+        Rect2 area = Within.GetGlobalRect().GrowSide(Side.Bottom, -KeepFree);
         float y = Mathf.Clamp(row.GlobalPosition.Y, area.Position.Y, Mathf.Max(area.Position.Y, area.End.Y - Size.Y));
-        GlobalPosition = new Vector2(Beside.GetGlobalRect().End.X + Gap, y).Round();
+        GlobalPosition = new Vector2(row.GetGlobalRect().End.X + Gap, y).Round();
     }
 
     private static Label Wrapped(UiKit.TextStyle style, float width)
