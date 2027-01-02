@@ -127,6 +127,8 @@ public partial class PartPicture : TextureRect
             _busy = true;
             if (paint.Length > 0)
                 ModelPaint.Apply(part, isBase ? ModelPaint.Bases : ModelPaint.Ships, paint);
+            if (isBase)
+                part.RotateX(CollisionConfig.BaseModelPitchRadians); // upright, as in the world
             var studio = Studio(tree, part);
             await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             Image image = studio.GetTexture().GetImage();
@@ -163,8 +165,8 @@ public partial class PartPicture : TextureRect
 
         // Seen from the front quarter and a little above, its length across the picture.
         GlbLoader.NormalizeLongestAxis(model, 1f);
-        Aabb box = GlbLoader.MeshLocalAabb(model);
-        Vector3 middle = model.Transform * box.GetCenter();
+        Aabb box = model.Transform * GlbLoader.MeshLocalAabb(model);
+        Vector3 middle = box.GetCenter();
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
@@ -178,7 +180,7 @@ public partial class PartPicture : TextureRect
             middle + (lengthIsZ ? new Vector3(1f, 0.55f, 0.6f) : new Vector3(0.6f, 0.55f, 1f)).Normalized() * 4f,
             middle
         );
-        camera.Size = box.Size.Length() * model.Scale.X; // all of it, whichever way it lies; cropped below
+        camera.Size = box.Size.Length(); // all of it, whichever way it lies; cropped below
         return studio;
     }
 }
